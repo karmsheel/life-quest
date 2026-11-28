@@ -894,6 +894,18 @@
   margin-left: auto;
 }
 
+/* The day's acts at the page's foot. The sheet is portalled to the body, so it
+   is not inside `.daily-note`, and the page's own `.btn` radius step never
+   reaches these keys: without this they wear the primitive's pill, and the same
+   act is a different shape in focus mode than on the page it came from. The
+   page's step is `--radius-xs` — a rounded rectangle, the shape every key in
+   the journal has — so the foot keeps the page's shape as well as its words.
+   Two classes because the primitive is declared later in `global.css`; the
+   override is the journal's own page, restated where the page is mounted. */
+.focus-overlay .btn {
+  border-radius: var(--radius-xs);
+}
+
 .focus-overlay__action {
   display: inline-flex;
   align-items: center;

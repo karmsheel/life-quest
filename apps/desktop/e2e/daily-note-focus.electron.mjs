@@ -463,6 +463,12 @@ const SAMPLE = `(() => {
           actionText: focusAction ? text(focusAction) : null,
           actionDisabled: focusAction ? Boolean(focusAction.disabled) : null,
           actionSvg: focusAction ? Boolean(focusAction.querySelector("svg")) : null,
+          // The sheet is portalled out of the page, so the page's radius step
+          // has to be restated inside it: the act at the foot must be the same
+          // rounded rectangle as the page's own keys, not the primitive's pill.
+          actionRadius: focusAction
+            ? parseFloat(getComputedStyle(focusAction).borderTopLeftRadius)
+            : null,
         }
       : { present: false, box: null, inFoot: false, actionBox: null, actionTestId: null },
     editor: editor

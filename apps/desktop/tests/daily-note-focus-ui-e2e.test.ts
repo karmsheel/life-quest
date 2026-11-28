@@ -180,6 +180,7 @@ type Sample = {
     actionText?: string | null;
     actionDisabled?: boolean | null;
     actionSvg?: boolean | null;
+    actionRadius?: number | null;
   };
   editor: {
     box: Box;
@@ -721,6 +722,22 @@ describe("daily note focus mode", () => {
     );
     assert.equal(focusActions.actionText, "Analyze note", `the act reads ${JSON.stringify(focusActions.actionText)}`);
     assert.equal(focusActions.actionSvg, true, "the act carries no icon");
+
+    // The shape the page draws its keys with, restated inside the sheet: the
+    // overlay is portalled out of `.daily-note`, so it cannot inherit the page's
+    // `--radius-xs` step. The act must be a rounded rectangle, not the
+    // primitive's pill — and the page's own trigger is the step it has to match.
+    const pageKeyRadius = opened.trigger.present ? opened.trigger.radius : null;
+    assert.ok(pageKeyRadius !== null, "the page's keys are gone, so the act has no step to match");
+    assert.equal(
+      focusActions.actionRadius,
+      pageKeyRadius,
+      `the foot's act is ${focusActions.actionRadius}px, the page's keys are ${pageKeyRadius}px`,
+    );
+    assert.ok(
+      (focusActions.actionRadius ?? Number.POSITIVE_INFINITY) < 20,
+      `the foot's act is still a pill: ${focusActions.actionRadius}px`,
+    );
 
     // The sheet's title is the frame's ACCESSIBLE name, not a piece of chrome:
     // the page the operator reads is headed by the date and nothing else. So the
