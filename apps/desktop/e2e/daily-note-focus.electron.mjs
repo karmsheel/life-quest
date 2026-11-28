@@ -359,6 +359,10 @@ const SAMPLE = `(() => {
           centre: centre(panelBox),
           className: panel.className,
           inOverlay: Boolean(overlay && overlay.contains(panel)),
+          // The page's one edge: focus mode has no inner frame, so the sheet's
+          // own border is the only line the operator sees around the prose.
+          borderTopWidth: parseFloat(getComputedStyle(panel).borderTopWidth),
+          borderTopStyle: getComputedStyle(panel).borderTopStyle,
         }
       : null,
     chrome: chrome
@@ -459,6 +463,12 @@ const SAMPLE = `(() => {
           actionText: focusAction ? text(focusAction) : null,
           actionDisabled: focusAction ? Boolean(focusAction.disabled) : null,
           actionSvg: focusAction ? Boolean(focusAction.querySelector("svg")) : null,
+          // The sheet is portalled out of the page, so the page's radius step
+          // has to be restated inside it: the act at the foot must be the same
+          // rounded rectangle as the page's own keys, not the primitive's pill.
+          actionRadius: focusAction
+            ? parseFloat(getComputedStyle(focusAction).borderTopLeftRadius)
+            : null,
         }
       : { present: false, box: null, inFoot: false, actionBox: null, actionTestId: null },
     editor: editor
@@ -469,6 +479,12 @@ const SAMPLE = `(() => {
           inNote: Boolean(note && note.contains(editor)),
           inPanel: Boolean(panel && panel.contains(editor)),
           inputValue: focusInput ? focusInput.value : null,
+          // The editor is the page, not a box set into one: it must paint no
+          // border and no fill of its own, or focus mode draws a second
+          // rectangle around the prose inside the sheet's own edge.
+          borderTopWidth: parseFloat(getComputedStyle(editor).borderTopWidth),
+          borderTopStyle: getComputedStyle(editor).borderTopStyle,
+          backgroundColor: getComputedStyle(editor).backgroundColor,
         }
       : null,
     focusInput: focusInput
