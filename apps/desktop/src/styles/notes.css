@@ -839,11 +839,22 @@
    the page's 32rem window, and it fills the panel's measure rather than
    stopping at the studio's own 48rem column — a page of paper is as wide as
    the page of paper it is printed on. A long day scrolls inside the box, so
-   the date and the foot stay where they are while the prose moves. */
+   the date and the foot stay where they are while the prose moves.
+
+   It paints no frame of its own. Every other markdown surface is a box set into
+   a page, so `.note-live` draws a hairline and a tinted fill to say where the
+   writing area begins. Here the sheet already *is* that page: the panel's own
+   edge is the paper's edge, and the box's frame inside it drew a second
+   rectangle around the prose — a page of paper with a box drawn on it. So focus
+   mode drops both the line and the fill; the editor still owns the height, the
+   measure and the scroll, and the page's border stays the only edge the
+   operator sees. */
 .focus-overlay__note .note-live {
   max-width: none;
   min-height: 0;
   max-height: none;
+  border: 0;
+  background: transparent;
 }
 
 /* The page's foot: the autosave band and the day's own acts, on one line.

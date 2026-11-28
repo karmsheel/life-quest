@@ -359,6 +359,10 @@ const SAMPLE = `(() => {
           centre: centre(panelBox),
           className: panel.className,
           inOverlay: Boolean(overlay && overlay.contains(panel)),
+          // The page's one edge: focus mode has no inner frame, so the sheet's
+          // own border is the only line the operator sees around the prose.
+          borderTopWidth: parseFloat(getComputedStyle(panel).borderTopWidth),
+          borderTopStyle: getComputedStyle(panel).borderTopStyle,
         }
       : null,
     chrome: chrome
@@ -469,6 +473,12 @@ const SAMPLE = `(() => {
           inNote: Boolean(note && note.contains(editor)),
           inPanel: Boolean(panel && panel.contains(editor)),
           inputValue: focusInput ? focusInput.value : null,
+          // The editor is the page, not a box set into one: it must paint no
+          // border and no fill of its own, or focus mode draws a second
+          // rectangle around the prose inside the sheet's own edge.
+          borderTopWidth: parseFloat(getComputedStyle(editor).borderTopWidth),
+          borderTopStyle: getComputedStyle(editor).borderTopStyle,
+          backgroundColor: getComputedStyle(editor).backgroundColor,
         }
       : null,
     focusInput: focusInput

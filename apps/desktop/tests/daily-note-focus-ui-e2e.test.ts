@@ -123,7 +123,14 @@ type Sample = {
   titleRow: Box | null;
   overlay: OverlaySample | null;
   panel:
-    | { box: Box; centre: Centre; className: string; inOverlay: boolean }
+    | {
+        box: Box;
+        centre: Centre;
+        className: string;
+        inOverlay: boolean;
+        borderTopWidth: number;
+        borderTopStyle: string;
+      }
     | null;
   chrome: { box: Box; inPanel: boolean; borderBottom: string } | null;
   title: {
@@ -181,6 +188,9 @@ type Sample = {
     inNote: boolean;
     inPanel: boolean;
     inputValue: string | null;
+    borderTopWidth: number;
+    borderTopStyle: string;
+    backgroundColor: string;
   } | null;
   focusInput: { value: string; focused: boolean; ariaLabel: string | null } | null;
   noteLiveInsideOverlay: number;
@@ -782,6 +792,25 @@ describe("daily note focus mode", () => {
       opened.noteLiveInsideOverlay,
       1,
       `the sheet draws ${opened.noteLiveInsideOverlay} note boxes, expected exactly 1`,
+    );
+
+    // The editor is the page, not a box set into one: it paints no hairline and
+    // no fill of its own, so the sheet's own edge is the only frame around the
+    // prose. The panel keeps its border — removing the inner rectangle must not
+    // remove the page's edge with it.
+    assert.equal(
+      opened.editor.borderTopWidth,
+      0,
+      `the focus editor still paints an inner border: ${opened.editor.borderTopStyle} ${opened.editor.borderTopWidth}px`,
+    );
+    assert.equal(
+      alphaOf(opened.editor.backgroundColor),
+      0,
+      `the focus editor still paints its own fill: ${opened.editor.backgroundColor}`,
+    );
+    assert.ok(
+      (opened.panel?.borderTopWidth ?? 0) >= 1,
+      `the sheet's own edge is gone too: ${opened.panel?.borderTopStyle} ${opened.panel?.borderTopWidth}px`,
     );
 
     // The scrim is the app stepped back: blurred and dimmed, not opaque.
