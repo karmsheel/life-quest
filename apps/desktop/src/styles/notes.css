@@ -810,8 +810,15 @@
   gap: 0.6rem;
   min-height: 0;
   /* The chrome band takes no height now, so the body's own top padding is what
-     keeps the date clear of the panel's edge and of the cross in the corner. */
-  padding: 2.5rem 2.25rem 1.75rem;
+     keeps the date clear of the panel's edge and of the cross in the corner.
+
+     The side padding is the page's margin, and it is wider than the other
+     sheets': a page of prose read on its own wants more mat at its sides than a
+     form does, or the lines run nearly to the paper's edge. The box inside adds
+     its own padding on top of this, so the text ends up inset by the sum of the
+     two — the foot below stays on the page's margin, where a page's foot
+     belongs. */
+  padding: 2.5rem 3.5rem 1.75rem;
 }
 
 /* The page's one heading: the day, centred over the prose.
@@ -829,10 +836,16 @@
   color: var(--fg);
 }
 
+/* The note's band under the heading. The padding is the page's leading above
+   the first line: it sits outside the scrolling box, so the air under the date
+   stays put while a long day scrolls its prose beneath it instead of the first
+   line climbing into the heading. The body's own gap separates the three bands;
+   this is the extra the page gives the writing before it starts. */
 .focus-overlay__note {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
+  padding-top: 1rem;
 }
 
 /* The box is the page here: it takes the panel's remaining height instead of
