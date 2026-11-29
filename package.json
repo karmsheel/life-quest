@@ -1,6 +1,6 @@
 {
   "name": "life-quest",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -20,5 +20,11 @@
     "dev:landing": "node apps/landing/scripts/serve.mjs",
     "test:landing": "node apps/landing/scripts/e2e.mjs",
     "shot:landing": "node apps/landing/scripts/shot.mjs"
+  },
+  "allowScripts": {
+    "@google/genai@2.21.0": true,
+    "electron-winstaller@5.4.0": true,
+    "esbuild@0.25.12": true,
+    "protobufjs@7.6.6": true
   }
 }
