@@ -17,8 +17,9 @@ also [Wiki home](./index.md).
   the chip.
 - When an update is available, the number gains the accent glow and a small
   **Update available** line appears centred under it while the rail is wide enough for
-  the words. The thin rail retires the number with the words: expand the sidebar
-  to read it and check.
+  the words. The air below the number matches the air between it and the lockup,
+  so the badge sits evenly in the stack. The thin rail retires the number with the
+  words: expand the sidebar to read it and check.
 - There is no in-window notice, card or toast: the glowing chip is the app's own
   surface for news, and a native notification covers the case where the window is
   not focused.
