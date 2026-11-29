@@ -70,6 +70,7 @@ import {
   type MapCommand,
   type Recurrence,
   type RecurringTask,
+  type Task,
 } from "@lifequest/vault-core/map";
 import HomePage from "@/pages/HomePage";
 import ActPage from "@/pages/ActPage";
@@ -200,6 +201,30 @@ const SEED: RecurringTask[] = [
   },
 ];
 
+/**
+ * Two board cards for the Dashboard's own half of the card: one already filed
+ * under Finance, one unscoped. They exercise the row's Area selector and the
+ * detail popover without changing any recurring expectation.
+ */
+const TASKS: Task[] = [
+  {
+    id: "t-today",
+    title: "Check the first bank statement import",
+    notes: "Look at the first imported statement before approving the feed.",
+    column: "today",
+    links: { domainSlug: "financial" },
+    origin: "operator",
+  },
+  {
+    id: "t-week",
+    title: "Book GP appointment: DXA report",
+    notes: "",
+    column: "this-week",
+    links: {},
+    origin: "operator",
+  },
+];
+
 /** The cadence sentence the manager and the card print. */
 function cadenceLabel(recurrence: Recurrence): string {
   const weekdays = [
@@ -252,8 +277,16 @@ function dueLabel(state: RecurringDueState): string {
   }
 }
 
-/** The live record list; `mapApply` mutates this one array. */
-const mapState: { recurring: RecurringTask[] } = { recurring: structuredClone(SEED) };
+/** The live records and task cards; `mapApply` mutates these. */
+const mapState: {
+  recurring: RecurringTask[];
+  tasks: Task[];
+  dismissed: Record<string, string>;
+} = {
+  recurring: structuredClone(SEED),
+  tasks: structuredClone(TASKS),
+  dismissed: {},
+};
 let nextNewNumber = 1;
 
 /**
@@ -387,6 +420,23 @@ const EXPECTATIONS = (() => {
     },
     pause: { id: "r-week" },
     delete: { id: "r-later", title: "Renew the passport" },
+    // The Dashboard's own half of the card: a task already in Finance and one
+    // waiting to be filed. Both are read from the same fixture the rows draw.
+    taskActions: {
+      filed: {
+        id: "t-today",
+        title: TASKS[0].title,
+        areaSlug: "financial",
+        areaName: "Finance",
+      },
+      unscoped: { id: "t-week", title: TASKS[1].title },
+      dismissTask: { id: "r-overdue", occurrence: addDays(TODAY, -3) },
+      dismissReview: {
+        id: "review:weekly",
+        title: "Weekly review",
+        occurrence: WEEKLY_REVIEW_OPEN?.day ?? TODAY,
+      },
+    },
   };
 })();
 
@@ -410,7 +460,18 @@ function snapshot(): VaultSnapshot {
       reviewAvailability: DEFAULT_REVIEW_AVAILABILITY,
       agentScopes: [],
     },
-    domains: [],
+    domains: [
+      {
+        slug: "life",
+        meta: { name: "Life", sortOrder: 0, unlockedAt: "2020-06-15T12:00:00.000Z", archivedAt: null },
+        documents: {},
+      },
+      {
+        slug: "financial",
+        meta: { name: "Finance", sortOrder: 4, unlockedAt: "2020-06-15T12:00:00.000Z", archivedAt: null },
+        documents: {},
+      },
+    ] as VaultSnapshot["domains"],
     agents: [],
     decisions: [],
     log: [],
@@ -421,8 +482,9 @@ function snapshot(): VaultSnapshot {
         weeklyItems: [],
       },
       years: [],
-      tasks: [],
+      tasks: structuredClone(mapState.tasks),
       recurring: structuredClone(mapState.recurring),
+      dismissedRecurring: structuredClone(mapState.dismissed),
       liveDays: {},
       aboutMe: "",
     },
@@ -499,6 +561,33 @@ function applyRecurring(command: MapCommand): ApplyResult {
       item.dueDate = nextOccurrenceAfter(item.recurrence, floor);
       return ok(snapshot());
     }
+    case "dismissRecurring": {
+      const key = `${command.id}|${command.occurrence}`;
+      mapState.dismissed[key] = TODAY;
+      if (command.id.startsWith("review:")) return ok(snapshot());
+      const item = mapState.recurring.find((entry) => entry.id === command.id);
+      if (!item) return { ok: false, error: "Recurring task not found." };
+      if (item.dueDate !== command.occurrence) {
+        return { ok: false, error: "That occurrence is no longer due." };
+      }
+      const floor = item.dueDate > TODAY ? item.dueDate : TODAY;
+      item.dueDate = nextOccurrenceAfter(item.recurrence, floor);
+      return ok(snapshot());
+    }
+    case "updateTask": {
+      const task = mapState.tasks.find((entry) => entry.id === command.id);
+      if (!task) return { ok: false, error: "Task not found." };
+      if (command.title !== undefined) task.title = command.title.trim();
+      if (command.notes !== undefined) task.notes = command.notes;
+      if (command.column !== undefined) task.column = command.column;
+      if (command.links !== undefined) {
+        task.links = { ...task.links, ...command.links };
+        for (const [key, value] of Object.entries(command.links)) {
+          if (!value) delete task.links[key as keyof Task["links"]];
+        }
+      }
+      return ok(snapshot());
+    }
     default:
       return { ok: false, error: `unsupported map command: ${String(command.type)}` };
   }
@@ -511,7 +600,7 @@ type HarnessWindow = Window & {
   recurringTasksUnexpectedCalls?: string[];
   recurringTasksCommands?: MapCommand[];
   recurringTasksExpectations?: typeof EXPECTATIONS;
-  recurringTasksState?: () => { recurring: RecurringTask[] };
+  recurringTasksState?: () => { recurring: RecurringTask[]; tasks: Task[]; dismissed: Record<string, string> };
 };
 
 const harness = window as HarnessWindow;

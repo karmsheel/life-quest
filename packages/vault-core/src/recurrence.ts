@@ -1,5 +1,5 @@
 import { compareIso } from "./map/dates.ts";
-import { recurringState } from "./map/recurring.ts";
+import { dismissalKey, recurringState } from "./map/recurring.ts";
 import type { IsoDate, RecurringTask } from "./map/types.ts";
 import { periodBounds } from "./period.ts";
 import { openReviewPeriod, reviewOpensAt } from "./review-availability.ts";
@@ -127,6 +127,12 @@ function reviewRows(
     const entry = reviews.find(
       (review) => review.cadence === cadence && review.period === open.period,
     );
+    // A skipped review is not a done review: its notebook stays untouched, so
+    // the companion can still see the period is open. Only this card's row waits
+    // for the next period, keyed by the day its window opened.
+    if (settings.dismissed?.[dismissalKey(`review:${cadence}`, open.day)]) {
+      continue;
+    }
     // A locked review is a signed-off review: its overall scope cannot be
     // reopened, so it is done whatever a hand-edited index says.
     const done = entry?.locked === true || entry?.scopes?.overall?.status === "done";
@@ -155,6 +161,12 @@ export type DueSettings = {
    * are not owed. Omit to ignore the floor.
    */
   since?: IsoDate;
+  /**
+   * Occurrences the operator skipped, keyed by `id|due date`. Only built-in
+   * review rows need it — an operator's record moves its own due date — but one
+   * lookup covers both kinds of row.
+   */
+  dismissed?: Record<string, IsoDate>;
 };
 
 /**
