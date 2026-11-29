@@ -1105,14 +1105,16 @@ a {
 /* The build number's slot under the lockup: a column, centred on the rail. The
    number is the control (see `UpdateBadge`); "Update available" is the line under
    it, centred on the same axis, and only while there is something to install.
-   The slot is carved out of the header's drag band. The thin rail hides it:
-   56px cannot hold the version as a target. */
+   The gap under the number matches the header's gap above it, so the badge sits
+   evenly between the lockup and the caption. The slot is carved out of the
+   header's drag band. The thin rail hides it: 56px cannot hold the version as a
+   target. */
 .nav-rail__version {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.45rem;
   max-width: 100%;
   min-width: 0;
   -webkit-app-region: no-drag;
