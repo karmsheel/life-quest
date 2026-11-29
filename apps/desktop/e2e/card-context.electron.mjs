@@ -169,6 +169,19 @@ const SAMPLE = `(() => {
           right: containerRect.right,
           height: containerRect.height,
           fieldTop: composerRect ? composerRect.top : null,
+          // The page pill lives on this row with the cards now.
+          pagePillInContainer: Boolean(
+            document
+              .querySelector('[data-testid="chat-page-context"]')
+              ?.parentElement === container,
+          ),
+          pagePillOnSameLine: (() => {
+            const page = document.querySelector('[data-testid="chat-page-context"]');
+            if (!page || pills.length === 0) return false;
+            const a = page.getBoundingClientRect();
+            const b = pills[0].getBoundingClientRect();
+            return a.top < b.bottom && b.top < a.bottom;
+          })(),
         }
       : null,
     pills: pills.map((pill) => {
@@ -472,7 +485,8 @@ async function main() {
   check(
     "no-card-no-pill-and-no-context",
     bareBefore.pills.length === 0 &&
-      bareBefore.container === null &&
+      bareBefore.container?.count === 0 &&
+      bareBefore.container?.pagePillInContainer === true &&
       (bareBefore.dock?.contextCards ?? []).length === 0 &&
       (bareBefore.dock?.livePinIds ?? []).length === 0 &&
       !Object.prototype.hasOwnProperty.call(bareContext, "focusedCards") &&
@@ -485,6 +499,16 @@ async function main() {
 
   // ── 3. one pill per card, in the order added ──────────────────────────────
   await toggleCard(win, CARD_A);
+  // With one card the context row has room for both pills, which is the line
+  // the operator sees: the card and the page together above the field.
+  const oneCard = await sample(win);
+  check(
+    "the-page-pill-shares-the-card-pill-line",
+    oneCard.pills.length === 1 &&
+      oneCard.container?.pagePillInContainer === true &&
+      oneCard.container?.pagePillOnSameLine === true,
+    `one card in context: ${JSON.stringify(oneCard.container)}`,
+  );
   await toggleCard(win, CARD_B);
   await toggleCard(win, CARD_C);
   const held = await sample(win);
@@ -510,7 +534,9 @@ async function main() {
       held.container !== null &&
       held.container.testId === "chat-context-pills" &&
       held.container.count === CARDS.length &&
-      held.container.flexWrap === "wrap" &&
+      held.container.pagePillInContainer === true &&
+      held.container.pagePillOnSameLine === true &&
+      held.container.flexWrap === "nowrap" &&
       held.container.bottom <= (held.container.fieldTop ?? 0) + 1 &&
       held.container.left >= (held.composer?.left ?? 0) - 1 &&
       held.container.right <= (held.composer?.right ?? 0) + 1 &&
@@ -659,7 +685,8 @@ async function main() {
   check(
     "removing-the-last-pill-restores-the-ordinary-turn",
     afterLastPill.pills.length === 0 &&
-      afterLastPill.container === null &&
+      afterLastPill.container?.count === 0 &&
+      afterLastPill.container?.pagePillInContainer === true &&
       (afterLastPill.dock?.contextCards ?? []).length === 0 &&
       afterLastPill.inContextCards.length === 0 &&
       !Object.prototype.hasOwnProperty.call(lastContext, "focusedCards") &&

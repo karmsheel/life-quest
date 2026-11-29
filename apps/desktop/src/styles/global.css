@@ -9832,12 +9832,16 @@ button.chat-panel__activity-line:hover {
   margin-top: 0.1rem;
 }
 
-/* The cards this chat is about, stacked above the field. Three pills can arrive
-   at once, and the composer column is narrower than the board, so the row wraps
-   instead of squeezing the field or pushing the send control off the edge. */
+/* Everything that rides the next turn but is not something either side said:
+   the card pills and the page pill, on one line above the field. The row never
+   wraps — the pills' labels already ellipsize and their `min-width: 0` lets
+   them give up width on a narrow dock, so the context stays a single line and
+   the field keeps its height. `align-items: center` keeps the two pill shapes
+   on the same baseline. */
 .chat-panel__contexts {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 0.3rem;
   min-width: 0;
 }
@@ -9996,10 +10000,11 @@ button.chat-panel__activity-line:hover {
 /* The composer's surface: the field the operator writes in and the control row
    that belongs to it, inside one accent ring. The ring used to be the field's
    own border with the row one gap under it; now the box owns the ring, so the
-   model and thinking picks, the send control, the add control and the
-   page pill are all visibly part of the composer rather than a footer under it.
-   `position: relative` is what anchors the pills' menus — they open upward over
-   the transcript, because the composer is the bottom of the panel. */
+   model and thinking picks, the send control, the add control and the waiting
+   receipt are all visibly part of the composer rather than a footer under it.
+   The page pill rides the context line above the box instead. `position:
+   relative` is what anchors the pills' menus — they open upward over the
+   transcript, because the composer is the bottom of the panel. */
 .chat-panel__composer-box {
   position: relative;
   display: flex;
@@ -10022,8 +10027,8 @@ button.chat-panel__activity-line:hover {
 }
 
 /* The row inside the box's bottom edge. The leading cluster is what a turn can
-   carry; the trailing cluster is what it runs on and how it goes. The row keeps
-   the box's width and its own end padding, so the leading control sits at the
+   carry and what it runs on; the trailing cluster is only how it goes. The row
+   keeps the box's width and its own end padding, so the add control sits at the
    bottom left corner and the send control at the bottom right. */
 .chat-panel__composer-dock {
   display: flex;
@@ -10033,9 +10038,9 @@ button.chat-panel__activity-line:hover {
   padding: 0 0.4rem 0.4rem 0.45rem;
 }
 
-/* The leading cluster: add, receipt, page pill, waiting receipt. `min-width: 0`
-   lets a long page name or file name ellipsize instead of pushing the trailing
-   cluster off the row. */
+/* The leading cluster: add, the model and thinking picks, waiting receipt.
+   `min-width: 0` lets a long file name or model label ellipsize instead of
+   pushing the send control off the row. */
 .chat-panel__composer-lead {
   display: flex;
   align-items: center;
@@ -10044,10 +10049,9 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
 }
 
-/* The trailing cluster: the runtime picks, then the send/stop control, at the
-   bottom right where a thought is finished. It may give up width — the pills'
-   labels ellipsize — because the dock can be dragged down to its 300px floor
-   and the send control must not be pushed off the row. */
+/* The trailing cluster: only the send/stop control now, at the bottom right
+   where a thought is finished. It gives up no width, so the labels of the picks
+   in the leading cluster are what ellipsize on a narrow dock. */
 .chat-panel__composer-trail {
   display: flex;
   align-items: center;
@@ -10057,9 +10061,8 @@ button.chat-panel__activity-line:hover {
   margin-left: auto;
 }
 
-/* What the composer carries beside the add control: the page pill and, when one
-   is waiting, the receipt itself. `min-width: 0` lets a long page name or file
-   name ellipsize rather than push the trailing cluster off the row's right end. */
+/* The receipt waiting beside the runtime picks: `min-width: 0` lets a long file
+   name ellipsize rather than push the send control off the row's right end. */
 .chat-panel__receipts {
   display: flex;
   align-items: center;
@@ -10082,13 +10085,13 @@ button.chat-panel__activity-line:hover {
   border: 0;
 }
 
-/* The page the next turn will quote, beside the add control.
+/* The page the next turn will quote, beside the card pills above the field.
    It wears the receipt's shape and the footer line's proportions: one icon, the
-   screen's own name, and a small word for the state. The line under the field is
-   short, so the pill shrinks before it pushes the runtime pick off the right end
-   — `min-width: 0` plus an ellipsized label does that, and `max-width` stops a
-   long page name from spending the field's whole width. Off is the same pill,
-   drained: a control that disappeared when used could not be turned back on. */
+   screen's own name, and a small word for the state. The context line is short,
+   so the pill shrinks before it pushes a card pill off the edge — `min-width: 0`
+   plus an ellipsized label does that, and `max-width` stops a long page name
+   from spending the field's whole width. Off is the same pill, drained: a
+   control that disappeared when used could not be turned back on. */
 .chat-panel__page {
   display: inline-flex;
   align-items: center;
@@ -10715,18 +10718,15 @@ button.chat-panel__activity-line:hover {
   background: currentColor;
 }
 
-/* The model and thinking pills: the right end of the composer's control row,
-   the dock's take on the two pills in the Hermes Desktop composer. `margin-left:
-   auto` is what holds them at the row's trailing edge — the add and receipt
-   controls own its leading end. The wrapper paints nothing and is not a
-   positioning context; the pills' menus anchor to `.chat-panel__composer-box`
-   and open upward over the transcript. */
+/* The model and thinking pills: now at the left of the composer's control row,
+   beside the add control, in the spot the page pill used to occupy. The wrapper
+   paints nothing and is not a positioning context; the pills' menus anchor to
+   `.chat-panel__composer-box` and open upward over the transcript. */
 .chat-panel__composer-controls {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  margin-left: auto;
 }
 
 .chat-panel__pill {
@@ -10737,8 +10737,7 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
   height: 1.5rem;
   padding: 0 0.4rem;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -10758,15 +10757,24 @@ button.chat-panel__activity-line:hover {
 
 /* A pick of the operator's own reads brighter than the profile default it is
    overriding, and carries the small dot the Desktop pill uses for a pin — the
-   one sign that a turn is not running on the gateway's default any more. */
+   one sign that a turn is not running on the gateway's default any more. The
+   picked state is colour and dot only: both chips stay borderless. */
 .chat-panel__pill[data-override="true"] {
   color: var(--fg);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+/* The one line between the two borderless picks: a hairline in the gap rather
+   than a box around each label. */
+.chat-panel__pill-divider {
+  flex: none;
+  width: 1px;
+  height: 0.875rem;
+  background: var(--border);
 }
 
 /* The label ellipsizes rather than holding the pill open: the dock's control
-   row has the page pill on its leading side and the send control after the
-   pills, so a long model name has to give up width on a narrow dock. */
+   row has the add control on the picks' leading side and the send control at
+   the far end, so a long model name has to give up width on a narrow dock. */
 .chat-panel__pill-label {
   min-width: 0;
   overflow: hidden;
