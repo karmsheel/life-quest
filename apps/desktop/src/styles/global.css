@@ -5721,6 +5721,125 @@ a.home-mini-list__link:hover {
   min-width: 0;
 }
 
+/* The task line is a button, not a link: it opens this card's own detail
+   popover. It reads exactly like the old plain text until the hand arrives. */
+.home-task-row__open {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-task-row__open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.18em;
+}
+
+.home-task-row__open:focus-visible,
+.home-task-row__area:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The row's own area selector: small enough to sit on the line without
+   turning it into a form, but wide enough to name a seeded area. */
+.home-task-row__area {
+  flex: 0 0 auto;
+  max-width: 7rem;
+  margin-left: auto;
+  padding: 0.1rem 0.25rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.home-recurring-row__actions {
+  margin: -0.2rem -0.2rem 0 0;
+}
+
+/* A due row's menu sits on top of the card below it, so its own stacking
+   context has to be above the neighbouring rows. */
+.home-recurring-row .home-recurring-row__actions .task-card__menu {
+  z-index: 8;
+}
+
+/* The task detail card. Portalled to `body`, so it is ordered above the
+   shell's chrome and cannot be clipped by the Dashboard's own scroll box. */
+.home-task-detail {
+  position: fixed;
+  z-index: 70;
+  width: 22rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: min(70vh, 34rem);
+  overflow: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+.home-task-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.home-task-detail__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.home-task-detail__close {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-task-detail__close:hover {
+  background: var(--bg-subtle);
+  color: var(--fg);
+}
+
+.home-task-detail .task-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.6rem;
+}
+
+.home-task-detail .task-week-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.home-task-detail .task-week-item legend {
+  grid-column: 1 / -1;
+}
+
 /* —— Form feedback —— */
 .form-message {
   margin: 0;

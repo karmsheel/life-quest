@@ -37,6 +37,8 @@ export {
   completeRecurring,
   createRecurring,
   deleteRecurring,
+  dismissRecurring,
+  dismissalKey,
   isRecurrence,
   nextOccurrenceAfter,
   occurrenceOnOrAfter,

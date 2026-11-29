@@ -72,6 +72,7 @@ export {
   isTaskColumn,
   RECURRENCE_UNITS,
   RECURRING_HISTORY_LIMIT,
+  dismissalKey,
   isRecurrence,
   nextOccurrenceAfter,
   occurrenceOnOrAfter,

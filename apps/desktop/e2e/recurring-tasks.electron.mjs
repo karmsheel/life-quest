@@ -83,6 +83,7 @@ const SCENARIO_ORDER = [
   "card-recurring",
   "review-row",
   "card-tick",
+  "card-actions",
   "card-manage",
   "manager-list",
   "manager-create",
@@ -657,7 +658,134 @@ async function main() {
       `${refusedRow !== null}`,
   );
 
-  // ── 4. the manage link reaches the real Act page ────────────────────────────
+  // ── 4. the card's own actions: skip one occurrence, open details, file an area ──
+  step("card-actions");
+  const actionsMount = await loadCard(win);
+  const targets = actionsMount.taskActions;
+
+  // The row's Area selector reads the stored slug and offers the live areas.
+  const areaRead = await win.webContents.executeJavaScript(`(() => {
+    const filed = document.querySelector('[data-testid="task-area-${targets.filed.id}"]');
+    const unscoped = document.querySelector('[data-testid="task-area-${targets.unscoped.id}"]');
+    return {
+      filed: filed?.value ?? null,
+      unscoped: unscoped?.value ?? null,
+      options: filed ? [...filed.options].map((option) => [option.value, option.textContent.trim()]) : [],
+    };
+  })()`);
+
+  // Filing the unscoped task writes exactly one updateTask with its links.
+  const commandsBeforeArea = (await commands(win)).length;
+  const pickedArea = await setSelectByLabel(
+    win,
+    `task-area-${targets.unscoped.id}`,
+    "Life",
+  );
+  await settleFrames(win);
+  const areaCommands = (await commands(win))
+    .slice(commandsBeforeArea)
+    .filter((command) => command.type === "updateTask");
+  const areaState = await win.webContents.executeJavaScript(
+    "window.recurringTasksState()",
+  );
+  const filedTask = areaState.tasks.find((task) => task.id === targets.unscoped.id);
+
+  // A recurring row's 3-dot menu skips ONE occurrence without a completion.
+  const commandsBeforeSkip = (await commands(win)).length;
+  await clickSelector(win, `[data-testid="recurring-menu-${targets.dismissTask.id}"]`);
+  await clickSelector(
+    win,
+    `[data-testid="recurring-dismiss-${targets.dismissTask.id}"]`,
+  );
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="recurring-row-${targets.dismissTask.id}"]') === null`,
+    "the dismissed recurring row to leave the card",
+  );
+  const skipCommands = (await commands(win))
+    .slice(commandsBeforeSkip)
+    .filter((command) => command.type === "dismissRecurring");
+  const skipState = await win.webContents.executeJavaScript(
+    "window.recurringTasksState()",
+  );
+  const skippedRecord = skipState.recurring.find(
+    (item) => item.id === targets.dismissTask.id,
+  );
+
+  // A review row has no tick, but the same menu can dismiss its open window.
+  await clickSelector(
+    win,
+    `[data-testid="recurring-menu-${targets.dismissReview.id}"]`,
+  );
+  await clickSelector(
+    win,
+    `[data-testid="recurring-dismiss-${targets.dismissReview.id}"]`,
+  );
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="recurring-row-${targets.dismissReview.id}"]') === null`,
+    "the dismissed review row to leave the card",
+  );
+  const allSkipCommands = (await commands(win)).filter(
+    (command) => command.type === "dismissRecurring",
+  );
+  const reviewSkip = allSkipCommands.find(
+    (command) => command.id === targets.dismissReview.id,
+  );
+  const afterSkipState = await win.webContents.executeJavaScript(
+    "window.recurringTasksState()",
+  );
+
+  // Choosing a task title opens the board's own editor in a small popover.
+  await clickSelector(win, `[data-testid="task-detail-${targets.filed.id}"]`);
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="task-detail-card-${targets.filed.id}"]') !== null`,
+    "the task detail popover",
+  );
+  await settleFrames(win);
+  const detail = await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('[data-testid="task-detail-card-${targets.filed.id}"]');
+    if (!card) return null;
+    const labels = [...card.querySelectorAll('.task-editor__field')].map((field) => field.firstChild?.textContent?.trim());
+    return {
+      title: card.querySelector('.home-task-detail__title')?.textContent?.trim() ?? null,
+      notes: card.querySelector('textarea')?.value ?? null,
+      area: card.querySelector('[data-testid="task-area-select"]')?.value ?? null,
+      labels,
+      rect: (() => { const r = card.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width) }; })(),
+    };
+  })()`);
+  await shoot(win, "recurring-tasks-card-actions.png");
+
+  const claim = {
+    areaValue: areaRead.filed === targets.filed.areaSlug,
+    areaOption: areaRead.options.some((option) => option[0] === targets.filed.areaSlug && option[1] === targets.filed.areaName),
+    picked: pickedArea.ok && pickedArea.value === "life",
+    areaWrite: areaCommands.length === 1 && areaCommands[0].id === targets.unscoped.id && areaCommands[0].links?.domainSlug === "life",
+    areaStored: filedTask?.links?.domainSlug === "life",
+    skipWrite: skipCommands.length === 1 && skipCommands[0].id === targets.dismissTask.id && skipCommands[0].occurrence === targets.dismissTask.occurrence,
+    skipNoHistory: skippedRecord?.history?.length === 0 && skippedRecord?.dueDate !== targets.dismissTask.occurrence,
+    reviewWrite: reviewSkip?.id === targets.dismissReview.id && reviewSkip?.occurrence === targets.dismissReview.occurrence,
+    reviewStored: afterSkipState.dismissed[
+      `${targets.dismissReview.id}|${targets.dismissReview.occurrence}`
+    ] !== undefined,
+    detailTitle: detail?.title === targets.filed.title,
+    detailNotes: (detail?.notes ?? "").includes("imported statement"),
+    detailArea: detail?.area === targets.filed.areaSlug,
+    detailFields: detail !== null && ["Column", "Goal", "Project", "Area", "Date", "Year", "Monday", "Item"].every((label) => detail.labels.includes(label)),
+  };
+  check(
+    "card-actions",
+    Object.values(claim).every(Boolean),
+    `claim ${JSON.stringify(claim)}; ` +
+      `area commands ${JSON.stringify(areaCommands)}; stored ${JSON.stringify(filedTask?.links)}; ` +
+      `skip commands ${JSON.stringify(skipCommands)}; record ${JSON.stringify(skippedRecord)}; ` +
+      `review skip ${JSON.stringify(reviewSkip)}; dismissed ${JSON.stringify(afterSkipState.dismissed)}; ` +
+      `detail ${JSON.stringify(detail)}`,
+  );
+
+  // ── 5. the manage link reaches the real Act page ────────────────────────────
   step("card-manage");
   const manageMount = await loadCard(win);
   const manageCard = await sample(win, CARD_SAMPLE, "card-manage");
