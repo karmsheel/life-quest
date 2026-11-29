@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-28 · master `eb4fdc1`
+Last updated: 2026-11-29 · master `d867bd16`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,23 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.3.6**, tagged 2026-11-28 |
-| Released since | 0.3.1 (11-19), 0.3.2 (11-20), 0.3.3 (11-22), 0.3.4 (11-25), 0.3.5 (11-27) |
-| Master | `eb4fdc1` (the release commit) plus this record; the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.3.7**, tagged 2026-11-29 |
+| Released since | 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25), 0.3.3 (11-22), 0.3.2 (11-20), 0.3.1 (11-19) |
+| Master | `d867bd16` (the release commit) plus the smoke-rig fix and this record; the next queue is [`TASKS.md`](TASKS.md) |
 | Next | decide the encrypted-context-layer branch, and settle the rigs master was already red on before the phone merge |
 | Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed run at release, not in CI |
 
 ## Release history
+
+### 0.3.7 — 2026-11-29
+
+Career keeps its own book: the **Skills** page under **Plan** shows a Ledger and a Tree over
+path, skill, source and routine, and the current path's profile sets each required skill
+against its bar and computes the gap from what is still below it. Setup creates the career
+book at `domains/career/data/domain.sqlite`; an agent install files a Decision rather than
+writing rows directly. Notes focus mode drops the inner frame — a wider page, squared keys,
+and acts that wear the page's radius — and the daily-note rig now models the receipt probe
+the dock's chat makes. The wiki and every version example describe 0.3.7.
 
 ### 0.3.6 — 2026-11-28
 
@@ -91,6 +101,21 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.3.7.** No user-facing defect is recorded. The release was built on this Linux box with
+`npm run release` over green `typecheck` and `docs:check`; both assets uploaded with the
+manifest's SHA-256 (installer `f879301d…`, zip `0e9ce76a…`). The gates behaved as follows,
+recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `packaged-smoke.json` → `release-0.3.7-packaged-smoke.json` | `pass: true`, 13 checks (tracked rig, re-run after the release) | With `DISPLAY=:0` (the host's Xwayland) the shipped `.exe` runs under Wine: page target, `title=LifeQuest`, the `:8643` door and a vault opened over the bridge. The rig's literal `recent.json` path assertion failed under Wine (`Z:\home\...` instead of `/home/...`) although the entry held the right id and name; the raw report is `release-0.3.7-packaged-smoke-raw.json`. The assertion now matches the vault's identity instead, so the green report is reproducible from the tracked rig. Without a display the same `.exe` cannot create a window — hence `DISPLAY=:0` is required here. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | Real feed answered in both runs; before publishing the newest release was 0.3.6 against a 0.3.7 build (`0.3.7 -> 0.3.6`), which the rig treats as a red. After `gh release create` it reads `0.3.7 -> 0.3.7`. The pre-publish report is `update-live-feed-pre-0.3.7.json`. |
+
+The editor's npm 12 wrote a machine-local `allowScripts` block into the root manifest while
+installing dependencies; it was reverted in `d867bd16` before the tag. The release also
+needed `npm ci --allow-remote=all` here (the lock pins one remote tarball) and the Electron
+binary installed via its own install script.
 
 **0.3.6.** No user-facing defect is recorded for this window, but the release was cut over a
 red `master` and the gate it failed was `npm run typecheck`: the phone's `tsconfig.json` never
