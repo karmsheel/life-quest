@@ -650,6 +650,9 @@ const lifequest = {
     ipcRenderer.invoke("map:apply", command) as Promise<Result<unknown>>,
   goalsApply: (command: unknown) =>
     ipcRenderer.invoke("goals:apply", command) as Promise<Result<unknown>>,
+  careerGet: () => ipcRenderer.invoke("career:get") as Promise<Result<unknown>>,
+  careerApply: (command: unknown) =>
+    ipcRenderer.invoke("career:apply", command) as Promise<Result<unknown>>,
   automationList: () =>
     ipcRenderer.invoke("automation:list") as Promise<Result<unknown>>,
   automationCreate: (input: unknown) =>

@@ -26,6 +26,7 @@ import {
   Telescope,
   Users,
   WandSparkles,
+  Waypoints,
   Zap,
 } from "lucide-react";
 import type { WingId } from "./wing.ts";
@@ -48,7 +49,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Data, Pages, Documents, Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal, Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Data, Pages, Documents, Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal, Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -190,6 +191,14 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/goals",
     label: "Goals",
     icon: Goal,
+    section: "main",
+    wing: "plan",
+  },
+  {
+    id: "skills",
+    href: "/skills",
+    label: "Skills",
+    icon: Waypoints,
     section: "main",
     wing: "plan",
   },

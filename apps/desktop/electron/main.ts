@@ -1359,6 +1359,8 @@ function registerIpcHandlers() {
   ipcMain.handle("goals:apply", (_e, command: Parameters<typeof vault.goalsApply>[0]) =>
     vault.goalsApply(command),
   );
+  ipcMain.handle("career:get", () => vault.careerGet());
+  ipcMain.handle("career:apply", (_e, command: unknown) => vault.careerApply(command));
   ipcMain.handle("automation:list", () => vault.automationList());
   ipcMain.handle("automation:create", (_e, input: unknown) =>
     vault.automationCreate(input),

@@ -65,6 +65,7 @@ wants to know what is on disk and what runs where.
 |---|---|
 | [08 · Blueprints](./08-blueprints.md) | Strategy (How) plus day types, the default week and the real week |
 | [10 · Goals](./10-goals.md) | Goal records, metrics vs definitions of done, progress, deadline pressure |
+| [38 · Skills](./38-skills.md) | Career paths, the skills they require, sources, routines, and the gap to the bar |
 | [11 · Life Map](./11-life-map.md) | The year canvas and month calendar: years, events, day text, month objectives |
 
 ### Act

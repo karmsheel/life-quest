@@ -418,6 +418,30 @@ export {
   ensureFinanceMetrics,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  CAREER_KIT_ID,
+  CAREER_DOMAIN_SLUG,
+  CAREER_DB_IDS,
+  CAREER_ARCHIVED_ERROR,
+  applyCareerCommand,
+  applyCareerKitInstall,
+  readCareerBook,
+} from "./career-kit.ts";
+export type {
+  CareerBook,
+  CareerCommand,
+  CareerGap,
+  CareerLink,
+  CareerNeed,
+  CareerPath,
+  CareerRoutine,
+  CareerSkill,
+  CareerSource,
+  PathStatus,
+  SkillStage,
+  SourceKind,
+  SourceStatus,
+} from "./career-kit.ts";
 export type { FinanceMetricsInstallResult } from "./finance-kit.ts";
 export {
   DEFAULT_FX_SOURCE,

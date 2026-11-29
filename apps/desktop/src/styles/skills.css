@@ -1,0 +1,191 @@
+/* Plan → Skills. The ledger edits the career book; the tree draws the same rows. */
+
+.skills-page {
+  --skills-radius: 2px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.skills-page__header .wing-eyebrow {
+  margin-bottom: 0.15rem;
+}
+
+.skills-page__switch {
+  align-self: flex-start;
+}
+
+.skills-banner,
+.skills-panel,
+.skills-setup {
+  border: 2px solid var(--border);
+  border-radius: var(--skills-radius);
+  background: var(--bg-panel);
+  padding: 0.85rem 1rem;
+}
+
+.skills-banner {
+  margin: 0;
+}
+
+.skills-error {
+  margin: 0;
+  color: var(--amber);
+}
+
+.skills-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.skills-path {
+  border: 2px solid var(--border);
+  border-radius: var(--skills-radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  padding: 0.3rem 0.65rem;
+  cursor: pointer;
+}
+
+.skills-path.is-selected {
+  border-color: var(--accent);
+}
+
+.skills-path.is-current {
+  color: var(--fg);
+}
+
+.skills-path__mark {
+  color: var(--muted);
+  margin-left: 0.35rem;
+}
+
+.skills-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.skills-section h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.skills-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.skills-meta label,
+.skills-form label,
+.skills-page .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.skills-page input,
+.skills-page select {
+  border: 2px solid var(--border);
+  border-radius: var(--skills-radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+}
+
+.skills-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.skills-table th,
+.skills-table td {
+  text-align: left;
+  padding: 0.4rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.skills-table th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.skills-below {
+  color: var(--amber);
+  font-size: 0.85rem;
+}
+
+.skills-also {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.skills-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+.skills-form button,
+.skills-inline {
+  align-self: flex-end;
+}
+
+.skills-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.skills-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.skills-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.skills-tree__path {
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+
+.skills-tree__node {
+  border: 2px solid var(--border);
+  border-radius: var(--skills-radius);
+  background: var(--bg);
+  padding: 0.35rem 0.6rem;
+  margin: 0.35rem 0;
+}
+
+.skills-tree__node--practicing {
+  border-color: var(--amber);
+}
+
+.skills-tree__node--can-do {
+  border-color: var(--green);
+}
+
+.skills-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--fg);
+}
