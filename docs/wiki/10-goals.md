@@ -233,6 +233,7 @@ written directly.
 
 - [Wiki home](./index.md)
 - [Areas](./05-areas.md)
+- [Skills](./38-skills.md)
 - [Life Map](./11-life-map.md)
 - [Projects](./12-projects.md)
 - [Reviews](./18-reviews.md)

@@ -42,6 +42,7 @@ const PATH_WING: Record<string, WingId> = {
   "/vision": "define",
   "/ideal-state": "define",
   "/goals": "plan",
+  "/skills": "plan",
   "/projects": "execute",
   "/chart": "plan",
   "/blueprints": "plan",

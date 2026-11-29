@@ -34,6 +34,7 @@ export type EyebrowPage =
   | "Ideal State"
   // Plan
   | "Goals"
+  | "Skills"
   | "Life Map"
   | "Blueprints"
   // Act

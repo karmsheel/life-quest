@@ -163,7 +163,11 @@ function renderStructured(
     case "agent-pairing":
       return <PairingBody body={body} />;
     case "kit-install":
-      return <p className="decision-lead">Install the Finance kit.</p>;
+      return (
+        <p className="decision-lead">
+          {target.kit === "career" ? "Install the Career kit." : "Install the Finance kit."}
+        </p>
+      );
     case "assumption-set":
       return <AssumptionBody body={body} lookups={lookups} />;
     case "view":
