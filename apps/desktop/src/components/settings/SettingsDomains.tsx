@@ -1,5 +1,5 @@
-import { FormEvent, useMemo, useState } from "react";
-import { Layers } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Layers, Plus } from "lucide-react";
 import {
   DOCUMENT_KIND_LABELS,
   DOCUMENT_KINDS,
@@ -11,6 +11,7 @@ import { SettingsSection } from "@/components/ui/SettingsSection";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { api } from "@/lib/ipc";
 import { useVault } from "@/state/VaultProvider";
+import { CreateAreaDialog } from "./CreateAreaDialog";
 
 /**
  * Settings → Areas.
@@ -48,6 +49,7 @@ export function SettingsDomains() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const [renamingSlug, setRenamingSlug] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -56,8 +58,13 @@ export function SettingsDomains() {
   /** Archive and delete ask in the app's own dialog, not the platform's. */
   const { ask, dialog } = useConfirm();
 
-  async function onCreate(e: FormEvent) {
-    e.preventDefault();
+  function openCreate() {
+    setName("");
+    setCreateError(null);
+    setCreateOpen(true);
+  }
+
+  async function createArea() {
     const trimmed = name.trim();
     if (!trimmed) return;
     setCreateError(null);
@@ -69,6 +76,7 @@ export function SettingsDomains() {
         return;
       }
       setName("");
+      setCreateOpen(false);
       await refresh();
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Failed to create");
@@ -234,6 +242,12 @@ export function SettingsDomains() {
       subtitle="Activate an area to filter the app. Life shows everything."
       contentClassName="domains-manager"
     >
+        <div className="domains-manager__header">
+          <Button variant="primary" aria-haspopup="dialog" onClick={openCreate}>
+            <Plus size={14} /> Create area
+          </Button>
+        </div>
+
         {locked.length > 0 ? (
           <>
             <h3 className="domains-manager__section-title">
@@ -269,7 +283,7 @@ export function SettingsDomains() {
         <h3 className="domains-manager__section-title">Your areas</h3>
 
         {live.length === 0 ? (
-          <p className="muted">No areas yet. Create one below.</p>
+          <p className="muted">No areas yet. Create one above.</p>
         ) : (
           <div className="domains-manager__grid">
             {live.map((d) => {
@@ -414,37 +428,15 @@ export function SettingsDomains() {
           </>
         ) : null}
 
-        <form
-          className="domains-manager__create"
-          onSubmit={(e) => void onCreate(e)}
-        >
-          <h3 className="domains-manager__section-title">Create area</h3>
-          <div className="domains-manager__create-row">
-            <label className="field domains-manager__name-field">
-              <span>Name</span>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Woodworking"
-                disabled={creating}
-              />
-            </label>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={creating || !name.trim()}
-            >
-              {creating ? "Creating…" : "Create"}
-            </Button>
-          </div>
-          {createError ? (
-            <p className="form-error" role="alert">
-              {createError}
-            </p>
-          ) : null}
-        </form>
+        <CreateAreaDialog
+          open={createOpen}
+          name={name}
+          error={createError}
+          creating={creating}
+          onNameChange={setName}
+          onCreate={() => void createArea()}
+          onCancel={() => setCreateOpen(false)}
+        />
 
       {dialog}
     </SettingsSection>

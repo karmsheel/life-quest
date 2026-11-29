@@ -73,8 +73,9 @@ const domain = (
 /**
  * The vault as the settings page sees it: the base `life` area (never listed), two
  * unlocked areas, one archived area, and two seeded areas still locked. So the
- * page has all four blocks the contract names — Unlock another area, Your areas,
- * Archived, Create area — and the base area must stay invisible in every one.
+ * page has the create button at the top and the three blocks the contract names —
+ * Unlock another area, Your areas, Archived — and the base area must stay
+ * invisible in every one.
  */
 const SNAPSHOT = {
   rootPath: "C:/harness-vault",
@@ -109,8 +110,13 @@ const SNAPSHOT = {
   weeklyFileCount: 0,
 };
 
-type Calls = { archive: string[]; remove: string[]; unlock: string[] };
-const calls: Calls = { archive: [], remove: [], unlock: [] };
+type Calls = {
+  archive: string[];
+  remove: string[];
+  unlock: string[];
+  create: string[];
+};
+const calls: Calls = { archive: [], remove: [], unlock: [], create: [] };
 
 const bridge: Record<string, unknown> = {
   // A fresh object each read, like the real snapshot: the page's own `refresh()`
@@ -119,9 +125,26 @@ const bridge: Record<string, unknown> = {
   vaultGetSnapshot: () => ok(structuredClone(SNAPSHOT)),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},
+  // ThemeProvider reads the profile's theme files at mount and subscribes for
+  // companion writes. The generic `ok(null)` fallback is wrong for all three:
+  // `themesList` is iterated, and `onThemesChanged` hands back an unsubscribe
+  // the StrictMode cleanup calls — a Promise there throws and unmounts the page.
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  onThemesChanged: () => () => {},
   domainArchive: (slug: string) => {
     calls.archive.push(slug);
     return ok(null);
+  },
+  // Creating appends a live area to the fixture the same way the engine does,
+  // so the page's own refresh() after the popup closes shows the new card.
+  domainCreate: ({ name }: { name: string }) => {
+    calls.create.push(name);
+    const slug =
+      name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") ||
+      "domain";
+    SNAPSHOT.domains.push(domain(slug, name, SNAPSHOT.domains.length, null));
+    return ok({ slug });
   },
   domainDelete: (slug: string) => {
     calls.remove.push(slug);
