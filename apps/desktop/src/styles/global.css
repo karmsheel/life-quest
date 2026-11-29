@@ -1953,25 +1953,11 @@ a {
   font-weight: 600;
 }
 
-.domains-manager__create {
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  padding: 0.9rem 1rem;
+/* The page's one act sits at the top; the name it needs is asked in the
+   create-area popup, not in a form at the foot of the page. */
+.domains-manager__header {
   display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.domains-manager__create-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  align-items: flex-end;
-}
-
-.domains-manager__name-field {
-  flex: 1 1 12rem;
-  min-width: 8rem;
+  justify-content: flex-end;
 }
 
 .domains-manager__grid {
@@ -3004,7 +2990,7 @@ a {
   margin-top: 0.25rem;
 }
 
-/* —— Confirm dialog —— */
+/* —— In-window dialogs: confirm & create-area —— */
 /* The app's own confirmation, centred in the application window. A
    `window.confirm` is owned by the platform and centres on the display instead,
    which a half-width window shows as a dialog floating over the desktop.
@@ -3015,8 +3001,10 @@ a {
    token is the ink, so at night the veil was paper-white (a struck-out page
    rather than a dimmed one) and by day it was a grey wash. The backdrop lives on
    `body` (see `ConfirmDialog`), so its z-index orders it in the window's stack
-   rather than in the column of whatever pane asked the question. */
-.confirm-dialog-backdrop {
+   rather than in the column of whatever pane asked the question. The
+   create-area popup shares this scrim and the same modal promise. */
+.confirm-dialog-backdrop,
+.create-area-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -3051,6 +3039,39 @@ a {
 }
 
 .confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* —— Create-area popup —— */
+/* The name-and-Enter prompt behind the top button. Same card material as the
+   confirm dialog, one step narrower because it asks for exactly one field. */
+.create-area-dialog {
+  width: min(22rem, 100%);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  padding: 1rem 1.1rem 1.1rem;
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.create-area-dialog__title {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.create-area-dialog__hint {
+  margin: 0 0 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.create-area-dialog__field {
+  margin-bottom: 0.9rem;
+}
+
+.create-area-dialog__actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
