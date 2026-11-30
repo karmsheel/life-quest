@@ -182,7 +182,11 @@ vault's own binding.
    list stays; the control now reads **Exit full screen chat**. **Mod+Shift+F** is
    the shortcut from anywhere; the title bar carries no second door. The mode is
    session-only — it resets on relaunch, and collapsing the dock leaves it and
-   brings the page back.
+   brings the page back. Walking to another page — a page row in the rail, a
+   wing tab, or a page shortcut — also leaves it and opens that page, while the
+   row of the page already in front leaves the mode on. A sheet (Settings, the
+   Decisions inbox) sits over the page rather than replacing it, so it leaves the
+   mode alone.
 
 ### Search and the archive
 

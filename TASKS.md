@@ -12,7 +12,13 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **A page walk leaves full-screen chat.**
+  branch: `fix/chat-focus-page-walk` (worktree) · scope: `ChatDockProvider`, the chat-focus rig,
+  and the studio, companion and workflow wiki pages · proof:
+  `lifequest-e2e <worktree> tests/chat-focus-e2e.test.ts` →
+  `apps/desktop/e2e/artifacts/chat-focus.json` + `chat-focus-page-walk.png` · plan: clicking
+  another page in the rail while the chat holds the workspace exits the mode and opens that
+  page; the row already in front is not a walk, and a sheet leaves the mode alone.
 
 ## Next
 
