@@ -83,6 +83,9 @@ but the lens has goals.
 | Goal row | Name, **Open** or **Done**, area or **Unassigned**, deadline, `current/target metric`, the definition of done, the number of linked events, and a truncated notes line |
 | Error line | The vault's reason when a write is refused |
 
+The page head, the goal list and the composer wear the shared studio chrome: a
+full-width sheet, grey eyebrow, 1.5rem title, short lead and 2px panels.
+
 The form's measure switch is a segmented control labelled **Metric** and
 **Definition of done**. The numeric fields accept blanks; a metric and a target
 must be given together.

@@ -89,6 +89,9 @@ checklist with no rows, and **No weekly items.** under Weekly-only items.
 | **Default week** | Seven weekday selects plus the weekly-only item list |
 | **Real week** | Week picker, **Inheriting**/**Detached** badge, **Reset to default**, **Events this week**, seven day columns, weekly-only items, and the hourly grid |
 
+The page head and every block below it wear the shared studio chrome: grey
+eyebrow, 1.5rem title, one-line lead and 2px panels.
+
 Loading shows **Loading map…**; a map that cannot be read shows the vault's
 error instead of the panels.
 

@@ -26,10 +26,13 @@ export function DoctrineIndex({
   kinds,
   basePath = "/blueprints",
   layout = "list",
+  studio = false,
 }: {
   kinds: DocumentKind[];
   basePath?: DoctrineBasePath;
   layout?: "list" | "cards";
+  /** Dress each area as a studio panel with the shared chrome and a count. */
+  studio?: boolean;
 }) {
   const { snapshot } = useVault();
   const lens = useDomainLens();
@@ -46,8 +49,22 @@ export function DoctrineIndex({
   return (
     <div className="doctrine-index">
       {domains.map((domain) => (
-        <section key={domain.slug} className="doctrine-index__group">
-          <h2 className="doctrine-index__heading">{domain.meta.name}</h2>
+        <section
+          key={domain.slug}
+          className={
+            studio
+              ? "doctrine-index__group studio-panel"
+              : "doctrine-index__group"
+          }
+        >
+          {studio ? (
+            <div className="studio-panel__head">
+              <h2 className="doctrine-index__heading">{domain.meta.name}</h2>
+              <span className="studio-panel__count">{kinds.length}</span>
+            </div>
+          ) : (
+            <h2 className="doctrine-index__heading">{domain.meta.name}</h2>
+          )}
           {layout === "cards" ? (
             <div
               className="doctrine-index__cards"

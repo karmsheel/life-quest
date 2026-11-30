@@ -40,7 +40,7 @@ export function DefaultWeek({ state, year, onCommand }: Props) {
   const { types, week } = library(state, year);
 
   return (
-    <section className="arch-panel">
+    <section className="arch-panel studio-panel">
       <h3>Default week</h3>
       <div className="arch-weekdays">
         {WEEKDAYS.map(({ label, value }) => (

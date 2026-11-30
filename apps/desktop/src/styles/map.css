@@ -5,28 +5,11 @@
    edge, its own scroller — which left the map reading as a different surface
    from every board beside it. */
 
+/* The page and its head wear the shared studio-sheet chrome; only the map's
+   own tokens and the drawing inside its panels live here. */
 .life-map {
   --fg-muted: var(--muted);
   --map-event-default: var(--fg-muted);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-board-gap);
-}
-
-.life-map__chrome {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.5rem 0.75rem;
-}
-
-.life-map__chrome h1,
-.blueprints .life-map__chrome h1 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0;
-  margin-right: auto;
 }
 
 /* The eyebrow sits above the title, so the two stack in one column and the
@@ -74,13 +57,6 @@
 }
 
 /* —— North Star / How strip —— */
-.doctrine-strip {
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 0.6rem 0.8rem;
-  background: var(--bg-panel);
-}
-
 .doctrine-strip__head {
   display: flex;
   align-items: center;
@@ -119,12 +95,6 @@
   color: var(--amber);
 }
 
-.life-map .dashboard-body {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-board-gap);
-}
-
 .life-map .quarters {
   flex: 1;
   display: flex;
@@ -137,10 +107,6 @@
   display: grid;
   grid-template-columns: 2.4rem repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 0.65rem;
 }
 
 .life-map .quarter h3 {
@@ -223,12 +189,7 @@
 [data-map-color="pink"] { background-color: var(--map-pink); }
 
 .life-map .event-panel {
-  width: 260px;
-  flex-shrink: 0;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 0.7rem;
+  min-width: 0;
 }
 
 .life-map .event-heading {
@@ -239,7 +200,7 @@
   margin: 0 0 0.5rem;
 }
 
-.life-map .event-panel h3 {
+.life-map .event-panel h2 {
   margin: 0;
 }
 
@@ -447,9 +408,6 @@
 .blueprints {
   --fg-muted: var(--muted);
   --map-event-default: var(--fg-muted);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-board-gap);
 }
 
 .blueprints button,
@@ -457,13 +415,6 @@
 .blueprints select,
 .blueprints textarea {
   border-radius: 2px;
-}
-
-.arch-panel {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 0.75rem;
 }
 
 .arch-panel h3 {
@@ -597,7 +548,7 @@
 .arch-badge {
   display: inline-block;
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--studio-radius);
   font-size: 0.8rem;
   font-weight: 600;
 }

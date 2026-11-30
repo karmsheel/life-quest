@@ -63,10 +63,10 @@ export function Dashboard({
         {year.year} Dashboard (Macro Scope)
       </h2>
       {readOnly && <p className="archive-banner">Read-only archive</p>}
-      <div className="dashboard-body">
+      <div className="dashboard-body studio-sheet__split">
         <div className="quarters">
           {QUARTERS.map((q) => (
-            <div key={q.id} className="quarter">
+            <div key={q.id} className="quarter studio-panel">
               <h3>{q.id}</h3>
               {q.months.map((month) => {
                 const days = dashboardDays(year, month);
