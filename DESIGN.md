@@ -46,6 +46,12 @@ Last verified: 2026-11-27 · LifeQuest 0.3.5 · screenshots captured 2026-11-21 
 
 *The keyboard-shortcuts sheet over the studio. Rig `keyboard-shortcuts.electron.mjs`, captured 2026-11-26.*
 
+![The What's new sheet over the studio](docs/design/screens/whats-new.png)
+
+*The What's new sheet, opened by the real gate over the shell: the drawn cover, the
+release's kicker and sections, and the sheet's two doors. Rig `whats-new.electron.mjs`,
+captured 2026-11-30.*
+
 ## Color
 
 **Three layers, one direction:** primitives (hex, only in `tokens.css` and skin palettes) → semantic CSS variables (shadcn-style names) → Life Quest extensions. `--bg`, `--text`, `--accent`, `--muted` and the rest are compatibility aliases only (`tokens.css:198-220`); new UI uses the semantic name. Skins write semantic and extension names onto `<html>` and must not inline alias names.
@@ -216,6 +222,8 @@ The shared primitives live in `apps/desktop/src/components/ui/`; features use th
 **PageMenu** — every lockable page's actions behind one three-dot trigger, with the page lock as the first item (`menuitemcheckbox`). The popover is anchored right-aligned, portalled, mounted only while open; actions close it and return focus to the trigger before running. **ConfirmDialog** is the app's own confirmation, portalled to `body` (a fixed backdrop inside a pane is trapped in that pane's stack), `role="dialog"`, `aria-modal`, Escape and scrim-click cancel, and Cancel takes initial focus so a stray Enter cannot confirm.
 
 **Sheets, including focus mode** — `SheetOverlay` is the shared frame (settings, decisions, focus): the window dims and blurs behind a portalled panel, three ways out (cross, scrim, Escape), a focus trap and `aria-modal` promised into being, and the exit motion deferred 140ms before the route changes. Each sheet caps its own measure; a window wider than the measure grows mat around it. **Focus mode** is the Daily Note's page at `56rem`: the page behind is blurred harder (texture, not context), its chrome is nothing — no title band, no subtitle, no pager — and the cross is pinned top-right so it does not push the heading off centre. The day's date is the page's one `h1`, centred over the prose; the sheet title is not removed but hidden and still labels the dialog for a screen reader, because a page headed twice is a page with two names. The autosave band is always mounted and reserves its height, so "Saving…" arrives where space already was, and the day's acts (Analyze note first) sit at the foot, not in window chrome. The body pads the page wider at its sides than the other sheets do, and the note carries the page's own leading under the date; the note box takes the sheet's remaining height under the heading and paints no frame or fill of its own — the sheet is the page, so its border is the only line around the prose — and a long day scrolls inside it while the heading stays put.
+
+**The What's new sheet** — the panel that opens once after an update is the app's one reading surface about itself: `min(36rem)` on the card ladder, a `6.75rem` cover of four hairline contours and one dashed trail drawn in the brand ink (no bitmap, texture or second frame), a small **Update** pill, then the release's kicker, title and notes. The notes are sections — New, Improved, Fixed — of headline-plus-one-sentence rows, each with a `1.65rem` icon tile on the accent's quiet fill; the same renderer folds into the update dialog at its compact step, so an offer and a past release describe themselves the same way. The footer is two pills, **All releases** (outline) and **Got it** (primary), and the panel installs nothing. It is the one place the app draws its own landscape, and the only sheet whose cover is drawn rather than implied.
 
 **LiveMarkdownEditor** (`.note-live`) — the studio's one markdown surface. Every editor that writes markdown (daily note, doctrine document, review) is this box: the file reads as prose and the block under the caret is its raw markdown, in place, one blank line between blocks, and blank lines are the operator's. A locked document renders the same box read-only with no writing line. There is no split editor and no preview pane.
 

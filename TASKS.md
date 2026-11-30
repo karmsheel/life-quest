@@ -12,8 +12,15 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**; the release that closed the phone
-  window is in **Done this cycle** with its tag and its artifacts.
+- **What's new after an update: the release as a reading sheet, not a wall of notes.**
+  branch: `feat/whats-new` · scope: the new `WhatsNewDialog` / `WhatsNewGate` / `ReleaseNotes`
+  components and `lib/whats-new.ts`, the update offer's folded notes, Settings → Updates'
+  **What's new** door, the updater's `current` answer, the wiki's updates page, `DESIGN.md`
+  and the screenshot · proof: `lifequest-e2e <worktree> tests/whats-new-e2e.test.ts` →
+  `apps/desktop/e2e/artifacts/whats-new.json` plus `whats-new-studio.png`,
+  `whats-new.png` and `whats-new-light.png`; `npm run typecheck` and `npm run docs:check`
+  green · plan: this item and `docs/wiki/27-updates.md`. The ordered queue is under
+  **Next**.
 
 ## Next
 

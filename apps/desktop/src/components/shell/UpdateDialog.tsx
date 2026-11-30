@@ -1,7 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
+import { releaseForVersion } from "@/lib/whats-new";
 import { useUpdate } from "@/state/UpdateProvider";
+import { ReleaseNotes } from "./ReleaseNotes";
 
 /** Bytes as the operator reads them: one decimal, and the unit that fits. */
 function human(bytes: number): string {
@@ -107,6 +109,17 @@ export function UpdateDialog({
     installer: null,
     notes: "",
   };
+  // The offer's own notes, read as the release page wrote them. The curated copy
+  // is a fallback only: an offer must describe the release it is offering, not a
+  // summary the app happens to ship for a different version.
+  const offerNotes = offer
+    ? releaseForVersion(offer.latest, {
+        notes: offer.notes,
+        publishedAt: offer.publishedAt,
+        releaseUrl: offer.releaseUrl,
+        title: offer.title,
+      })
+    : null;
   const done = percent(progress?.downloaded ?? 0, progress?.total ?? 0);
 
   const kicker =
@@ -205,9 +218,17 @@ export function UpdateDialog({
               {notesOpen ? "Hide what changed" : "What changed"}
             </button>
             {notesOpen ? (
-              // The release body is markdown on GitHub and plain text here: it is
-              // shown as the operator wrote it, never parsed into the app.
-              <pre className="update-dialog__notes-body">{notes}</pre>
+              // The release body is Markdown on GitHub. It is read into the same
+              // sections and items the What's new sheet draws, so an offer and a
+              // past release describe themselves the same way; an unreadable body
+              // falls back to the text as written.
+              <div className="update-dialog__notes-body">
+                {offerNotes ? (
+                  <ReleaseNotes release={offerNotes} compact />
+                ) : (
+                  <pre className="update-dialog__notes-raw">{notes}</pre>
+                )}
+              </div>
             ) : null}
           </div>
         ) : null}
