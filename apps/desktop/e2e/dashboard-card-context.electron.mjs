@@ -68,6 +68,9 @@
  * 15. `a-task-can-be-deleted-from-its-details` — the popover opened from a row
  *     carries **Delete task** below its fields, and pressing it writes
  *     `deleteTask` and takes the row off the card.
+ * 16. `an-area-lens-filters-the-task-lanes` — the board's area is the card's
+ *     filter: Financial draws its own task and the unassigned one, Career draws
+ *     its own and the unassigned one, and Life draws all three.
  *
  * The pre-existing dashboard claims — the pin board behind the page menu, its
  * write, a locked board's missing add path and menu, the per-card menu's
@@ -2113,6 +2116,78 @@ async function main() {
         column.tasks.every((task) => /^Mark ".+" done$/.test(task.checkbox ?? "")),
       ),
     `the cards read ${JSON.stringify(homeCards)}`,
+  );
+
+  step("area-filter");
+  // ── 25. the area lens filters the card's task lanes ──────────────────────
+  // The board's area picker is the card's filter too. Unassigned work shows in
+  // every lens; a task filed under an area shows only in that area's lens. The
+  // recurring rows are not filtered — a recurring task carries no area.
+  const taskCardState = () =>
+    win.webContents.executeJavaScript(
+      `(() => ({
+         headings: [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')]
+           .map((el) => (el.textContent || '').trim()),
+         titles: [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-list .home-task-row__title')]
+           .map((el) => (el.textContent || '').trim()),
+         areas: [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-list .home-task-row__area')]
+           .map((el) => el.value),
+         title: (() => {
+           const h = document.querySelector('.home-dashboard__title');
+           return h ? [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => (n.textContent || '').trim()).join('').trim() : null;
+         })(),
+       }))()`,
+    );
+  const setLens = async (slug, expectedTitle, expectedHeadings) => {
+    await win.webContents.executeJavaScript(
+      `window.dashboardCardContextSetLens(${slug === null ? "null" : JSON.stringify(slug)})`,
+    );
+    await waitFor(
+      win,
+      `(() => {
+         const h = document.querySelector('.home-dashboard__title');
+         const text = h ? [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => (n.textContent || '').trim()).join('').trim() : null;
+         return text === ${JSON.stringify(expectedTitle)};
+       })()`,
+      `the ${expectedTitle} lens to be active`,
+    );
+    await waitFor(
+      win,
+      `JSON.stringify([...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')].map((el) => (el.textContent || '').trim())) === ${JSON.stringify(JSON.stringify(expectedHeadings))}`,
+      `the card to draw ${expectedHeadings.join(" / ")} in ${expectedTitle}`,
+    );
+    await sleep(160);
+    return taskCardState();
+  };
+
+  const financialLens = await setLens("financial", "Financial", ["Today 2", "This week 0"]);
+  const careerLens = await setLens("career", "Career", ["Today 1", "This week 1"]);
+  // The picture of the filter: Career's board keeps the unassigned card and
+  // Career's own, and the card no longer draws Financial's.
+  fs.writeFileSync(
+    path.join(artifactsDir, "dashboard-card-context-area-filter.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+  const lifeLens = await setLens(null, "Life", ["Today 2", "This week 1"]);
+  checks.areaFilter = { financial: financialLens, career: careerLens, life: lifeLens };
+  check(
+    "an-area-lens-filters-the-task-lanes",
+    JSON.stringify(financialLens.headings) === JSON.stringify(["Today 2", "This week 0"]) &&
+      JSON.stringify(financialLens.titles) ===
+        JSON.stringify(["Draft the ledger import", "Reply to the accountant"]) &&
+      !financialLens.titles.includes("Close the books") &&
+      financialLens.areas.includes("financial") &&
+      // Career keeps the unassigned card and its own, and hides Financial's.
+      JSON.stringify(careerLens.headings) === JSON.stringify(["Today 1", "This week 1"]) &&
+      JSON.stringify(careerLens.titles) ===
+        JSON.stringify(["Draft the ledger import", "Close the books"]) &&
+      !careerLens.titles.includes("Reply to the accountant") &&
+      careerLens.areas.includes("career") &&
+      // The Life lens is the whole board again.
+      JSON.stringify(lifeLens.headings) === JSON.stringify(["Today 2", "This week 1"]) &&
+      lifeLens.titles.length === 3,
+    `the area filter read Financial=${JSON.stringify(financialLens)}, Career=${JSON.stringify(careerLens)}, ` +
+      `Life=${JSON.stringify(lifeLens)}`,
   );
 
   // The card the run is about, with work in both lanes: the two horizons side

@@ -42,7 +42,7 @@ import type {
 } from "@lifequest/vault-core";
 import HomePage from "@/pages/HomePage";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
-import { VaultProvider } from "@/state/VaultProvider";
+import { useVault, VaultProvider } from "@/state/VaultProvider";
 import { ChatDockProbe } from "./chat-dock-probe";
 import { applyAppSkin } from "./apply-app-skin";
 import "@/styles/global.css";
@@ -93,6 +93,8 @@ type HarnessWindow = Window & {
   dashboardCardContextMapCommands?: unknown[];
   dashboardCardContextSetBoard?: (pins: Pin[], locked: boolean) => boolean;
   dashboardCardContextRender?: (generation: number) => boolean;
+  /** Switch the area lens through the provider's own setter. */
+  dashboardCardContextSetLens?: (slug: string | null) => boolean;
 };
 
 const harness = window as HarnessWindow;
@@ -129,6 +131,19 @@ const SNAPSHOT: VaultSnapshot = {
         description: null,
         color: null,
         sortOrder: 3,
+        archivedAt: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      documents: {} as DomainRecord["documents"],
+    },
+    {
+      slug: "career",
+      meta: {
+        name: "Career",
+        description: null,
+        color: null,
+        sortOrder: 4,
         archivedAt: null,
         createdAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
@@ -183,7 +198,7 @@ const SNAPSHOT: VaultSnapshot = {
         title: "Reply to the accountant",
         notes: "",
         column: "today",
-        links: {},
+        links: { domainSlug: "financial" },
         origin: "operator",
       },
       {
@@ -191,7 +206,7 @@ const SNAPSHOT: VaultSnapshot = {
         title: "Close the books",
         notes: "",
         column: "this-week",
-        links: {},
+        links: { domainSlug: "career" },
         origin: "agent",
       },
     ],
@@ -381,11 +396,15 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {  r
     // field asks this on mount. No projects are needed for these claims.
     projectsList: async () => ok({ records: [], skipped: 0 }),
     domainGetActive: async () => null,
+    domainSetActive: async (slug: unknown) => ok(slug === null ? null : String(slug)),
     onVaultFileChanged: () => () => {},
     decisionList: async () => ok([]),
     logList: async () => ok(SNAPSHOT.log),
     pageList: async () => ok(pages),
-    viewList: async () => ok(views.slice()),
+    // Views belong to the area whose database they read. The fixture's two saved
+    // views are Financial's; the Career area has none, exactly as a real vault
+    // would, so the Life board does not list one view twice under two slugs.
+    viewList: async (slug: unknown) => ok(slug === "financial" ? views.slice() : []),
     viewGet: async (_slug: unknown, viewId: unknown) => {
       const view = views.find((v) => v.id === viewId);
       return view ? ok(view) : { ok: false, error: `View not found: ${String(viewId)}` };
@@ -492,6 +511,24 @@ harness.dashboardCardContextSetBoard = (pins, locked) => {
   return true;
 };
 
+/**
+ * The area picker's control surface for the rig.
+ *
+ * The card's filter is the lens the app is running under, so a claim about the
+ * filter has to switch the lens the way the shell's area picker does: through
+ * `VaultProvider`'s own `setActiveSlug`. This probe exposes that one call and
+ * nothing else, so a driver can put the page in Financial or Career without
+ * rebuilding the provider.
+ */
+function LensProbe() {
+  const { setActiveSlug } = useVault();
+  harness.dashboardCardContextSetLens = (slug) => {
+    void setActiveSlug(slug);
+    return true;
+  };
+  return null;
+}
+
 function Harness({ generation }: { generation: number }) {
   const commits = useRef(0);
   useEffect(() => {
@@ -502,6 +539,7 @@ function Harness({ generation }: { generation: number }) {
     <div style={{ width: 1180, margin: "0 auto" }}>
       <MemoryRouter initialEntries={["/"]}>
         <VaultProvider>
+          <LensProbe />
           <ChatDockProvider>
             <ChatDockProbe channel="dashboardCardContext" />
             {/* `key` forces VaultProvider to re-read the board, so a driver can

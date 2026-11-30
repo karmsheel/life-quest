@@ -18,6 +18,7 @@ import {
 import { api } from "@/lib/ipc";
 import { dueStateLabel } from "@/lib/recurring-copy";
 import { useVault } from "@/state/VaultProvider";
+import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { BuiltInBadge } from "@/components/home/BuiltInBadge";
 import {
   COLUMN_LABELS,
@@ -58,6 +59,7 @@ function localDayOf(timestamp: string): string | undefined {
  */
 export function TodayWeekCard() {
   const { snapshot, refresh, reloadGeneration } = useVault();
+  const lens = useDomainLens();
   const [doneBusyId, setDoneBusyId] = useState<string | null>(null);
   const [recurringBusyId, setRecurringBusyId] = useState<string | null>(null);
   const [areaBusyId, setAreaBusyId] = useState<string | null>(null);
@@ -93,13 +95,35 @@ export function TodayWeekCard() {
     })();
   }, [reloadGeneration]);
 
+  /**
+   * The board's area lens is this card's filter.
+   *
+   * A task filed under a life area belongs to that area's board, so the card
+   * only draws the tasks that are the board's business: unassigned work (no area
+   * yet claims it) and work filed under the area being looked at. The Life lens
+   * is the whole board, so it draws every task. The filter is read here rather
+   * than passed from the page because the card is also handed to the companion
+   * and to rigs on its own, and the lens is the same fact either way.
+   *
+   * The recurring rows are not filtered: a recurring task is a standing schedule,
+   * not a board card, and it carries no area of its own.
+   */
+  const lensSlug = lens.kind === "domain" ? lens.slug : null;
+  const visibleTasks = useMemo(() => {
+    const tasks = snapshot?.map?.tasks ?? [];
+    if (lensSlug === null) return tasks;
+    return tasks.filter(
+      (task) => !task.links.domainSlug || task.links.domainSlug === lensSlug,
+    );
+  }, [snapshot?.map?.tasks, lensSlug]);
+
   const todayTasks = useMemo(
-    () => (snapshot?.map?.tasks ?? []).filter((t) => t.column === "today"),
-    [snapshot?.map?.tasks],
+    () => visibleTasks.filter((t) => t.column === "today"),
+    [visibleTasks],
   );
   const weekTasks = useMemo(
-    () => (snapshot?.map?.tasks ?? []).filter((t) => t.column === "this-week"),
-    [snapshot?.map?.tasks],
+    () => visibleTasks.filter((t) => t.column === "this-week"),
+    [visibleTasks],
   );
 
   /**

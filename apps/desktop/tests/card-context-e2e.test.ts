@@ -167,6 +167,7 @@ describe("dashboard card context e2e", () => {
       "deleting-a-page-takes-the-card-with-it",
       "the-deadline-pin-keeps-its-controls-out-of-the-way",
       "the-cards-say-what-they-show",
+      "an-area-lens-filters-the-task-lanes",
       "a-row-drags-into-this-week",
       "a-row-drags-back-into-today",
       "a-task-tick-marks-it-done",
@@ -610,6 +611,54 @@ describe("dashboard card context e2e", () => {
       ),
       "a task has no tick of its own",
     );
+
+    // ── the area lens is the card's task filter ────────────────────────────
+    const areaFilter = report.checks.areaFilter as Record<
+      "financial" | "career" | "life",
+      {
+        headings: string[];
+        titles: string[];
+        areas: string[];
+        title: string | null;
+      }
+    >;
+    assert.equal(areaFilter.financial.title, "Financial", "the Financial lens was not active");
+    assert.deepEqual(
+      areaFilter.financial.headings,
+      ["Today 2", "This week 0"],
+      "Financial did not hide the Career task from This week",
+    );
+    assert.deepEqual(
+      areaFilter.financial.titles,
+      ["Draft the ledger import", "Reply to the accountant"],
+      "Financial did not keep its own task and the unassigned one",
+    );
+    assert.ok(
+      areaFilter.financial.areas.includes("financial"),
+      "the Financial task's own area was not the financial one",
+    );
+    assert.equal(areaFilter.career.title, "Career", "the Career lens was not active");
+    assert.deepEqual(
+      areaFilter.career.headings,
+      ["Today 1", "This week 1"],
+      "Career did not keep its unassigned card and its own",
+    );
+    assert.deepEqual(
+      areaFilter.career.titles,
+      ["Draft the ledger import", "Close the books"],
+      "Career drew another area's task or lost its own",
+    );
+    assert.ok(
+      !areaFilter.career.titles.includes("Reply to the accountant"),
+      "Career drew the Financial task",
+    );
+    assert.equal(areaFilter.life.title, "Life", "the Life lens was not restored");
+    assert.deepEqual(
+      areaFilter.life.headings,
+      ["Today 2", "This week 1"],
+      "the Life lens did not show the whole board again",
+    );
+    assert.equal(areaFilter.life.titles.length, 3, "the Life lens lost a task");
 
     const tick = report.checks.taskTick as {
       commands: unknown[];

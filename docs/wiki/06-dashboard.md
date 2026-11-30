@@ -133,7 +133,12 @@ while it stays in the manager's list.
 ### Work the task rows
 
 The card's **Today** and **This week** columns sit side by side and list the Act
-board's own cards.
+board's own cards. The board's area is the card's filter: on an area's board the
+lanes show that area's tasks plus tasks with no area, and on the **Life** board
+they show every task. An unassigned task therefore stays visible while it is
+unassigned, and leaves the card for its area's board as soon as it is filed.
+The Recurring block is not filtered — a recurring task is a schedule, not a card,
+and carries no area of its own.
 
 1. Tick a row to move that task to **Done** on the board. A failed write prints its reason
    on the card and leaves the row in place.
@@ -358,6 +363,9 @@ the review index — are in [`LAWS/RECURRING.md`](../../LAWS/RECURRING.md).
 - A tick on **Today & this week** finishes the task: it writes the same move to
   Done that the Task Manager board's drag makes, and the task leaves the card
   with the group's count following it.
+- The **Today & this week** task lanes follow the board's area lens: an area
+  board shows that area's tasks and unassigned ones; the **Life** board shows
+  every task. The Recurring block is not filtered.
 - A task row on **Today & this week** can be dragged between the card's two
   lanes. The drop writes the same `move_task` the board's drag does — the
   task's column, and its place in that column — and the card redraws from the
