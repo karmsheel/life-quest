@@ -131,9 +131,9 @@ export function EventPanel({
   }
 
   return (
-    <aside className="event-panel">
-      <div className="event-heading">
-        <h3>{year.year} Events</h3>
+    <aside className="event-panel studio-panel">
+      <div className="event-heading studio-panel__head">
+        <h2>{year.year} Events</h2>
         {!readOnly && !adding && (
           <button
             type="button"

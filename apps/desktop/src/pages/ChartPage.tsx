@@ -53,73 +53,75 @@ function ChartContent() {
         null;
 
   return (
-    <div className="life-map">
-      <header className="life-map__chrome">
+    <div className="life-map studio-sheet">
+      <header className="life-map__chrome studio-sheet__head">
         <div className="life-map__title">
           <WingEyebrow page="Life Map" />
-          <h1>Life Map</h1>
-          <p className="stub-page__desc muted">
+          <h1 className="studio-sheet__title">Life Map</h1>
+          <p className="studio-sheet__lead">
             The year, its months, and the events that mark them.
           </p>
         </div>
-        <label>
-          Year
-          <select
-            value={yearNum}
-            onChange={(e) => setYearNum(Number(e.target.value))}
-          >
-            {map.years
-              .slice()
-              .sort((a, b) =>
-                a.status === b.status
-                  ? a.status === "live"
-                    ? a.year - b.year
-                    : b.year - a.year
-                  : a.status === "live"
-                    ? -1
-                    : 1,
-              )
-              .map((y) => (
-                <option key={y.year} value={y.year}>
-                  {y.status === "archive" ? `${y.year} (archive)` : String(y.year)}
-                </option>
-              ))}
-          </select>
-        </label>
-        {selected?.status === "archive" && (
-          <button type="button" onClick={() => void onCommand({ type: "deleteYear", year: selected.year })}>
-            Delete archive
-          </button>
-        )}
-        {selected?.status === "live" && selected.year !== todayYear && (
-          <button
-            type="button"
-            onClick={() => {
-              const year = selected.year;
-              // An empty year goes on the click: there is nothing in it to lose
-              // and so nothing to ask about. One with content asks first, and
-              // the question is where that content is named.
-              if (!yearHasContent(selected)) {
-                void onCommand({ type: "deleteYear", year });
-                return;
-              }
-              ask({
-                title: "Delete year",
-                message: `Delete ${year}? It has events, month text, or detached weeks.`,
-                confirmLabel: "Delete year",
-                destructive: true,
-                run: () => void onCommand({ type: "deleteYear", year }),
-              });
-            }}
-          >
-            Delete year
-          </button>
-        )}
-        {addYear != null && (
-          <button type="button" onClick={() => void onCommand({ type: "createYear", year: addYear })}>
-            Add {addYear}
-          </button>
-        )}
+        <div className="studio-sheet__actions">
+          <label>
+            Year
+            <select
+              value={yearNum}
+              onChange={(e) => setYearNum(Number(e.target.value))}
+            >
+              {map.years
+                .slice()
+                .sort((a, b) =>
+                  a.status === b.status
+                    ? a.status === "live"
+                      ? a.year - b.year
+                      : b.year - a.year
+                    : a.status === "live"
+                      ? -1
+                      : 1,
+                )
+                .map((y) => (
+                  <option key={y.year} value={y.year}>
+                    {y.status === "archive" ? `${y.year} (archive)` : String(y.year)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {selected?.status === "archive" && (
+            <button type="button" onClick={() => void onCommand({ type: "deleteYear", year: selected.year })}>
+              Delete archive
+            </button>
+          )}
+          {selected?.status === "live" && selected.year !== todayYear && (
+            <button
+              type="button"
+              onClick={() => {
+                const year = selected.year;
+                // An empty year goes on the click: there is nothing in it to lose
+                // and so nothing to ask about. One with content asks first, and
+                // the question is where that content is named.
+                if (!yearHasContent(selected)) {
+                  void onCommand({ type: "deleteYear", year });
+                  return;
+                }
+                ask({
+                  title: "Delete year",
+                  message: `Delete ${year}? It has events, month text, or detached weeks.`,
+                  confirmLabel: "Delete year",
+                  destructive: true,
+                  run: () => void onCommand({ type: "deleteYear", year }),
+                });
+              }}
+            >
+              Delete year
+            </button>
+          )}
+          {addYear != null && (
+            <button type="button" onClick={() => void onCommand({ type: "createYear", year: addYear })}>
+              Add {addYear}
+            </button>
+          )}
+        </div>
       </header>
       <DoctrineStrip kind="what" />
       {selected && month == null && (

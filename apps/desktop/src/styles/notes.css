@@ -932,7 +932,6 @@
    page has that room only after the rail and the dock have taken theirs. The
    layout is a separate element because a container cannot style itself. */
 .ideal-state {
-  --ideal-radius: 2px;
   width: 100%;
 }
 
@@ -946,49 +945,15 @@
 .ideal-state .btn,
 .ideal-state__title,
 .ideal-state__history-row {
-  border-radius: var(--ideal-radius);
+  border-radius: var(--studio-radius);
 }
 
 .ideal-state__header {
   width: 100%;
 }
 
-.ideal-state__compose,
-.ideal-state__history {
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--ideal-radius);
-  background: var(--bg-panel);
-  padding: 0.85rem 1rem;
-}
-
-.ideal-state__header h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-/* The wing eyebrow is the title's own label, so it sits just above it. */
-.ideal-state__header .wing-eyebrow {
-  margin-bottom: 0.15rem;
-}
-
-.ideal-state__workspace {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-  align-items: start;
-  gap: var(--space-board-gap);
-}
-
-@media (max-width: 52rem) {
-  .ideal-state__workspace {
-    grid-template-columns: 1fr;
-  }
-}
+/* The header, the two columns and both boxes wear the shared chrome:
+   .studio-sheet__head, .studio-sheet__split and .studio-panel. */
 
 .ideal-state__compose {
   display: flex;
@@ -1008,7 +973,7 @@
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
-  border-radius: var(--ideal-radius);
+  border-radius: var(--studio-radius);
   background: var(--card);
   color: var(--fg);
   font: inherit;
@@ -1070,12 +1035,6 @@
   gap: 0.75rem;
 }
 
-.ideal-state__history h2 {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
 
 .ideal-state__history-list {
   list-style: none;
@@ -1118,7 +1077,7 @@
    the list's bullets. */
 .ideal-state__history-row {
   width: 100%;
-  border-radius: var(--ideal-radius);
+  border-radius: var(--studio-radius);
   background: none;
   color: var(--fg);
   font: inherit;
@@ -1266,127 +1225,6 @@
    with the row — so it wears the destructive token while it is still a menu. */
 .ideal-state__row-menu button.ideal-state__row-menu-danger {
   color: var(--danger);
-}
-
-/* Wide enough for both at once: the strip keeps the page's leading edge and the
-   box takes the flexible column beside it. The box is not flush against the
-   dock, though: its column carries one edge gutter — the page's own padding and
-   the sheet's seam, the space between the content and the dock — and the prose
-   is centred in what remains. The library-to-prose gap and the prose-to-dock gap
-   then come out the same, give or take the gutter, and both grow with the
-   window. The header rides the box's column: "Ideal State" belongs over the
-   document being written, while the strip keeps its own heading and the button
-   that starts another.
-
-   Chat on the left mirrors the pair: the strip moves to the page's trailing
-   edge, past the box, the header follows the box to the leading one, and the
-   edge gutter moves to the box's leading side. */
-@container (min-width: 78rem) {
-  .ideal-state__layout {
-    display: grid;
-    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
-    align-items: start;
-    /* The strip keeps the page's edge and the box's own gutter is the edge
-       gutter above; a column gap here would be a second, unbalanced gutter. */
-    column-gap: 0;
-    row-gap: var(--space-board-gap);
-  }
-
-  .ideal-state__header {
-    grid-column: 2;
-    grid-row: 1;
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding-left: 1.5rem;
-  }
-
-  .ideal-state__header h1 {
-    width: 100%;
-    max-width: none;
-    margin-inline: 0;
-  }
-
-  .ideal-state__layout > .form-error {
-    grid-column: 2;
-    width: 100%;
-    margin-left: 1.5rem;
-    justify-self: center;
-  }
-
-  .ideal-state__workspace {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
-    align-items: start;
-    column-gap: 0;
-    row-gap: var(--space-board-gap);
-  }
-
-  .ideal-state__compose {
-    grid-column: 2;
-    grid-row: 1;
-    max-width: none;
-    margin: 0;
-    padding-left: 1.5rem;
-  }
-
-  /* The title, the box and the status are one prose column, centred in the
-     space left after the edge gutter. */
-  .ideal-state__compose > * {
-    width: 100%;
-    max-width: none;
-    margin-inline: 0;
-  }
-
-  .ideal-state__history {
-    grid-column: 1;
-    grid-row: 1;
-    max-width: none;
-    margin: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  /* The box's own column, while a document is still on its way in. */
-  .ideal-state__loading {
-    grid-column: 2;
-    grid-row: 1;
-    padding-left: 1.5rem;
-  }
-
-  .shell--chat-left .ideal-state__layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
-  }
-
-  .shell--chat-left .ideal-state__header {
-    grid-column: 1;
-    padding-left: 0;
-    padding-right: 1.5rem;
-  }
-
-  .shell--chat-left .ideal-state__layout > .form-error {
-    grid-column: 1;
-    margin-left: 0;
-    margin-right: 1.5rem;
-  }
-
-  .shell--chat-left .ideal-state__workspace {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
-  }
-
-  .shell--chat-left .ideal-state__compose,
-  .shell--chat-left .ideal-state__loading {
-    grid-column: 1;
-    grid-row: 1;
-    padding-left: 0;
-    padding-right: 1.5rem;
-  }
-
-  .shell--chat-left .ideal-state__history {
-    grid-column: 2;
-    grid-row: 1;
-  }
 }
 
 /* Review — one period's document and the interview that fills it.

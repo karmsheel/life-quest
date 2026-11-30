@@ -29,28 +29,30 @@ function BlueprintsContent() {
   const selected = findYear(map, yearNum);
 
   return (
-    <div className={selected?.status === "archive" ? "blueprints is-archive" : "blueprints"}>
-      <header className="life-map__chrome">
+    <div className={selected?.status === "archive" ? "blueprints is-archive studio-sheet" : "blueprints studio-sheet"}>
+      <header className="life-map__chrome studio-sheet__head">
         <div className="life-map__title">
           <WingEyebrow page="Blueprints" />
-          <h1>Blueprints</h1>
-          <p className="stub-page__desc muted">
+          <h1 className="studio-sheet__title">Blueprints</h1>
+          <p className="studio-sheet__lead">
             Strategy, day types, and the week this year actually runs.
           </p>
         </div>
-        <label>
-          Year
-          <select value={yearNum} onChange={(e) => setYearNum(Number(e.target.value))}>
-            {map.years.map((y) => (
-              <option key={y.year} value={y.year}>
-                {y.status === "archive" ? `${y.year} (archive)` : String(y.year)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="studio-sheet__actions">
+          <label>
+            Year
+            <select value={yearNum} onChange={(e) => setYearNum(Number(e.target.value))}>
+              {map.years.map((y) => (
+                <option key={y.year} value={y.year}>
+                  {y.status === "archive" ? `${y.year} (archive)` : String(y.year)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </header>
       {selected?.status === "archive" && <p className="archive-banner">Read-only archive</p>}
-      <DoctrineIndex kinds={["how"]} />
+      <DoctrineIndex kinds={["how"]} studio />
       {selected && (
         <>
           <DayTypes state={map} year={selected} onCommand={onCommand} />
