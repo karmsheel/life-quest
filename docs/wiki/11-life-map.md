@@ -18,7 +18,7 @@ Return to [Wiki home](./index.md).
 
 Life Map answers "when". The year dashboard gives you the macro scope — the shape of the year, the quarters, which days already carry something. The month page gives you the near view: a calendar with a text field for every day, the month's events listed under the grid, and two free-text fields for objectives and notes. It is a calendar, not a task board: it records what happens and what a day means, and leaves doing to the Act wing.
 
-The calendar is vault-global. With one unlocked area the lens band is a quiet **Life** label; once a second area unlocks it becomes the **Life** / area segmented control, and an area lens narrows what the **Events** panel and the event marks show. A new vault starts on **Life**, which is the whole-vault view.
+The calendar is vault-global. With one unlocked area the lens band is a quiet **LIFE** label; once a second area unlocks it becomes the segmented control with **LIFE** in the centre, and an area lens narrows what the **Events** panel and the event marks show. A new vault starts on **Life**, which is the whole-vault view.
 
 ## How to use it
 
@@ -37,7 +37,7 @@ With no events, the panel says **No events this year.** on **Life** or **No even
 
 ## The screen
 
-**Year dashboard.** The header has the **Life Map** eyebrow, the **Life Map** heading, the **Year** selector, and the year's buttons. Below it, the **Vision & Desire** strip appears when an area lens is active. The dashboard is headed `{year} Dashboard (Macro Scope)` and holds four quarter blocks — **Q1** through **Q4** — each with a month-name button and a compact day-number grid where event colour marks stack under the day. An **Events** panel sits beside the quarters.
+**Year dashboard.** The header has the **Life Map** eyebrow, the **Life Map** heading, the line *The year, its months, and the events that mark them.*, the **Year** selector, and the year's buttons. Below it, the **Vision & Desire** strip appears when an area lens is active. The dashboard is headed `{year} Dashboard (Macro Scope)` and holds four quarter blocks — **Q1** through **Q4** — each with a month-name button and a compact day-number grid where event colour marks stack under the day. An **Events** panel sits beside the quarters.
 
 **Month page.** **Back to dashboard** and the heading `{Month} {year}`; then a Monday–Sunday grid. Each in-month cell has the day number, its event marks, and a text field. Below the grid: the month's **Events** list, **Main Objectives**, and **Notes**.
 

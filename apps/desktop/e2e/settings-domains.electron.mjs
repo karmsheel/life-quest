@@ -59,8 +59,13 @@ const SAMPLE = `(() => {
   const dialogBox = box(card);
   const confirmBtn = dialogBox ? card.querySelector(".confirm-dialog__confirm") : null;
   const cancelBtn = dialogBox ? card.querySelector(".confirm-dialog__cancel") : null;
-  const calls = window.domainCalls || { archive: [], remove: [], unlock: [] };
-  const input = document.querySelector(".domains-manager__name-field input");
+  const calls = window.domainCalls || { archive: [], remove: [], unlock: [], create: [] };
+  const createButton = Array.from(
+    document.querySelectorAll(".domains-manager__header button")
+  ).find((b) => (b.textContent || "").trim() === "Create area");
+  const createCard = document.querySelector(".create-area-dialog");
+  const createBox = box(createCard);
+  const createInput = createCard ? createCard.querySelector("input") : null;
 
   return {
     viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -77,7 +82,19 @@ const SAMPLE = `(() => {
       slug: text(el.querySelector(".locked-areas__slug")),
     })),
     archived: Array.from(document.querySelectorAll(".archived-list__item")).map(text),
-    createPlaceholder: input ? input.getAttribute("placeholder") : null,
+    createButton: Boolean(createButton),
+    createButtonBox: box(createButton),
+    firstSectionTop: box(document.querySelector(".domains-manager__section-title"))?.top ?? null,
+    createDialog: createBox
+      ? {
+          title: text(createCard.querySelector(".create-area-dialog__title")),
+          placeholder: createInput ? createInput.getAttribute("placeholder") : null,
+          box: createBox,
+          offsetFromWindowX: Math.round(createBox.left + createBox.width / 2 - window.innerWidth / 2),
+          offsetFromWindowY: Math.round(createBox.top + createBox.height / 2 - window.innerHeight / 2),
+        }
+      : null,
+    createCalls: [...calls.create],
     sheet: sheetBox,
     archiveCalls: [...calls.archive],
     deleteCalls: [...calls.remove],
@@ -192,6 +209,23 @@ async function main() {
       return true;
     })()`);
 
+  /**
+   * The create popup's form submit — the same path Enter takes when the caret is
+   * in its field. React owns the input's value, so write through the native
+   * setter and fire a real `input` event before submitting.
+   */
+  const submitCreate = (value) => run(`(async () => {
+    const input = document.querySelector(".create-area-dialog input");
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    input.closest("form").requestSubmit();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return true;
+  })()`);
+
   /** One of the dock's own confirm dialog's answers. */
   const clickDialog = (which) =>
     run(`(async () => {
@@ -233,14 +267,9 @@ async function main() {
       `title "${landing.title}", subtitle "${landing.subtitle}"`,
     );
     check(
-      "the four area sections are in contract order",
+      "the three area sections are in contract order",
       JSON.stringify(landing.sectionTitles) ===
-        JSON.stringify([
-          "Unlock another area",
-          "Your areas",
-          "Archived",
-          "Create area",
-        ]),
+        JSON.stringify(["Unlock another area", "Your areas", "Archived"]),
       `sections ${JSON.stringify(landing.sectionTitles)}`,
     );
     check(
@@ -265,9 +294,11 @@ async function main() {
       `cards ${JSON.stringify(landing.cards)}, locked ${JSON.stringify(landing.locked)}, archived ${JSON.stringify(landing.archived)}`,
     );
     check(
-      "the create form asks for an area by name",
-      landing.createPlaceholder === "e.g. Woodworking",
-      `placeholder ${JSON.stringify(landing.createPlaceholder)}`,
+      "the create control is a button at the top of the page",
+      landing.createButton === true &&
+        landing.firstSectionTop !== null &&
+        landing.createButtonBox.bottom <= landing.firstSectionTop,
+      `button ${JSON.stringify(landing.createButtonBox)}, first section top ${landing.firstSectionTop}`,
     );
     check(
       "the sheet is the window's own content pane, not the window",
@@ -279,9 +310,51 @@ async function main() {
       landing.dialog === null &&
         landing.archiveCalls.length === 0 &&
         landing.deleteCalls.length === 0 &&
-        landing.unlockCalls.length === 0,
-      `dialog ${JSON.stringify(landing.dialog)}, calls ${JSON.stringify(landing.archiveCalls)}/${JSON.stringify(landing.unlockCalls)}`,
+        landing.unlockCalls.length === 0 &&
+        landing.createCalls.length === 0 &&
+        landing.createDialog === null,
+      `dialog ${JSON.stringify(landing.dialog)}, calls ${JSON.stringify(landing.archiveCalls)}/${JSON.stringify(landing.unlockCalls)}/${JSON.stringify(landing.createCalls)}`,
     );
+
+    // 1b — Create starts at the top: the button opens a small name popup, and
+    // Enter in its field is the submit that reaches the bridge.
+    const createClicked = await clickButton(".domains-manager__header button", "Create area");
+    const createOpened = await settle();
+    check("clicked the top Create area button", createClicked, "no Create area button at the top");
+    check(
+      "the popup asks for a name and is centred in the window",
+      createOpened.createDialog !== null &&
+        createOpened.createDialog.title === "Create area" &&
+        createOpened.createDialog.placeholder === "e.g. Woodworking" &&
+        Math.abs(createOpened.createDialog.offsetFromWindowX ?? 999) <= 2 &&
+        Math.abs(createOpened.createDialog.offsetFromWindowY ?? 999) <= 2,
+      `dialog ${JSON.stringify(createOpened.createDialog)}`,
+    );
+    check(
+      "opening the popup writes nothing",
+      createOpened.createCalls.length === 0,
+      `create ${JSON.stringify(createOpened.createCalls)}`,
+    );
+    // A hidden window paints a frame behind the DOM: give the portal a beat to
+    // reach the surface capturePage reads before taking the picture.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    screenshots.push(await shot("create-popup"));
+
+    const entered = await submitCreate("Woodworking");
+    const created = await settle();
+    check("entered a name in the popup", entered, "no name field in the popup");
+    check(
+      "Enter carried the name to domainCreate and closed the popup",
+      JSON.stringify(created.createCalls) === JSON.stringify(["Woodworking"]) &&
+        created.createDialog === null,
+      `calls ${JSON.stringify(created.createCalls)}, dialog ${JSON.stringify(created.createDialog)}`,
+    );
+    check(
+      "the new area appears under Your areas",
+      created.cards.includes("Woodworking"),
+      `cards ${JSON.stringify(created.cards)}`,
+    );
+    screenshots.push(await shot("after-create"));
 
     // 2 — Archive is the soft write: it asks, plainly, and writes nothing yet.
     const archiveClicked = await clickButton(".domain-card__actions button", "Archive");
@@ -452,6 +525,8 @@ async function main() {
 
     report.states = {
       landing,
+      createOpened,
+      created,
       asked,
       declined,
       archived,
@@ -474,9 +549,11 @@ async function main() {
 
   const states = report.states;
   if (states.asked) {
-    const table = [["state", "dialog", "card centre", "sheet centre", "archive calls", "delete calls"]];
+    const table = [["state", "dialog", "card centre", "sheet centre", "archive calls", "delete calls", "create calls"]];
     for (const [name, state] of [
       ["landing", states.landing],
+      ["create popup", states.createOpened],
+      ["area created", states.created],
       ["archive asked", states.asked],
       ["archive cancelled", states.declined],
       ["archive answered", states.archived],
@@ -493,6 +570,7 @@ async function main() {
         state?.dialog ? String(state.dialog.offsetFromSheetX) : "—",
         JSON.stringify(state?.archiveCalls ?? []),
         JSON.stringify(state?.deleteCalls ?? []),
+        JSON.stringify(state?.createCalls ?? []),
       ]);
     }
     const widths = table[0].map((_, i) => Math.max(...table.map((row) => row[i].length)));

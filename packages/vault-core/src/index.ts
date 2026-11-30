@@ -72,6 +72,7 @@ export {
   isTaskColumn,
   RECURRENCE_UNITS,
   RECURRING_HISTORY_LIMIT,
+  dismissalKey,
   isRecurrence,
   nextOccurrenceAfter,
   occurrenceOnOrAfter,
@@ -134,6 +135,7 @@ export {
   isoWeekOf,
   type IsoWeek,
 } from "./period.ts";
+export { calendarDateFromParts, isCalendarDate } from "./calendar-date.ts";
 export {
   DAILY_REVIEW_NO_AREAS,
   ensureReview,
@@ -417,6 +419,30 @@ export {
   ensureFinanceMetrics,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  CAREER_KIT_ID,
+  CAREER_DOMAIN_SLUG,
+  CAREER_DB_IDS,
+  CAREER_ARCHIVED_ERROR,
+  applyCareerCommand,
+  applyCareerKitInstall,
+  readCareerBook,
+} from "./career-kit.ts";
+export type {
+  CareerBook,
+  CareerCommand,
+  CareerGap,
+  CareerLink,
+  CareerNeed,
+  CareerPath,
+  CareerRoutine,
+  CareerSkill,
+  CareerSource,
+  PathStatus,
+  SkillStage,
+  SourceKind,
+  SourceStatus,
+} from "./career-kit.ts";
 export type { FinanceMetricsInstallResult } from "./finance-kit.ts";
 export {
   DEFAULT_FX_SOURCE,
@@ -521,6 +547,7 @@ import { COMPANION_BRIEF_TOOL_DEFS } from "./companion-brief-tools.ts";
 import { PAGE_TOOL_DEFS } from "./pages-tools.ts";
 import { SIGNAL_TOOL_DEFS } from "./signal-tools.ts";
 import { ONBOARDING_TOOL_DEFS } from "./onboarding-tools.ts";
+import { PHONE_TOOL_DEFS } from "./phone-tools.ts";
 import type { MapToolDef } from "./map/tools.ts";
 
 /**
@@ -544,4 +571,34 @@ export const ALL_TOOL_DEFS: MapToolDef[] = [
   ...SIGNAL_TOOL_DEFS,
   ...COMPANION_BRIEF_TOOL_DEFS,
   ...ONBOARDING_TOOL_DEFS,
+  ...PHONE_TOOL_DEFS,
 ];
+
+// ── Phone client ────────────────────────────────────────────────────────────
+//
+// The wire contract is also its own subpath (`@lifequest/vault-core/phone`),
+// because the phone app must import the browser-safe module without pulling
+// the whole vault barrel into a mobile bundle.
+export * from "./phone.ts";
+export {
+  phonePaths,
+  readPhoneSettings,
+  writePhoneMetric,
+  readPhoneDevices,
+  addPhoneDevice,
+  removePhoneDevice,
+  touchPhoneDevice,
+  readPhoneDraft,
+  listPhoneDrafts,
+  pendingPhoneDraftCount,
+  queuePhoneDraft,
+  withdrawPhoneDraft,
+  amendPhoneDraftText,
+  resolvePhoneDraft,
+  pruneResolvedPhoneDrafts,
+} from "./phone-queue.ts";
+export type { QueuePhoneDraftInput } from "./phone-queue.ts";
+export { phoneMetric } from "./phone-metric.ts";
+export { readPhoneStudio } from "./phone-studio.ts";
+
+export { PHONE_TOOL_DEFS, executePhoneTool } from "./phone-tools.ts";

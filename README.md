@@ -48,6 +48,8 @@ before 2026-11-27 cite `PRODUCT.md`, which is now [`PRD.md`](PRD.md).
 | [Domain databases & Finance kit](docs/superpowers/specs/2026-09-23-domain-databases-finance-kit-prs.md) | Domain-owned databases, pages, and the Finance kit |
 | [Dashboard page lock](docs/superpowers/specs/2026-10-08-dashboard-page-lock-design.md) | The home pin board's lock, and one call that saves and pins a card |
 | [Daily Note](docs/superpowers/specs/2026-10-14-daily-note-design.md) | One journal note per day, and the review pack that reads it |
+| [Phone client](docs/superpowers/specs/2026-10-26-phone-client-design.md) | A draft queue that survives the studio being quit, one pinned metric, the live work, and a companion chat through the studio door |
+| [Phone client plan](docs/superpowers/plans/2026-10-27-phone-client.md) | The task-by-task build: engine, door, Settings, chat, PWA, and the two rigs |
 | [Auto-update](docs/superpowers/specs/2026-10-12-auto-update-design.md) | The glowing build number, and the upgrade it offers |
 | [Rust rewrite decision](docs/superpowers/specs/2026-10-15-rust-rewrite-decision.md) | Decision memo: stay TypeScript; where native Rust is defensible |
 | [Cold start](docs/superpowers/specs/2026-10-17-cold-start-does-not-wait-on-the-companion-design.md) | What held the splash for 57s, and what the splash is allowed to wait on |
@@ -101,7 +103,7 @@ It prints the size and SHA-256 of each, and writes `release/release-manifest.jso
 
 ### Who hears about a release
 
-The app asks GitHub Releases **at launch and then once an hour** for the newest release of `karmsheel/life-quest`. If it names something newer than this build, the version number at the top of the rail, under the LifeQuest lockup, glows and an *Update available* caption appears beside it — including when the release lands while the app is open. Clicking the glowing number opens one dialog: both versions, the release's notes, and the installer, with an offer to download it and run it. There is no in-window pop-up for the news; after the installer is up, the app quits so it can be replaced. When the window is not focused, the OS also gets a notification.
+The app asks GitHub Releases **at launch and then once an hour** for the newest release of `karmsheel/life-quest`. If it names something newer than this build, the version number at the top of the rail, under the LifeQuest lockup, glows and an *Update available* caption appears centred under it — including when the release lands while the app is open. Clicking the glowing number opens one dialog: both versions, the release's notes, and the installer, with an offer to download it and run it. There is no in-window pop-up for the news; after the installer is up, the app quits so it can be replaced. When the window is not focused, the OS also gets a notification.
 
 The release repository is public, so the check is one anonymous read and the app holds no token for it. With nothing to read, it reports that it could not check — it never claims to be up to date.
 
@@ -156,6 +158,7 @@ It checks the asar really holds the main, the preload and the renderer; then lau
 
 ```text
 apps/desktop/          Electron main + Vite React UI (@lifequest/desktop)
+apps/landing/          One-page marketing site, plain HTML/CSS/JS (see apps/landing/README.md)
 packages/vault-core/   Vault FS library — create/open, domains, docs, decisions, log, agents
 docs/wiki/             Operator guide, published at karmsheel.github.io/life-quest
 docs/design/screens/   The screenshots DESIGN.md embeds

@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-11-27 · LifeQuest 0.3.4 · master `5c6ee13`
+Last verified: 2026-11-28 · LifeQuest 0.3.4 · master `5c6ee13`
 
 How the studio is put together: the stack, where code lives, how a click becomes a file on
 disk, and where each contract is defined. This is the agent-facing map. The operator-facing
@@ -11,7 +11,8 @@ disagree, the code is right.
 ## Shape
 
 One Electron app in a two-workspace npm monorepo. The **main process** owns the vault, the
-companion process lifecycle and two loopback MCP doors. The **renderer** is a React SPA with no
+companion process lifecycle, two loopback MCP doors, and a separate loopback phone door on
+`127.0.0.1:8647` that is not MCP. The **renderer** is a React SPA with no
 Node access, speaking to main through a single typed preload bridge. **vault-core** is a plain
 Node library (it imports `node:fs` and `node:sqlite`, never `electron`) that reads and writes
 the vault folder; both the UI and the companion reach it through the same serialized service.
@@ -39,7 +40,8 @@ No Prisma, no Next.js, no hosted database at runtime. The Next.js + Prisma tree 
 
 | Path | What it owns |
 |---|---|
-| `apps/desktop/electron/` | Main process: window, IPC handlers, vault service, companion lifecycle, MCP doors, updater, secrets |
+| `apps/desktop/electron/` | Main process: window, IPC handlers, vault service, companion lifecycle, MCP doors, the phone door, updater, secrets |
+| `apps/desktop/phone/` | The phone client (Vite PWA). Built to `apps/desktop/dist-phone` and served by the phone door at `/phone/` |
 | `apps/desktop/electron/harness/` | The companion seam: Pi and Hermes implementations behind one registry |
 | `apps/desktop/src/` | Renderer: `App.tsx` routes, `components/` (22 feature dirs), `pages/`, `state/` (React context providers), `styles/`, `lib/` |
 | `apps/desktop/shared/` | Isomorphic contracts: theme file v2, composition, agent picker (imported by both sides) |

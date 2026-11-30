@@ -261,8 +261,7 @@ function ActContent() {
           <h1 className="act-page__title studio-sheet__title">{title}</h1>
           <p className="studio-sheet__lead">
             Six horizons, from finished work out to the backlog. Add a task on
-            the board, or hand a card to an agent.
-          </p>
+            the board, or hand a card to an agent.          </p>
         </div>
       </header>
 
@@ -271,6 +270,7 @@ function ActContent() {
           state={snapshot.map}
           goals={snapshot.goals}
           projects={projects}
+          areas={liveDomains.map((d) => ({ slug: d.slug, name: d.meta.name }))}
           onCommand={(c) => void onMapCommand(c)}
           onSendToAgent={onSendToAgent}
           initialOpenId={taskParam}

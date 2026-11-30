@@ -263,8 +263,7 @@ export default function ProjectsPage() {
         <div className="projects-page__header-actions studio-sheet__actions">
           <span className="muted projects-page__count">
             {visible.length === 1 ? "1 project" : `${visible.length} projects`}
-          </span>
-          <button
+          </span>          <button
             ref={newButtonRef}
             type="button"
             className={buttonClassName({ variant: "primary" })}

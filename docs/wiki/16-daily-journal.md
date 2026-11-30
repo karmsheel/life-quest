@@ -57,13 +57,16 @@ to remember, because the date is the filename.
      drawn one step smaller than the title row's keys so it reads as the box's own act
      rather than as page chrome. While the chat opens it reads **Opening chat…**.
 7. Choose **Focus mode** to write the day on its own. The page blurs behind a sheet of paper
-   56rem wide: the day prints at the top as the page's heading, the editor fills the rest,
-   and the autosave band and the day's acts sit at the foot. The sheet's own title, **Daily
-   Journal**, is hidden but still names the surface for a screen reader, so the date is the
-   only heading you see. Choose an act at the foot — **Analyze note**, or another manual job
-   hosted on the day — and the sheet closes, hands the page back and opens that act's chat in
-   the dock with its first turn already sent. Close with the cross, a click outside the
-   sheet, or **Escape**; the day is written on the way out and the page is where you left it.
+   56rem wide: the day prints at the top as the page's heading, the editor fills the rest
+   without a box frame of its own — the sheet itself is the page, so its edge is the only
+   line around the prose, which is inset on the page's margin and set off from the heading
+   by its own leading — and the autosave band and the day's acts sit at the foot. The
+   sheet's own title, **Daily Journal**, is hidden but still names the surface for a screen
+   reader, so the date is the only heading you see. Choose an act at the foot — **Analyze
+   note**, or another manual job hosted on the day — and the sheet closes, hands the page back
+   and opens that act's chat in the dock with its first turn already sent. Close with the
+   cross, a click outside the sheet, or **Escape**; the day is written on the way out and the
+   page is where you left it.
 8. Jump to any earlier day from the **Earlier notes** panel: a framed folder index beside
    the editor. This week is the open folder (**This week**) with its days listed under it,
    and every earlier week folds under its own folder toggle such as `W36 (31 Aug - 5 Sep)`;
@@ -90,7 +93,7 @@ An empty day is an empty editor, not an error and not a page of instructions.
 | Editor | A live markdown box, focused on an empty day. |
 | Status line | **Saving…**, **Saved**, **Not saved**, or **No note for this day yet**; it keeps the box's foot's leading edge, level with the day's act. |
 | **Earlier notes** | The journal index as a framed folder panel: **Date**, **Day**, **Last edited** columns; **This week** as the open folder, earlier weeks as folder toggles; unreadable files reported in their own group as "unreadable". Drawn one type step below the page's prose. |
-| **Focus mode** | A 56rem page of paper over the blurred page: the date as its one heading, the editor filling the measure, a reserved autosave band and the day's acts at the foot. |
+| **Focus mode** | A 56rem page of paper over the blurred page: the date as its one heading, the editor filling the measure on a wide margin with no frame of its own and air under the heading, a reserved autosave band and the day's acts at the foot. |
 
 ## Rules and behaviour
 

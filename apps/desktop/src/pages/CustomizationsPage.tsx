@@ -532,8 +532,7 @@ export default function CustomizationsPage() {
           <h1 className="stub-page__title studio-sheet__title">Customizations</h1>
           <p className="studio-sheet__lead">
             Theme files for palette, chrome and the agent picker. Data only; a
-            refusal names the field.
-          </p>
+            refusal names the field.          </p>
         </div>
         <div className="customizations-page__header-actions studio-sheet__actions">
           <Button

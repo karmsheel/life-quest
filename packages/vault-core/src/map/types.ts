@@ -124,6 +124,11 @@ export type TaskLinks = {
   goalId?: string;
   /** KAR-7: a task may point at a project. A dangling id is stored, not rejected. */
   projectId?: string;
+  /**
+   * The life area this task belongs to. `life` is the base area and is stored
+   * the same way as a narrower area so one rule covers every task.
+   */
+  domainSlug?: string;
   date?: IsoDate;
   weekItem?: { year: number; monday: IsoDate; itemId: string };
   signalId?: string;
@@ -199,6 +204,12 @@ export type StoreState = {
   years: YearRecord[];
   tasks: Task[];
   recurring: RecurringTask[];
+  /**
+   * Occurrences the operator chose to skip, keyed by `row id|due date`.
+   * Built-in review rows have no record of their own, so a skipped review is
+   * remembered here rather than written into the review notebook.
+   */
+  dismissedRecurring?: Record<string, IsoDate>;
   liveDays: Record<IsoDate, LiveDay>;
   aboutMe: string;
 };
@@ -371,6 +382,13 @@ export type Command =
   | { type: "deleteRecurring"; id: string }
   /** Record the current occurrence done and advance to the next one. */
   | { type: "completeRecurring"; id: string }
+  /**
+   * Skip one occurrence without recording it as done. `id` is a recurring
+   * record's id or `review:<cadence>` for a built-in review row; `occurrence`
+   * is the due day the row was drawn for, so a dismissal cannot hide a later
+   * occurrence of the same row.
+   */
+  | { type: "dismissRecurring"; id: string; occurrence: string }
   | { type: "setAboutMe"; text: string }
   | { type: "ensureLiveDay"; date: IsoDate }
   | { type: "setLiveDayType"; date: IsoDate; dayTypeId: string | null }

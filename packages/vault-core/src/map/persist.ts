@@ -47,6 +47,7 @@ function toFile(state: StoreState): MapFile {
     years: state.years,
     tasks: state.tasks,
     recurring: state.recurring ?? [],
+    dismissedRecurring: state.dismissedRecurring ?? {},
     liveDays: state.liveDays,
   };
 }
@@ -61,6 +62,7 @@ function normalizeLinks(links: Record<string, unknown> | undefined): Task["links
     next.weekItem = links.weekItem as Task["links"]["weekItem"];
   }
   if (typeof links.signalId === "string") next.signalId = links.signalId;
+  if (typeof links.domainSlug === "string") next.domainSlug = links.domainSlug;
   return next;
 }
 
@@ -144,6 +146,16 @@ function normalizeRecurring(raw: unknown): RecurringTask[] {
     .filter((item): item is RecurringTask => item !== null);
 }
 
+function normalizeDismissed(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!key || typeof value !== "string" || !isIsoDate(value)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
 function fromFile(file: MapFile, aboutMe: string): StoreState {
   return {
     dayTypes: file.dayTypes,
@@ -160,6 +172,9 @@ function fromFile(file: MapFile, aboutMe: string): StoreState {
       origin: normalizeTaskOrigin(t.origin),
     })),
     recurring: normalizeRecurring((file as unknown as Record<string, unknown>).recurring),
+    dismissedRecurring: normalizeDismissed(
+      (file as unknown as Record<string, unknown>).dismissedRecurring,
+    ),
     liveDays: normalizeLiveDays(file.liveDays),
     aboutMe,
   };
@@ -312,6 +327,7 @@ export async function ensureMapOnOpen(
         years: loaded.file.years,
         tasks: loaded.file.tasks,
         recurring: loaded.file.recurring ?? [],
+        dismissedRecurring: (loaded.file as Record<string, unknown>).dismissedRecurring ?? {},
         liveDays: loaded.file.liveDays,
       });
     if (persistNeeded) {

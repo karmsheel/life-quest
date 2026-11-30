@@ -13,6 +13,7 @@ import {
   REVIEW_CADENCES,
   applyMapCommand,
   createVault,
+  dismissalKey,
   dueRecurringItems,
   ensureMapOnOpen,
   isRecurrence,
@@ -1021,5 +1022,161 @@ describe("recurring tasks engine and tools e2e", () => {
     // the pure state object is kept only to make that intent legible.
     void pausedState;
     fs.rmSync(workDir, { recursive: true, force: true });
+  });
+
+  it("skips an occurrence without claiming it done and files tasks under an area", async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "lq-dismiss-engine-"));
+    const vaultRoot = path.join(workDir, "vault");
+    await createVault(vaultRoot, "Dismiss E2E");
+
+    try {
+      // A daily task three days late: dismissing it must skip to tomorrow, not
+      // replay three days of backlog, and must leave history empty.
+      const created = await applyMapCommand(
+        vaultRoot,
+        {
+          type: "createRecurring",
+          title: "Daily check",
+          recurrence: { unit: "day" },
+          dueDate: addDays(TODAY, -3),
+        },
+        "user",
+        TODAY,
+      );
+      assert.equal(created.ok, true, `createRecurring failed: ${created.ok ? "" : created.error}`);
+      const item = (created as { ok: true; value: StoreState }).value.recurring[0];
+      const before = dueRecurringItems([item], allReviewsDone(), DUE_SETTINGS, NOW);
+      assert.ok(
+        before.some((row) => row.id === item.id),
+        "the overdue daily task was not due before dismissal",
+      );
+
+      const skipped = await applyMapCommand(
+        vaultRoot,
+        { type: "dismissRecurring", id: item.id, occurrence: item.dueDate },
+        "user",
+        TODAY,
+      );
+      assert.equal(skipped.ok, true, `dismissRecurring failed: ${skipped.ok ? "" : skipped.error}`);
+      const skippedState = (skipped as { ok: true; value: StoreState }).value;
+      const after = recurringOf(skippedState, item.id)!;
+      assert.deepEqual(after.history, [], "a dismissal was recorded as a completion");
+      assert.equal(after.dueDate, addDays(TODAY, 1));
+      assert.equal(
+        dueRecurringItems([after], allReviewsDone(), DUE_SETTINGS, NOW).length,
+        0,
+        "a dismissed task's row stayed on the card",
+      );
+
+      const stored = await loadMapState(vaultRoot);
+      assert.equal(stored.ok, true);
+      assert.equal(
+        (stored as { ok: true; value: StoreState }).value.dismissedRecurring?.[
+          dismissalKey(item.id, item.dueDate)
+        ],
+        TODAY,
+        "the dismissal was not persisted under the occurrence key",
+      );
+
+      // A stale menu press cannot skip a newer occurrence it never saw.
+      const stale = await applyMapCommand(
+        vaultRoot,
+        { type: "dismissRecurring", id: item.id, occurrence: item.dueDate },
+        "user",
+        TODAY,
+      );
+      assert.equal(stale.ok, false, "a stale occurrence was accepted twice");
+
+      // A built-in review has no record to advance: its row hides under the
+      // same key and returns for a later period.
+      const open = openReviewDate(
+        "weekly",
+        WEEK_START,
+        DEFAULT_REVIEW_AVAILABILITY,
+        NOW,
+      )!;
+      const reviewEntry: ReviewIndexEntry[] = REVIEW_CADENCES.map((cadence) =>
+        cadence === "weekly"
+          ? { cadence, period: open.period, locked: false, scopes: {} }
+          : doneReview(cadence),
+      );
+      assert.equal(
+        dueRecurringItems([], reviewEntry, DUE_SETTINGS, NOW).length,
+        1,
+        "exactly one weekly review row was not due",
+      );
+      assert.equal(
+        dueRecurringItems([], reviewEntry, DUE_SETTINGS, NOW)[0].id,
+        "review:weekly",
+        "the weekly review row was not the due one",
+      );
+      const reviewSkipped = await applyMapCommand(
+        vaultRoot,
+        {
+          type: "dismissRecurring",
+          id: "review:weekly",
+          occurrence: open.day,
+        },
+        "user",
+        TODAY,
+      );
+      assert.equal(reviewSkipped.ok, true);
+      const reviewDismissed = (reviewSkipped as { ok: true; value: StoreState }).value
+        .dismissedRecurring;
+      assert.equal(
+        dueRecurringItems(
+          [],
+          reviewEntry,
+          { ...DUE_SETTINGS, dismissed: reviewDismissed },
+          NOW,
+        ).length,
+        0,
+        "the dismissed weekly review row stayed on the card",
+      );
+      // A next period is a different key: the dismissal is for one occurrence,
+      // not a permanent hide.
+      assert.equal(
+        reviewDismissed?.[dismissalKey("review:weekly", open.day)],
+        TODAY,
+        "the review dismissal was stored under the wrong day",
+      );
+      assert.equal(
+        reviewDismissed?.[dismissalKey("review:weekly", addDays(open.day, 7))],
+        undefined,
+        "a later review occurrence was dismissed too",
+      );
+
+      // Tasks can be filed under a live area, and a dead slug is refused.
+      const taskCreated = await applyMapCommand(
+        vaultRoot,
+        { type: "createTask", title: "Area task", links: { domainSlug: "life" } },
+        "user",
+        TODAY,
+      );
+      assert.equal(taskCreated.ok, true, `createTask failed: ${taskCreated.ok ? "" : taskCreated.error}`);
+      const areaTask = (taskCreated as { ok: true; value: StoreState }).value.tasks[0];
+      assert.equal(areaTask.links.domainSlug, "life");
+      const reloaded = await loadMapState(vaultRoot);
+      assert.equal(reloaded.ok, true);
+      const reloadedState = (reloaded as { ok: true; value: StoreState }).value;
+      assert.equal(
+        reloadedState.tasks.find((t) => t.id === areaTask.id)?.links.domainSlug,
+        "life",
+        "the area link was not persisted",
+      );
+      const deadArea = await applyMapCommand(
+        vaultRoot,
+        {
+          type: "updateTask",
+          id: areaTask.id,
+          links: { domainSlug: "not-an-area" },
+        },
+        "user",
+        TODAY,
+      );
+      assert.equal(deadArea.ok, false, "a dead area slug was accepted");
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
   });
 });

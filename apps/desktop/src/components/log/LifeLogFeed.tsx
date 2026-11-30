@@ -4,8 +4,8 @@ import {
   actorDisplayName,
   recordVisible,
 } from "@lifequest/vault-core/pure";
-import { api } from "@/lib/ipc";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { api } from "@/lib/ipc";
 import { displayEventType } from "@/lib/log-event-copy";
 import {
   useActiveDomain,

@@ -25,6 +25,22 @@ export function isTaskColumn(value: unknown): value is TaskColumn {
   );
 }
 
+/**
+ * A task's area must name a live area. An absent area is fine — most tasks are
+ * unscoped — and a hand-edited task that points at a now-archived area is left
+ * alone: the loader keeps the slug, and the picker offers "(missing)" for it.
+ */
+function assertAreaSlug(
+  slug: string | undefined,
+  ctx: ApplyContext | undefined,
+): Result<void> {
+  if (!slug || !ctx) return ok(undefined);
+  if (!(ctx.liveDomainSlugs ?? []).includes(slug)) {
+    return fail("MALFORMED", "Area is not a live area");
+  }
+  return ok(undefined);
+}
+
 export function createTask(
   state: StoreState,
   title: string,
@@ -36,6 +52,8 @@ export function createTask(
   const trimmed = title.trim();
   if (!trimmed) return fail("MALFORMED", "Task title is required");
   if (!isTaskColumn(column)) return fail("MALFORMED", "Invalid column");
+  const area = assertAreaSlug(links.domainSlug, ctx);
+  if (!area.ok) return area;
   const task: Task = {
     id: ctx.id(),
     title: trimmed,
@@ -54,6 +72,7 @@ export function updateTask(
   state: StoreState,
   id: string,
   patch: Partial<Pick<Task, "title" | "notes" | "column" | "links">>,
+  ctx?: ApplyContext,
 ): Result<StoreState> {
   const idx = state.tasks.findIndex((t) => t.id === id);
   if (idx < 0) return fail("NOT_FOUND", "Task not found");
@@ -63,6 +82,13 @@ export function updateTask(
   if (patch.column && !isTaskColumn(patch.column)) {
     return fail("MALFORMED", "Invalid column");
   }
+  const area = assertAreaSlug(
+    patch.links?.domainSlug === state.tasks[idx].links.domainSlug
+      ? undefined
+      : patch.links?.domainSlug,
+    ctx,
+  );
+  if (!area.ok) return area;
   const tasks = state.tasks.slice();
   const next = { ...tasks[idx], ...patch };
   if (patch.title !== undefined) next.title = patch.title.trim();

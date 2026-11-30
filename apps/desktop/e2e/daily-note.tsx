@@ -433,6 +433,13 @@ const bridge: Record<string, unknown> = {
   // The review itself is not this rig's subject; a period with no file is the
   // ordinary empty state and keeps the page on its preview branch.
   reviewGet: () => Promise.resolve(fail("Review file not found")),
+  // The chat in the dock asks whether the receipt kit is installed before it
+  // offers to file one. This rig's subject is the day, not receipts, so it
+  // answers "no" — the same answer every other rig without a kit gives — and
+  // the chat still opens. Leaving it unmodelled would make every run that
+  // opens a chat fail on an unmodelled bridge call that the surface never
+  // needed to reach.
+  receiptReady: () => Promise.resolve(ok(false)),
 };
 
 const stubbed = new Proxy(bridge, {

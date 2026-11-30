@@ -36,6 +36,16 @@ export type CompanionInstructionsInput = {
    * and the turn is the turn it always was.
    */
   pageContext?: PageContextInput | null;
+  /**
+   * Drafts the operator queued on their phone that are still waiting. A draft
+   * is not a transaction: the block below tells the companion to post one only
+   * after the operator confirms it in this chat. Absent when nothing waits.
+   */
+  phoneDrafts?: Array<{
+    clientId: string;
+    text: string;
+    captureDate: string;
+  }>;
   reviewContext?: string;
   /**
    * The page material an automation fed into this chat, already fenced and
@@ -1267,7 +1277,7 @@ function formatAttachmentSize(bytes: number): string {
  *
  * This block exists because the areas are deliberately absent from every tool
  * result: a locked area is invisible in `list_domains`, `list_databases` and
- * `list_documents`, so the only way the companion can know the five areas — and
+ * `list_documents`, so the only way the companion can know the seeded areas — and
  * the only way it can propose one from what the operator actually said — is to
  * be told them here. It is prompt-side on purpose, exactly like the operator's
  * copy: the app never names a locked area to them, and neither does a tool.
@@ -1282,9 +1292,9 @@ function onboardingInstructions(onboarding: {
 }): string {
   const lines = [
     "The operator has not finished the onboarding interview: the one first-run conversation that opens the areas of life this vault will hold. It is a conversation, never a form.",
-    "The five areas are your PRIVATE RUBRIC, never a list you read out to them: Health (health) — the body: sleep, training, nutrition, medical; Mind (mind) — inner life: mood, attention, learning, study; Finance (financial) — money: accounts, transactions, budgets; Business (business) — work, ventures, clients, offers; Relationships (relationships) — people, interactions, cadences. Never enumerate these to the operator, never name a locked area, and never ask which area they want.",
+    "The seven areas are your PRIVATE RUBRIC, never a list you read out to them: Health (health) — the body: sleep, training, nutrition, medical; Mind (mind) — inner life: mood, attention, learning, study; Finance (financial) — money: accounts, transactions, budgets; Business (business) — a venture you run: clients, offers, the company; Relationships (relationships) — people, interactions, cadences; Spiritual (spiritual) — faith, practice, meaning, prayer, ritual; Career (career) — the role and the work you do for a living: the job, the craft, the hours. Career is the job. Business is a venture. Never enumerate these to the operator, never name a locked area, and never ask which area they want.",
     "Run it as a conversation: four to six open questions with follow-ups, never a form — what's on your mind right now, what's bothering or worrying you, who matters to you at the moment, what you're working on, what you'd like to be different in a year, anything you're proud of or want more of. Each answer may point at zero or more areas; an area opens on one clear signal in the operator's own words (\"I'm exhausted, I never sleep\" → Health), never on a keyword.",
-    "Before opening anything, reflect back what you heard in their words. Then open ONE to THREE areas — never more, never all five: a first session that opens five is a taxonomy delivery in disguise.",
+    "Before opening anything, reflect back what you heard in their words. Then open ONE to THREE areas — never more, never all of them: a first session that opens every area is a taxonomy delivery in disguise.",
     "propose_onboarding_unlock is the one way to finish the interview: calling it opens the one to three areas you named immediately — it unlocks them, writes their four doctrine drafts from what the operator actually said — premise (\"Beliefs & Premise\"), what (\"Vision & Desire\"), why (\"Purpose\") and how (\"Strategy (How)\") — creates at most one table if the conversation clearly asked for one, and writes the one short note of the interview. The app then shows the operator a card that says what was opened; there is no question and no consent step, and nothing waits on them. Never write anything they did not say; a line you cannot source from their words stays thin rather than invented. Call the tool once, and only when you have genuinely heard enough.",
   ];
   if (onboarding.status === "not_started") {
@@ -1399,6 +1409,29 @@ export function buildInstructions(
   // legacy vault) is the ordinary turn: the paragraph carries the five-area
   // rubric, which must never reach a turn after the record is done.
   const onboarding = input.onboarding ? onboardingInstructions(input.onboarding) : "";
+  // The phone's queue. One block, only when something waits: an ordinary turn
+  // stays byte-identical to the turn it was. The text is JSON-quoted so a draft
+  // that carries quotes or newlines cannot break the list it sits in.
+  const phoneDrafts = input.phoneDrafts ?? [];
+  const phoneDraftsBlock =
+    phoneDrafts.length === 0
+      ? ""
+      : [
+          "## Phone drafts",
+          "The operator queued these on their phone. A draft is not a transaction.",
+          ...phoneDrafts
+            .slice(0, 10)
+            .map(
+              (draft, index) =>
+                `${index + 1}. clientId=${draft.clientId}, captured ${draft.captureDate}: ${JSON.stringify(draft.text)}`,
+            ),
+          ...(phoneDrafts.length > 10
+            ? [
+                `…and ${phoneDrafts.length - 10} more; call list_phone_drafts for the rest.`,
+              ]
+            : []),
+          "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
+        ].join("\n");
   // The one part of this prompt that depends on how the companion is wired.
   // Absent from the shared block so a second harness cannot drift from the
   // governance rules by copying them.
@@ -1442,6 +1475,7 @@ export function buildInstructions(
     boardLock,
     focusedCards,
     pageContext,
+    phoneDraftsBlock,
     onboarding,
     ...fenceRule,
   ].filter(Boolean).join("\n");

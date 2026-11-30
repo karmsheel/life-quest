@@ -199,8 +199,7 @@ export default function DailySchedulePage() {
             {today}. The clock is today’s day type. Anything still loose sits in
             Leftover until you place it.
           </p>
-        </div>
-        <select
+        </div>        <select
           aria-label="Day type"
           value={selectedDayTypeId ?? ""}
           onChange={handleTypeChange}
@@ -226,8 +225,7 @@ export default function DailySchedulePage() {
             <h2 id="schedule-clock-heading"><Clock size={16} /><span>Clock</span></h2>
             <span className="studio-panel__count">{sortedBlocks.length}</span>
           </div>
-          <ul className="schedule__list">
-          {sortedBlocks.map((block) => {
+          <ul className="schedule__list">          {sortedBlocks.map((block) => {
             const edits = blockEdits[block.id];
             const editStart = edits?.start ?? block.startMinutes;
             const editDuration = edits?.duration ?? block.durationMinutes;
@@ -275,8 +273,7 @@ export default function DailySchedulePage() {
             <h2 id="schedule-leftover-heading">Leftover</h2>
             <span className="studio-panel__count">{leftover.length}</span>
           </div>
-          <ul className="schedule__list">
-          {leftover.map((item) => (
+          <ul className="schedule__list">          {leftover.map((item) => (
             <li key={item.id}>
               <label>
                 <input

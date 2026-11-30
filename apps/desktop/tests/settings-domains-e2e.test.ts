@@ -53,7 +53,17 @@ type State = {
   cards: string[];
   locked: { name: string; slug: string }[];
   archived: string[];
-  createPlaceholder: string | null;
+  createButton: boolean;
+  createButtonBox: Box | null;
+  firstSectionTop: number | null;
+  createDialog: {
+    title: string;
+    placeholder: string | null;
+    box: Box;
+    offsetFromWindowX: number;
+    offsetFromWindowY: number;
+  } | null;
+  createCalls: string[];
   sheet: Box | null;
   archiveCalls: string[];
   deleteCalls: string[];
@@ -139,12 +149,21 @@ describe("the app's own confirm dialog on a settings surface", () => {
     assert.equal(exitCode, 0, "driver exited non-zero");
     assert.equal(report.pass, true);
 
-    const { landing, asked, declined, archived, deleteAsked, deleted, unlocked } =
-      report.states;
+    const {
+      landing,
+      createOpened,
+      created,
+      asked,
+      declined,
+      archived,
+      deleteAsked,
+      deleted,
+      unlocked,
+    } = report.states;
 
     // The page is the real Settings → Areas: the base Life area (never listed),
     // two unlocked areas, one archived area and two seeded areas still locked —
-    // so the unlock list, both asks and the create form all have their fixture.
+    // so the unlock list, both asks and the create popup all have their fixture.
     assert.equal(landing.title, "Areas", "the settings section is not titled Areas");
     assert.match(
       landing.subtitle,
@@ -153,7 +172,7 @@ describe("the app's own confirm dialog on a settings surface", () => {
     );
     assert.deepEqual(
       landing.sectionTitles,
-      ["Unlock another area", "Your areas", "Archived", "Create area"],
+      ["Unlock another area", "Your areas", "Archived"],
       "the Areas sections are missing or out of contract order",
     );
     assert.deepEqual(landing.cards, ["Health", "Career"], "the live area cards");
@@ -167,9 +186,14 @@ describe("the app's own confirm dialog on a settings surface", () => {
     );
     assert.equal(landing.archived.length, 1, "the archived row");
     assert.equal(
-      landing.createPlaceholder,
-      "e.g. Woodworking",
-      `the create form asks with the wrong placeholder: ${JSON.stringify(landing.createPlaceholder)}`,
+      landing.createButton,
+      true,
+      "the create control is not a button at the top of the Areas page",
+    );
+    assert.ok(
+      landing.firstSectionTop !== null &&
+        (landing.createButtonBox?.bottom ?? 0) <= landing.firstSectionTop,
+      `the create button is not above the area lists: button ${JSON.stringify(landing.createButtonBox)}, first section ${landing.firstSectionTop}`,
     );
     assert.ok(
       !landing.cards.includes("Life") &&
@@ -178,8 +202,28 @@ describe("the app's own confirm dialog on a settings surface", () => {
       "the base Life area is listed in Settings → Areas",
     );
     assert.equal(landing.dialog, null, "a question was open before anything was clicked");
+    assert.equal(landing.createDialog, null, "the create popup was open before the click");
+    assert.deepEqual(landing.createCalls, [], "an area was created before the click");
     assert.deepEqual(landing.unlockCalls, [], "an unlock ran before it was clicked");
     assert.ok(landing.sheet, "the harness did not render the shell's own content pane");
+
+    // Create — one button at the top, one name in a popup, Enter writes it.
+    assert.ok(createOpened.createDialog, "the top button did not open the name popup");
+    assert.equal(createOpened.createDialog?.title, "Create area", "the popup is not named for the write");
+    assert.equal(
+      createOpened.createDialog?.placeholder,
+      "e.g. Woodworking",
+      `the popup asks with the wrong placeholder: ${JSON.stringify(createOpened.createDialog?.placeholder)}`,
+    );
+    assert.ok(
+      Math.abs(createOpened.createDialog?.offsetFromWindowX ?? 999) <= 2 &&
+        Math.abs(createOpened.createDialog?.offsetFromWindowY ?? 999) <= 2,
+      `the popup is not centred in the window: ${createOpened.createDialog?.offsetFromWindowX}, ${createOpened.createDialog?.offsetFromWindowY}`,
+    );
+    assert.deepEqual(createOpened.createCalls, [], "opening the popup created an area");
+    assert.deepEqual(created.createCalls, ["Woodworking"], "Enter carried the wrong name to the bridge");
+    assert.equal(created.createDialog, null, "creating did not close the popup");
+    assert.ok(created.cards.includes("Woodworking"), "the new area did not appear under Your areas");
 
     // Archive — the soft write: it asks, and it does not wear the danger.
     const archive = asked.dialog;

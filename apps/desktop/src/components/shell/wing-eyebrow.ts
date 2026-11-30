@@ -34,6 +34,7 @@ export type EyebrowPage =
   | "Ideal State"
   // Plan
   | "Goals"
+  | "Skills"
   | "Life Map"
   | "Blueprints"
   // Act
@@ -54,7 +55,6 @@ export type EyebrowPage =
   | "Customizations"
   // The footer — the Log, which belongs to no wing
   | "Log";
-
 /**
  * The eyebrow text for a page: the page's own name — `Dashboard`, `Dream`,
  * `Task Manager` — prefixed with the wing's name when the page carries one,

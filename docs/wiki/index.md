@@ -10,7 +10,7 @@ This wiki explains the app and how to use it. It is written for the operator, no
 the developer, though the system pages at the end go under the hood for anyone who
 wants to know what is on disk and what runs where.
 
-- **Version covered:** LifeQuest 0.3.5 (desktop, Windows).
+- **Version covered:** LifeQuest 0.3.7 (desktop, Windows).
 - **Product host:** Electron + Vite + React. There is no cloud account and no
   hosted copy of your vault.
 - **Companion:** the built-in **Pi** companion opens the studio on its own;
@@ -65,6 +65,7 @@ wants to know what is on disk and what runs where.
 |---|---|
 | [08 · Blueprints](./08-blueprints.md) | Strategy (How) plus day types, the default week and the real week |
 | [10 · Goals](./10-goals.md) | Goal records, metrics vs definitions of done, progress, deadline pressure |
+| [38 · Skills](./38-skills.md) | Career paths, the skills they require, sources, routines, and the gap to the bar |
 | [11 · Life Map](./11-life-map.md) | The year canvas and month calendar: years, events, day text, month objectives |
 
 ### Act
@@ -96,13 +97,14 @@ wants to know what is on disk and what runs where.
 | Page | What it covers |
 |---|---|
 | [24 · Companion](./24-companion.md) | Pi and Hermes, continuing a chat from another surface, chat tabs, composer, attachments, context, questions |
+| [38 · Phone client](./38-phone-client.md) | The installable phone app: a draft queue, one pinned metric, the live work, and a companion chat through the studio door |
 
 ### System
 
 | Page | What it covers |
 |---|---|
 | [27 · Updates](./27-updates.md) | The version badge, hourly release watch, update notice and dialog |
-| [28 · Settings](./28-settings.md) | All fourteen settings tabs and the settings search |
+| [28 · Settings](./28-settings.md) | All fifteen settings tabs and the settings search |
 | [29 · Security](./29-security.md) | Secrets, vault containment, update trust, MCP door auth |
 | [30 · System architecture](./30-system-architecture.md) | Processes, harness seam, IPC, vault-core, MCP, repo layout |
 | [31 · Development](./31-development.md) | Scripts, dev loop, E2E rigs, build/package/release, docs gate |
@@ -115,7 +117,7 @@ wants to know what is on disk and what runs where.
 | [33 · Glossary](./33-glossary.md) | Every product term, defined once |
 | [34 · Common workflows](./34-common-workflows.md) | End-to-end recipes for the things you will actually do |
 | [36 · Keyboard shortcuts](./36-keyboard-shortcuts.md) | The movements, their defaults, and how to rebind them |
-| [37 · Customizations](./37-customizations.md) | The workshop for the shell's data files: select, switch, edit, create — and the agent picker's own mode |
+| [37 · Customizations](./37-customizations.md) | The workshop for the shell's data files: select, switch, edit, create — and the area lens and agent picker's own modes |
 | [Releases](https://karmsheel.github.io/life-quest/releases/) | Every published release, generated from the GitHub Releases feed |
 
 ## Conventions

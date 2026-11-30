@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-11-27 · master `e124a34`
+Last updated: 2026-11-29 · master `56303c6`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,39 +12,34 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- [ ] **Release 0.3.5.**
-      The review notebook, per-domain metrics, figures and Analytics are on `master` (merge
-      `e124a34`); the pack and the notebook are both in, so this is the release the queue has
-      been waiting for. branch: `master` · scope: version in `apps/desktop/package.json`, wiki
-      "Version covered", release notes in `PROGRESS.md` · proof: `npm run release`,
-      `packaged-smoke.mjs`, `update-live-feed.mjs`, `gh release create` · plan:
-      [`docs/wiki/31-development.md`](docs/wiki/31-development.md) release section.
+- Nothing in flight. The ordered queue is under **Next**; the release that closed the phone
+  window is in **Done this cycle** with its tag and its artifacts.
 
 ## Next
 
-1. **Phone client spec: decide its fate.**
-   branch: `docs/phone-client-spec` (2 commits, 548 behind master) · scope: two spec/plan
-   commits only · decision needed: rebase onto master and keep the plan, or fold the decision
-   into `docs/superpowers/` and delete the branch · proof: a spec a fresh agent can execute.
-2. **Encrypted context layer: decide its fate.**
+1. **Encrypted context layer: decide its fate.**
    branch: `docs/encrypted-context-layer` (1 commit, 509 behind master) · scope: one research
    decision commit · decision needed: promote to a spec + plan, or park it with a one-line
    status in [`PROGRESS.md`](PROGRESS.md) · proof: the decision names what ships and what does
    not.
-3. **Prune the empty audit worktree.**
+2. **Prune the empty audit worktree.**
    branch: `audit/implicit-invariants` (0 commits ahead, 309 behind master) · it holds no work;
    either start the audit it was made for or remove the worktree so `git worktree list` is the
    real queue again.
 
 ## Blocked
 
-- **None** with a stated blocker. The two stale docs branches above are *decisions*, not
-  blocked work; nobody should keep coding them until they are rebased.
+- **None** with a stated blocker. The stale docs branch above is a *decision*, not blocked
+  work; nobody should keep coding it until it is rebased.
 
 ## Done this cycle
 
 | When | What | Where |
 |---|---|---|
+| 2026-11-29 | v0.3.7: the career Skills page and career book, and notes focus mode shed its inner frame for a wider page and squared keys | tag `v0.3.7` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
+| 2026-11-28 | v0.3.6 shipped: the phone client (draft queue, pinned metric, pairing door, companion tools, Settings → Phone), Spiritual and Career with the area lens as data, the studio chrome on Documents and the wings, the unwritten review sheet, the centred update caption, and the landing page | tag `v0.3.6` (`eb4fdc1`) · `.scratch/phone-client-artifacts/{phone-engine,phone-ui}.json`, `e2e/artifacts/release-0.3.6-packaged-smoke-linux.json`, `update-live-feed.json` |
+| 2026-11-27 | v0.3.5 shipped (review notebook, per-domain metrics, figures, Analytics, the plan pack, Blueprints and Customizations) | tag `v0.3.5` |
+| 2026-11-27 | The phone client: an installable PWA served by its own loopback door, a draft queue that survives the studio being quit, one pinned metric with its age, the companion's three draft tools, the Settings → Phone panel, the dock strip, the phone law and its wiki page — built on the 2026-10-26 spec and plan, synced over 632+ commits | merge `0335056` · `.scratch/phone-client-artifacts/{phone-engine,phone-ui}.json` + `phone-*.png` |
 | 2026-11-27 | The review notebook, per-domain metrics, figures and Analytics: tabbed notebook pages with per-domain contracts, metric definitions and dated events, app-written figures and the overall table, the Analytics matrix with logging/editing/new-metric doors, definition edits through Decisions, the whole review/metrics/analytics IPC surface, law/spec/wiki and ten engine rigs + three renderer rigs | merge `e124a34` · `e2e/artifacts/{analytics,review,database-period}.json` |
 | 2026-11-27 | The six-file plan pack, the `DESIGN.md` restructure, the `AGENTS.md` repair, the docs gate for both, and the Plan page renamed **Blueprints** (with the wing-eyebrow harness repaired and its rig green) | merge `692bb72` |
 | 2026-11-27 | The Plan page's identifiers follow its name: `BlueprintsPage`, `components/blueprints/`, the `.blueprints` class, and route `/blueprints` with the old `/track` address redirecting | merge `840781b` |

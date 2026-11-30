@@ -810,8 +810,15 @@
   gap: 0.6rem;
   min-height: 0;
   /* The chrome band takes no height now, so the body's own top padding is what
-     keeps the date clear of the panel's edge and of the cross in the corner. */
-  padding: 2.5rem 2.25rem 1.75rem;
+     keeps the date clear of the panel's edge and of the cross in the corner.
+
+     The side padding is the page's margin, and it is wider than the other
+     sheets': a page of prose read on its own wants more mat at its sides than a
+     form does, or the lines run nearly to the paper's edge. The box inside adds
+     its own padding on top of this, so the text ends up inset by the sum of the
+     two — the foot below stays on the page's margin, where a page's foot
+     belongs. */
+  padding: 2.5rem 3.5rem 1.75rem;
 }
 
 /* The page's one heading: the day, centred over the prose.
@@ -829,21 +836,38 @@
   color: var(--fg);
 }
 
+/* The note's band under the heading. The padding is the page's leading above
+   the first line: it sits outside the scrolling box, so the air under the date
+   stays put while a long day scrolls its prose beneath it instead of the first
+   line climbing into the heading. The body's own gap separates the three bands;
+   this is the extra the page gives the writing before it starts. */
 .focus-overlay__note {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
+  padding-top: 1rem;
 }
 
 /* The box is the page here: it takes the panel's remaining height instead of
    the page's 32rem window, and it fills the panel's measure rather than
    stopping at the studio's own 48rem column — a page of paper is as wide as
    the page of paper it is printed on. A long day scrolls inside the box, so
-   the date and the foot stay where they are while the prose moves. */
+   the date and the foot stay where they are while the prose moves.
+
+   It paints no frame of its own. Every other markdown surface is a box set into
+   a page, so `.note-live` draws a hairline and a tinted fill to say where the
+   writing area begins. Here the sheet already *is* that page: the panel's own
+   edge is the paper's edge, and the box's frame inside it drew a second
+   rectangle around the prose — a page of paper with a box drawn on it. So focus
+   mode drops both the line and the fill; the editor still owns the height, the
+   measure and the scroll, and the page's border stays the only edge the
+   operator sees. */
 .focus-overlay__note .note-live {
   max-width: none;
   min-height: 0;
   max-height: none;
+  border: 0;
+  background: transparent;
 }
 
 /* The page's foot: the autosave band and the day's own acts, on one line.
@@ -868,6 +892,18 @@
   justify-content: flex-end;
   gap: 0.5rem;
   margin-left: auto;
+}
+
+/* The day's acts at the page's foot. The sheet is portalled to the body, so it
+   is not inside `.daily-note`, and the page's own `.btn` radius step never
+   reaches these keys: without this they wear the primitive's pill, and the same
+   act is a different shape in focus mode than on the page it came from. The
+   page's step is `--radius-xs` — a rounded rectangle, the shape every key in
+   the journal has — so the foot keeps the page's shape as well as its words.
+   Two classes because the primitive is declared later in `global.css`; the
+   override is the journal's own page, restated where the page is mounted. */
+.focus-overlay .btn {
+  border-radius: var(--radius-xs);
 }
 
 .focus-overlay__action {
@@ -904,28 +940,8 @@
    page has that room only after the rail and the dock have taken theirs. The
    layout is a separate element because a container cannot style itself. */
 .ideal-state {
-  container-type: inline-size;
+  --ideal-radius: 2px;
   width: 100%;
-}
-
-/* A collapsed dock hands its column back to the sheet, and the page does not
-   take it: the same insets the dock stood in are kept here, so the library, the
-   prose and the title stay exactly where they were and the reclaimed width
-   opens as empty page past the box. The insets are the dock's drawn column — the
-   same range clamp the shell's grid uses, not just its requested width — plus
-   the seam the sheet stops drawing; the trailing pane carries the window frame,
-   the leading one does not. */
-.shell--chat-collapsed.shell--chat-right .ideal-state {
-  padding-right: calc(
-    clamp(var(--chat-min), var(--chatbar-width), var(--chat-max)) +
-      var(--shell-frame) + 1px
-  );
-}
-
-.shell--chat-collapsed.shell--chat-left .ideal-state {
-  padding-left: calc(
-    clamp(var(--chat-min), var(--chatbar-width), var(--chat-max)) + 1px
-  );
 }
 
 .ideal-state__layout {
@@ -935,16 +951,25 @@
   gap: var(--space-board-gap);
 }
 
-.ideal-state .btn {
-  border-radius: var(--radius-xs);
+.ideal-state .btn,
+.ideal-state__title,
+.ideal-state__history-row {
+  border-radius: var(--ideal-radius);
 }
 
-.ideal-state__header,
+.ideal-state__header {
+  width: 100%;
+}
+
 .ideal-state__compose,
 .ideal-state__history {
   width: 100%;
-  max-width: 48rem;
-  margin-inline: auto;
+  max-width: none;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--ideal-radius);
+  background: var(--bg-panel);
+  padding: 0.85rem 1rem;
 }
 
 .ideal-state__header h1 {
@@ -961,10 +986,16 @@
 
 .ideal-state__workspace {
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  align-items: start;
   gap: var(--space-board-gap);
+}
+
+@media (max-width: 52rem) {
+  .ideal-state__workspace {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ideal-state__compose {
@@ -985,7 +1016,7 @@
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--ideal-radius);
   background: var(--card);
   color: var(--fg);
   font: inherit;
@@ -1095,7 +1126,7 @@
    the list's bullets. */
 .ideal-state__history-row {
   width: 100%;
-  border-radius: var(--radius-xs);
+  border-radius: var(--ideal-radius);
   background: none;
   color: var(--fg);
   font: inherit;
@@ -1280,13 +1311,13 @@
 
   .ideal-state__header h1 {
     width: 100%;
-    max-width: 46rem;
-    margin-inline: auto;
+    max-width: none;
+    margin-inline: 0;
   }
 
   .ideal-state__layout > .form-error {
     grid-column: 2;
-    width: min(100%, 46rem);
+    width: 100%;
     margin-left: 1.5rem;
     justify-self: center;
   }
@@ -1312,8 +1343,8 @@
      space left after the edge gutter. */
   .ideal-state__compose > * {
     width: 100%;
-    max-width: 46rem;
-    margin-inline: auto;
+    max-width: none;
+    margin-inline: 0;
   }
 
   .ideal-state__history {
@@ -1880,5 +1911,48 @@
   flex-direction: column;
   gap: 1rem;
   min-width: 0;
+}
+
+/* An unwritten review is still a page. The box matches the editor's note
+   (square, the card, the same measure and height) so the tab row has a sheet
+   to sit on before Start or Write it myself creates the file. The headings are
+   the review's own; the lines under them are prompts, quieter than prose. */
+.review-page__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.review-page__empty .review-page__status-row {
+  margin-top: -0.35rem;
+}
+
+.review-page__placeholder {
+  width: 100%;
+  min-height: 32rem;
+  padding: 1.15rem 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--card);
+}
+
+.review-page__placeholder-section + .review-page__placeholder-section {
+  margin-top: 1.25rem;
+}
+
+.review-page__placeholder h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--fg);
+}
+
+.review-page__placeholder p {
+  margin: 0.35rem 0 0;
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--muted);
 }
 

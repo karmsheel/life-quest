@@ -373,8 +373,7 @@ export default function AutomationsPage() {
           <h1 className="stub-page__title studio-sheet__title">Automations</h1>
           <p className="studio-sheet__lead">
             One-click and scheduled jobs. Each one reads a page and opens a chat
-            with the agent.
-          </p>
+            with the agent.          </p>
         </div>
         <Button
           variant="primary"
@@ -631,7 +630,7 @@ export default function AutomationsPage() {
           <p>No automations yet. Create one to put a page in front of the agent.</p>
         </div>
       ) : (
-        <>
+        <div className="automations-page__groups">
           <section
             className="automations-page__group studio-panel"
             aria-labelledby="automations-manual"
@@ -676,7 +675,7 @@ export default function AutomationsPage() {
               <p className="muted">None yet.</p>
             )}
           </section>
-        </>
+        </div>
       )}
 
       {dialog}

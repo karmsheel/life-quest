@@ -77,6 +77,7 @@ const TASK_LINKS = {
   properties: {
     goalId: STRING,
     projectId: STRING,
+    domainSlug: STRING,
     date: STRING,
     weekItem: {
       type: "object",
