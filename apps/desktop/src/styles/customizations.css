@@ -4,7 +4,7 @@
    same card's file opened as text, with the validation verdict underneath. */
 .customizations-page {
   width: 100%;
-  max-width: 72rem;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
@@ -293,10 +293,6 @@
   padding: 0.15rem 0.85rem;
   display: flex;
   flex-direction: column;
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  background: var(--bg-panel);
 }
 
 .customization-card {
@@ -304,20 +300,15 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem 1rem;
-  padding: 0.7rem 0.15rem;
+  padding: 0.62rem 0.35rem;
   border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 2px;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0;
   background: transparent;
 }
 
-.customization-card:last-child {
-  border-bottom: 0;
-}
-
 .customization-card--active {
-  background: var(--selected-soft);
-  box-shadow: inset 2px 0 0 var(--accent);
+  border-left: 2px solid var(--primary);
 }
 
 .customization-card__main {

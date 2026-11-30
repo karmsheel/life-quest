@@ -829,6 +829,7 @@
   min-height: 9rem;
   padding: 0.55rem;
   border: 1px solid var(--border-soft);
+  border-radius: 2px;
   background: var(--bg-subtle);
   transition:
     border-color var(--dur-quick) ease,
@@ -1083,7 +1084,7 @@
   min-width: 0;
   padding: 0.6rem 0.55rem 0.6rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: 2px;
   background: var(--card);
   box-shadow: var(--shadow-xs);
   /* The card is a handle. Plain text selection would fight the drag on the

@@ -10,13 +10,12 @@ appends. See also [Wiki home](./index.md).
 
 - Rail: the footer row that closes the rail, label **Log**, scroll icon. The
   route is `/log`.
-- It is a page, not a sheet. Its rows are filtered by the lens in the window
-  strip, which reads **LIFE** until a second area is unlocked and becomes the
-  area band after that.
-- The page is headed **Log**, under the **Log** eyebrow, with the line
-  "Append-only feed of area, document, decision, and agent events." The rows
-  sit in one Events panel that uses the content pane. On a narrow window each
-  row stacks into a single column.
+- It is a full sheet in the centre pane: the grey **Log** eyebrow above a 1.5rem
+  **Log** title and a one-line lead. Its rows are filtered by the lens in the
+  window strip, which reads **Life** until a second area is unlocked and becomes
+  the area band after that.
+- The lead reads "Append-only. Area, document, decision and agent events, newest
+  first." The refresh button sits at the toolbar's right edge.
 - On disk the feed is `.lifequest/log.jsonl` — one JSON object per line, inside
   the vault.
 
@@ -35,8 +34,9 @@ state. The Log is the record of how they got there.
 ## How to use it
 
 1. Choose **Log** at the foot of the rail.
-2. Read newest first. Each row is: when, an entry type, a one-line summary, the
-   actor, and the area slug (`unassigned` when the entry belongs to no area).
+2. Read newest first. Each row is: when, an entry type, a one-line summary (with
+   the actor appended after a dot when there is one), and the area slug
+   (`unassigned` when the entry belongs to no area).
 3. Use the lens to scope the feed. **Life** shows every entry; an unlocked area
    shows only that area's rows. The toolbar names what you are looking at:
    "Life" or "Scoped to: <area name>".
@@ -48,12 +48,15 @@ state. The Log is the record of how they got there.
 
 ## The screen
 
+The feed is one 2px **Events** panel with the row count in its head. Its rows are
+a table with column headers — **When**, **Type**, **Summary**, **Area** — not a
+stack of cards.
+
 | Column | What it shows |
 |---|---|
-| Time | The entry's timestamp, formatted in your locale. |
+| When | The entry's timestamp, formatted in your locale. |
 | Type | The entry type, translated for display — `area.unlocked`, `Onboarding started`, `database.row.created`. |
-| Summary | The feature's own one-line sentence, for example "Added a row to Expenses". |
-| Actor | **You** when the operator wrote it, the agent's name when an agent did. Entries written before actors were recorded show no name. |
+| Summary | The feature's own one-line sentence, for example "Added a row to Expenses". The actor — **You** or the agent's name — follows after a dot when one was recorded; older entries show no name. |
 | Area | The area slug, or `unassigned` for entries that belong to no area. |
 
 The payload that some entries carry — ids, before/after values, counts — is

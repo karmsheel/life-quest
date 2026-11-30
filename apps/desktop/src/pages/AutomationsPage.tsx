@@ -366,19 +366,18 @@ export default function AutomationsPage() {
   }
 
   return (
-    <div className="automations-page">
-      <header className="automations-page__header">
+    <div className="automations-page studio-sheet">
+      <header className="automations-page__header studio-sheet__head">
         <div>
           <WingEyebrow page="Automations" />
-          <h1 className="stub-page__title">Automations</h1>
-          <p className="stub-page__desc muted">
-            One-click and scheduled jobs that read a page and open a chat with the
-            agent.
-          </p>
+          <h1 className="stub-page__title studio-sheet__title">Automations</h1>
+          <p className="studio-sheet__lead">
+            One-click and scheduled jobs. Each one reads a page and opens a chat
+            with the agent.          </p>
         </div>
         <Button
           variant="primary"
-          className="automations-page__new"
+          className="automations-page__new studio-sheet__actions"
           data-testid="automation-new"
           onClick={openNew}
           disabled={editor !== null}
@@ -633,14 +632,14 @@ export default function AutomationsPage() {
       ) : (
         <div className="automations-page__groups">
           <section
-            className="automations-page__group"
+            className="automations-page__group studio-panel"
             aria-labelledby="automations-manual"
           >
             <h2
               className="automations-page__group-title"
               id="automations-manual"
             >
-              Manual <span>{manual.length}</span>
+              Manual <span className="studio-panel__count">{manual.length}</span>
             </h2>
             <p className="automations-page__group-desc muted">
               Runs when you press its button, or Run now.
@@ -655,14 +654,14 @@ export default function AutomationsPage() {
           </section>
 
           <section
-            className="automations-page__group"
+            className="automations-page__group studio-panel"
             aria-labelledby="automations-scheduled"
           >
             <h2
               className="automations-page__group-title"
               id="automations-scheduled"
             >
-              Scheduled <span>{scheduled.length}</span>
+              Scheduled <span className="studio-panel__count">{scheduled.length}</span>
             </h2>
             <p className="automations-page__group-desc muted">
               Runs on its schedule while LifeQuest is open; a run missed while it

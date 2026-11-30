@@ -254,14 +254,14 @@ function ActContent() {
   );
 
   return (
-    <div className="act-page">
-      <header className="act-page__header">
+    <div className="act-page studio-sheet" data-testid="act-page">
+      <header className="act-page__header studio-sheet__head">
         <div>
           <WingEyebrow page="Task Manager" />
-          <h1 className="act-page__title">{title}</h1>
-          <p className="stub-page__desc muted">
-            Six horizons. Drag a task to move it, or open its menu to edit it.
-          </p>
+          <h1 className="act-page__title studio-sheet__title">{title}</h1>
+          <p className="studio-sheet__lead">
+            Six horizons, from finished work out to the backlog. Add a task on
+            the board, or hand a card to an agent.          </p>
         </div>
       </header>
 
@@ -285,7 +285,7 @@ function ActContent() {
         <RecurringTasksSection scrollOnMount={manageRecurring} />
       ) : null}
 
-      <section className="act-page__section">
+      <section className="act-page__section studio-panel">
         <div className="act-page__section-head">
           <h2 className="act-page__section-title">Run an agent</h2>
           <Link to="/personnel" className="btn btn-secondary">
@@ -392,7 +392,7 @@ function ActContent() {
         )}
       </section>
 
-      <section className="act-page__section">
+      <section className="act-page__section studio-panel">
         <h2 className="act-page__section-title">Recent activity</h2>
         {recentEvents.length === 0 ? (
           <p className="muted act-page__empty-note">No activity yet.</p>
