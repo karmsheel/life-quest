@@ -71,6 +71,13 @@ const LAYOUT_OPTIONS: readonly LayoutOption[] = [
   },
 ];
 
+/** The pointer rests here a moment before the picker appears; a stray crossing
+ *  of the titlebar should not open it. */
+const OPEN_DELAY_MS = 130;
+/** Long enough to cross the gap between the control and the picker, short
+ *  enough that leaving the picker feels immediate. */
+const CLOSE_DELAY_MS = 220;
+
 /**
  * One card's thumbnail: the same three panes, in the order the card puts them.
  *
@@ -124,11 +131,22 @@ function LayoutThumbnail({ id }: { id: LayoutId }) {
 /**
  * The titlebar's layouts control.
  *
- * A press opens the picker; a second press, a press outside it, or Escape
- * closes it. The menu is portalled to the body because the window strip owns
- * the trigger and must not decide where the menu is drawn, and it is positioned
- * off the trigger on every open, resize and scroll so a moving window cannot
- * leave it behind.
+ * Resting the pointer on the control opens the picker, the same gesture the
+ * day/night control teaches one button over, so the operator can look at the
+ * four shapes before committing to one. A press still opens it too (and a
+ * second press closes it), because that is the door a keyboard or a touch screen
+ * has; a press outside it, Escape, or leaving both the control and the picker
+ * closes it.
+ *
+ * The menu is portalled to the body because the window strip owns the trigger
+ * and must not decide where the menu is drawn, and it is positioned off the
+ * trigger on every open, resize and scroll so a moving window cannot leave it
+ * behind.
+ *
+ * The timers are the same pair the theme quick menu uses: a short open delay so
+ * a pointer merely crossing the strip does not flash the picker, and a longer
+ * close delay so the pointer can cross the gap between the control and the
+ * picker without it vanishing underneath.
  */
 export function LayoutsMenu({ className }: { className?: string }) {
   const { layout, setLayout } = useChatDock();
@@ -136,20 +154,67 @@ export function LayoutsMenu({ className }: { className?: string }) {
   const [mounted, setMounted] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const openTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
   const { menuStyle, updateMenuPosition } = useMenuPosition(
     triggerRef,
     "bottom-end",
     { width: 18.5 * 16 },
   );
 
-  useEffect(() => {
-    setMounted(true);
+  const clearTimers = useCallback(() => {
+    if (openTimer.current !== null) {
+      window.clearTimeout(openTimer.current);
+      openTimer.current = null;
+    }
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
   }, []);
 
-  const close = useCallback((returnFocus = true) => {
-    setOpen(false);
-    if (returnFocus) triggerRef.current?.focus();
+  const cancelClose = useCallback(() => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
   }, []);
+
+  const scheduleOpen = useCallback(() => {
+    if (open) return;
+    if (openTimer.current !== null) window.clearTimeout(openTimer.current);
+    cancelClose();
+    openTimer.current = window.setTimeout(() => {
+      openTimer.current = null;
+      setOpen(true);
+    }, OPEN_DELAY_MS);
+  }, [open, cancelClose]);
+
+  const scheduleClose = useCallback(() => {
+    if (openTimer.current !== null) {
+      window.clearTimeout(openTimer.current);
+      openTimer.current = null;
+    }
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      setOpen(false);
+    }, CLOSE_DELAY_MS);
+  }, []);
+
+  useEffect(() => {
+    setMounted(true);
+    return clearTimers;
+  }, [clearTimers]);
+
+  const close = useCallback(
+    (returnFocus = true) => {
+      clearTimers();
+      setOpen(false);
+      if (returnFocus) triggerRef.current?.focus();
+    },
+    [clearTimers],
+  );
 
   /**
    * The menu's own keyboard walk: a small radio group, so the arrow keys move
@@ -192,14 +257,11 @@ export function LayoutsMenu({ className }: { className?: string }) {
       const target = event.target as Node;
       if (triggerRef.current?.contains(target)) return;
       if (menuRef.current?.contains(target)) return;
-      setOpen(false);
+      close(false);
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
+      if (event.key === "Escape") close();
     }
 
     document.addEventListener("mousedown", onMouseDown);
@@ -212,7 +274,7 @@ export function LayoutsMenu({ className }: { className?: string }) {
       window.removeEventListener("resize", updateMenuPosition);
       window.removeEventListener("scroll", updateMenuPosition, true);
     };
-  }, [open, updateMenuPosition]);
+  }, [open, updateMenuPosition, close]);
 
   const popover =
     open && mounted ? (
@@ -225,6 +287,8 @@ export function LayoutsMenu({ className }: { className?: string }) {
         data-testid="layouts-menu"
         style={menuStyle}
         onKeyDown={onMenuKeyDown}
+        onPointerEnter={cancelClose}
+        onPointerLeave={scheduleClose}
       >
         <section className="settings-menu__section">
           <div className="settings-menu__section-title">
@@ -279,7 +343,15 @@ export function LayoutsMenu({ className }: { className?: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls="layouts-menu"
-        onClick={() => setOpen((current) => !current)}
+        onPointerEnter={scheduleOpen}
+        onPointerLeave={scheduleClose}
+        onClick={() => {
+          // The press is both a way in (keyboard, touch, a deliberate click)
+          // and the toggle that closes the picker. Clearing the hover timers
+          // keeps a pending open from firing just after a closing press.
+          clearTimers();
+          setOpen((current) => !current);
+        }}
       >
         <LayoutTemplate size={14} aria-hidden />
       </button>

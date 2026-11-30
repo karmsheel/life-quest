@@ -106,6 +106,9 @@ type Report = {
     rootFontSize?: number;
   };
   initial?: Arrangement;
+  hoverOpen?: Arrangement;
+  hoverBridged?: Arrangement;
+  hoverClosed?: Arrangement;
   menuOpen?: Arrangement;
   pageAgent?: Arrangement;
   pageAgentMenu?: Arrangement;
@@ -267,6 +270,36 @@ describe("workspace layouts", () => {
       (cluster[1]?.box?.right ?? Infinity) <= (cluster[2]?.box?.left ?? -Infinity),
     );
     assert.equal(cluster[0]?.box?.width, 44);
+
+    // —— The pointer alone is a door, like the day/night control beside it. ——
+    const hoverOpen = report.hoverOpen;
+    assert.equal(
+      hoverOpen?.menu?.present,
+      true,
+      "hovering the layouts control opened no picker",
+    );
+    assert.equal(hoverOpen?.trigger?.expanded, "true");
+    assert.deepEqual(hoverOpen?.menu?.activeCards, ["studio"]);
+    assert.equal(hoverOpen?.shell?.className, report.initial?.shell?.className);
+    const hoverBridged = report.hoverBridged;
+    assert.equal(
+      hoverBridged?.menu?.present,
+      true,
+      "the picker closed while the pointer crossed into it",
+    );
+    assert.equal(hoverBridged?.trigger?.expanded, "true");
+    assert.deepEqual(hoverBridged?.menu?.activeCards, ["studio"]);
+    const hoverClosed = report.hoverClosed;
+    assert.equal(
+      hoverClosed?.menu?.present,
+      false,
+      "the picker stayed open after the pointer left the control",
+    );
+    assert.equal(hoverClosed?.trigger?.expanded, "false");
+    assert.equal(
+      hoverClosed?.shell?.className,
+      report.initial?.shell?.className,
+    );
 
     // —— The popover and its four cards. ——
     const menuOpen = report.menuOpen;
