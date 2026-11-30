@@ -6,6 +6,7 @@ import {
 } from "react";
 import { Blocks, FolderOpen, Pencil, Plus, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import {
   useTheme,
   type ThemeHistoryVersion,
@@ -524,19 +525,17 @@ export default function CustomizationsPage() {
   const activeFile = keptFile;
 
   return (
-    <div className="customizations-page" data-testid="customizations-page">
-      <header className="customizations-page__header">
+    <div className="customizations-page studio-sheet" data-testid="customizations-page">
+      <header className="customizations-page__header studio-sheet__head">
         <div>
-          <h1 className="stub-page__title">Customizations</h1>
-          <p className="stub-page__desc muted">
-            Data files that change how LifeQuest looks and behaves. Today that is
-            themes — palette, material, chrome, scene, page widgets and the
-            agent picker's own mode — written here or by the companion. Nothing
-            here is code: every save is re-validated by the main process, and a
+          <WingEyebrow page="Customizations" />
+          <h1 className="stub-page__title studio-sheet__title">Customizations</h1>
+          <p className="studio-sheet__lead">
+            Theme files for palette, chrome and the agent picker. Data only; a
             refusal names the field.
           </p>
         </div>
-        <div className="customizations-page__header-actions">
+        <div className="customizations-page__header-actions studio-sheet__actions">
           <Button
             variant="outline"
             data-testid="customizations-import"
@@ -861,7 +860,12 @@ export default function CustomizationsPage() {
         </section>
       ) : null}
 
-      {themeFiles.length === 0 ? (
+      <section className="studio-panel" aria-labelledby="customizations-files-heading">
+        <div className="studio-panel__head">
+          <h2 id="customizations-files-heading">Files</h2>
+          <span className="studio-panel__count">{themeFiles.length}</span>
+        </div>
+        {themeFiles.length === 0 ? (
         <p className="customizations-page__empty">
           No customizations yet. Create one here, or let the companion write a
           <code> .json</code> file into the profile&rsquo;s <code>themes/</code>{" "}
@@ -999,6 +1003,7 @@ export default function CustomizationsPage() {
           })}
         </ul>
       )}
+      </section>
     </div>
   );
 }

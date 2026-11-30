@@ -35,7 +35,7 @@
  *                      no card carries a bare Column select or a bare Delete on its
  *                      face, and the dangling goal says "Missing goal" in the
  *                      destructive ink. Card and column radii are the design's
- *                      `--radius-xs` / `--radius-sm` steps, not the old 4/6px.
+ *                      studio sheet's 2px step, not the old 6/12px wells.
  *  4. `menu`         — the 3-dot opens a `role="menu"` with Edit details and
  *                      Delete (last, destructive), a press outside closes it, and
  *                      Escape closes it and returns focus to its trigger.
@@ -690,8 +690,8 @@ async function main() {
       Boolean(brief?.notes) &&
       (brief?.chips.length ?? 0) >= 2 &&
       missingGoal?.danger === true &&
-      designRadii.card === 6 &&
-      designRadii.column === 12,
+      designRadii.card === 2 &&
+      designRadii.column === 2,
     `${standard.cards.length} card(s); radii card=${designRadii.card} column=${designRadii.column}; ` +
       `brief chips ${JSON.stringify(brief?.chips.map((chip) => chip.label))}; ` +
       `dangling chip ${JSON.stringify(missingGoal)}; ` +

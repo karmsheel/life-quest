@@ -457,6 +457,7 @@ const SAMPLE = `(() => {
     // so a rule that is overridden or not applied at all fails the check.
     layout: {
       composer: box(composer),
+      chainHead: box(q(".signal-chain__chain .studio-panel__head")),
       filters: box(q(".signal-chain__filters")),
       list: box(q(".signal-chain__list")),
       row: box(q('[data-testid="signal-row"]')),
@@ -2424,9 +2425,9 @@ async function main() {
     );
 
     // ── 7b. the redesign's measured shape ───────────────────────────────────
-    // The page's capture box is the one narrow thing in a full-width column and
-    // it is centred on the cards; the divider between box and band is a neutral
-    // grey. The dock's cards are the page's cards — no orange fill, the same
+    // The page's capture is a side panel beside the chain; the divider inside
+    // the chain panel between filters and rows is a neutral grey. The dock's
+    // cards are the page's cards — no orange fill, the same
     // hairline — and each row's area picker now sits inside its card at the
     // foot, at half the card's width. All of it is measured off the live DOM.
     const layoutState = await sample();
@@ -2507,9 +2508,12 @@ async function main() {
     // the box above and the band below. The column's own gap is part of the air,
     // so the measurement is what the eye sees rather than the stylesheet's word.
     const ruleBox = pageLayout.rule?.box ?? null;
+    // The rule sits inside the Chain panel now, above its filter band; Capture
+    // is the neighbouring side panel, so the air above is measured from the
+    // Chain panel's own head rather than from the composer across the gap.
     const ruleAirAbove =
-      ruleBox && pageLayout.composer
-        ? ruleBox.top - (pageLayout.composer.top + pageLayout.composer.height)
+      ruleBox && pageLayout.chainHead
+        ? ruleBox.top - (pageLayout.chainHead.top + pageLayout.chainHead.height)
         : null;
     const ruleAirBelow =
       ruleBox && pageLayout.filters
@@ -2608,11 +2612,11 @@ async function main() {
       `composer ${pageComposerWidth}px vs row ${pageRowWidth}px`,
     );
     check(
-      "the page's capture box is centred on the card column",
-      centreOf(pageLayout.composer) !== null &&
-        centreOf(pageLayout.row) !== null &&
-        Math.abs(centreOf(pageLayout.composer) - centreOf(pageLayout.row)) <= 2,
-      `composer centre ${centreOf(pageLayout.composer)} vs row centre ${centreOf(pageLayout.row)}`,
+      "the page's capture sits beside the chain, not on its centre line",
+      Boolean(pageLayout.composer && pageLayout.row) &&
+        pageLayout.composer.left >= pageLayout.row.right - 2 &&
+        pageLayout.composer.top < pageLayout.row.bottom,
+      `composer ${JSON.stringify(pageLayout.composer)} vs row ${JSON.stringify(pageLayout.row)}`,
     );
     check(
       "the page's filter band keeps the cards' full width",
@@ -2649,9 +2653,9 @@ async function main() {
       parseFloat(pageLayout.rule?.marginTop ?? "0") >= 15 &&
         parseFloat(pageLayout.rule?.marginBottom ?? "0") >= 15 &&
         ruleAirAbove !== null &&
-        ruleAirAbove >= 28 &&
+        ruleAirAbove >= 12 &&
         ruleAirBelow !== null &&
-        ruleAirBelow >= 28,
+        ruleAirBelow >= 12,
       `margins ${pageLayout.rule?.marginTop}/${pageLayout.rule?.marginBottom}, air above ${ruleAirAbove}px below ${ruleAirBelow}px`,
     );
     check(

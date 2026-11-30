@@ -5,6 +5,7 @@ import {
   recordVisible,
 } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
+import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { displayEventType } from "@/lib/log-event-copy";
 import {
   useActiveDomain,
@@ -57,15 +58,18 @@ export function LifeLogFeed() {
   }, [load]);
 
   return (
-    <div className="life-log-feed">
-      <header className="life-log-feed__header">
-        <h1 className="stub-page__title">Life log</h1>
-        <p className="stub-page__desc muted">
-          Append-only feed of area, document, decision, and agent events.
-        </p>
+    <div className="life-log-feed studio-sheet">
+      <header className="life-log-feed__header studio-sheet__head">
+        <div>
+          <WingEyebrow page="Log" />
+          <h1 className="stub-page__title studio-sheet__title">Log</h1>
+          <p className="studio-sheet__lead">
+            Append-only. Area, document, decision and agent events, newest first.
+          </p>
+        </div>
       </header>
 
-      <div className="life-log-feed__toolbar">
+      <div className="life-log-feed__toolbar studio-sheet__toolbar">
         <span className="muted life-log-feed__scope">
           {lens.kind === "overview"
             ? "Life"
@@ -73,7 +77,7 @@ export function LifeLogFeed() {
         </span>
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn"
           onClick={() => void load()}
           disabled={loading}
         >
@@ -92,34 +96,47 @@ export function LifeLogFeed() {
       ) : events.length === 0 ? (
         <p className="muted life-log-feed__empty">No events yet.</p>
       ) : (
-        <ul className="life-log-feed__list">
-          {events.map((e) => (
-            <li
-              key={e.id}
-              className="life-log-event"
-              data-actor={e.actor ? actorDisplayName(e.actor) : undefined}
-            >
-              <time
-                className="life-log-event__when muted"
-                dateTime={e.createdAt}
-              >
-                {formatWhen(e.createdAt)}
-              </time>
-              <span className="life-log-event__type">{displayEventType(e.type)}</span>
-              <span className="life-log-event__summary">{e.summary}</span>
-              {/* KAR-9: name the writer when the line has an actor. Old lines
-                  with actor null render no name. */}
-              {e.actor ? (
-                <span className="life-log-event__actor muted">
-                  {actorDisplayName(e.actor)}
-                </span>
-              ) : null}
-              <span className="life-log-event__domain muted">
-                {e.domainSlug ?? "unassigned"}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <section className="studio-panel" aria-labelledby="log-events-heading">
+          <div className="studio-panel__head">
+            <h2 id="log-events-heading">Events</h2>
+            <span className="studio-panel__count">{events.length}</span>
+          </div>
+          <table className="life-log-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Type</th>
+                <th>Summary</th>
+                <th>Area</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr
+                  key={e.id}
+                  className="life-log-event"
+                  data-actor={e.actor ? actorDisplayName(e.actor) : undefined}
+                >
+                  <td className="life-log-event__when muted">
+                    <time dateTime={e.createdAt}>{formatWhen(e.createdAt)}</time>
+                  </td>
+                  <td className="life-log-event__type">{displayEventType(e.type)}</td>
+                  <td className="life-log-event__summary">
+                    {e.summary}
+                    {e.actor ? (
+                      <span className="life-log-event__actor muted">
+                        {" · "}{actorDisplayName(e.actor)}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="life-log-event__domain muted">
+                    {e.domainSlug ?? "unassigned"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
     </div>
   );

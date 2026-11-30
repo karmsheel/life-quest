@@ -48,7 +48,12 @@ export type EyebrowPage =
   | "Yearly"
   | "Analytics"
   // The bottom shelf — governance pages, which belong to no wing
-  | "Daily Journal";
+  | "Notebox"
+  | "Daily Journal"
+  | "Automations"
+  | "Customizations"
+  // The footer — the Log, which belongs to no wing
+  | "Log";
 
 /**
  * The eyebrow text for a page: the page's own name — `Dashboard`, `Dream`,

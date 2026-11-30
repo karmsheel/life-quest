@@ -190,14 +190,21 @@ export default function DailySchedulePage() {
   }
 
   return (
-    <div className="schedule">
-      <header className="schedule__chrome">
+    <div className="schedule studio-sheet">
+      <header className="schedule__chrome studio-sheet__head">
         <div className="schedule__heading">
           <WingEyebrow page="Daily Schedule" />
-          <h1>Daily Schedule</h1>
+          <h1 className="studio-sheet__title">Daily Schedule</h1>
+          <p className="studio-sheet__lead">
+            {today}. The clock is today’s day type. Anything still loose sits in
+            Leftover until you place it.
+          </p>
         </div>
-        <span className="muted">{today}</span>
-        <select value={selectedDayTypeId ?? ""} onChange={handleTypeChange}>
+        <select
+          aria-label="Day type"
+          value={selectedDayTypeId ?? ""}
+          onChange={handleTypeChange}
+        >
           <option value="">None</option>
           {dayTypes.map((dt) => (
             <option key={dt.id} value={dt.id}>{dt.name}</option>
@@ -213,9 +220,13 @@ export default function DailySchedulePage() {
 
       {error && <p className="form-error" role="alert">{error}</p>}
 
-      <section>
-        <h2><Clock size={16} /><span>Clock</span></h2>
-        <ul className="schedule__list">
+      <div className="studio-sheet__split">
+        <section className="studio-panel" aria-labelledby="schedule-clock-heading">
+          <div className="studio-panel__head">
+            <h2 id="schedule-clock-heading"><Clock size={16} /><span>Clock</span></h2>
+            <span className="studio-panel__count">{sortedBlocks.length}</span>
+          </div>
+          <ul className="schedule__list">
           {sortedBlocks.map((block) => {
             const edits = blockEdits[block.id];
             const editStart = edits?.start ?? block.startMinutes;
@@ -256,12 +267,15 @@ export default function DailySchedulePage() {
               </li>
             );
           })}
-        </ul>
-      </section>
+          </ul>
+        </section>
 
-      <section>
-        <h2>Leftover</h2>
-        <ul className="schedule__list">
+        <section className="studio-panel" aria-labelledby="schedule-leftover-heading">
+          <div className="studio-panel__head">
+            <h2 id="schedule-leftover-heading">Leftover</h2>
+            <span className="studio-panel__count">{leftover.length}</span>
+          </div>
+          <ul className="schedule__list">
           {leftover.map((item) => (
             <li key={item.id}>
               <label>
@@ -310,7 +324,8 @@ export default function DailySchedulePage() {
           />
           <Button onClick={handleAddAdHoc} variant="primary">Add</Button>
         </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

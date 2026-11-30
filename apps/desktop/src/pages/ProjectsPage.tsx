@@ -250,13 +250,17 @@ export default function ProjectsPage() {
   }
 
   return (
-    <div className="projects-page" data-testid="projects-page">
-      <header className="act-page__header">
+    <div className="projects-page studio-sheet" data-testid="projects-page">
+      <header className="act-page__header studio-sheet__head">
         <div>
           <WingEyebrow page="Projects" />
-          <h1 className="act-page__title">Projects</h1>
+          <h1 className="act-page__title studio-sheet__title">Projects</h1>
+          <p className="studio-sheet__lead">
+            One vault document per project. Open it to log progress and see the
+            tasks, signals, Decisions and log lines around it.
+          </p>
         </div>
-        <div className="projects-page__header-actions">
+        <div className="projects-page__header-actions studio-sheet__actions">
           <span className="muted projects-page__count">
             {visible.length === 1 ? "1 project" : `${visible.length} projects`}
           </span>
@@ -271,13 +275,6 @@ export default function ProjectsPage() {
           </button>
         </div>
       </header>
-
-      <p className="projects-page__intro muted">
-        A project is a built-in vault document: one markdown file with a fixed
-        set of attributes and a context page of its own. Open one to log
-        progress and see the tasks, signals, Decisions and log lines gathered
-        around it.
-      </p>
 
       {loadError ? (
         <p className="form-error" role="alert">
@@ -312,7 +309,12 @@ export default function ProjectsPage() {
         </p>
       </div>
 
-      {projects.length === 0 ? (
+      <section className="studio-panel" aria-labelledby="projects-register-heading">
+        <div className="studio-panel__head">
+          <h2 id="projects-register-heading">Register</h2>
+          <span className="studio-panel__count">{listed.length}</span>
+        </div>
+        {projects.length === 0 ? (
         <p className="muted projects-page__empty" data-testid="projects-empty">
           No projects yet. Use New project above — it becomes a markdown file in
           the vault the moment you create it.
@@ -396,7 +398,8 @@ export default function ProjectsPage() {
             </li>
           ))}
         </ul>
-      )}
+        )}
+      </section>
 
       {creating ? (
         <div

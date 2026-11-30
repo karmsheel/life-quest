@@ -10,8 +10,9 @@ breaks it into tasks, goals and details worth filing.
 - Wing: none. Automations sits on the bottom shelf of the rail, below **Daily Journal**.
 - Rail: icon **WandSparkles**, label **Automations**.
 - Route: `/automations`.
-- Surface: a full page in the centre pane: the shelf of jobs with an inline editor that
-  opens over the list.
+- Surface: a full sheet in the centre pane: grey eyebrow, 1.5rem title and a one-line lead,
+  then **Manual** and **Scheduled** as 2px panels holding the rows; the inline editor opens
+  over the list.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -60,10 +61,10 @@ front of the agent."
 
 | Part | What it does |
 |---|---|
-| **Automations** heading | The page title, the line "One-click and scheduled jobs that read a page and open a chat with the agent.", and **New automation**. |
-| **Manual** group | Jobs whose trigger is manual, with the description "Runs when you press its button, or Run now." |
-| **Scheduled** group | Jobs whose trigger is a schedule, with the description "Runs on its schedule while LifeQuest is open; a run missed while it was closed fires once when it returns." |
-| Automation row | Icon (click for manual, calendar for scheduled), name, **Paused** badge when disabled, description, meta line, and the row actions. |
+| **Automations** eyebrow, title and lead | The grey eyebrow, the 1.5rem title, the lead "One-click and scheduled jobs. Each one reads a page and opens a chat with the agent.", and **New automation** at the head's right edge. |
+| **Manual** panel | A 2px panel whose head carries the count, holding jobs whose trigger is manual, with the description "Runs when you press its button, or Run now." |
+| **Scheduled** panel | A 2px panel whose head carries the count, holding jobs whose trigger is a schedule, with the description "Runs on its schedule while LifeQuest is open; a run missed while it was closed fires once when it returns." |
+| Automation row | A hairline-separated row, not an inset card: icon (click for manual, calendar for scheduled), name, **Paused** badge when disabled, description, meta line, and the row actions. |
 | Row meta | Trigger label (**Manual** or **Scheduled**), the schedule text (**Daily at 09:00**, **Mondays at 18:30**), the host (**Daily Journal** or **No page**), and a **Last run** line (for example, "Last run 29 Oct, 09:00 · Succeeded") once a scheduled run has been recorded. |
 | Row actions | **Run now** (or **Opening…**), **Edit**, **Pause** / **Resume**, **Delete**. |
 | Inline editor | **Name**, **Page in context**, **Description**, **Trigger**, schedule fields, **Prompt**, **Enabled**, **Cancel**, **Save automation** (or **Saving…**), and **Delete** when editing an existing job. |
