@@ -106,7 +106,12 @@ settings sheet instead of a smaller menu.
    window back, and collapsing the dock leaves the mode and returns the page and
    launcher. It also lies over whichever layout the window is wearing rather
    than replacing it: leaving the mode puts back the split, or the studio, you
-   were in, on the same boxes.
+   were in, on the same boxes. Walking to another page while the mode is on — a
+   page row in the rail, a wing tab, or a page shortcut — leaves the mode and
+   opens that page; pressing the row of the page already in front moves nothing
+   and leaves the mode on. A sheet, such as Settings or the Decisions inbox, is
+   a surface over the page instead of a walk to a new one, so opening or closing
+   it leaves the mode where it was.
 9. **Arrange the window.** Rest the pointer on the **layouts** control in the
    title bar, just before the day/night control (or press it): a small picker
    opens over the workspace with four thumbnails, and the one in force is

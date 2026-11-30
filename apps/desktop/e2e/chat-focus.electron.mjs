@@ -13,8 +13,9 @@
  * boxes it started from, the mode toggled from a real `Ctrl+Shift+F` keydown
  * through the browser's input pipeline, the dock collapsed out from under the
  * mode, the mode opened from a collapsed dock (where the shortcut is the only
- * door left), the rail-collapsed arrangement and the dock-side-left
- * arrangement.
+ * door left), the rail-collapsed arrangement, the dock-side-left arrangement,
+ * and the rail's page walk out of the mode (another page's row gives that page
+ * back; the row already in front is not a walk and leaves the mode alone).
  *
  * The mode is one session-only shell state, so the door and the shortcut must
  * move the same marks: the shell wears `shell--chat-focus`, the page stops
@@ -348,6 +349,12 @@ const SAMPLE = `(() => {
       typeof window.chatFocusHarnessRoute === "string"
         ? window.chatFocusHarnessRoute
         : null,
+    // The page the sheet is actually painting, named by the rig's own stub. A
+    // route the address bar carries is not the same claim as a page on screen.
+    page:
+      document
+        .querySelector("[data-stub-page]")
+        ?.getAttribute("data-stub-page") ?? null,
     keys: Array.isArray(window.chatFocusHarnessKeys)
       ? window.chatFocusHarnessKeys.slice()
       : null,
@@ -617,16 +624,28 @@ function checkDoors(label, state, focused) {
 
   // The leading group, in DOM order and on screen: New chat, then the Notebox,
   // then the door. "Next to the Notebox" is measured as the slot immediately
-  // after it, not as "somewhere on the left".
+  // after it, not as "somewhere on the left" — and the bar spreads its seven
+  // slots evenly, so the door's gap is the same as the gaps beside it.
+  const beforeGap =
+    bar?.newChatBox && bar?.noteboxBox
+      ? bar.noteboxBox.left - bar.newChatBox.right
+      : null;
+  const doorGap =
+    bar?.noteboxBox && dock.box ? dock.box.left - bar.noteboxBox.right : null;
+  const afterGap =
+    bar?.shortcutsBox && dock.box
+      ? bar.shortcutsBox.left - dock.box.right
+      : null;
   check(
     `${label}: the door follows the Notebox in the bar's leading group`,
     bar?.controlIndex === bar?.noteboxIndex + 1 &&
       Boolean(bar?.noteboxBox && dock.box && bar?.newChatBox && bar?.shortcutsBox) &&
       bar.noteboxBox.right <= dock.box.left &&
-      dock.box.left - bar.noteboxBox.right <= 8 &&
+      Math.abs(doorGap - beforeGap) <= 1.5 &&
+      Math.abs(doorGap - afterGap) <= 1.5 &&
       bar.newChatBox.left < bar.noteboxBox.left &&
       dock.box.right < bar.shortcutsBox.left,
-    `slots ${JSON.stringify(bar?.labels)}, indices ${bar?.noteboxIndex}/${bar?.controlIndex}, notebox ${JSON.stringify(bar?.noteboxBox)}, door ${JSON.stringify(dock.box)}, new chat ${JSON.stringify(bar?.newChatBox)}, shortcuts ${JSON.stringify(bar?.shortcutsBox)}`,
+    `slots ${JSON.stringify(bar?.labels)}, indices ${bar?.noteboxIndex}/${bar?.controlIndex}, gaps ${JSON.stringify({ beforeGap, doorGap, afterGap })}, notebox ${JSON.stringify(bar?.noteboxBox)}, door ${JSON.stringify(dock.box)}, new chat ${JSON.stringify(bar?.newChatBox)}, shortcuts ${JSON.stringify(bar?.shortcutsBox)}`,
   );
 
   // The top row is not a door any more: the strip (and the header, whether or
@@ -1003,6 +1022,86 @@ function checkCollapsedExit(label, state) {
     `${label}: the page route is unchanged`,
     state.route === "/home",
     `route ${JSON.stringify(state.route)}`,
+  );
+}
+
+/**
+ * The page walk: pressing another page's row in the rail is the operator
+ * asking for that page, so the mode gets out of the way — its class goes, the
+ * route that was named paints, and the dock stays open beside it. A route that
+ * changes behind a full-screen chat is a page asked for and never seen.
+ */
+function checkPageWalk(label, state, expectedRoute, expectedPage) {
+  check(
+    `${label}: the mode class is gone`,
+    !String(state.shell?.className ?? "").includes("shell--chat-focus"),
+    `shell classes ${JSON.stringify(state.shell?.className)}`,
+  );
+  check(
+    `${label}: the walk landed on ${expectedRoute}`,
+    state.route === expectedRoute,
+    `route ${JSON.stringify(state.route)}`,
+  );
+  check(
+    `${label}: the walked-to page is painting`,
+    Boolean(state.main) &&
+      state.main.display !== "none" &&
+      state.main.box.width > 0 &&
+      state.main.box.height > 0 &&
+      state.page === expectedPage,
+    `main ${JSON.stringify(state.main)}, page ${JSON.stringify(state.page)}`,
+  );
+  check(
+    `${label}: the page owns the workspace beside the rail`,
+    state.owners.mainArea === "main",
+    `owner at the page's column is ${state.owners.mainArea}`,
+  );
+  check(
+    `${label}: the dock is still open beside the page`,
+    Boolean(state.chat) &&
+      state.chat.display !== "none" &&
+      String(state.shell?.className ?? "").includes("shell--chat-open"),
+    `dock ${JSON.stringify(state.chat)}, shell ${JSON.stringify(state.shell?.className)}`,
+  );
+  check(
+    `${label}: the divider is drawn on the open dock again`,
+    state.divider.present === true,
+    `divider ${JSON.stringify(state.divider)}`,
+  );
+  check(
+    `${label}: the door names the move into the mode again`,
+    state.dockControl?.label === "Full screen chat" &&
+      state.dockControl?.pressed === "false",
+    `door ${JSON.stringify(state.dockControl?.label)}/${JSON.stringify(state.dockControl?.pressed)}`,
+  );
+}
+
+/**
+ * The row of the page already in front: the walk goes nowhere, so the mode is
+ * not asked to give up the workspace for it.
+ */
+function checkSameRowKeepsMode(label, state) {
+  check(
+    `${label}: the mode is still on`,
+    String(state.shell?.className ?? "").includes("shell--chat-focus"),
+    `shell classes ${JSON.stringify(state.shell?.className)}`,
+  );
+  check(
+    `${label}: the route did not move`,
+    state.route === "/home",
+    `route ${JSON.stringify(state.route)}`,
+  );
+  check(
+    `${label}: the page is still not painted`,
+    !state.main ||
+      state.main.display === "none" ||
+      (state.main.box.width === 0 && state.main.box.height === 0),
+    `main ${JSON.stringify(state.main)}`,
+  );
+  check(
+    `${label}: the door still reads the mode as on`,
+    state.dockControl?.pressed === "true",
+    `door pressed ${JSON.stringify(state.dockControl?.pressed)}`,
   );
 }
 
@@ -1549,6 +1648,54 @@ async function main() {
     const narrowRestored = record("narrowRestored", await settle(360));
     checkRestored("narrow restore", initial, narrowRestored);
     checkDoors("narrow restore", narrowRestored, false);
+
+    // 10 — the rail's page walk. A full-screen chat holds the workspace, so a
+    // row press has to be the way back to the page it names: the mode leaves,
+    // the route lands and that page paints. The row of the page already in
+    // front moves nothing, so the mode stays put for it.
+    at("page walk: the row already in front");
+    beginScenario("page walk: same row");
+    await click('[data-testid="chat-fullscreen"]');
+    await waitFor(focusClassExpression, "the mode's shell class");
+    await click('.nav-rail a[href="/home"]');
+    const sameRowWalk = record("sameRowWalk", await settle());
+    checkSameRowKeepsMode("page walk: same row", sameRowWalk);
+    checkDoors("page walk: same row", sameRowWalk, true);
+
+    at("page walk: another page");
+    beginScenario("page walk: other page");
+    await click('.nav-rail a[href="/data"]');
+    await waitFor(
+      `(() => {
+        const shell = document.querySelector(".shell");
+        const main = document.querySelector(".shell__main");
+        return Boolean(
+          shell &&
+            !shell.className.includes("shell--chat-focus") &&
+            window.chatFocusHarnessRoute === "/data" &&
+            main &&
+            getComputedStyle(main).display !== "none" &&
+            document.querySelector('[data-stub-page="data"]'),
+        );
+      })()`,
+      "the mode gone and the walked-to page painted",
+    );
+    const pageWalk = record("pageWalk", await settle());
+    checkPageWalk("page walk", pageWalk, "/data", "data");
+    await capture("chat-focus-page-walk.png");
+
+    at("page walk: back to the dashboard");
+    beginScenario("page walk: back");
+    await click('.nav-rail a[href="/home"]');
+    await waitFor(
+      `(() =>
+        window.chatFocusHarnessRoute === "/home" &&
+        Boolean(document.querySelector('[data-stub-page="home"]')))()`,
+      "the dashboard back",
+    );
+    const pageWalkBack = record("pageWalkBack", await settle());
+    checkRestored("page walk: back on the dashboard", initial, pageWalkBack);
+    checkDoors("page walk: back", pageWalkBack, false);
 
     report = {
       url,
