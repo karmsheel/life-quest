@@ -19,6 +19,8 @@ export const PHONE_METRIC_IDS = [
 export type PhoneMetricId = (typeof PHONE_METRIC_IDS)[number];
 
 export const PHONE_DRAFT_MAX_TEXT = 500;
+/** One phone chat message. The door refuses anything longer. */
+export const PHONE_CHAT_MAX_TEXT = 4_000;
 export const PHONE_PENDING_CAP = 100;
 export const PHONE_MAX_DEVICES = 4;
 export const PHONE_RESOLVED_RETENTION_DAYS = 365;
@@ -95,7 +97,45 @@ export type PhoneMetricSnapshot = {
   warnings: string[];
 };
 
-/** The entire body `GET /api/phone/state` returns. Nothing else may be added. */
+/**
+ * One chat bubble the phone may show.
+ *
+ * Tool rows stay on the studio. The phone shows what the operator said and
+ * what the companion answered.
+ */
+export type PhoneChatMessage = {
+  role: "user" | "assistant";
+  text: string;
+  at: string | null;
+};
+
+/**
+ * The live work the phone may show.
+ *
+ * Titles and a short excerpt only: no document bodies, no ledger rows, no
+ * database cells. `readAt` is when the studio read it; a cached copy keeps
+ * that timestamp so the phone can say how old the reading is.
+ */
+export type PhoneStudioSnapshot = {
+  readAt: string;
+  decisions: Array<{
+    id: string;
+    title: string;
+    excerpt: string;
+    createdAt: string;
+  }>;
+  goals: Array<{ id: string; name: string }>;
+  projects: Array<{
+    id: string;
+    title: string;
+    status: string;
+    nextAction: string | null;
+  }>;
+  tasks: Array<{ id: string; title: string; column: string }>;
+  unavailable: string | null;
+};
+
+/** The entire body `GET /api/phone/state` returns. The money surface stays this shape. */
 export type PhoneState = {
   apiVersion: 1;
   vaultName: string;

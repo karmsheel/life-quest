@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-27 · master `d305a9c`
+Last updated: 2026-11-28 · master `d305a9c`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -105,8 +105,10 @@ this host before writing a report — rerun it before leaning on it.
 
 ## Open limitations
 
-- The phone client exists and is text-only: it queues draft transactions and shows one pinned
-  metric, posted by the companion from chat. It has no receipt photos, chat, notifications, or
+- The phone client queues draft transactions, shows one pinned metric, reads pending decisions,
+  open goals, projects, and tasks, and can answer a decision or send a chat through the studio
+  door. Money still posts only when the companion confirms. With the studio quit, drafts and
+  chats stay on the phone until the door returns. It has no receipt photos, notifications, or
   account/store distribution, and the packaged Windows asar path is unverified.
 - Whole-vault encryption and an encrypted context layer are researched, not shipped.
 - The Rust rewrite was declined; native Rust stays an option for specific hot paths only.

@@ -96,7 +96,7 @@ wants to know what is on disk and what runs where.
 | Page | What it covers |
 |---|---|
 | [24 · Companion](./24-companion.md) | Pi and Hermes, continuing a chat from another surface, chat tabs, composer, attachments, context, questions |
-| [38 · Phone client](./38-phone-client.md) | The installable phone app: queue a draft with the studio closed, one pinned metric, and the companion that posts it |
+| [38 · Phone client](./38-phone-client.md) | The installable phone app: a draft queue, one pinned metric, the live work, and a companion chat through the studio door |
 
 ### System
 

@@ -1,6 +1,6 @@
 # Product requirements: LifeQuest
 
-Last verified: 2026-11-27 · LifeQuest 0.3.4
+Last verified: 2026-11-28 · LifeQuest 0.3.4
 
 LifeQuest is a local-first life-management studio for the desktop: one folder on your machine
 holds the life — doctrine, goals, projects, timeline, daily work, your own databases and pages —
@@ -128,7 +128,7 @@ Each requirement is testable and names what makes it binding.
 Not a SaaS, not a hosted web app, not an Obsidian clone, not a Notion clone, not a household
 calendar or shared budget, not an embedded bank-login product, not a second work vault, not a
 Hermes GUI that happens to have files. No multi-user tenancy. No other desktop OS as the
-product. The phone client queues drafts and shows pinned metrics; it is not the studio. The
+product. The phone client queues drafts, shows one pinned metric, reads the live work, and talks to the companion through the studio door; it is not the studio. The
 archived Next.js + Prisma tree is not a runtime.
 
 ## Constraints
