@@ -29,6 +29,7 @@ import {
   type PhoneMetricId,
   type PhoneSettings,
 } from "@lifequest/vault-core";
+import { readPhoneChat, sendPhoneChat } from "./phone-chat.js";
 import { createPhoneDoor, type PhoneDoor } from "./phone-door.js";
 
 export type PhoneMachineConfig = {
@@ -164,6 +165,14 @@ export async function startPhoneForVault(root: string): Promise<void> {
     port: e2e?.port ?? PHONE_PORT,
     publicOrigin,
     onQueueChanged: notifyChanged,
+    chat: {
+      send: (input) => sendPhoneChat(root, input),
+      history: () => readPhoneChat(root),
+    },
+    onDecision: async (id, resolution) => {
+      const vault = await import("./vault-service.js");
+      return vault.decisionResolve(id, resolution);
+    },
   });
   if (!started.ok) {
     door = null;

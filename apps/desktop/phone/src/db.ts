@@ -6,10 +6,10 @@
  * a metric and a vault name to show when the studio is quit or the phone is
  * offline. Nothing here is a copy of the vault: it is a queue and one number.
  */
-import type { PhoneState } from "@lifequest/vault-core/phone";
+import type { PhoneChatMessage, PhoneState, PhoneStudioSnapshot } from "@lifequest/vault-core/phone";
 
 const DB_NAME = "lq-phone";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export type OutboxState = "local" | "queued";
 
@@ -27,6 +27,14 @@ export type CachedState = {
   state: PhoneState;
 };
 
+export type ChatOutboxItem = {
+  clientId: string;
+  text: string;
+  createdAt: string;
+  state: "local";
+  lastError: string | null;
+};
+
 let database: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
@@ -40,6 +48,9 @@ function open(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains("meta")) {
         db.createObjectStore("meta");
+      }
+      if (!db.objectStoreNames.contains("chat")) {
+        db.createObjectStore("chat", { keyPath: "clientId" });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -55,7 +66,7 @@ function wrap<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
-async function store(name: "outbox" | "meta", mode: IDBTransactionMode) {
+async function store(name: "outbox" | "meta" | "chat", mode: IDBTransactionMode) {
   const db = await open();
   return db.transaction(name, mode).objectStore(name);
 }
@@ -85,7 +96,49 @@ export async function cacheGet(): Promise<CachedState | null> {
   return cached ?? null;
 }
 
+export async function cacheStudio(snapshot: PhoneStudioSnapshot): Promise<void> {
+  await wrap((await store("meta", "readwrite")).put(snapshot, "studio"));
+}
+
+export async function cacheStudioGet(): Promise<PhoneStudioSnapshot | null> {
+  const cached = await wrap(
+    (await store("meta", "readonly")).get("studio") as IDBRequest<PhoneStudioSnapshot | undefined>,
+  );
+  return cached ?? null;
+}
+
+export async function chatAll(): Promise<ChatOutboxItem[]> {
+  const rows = await wrap(
+    (await store("chat", "readonly")).getAll() as IDBRequest<ChatOutboxItem[]>,
+  );
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function chatPut(item: ChatOutboxItem): Promise<void> {
+  await wrap((await store("chat", "readwrite")).put(item));
+}
+
+export async function chatDelete(clientId: string): Promise<void> {
+  await wrap((await store("chat", "readwrite")).delete(clientId));
+}
+
+export async function cacheChat(messages: PhoneChatMessage[]): Promise<void> {
+  await wrap(
+    (await store("meta", "readwrite")).put({ at: Date.now(), messages }, "chat-log"),
+  );
+}
+
+export async function cacheChatGet(): Promise<PhoneChatMessage[] | null> {
+  const cached = await wrap(
+    (await store("meta", "readonly")).get("chat-log") as IDBRequest<
+      { messages: PhoneChatMessage[] } | undefined
+    >,
+  );
+  return cached?.messages ?? null;
+}
+
 export async function clearAll(): Promise<void> {
   await wrap((await store("outbox", "readwrite")).clear());
+  await wrap((await store("chat", "readwrite")).clear());
   await wrap((await store("meta", "readwrite")).clear());
 }

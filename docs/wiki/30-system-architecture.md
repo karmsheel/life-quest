@@ -257,6 +257,11 @@ Two loopback doors, both bind `127.0.0.1` and speak Streamable HTTP MCP on
 which vault is served, what Settings sees on a bind failure. `pairing-door.ts` owns
 the listeners, auth, request limits, the pairing Decision flow and tool dispatch.
 
+The phone door is a third loopback listener, on `127.0.0.1:8647`, and it is not
+MCP. It serves the phone client and a small JSON API for a paired phone. It does
+not speak the companion's ports (`8642`, `8643`, `8646`) and it does not hand the
+phone a companion token. See [Phone client](./38-phone-client.md).
+
 The tool surface is one list, `ALL_TOOL_DEFS`, assembled from fourteen families:
 
 | Family | Examples |

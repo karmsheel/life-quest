@@ -1,13 +1,14 @@
 /**
  * The phone door: a small HTTP surface for one phone, one vault, one pinned
- * metric, and a draft queue — and nothing else.
+ * metric, a draft queue, the operator's live work, and a chat the studio
+ * relays to the companion.
  *
  * Why this is not MCP and not the pairing doors: the companion's doors speak
- * tools and grants to agents. The phone is not an agent. It may queue a draft
- * and read one number; it may not read a ledger row, a document, a database, a
- * page, or a chat message, and it may never post a transaction. The route table
- * below is the whole product surface, so the absence of a "read anything" route
- * is a property of the design rather than a promise in a comment.
+ * tools and grants to agents. The phone is the operator. It may queue a draft,
+ * read one number, read the live work, answer a pending decision, and send a
+ * chat. It may not read a ledger row, and it may never post a transaction.
+ * Chat is a callback the desktop fills in; this file never opens the
+ * companion's port and never holds its token.
  *
  * The door binds loopback only. TLS, the tailnet, and the certificate are the
  * operator's tunnel; this process refuses to pretend it can serve the internet.
@@ -23,6 +24,7 @@ import {
 import {
   PHONE_API_PREFIX,
   PHONE_APP_PREFIX,
+  PHONE_CHAT_MAX_TEXT,
   PHONE_COOKIE_NAME,
   PHONE_DRAFT_MAX_TEXT,
   PHONE_HOST,
@@ -36,9 +38,12 @@ import {
   queuePhoneDraft,
   readPhoneDevices,
   readPhoneSettings,
+  readPhoneStudio,
   removePhoneDevice,
+  resolveDecision,
   touchPhoneDevice,
   withdrawPhoneDraft,
+  type PhoneChatMessage,
   type PhoneDevice,
   type PhoneDraft,
   type PhoneState,
@@ -53,7 +58,18 @@ import {
   newDeviceToken,
 } from "./phone-pairing.ts";
 
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
+
+export type PhoneChatSendResult =
+  | { ok: true; reply: string }
+  | { ok: false; error: string; status?: number; code?: string };
+
+export type PhoneChatHandler = {
+  send(input: { clientId: string; text: string }): Promise<PhoneChatSendResult>;
+  history(): Promise<
+    { ok: true; messages: PhoneChatMessage[] } | { ok: false; error: string }
+  >;
+};
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
   "connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
@@ -85,6 +101,19 @@ export type PhoneDoorOptions = {
   pairingTtlMs?: number;
   /** Called when a draft arrives or is withdrawn, so the desktop can refresh. */
   onQueueChanged?: () => void;
+  /**
+   * The studio's companion, reached only from this process.
+   * Absent in a rig that is proving the door without a companion.
+   */
+  chat?: PhoneChatHandler;
+  /**
+   * Answer a decision through the studio's own queue, so the desktop inbox
+   * updates. A rig without it writes the vault directly.
+   */
+  onDecision?: (
+    id: string,
+    resolution: "approved" | "rejected",
+  ) => Promise<Result<{ id: string; status: string }>>;
 };
 
 export type PhoneDoor = {
@@ -363,11 +392,11 @@ export async function createPhoneDoor(
   ): Promise<void> {
     const withdrawn = await withdrawPhoneDraft(options.root, clientId, device.id);
     if (!withdrawn.ok) {
-      const resolved = /^already_resolved:/.exec(withdrawn.error);
+      const resolved = /^already_resolved:(posted|dismissed)$/.exec(withdrawn.error);
       if (resolved) {
         sendJson(res, 409, {
           error: "already_resolved",
-          status: resolved[1] ?? "posted",
+          status: resolved[1],
         });
       } else {
         sendJson(res, 404, { error: "not_found" });
@@ -376,6 +405,96 @@ export async function createPhoneDoor(
     }
     options.onQueueChanged?.();
     sendJson(res, 200, { draft: publicDraft(withdrawn.value.draft) });
+  }
+
+  async function studio(res: ServerResponse): Promise<void> {
+    sendJson(res, 200, await readPhoneStudio(options.root));
+  }
+
+  async function answerDecision(
+    req: IncomingMessage,
+    res: ServerResponse,
+    id: string,
+  ): Promise<void> {
+    if (!isClientId(id)) {
+      sendJson(res, 400, { error: "malformed" });
+      return;
+    }
+    const body = await readJsonBody(req);
+    if (!body.ok) {
+      sendJson(res, body.error === "too_large" ? 413 : 400, { error: "malformed" });
+      return;
+    }
+    const resolution = (body.value as { resolution?: unknown })?.resolution;
+    if (resolution !== "approved" && resolution !== "rejected") {
+      sendJson(res, 400, { error: "malformed" });
+      return;
+    }
+    const answered = options.onDecision
+      ? await options.onDecision(id, resolution)
+      : await resolveDecision(options.root, id, resolution);
+    if (!answered.ok) {
+      const missing = answered.error.startsWith("Decision not found");
+      const settled = answered.error.startsWith("Decision is already");
+      sendJson(res, missing ? 404 : settled ? 409 : 400, {
+        error: missing ? "not_found" : settled ? "already_resolved" : "malformed",
+        message: answered.error,
+      });
+      return;
+    }
+    options.onQueueChanged?.();
+    sendJson(res, 200, { id: answered.value.id, status: answered.value.status });
+  }
+
+  async function chatHistory(res: ServerResponse): Promise<void> {
+    if (!options.chat) {
+      sendJson(res, 503, {
+        error: "companion_unavailable",
+        message: "The companion answers through the studio, and it is not on this door.",
+      });
+      return;
+    }
+    const history = await options.chat.history();
+    if (!history.ok) {
+      sendJson(res, 503, { error: "companion_unavailable", message: history.error });
+      return;
+    }
+    sendJson(res, 200, { messages: history.messages });
+  }
+
+  async function chatSend(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!options.chat) {
+      sendJson(res, 503, {
+        error: "companion_unavailable",
+        message: "The companion answers through the studio, and it is not on this door.",
+      });
+      return;
+    }
+    const body = await readJsonBody(req);
+    if (!body.ok) {
+      sendJson(res, body.error === "too_large" ? 413 : 400, { error: "malformed" });
+      return;
+    }
+    const raw = body.value as { clientId?: unknown; text?: unknown };
+    if (
+      typeof raw?.clientId !== "string" ||
+      !isClientId(raw.clientId) ||
+      typeof raw.text !== "string" ||
+      raw.text.trim().length === 0 ||
+      raw.text.length > PHONE_CHAT_MAX_TEXT
+    ) {
+      sendJson(res, 400, { error: "malformed" });
+      return;
+    }
+    const sent = await options.chat.send({ clientId: raw.clientId, text: raw.text.trim() });
+    if (!sent.ok) {
+      sendJson(res, sent.status ?? 503, {
+        error: sent.code ?? "companion_unavailable",
+        message: sent.error,
+      });
+      return;
+    }
+    sendJson(res, 200, { reply: sent.reply });
   }
 
   async function unpair(res: ServerResponse, device: PhoneDevice): Promise<void> {
@@ -425,6 +544,30 @@ export async function createPhoneDoor(
     if (!device) return;
     if (method === "GET" && route === "/state") {
       await state(res, device);
+      return;
+    }
+    if (method === "GET" && route === "/studio") {
+      await studio(res);
+      return;
+    }
+    if (method === "GET" && route === "/chat") {
+      await chatHistory(res);
+      return;
+    }
+    if (method === "POST" && route === "/chat") {
+      await chatSend(req, res);
+      return;
+    }
+    const decisionMatch = /^\/decisions\/([^/]+)\/resolve$/.exec(route);
+    if (method === "POST" && decisionMatch) {
+      let id: string;
+      try {
+        id = decodeURIComponent(decisionMatch[1]!);
+      } catch {
+        sendJson(res, 400, { error: "malformed" });
+        return;
+      }
+      await answerDecision(req, res, id);
       return;
     }
     if (method === "POST" && route === "/drafts") {

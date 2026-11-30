@@ -184,11 +184,13 @@ this host before writing a report — rerun it before leaning on it.
 
 ## Open limitations
 
-- The phone client is text-only: it queues draft transactions and shows one pinned metric,
-  posted by the companion from chat. It has no receipt photos, chat, notifications, or
-  account/store distribution, and it needs an HTTPS tunnel the operator configures. Its shipped
-  asar boots and opens a vault on this box's Linux probe, but the native Windows `.exe` still
-  cannot be run here.
+- The phone client queues draft transactions, shows one pinned metric with its read time,
+  reads pending decisions, open goals, projects and tasks, and can answer a decision or send a
+  chat through the studio door. Money still posts only when the companion confirms. With the
+  studio quit, drafts and chats stay on the phone until the door returns. It has no receipt
+  photos, notifications, or account/store distribution, and needs an HTTPS tunnel the operator
+  configures. Its shipped asar boots and opens a vault on this box's Linux probe, but the native
+  Windows `.exe` still cannot be run here.
 - Whole-vault encryption and an encrypted context layer are researched, not shipped.
 - The Rust rewrite was declined; native Rust stays an option for specific hot paths only.
 - The archived Next.js + Prisma tree is frozen history, not a runtime.

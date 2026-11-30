@@ -48,6 +48,8 @@ const SCENARIOS = [
   "auth is required",
   "drafts arrive without a transaction",
   "state carries only the surface",
+  "studio is a separate authed read",
+  "chat without a handler does not answer",
   "csrf is refused",
   "queue_full is a 409",
   "unpair revokes",
