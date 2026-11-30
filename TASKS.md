@@ -12,7 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Area lens: every name in full, dividers, a raised LIFE mark and the pill's own shape.**
+  branch: `fix/area-lens-legibility` · scope: `components/shell/DomainSwitcher.tsx`,
+  `styles/global.css`, the shell harness's `?areas=many`, `e2e/domain-lens.electron.mjs`,
+  `tests/domain-lens-e2e.test.ts`, `DESIGN.md` and the five wiki pages that describe the lens ·
+  proof: `lifequest-e2e <worktree> tests/domain-lens-e2e.test.ts` →
+  `apps/desktop/e2e/artifacts/domain-lens.json` + `domain-lens-strip.png` (the shell-sidebar
+  rig stays red on the surface-token failures `PROGRESS.md` already records) · follows the
+  operator's 2026-11-30 reports.
 
 ## Next
 

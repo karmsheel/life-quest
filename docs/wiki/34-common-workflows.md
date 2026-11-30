@@ -34,7 +34,8 @@ Return to [Wiki home](./index.md).
    Business, Relationships, Spiritual or Career — and choose **Unlock**. There is no confirmation:
    unlocking is a reveal, not an activation, and the lens stays where it was.
 3. **Your areas** now lists it. The area lens becomes a segmented control once a
-   second area is unlocked, with a round **LIFE** button in the centre and the unlocked areas on either side.
+   second area is unlocked, with a round **LIFE** button in the centre and the unlocked areas on either side,
+   each name written in full and split by a hairline; the **LIFE** mark hangs a little over the page's top edge.
 4. A locked area is invisible everywhere until then: no doctrine, databases,
    pages, boards or goals, and the companion cannot leak one.
 5. To remove an area from the switcher, use **Archive** under **Your areas**; the

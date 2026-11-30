@@ -143,15 +143,18 @@ settings sheet instead of a smaller menu.
 
 The window title bar:
 
-- The **lens tab**, centred on the strip. It is painted on the page canvas,
-  flush with the window's top edge and the full height of the strip; its top
-  corners are rounded and its two bottom corners flare into the page with small
-  concave fillets — the rounded ends make it read as the page's own tab rather
-  than a control floating in the chrome. Inside it is the area lens: a quiet
-  **LIFE** label until a second area opens, then a segmented control with a
-  round **LIFE** button in the centre. That shape is the **Life mark** mode;
-  **Settings → Appearance** can wear another (see [Customizations](./37-customizations.md)).
-  The window title is `LifeQuest — <vault name>`.
+- The **lens tab**, centred on the strip. In the quiet state it is painted on the
+  page canvas, flush with the window's top edge and the full height of the strip;
+  its top corners are rounded and its two bottom corners flare into the page with
+  small concave fillets — the rounded ends make it read as the page's own tab
+  rather than a control floating in the chrome. Once it holds the area lens it
+  becomes the control's own filled pill: no page-ink frame or side padding, square
+  top corners, and only its bottom corners rounded, so it sits on the page edge.
+  Inside it the **LIFE** label is quiet until a second area opens, then a
+  segmented control with a round **LIFE** button in the centre. That shape is the
+  **Life mark** mode; **Settings → Appearance** can wear another (see
+  [Customizations](./37-customizations.md)). The window title is
+  `LifeQuest — <vault name>`.
 - The open room on either side of the tab is the window's drag handle — empty
   apart from the tab itself, which stays clickable — with the window controls on
   the trailing edge.

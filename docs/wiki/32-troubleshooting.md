@@ -162,7 +162,8 @@ expected until an area is opened.
   with a plain **Unlock** on each row (no confirmation — unlocking is a reveal, not
   an activation), then **Your areas**, **Archived**, **Create area**.
 - The lens strip is a quiet **LIFE** label until a second area is unlocked; then it
-  becomes the area band with a round **LIFE** button in the centre.
+  becomes the area band with a round **LIFE** button in the centre, the area names
+  in full with a hairline between them.
 - A saved lens that names a locked or archived area resolves to **Life** and the
   preference is cleared. The main process refuses to activate a locked area.
 - **Life** itself can never be archived or deleted.
