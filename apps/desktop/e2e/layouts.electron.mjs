@@ -8,12 +8,14 @@
  *
  * Exit code 0 = every invariant held. The JSON report is the repeatable
  * artifact: same command, same geometry, no eyeballing the app required. It
- * carries the shipped studio before the picker is touched, the popover open over
- * that studio, the trigger/Escape/outside-press closes, both even splits (their
- * boxes, which must differ), full agent through the card and through the dock's
- * own full-screen control and Mod+Shift+F, the collapse that falls back to
- * Studio, the collapsed-dock pick that reopens the dock, the split held with the
- * rail at its icon column, and the exact round trip back to Studio.
+ * carries the shipped studio before the picker is touched, the popover opened by
+ * the pointer alone, the pointer crossing into it without it closing, and the
+ * popover closed again when the pointer leaves, the popover open
+ * over that studio, the trigger/Escape/outside-press closes, both even splits
+ * (their boxes, which must differ), full agent through the card and through the
+ * dock's own full-screen control and Mod+Shift+F, the collapse that falls back
+ * to Studio, the collapsed-dock pick that reopens the dock, the split held with
+ * the rail at its icon column, and the exact round trip back to Studio.
  *
  * The picker is one control in the window strip and four buttons in a popover;
  * the arrangements it writes are the dock's own state. So the rig clicks real
@@ -24,9 +26,9 @@
  * NOT covered here: whether a real mouse can press the picker through whatever
  * is painted over it. The rig clicks the trigger and the cards with `el.click()`
  * (the same gesture the chat-side and chat-focus rigs use), so a hit-testing
- * regression is not in its path. The *outside* press and Escape, whose whole
- * point is the event path, are delivered through the browser's real input
- * pipeline.
+ * regression is not in its path. The *outside* press, Escape and the hover open
+ * and close, whose whole point is the event path, are delivered through the
+ * browser's real input pipeline.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -1234,8 +1236,28 @@ async function main() {
     if (!clicked) throw new Error(`[${step}] no element for ${selector}`);
   };
 
-  const parkPointer = () =>
-    win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 });
+  /** Real pointer motion, so the control's own pointer handlers fire. */
+  const pointerTo = async (x, y) => {
+    win.webContents.sendInputEvent({
+      type: "mouseMove",
+      x: Math.round(x),
+      y: Math.round(y),
+    });
+    await sleep(20);
+  };
+
+  const hover = async (selector) => {
+    const point = await run(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    if (!point) throw new Error(`[${step}] no element for ${selector}`);
+    await pointerTo(point.x, point.y);
+  };
+
+  const parkPointer = () => pointerTo(2, 2);
 
   const blurActive = () =>
     run(`(() => {
@@ -1499,6 +1521,33 @@ async function main() {
     checkCluster("studio", initial);
     checkTrigger("studio", initial, false);
     checkClosed("studio", initial);
+
+    // 1b — the pointer alone opens the picker, the gesture the day/night
+    // control beside it teaches; leaving both the control and the picker closes
+    // it again. This is a hover menu, not a press-only one.
+    at("popover: hover opens");
+    beginScenario("popover: hover opens");
+    await hover('[data-testid="layouts-trigger"]');
+    await waitFor(menuOpenExpression, "the layouts popover opened by hover");
+    const hoverOpen = record("hoverOpen", await settle());
+    checkTrigger("hover open", hoverOpen, true);
+    checkMenu("hover open", hoverOpen, "studio");
+    checkStudio("hover open", hoverOpen);
+    // The pointer can cross the 8px gap into the picker without it closing
+    // underneath: the close timer is cancelled by the popover, not by luck.
+    await hover('[data-testid="layout-option-page-agent"]');
+    const hoverBridged = record("hoverBridged", await settle());
+    checkTrigger("hover bridged", hoverBridged, true);
+    checkMenu("hover bridged", hoverBridged, "studio");
+    checkStudio("hover bridged", hoverBridged);
+    await parkPointer();
+    await waitFor(
+      menuClosedExpression,
+      "the popover closed after the pointer left the control",
+    );
+    const hoverClosed = record("hoverClosed", await settle());
+    checkClosed("hover leave", hoverClosed);
+    checkStudio("hover leave", hoverClosed);
 
     // 2 — the popover, open over the studio: four cards, one active.
     at("popover: opens over the studio");

@@ -45,6 +45,7 @@ export function phonePaths(root: string) {
     dir,
     settingsJson: path.join(dir, "settings.json"),
     devicesJson: path.join(dir, "devices.json"),
+    chatJson: path.join(dir, "chat.json"),
     draftsDir: path.join(dir, "drafts"),
     draftJson: (clientId: string) => path.join(dir, "drafts", `${clientId}.json`),
   };

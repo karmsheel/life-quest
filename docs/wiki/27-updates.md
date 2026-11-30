@@ -6,19 +6,21 @@ did not ask for. The build number lives at the top of the rail, under the
 GitHub names something newer — including a release that lands while you are
 working — with **Update available** centred under it while the rail is wide enough for
 the words. Clicking the chip opens the one dialog that offers to download the
-installer, hand it to Windows, and step aside so it can replace the app. See
-also [Wiki home](./index.md).
+installer, hand it to Windows, and step aside so it can replace the app. After an
+update, a **Here's what's new** panel opens once to show what changed; it can be
+read again from **Settings → Updates**. See also [Wiki home](./index.md).
 
 ## Where it lives
 
-- The version badge (`v0.3.6`) sits directly under the rail's lockup, centred on
+- The version badge (`v0.4.0`) sits directly under the rail's lockup, centred on
   the column. The foot's one row holds the **Log**, the **vault chip** and the
   sidebar's collapse toggle, which keeps the trailing corner immediately right of
   the chip.
 - When an update is available, the number gains the accent glow and a small
   **Update available** line appears centred under it while the rail is wide enough for
-  the words. The thin rail retires the number with the words: expand the sidebar
-  to read it and check.
+  the words. The air below the number matches the air between it and the lockup,
+  so the badge sits evenly in the stack. The thin rail retires the number with the
+  words: expand the sidebar to read it and check.
 - There is no in-window notice, card or toast: the glowing chip is the app's own
   surface for news, and a native notification covers the case where the window is
   not focused.
@@ -26,7 +28,11 @@ also [Wiki home](./index.md).
   reopens the rail so you can see the version and ask for a check.
 - The dialog is an in-window modal portalled over the app, not a page and not an
   OS window.
-- **Settings → Updates** repeats what the feed said and adds **Check now**.
+- **Settings → Updates** repeats what the feed said and adds **Check now** and
+  **What's new**.
+- The **What's new** panel is its own in-window modal, portalled over the app. It
+  is a reading surface, not an offer: it installs nothing and has no installer
+  action.
 - **Settings → Developer** has the one switch that fakes the affordance:
   **Preview the update badge**.
 - The feed is the public GitHub Releases API for `karmsheel/life-quest`
@@ -52,16 +58,36 @@ byte moves.
 
 ## How to use it
 
+### After an update
+
+1. Restart into the new build. LifeQuest compares the version this window ran
+   last with the one it is running now; when the new build is newer, it opens
+   **Here's what's new** once, after the vault opens.
+2. Read the panel: the version line says **Updated to v0.4.0**, the date sits
+   beside it, and the changes are under **New**, **Improved** or **Fixed**,
+   whichever the release has. Each row is one change with its own mark; the full
+   technical record stays on GitHub.
+3. Choose **Got it** to dismiss it. Choose **All releases** to open the release
+   page in your browser instead. Escape, the cross at the top right and a click
+   on the dimmed page all dismiss it too.
+4. Reopen it any time from **Settings → Updates → What's new**, which shows the
+   notes for the build you are running, or for the release on offer when one is
+   waiting.
+
+A fresh install has no earlier version to compare, so the panel does not open on
+first run. A version you have already read stays closed; **What's new** in
+Settings is the way back.
+
 ### When a release lands while you are working
 
 1. Main reads the feed on its hourly clock. A release it has not seen before
    turns the rail's build number into the glowing chip: the number gains the
    accent glow and, when the rail is wide enough, an **Update available** caption
-   appears centred under it — "LifeQuest 0.3.7 is available" lives in the chip's own
+   appears centred under it — "LifeQuest 0.4.1 is available" lives in the chip's own
    tooltip and dialog. Nothing covers the page and nothing takes the focus.
 2. Click the glowing number to open the dialog on the offer already in hand.
 3. If the window is not focused, main also raises a native notification —
-   **LifeQuest 0.3.7 is available**, "Open LifeQuest to download and install it."
+   **LifeQuest 0.4.1 is available**, "Open LifeQuest to download and install it."
    Clicking it restores and focuses the window.
 
 The glow follows the feed's latest answer. If the feed stops offering a release
@@ -73,10 +99,11 @@ that comes back glows again.
 1. Click the version number under the rail's lockup in any state. If an offer is
    already known, the dialog opens on it; if not, it opens on **Checking for
    updates** and reads the feed.
-2. Read the offer: "You are running **v0.3.6**. Version **0.3.7** is ready to
-   download." Choose **What changed** to unfold the release notes, shown as plain
-   text exactly as written on GitHub. The installer's file name and size sit under
-   the notes.
+2. Read the offer: "You are running **v0.4.0**. Version **0.4.1** is ready to
+   download." Choose **What changed** to unfold the release notes as sections and
+   rows — the same shape the **What's new** panel uses. An unreadable body falls
+   back to the text exactly as written on GitHub. The installer's file name and
+   size sit under the notes.
 3. Choose **Download and install**. A progress bar reports the download:
    "Downloading 42% of 12.3 MB… LifeQuest will close so the installer can replace
    it." The dialog cannot be dismissed while the download runs.
@@ -95,7 +122,7 @@ makes when a release carries no Windows installer.
 ### When there is nothing new
 
 1. When the feed says this build is current, the dialog is titled **LifeQuest
-   v0.3.6**, the kicker is **Up to date**, and the body reads "That is the newest
+   v0.4.0**, the kicker is **Up to date**, and the body reads "That is the newest
    release — there is nothing to download." **Check again** repeats the read
    (forcing the network); **Close** dismisses.
 2. If the check could not answer, the kicker reads **Update check failed**, the
@@ -106,12 +133,12 @@ makes when a release carries no Windows installer.
 ### Check and preview from Settings
 
 - **Settings → Updates** is titled **Updates** with the subtitle "LifeQuest
-  v0.3.6 · checked from GitHub Releases". Its status line summarises the last
-  answer: "Checking GitHub for a newer release…", "LifeQuest 0.3.7 is available
-  (you are on v0.3.6).", "Up to date — v0.3.6 is the newest release.", "No answer
+  v0.4.0 · checked from GitHub Releases". Its status line summarises the last
+  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.1 is available
+  (you are on v0.4.0).", "Up to date — v0.4.0 is the newest release.", "No answer
   from the update feed yet.", or the failure. **Check now** reads the feed again
-  (it reads **Checking…** while it works), and **Release page** appears when a
-  release is being offered.
+  (it reads **Checking…** while it works), **What's new** opens the panel, and
+  **Release page** appears when a release is being offered.
 - **Settings → Developer** carries one switch, **Preview the update badge**. Turn
   it on and the rail's build number glows as if a release had been published, and
   the dialog offers `v9.9.9` — a version that does not exist — under the kicker
@@ -125,11 +152,15 @@ makes when a release carries no Windows installer.
 | Part | What it does |
 |---|---|
 | **Update available** | Quiet label centred under the build number, under the rail's lockup, shown while an offer (or the preview) is up and the rail has room for the words. |
-| Version number | `v0.3.6`. Always a button, with a title of "Check for updates" or "LifeQuest 0.3.7 is available". Glows only when there is something to install. |
-| Native notification | Title **LifeQuest 0.3.7 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
+| Version number | `v0.4.0`. Always a button, with a title of "Check for updates" or "LifeQuest 0.4.1 is available". Glows only when there is something to install. |
+| Native notification | Title **LifeQuest 0.4.1 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
 | Dialog kicker | **Upgrade available**, **Preview — not a real release**, **Checking for updates**, **Up to date**, or **Update check failed**. |
 | Dialog title | The offered version, this build's version, or "Could not check for updates". |
-| **What changed** / **Hide what changed** | Folds the release notes open and closed. Notes are plain text, never parsed. |
+| **What changed** / **Hide what changed** | Folds the release notes open and closed, as sections and rows. An unreadable body is shown as plain text. |
+| **Here's what's new** | The panel's title, over the released version and date. |
+| **Updated to v0.4.0** | The panel's kicker: the build now running. Settings opens it as **LifeQuest v0.4.0**, or **What's new in LifeQuest 0.4.1** while an offer is waiting. |
+| **New / Improved / Fixed** | The release's sections, each row a change with its own mark. |
+| **All releases / Got it** | The panel's two doors: the release page, or dismissal. |
 | File line | The installer's name and size, when the release carries one. |
 | Progress bar | Live download progress, labelled "Downloading the installer" for a screen reader. |
 | Actions | **Not now**, **Release page**, **Download and install** / **Installing…**; **Close**, **Check again**, **Try again**. Cancel takes the focus. |
@@ -153,6 +184,15 @@ makes when a release carries no Windows installer.
   per component, so `0.10.0` beats `0.9.0`; a prerelease is older than the release
   it precedes; an equal, older or unparseable version produces no offer. An
   unreadable tag fails closed: no glow, no download.
+- **What's new opens once per version, and only after a newer one.** The window
+  keeps the version it last ran in local storage. On launch, a different, newer
+  build opens the panel; a fresh install, a downgrade, and a version already
+  read are silent. The panel is shown once for a build; **Settings → Updates** is
+  always the way back.
+- **The panel reads the release, never the installer.** It shows the release's
+  notes — the app's short curated copy where one exists, the feed's own Markdown
+  otherwise — and installs nothing. The offering dialog remains the only surface
+  that can download and run an installer.
 - **A check that did not answer is not an answer.** A missing release, a draft, an
   HTTP failure or an unreadable payload is reported as "could not check", and the
   rail never glows. A failed manual check is not cached, so the next attempt

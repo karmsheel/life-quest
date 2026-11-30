@@ -11,8 +11,10 @@
  *     strip's cluster (layouts, then day/night, then gear), or it is not the
  *     same 2.75rem button as the pair beside it, so it reads as a stray mark
  *     rather than part of the window's chrome.
- *  3. **A dead or sticky click.** The popover never opens; or the second press,
- *     an outside press, or Escape does not close it; or the trigger's
+ *  3. **A dead or sticky click.** Resting the pointer on the control opens no
+ *     picker, or leaving both the control and the picker leaves it behind; or
+ *     the popover never opens on a press; or the second press, an outside
+ *     press, or Escape does not close it; or the trigger's
  *     `aria-expanded` stops following it. Escape has to hand focus back to the
  *     trigger, or the keyboard operator lands on the body.
  *  4. **A card is missing, mislabelled, or more than one card is active.** The

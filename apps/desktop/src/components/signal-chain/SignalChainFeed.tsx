@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
+import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import {
   SIGNAL_PRIORITIES,
   SIGNAL_STATUSES,
@@ -546,15 +547,172 @@ export function SignalChainFeed() {
     link !== null;
 
   return (
-    <div className="signal-chain">
-      <header className="signal-chain__header">
-        <h1 className="stub-page__title">Notebox</h1>
-        <p className="stub-page__desc muted">
-          A database of what you notice. Log now; assign later.
-        </p>
+    <div className="signal-chain studio-sheet">
+      <header className="signal-chain__header studio-sheet__head">
+        <div>
+          <WingEyebrow page="Notebox" />
+          <h1 className="studio-sheet__title">Notebox</h1>
+          <p className="studio-sheet__lead">
+            Log what you notice. Assign it later.
+          </p>
+        </div>
       </header>
 
-      <form
+      <div className="studio-sheet__split">
+        <section
+          className="studio-panel signal-chain__chain"
+          aria-labelledby="chain-list-heading"
+        >
+          <div className="studio-panel__head">
+            <h2 id="chain-list-heading">Chain</h2>
+            <span className="studio-panel__count">{records.length}</span>
+          </div>
+
+          {skipped > 0 ? (
+        <p className="form-error" role="status">
+          {skipped} signal file(s) could not be read.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {snapshot?.mapError ? (
+        <p className="form-error" role="alert">
+          {snapshot.mapError}
+        </p>
+      ) : null}
+
+      {/* The box and the filters are separate jobs: space and a hairline keep
+          the capture surface from reading as the first filter. */}
+      <hr
+        className="signal-chain__rule"
+        role="separator"
+        aria-orientation="horizontal"
+        data-testid="chain-rule"
+      />
+
+      {/* The triage band above the list, on one line. The area is not a
+          filter here: the domain picker at the top is Notebox's one area
+          filter, so the band names it in a readout and offers the two cuts
+          that are the page's own — status and project. Selects rather than
+          rows of chips keep the band from pushing the chain down the page,
+          and each picker's own value is the filter it applies. The area
+          readout sits at the right end, the last thing the row says. */}
+      <div
+        className="signal-chain__filters"
+        role="group"
+        aria-label="Filter the inbox"
+      >
+        <label className="signal-chain__filter">
+          <span className="signal-chain__filter-label">Status</span>
+          <select
+            className="signal-chain__filter-select"
+            aria-label="Filter by status"
+            data-testid="signal-filter-status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as SignalStatus | "all")
+            }
+          >
+            <option value="all">All</option>
+            {SIGNAL_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {SIGNAL_STATUS_LABELS[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="signal-chain__filter">
+          <span className="signal-chain__filter-label">Project</span>
+          <select
+            className="signal-chain__filter-select"
+            aria-label="Filter by project"
+            data-testid="signal-filter-project"
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+          >
+            <option value="all">All</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span
+          className="signal-chain__filter signal-chain__filter--area"
+          data-testid="signal-filter-domain-readout"
+          data-area-slug={captureArea?.slug ?? ""}
+          title="The domain picker at the top is Notebox's area filter."
+        >
+          <span className="signal-chain__filter-label">Area</span>
+          <span className="signal-chain__filter-value">
+            {captureAreaName}
+          </span>
+        </span>
+      </div>
+
+      {loading ? (
+        <p className="muted">Loading chain…</p>
+      ) : records.length === 0 ? (
+        <p className="muted signal-chain__empty" data-testid="signal-empty">
+          Nothing on the chain yet. Write something above.
+        </p>
+      ) : visible.length === 0 ? (
+        <p className="muted signal-chain__empty" data-testid="signal-filter-empty">
+          No signals match these filters.
+        </p>
+      ) : (
+        <ul className="signal-chain__list">
+          {visible.map((item) => {
+            const imageAttachment =
+              item.attachment?.kind === "image" ? item.attachment : null;
+            return (
+              <SignalRow
+                key={item.id}
+                signal={item}
+                imageUrl={
+                  imageAttachment ? imageUrls[imageAttachment.relPath] : undefined
+                }
+                imageMissing={
+                  imageAttachment
+                    ? Boolean(missingImages[imageAttachment.relPath])
+                    : false
+                }
+                liveDomains={liveDomains.map((d) => ({
+                  slug: d.slug,
+                  name: d.meta.name,
+                }))}
+                allDomains={allDomains}
+                projects={projects}
+                editing={editingId === item.id}
+                busy={busy}
+                mapReady={Boolean(snapshot?.map)}
+                linkedTaskId={taskForSignal(snapshot?.map?.tasks ?? [], item.id)?.id}
+                onEdit={() => setEditingId(item.id)}
+                onCancel={() => setEditingId(null)}
+                onSave={onSave}
+                onAssign={(id, slug) => void onAssign(id, slug)}
+                onTriage={onTriage}
+                onDelete={() => void onDelete(item.id)}
+                onMakeTask={() => void onMakeTask(item)}
+              />
+            );
+          })}
+        </ul>
+          )}
+        </section>
+
+        <section
+          className="studio-panel signal-chain__capture"
+          aria-labelledby="chain-capture-heading"
+        >
+          <div className="studio-panel__head">
+            <h2 id="chain-capture-heading">Capture</h2>
+          </div>
+          <form
         className={`signal-chain__composer${dragging ? " signal-chain__composer--dragging" : ""}`}
         data-testid="chain-composer"
         onSubmit={onAdd}
@@ -720,143 +878,9 @@ export function SignalChainFeed() {
             </Button>
           </div>
         </div>
-      </form>
-
-      {skipped > 0 ? (
-        <p className="form-error" role="status">
-          {skipped} signal file(s) could not be read.
-        </p>
-      ) : null}
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {snapshot?.mapError ? (
-        <p className="form-error" role="alert">
-          {snapshot.mapError}
-        </p>
-      ) : null}
-
-      {/* The box and the filters are separate jobs: space and a hairline keep
-          the capture surface from reading as the first filter. */}
-      <hr
-        className="signal-chain__rule"
-        role="separator"
-        aria-orientation="horizontal"
-        data-testid="chain-rule"
-      />
-
-      {/* The triage band above the list, on one line. The area is not a
-          filter here: the domain picker at the top is Notebox's one area
-          filter, so the band names it in a readout and offers the two cuts
-          that are the page's own — status and project. Selects rather than
-          rows of chips keep the band from pushing the chain down the page,
-          and each picker's own value is the filter it applies. The area
-          readout sits at the right end, the last thing the row says. */}
-      <div
-        className="signal-chain__filters"
-        role="group"
-        aria-label="Filter the inbox"
-      >
-        <label className="signal-chain__filter">
-          <span className="signal-chain__filter-label">Status</span>
-          <select
-            className="signal-chain__filter-select"
-            aria-label="Filter by status"
-            data-testid="signal-filter-status"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as SignalStatus | "all")
-            }
-          >
-            <option value="all">All</option>
-            {SIGNAL_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {SIGNAL_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="signal-chain__filter">
-          <span className="signal-chain__filter-label">Project</span>
-          <select
-            className="signal-chain__filter-select"
-            aria-label="Filter by project"
-            data-testid="signal-filter-project"
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-          >
-            <option value="all">All</option>
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span
-          className="signal-chain__filter signal-chain__filter--area"
-          data-testid="signal-filter-domain-readout"
-          data-area-slug={captureArea?.slug ?? ""}
-          title="The domain picker at the top is Notebox's area filter."
-        >
-          <span className="signal-chain__filter-label">Area</span>
-          <span className="signal-chain__filter-value">
-            {captureAreaName}
-          </span>
-        </span>
+          </form>
+        </section>
       </div>
-
-      {loading ? (
-        <p className="muted">Loading chain…</p>
-      ) : records.length === 0 ? (
-        <p className="muted signal-chain__empty" data-testid="signal-empty">
-          Nothing on the chain yet. Write something above.
-        </p>
-      ) : visible.length === 0 ? (
-        <p className="muted signal-chain__empty" data-testid="signal-filter-empty">
-          No signals match these filters.
-        </p>
-      ) : (
-        <ul className="signal-chain__list">
-          {visible.map((item) => {
-            const imageAttachment =
-              item.attachment?.kind === "image" ? item.attachment : null;
-            return (
-              <SignalRow
-                key={item.id}
-                signal={item}
-                imageUrl={
-                  imageAttachment ? imageUrls[imageAttachment.relPath] : undefined
-                }
-                imageMissing={
-                  imageAttachment
-                    ? Boolean(missingImages[imageAttachment.relPath])
-                    : false
-                }
-                liveDomains={liveDomains.map((d) => ({
-                  slug: d.slug,
-                  name: d.meta.name,
-                }))}
-                allDomains={allDomains}
-                projects={projects}
-                editing={editingId === item.id}
-                busy={busy}
-                mapReady={Boolean(snapshot?.map)}
-                linkedTaskId={taskForSignal(snapshot?.map?.tasks ?? [], item.id)?.id}
-                onEdit={() => setEditingId(item.id)}
-                onCancel={() => setEditingId(null)}
-                onSave={onSave}
-                onAssign={(id, slug) => void onAssign(id, slug)}
-                onTriage={onTriage}
-                onDelete={() => void onDelete(item.id)}
-                onMakeTask={() => void onMakeTask(item)}
-              />
-            );
-          })}
-        </ul>
-      )}
       {dialog}
     </div>
   );

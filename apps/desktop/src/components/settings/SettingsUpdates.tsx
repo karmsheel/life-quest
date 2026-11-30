@@ -1,7 +1,15 @@
+import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SettingsSection } from "@/components/ui/SettingsSection";
+import { WhatsNewDialog } from "@/components/shell/WhatsNewDialog";
 import { api } from "@/lib/ipc";
+import {
+  curatedRelease,
+  normalizeVersion,
+  releaseForVersion,
+  releaseFromNotes,
+} from "@/lib/whats-new";
 import { useUpdate } from "@/state/UpdateProvider";
 
 /**
@@ -19,7 +27,26 @@ import { useUpdate } from "@/state/UpdateProvider";
  */
 export function SettingsUpdates() {
   const { current, phase, decision, error, refresh } = useUpdate();
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const offering = decision?.state === "available";
+
+  // What the "What's new" control can honestly show: the offered release when
+  // one is waiting, otherwise the notes for the build actually running.
+  const release = offering
+    ? releaseForVersion(decision.latest, {
+        notes: decision.notes,
+        publishedAt: decision.publishedAt,
+        releaseUrl: decision.releaseUrl,
+        title: decision.title,
+      })
+    : decision?.state === "current"
+      ? curatedRelease(current, decision.releaseUrl) ??
+        releaseFromNotes(current, decision.notes ?? "", {
+          title: decision.title ?? null,
+          publishedAt: decision.publishedAt ?? null,
+          releaseUrl: decision.releaseUrl,
+        })
+      : curatedRelease(current);
 
   const summary = (() => {
     if (phase === "checking") return "Checking GitHub for a newer release…";
@@ -62,6 +89,20 @@ export function SettingsUpdates() {
         >
           {phase === "checking" ? "Checking…" : "Check now"}
         </Button>
+        {release ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={
+              offering
+                ? `What's new in LifeQuest ${decision.latest}`
+                : `What's new in LifeQuest ${normalizeVersion(current)}`
+            }
+            onClick={() => setWhatsNewOpen(true)}
+          >
+            What's new
+          </Button>
+        ) : null}
         {offering ? (
           <Button
             type="button"
@@ -81,6 +122,26 @@ export function SettingsUpdates() {
         <em>Check now</em> — like the version number under the rail's lockup — is you
         asking by hand.
       </p>
+
+      <WhatsNewDialog
+        open={whatsNewOpen && release !== null}
+        release={release}
+        kicker={
+          offering
+            ? `What's new in LifeQuest ${decision.latest}`
+            : `LifeQuest v${normalizeVersion(current)}`
+        }
+        stamp={offering ? "Next release" : "Release"}
+        onClose={() => setWhatsNewOpen(false)}
+        {...(release?.releaseUrl
+          ? {
+              onAllReleases: () => {
+                const url = release.releaseUrl;
+                if (url) void api().updateOpenReleasePage(url);
+              },
+            }
+          : {})}
+      />
     </SettingsSection>
   );
 }

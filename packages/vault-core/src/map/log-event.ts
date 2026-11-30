@@ -98,6 +98,12 @@ export function mapLogEvent(command: Command): {
         summary: "Completed recurring task",
         payload: { id: command.id },
       };
+    case "dismissRecurring":
+      return {
+        type: "map.recurring.dismissed",
+        summary: "Dismissed recurring occurrence",
+        payload: { id: command.id, occurrence: command.occurrence },
+      };
     case "ensureLiveDay":
       return {
         type: "map.liveDay.ensured",

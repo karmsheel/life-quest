@@ -65,7 +65,7 @@ settings sheet instead of a smaller menu.
    `execute` reads **Act**; its routes and stored question scopes are unchanged.
 2. **Walk the rail.** Click a page under the active wing. **Home** holds
    Dashboard, Data, Pages, Documents, **Agents** and **Images**; **Define** holds
-   Dream, Vision and Ideal State; **Plan** holds Goals, Life Map and Blueprints;
+   Dream, Vision and Ideal State; **Plan** holds Goals, Skills, Life Map and Blueprints;
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
    Daily, Weekly, Monthly, Quarterly and Yearly.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
@@ -107,9 +107,10 @@ settings sheet instead of a smaller menu.
    launcher. It also lies over whichever layout the window is wearing rather
    than replacing it: leaving the mode puts back the split, or the studio, you
    were in, on the same boxes.
-9. **Arrange the window.** Press the **layouts** control in the title bar, just
-   before the day/night control: a small picker opens over the workspace with
-   four thumbnails, and the one in force is ticked.
+9. **Arrange the window.** Rest the pointer on the **layouts** control in the
+   title bar, just before the day/night control (or press it): a small picker
+   opens over the workspace with four thumbnails, and the one in force is
+   ticked.
    - **Studio** — the shipped studio, with the dock back at its own width.
    - **Page · Agent** — an even split: the page on the left, the agent on the
      right, half the window each.
@@ -126,8 +127,8 @@ settings sheet instead of a smaller menu.
    returns the studio arrangement. **Full agent** is the dock's own full-screen
    mode, not a lookalike: picked from a split it lies over the split, and leaving
    the mode (the dock's control or **Mod+Shift+F**) returns you to the split on
-   the same boxes. The picker closes on a press outside it, on **Escape**, and on
-   a second press of the control.
+   the same boxes. The picker closes when the pointer leaves it, on a press
+   outside it, on **Escape**, and on a second press of the control.
 10. **Open a sheet and leave it.** Press the gear in the title bar (a link to
    `/settings`), or open **Decisions** from the rail. Close with the cross
    (**Close settings** / **Close decisions**), a click on the dimmed background,
@@ -157,7 +158,8 @@ The window title bar:
   window controls when the overlay is unavailable, and with no vault the window
   title is `LifeQuest`.
 - The trailing controls, for a vault window: the **layouts** control
-  (*Layouts*), which opens the four-arrangement picker — **Studio**,
+  (*Layouts*), which opens the four-arrangement picker on hover (a press opens
+  it too, and a second press closes it) — **Studio**,
   **Page · Agent**, **Agent · Page** and **Full agent** — with a thumbnail of
   each and a tick on the one in force; then the day/night control (*Switch to
   day mode* / *Switch to night mode*), which switches the palette on a click and
@@ -187,7 +189,7 @@ The rail:
   sidebar**). The pointer is its only hover cue — no fill behind it and no
   tooltip. The air around the mark — and the rest of the strip beside it — stays
   the window's drag handle.
-- The **build number** (`v0.3.6`), centred directly under the lockup in the
+- The **build number** (`v0.4.0`), centred directly under the lockup in the
   header: the app's one manual update door. It glows when a newer release exists,
   with **Update available** centred under it while the rail is wide enough for the
   words; clicking it opens the update dialog. The thin rail retires the number
@@ -316,7 +318,9 @@ The chat dock:
   wider than the field it belongs to, in the split dock and in full screen alike.
   In order: **New chat**, **Notebox**, **Full screen chat** / **Exit full screen
   chat**, **Keyboard shortcuts**, **Chat display settings** (the Type mark), the
-  two-panes side switch, and **Collapse chat**. **Keyboard shortcuts** and **Chat
+  two-panes side switch, and **Collapse chat**. The seven slots share the card
+  evenly: no gap splits them into groups, so the row reads as one set of controls
+  from **New chat** to **Collapse chat**. **Keyboard shortcuts** and **Chat
   display settings** each toggle a dock surface of their own: a press puts the
   reference or the **Chat display** page on the pane, a second press — or that
   page's **Back to chat** — returns the dock to the thread it left, and the
@@ -428,8 +432,9 @@ in [Settings](./28-settings.md).
   halves follow the window, the rail's collapse and a theme's rail placement, so
   they stay halves rather than a width remembered from the press; a theme that
   floats the rail splits the window itself, with the rail's card riding over the
-  page. Pressing the layouts control again, **Escape**, or a press anywhere
-  outside the picker closes it without changing the arrangement.
+  page. Pressing the layouts control again, **Escape**, a press anywhere outside
+  the picker, or moving the pointer off both the control and the picker closes
+  it without changing the arrangement.
 - A pinned chat cannot be archived or deleted until it is unpinned: while pinned,
   its sidebar row hides the hover archive control and its row menu loses
   **Archive** and **Delete**. The tab's own menu offers **Unpin**.

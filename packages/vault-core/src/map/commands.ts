@@ -31,6 +31,7 @@ import {
   completeRecurring,
   createRecurring,
   deleteRecurring,
+  dismissRecurring,
   updateRecurring,
 } from "./recurring.ts";
 import type {
@@ -165,7 +166,7 @@ export function applyCommand(
       if (command.notes !== undefined) patch.notes = command.notes;
       if (command.column !== undefined) patch.column = command.column;
       if (command.links !== undefined) patch.links = command.links;
-      return updateTask(state, command.id, patch);
+      return updateTask(state, command.id, patch, ctx);
     }
     case "moveTask":
       return moveTask(state, command.id, command.column, command.beforeId);
@@ -197,6 +198,8 @@ export function applyCommand(
       return deleteRecurring(state, command.id);
     case "completeRecurring":
       return completeRecurring(state, command.id, ctx);
+    case "dismissRecurring":
+      return dismissRecurring(state, command.id, command.occurrence, ctx);
     case "setAboutMe":
       return setAboutMe(state, command.text);
     case "ensureLiveDay":

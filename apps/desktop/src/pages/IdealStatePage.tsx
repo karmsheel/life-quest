@@ -583,14 +583,16 @@ export default function IdealStatePage() {
   }
 
   return (
-    <div className="ideal-state">
+    <div className="ideal-state studio-sheet">
       <div className="ideal-state__layout">
-        <header className="ideal-state__header">
-          <WingEyebrow page="Ideal State" />
-          <h1>Ideal State</h1>
-          <p className="stub-page__desc muted">
-            The future you are writing toward. One document open, the rest beside it.
-          </p>
+        <header className="ideal-state__header studio-sheet__head">
+          <div>
+            <WingEyebrow page="Ideal State" />
+            <h1 className="studio-sheet__title">Ideal State</h1>
+            <p className="studio-sheet__lead">
+              The future you are writing toward. One document open, the rest beside it.
+            </p>
+          </div>
         </header>
 
         {error ? (
@@ -599,12 +601,12 @@ export default function IdealStatePage() {
           </p>
         ) : null}
 
-        <div className="ideal-state__workspace">
+        <div className="ideal-state__workspace studio-sheet__split">
           {loading ? (
             <p className="muted ideal-state__loading">Loading the document…</p>
           ) : (
             <div
-              className="ideal-state__compose"
+              className="ideal-state__compose studio-panel"
               // The pointer leaving the compose area — for the list, another page,
               // another app — is the operator stepping away, so the document is
               // written then rather than at the end of the debounce. Moving between
@@ -651,12 +653,12 @@ export default function IdealStatePage() {
             </div>
           )}
 
-          <section className="ideal-state__history">
+          <section className="ideal-state__history studio-panel">
             {/* The strip's own heading row: the documents it lists, and the one
                 control that starts another. New lives here rather than over the
                 box, because another document is something the library offers
                 rather than something the document being written does. */}
-            <div className="ideal-state__history-heading">
+            <div className="ideal-state__history-heading studio-panel__head">
               <h2>Documents</h2>
               <Button
                 variant="outline"

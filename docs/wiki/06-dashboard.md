@@ -112,7 +112,12 @@ even later this same week, waits for its own day and is not drawn before it.
    **Yearly review** — linking to the review's page. It has no tick: the review
    file is the record, and the row clears once the overall review is marked done
    there. See [Reviews](./18-reviews.md).
-5. The block's footer link **Manage recurring →** opens the Task Manager's
+5. Open a row's three-dot **Recurring actions** menu and choose **Dismiss until next** when
+   you are not going to do that occurrence. The row leaves the card and the count follows
+   it. A dismissed task is NOT recorded as done and gets no **Last done** entry: its next
+   due date simply moves on. A dismissed review stays open in its notebook and its row comes
+   back with the next review period; only that window is skipped.
+6. The block's footer link **Manage recurring →** opens the Task Manager's
    **Recurring tasks** section, where a recurring task is added, edited, paused
    and deleted. That list keeps the full schedule — every record with its next
    due date — so a task waiting for a later day is still there to see and edit;
@@ -121,6 +126,20 @@ even later this same week, waits for its own day and is not drawn before it.
 With nothing due the block says **Nothing recurring due.** and still offers the
 manage link. A paused recurring task is not due, so the card does not draw it
 while it stays in the manager's list.
+
+### Work the task rows
+
+The card's **Today** and **This week** columns list the Act board's own cards.
+
+1. Tick a row to move that task to **Done** on the board. A failed write prints its reason
+   on the card and leaves the row in place.
+2. Choose a task's title to open a small detail card over the dashboard. It is the same
+   editor the Act board uses, so its fields cannot disagree: **Notes**, **Column**,
+   **Goal**, **Project**, **Area**, **Date** and **Week item** (Year / Monday / Item).
+   Press outside it or **Escape** to close; a notes edit is saved as the card closes.
+3. Each row also carries a compact **Area** selector at its right edge. Choose a live area
+   to file the task under it, or the dash to clear it. The same choice is available in the
+   detail card's **Area** field and on the Act card's metadata chip.
 
 ### Add a card
 

@@ -19,12 +19,12 @@ export function DoctrineStrip({ kind }: { kind: DocumentKind }) {
       : `/blueprints/${domain.slug}/how`;
 
   return (
-    <aside className="doctrine-strip">
-      <div className="doctrine-strip__head">
-        <span className="doctrine-strip__label">
+    <aside className="doctrine-strip studio-panel">
+      <div className="doctrine-strip__head studio-panel__head">
+        <h2 className="doctrine-strip__label">
           {label}
           {` · ${domain.meta.name}`}
-        </span>
+        </h2>
         <DocumentLockBadge locked={doc?.locked ?? false} />
         <Link to={editTo} className="doctrine-strip__edit">
           Edit

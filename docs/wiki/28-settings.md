@@ -323,9 +323,9 @@ profile's pinned one, its credential the profile's `.env`, never the vault
 
 ## Phone
 
-**Phone** — *A draft queue and one pinned metric on your phone*. This tab turns the
+**Phone** — *A draft queue, the live work, and a companion chat on your phone*. This tab turns the
 phone client on and pairs a phone; [Phone client](./38-phone-client.md) is the
-operator guide for the other end of it.
+operator guide for the other end of it. The phone can read pending decisions, open goals, projects, and tasks, answer a pending decision, and message the companion through this door. It still cannot post money or open the ledger.
 
 - **Phone access** — off by default. Turning it on binds the loopback door on
   `127.0.0.1:8647`; the row underneath shows the door's address, or the error that
@@ -433,7 +433,7 @@ folder rather than one window. See [Decisions](./23-decisions.md).
 
 ## Updates
 
-**Updates** — *LifeQuest v0.3.6 · checked from GitHub Releases*. It reports what
+**Updates** — *LifeQuest v0.4.0 · checked from GitHub Releases*. It reports what
 the release feed last said: *Checking GitHub for a newer release…* while a check
 runs; *LifeQuest X is available (you are on vY).* when a newer release exists,
 plus a **Release page** button; *Up to date — vY is the newest release.*; or the

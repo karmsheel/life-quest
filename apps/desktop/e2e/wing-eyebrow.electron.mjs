@@ -71,6 +71,7 @@ const PAGES = [
   { route: "/ideal-state", eyebrow: "Ideal State", wing: "Define", heading: "Ideal State" },
   // Plan
   { route: "/goals", eyebrow: "Goals", wing: "Plan", heading: "Goals" },
+  { route: "/skills", eyebrow: "Skills", wing: "Plan", heading: "Skills" },
   { route: "/chart", eyebrow: "Life Map", wing: "Plan", heading: "Life Map" },
   { route: "/blueprints", eyebrow: "Blueprints", wing: "Plan", heading: "Blueprints" },
   // Act
@@ -95,7 +96,7 @@ const PAGES = [
 const RAILS = {
   Home: ["Dashboard", "Data", "Pages", "Documents", "Agents", "Images"],
   Define: ["Dream", "Vision", "Ideal State"],
-  Plan: ["Goals", "Life Map", "Blueprints"],
+  Plan: ["Goals", "Skills", "Life Map", "Blueprints"],
   Act: ["Projects", "Daily Schedule", "Task Manager"],
   Review: ["Daily", "Weekly", "Monthly", "Quarterly", "Yearly", "Analytics"],
 };

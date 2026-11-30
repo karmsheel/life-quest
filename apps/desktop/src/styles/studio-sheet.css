@@ -1,0 +1,140 @@
+/* The shared studio sheet for Act, the shelf and the footer.
+
+   Home, Data, Pages and Analytics already wear this surface. These pages now
+   wear the same one: full width on the sheet, a grey page eyebrow, a 1.5rem
+   title, a one-line lead, and 2px panels holding the rows. The page-specific
+   stylesheet still owns what is inside a row; this file owns only the chrome
+   the siblings share, so a panel cannot drift to a different radius. */
+
+.studio-sheet {
+  --studio-radius: 2px;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-board-gap);
+}
+
+.studio-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.studio-sheet__head > div {
+  min-width: 0;
+}
+
+.studio-sheet__title {
+  margin: 0.1rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.studio-sheet__lead {
+  margin: 0.32rem 0 0;
+  max-width: 42rem;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.studio-sheet__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.studio-sheet__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.studio-sheet__scope {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.studio-sheet__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(17rem, 22rem);
+  gap: var(--space-board-gap);
+  align-items: start;
+}
+
+.studio-panel {
+  min-width: 0;
+  padding: 0.85rem 0.95rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: var(--studio-radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-xs);
+}
+
+.studio-panel--grow {
+  align-self: stretch;
+}
+
+.studio-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.7rem;
+}
+
+.studio-panel__head h2 {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.studio-panel__count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--studio-radius);
+  background: var(--bg-subtle);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.studio-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.studio-panel__list > li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.studio-sheet .btn,
+.studio-sheet .ui-segmented,
+.studio-sheet .ui-segmented__option,
+.studio-sheet input,
+.studio-sheet select,
+.studio-sheet textarea {
+  border-radius: var(--studio-radius);
+}
+
+@container (max-width: 720px) {
+  .studio-sheet__split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

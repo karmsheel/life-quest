@@ -29,25 +29,25 @@ the profile's `backgrounds/`), `validate_theme`, `write_theme` and `store_backgr
   address moved while every operator's saved arrangement stayed put.
 - Route: `/customizations`; the page's former address `/extensions` redirects here, so old
   bookmarks and pins keep working.
-- Surface: a page in the centre pane, held to a reading width that becomes one column when
-  the window is narrow. The **Customizations** eyebrow sits above the title and the line
-  "Data files that change how LifeQuest looks and behaves." Under that: a count line, the
-  files as rows in one panel, an inline create panel, an **Import from file** action in the
-  page header, and an inline editor with a visual **Fields** tab (whose **Components**
-  section picks the area lens's shape and the agent picker's mode, below) and a **JSON**
-  tab, whose panel also keeps the file's saved versions.
+- Surface: a full sheet in the centre pane — grey eyebrow, 1.5rem title and a one-line lead,
+  an **Import from file** action at the head's right edge, and a **Files** panel with a count
+  holding the file rows. An inline create panel and an inline editor open over the list; the
+  editor has a visual **Fields** tab (whose **Components** section picks the agent picker's
+  mode, below) and a **JSON** tab, whose panel also keeps the file's saved versions.
 
 This page is part of the [Wiki home](./index.md).
 
-## What a card shows
+## What a file row shows
 
-Each card is one file in the app profile's `themes/` folder (never the vault — a look is this
-installation's, not the folder's). A card names the file's **label** and **file name**, its
-own description if it has one, and a row of chips summarising what it changes: **Palette**
-(or *Inherits palette*), `wings …` and `domains …` placements, **Material**, `sky …`,
-`picture`, and `composition · N widgets`. An **Active** pill marks the one file the window is
-wearing; a **Previewing** pill marks the ten-second preview currently on screen. A bundled
-example's card also carries a **Gallery** chip (see below).
+Each row in the **Files** panel is one file in the app profile's `themes/` folder (never the
+vault — a look is this installation's, not the folder's). The rows are hairline-separated and
+square-cornered inside one 2px panel; the active row carries a left accent edge in place of a
+raised card. A row names the file's **label** and **file name**, its own description if it has
+one, and a row of chips summarising what it changes: **Palette** (or *Inherits palette*),
+`wings …` and `domains …` placements, **Material**, `sky …`, `picture`, and
+`composition · N widgets`. An **Active** pill marks the one file the window is wearing; a
+**Previewing** pill marks the ten-second preview currently on screen. A bundled example's row
+also carries a **Gallery** chip (see below).
 
 ## The gallery of bundled examples
 

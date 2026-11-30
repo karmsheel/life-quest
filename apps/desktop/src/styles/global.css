@@ -9,6 +9,7 @@
 @import "./automations.css";
 @import "./customizations.css";
 @import "./studio.css";
+@import "./studio-sheet.css";
 @import "./vault-switcher.css";
 @import "./images.css";
 @import "./analytics.css";
@@ -1214,14 +1215,16 @@ a {
 /* The build number's slot under the lockup: a column, centred on the rail. The
    number is the control (see `UpdateBadge`); "Update available" is the line under
    it, centred on the same axis, and only while there is something to install.
-   The slot is carved out of the header's drag band. The thin rail hides it:
-   56px cannot hold the version as a target. */
+   The gap under the number matches the header's gap above it, so the badge sits
+   evenly between the lockup and the caption. The slot is carved out of the
+   header's drag band. The thin rail hides it: 56px cannot hold the version as a
+   target. */
 .nav-rail__version {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.45rem;
   max-width: 100%;
   min-width: 0;
   -webkit-app-region: no-drag;
@@ -2060,25 +2063,11 @@ a {
   font-weight: 600;
 }
 
-.domains-manager__create {
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  padding: 0.9rem 1rem;
+/* The page's one act sits at the top; the name it needs is asked in the
+   create-area popup, not in a form at the foot of the page. */
+.domains-manager__header {
   display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.domains-manager__create-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  align-items: flex-end;
-}
-
-.domains-manager__name-field {
-  flex: 1 1 12rem;
-  min-width: 8rem;
+  justify-content: flex-end;
 }
 
 .domains-manager__grid {
@@ -2234,10 +2223,11 @@ a {
 }
 
 .act-page__section {
-  max-width: 56rem;
+  width: 100%;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 2px;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 0.95rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -3111,7 +3101,7 @@ a {
   margin-top: 0.25rem;
 }
 
-/* —— Confirm dialog —— */
+/* —— In-window dialogs: confirm & create-area —— */
 /* The app's own confirmation, centred in the application window. A
    `window.confirm` is owned by the platform and centres on the display instead,
    which a half-width window shows as a dialog floating over the desktop.
@@ -3122,8 +3112,10 @@ a {
    token is the ink, so at night the veil was paper-white (a struck-out page
    rather than a dimmed one) and by day it was a grey wash. The backdrop lives on
    `body` (see `ConfirmDialog`), so its z-index orders it in the window's stack
-   rather than in the column of whatever pane asked the question. */
-.confirm-dialog-backdrop {
+   rather than in the column of whatever pane asked the question. The
+   create-area popup shares this scrim and the same modal promise. */
+.confirm-dialog-backdrop,
+.create-area-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -3158,6 +3150,39 @@ a {
 }
 
 .confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* —— Create-area popup —— */
+/* The name-and-Enter prompt behind the top button. Same card material as the
+   confirm dialog, one step narrower because it asks for exactly one field. */
+.create-area-dialog {
+  width: min(22rem, 100%);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  padding: 1rem 1.1rem 1.1rem;
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.create-area-dialog__title {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.create-area-dialog__hint {
+  margin: 0 0 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.create-area-dialog__field {
+  margin-bottom: 0.9rem;
+}
+
+.create-area-dialog__actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
@@ -3228,10 +3253,20 @@ a {
   text-decoration: underline;
 }
 
+/* The folded notes are read in place, in the same shape the What's new sheet
+   uses. The offer's card is already a surface, so the notes add no second frame;
+   they scroll inside the popup and leave the dialog's own actions at its foot. */
 .update-dialog__notes-body {
   margin: 0.5rem 0 0;
-  max-height: 12rem;
+  max-height: 15rem;
   overflow: auto;
+  padding: 0.15rem 0.1rem 0.2rem;
+}
+
+/* The fallback for a body this reader cannot turn into sections: the release's
+   own words, unwrapped as written. */
+.update-dialog__notes-raw {
+  margin: 0;
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
@@ -3291,6 +3326,377 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .update-dialog__bar-fill {
     transition: none;
+  }
+}
+
+/* —— What's new —— */
+/* The reading surface after an update, and the same notes drawn in Settings →
+   Updates. It is a separate dialog from the offer on purpose (see
+   `WhatsNewDialog.tsx`): a release page, not an installer prompt. The cover is
+   the studio's own landscape — contour lines and one trail, drawn in the brand
+   ink at low opacity — so the panel has a cover without a bitmap, a texture or
+   a second frame. Above the image overlay (75): this is the surface the
+   operator asked for last. */
+.whats-new-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--canvas-base) 38%, transparent);
+  -webkit-backdrop-filter: blur(7px) saturate(0.94);
+  backdrop-filter: blur(7px) saturate(0.94);
+  animation: whats-new-fade var(--dur-enter) var(--ease-out) both;
+}
+
+.whats-new {
+  width: min(36rem, 100%);
+  max-height: min(86vh, 46rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--foreground) 22%, transparent);
+  animation: whats-new-in var(--dur-enter) var(--ease-out) both;
+}
+
+.whats-new:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.whats-new__banner {
+  position: relative;
+  flex: 0 0 auto;
+  height: 6.75rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(
+      120% 150% at 8% 0%,
+      color-mix(in srgb, var(--primary) 15%, transparent),
+      transparent 56%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--primary) 9%, var(--card)) 0%,
+      var(--card) 58%
+    );
+}
+
+.whats-new__contours {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--primary);
+}
+
+.whats-new__contour {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.28;
+  vector-effect: non-scaling-stroke;
+}
+
+.whats-new__trail {
+  stroke: var(--primary);
+  stroke-width: 1.4;
+  stroke-dasharray: 1.5 6;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.whats-new__trail-halo {
+  fill: var(--primary);
+  opacity: 0.12;
+}
+
+.whats-new__trail-dot {
+  fill: var(--primary);
+  opacity: 0.85;
+}
+
+.whats-new__banner-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem;
+}
+
+.whats-new__stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.26rem 0.7rem 0.26rem 0.28rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  color: var(--foreground);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.whats-new__stamp-mark {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0.22rem;
+  border-radius: 50%;
+  background: var(--accent-fill);
+}
+
+.whats-new__close {
+  width: 1.85rem;
+  height: 1.85rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.whats-new__close:hover {
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
+.whats-new__close:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.whats-new__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.1rem 1.35rem 1.2rem;
+}
+
+.whats-new__kicker-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.whats-new__kicker {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.whats-new__date {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+
+.whats-new__title {
+  margin: 0.18rem 0 0.55rem;
+  color: var(--foreground);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.whats-new__footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+/* —— Release notes (shared by the sheet and the offer) —— */
+.release-notes__deck {
+  margin: 0 0 1.1rem;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.release-notes__section {
+  margin-top: 1.05rem;
+}
+
+.release-notes__section:first-of-type {
+  margin-top: 0;
+}
+
+.release-notes__section-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted-foreground);
+}
+
+.release-notes__section-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 0.35rem;
+  background: var(--border);
+}
+
+.release-notes__section-title {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.release-notes__items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release-notes__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.release-notes__item-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent-fill);
+  color: var(--primary);
+}
+
+.release-notes__section[data-release-section="fixed"] .release-notes__item-icon {
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+}
+
+.release-notes__item-body {
+  min-width: 0;
+  padding-top: 0.12rem;
+}
+
+.release-notes__item-title {
+  display: block;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.release-notes__item-detail {
+  display: block;
+  margin-top: 0.16rem;
+  color: var(--muted-foreground);
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+
+.release-notes__chip {
+  padding: 0.06em 0.32em;
+  border-radius: var(--radius-xs);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 0.9em;
+}
+
+.release-notes__prose {
+  margin: 0 0 0.8rem;
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.release-notes__prose:last-child {
+  margin-bottom: 0;
+}
+
+/* The offer's folded panel: the same notes at the popup's smaller measure. */
+.release-notes--compact .release-notes__deck {
+  margin-bottom: 0.8rem;
+  font-size: 0.82rem;
+}
+
+.release-notes--compact .release-notes__section {
+  margin-top: 0.85rem;
+}
+
+.release-notes--compact .release-notes__items {
+  gap: 0.65rem;
+  margin-top: 0.55rem;
+}
+
+.release-notes--compact .release-notes__item-icon {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.release-notes--compact .release-notes__item-title {
+  font-size: 0.82rem;
+}
+
+.release-notes--compact .release-notes__item-detail {
+  font-size: 0.76rem;
+}
+
+@keyframes whats-new-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes whats-new-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 30rem) {
+  .whats-new__body {
+    padding: 1rem 1rem 1.1rem;
+  }
+
+  .whats-new__title {
+    font-size: 1.3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whats-new-backdrop,
+  .whats-new {
+    animation: none;
   }
 }
 
@@ -4686,9 +5092,10 @@ a {
 /* —— Life log feed —— */
 .life-log-feed {
   width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-board-gap);
 }
 
 .life-log-feed__panel {
@@ -4726,35 +5133,35 @@ a {
   flex: 1;
 }
 
-.life-log-feed__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
 .life-log-feed__empty {
   margin: 0.5rem 0 0;
 }
 
-.life-log-event {
-  display: grid;
-  grid-template-columns: minmax(8rem, auto) minmax(7rem, auto) 1fr minmax(5rem, auto);
-  gap: 0.35rem 0.75rem;
-  align-items: baseline;
-  padding: 0.55rem 0.15rem;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  font-size: 0.875rem;
+.life-log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
 }
 
-@media (max-width: 36rem) {
-  .life-log-event {
-    grid-template-columns: 1fr;
-  }
+.life-log-table th {
+  padding: 0.3rem 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.life-log-table td {
+  padding: 0.55rem 0.45rem;
+  border-top: 1px solid var(--border-soft);
+  vertical-align: baseline;
+}
+
+.life-log-table tbody tr:first-child td {
+  border-top: 0;
 }
 
 .life-log-event:last-child {
@@ -5805,6 +6212,125 @@ a.home-mini-list__link:hover {
   line-height: 1.35;
   color: var(--fg);
   min-width: 0;
+}
+
+/* The task line is a button, not a link: it opens this card's own detail
+   popover. It reads exactly like the old plain text until the hand arrives. */
+.home-task-row__open {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-task-row__open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.18em;
+}
+
+.home-task-row__open:focus-visible,
+.home-task-row__area:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The row's own area selector: small enough to sit on the line without
+   turning it into a form, but wide enough to name a seeded area. */
+.home-task-row__area {
+  flex: 0 0 auto;
+  max-width: 7rem;
+  margin-left: auto;
+  padding: 0.1rem 0.25rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.home-recurring-row__actions {
+  margin: -0.2rem -0.2rem 0 0;
+}
+
+/* A due row's menu sits on top of the card below it, so its own stacking
+   context has to be above the neighbouring rows. */
+.home-recurring-row .home-recurring-row__actions .task-card__menu {
+  z-index: 8;
+}
+
+/* The task detail card. Portalled to `body`, so it is ordered above the
+   shell's chrome and cannot be clipped by the Dashboard's own scroll box. */
+.home-task-detail {
+  position: fixed;
+  z-index: 70;
+  width: 22rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: min(70vh, 34rem);
+  overflow: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+.home-task-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.home-task-detail__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.home-task-detail__close {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-task-detail__close:hover {
+  background: var(--bg-subtle);
+  color: var(--fg);
+}
+
+.home-task-detail .task-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.6rem;
+}
+
+.home-task-detail .task-week-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.home-task-detail .task-week-item legend {
+  grid-column: 1 / -1;
 }
 
 /* —— Form feedback —— */
@@ -9651,8 +10177,12 @@ button.chat-panel__activity-line:hover {
 .chat-panel__actions {
   display: flex;
   align-items: center;
-  /* One step tighter than the dock's other gaps on purpose: the bar is the one
-     row that has to hold six navigation controls inside the card. */
+  /* Every slot is spaced the same: the minimum gap is one step tighter than the
+     dock's other gaps on purpose — the bar is the one row that has to hold seven
+     navigation controls inside the card — and `space-between` shares the leftover
+     width equally between them, so the row has no dead space in the middle and
+     none of it pools at one end. */
+  justify-content: space-between;
   gap: 0.2rem;
   flex-shrink: 0;
   width: min(
@@ -9679,16 +10209,6 @@ button.chat-panel__activity-line:hover {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 0.45rem;
-}
-
-/* The shortcuts control, the side switch and the way out sit at the trailing end
-   of the bar: the new chat and the chain controls stay one group on the left,
-   and this trio holds the bottom-right corner, where the collapse control is
-   one click from the icon that brings the dock back. The auto margin is on the
-   first of the three so they travel together rather than splitting across the
-   bar. */
-.chat-panel__action--shortcuts {
-  margin-left: auto;
 }
 
 /* The selected surface, which in this bar is the chain, the shortcuts reference
@@ -9939,12 +10459,16 @@ button.chat-panel__activity-line:hover {
   margin-top: 0.1rem;
 }
 
-/* The cards this chat is about, stacked above the field. Three pills can arrive
-   at once, and the composer column is narrower than the board, so the row wraps
-   instead of squeezing the field or pushing the send control off the edge. */
+/* Everything that rides the next turn but is not something either side said:
+   the card pills and the page pill, on one line above the field. The row never
+   wraps — the pills' labels already ellipsize and their `min-width: 0` lets
+   them give up width on a narrow dock, so the context stays a single line and
+   the field keeps its height. `align-items: center` keeps the two pill shapes
+   on the same baseline. */
 .chat-panel__contexts {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 0.3rem;
   min-width: 0;
 }
@@ -10103,10 +10627,11 @@ button.chat-panel__activity-line:hover {
 /* The composer's surface: the field the operator writes in and the control row
    that belongs to it, inside one accent ring. The ring used to be the field's
    own border with the row one gap under it; now the box owns the ring, so the
-   model and thinking picks, the send control, the add control and the
-   page pill are all visibly part of the composer rather than a footer under it.
-   `position: relative` is what anchors the pills' menus — they open upward over
-   the transcript, because the composer is the bottom of the panel. */
+   model and thinking picks, the send control, the add control and the waiting
+   receipt are all visibly part of the composer rather than a footer under it.
+   The page pill rides the context line above the box instead. `position:
+   relative` is what anchors the pills' menus — they open upward over the
+   transcript, because the composer is the bottom of the panel. */
 .chat-panel__composer-box {
   position: relative;
   display: flex;
@@ -10129,8 +10654,8 @@ button.chat-panel__activity-line:hover {
 }
 
 /* The row inside the box's bottom edge. The leading cluster is what a turn can
-   carry; the trailing cluster is what it runs on and how it goes. The row keeps
-   the box's width and its own end padding, so the leading control sits at the
+   carry and what it runs on; the trailing cluster is only how it goes. The row
+   keeps the box's width and its own end padding, so the add control sits at the
    bottom left corner and the send control at the bottom right. */
 .chat-panel__composer-dock {
   display: flex;
@@ -10140,9 +10665,9 @@ button.chat-panel__activity-line:hover {
   padding: 0 0.4rem 0.4rem 0.45rem;
 }
 
-/* The leading cluster: add, receipt, page pill, waiting receipt. `min-width: 0`
-   lets a long page name or file name ellipsize instead of pushing the trailing
-   cluster off the row. */
+/* The leading cluster: add, the model and thinking picks, waiting receipt.
+   `min-width: 0` lets a long file name or model label ellipsize instead of
+   pushing the send control off the row. */
 .chat-panel__composer-lead {
   display: flex;
   align-items: center;
@@ -10151,10 +10676,9 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
 }
 
-/* The trailing cluster: the runtime picks, then the send/stop control, at the
-   bottom right where a thought is finished. It may give up width — the pills'
-   labels ellipsize — because the dock can be dragged down to its 300px floor
-   and the send control must not be pushed off the row. */
+/* The trailing cluster: only the send/stop control now, at the bottom right
+   where a thought is finished. It gives up no width, so the labels of the picks
+   in the leading cluster are what ellipsize on a narrow dock. */
 .chat-panel__composer-trail {
   display: flex;
   align-items: center;
@@ -10164,9 +10688,8 @@ button.chat-panel__activity-line:hover {
   margin-left: auto;
 }
 
-/* What the composer carries beside the add control: the page pill and, when one
-   is waiting, the receipt itself. `min-width: 0` lets a long page name or file
-   name ellipsize rather than push the trailing cluster off the row's right end. */
+/* The receipt waiting beside the runtime picks: `min-width: 0` lets a long file
+   name ellipsize rather than push the send control off the row's right end. */
 .chat-panel__receipts {
   display: flex;
   align-items: center;
@@ -10189,13 +10712,13 @@ button.chat-panel__activity-line:hover {
   border: 0;
 }
 
-/* The page the next turn will quote, beside the add control.
+/* The page the next turn will quote, beside the card pills above the field.
    It wears the receipt's shape and the footer line's proportions: one icon, the
-   screen's own name, and a small word for the state. The line under the field is
-   short, so the pill shrinks before it pushes the runtime pick off the right end
-   — `min-width: 0` plus an ellipsized label does that, and `max-width` stops a
-   long page name from spending the field's whole width. Off is the same pill,
-   drained: a control that disappeared when used could not be turned back on. */
+   screen's own name, and a small word for the state. The context line is short,
+   so the pill shrinks before it pushes a card pill off the edge — `min-width: 0`
+   plus an ellipsized label does that, and `max-width` stops a long page name
+   from spending the field's whole width. Off is the same pill, drained: a
+   control that disappeared when used could not be turned back on. */
 .chat-panel__page {
   display: inline-flex;
   align-items: center;
@@ -10822,18 +11345,15 @@ button.chat-panel__activity-line:hover {
   background: currentColor;
 }
 
-/* The model and thinking pills: the right end of the composer's control row,
-   the dock's take on the two pills in the Hermes Desktop composer. `margin-left:
-   auto` is what holds them at the row's trailing edge — the add and receipt
-   controls own its leading end. The wrapper paints nothing and is not a
-   positioning context; the pills' menus anchor to `.chat-panel__composer-box`
-   and open upward over the transcript. */
+/* The model and thinking pills: now at the left of the composer's control row,
+   beside the add control, in the spot the page pill used to occupy. The wrapper
+   paints nothing and is not a positioning context; the pills' menus anchor to
+   `.chat-panel__composer-box` and open upward over the transcript. */
 .chat-panel__composer-controls {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  margin-left: auto;
 }
 
 .chat-panel__pill {
@@ -10844,8 +11364,7 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
   height: 1.5rem;
   padding: 0 0.4rem;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -10865,15 +11384,24 @@ button.chat-panel__activity-line:hover {
 
 /* A pick of the operator's own reads brighter than the profile default it is
    overriding, and carries the small dot the Desktop pill uses for a pin — the
-   one sign that a turn is not running on the gateway's default any more. */
+   one sign that a turn is not running on the gateway's default any more. The
+   picked state is colour and dot only: both chips stay borderless. */
 .chat-panel__pill[data-override="true"] {
   color: var(--fg);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+/* The one line between the two borderless picks: a hairline in the gap rather
+   than a box around each label. */
+.chat-panel__pill-divider {
+  flex: none;
+  width: 1px;
+  height: 0.875rem;
+  background: var(--border);
 }
 
 /* The label ellipsizes rather than holding the pill open: the dock's control
-   row has the page pill on its leading side and the send control after the
-   pills, so a long model name has to give up width on a narrow dock. */
+   row has the add control on the picks' leading side and the send control at
+   the far end, so a long model name has to give up width on a narrow dock. */
 .chat-panel__pill-label {
   min-width: 0;
   overflow: hidden;
@@ -11329,11 +11857,10 @@ button.chat-panel__activity-line:hover {
    middle of the pane rather than hugging the rail. */
 .signal-chain {
   width: 100%;
-  max-width: 48rem;
-  margin-inline: auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-board-gap);
 }
 
 .signal-chain__header {
@@ -11354,16 +11881,26 @@ button.chat-panel__activity-line:hover {
   flex-direction: column;
   gap: 0;
   width: 100%;
-  max-width: 32rem;
-  margin-inline: auto;
+  min-width: 0;
   padding: 0;
   background: var(--bg);
   border: 1px solid var(--composer-border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm);
+  border-radius: 2px;
   transition:
     border-color var(--dur-quick) var(--ease-out),
     box-shadow var(--dur-quick) var(--ease-out);
+}
+
+/* The composer is the Capture panel's content, not a second frame inside it:
+   the panel owns the border, the box owns the caret and its ring. */
+.signal-chain__capture .signal-chain__composer {
+  border: 0;
+  background: transparent;
+}
+
+.signal-chain__capture .signal-chain__composer > textarea {
+  padding: 0.35rem 0 0.5rem;
+  border-radius: 0;
 }
 
 /* The box follows the caret, the way the chat composer does: the accent ring

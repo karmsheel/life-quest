@@ -16,6 +16,7 @@ import { WingProvider } from "./WingProvider";
 import { useChatColumn } from "./useChatColumn";
 import { MapYearProvider } from "@/state/MapYearProvider";
 import { ShortcutRunner } from "./ShortcutRunner";
+import { WhatsNewGate } from "./WhatsNewGate";
 
 export function AppShell() {
   const {
@@ -68,6 +69,10 @@ export function AppShell() {
             from is the store's.
           */}
           <ShortcutRunner />
+          {/* One reading surface after an update: the release's own notes, once
+              per built version. It sits inside the shell because a launch that
+              never opened a vault has nowhere to return to. */}
+          <WhatsNewGate />
           <div
             ref={shellRef}
             style={chatColumn.shellStyle}

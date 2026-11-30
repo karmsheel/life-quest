@@ -75,9 +75,10 @@ import { describe, it } from "node:test";
  * THIS checkout's. `LIFEQUEST_DEV_PORT` lets the rig point at a server other
  * than 5173.
  *
- * The artifact is `e2e/artifacts/recurring-tasks.json` plus the three pictures
- * the driver captures (`recurring-tasks-card.png`, `recurring-tasks-manager.png`,
- * `recurring-tasks-editor.png`): same command, same claims, no eyeballing.
+ * The artifact is `e2e/artifacts/recurring-tasks.json` plus the four pictures
+ * the driver captures (`recurring-tasks-card.png`, `recurring-tasks-card-actions.png`,
+ * `recurring-tasks-manager.png`, `recurring-tasks-editor.png`): same command,
+ * same claims, no eyeballing.
  */
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -88,6 +89,7 @@ const DEV_PORT = Number(process.env.LIFEQUEST_DEV_PORT ?? 5173);
 const REPORT = path.join(desktopRoot, "e2e/artifacts/recurring-tasks.json");
 const SHOTS = [
   path.join(desktopRoot, "e2e/artifacts/recurring-tasks-card.png"),
+  path.join(desktopRoot, "e2e/artifacts/recurring-tasks-card-actions.png"),
   path.join(desktopRoot, "e2e/artifacts/recurring-tasks-manager.png"),
   path.join(desktopRoot, "e2e/artifacts/recurring-tasks-editor.png"),
 ];
@@ -97,6 +99,7 @@ const SCENARIOS = [
   "card-recurring",
   "review-row",
   "card-tick",
+  "card-actions",
   "card-manage",
   "manager-list",
   "manager-create",

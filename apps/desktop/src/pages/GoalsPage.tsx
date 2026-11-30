@@ -286,15 +286,17 @@ export default function GoalsPage() {
   }
 
   return (
-    <div className="goals-page">
-      <header className="goals-page__header">
-        <WingEyebrow page="Goals" />
-        <h1 className="stub-page__title">Goals</h1>
-        <p className="stub-page__desc muted">
-          Vault-wide outcomes. A deadline and either a metric or a definition of
-          done live on the goal.
-        </p>
-        <div className="goals-page__plan">
+    <div className="goals-page studio-sheet">
+      <header className="goals-page__header studio-sheet__head">
+        <div>
+          <WingEyebrow page="Goals" />
+          <h1 className="studio-sheet__title">Goals</h1>
+          <p className="studio-sheet__lead">
+            Vault-wide outcomes. A deadline and either a metric or a definition
+            of done live on the goal.
+          </p>
+        </div>
+        <div className="goals-page__plan studio-sheet__actions">
           <div
             className="ui-segmented goals-page__cadence"
             role="radiogroup"
@@ -332,8 +334,8 @@ export default function GoalsPage() {
         </p>
       ) : null}
 
-      <div className="goals-page__split">
-      <section className="goals-page__board">
+      <div className="goals-page__split studio-sheet__split">
+      <section className="goals-page__board studio-panel">
       <div
         className="ui-segmented goals-page__filters"
         role="radiogroup"
@@ -419,7 +421,7 @@ export default function GoalsPage() {
       )}
       </section>
       {!goalsError ? (
-        <form className="goals-page__composer" onSubmit={(e) => void onSubmit(e)}>
+        <form className="goals-page__composer studio-panel" onSubmit={(e) => void onSubmit(e)}>
           <label className="field">
             Name
             <input value={name} onChange={(e) => setName(e.target.value)} required />

@@ -119,9 +119,10 @@ area; its own folder is where unscoped records land.
 
 ### Create an area
 
-1. Open **Settings → Areas** and scroll to **Create area**.
-2. Type a name in **Name** (the placeholder is *e.g. Woodworking*) and press
-   **Create**.
+1. Open **Settings → Areas** and press **Create area** at the top of the page.
+2. In the small popup, type a name (the placeholder is *e.g. Woodworking*) and
+   press **Enter** — or press **Create**. **Escape** or **Cancel** closes it
+   without creating; a failed write leaves it open with the vault's error.
 3. The area is appended to the end of the list with four empty, unlocked doctrine
    documents and its own folder. Its slug is derived from the name: lowercase
    letters and digits, runs of anything else become `-`, leading and trailing
@@ -180,8 +181,11 @@ app returns to **Life**.
 
 ## The screen
 
-**Settings → Areas** has four parts:
+**Settings → Areas** has a **Create area** button at the top, then three parts:
 
+- **Create area** — the button at the top of the page. It opens a small popup
+  with one **Name** field: **Enter** or **Create** writes the area, **Escape**
+  or **Cancel** closes it, and a vault error appears in the popup.
 - **Unlock another area** — only while something is still locked: rows with the
   area's name, its slug, and **Unlock**. The seven seeded names appear here and
   nowhere else until they are opened.
@@ -195,8 +199,6 @@ app returns to **Life**.
   not a choice, so it never appears as a card.
 - **Archived** — only when something is archived: rows with **Unarchive** and
   **Delete**, plus the confirmation dialog.
-- **Create area** — the name field and **Create**. Errors from the vault appear
-  under the form.
 
 The lens in the window title bar is either a quiet **LIFE** label or, once a
 second area is unlocked, a segmented control with a round **LIFE** button in

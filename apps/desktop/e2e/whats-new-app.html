@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>LifeQuest what's new, over the studio</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+    </style>
+    <script>
+      /*
+       * The one thing a page cannot decide after it has loaded: which build this
+       * window ran last. Writing an older version and clearing the dismissal is
+       * what makes the real `WhatsNewGate` open the panel on this launch, so the
+       * screenshot is the product's own trigger, not a dialog mounted by hand.
+       */
+      (() => {
+        try {
+          localStorage.setItem("lifequest-last-version", "0.3.6");
+          localStorage.removeItem("lifequest-whats-new-seen");
+        } catch {
+          /* storage unavailable: the gate stays closed and the rig says so */
+        }
+      })();
+      window.__harnessErrors = [];
+      window.addEventListener("error", (event) => {
+        window.__harnessErrors.push(
+          event.error && event.error.stack
+            ? String(event.error.stack)
+            : `${event.message} @ ${event.filename}:${event.lineno}`,
+        );
+      });
+      window.addEventListener("unhandledrejection", (event) => {
+        const reason = event.reason;
+        window.__harnessErrors.push(
+          reason && reason.stack ? String(reason.stack) : String(reason),
+        );
+      });
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./whats-new-app.tsx"></script>
+  </body>
+</html>

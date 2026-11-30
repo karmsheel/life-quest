@@ -1,0 +1,515 @@
+/**
+ * "What's new": the release a running build can describe, and the reader that
+ * turns a GitHub release body into the same shape when no curated entry exists.
+ *
+ * The app can draw a release note in two places: the update offer, which must
+ * show whatever the feed actually published, and the panel that opens after an
+ * update, which should read like a changelog a person wrote. The two want the
+ * same shape, so this module owns it:
+ *
+ *  · `curatedRelease` holds the short, human summary the app ships for the
+ *    release it is running. It is deliberately not the GitHub body: the body is
+ *    the archival record (file names, test counts, install instructions), while
+ *    the panel is read on the way back into work.
+ *  · `releaseFromNotes` parses the feed's Markdown — headings, bullets, bold
+ *    lead-ins, inline code and links — into sections and items. It is what the
+ *    offer uses, and the fallback for a release that has no curated entry yet.
+ *  · `parseReleaseNotes` never throws. A release body is remote text; an
+ *    unreadable one produces no sections rather than taking the dialog down.
+ *
+ * The parser's rules are narrow on purpose. GitHub release bodies in this
+ * repository are written in a house style: a title line, one or more framing
+ * paragraphs, bold-led bullets, then the technical appendices ("Also in this
+ * build", "Verifying your download"). The parser keeps the framing sentence and
+ * the bullet headlines and drops the appendices, because the technical record
+ * belongs on GitHub, not in a panel opened to answer "what changed for me?".
+ */
+
+/** The closed icon vocabulary a curated item may name. */
+export type WhatsNewIcon =
+  | "sparkles"
+  | "layout"
+  | "layers"
+  | "gauge"
+  | "notebook"
+  | "smartphone"
+  | "rows"
+  | "refresh"
+  | "map"
+  | "palette"
+  | "calendar"
+  | "wand"
+  | "wrench"
+  | "bug"
+  | "shield"
+  | "check"
+  | "zap";
+
+export type WhatsNewSectionKind = "new" | "improved" | "fixed";
+
+export type WhatsNewItem = {
+  /** One line, the way the release headline reads. */
+  title: string;
+  /** A sentence of context; curated entries carry it, parsed ones do not. */
+  detail?: string;
+  icon?: WhatsNewIcon;
+};
+
+export type WhatsNewSection = {
+  kind: WhatsNewSectionKind;
+  title: string;
+  items: WhatsNewItem[];
+};
+
+export type WhatsNewRelease = {
+  /** Normalised: no leading `v`. */
+  version: string;
+  /** ISO timestamp when the feed named one. */
+  date?: string | null;
+  /** The release's one-line framing, drawn under the title. */
+  deck?: string;
+  sections: WhatsNewSection[];
+  /** Prose for a body with no sections at all — shown as written. */
+  prose?: string[];
+  releaseUrl?: string;
+  /** Where the copy came from; used by the rigs, never drawn. */
+  source: "curated" | "notes";
+};
+
+/**
+ * The app's own short summary of the release it ships in.
+ *
+ * This is editorial copy, not a second changelog: one headline and at most one
+ * sentence per item, in the words the panel uses. The full record stays on the
+ * release page. Add the entry for a new release when its notes are published;
+ * until then the panel falls back to reading the feed's body.
+ */
+const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.0": {
+    version: "0.4.0",
+    date: "2026-11-30T10:18:59Z",
+    deck: "The studio sheet reaches the rest of the shell, and the phone becomes a client of the same studio.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.0",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "One studio, every page",
+            detail:
+              "Define, Plan, Act, the shelf and the Log now wear the same header and 2px panels as the rest of the studio.",
+          },
+          {
+            icon: "layers",
+            title: "Areas you can start",
+            detail:
+              "Settings → Areas gains a create button and a name popup, so a new area begins where you think of it.",
+          },
+          {
+            icon: "gauge",
+            title: "The Dashboard, opened up",
+            detail:
+              "Dismiss a recurring row, open a task's details, or jump to its area without leaving the board.",
+          },
+          {
+            icon: "notebook",
+            title: "The day's acts, by the heading",
+            detail:
+              "The Daily Journal stands Analyze note and the day's other acts beside the heading, one step under the page.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "smartphone",
+            title: "The phone belongs to the studio",
+            detail:
+              "A client of the same sheet now — same data, same quiet, no second surface to learn.",
+          },
+          {
+            icon: "rows",
+            title: "One line of context",
+            detail:
+              "Context pills stay on one line, with runtime picks moved left, so the composer keeps its shape as the chat grows.",
+          },
+          {
+            icon: "refresh",
+            title: "A balanced update line",
+            detail:
+              "The rail's build number and its Update available caption sit evenly in the header.",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const WHATS_NEW_SEEN_KEY = "lifequest-whats-new-seen";
+export const LAST_VERSION_KEY = "lifequest-last-version";
+
+/** `v0.4.0` and `0.4.0` are the same version to this module. */
+export function normalizeVersion(version: string): string {
+  return version.trim().replace(/^v/i, "");
+}
+
+/** Numeric component comparison, prereleases lower than the release they precede. */
+export function compareVersions(a: string, b: string): number | null {
+  const parse = (text: string): { core: number[]; pre: string[] } | null => {
+    const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+      text.trim(),
+    );
+    if (!match) return null;
+    return {
+      core: [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)],
+      pre: match[4] ? match[4].split(".") : [],
+    };
+  };
+  const left = parse(a);
+  const right = parse(b);
+  if (!left || !right) return null;
+  for (let index = 0; index < 3; index += 1) {
+    if (left.core[index] !== right.core[index]) {
+      return left.core[index] > right.core[index] ? 1 : -1;
+    }
+  }
+  if (!left.pre.length && !right.pre.length) return 0;
+  if (!left.pre.length) return 1;
+  if (!right.pre.length) return -1;
+  for (let index = 0; index < Math.max(left.pre.length, right.pre.length); index += 1) {
+    const one = left.pre[index];
+    const two = right.pre[index];
+    if (one === undefined) return -1;
+    if (two === undefined) return 1;
+    const oneNumber = /^\d+$/.test(one);
+    const twoNumber = /^\d+$/.test(two);
+    if (oneNumber && twoNumber && Number(one) !== Number(two)) {
+      return Number(one) > Number(two) ? 1 : -1;
+    }
+    if (oneNumber !== twoNumber) return oneNumber ? -1 : 1;
+    if (one !== two) return one > two ? 1 : -1;
+  }
+  return 0;
+}
+
+/**
+ * Whether the panel should open by itself after a launch.
+ *
+ * Only a launch that follows a *different, older* build is an update. A fresh
+ * install has no previous version, a downgrade is not news, and a version the
+ * panel has already been dismissed for is not shown again.
+ */
+export function shouldAutoShowWhatsNew(input: {
+  previous: string | null;
+  current: string;
+  seen: string | null;
+}): boolean {
+  if (!input.previous) return false;
+  const previous = normalizeVersion(input.previous);
+  const current = normalizeVersion(input.current);
+  if (!previous || previous === current) return false;
+  if (input.seen && normalizeVersion(input.seen) === current) return false;
+  const order = compareVersions(current, previous);
+  return order === 1;
+}
+
+/** The curated entry for a version, if the app ships one. */
+export function curatedRelease(version: string, releaseUrl?: string): WhatsNewRelease | null {
+  const entry = CURATED[normalizeVersion(version)];
+  if (!entry) return null;
+  return releaseUrl ? { ...entry, releaseUrl } : entry;
+}
+
+// —— the feed's Markdown ——————————————————————————————————————————————————————
+
+const NOISE_HEADING =
+  /^(verifying your download|also in this build|built from|checksums?|assets?|download|installation|upgrade notes)\b/i;
+
+const NOISE_PARAGRAPH =
+  /^(install\s+`?lifequest|built from commit|the wiki that ships with this build|windows smartscreen|sha-?256\b)/i;
+
+const SECTION_TITLES: Record<WhatsNewSectionKind, string> = {
+  new: "New",
+  improved: "Improved",
+  fixed: "Fixed",
+};
+
+function sectionKindFor(heading: string): WhatsNewSectionKind | null {
+  const text = heading.toLowerCase();
+  if (/\b(new|added|additions|features?|highlights?|what'?s new)\b/.test(text)) {
+    return "new";
+  }
+  if (/\b(improved|improvements?|changed|changes|updated|polish|refinements?)\b/.test(text)) {
+    return "improved";
+  }
+  if (/\b(fixed|fixes|bug ?fixes?|repairs?)\b/.test(text)) {
+    return "fixed";
+  }
+  return null;
+}
+
+/** Markdown inline marks out, plain words in. */
+export function plainText(text: string): string {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/_([^_]+)_/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function firstSentence(text: string): string {
+  const clean = plainText(text);
+  const match = /^(.+?[.!?])(?:\s|$)/.exec(clean);
+  return (match ? match[1] : clean).trim();
+}
+
+function trimTo(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > limit * 0.6 ? space : limit).trimEnd()}…`;
+}
+
+/** The icon a parsed headline suggests, so the feed's items are not all the same mark. */
+function iconForTitle(title: string): WhatsNewIcon | undefined {
+  const rules: [RegExp, WhatsNewIcon][] = [
+    [/\b(phone|mobile|pocket)\b/i, "smartphone"],
+    [/\b(review|journal|note|notebook)\b/i, "notebook"],
+    [/\b(theme|skin|palette|colour|color)\b/i, "palette"],
+    [/\b(area|lens|domain|wing)\b/i, "layers"],
+    [/\b(update|release|version)\b/i, "refresh"],
+    [/\b(map|blueprint|plan)\b/i, "map"],
+    [/\b(goal|target|metric)\b/i, "gauge"],
+    [/\b(fix|bug)\b/i, "bug"],
+  ];
+  return rules.find(([pattern]) => pattern.test(title))?.[1];
+}
+
+type Block =
+  | { type: "heading"; text: string }
+  | { type: "bullet"; text: string }
+  | { type: "paragraph"; text: string };
+
+/** Split Markdown into the three block kinds this reader understands. */
+function blocksOf(markdown: string): Block[] {
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: Block[] = [];
+  let paragraph: string[] = [];
+  let bullet: string[] | null = null;
+
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      blocks.push({ type: "paragraph", text: paragraph.join(" ").trim() });
+      paragraph = [];
+    }
+  };
+  const flushBullet = () => {
+    if (bullet) {
+      blocks.push({ type: "bullet", text: bullet.join(" ").trim() });
+      bullet = null;
+    }
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      flushBullet();
+      flushParagraph();
+      continue;
+    }
+    if (/^#{1,4}\s+/.test(line)) {
+      flushBullet();
+      flushParagraph();
+      blocks.push({ type: "heading", text: line.replace(/^#{1,4}\s+/, "").trim() });
+      continue;
+    }
+    const bulletMatch = /^[-*+]\s+(.*)$/.exec(line);
+    if (bulletMatch) {
+      flushBullet();
+      flushParagraph();
+      bullet = [bulletMatch[1]];
+      continue;
+    }
+    // A wrapped bullet or paragraph continues the block it belongs to.
+    if (bullet) bullet.push(line);
+    else paragraph.push(line);
+  }
+  flushBullet();
+  flushParagraph();
+  return blocks;
+}
+
+export type ParsedReleaseNotes = Pick<WhatsNewRelease, "deck" | "sections" | "prose">;
+
+/**
+ * Turn a release body into one sections-and-items shape.
+ *
+ * It is deliberately forgiving: no exception, no throw on odd Markdown, and an
+ * empty result rather than a half-written panel.
+ */
+export function parseReleaseNotes(markdown: string): ParsedReleaseNotes {
+  const blocks = blocksOf(markdown ?? "");
+  const sections: WhatsNewSection[] = [];
+  const framing: string[] = [];
+  const loose: string[] = [];
+  let current: WhatsNewSection | null = null;
+  let skip = false;
+
+  for (const block of blocks) {
+    if (block.type === "heading") {
+      if (NOISE_HEADING.test(block.text)) {
+        skip = true;
+        current = null;
+        continue;
+      }
+      skip = false;
+      const kind = sectionKindFor(block.text);
+      if (kind) {
+        current = { kind, title: SECTION_TITLES[kind], items: [] };
+        // Merge a repeated heading into the section it names.
+        const existing = sections.find((section) => section.kind === kind);
+        if (existing) current = existing;
+        else sections.push(current);
+      } else {
+        // An unknown heading is not automatically a section, but a bullet under
+        // it still needs a home; keep it as a "new" heading in its own words.
+        const title = plainText(block.text);
+        if (!title) {
+          current = null;
+          continue;
+        }
+        current = { kind: "new", title, items: [] };
+        sections.push(current);
+      }
+      continue;
+    }
+
+    if (block.type === "paragraph") {
+      if (skip) continue;
+      if (NOISE_PARAGRAPH.test(plainText(block.text))) continue;
+      // The title line the release notes often open with.
+      if (!current && /^(what'?s new in\b|lifequest\s+\d)/i.test(plainText(block.text))) {
+        continue;
+      }
+      if (current) {
+        if (!current.items.length) framing.push(block.text);
+      } else {
+        loose.push(block.text);
+      }
+      continue;
+    }
+
+    if (skip) continue;
+    if (!current) {
+      current = { kind: "new", title: "Highlights", items: [] };
+      sections.push(current);
+    }
+    const item = itemOf(block.text);
+    if (item) current.items.push(item);
+  }
+
+  // A body with no headings and no bullets is prose. Its first sentence is the
+  // deck; the rest is shown as written, minus install instructions.
+  if (!sections.some((section) => section.items.length)) {
+    const paragraphs = loose.length ? loose : framing;
+    const clean = paragraphs.filter((text) => !NOISE_PARAGRAPH.test(plainText(text)));
+    const deck = clean.length ? firstSentence(clean[0]) : undefined;
+    const prose = clean
+      .map((text, index) =>
+        index === 0 ? plainText(text).slice(deck?.length ?? 0).trim() : plainText(text),
+      )
+      .filter((text) => text.length > 0);
+    return {
+      ...(deck ? { deck } : {}),
+      sections: [],
+      ...(prose.length ? { prose } : {}),
+    };
+  }
+
+  // Keep only sections that actually produced an item.
+  const withItems = sections
+    .map((section) => ({ ...section, items: section.items.filter((item) => item.title) }))
+    .filter((section) => section.items.length > 0);
+
+  const deck = firstSentence(framing[0] ?? loose[0] ?? "");
+  return {
+    ...(deck ? { deck } : {}),
+    sections: withItems,
+  };
+}
+
+function itemOf(text: string): WhatsNewItem | null {
+  const clean = text.trim();
+  if (!clean) return null;
+
+  // `- **Headline.** the rest` is the house style: the bold lead is the item.
+  const bold =
+    /^\*\*(.+?)\*\*[\s.,:;—-]*(.*)$/.exec(clean) ??
+    /^__(.+?)__[\s.,:;—-]*(.*)$/.exec(clean);
+  if (bold) {
+    const title = trimTo(plainText(bold[1]), 180);
+    if (!title) return null;
+    return { title, icon: iconForTitle(title) };
+  }
+
+  const title = trimTo(firstSentence(clean), 180);
+  if (!title) return null;
+  return { title, icon: iconForTitle(title) };
+}
+
+/** The release a feed answer describes, parsed; null when there is nothing to read. */
+export function releaseFromNotes(
+  version: string,
+  notes: string,
+  meta: { title?: string | null; publishedAt?: string | null; releaseUrl?: string } = {},
+): WhatsNewRelease | null {
+  if (!notes || !notes.trim()) return null;
+  const parsed = parseReleaseNotes(notes);
+  if (!parsed.sections.length && !parsed.prose?.length) return null;
+  return {
+    version: normalizeVersion(version),
+    ...(meta.publishedAt ? { date: meta.publishedAt } : {}),
+    ...parsed,
+    ...(meta.releaseUrl ? { releaseUrl: meta.releaseUrl } : {}),
+    source: "notes",
+  };
+}
+
+/**
+ * The release to draw for a version: the feed's own body when there is one,
+ * then the curated copy. An offer must describe the release it names, while the
+ * post-update panel reads the curated copy directly.
+ */
+export function releaseForVersion(
+  version: string,
+  feed?: { notes?: string; publishedAt?: string | null; releaseUrl?: string; title?: string | null },
+): WhatsNewRelease | null {
+  return (
+    releaseFromNotes(version, feed?.notes ?? "", feed ?? {}) ??
+    curatedRelease(version, feed?.releaseUrl)
+  );
+}
+
+/** Dates the operator reads, without a locale-side trip through a fixed format. */
+export function formatReleaseDate(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}

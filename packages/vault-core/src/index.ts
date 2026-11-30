@@ -72,6 +72,7 @@ export {
   isTaskColumn,
   RECURRENCE_UNITS,
   RECURRING_HISTORY_LIMIT,
+  dismissalKey,
   isRecurrence,
   nextOccurrenceAfter,
   occurrenceOnOrAfter,
@@ -418,6 +419,30 @@ export {
   ensureFinanceMetrics,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  CAREER_KIT_ID,
+  CAREER_DOMAIN_SLUG,
+  CAREER_DB_IDS,
+  CAREER_ARCHIVED_ERROR,
+  applyCareerCommand,
+  applyCareerKitInstall,
+  readCareerBook,
+} from "./career-kit.ts";
+export type {
+  CareerBook,
+  CareerCommand,
+  CareerGap,
+  CareerLink,
+  CareerNeed,
+  CareerPath,
+  CareerRoutine,
+  CareerSkill,
+  CareerSource,
+  PathStatus,
+  SkillStage,
+  SourceKind,
+  SourceStatus,
+} from "./career-kit.ts";
 export type { FinanceMetricsInstallResult } from "./finance-kit.ts";
 export {
   DEFAULT_FX_SOURCE,
@@ -574,5 +599,6 @@ export {
 } from "./phone-queue.ts";
 export type { QueuePhoneDraftInput } from "./phone-queue.ts";
 export { phoneMetric } from "./phone-metric.ts";
+export { readPhoneStudio } from "./phone-studio.ts";
 
 export { PHONE_TOOL_DEFS, executePhoneTool } from "./phone-tools.ts";

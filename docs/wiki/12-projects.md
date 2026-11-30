@@ -14,8 +14,10 @@ has the schema, and a new project becomes a file the moment you create it.
 - Rail: first row of the Act wing, icon **FolderKanban**, label **Projects**.
 - Header: the grey **Projects** page eyebrow above the **Projects** title.
 - Routes: the register is `/projects`; one project is `/projects/:id`.
-- Surface: both are full pages in the centre pane, not sheets. The chat dock stays
-  beside them.
+- Surface: both are full pages in the centre pane. The register now wears the shared
+  studio sheet — grey eyebrow, 1.5rem title, one-line lead and a **Register** panel
+  with a count — while a project's own page keeps its document layout. The chat dock
+  stays beside them.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -71,9 +73,10 @@ becomes a markdown file in the vault the moment you create it."
 
 | Part | What it does |
 |---|---|
-| **Projects** eyebrow + **Projects** heading | The page name and **New project**. The count ("N projects") sits on the register panel with the status filter and the rows. The register uses the content pane, and a row stacks when the window is narrow. |
-| Status filter | Segmented control: **All**, **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**. |
+| **Projects** eyebrow, title and lead | The grey eyebrow, the 1.5rem **Projects** title, and the one-line lead "One vault document per project. Open it to log progress and see the tasks, signals, Decisions and log lines around it." At the head's right edge: the count ("N projects") and **New project**. |
+| Status filter | Square-cornered segmented control above the panel: **All**, **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**. |
 | Scope line | "Life — every area" or `Scoped to <area>` — the lens, not a second filter. |
+| **Register** panel | The one 2px panel holding the list, with the row count in its head. Rows are hairline-separated and square-cornered, not inset cards. |
 | Project row | Title, its **Type** when set, status chip, priority, state note (or summary), goal, area, target date, next action, and a progress bar with its percent. |
 | Status chip / priority | Readable labels: **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**; **Low priority**, **Normal priority**, **High priority**. |
 | Project header | Back link **← Projects**, eyebrow **Project**, title, status chip, summary, and the meta line (goal, area, type, "From …", the source link, priority, "Started …", "Target …", "Updated …"). |
