@@ -9687,8 +9687,12 @@ button.chat-panel__activity-line:hover {
 .chat-panel__actions {
   display: flex;
   align-items: center;
-  /* One step tighter than the dock's other gaps on purpose: the bar is the one
-     row that has to hold six navigation controls inside the card. */
+  /* Every slot is spaced the same: the minimum gap is one step tighter than the
+     dock's other gaps on purpose — the bar is the one row that has to hold seven
+     navigation controls inside the card — and `space-between` shares the leftover
+     width equally between them, so the row has no dead space in the middle and
+     none of it pools at one end. */
+  justify-content: space-between;
   gap: 0.2rem;
   flex-shrink: 0;
   width: min(
@@ -9715,16 +9719,6 @@ button.chat-panel__activity-line:hover {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 0.45rem;
-}
-
-/* The shortcuts control, the side switch and the way out sit at the trailing end
-   of the bar: the new chat and the chain controls stay one group on the left,
-   and this trio holds the bottom-right corner, where the collapse control is
-   one click from the icon that brings the dock back. The auto margin is on the
-   first of the three so they travel together rather than splitting across the
-   bar. */
-.chat-panel__action--shortcuts {
-  margin-left: auto;
 }
 
 /* The selected surface, which in this bar is the chain, the shortcuts reference

@@ -315,7 +315,9 @@ The chat dock:
   wider than the field it belongs to, in the split dock and in full screen alike.
   In order: **New chat**, **Notebox**, **Full screen chat** / **Exit full screen
   chat**, **Keyboard shortcuts**, **Chat display settings** (the Type mark), the
-  two-panes side switch, and **Collapse chat**. **Keyboard shortcuts** and **Chat
+  two-panes side switch, and **Collapse chat**. The seven slots share the card
+  evenly: no gap splits them into groups, so the row reads as one set of controls
+  from **New chat** to **Collapse chat**. **Keyboard shortcuts** and **Chat
   display settings** each toggle a dock surface of their own: a press puts the
   reference or the **Chat display** page on the pane, a second press — or that
   page's **Back to chat** — returns the dock to the thread it left, and the
