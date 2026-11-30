@@ -148,7 +148,21 @@ export type UpdateDecision =
       /** Null when the release has no `-setup.exe`; the offer is then the page. */
       installer: UpdateAsset | null;
     }
-  | { state: "current"; current: string; latest: string }
+  | {
+      state: "current";
+      current: string;
+      latest: string;
+      /**
+       * The release payload, when the feed's newest release *is* this build —
+       * the raw material for the post-update "what's new" panel. A build ahead
+       * of the feed carries none of these: its notes would describe a different
+       * release.
+       */
+      title?: string | null;
+      notes?: string;
+      publishedAt?: string | null;
+      releaseUrl?: string;
+    }
   | { state: "no_release"; current: string; error: string }
   | { state: "error"; current: string; error: string };
 
@@ -367,11 +381,31 @@ export function decideUpdate(
       error: `Cannot compare ${latest} with ${current}.`,
     };
   }
-  if (diff <= 0) {
+  if (diff < 0) {
+    // The feed is older than this build (a development build, or a build ahead
+    // of its own release): its notes describe a different release, so they are
+    // not attached.
     return { state: "current", current, latest };
   }
 
   const releaseUrl = asString(release.html_url);
+  if (diff === 0) {
+    // The running build is the newest release, so the feed's own body is the
+    // "what's new" copy for what the operator is using.
+    return {
+      state: "current",
+      current,
+      latest,
+      title: asString(release.name),
+      notes: asString(release.body) ?? "",
+      publishedAt: asString(release.published_at),
+      releaseUrl:
+        releaseUrl && isGitHubPage(releaseUrl)
+          ? releaseUrl
+          : `https://github.com/${OWNER_REPO}/releases`,
+    };
+  }
+
   return {
     state: "available",
     current,

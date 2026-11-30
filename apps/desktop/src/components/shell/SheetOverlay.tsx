@@ -192,7 +192,11 @@ export function SheetOverlay({
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector(".confirm-dialog-backdrop, .update-dialog-backdrop")) {
+      if (
+        document.querySelector(
+          ".confirm-dialog-backdrop, .update-dialog-backdrop, .whats-new-backdrop",
+        )
+      ) {
         return;
       }
       if (onEscape?.()) {

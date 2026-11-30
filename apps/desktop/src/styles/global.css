@@ -3144,10 +3144,20 @@ a {
   text-decoration: underline;
 }
 
+/* The folded notes are read in place, in the same shape the What's new sheet
+   uses. The offer's card is already a surface, so the notes add no second frame;
+   they scroll inside the popup and leave the dialog's own actions at its foot. */
 .update-dialog__notes-body {
   margin: 0.5rem 0 0;
-  max-height: 12rem;
+  max-height: 15rem;
   overflow: auto;
+  padding: 0.15rem 0.1rem 0.2rem;
+}
+
+/* The fallback for a body this reader cannot turn into sections: the release's
+   own words, unwrapped as written. */
+.update-dialog__notes-raw {
+  margin: 0;
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
@@ -3207,6 +3217,377 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .update-dialog__bar-fill {
     transition: none;
+  }
+}
+
+/* —— What's new —— */
+/* The reading surface after an update, and the same notes drawn in Settings →
+   Updates. It is a separate dialog from the offer on purpose (see
+   `WhatsNewDialog.tsx`): a release page, not an installer prompt. The cover is
+   the studio's own landscape — contour lines and one trail, drawn in the brand
+   ink at low opacity — so the panel has a cover without a bitmap, a texture or
+   a second frame. Above the image overlay (75): this is the surface the
+   operator asked for last. */
+.whats-new-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--canvas-base) 38%, transparent);
+  -webkit-backdrop-filter: blur(7px) saturate(0.94);
+  backdrop-filter: blur(7px) saturate(0.94);
+  animation: whats-new-fade var(--dur-enter) var(--ease-out) both;
+}
+
+.whats-new {
+  width: min(36rem, 100%);
+  max-height: min(86vh, 46rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--foreground) 22%, transparent);
+  animation: whats-new-in var(--dur-enter) var(--ease-out) both;
+}
+
+.whats-new:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.whats-new__banner {
+  position: relative;
+  flex: 0 0 auto;
+  height: 6.75rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(
+      120% 150% at 8% 0%,
+      color-mix(in srgb, var(--primary) 15%, transparent),
+      transparent 56%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--primary) 9%, var(--card)) 0%,
+      var(--card) 58%
+    );
+}
+
+.whats-new__contours {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--primary);
+}
+
+.whats-new__contour {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.28;
+  vector-effect: non-scaling-stroke;
+}
+
+.whats-new__trail {
+  stroke: var(--primary);
+  stroke-width: 1.4;
+  stroke-dasharray: 1.5 6;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.whats-new__trail-halo {
+  fill: var(--primary);
+  opacity: 0.12;
+}
+
+.whats-new__trail-dot {
+  fill: var(--primary);
+  opacity: 0.85;
+}
+
+.whats-new__banner-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem;
+}
+
+.whats-new__stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.26rem 0.7rem 0.26rem 0.28rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  color: var(--foreground);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.whats-new__stamp-mark {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0.22rem;
+  border-radius: 50%;
+  background: var(--accent-fill);
+}
+
+.whats-new__close {
+  width: 1.85rem;
+  height: 1.85rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.whats-new__close:hover {
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
+.whats-new__close:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.whats-new__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.1rem 1.35rem 1.2rem;
+}
+
+.whats-new__kicker-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.whats-new__kicker {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.whats-new__date {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+
+.whats-new__title {
+  margin: 0.18rem 0 0.55rem;
+  color: var(--foreground);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.whats-new__footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+/* —— Release notes (shared by the sheet and the offer) —— */
+.release-notes__deck {
+  margin: 0 0 1.1rem;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.release-notes__section {
+  margin-top: 1.05rem;
+}
+
+.release-notes__section:first-of-type {
+  margin-top: 0;
+}
+
+.release-notes__section-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted-foreground);
+}
+
+.release-notes__section-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 0.35rem;
+  background: var(--border);
+}
+
+.release-notes__section-title {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.release-notes__items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release-notes__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.release-notes__item-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent-fill);
+  color: var(--primary);
+}
+
+.release-notes__section[data-release-section="fixed"] .release-notes__item-icon {
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+}
+
+.release-notes__item-body {
+  min-width: 0;
+  padding-top: 0.12rem;
+}
+
+.release-notes__item-title {
+  display: block;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.release-notes__item-detail {
+  display: block;
+  margin-top: 0.16rem;
+  color: var(--muted-foreground);
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+
+.release-notes__chip {
+  padding: 0.06em 0.32em;
+  border-radius: var(--radius-xs);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 0.9em;
+}
+
+.release-notes__prose {
+  margin: 0 0 0.8rem;
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.release-notes__prose:last-child {
+  margin-bottom: 0;
+}
+
+/* The offer's folded panel: the same notes at the popup's smaller measure. */
+.release-notes--compact .release-notes__deck {
+  margin-bottom: 0.8rem;
+  font-size: 0.82rem;
+}
+
+.release-notes--compact .release-notes__section {
+  margin-top: 0.85rem;
+}
+
+.release-notes--compact .release-notes__items {
+  gap: 0.65rem;
+  margin-top: 0.55rem;
+}
+
+.release-notes--compact .release-notes__item-icon {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.release-notes--compact .release-notes__item-title {
+  font-size: 0.82rem;
+}
+
+.release-notes--compact .release-notes__item-detail {
+  font-size: 0.76rem;
+}
+
+@keyframes whats-new-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes whats-new-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 30rem) {
+  .whats-new__body {
+    padding: 1rem 1rem 1.1rem;
+  }
+
+  .whats-new__title {
+    font-size: 1.3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whats-new-backdrop,
+  .whats-new {
+    animation: none;
   }
 }
 

@@ -103,7 +103,7 @@ wants to know what is on disk and what runs where.
 
 | Page | What it covers |
 |---|---|
-| [27 · Updates](./27-updates.md) | The version badge, hourly release watch, update notice and dialog |
+| [27 · Updates](./27-updates.md) | The version badge, hourly release watch, update dialog and what's new panel |
 | [28 · Settings](./28-settings.md) | All fifteen settings tabs and the settings search |
 | [29 · Security](./29-security.md) | Secrets, vault containment, update trust, MCP door auth |
 | [30 · System architecture](./30-system-architecture.md) | Processes, harness seam, IPC, vault-core, MCP, repo layout |
