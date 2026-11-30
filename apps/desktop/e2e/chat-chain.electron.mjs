@@ -215,6 +215,20 @@ const SAMPLE = `(() => {
       : { present: false },
     footer: footer ? { box: box(footer), hidden: footer.hidden } : null,
     actionsBar: box(document.querySelector(".chat-panel__actions")),
+    /**
+     * The bar's gaps between adjacent slots, in px, measured from the buttons'
+     * own boxes rather than from the bar's box: the shipped row spreads its
+     * seven slots evenly across the card, so these numbers must agree with each
+     * other. A leftover margin-left auto (the old two-group layout) shows up as
+     * one gap far larger than the rest.
+     */
+    actionGaps: (() => {
+      const rects = Array.from(document.querySelectorAll(".chat-panel__action"))
+        .map((el) => el.getBoundingClientRect());
+      return rects
+        .slice(1)
+        .map((r, i) => Math.round((r.left - rects[i].right) * 100) / 100);
+    })(),
     composerBox: box(document.querySelector(".chat-panel__composer-box")),
     actionsBarBackground: (() => {
       const el = document.querySelector(".chat-panel__actions");
@@ -523,6 +537,12 @@ async function main() {
           Math.abs(landing.actionsBar.right - landing.composerBox.right) <= 1,
       ),
       `bar ${JSON.stringify(landing.actionsBar)} vs composer box ${JSON.stringify(landing.composerBox)}`,
+    );
+    check(
+      "the seven action slots are spaced evenly across the bar",
+      landing.actionGaps.length === ACTION_SLOTS.length - 1 &&
+        Math.max(...landing.actionGaps) - Math.min(...landing.actionGaps) <= 1.5,
+      `gaps ${JSON.stringify(landing.actionGaps)}`,
     );
     check(
       "the chain slot is live on landing, and not marked active",

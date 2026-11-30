@@ -3385,8 +3385,8 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
             (the Notebox): the mode is a way of reading the chat, and the bar is
             the dock's one piece of chrome every surface shares, so this is where
             the control can always be found — whichever surface is in front. The
-            side-switch and collapse controls trail the group at the bar's far
-            right.
+            seven slots share the card evenly, so the side switch and the way out
+            land at the bar's far right without a gap splitting the row in two.
           */}
           <nav className="chat-panel__actions" aria-label="Dock actions">
             <button
@@ -3409,12 +3409,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               <Inbox size={20} aria-hidden />
             </button>
             {/*
-              The full-screen door sits with the chain in the bar's leading
-              group: both are ways of changing what the dock shows, and the bar
-              is shared by every surface — so a thread with no tab, the chain and
-              the shortcuts reference all keep the same door in the same place.
-              The component carries its own words and its own arrow-pair, and it
-              is the window's one door to the mode (Mod+Shift+F is the shortcut).
+              The full-screen door sits beside the chain, third in the row: both
+              are ways of changing what the dock shows, and the bar is shared by
+              every surface — so a thread with no tab, the chain and the shortcuts
+              reference all keep the same door in the same place. The component
+              carries its own words and its own arrow-pair, and it is the window's
+              one door to the mode (Mod+Shift+F is the shortcut).
             */}
             <ChatFocusToggle
               className="chat-panel__icon-btn chat-panel__action"
@@ -3424,17 +3424,16 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               iconSize={20}
             />
             {/*
-              The keyboard-shortcuts reference, at the head of the trailing
-              group and beside the switch it now shares the corner with: it is a
-              surface selector like the chain, and the dock is the only place it
-              belongs now that the titlebar no longer carries it. Pressed while
-              the reference is the surface in front of the operator, and a second
-              press puts it away again — a door that opens a surface should be
-              the same door that closes it.
+              The keyboard-shortcuts reference follows the full-screen door in the
+              one even row: it is a surface selector like the chain, and the dock
+              is the only place it belongs now that the titlebar no longer carries
+              it. Pressed while the reference is the surface in front of the
+              operator, and a second press puts it away again — a door that opens a
+              surface should be the same door that closes it.
             */}
             <button
               type="button"
-              className="chat-panel__icon-btn chat-panel__action chat-panel__action--shortcuts"
+              className="chat-panel__icon-btn chat-panel__action"
               data-testid="chat-shortcuts-action"
               aria-label="Keyboard shortcuts"
               title="Keyboard shortcuts"
