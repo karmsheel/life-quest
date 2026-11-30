@@ -6033,18 +6033,90 @@ a.home-mini-list__link:hover {
   color: var(--muted-foreground);
 }
 
-/* The card is a column now, not a full-row board: Today and This week stack as
-   two labelled groups, so the card is as wide as its tasks and sits beside its
-   neighbours instead of pushing them off the row. A rule between the groups
-   keeps the two lists from reading as one. */
+/* The card's two horizons side by side, each a full design cell wide: the card
+   therefore asks the tile grid for two cells (8 layout units) and the rows have
+   room to read on one line. The Recurring block above keeps the whole card's
+   width, because an occurrence is not part of either horizon. A rule between the
+   lanes keeps the two lists from reading as one, the way the horizontal rule
+   between the stacked groups used to. */
 .home-task-card .home-task-cols {
-  grid-template-columns: 1fr;
-  gap: 0.85rem;
+  grid-template-columns: repeat(2, minmax(17rem, 1fr));
+  gap: 0;
+  min-width: 0;
 }
 
-.home-task-card .home-task-cols > div + div {
-  border-top: 1px solid var(--border-soft);
-  padding-top: 0.7rem;
+.home-task-col {
+  min-width: 0;
+}
+
+.home-task-card .home-task-col:first-child {
+  padding-right: 0.9rem;
+}
+
+.home-task-card .home-task-col + .home-task-col {
+  border-left: 1px solid var(--border-soft);
+  padding-left: 0.9rem;
+}
+
+/* A lane under the hand says where the row will land. */
+.home-task-col.is-drop-target {
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.home-task-col.is-drop-target > .home-task-cols__head {
+  color: var(--accent);
+}
+
+/* Inside a lane the row is a list item rather than a full-width strip, so it
+   bleeds by its own small gutter instead of the card's whole padding. */
+.home-task-card .home-task-list {
+  margin: 0 -0.35rem;
+}
+
+.home-task-card .home-task-list > .home-task-row {
+  padding-inline: 0.35rem;
+}
+
+/* The insertion marks are the Act board's, drawn on this card's rows: a line in
+   the gap above the row it will precede, and a line under the list for a drop
+   at the end. */
+.home-task-list > li.is-drop-before {
+  position: relative;
+}
+
+.home-task-list > li.is-drop-before::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: -0.18rem;
+  right: -0.18rem;
+  top: -0.34rem;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.home-task-list.is-drop-end::after {
+  content: "";
+  height: 2px;
+  margin-top: 0.1rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+/* The row the hand is carrying stays in flow as a faded placeholder, exactly as
+   the Act board's lifted card does. */
+.home-task-row.is-dragging {
+  opacity: 0.38;
+}
+
+.home-task-row__open {
+  cursor: grab;
 }
 
 /* A column's own count: the number of tasks the head stands for, on the same
@@ -6222,6 +6294,45 @@ a.home-mini-list__link:hover {
 
 .home-task-detail .task-week-item legend {
   grid-column: 1 / -1;
+}
+
+/* The detail popover's foot: the card's one destructive action, set apart from
+   the fields above it so a field's edge cannot be mistaken for its own. */
+.home-task-detail__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.home-task-detail__delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--destructive) 38%, var(--border));
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--destructive);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-task-detail__delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+}
+
+.home-task-detail__delete:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.home-task-detail__delete:disabled {
+  opacity: 0.55;
+  cursor: progress;
 }
 
 /* —— Form feedback —— */

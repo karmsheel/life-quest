@@ -59,6 +59,15 @@
  * 12. `the-name-comes-off-the-heading` — the handed-over name is the card's own
  *     heading words for all three kinds, "Goals" and never "Goals2" for the card
  *     that paints a count badge inside its heading, and never the pin id.
+ * 13. `the-cards-say-what-they-show` also reads the Today & this week card's
+ *     geometry: Today and This week are side-by-side lanes, each a design cell
+ *     wide, and the Recurring block spans both above them.
+ * 14. `a-row-drags-into-this-week` / `a-row-drags-back-into-today` — a task row
+ *     crosses between the card's two lanes in both directions, writing one
+ *     `moveTask` each time and opening no details.
+ * 15. `a-task-can-be-deleted-from-its-details` — the popover opened from a row
+ *     carries **Delete task** below its fields, and pressing it writes
+ *     `deleteTask` and takes the row off the card.
  *
  * The pre-existing dashboard claims — the pin board behind the page menu, its
  * write, a locked board's missing add path and menu, the per-card menu's
@@ -388,6 +397,20 @@ const HOME_CARDS_SAMPLE = `(() => {
         })),
       }))
     : [];
+  const lanes = today
+    ? [...today.querySelectorAll('.home-task-cols > .home-task-col')].map((lane) => {
+        const box = rect(lane);
+        return {
+          column: lane.dataset.column ?? null,
+          left: box ? Math.round(box.left) : null,
+          right: box ? Math.round(box.right) : null,
+          top: box ? Math.round(box.top) : null,
+          bottom: box ? Math.round(box.bottom) : null,
+          width: box ? Math.round(box.width) : null,
+        };
+      })
+    : [];
+  const recurring = today ? rect(today.querySelector('.home-recurring')) : null;
   return {
     boardWidth: board ? rect(board).width : null,
     goals: {
@@ -409,6 +432,14 @@ const HOME_CARDS_SAMPLE = `(() => {
     todayWeek: {
       present: Boolean(today),
       width: rect(today)?.width ?? null,
+      lanes,
+      recurring: recurring
+        ? {
+            width: Math.round(recurring.width),
+            top: Math.round(recurring.top),
+            bottom: Math.round(recurring.bottom),
+          }
+        : null,
       columns,
     },
   };
@@ -822,6 +853,71 @@ async function dragCard(win, pinId, aim) {
   const release = await aim();
   mouse(win, "mouseUp", release.x, release.y);
   await sleep(150);
+}
+
+/**
+ * Pick one Dashboard task row up by its title and put it in a lane.
+ *
+ * The row's title is its handle, exactly as a card's title is on the board: a
+ * press that crosses the drag threshold lifts the row, and the shared gesture
+ * writes `moveTask` on release. The pointer travels in steps so the lane under
+ * the hand is resolved rather than jumped over.
+ */
+async function dragRow(win, taskId, aim) {
+  const source = await pointAt(
+    win,
+    `[data-task-id="${taskId}"] .home-task-row__open`,
+  );
+  const before = await win.webContents.executeJavaScript(
+    "window.dashboardCardContextMapCommands.length",
+  );
+  mouse(win, "mouseDown", source.x, source.y);
+  mouse(win, "mouseMove", source.x + 8, source.y + 8);
+  await sleep(50);
+  const target = await aim();
+  const steps = 4;
+  for (let step = 1; step <= steps; step += 1) {
+    mouse(
+      win,
+      "mouseMove",
+      source.x + 8 + ((target.x - source.x - 8) * step) / steps,
+      source.y + 8 + ((target.y - source.y - 8) * step) / steps,
+    );
+    await sleep(40);
+  }
+  await settleFrames(win);
+  const release = await aim();
+  mouse(win, "mouseUp", release.x, release.y);
+  // The write is the observable: wait for the command rather than for a paint.
+  await waitFor(
+    win,
+    `window.dashboardCardContextMapCommands.length > ${before}`,
+    `the drag of ${taskId} to write a map command`,
+  );
+  await sleep(120);
+  // The drag swallows the compatibility click the browser sends after release,
+  // and it keeps that guard armed for half a second. A rig that presses the very
+  // next control with `.click()` (which has no pointerdown to disarm it) would
+  // be swallowed too, so wait the guard out.
+  await sleep(650);
+  return win.webContents.executeJavaScript(
+    `window.dashboardCardContextMapCommands.slice(${before})`,
+  );
+}
+
+/** The point a row is dropped on: a lane's empty foot. */
+async function laneFootPoint(win, column) {
+  const point = await win.webContents.executeJavaScript(`(() => {
+    const lane = document.querySelector('[data-testid="today-week-col-${column}"]');
+    if (!lane) return null;
+    const rows = [...lane.querySelectorAll('.home-task-row')];
+    const box = lane.getBoundingClientRect();
+    const last = rows.length ? rows[rows.length - 1].getBoundingClientRect() : null;
+    const y = last ? Math.min(box.bottom - 8, last.bottom + 4) : box.top + box.height / 2;
+    return { x: box.left + box.width / 2, y };
+  })()`);
+  if (!point) throw new Error(`no lane foot for ${column}`);
+  return point;
 }
 
 async function main() {
@@ -1978,10 +2074,29 @@ async function main() {
           },
         ]) &&
       // The goals card and the activity card are content-sized columns now, not
-      // full-row strips.
+      // full-row strips. Today & this week is deliberately wider: it asks for
+      // two design cells so its two horizons can sit side by side — but it is
+      // still a column on the board, not a full-row banner.
       homeCards.goals.width < homeCards.boardWidth - 40 &&
       homeCards.activity.width < homeCards.boardWidth - 40 &&
-      homeCards.todayWeek.width < homeCards.boardWidth - 40 &&
+      homeCards.todayWeek.width < homeCards.boardWidth &&
+      // Two cells of 17rem each is the card's width floor.
+      homeCards.todayWeek.width >= 34 * 16 &&
+      homeCards.todayWeek.lanes.length === 2 &&
+      homeCards.todayWeek.lanes[0]?.column === "today" &&
+      homeCards.todayWeek.lanes[1]?.column === "this-week" &&
+      homeCards.todayWeek.lanes[0]?.right <= homeCards.todayWeek.lanes[1]?.left &&
+      Math.abs(
+        (homeCards.todayWeek.lanes[0]?.top ?? 0) -
+          (homeCards.todayWeek.lanes[1]?.top ?? 1),
+      ) <= 1 &&
+      homeCards.todayWeek.lanes.every((lane) => (lane.width ?? 0) >= 17 * 16) &&
+      // The Recurring block leads the card and spans both lanes.
+      homeCards.todayWeek.recurring !== null &&
+      homeCards.todayWeek.recurring.width >=
+        homeCards.todayWeek.lanes[0].width +
+          homeCards.todayWeek.lanes[1].width &&
+      homeCards.todayWeek.recurring.bottom <= homeCards.todayWeek.lanes[0].top &&
       homeCards.heading.markerBeforeCount === true &&
       homeCards.heading.countGapFromMarker !== null &&
       homeCards.heading.countGapFromMarker <= 16 &&
@@ -2000,8 +2115,92 @@ async function main() {
     `the cards read ${JSON.stringify(homeCards)}`,
   );
 
+  // The card the run is about, with work in both lanes: the two horizons side
+  // by side under the full-width Recurring block. Wait for the saved view beside
+  // it so the picture is the settled board rather than its loading state.
+  await waitFor(
+    win,
+    `Boolean(document.querySelector('[data-pin-id="view:financial:v-summary"] .view-card__metric'))`,
+    "the saved view card to draw",
+  );
+  fs.writeFileSync(
+    path.join(artifactsDir, "dashboard-card-context-split.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+
+  step("task-drag");
+  // ── 25. a row crosses from Today to This week, and back ──────────────────
+  // The card's two horizons are drop targets for each other. The write is the
+  // Act board's own `moveTask`; the card redraws from the store, so the heading's
+  // count follows the row. The gesture is a drag, not a press: no detail
+  // popover opens and the chat's context stays empty.
+  const headingsNow = () =>
+    win.webContents.executeJavaScript(
+      `[...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')]
+         .map((el) => (el.textContent || '').trim())`,
+    );
+  const toWeek = await dragRow(win, "t-reply", () => laneFootPoint(win, "this-week"));
+  await waitFor(
+    win,
+    `JSON.stringify([...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')].map((el) => (el.textContent || '').trim())) === JSON.stringify(["Today 1", "This week 2"])`,
+    "the row to leave Today for This week",
+  );
+  const afterWeek = {
+    commands: toWeek,
+    headings: await headingsNow(),
+    popover: await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="task-detail-card-t-reply"]'))`,
+    ),
+    context: (await contextIds(win)).length,
+  };
+  checks.rowToWeek = afterWeek;
+  check(
+    "a-row-drags-into-this-week",
+    toWeek.some(
+      (command) =>
+        command?.type === "moveTask" &&
+        command?.id === "t-reply" &&
+        command?.column === "this-week",
+    ) &&
+      JSON.stringify(afterWeek.headings) ===
+        JSON.stringify(["Today 1", "This week 2"]) &&
+      afterWeek.popover === false &&
+      afterWeek.context === 0,
+    `the drag to This week wrote ${JSON.stringify(afterWeek)}`,
+  );
+
+  const toToday = await dragRow(win, "t-reply", () => laneFootPoint(win, "today"));
+  await waitFor(
+    win,
+    `JSON.stringify([...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')].map((el) => (el.textContent || '').trim())) === JSON.stringify(["Today 2", "This week 1"])`,
+    "the row to come back to Today",
+  );
+  const afterToday = {
+    commands: toToday,
+    headings: await headingsNow(),
+    popover: await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="task-detail-card-t-reply"]'))`,
+    ),
+    context: (await contextIds(win)).length,
+  };
+  checks.rowToToday = afterToday;
+  check(
+    "a-row-drags-back-into-today",
+    toToday.some(
+      (command) =>
+        command?.type === "moveTask" &&
+        command?.id === "t-reply" &&
+        command?.column === "today",
+    ) &&
+      JSON.stringify(afterToday.headings) ===
+        JSON.stringify(["Today 2", "This week 1"]) &&
+      afterToday.popover === false &&
+      afterToday.context === 0,
+    `the drag back to Today wrote ${JSON.stringify(afterToday)}`,
+  );
+
   step("task-tick");
-  // ── 25. a tick on the Dashboard finishes a task ──────────────────────────
+  // ── 26. a tick on the Dashboard finishes a task ──────────────────────────
   // The write is the Act board's own `moveTask`: one command, to Done. The card
   // redraws from the task store, so the task leaves the column and the heading's
   // count follows it. Pressing on the card's control is not pressing the card
@@ -2011,7 +2210,7 @@ async function main() {
   );
   await click(
     win,
-    '[data-pin-id="sys:today-week"] .home-task-row input.home-task-row__check',
+    '[data-task-id="t-draft"] input.home-task-row__check',
   );
   await waitFor(
     win,
@@ -2027,7 +2226,7 @@ async function main() {
       const state = await win.webContents.executeJavaScript(
         `(() => {
            const commands = window.dashboardCardContextMapCommands.slice(${tickBefore});
-           const headings = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols__head')]
+           const headings = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')]
              .map((el) => (el.textContent || '').trim());
            const titles = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-row__title')]
              .map((el) => (el.textContent || '').trim());
@@ -2058,6 +2257,96 @@ async function main() {
       tick.error === null &&
       tick.context === 0,
     `the tick wrote ${JSON.stringify(tick.commands)} and left ${JSON.stringify(tick)}`,
+  );
+
+  step("task-delete");
+  // ── 27. a card opened from the Dashboard can be deleted in its details ────
+  // The reported fault was that there was no delete at all once the row's
+  // details were open: the popover carried the board's whole editor but not the
+  // board's one destructive action. The button is read off the popover, and its
+  // press is the same `deleteTask` the Act card menu writes — one command, then
+  // the row and the popover are gone.
+  const deleteBefore = await win.webContents.executeJavaScript(
+    "window.dashboardCardContextMapCommands.length",
+  );
+  await click(win, '[data-testid="task-detail-t-reply"]');
+  await waitFor(
+    win,
+    `Boolean(document.querySelector('[data-testid="task-detail-card-t-reply"]'))`,
+    "the task details to open",
+  );
+  const deleteControl = await win.webContents.executeJavaScript(
+    `(() => {
+       const button = document.querySelector('[data-testid="task-delete-t-reply"]');
+       const box = document.querySelector('[data-testid="task-detail-card-t-reply"]');
+       if (!button) return null;
+       const style = getComputedStyle(button);
+       const b = button.getBoundingClientRect();
+       const d = box.getBoundingClientRect();
+       return {
+         text: (button.textContent || '').trim(),
+         inPopover: box.contains(button),
+         belowFields: b.top >= d.top + d.height / 2,
+         color: style.color,
+       };
+     })()`,
+  );
+  // The popover the delete lives in, with the row still behind it.
+  fs.writeFileSync(
+    path.join(artifactsDir, "dashboard-card-context-task-detail.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+  await click(win, '[data-testid="task-delete-t-reply"]');
+  await waitFor(
+    win,
+    `window.dashboardCardContextMapCommands.length > ${deleteBefore}`,
+    "the delete to write a map command",
+  );
+  await waitFor(
+    win,
+    `!document.querySelector('[data-task-id="t-reply"]')`,
+    "the deleted task to leave the card",
+  );
+  const taskDelete = await (async () => {
+    const deadline = Date.now() + 12_000;
+    for (;;) {
+      const state = await win.webContents.executeJavaScript(
+        `(() => {
+           const commands = window.dashboardCardContextMapCommands.slice(${deleteBefore});
+           const headings = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-cols > .home-task-col > .home-task-cols__head')]
+             .map((el) => (el.textContent || '').trim());
+           const titles = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-row__title')]
+             .map((el) => (el.textContent || '').trim());
+           const popover = Boolean(document.querySelector('[data-testid="task-detail-card-t-reply"]'));
+           const error = document.querySelector('[data-pin-id="sys:today-week"] .form-error');
+           return {
+             commands,
+             headings,
+             titles,
+             popover,
+             error: error ? (error.textContent || '').trim() : null,
+           };
+         })()`,
+      );
+      if (state.popover === false || Date.now() > deadline) return state;
+      await sleep(120);
+    }
+  })();
+  checks.taskDelete = { control: deleteControl, ...taskDelete };
+  check(
+    "a-task-can-be-deleted-from-its-details",
+    deleteControl !== null &&
+      deleteControl.inPopover === true &&
+      deleteControl.text === "Delete task" &&
+      deleteControl.belowFields === true &&
+      JSON.stringify(taskDelete.commands) ===
+        JSON.stringify([{ type: "deleteTask", id: "t-reply" }]) &&
+      JSON.stringify(taskDelete.headings) ===
+        JSON.stringify(["Today 0", "This week 1"]) &&
+      !taskDelete.titles.includes("Reply to the accountant") &&
+      taskDelete.popover === false &&
+      taskDelete.error === null,
+    `the delete control read ${JSON.stringify(deleteControl)} and left ${JSON.stringify(taskDelete)}`,
   );
 
   // ── nothing unexpected, nothing on fire ───────────────────────────────────

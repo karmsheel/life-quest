@@ -161,8 +161,14 @@ const SNAPSHOT: VaultSnapshot = {
     },
   ],
   // Three tasks in the two columns the card shows, so the card can be looked at
-  // with work on it and one tick can take one of them to Done.
+  // with work on it and one tick can take one of them to Done. The rest of the
+  // map store is present because the Dashboard's task popover is the Act board's
+  // own editor: it reads the week-item pickers off the store, and a missing
+  // `years` turns a details press into a render crash rather than a popover.
   map: {
+    dayTypes: [],
+    defaultWeek: { dayTypeId: null, template: [] },
+    years: [],
     tasks: [
       {
         id: "t-draft",
@@ -189,6 +195,8 @@ const SNAPSHOT: VaultSnapshot = {
         origin: "agent",
       },
     ],
+    liveDays: {},
+    aboutMe: "",
   } as unknown as VaultSnapshot["map"],
   mapError: null,
   // Two open goals, so the goals card paints its count badge — the case that
@@ -223,6 +231,10 @@ const SNAPSHOT: VaultSnapshot = {
     },
   ],
   goalsError: null,
+  // The task detail popover is the board's own TaskEditor, and its week-item
+  // select reads the vault's years. An empty list is the honest harness state:
+  // no week item is linked, so the pickers have nothing to offer.
+  years: [],
   reviews: [],
   planning: [],
   weeklyFileCount: 0,
@@ -365,6 +377,9 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {  r
     // would make a refresh that changed the store look like a no-op.
     vaultGetSnapshot: async () => ok(structuredClone(SNAPSHOT)),
     vaultListRecent: async () => [],
+    // The Dashboard's task popover is the Act board's editor, and its Project
+    // field asks this on mount. No projects are needed for these claims.
+    projectsList: async () => ok({ records: [], skipped: 0 }),
     domainGetActive: async () => null,
     onVaultFileChanged: () => () => {},
     decisionList: async () => ok([]),
@@ -391,11 +406,25 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {  r
      */
     mapApply: async (command: unknown) => {
       harness.dashboardCardContextMapCommands!.push(command);
-      const cmd = command as { type?: string; id?: string; column?: string };
+      const cmd = command as {
+        type?: string;
+        id?: string;
+        column?: string;
+        beforeId?: string | null;
+      };
       const map = SNAPSHOT.map as unknown as {
         tasks: { id: string; column: string }[];
       } | null;
-      if (cmd?.type !== "moveTask" || !map) {
+      if (!map) return { ok: false, error: "no task map" };
+      if (cmd?.type === "deleteTask") {
+        const index = map.tasks.findIndex((entry) => entry.id === cmd.id);
+        if (index < 0) {
+          return { ok: false, error: `Task not found: ${String(cmd.id)}` };
+        }
+        map.tasks.splice(index, 1);
+        return ok(SNAPSHOT);
+      }
+      if (cmd?.type !== "moveTask") {
         return { ok: false, error: `unsupported map command: ${String(cmd?.type)}` };
       }
       const task = map.tasks.find((entry) => entry.id === cmd.id);

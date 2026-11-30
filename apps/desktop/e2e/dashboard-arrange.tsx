@@ -285,6 +285,10 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {
     onVaultFileChanged: () => () => {},
     decisionList: async () => ok([]),
     logList: async () => ok([]),
+    // The Today & this week card's task detail popover is the Act board's own
+    // editor, and its Project field asks the bridge on mount. No projects are
+    // needed for the arrange claims.
+    projectsList: async () => ok({ records: [], skipped: 0 }),
     pageList: async () => ok(PAGES),
     viewList: async () => ok([VIEW_WEEKLY, VIEW_SUMMARY] as SavedView[]),
     viewGet: async (_slug: unknown, viewId: unknown) => {
