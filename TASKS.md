@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-11-30 · master `fec5be6`
+Last updated: 2026-11-30 · master `5dc9b34`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,13 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **A page walk leaves full-screen chat.**
-  branch: `fix/chat-focus-page-walk` (worktree) · scope: `ChatDockProvider`, the chat-focus rig,
-  and the studio, companion and workflow wiki pages · proof:
-  `lifequest-e2e <worktree> tests/chat-focus-e2e.test.ts` →
-  `apps/desktop/e2e/artifacts/chat-focus.json` + `chat-focus-page-walk.png` · plan: clicking
-  another page in the rail while the chat holds the workspace exits the mode and opens that
-  page; the row already in front is not a walk, and a sheet leaves the mode alone.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -41,6 +35,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-11-30 | Full-screen chat gives way to a page walk: clicking another page in the rail leaves the mode and opens that page, the row already in front is not a walk, and a sheet leaves the mode alone | merge `5dc9b34` · `apps/desktop/e2e/artifacts/chat-focus.json`, `chat-focus-page-walk.png` |
 | 2026-11-30 | The post-update **What's new** sheet: the release as a reading page — drawn contour cover, New/Improved sections with one mark per change, **All releases** / **Got it** — opened once by the real gate and reachable from Settings → Updates; the offer's folded notes now use the same renderer | merge `fec5be6` · `apps/desktop/e2e/artifacts/whats-new.json`, `docs/design/screens/whats-new.png` |
 | 2026-11-30 | v0.4.0: the studio sheet reaches Define, Plan, Act, the shelf and Log; the phone becomes a client of the same studio, and the Daily Journal stands its day's act by the heading | tag `v0.4.0` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-11-29 | v0.3.7: the career Skills page and career book, and notes focus mode shed its inner frame for a wider page and squared keys | tag `v0.3.7` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
