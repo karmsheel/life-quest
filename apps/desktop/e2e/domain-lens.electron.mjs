@@ -2,12 +2,14 @@
  * Drives the titlebar's area lens in a real Electron window and turns the
  * measurements into `e2e/artifacts/domain-lens.{json,png}`.
  *
- * The lens is the window's one area control. Three things about it are easy to
+ * The lens is the window's one area control. Four things about it are easy to
  * regress and hard to see in a unit test: the names (a flex-basis measured from
  * an already-squeezed row pins the ellipsis forever), the row's dividers (the
- * rounded tab corners turn a border-left into a parenthesis), and the raised
- * LIFE mark (a circle half again the old size that hangs over the page's top
- * edge, not a fourth tab inside the band).
+ * rounded tab corners turn a border-left into a parenthesis), the pill (the
+ * control's own fill filling the tab box with square top corners and only the
+ * bottom corners rounded, no page-ink frame or flares), and the raised LIFE mark
+ * (a circle half again the old size that hangs over the page's top edge, not a
+ * fourth tab inside the band).
  *
  * The harness is the real shell (`shell-sidebar.html`) with seven custom area
  * names — the shape the operator reported. `?areas=all` is the same page with
@@ -84,7 +86,28 @@ const SAMPLE = `(() => {
     rail: box(rail),
     trailing: box(trailing),
     switcher: box(switcher),
-    tabs: box(tabs),
+    tabs: tabs
+      ? {
+          box: box(tabs),
+          borderTopLeftRadius: getComputedStyle(tabs).borderTopLeftRadius,
+          borderTopRightRadius: getComputedStyle(tabs).borderTopRightRadius,
+          borderBottomLeftRadius: getComputedStyle(tabs).borderBottomLeftRadius,
+          borderBottomRightRadius: getComputedStyle(tabs).borderBottomRightRadius,
+          background: getComputedStyle(tabs).backgroundColor,
+        }
+      : null,
+    lensFillets: lens
+      ? {
+          before: (() => {
+            const style = getComputedStyle(lens, "::before");
+            return { display: style.display, content: style.content };
+          })(),
+          after: (() => {
+            const style = getComputedStyle(lens, "::after");
+            return { display: style.display, content: style.content };
+          })(),
+        }
+      : null,
     life: life
       ? {
           box: box(life),
@@ -307,6 +330,42 @@ async function main() {
         many.overflow.switcher === "visible" &&
         many.overflow.tabs === "visible",
       JSON.stringify(many.overflow),
+    );
+
+    // The pill is the control's own fill, not a page-ink tab around it: it fills
+    // the lens box (no side padding), sits flush with the strip's top edge, and
+    // keeps only its bottom corners.
+    check(
+      "the pill fills the tab's box with no side padding",
+      many.tabs &&
+        many.lens &&
+        many.tabs.box.left === many.lens.left &&
+        many.tabs.box.right === many.lens.right &&
+        many.tabs.box.top === many.lens.top &&
+        many.tabs.box.bottom === many.lens.bottom,
+      `tabs ${JSON.stringify(many.tabs?.box)} lens ${JSON.stringify(many.lens)}`,
+    );
+    check(
+      "the pill has square top corners and rounded bottom corners",
+      many.tabs &&
+        many.tabs.borderTopLeftRadius === "0px" &&
+        many.tabs.borderTopRightRadius === "0px" &&
+        many.tabs.borderBottomLeftRadius === "8px" &&
+        many.tabs.borderBottomRightRadius === "8px",
+      `radii ${JSON.stringify(
+        many.tabs && {
+          topLeft: many.tabs.borderTopLeftRadius,
+          topRight: many.tabs.borderTopRightRadius,
+          bottomLeft: many.tabs.borderBottomLeftRadius,
+          bottomRight: many.tabs.borderBottomRightRadius,
+        },
+      )}`,
+    );
+    check(
+      "the page-ink flares are gone with the page-ink tab",
+      many.lensFillets?.before.display === "none" &&
+        many.lensFillets?.after.display === "none",
+      JSON.stringify(many.lensFillets),
     );
 
     const strip = await win.webContents.capturePage({

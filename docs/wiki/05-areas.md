@@ -16,6 +16,9 @@ home](./index.md) has the full page index.
   usual order. Every area name is shown in full at a normal window width, with a
   hairline between neighbouring names; the **LIFE** circle is the bar's one
   raised mark, a little larger than the row and hanging over the page's top edge.
+  The switcher is one filled pill that sits on the page's top edge: its top
+  corners are square, only its bottom corners are rounded, and there is no
+  page-ink connector or padding on either side.
   With fewer than two unlocked areas the tab is a quiet, inert **LIFE** label
   rather than a control; it becomes the segmented control once a second area
   opens. That centred circle is the **Life mark** mode, the one a new vault

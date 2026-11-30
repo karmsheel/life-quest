@@ -162,6 +162,56 @@ describe("area lens (titlebar)", () => {
       `lens ${many.lens.left}..${many.lens.right}, rail ends ${many.rail.right}, controls start ${many.trailing.left}`,
     );
 
+    // The pill is the control's fill, not a page-ink tab around it: it fills the
+    // lens box with no side padding, sits flush with the strip, and only its
+    // bottom corners are rounded.
+    assert.ok(many.tabs, "the lens rendered no pill");
+    assert.deepEqual(
+      {
+        left: many.tabs.box.left,
+        right: many.tabs.box.right,
+        top: many.tabs.box.top,
+        bottom: many.tabs.box.bottom,
+      },
+      {
+        left: many.lens.left,
+        right: many.lens.right,
+        top: many.lens.top,
+        bottom: many.lens.bottom,
+      },
+      `the pill ${JSON.stringify(many.tabs.box)} does not fill the lens ${JSON.stringify(many.lens)}`,
+    );
+    assert.deepEqual(
+      {
+        topLeft: many.tabs.borderTopLeftRadius,
+        topRight: many.tabs.borderTopRightRadius,
+        bottomLeft: many.tabs.borderBottomLeftRadius,
+        bottomRight: many.tabs.borderBottomRightRadius,
+      },
+      {
+        topLeft: "0px",
+        topRight: "0px",
+        bottomLeft: "8px",
+        bottomRight: "8px",
+      },
+      "the pill's corner shape is not square-top / rounded-bottom",
+    );
+    assert.notEqual(
+      many.tabs.background,
+      "rgba(0, 0, 0, 0)",
+      "the pill's fill vanished when the page-ink frame was removed",
+    );
+    assert.equal(
+      many.lensFillets?.before.display,
+      "none",
+      "the page-ink leading flare survived the pill",
+    );
+    assert.equal(
+      many.lensFillets?.after.display,
+      "none",
+      "the page-ink trailing flare survived the pill",
+    );
+
     // The picture the operator can open: the strip is the proof of the three
     // claims above; the page shot proves the mark really overlaps the page.
     assert.equal(fs.existsSync(STRIP), true, "driver wrote no strip picture");
@@ -209,6 +259,18 @@ type LensSample = {
   lens: { left: number; top: number; right: number; bottom: number };
   rail: { right: number };
   trailing: { left: number };
+  tabs: {
+    box: { left: number; top: number; right: number; bottom: number };
+    borderTopLeftRadius: string;
+    borderTopRightRadius: string;
+    borderBottomLeftRadius: string;
+    borderBottomRightRadius: string;
+    background: string;
+  } | null;
+  lensFillets: {
+    before: { display: string; content: string };
+    after: { display: string; content: string };
+  } | null;
   life: {
     box: { top: number; bottom: number; width: number; height: number };
     name: { box: { width: number } } | null;
