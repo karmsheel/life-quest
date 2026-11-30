@@ -165,7 +165,8 @@ Full detail: [Notebox](./15-quick-notes.md).
    in the dock's bottom action bar, next to the **Notebox** (or press
    **Mod+Shift+F**): the main
    page collapses and the chat takes the workspace right of the rail.
-   **Exit full screen chat** brings the split back.
+   **Exit full screen chat** brings the split back, and so does walking to
+   another page in the rail — that page opens and the mode closes.
 
 Full detail: [Daily Journal](./16-daily-journal.md),
 [Automations](./17-automations.md).
