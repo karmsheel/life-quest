@@ -590,6 +590,7 @@ describe("dashboard card context e2e", () => {
     const report = await readReport(t, "card-context", [
       "the-harness-board-offers-three-cards",
       "no-card-no-pill-and-no-context",
+      "the-page-pill-shares-the-card-pill-line",
       "one-pill-per-card-in-the-order-added",
       "each-pill-removes-only-its-card",
       "a-three-card-turn-carries-focusedcards",
@@ -657,7 +658,13 @@ describe("dashboard card context e2e", () => {
         pinId: string | null;
         remove: { pinId: string | null; label: string | null } | null;
       }[];
-      container: { testId: string; count: number; flexWrap: string } | null;
+      container: {
+        testId: string;
+        count: number;
+        flexWrap: string;
+        pagePillInContainer: boolean;
+        pagePillOnSameLine: boolean;
+      } | null;
       inContextCards: string[];
     };
     assert.deepEqual(
@@ -672,7 +679,9 @@ describe("dashboard card context e2e", () => {
     }
     assert.equal(held.container?.testId, "chat-context-pills");
     assert.equal(held.container?.count, 3);
-    assert.equal(held.container?.flexWrap, "wrap", "the pill row squeezed the composer instead of wrapping");
+    assert.equal(held.container?.flexWrap, "nowrap", "the context pills wrapped off their line");
+    assert.equal(held.container?.pagePillInContainer, true, "the page pill left the context row");
+    assert.equal(held.container?.pagePillOnSameLine, true, "the page pill is on another line");
     assert.deepEqual(held.inContextCards, EXPECTED.map((card) => card.pinId));
 
     // Each pill removes only its card.
@@ -723,14 +732,19 @@ describe("dashboard card context e2e", () => {
     // Removing the last pill restores the ordinary turn.
     const last = report.checks.lastPill as {
       pills: unknown[];
-      container: unknown;
+      container: { count: number; pagePillInContainer: boolean } | null;
       rings: string[];
       dock: { contextCards: unknown[] };
       focusedCards: unknown;
       focusedCard: unknown;
     };
     assert.deepEqual(last.pills, []);
-    assert.equal(last.container, null);
+    assert.equal(last.container?.count, 0, "the context row still held a card pill");
+    assert.equal(
+      last.container?.pagePillInContainer,
+      true,
+      "the page pill left the context row when the last card went",
+    );
     assert.deepEqual(last.rings, []);
     assert.deepEqual(last.dock.contextCards, []);
     assert.equal(last.focusedCards, "<absent>", "a turn after the last pill still carried focusedCards");

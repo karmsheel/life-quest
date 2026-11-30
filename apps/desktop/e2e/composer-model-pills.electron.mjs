@@ -16,8 +16,9 @@
  *     nothing can be clicked.
  *  3. A pill submits the draft: the row lives inside the composer's form, so a
  *     control without `type="button"` turns Enter into a send. The row also
- *     needs to keep its order: the add control leads it, then the page pill
- *     (and the waiting receipt), with the runtime pick at the trailing end.
+ *     needs to keep its order: the add control leads it, then the runtime picks
+ *     and the waiting receipt; the page pill now sits on the context line above
+ *     the box.
  *  4. A pick that never reaches the turn: the pill must hand `runtime` to the
  *     chat call, and only the fields the operator actually chose.
  *  5. The capability gates drift from the Desktop rule — the thinking pill
@@ -146,17 +147,20 @@ async function main() {
           height: pill.offsetHeight,
           wrap: getComputedStyle(pill).borderTopWidth,
         })),
-        // The control row inside the composer box's bottom edge: the leading
-        // cluster (add control, page pill, waiting receipt) and the trailing
-        // cluster (the runtime pick, then send). Measured against the box's own
-        // rect, so "inside the composer" is a number, not a claim.
+        // The control row inside the composer box's bottom edge, and the
+        // context row above it: the page pill left the dock for the context
+        // line, and the runtime picks took its place beside the add control.
+        // Measured against the box's own rect, so "inside the composer" and
+        // "above the box" are numbers, not claims.
         line: (() => {
           const dockEl = document.querySelector(".chat-panel__composer-dock");
           const boxEl = document.querySelector(".chat-panel__composer-box");
+          const contextsEl = document.querySelector(".chat-panel__contexts");
           const plusEl = document.querySelector(".chat-panel__composer-plus");
           const pageEl = document.querySelector('[data-testid="chat-page-context"]');
           const pickEl = document.querySelector(".chat-panel__composer-controls");
-          if (!dockEl || !boxEl || !plusEl || !pickEl) return null;
+          const dividerEl = document.querySelector(".chat-panel__pill-divider");
+          if (!dockEl || !boxEl || !plusEl || !pickEl || !contextsEl) return null;
           const box = (el) => {
             const r = el.getBoundingClientRect();
             return {
@@ -172,6 +176,10 @@ async function main() {
           const pick = box(pickEl);
           const dock = box(dockEl);
           const composer = box(boxEl);
+          const contexts = box(contextsEl);
+          const divider = dividerEl ? box(dividerEl) : null;
+          const pills = [...pickEl.querySelectorAll(".chat-panel__pill")];
+          const pillBoxes = pills.map(box);
           const fieldBottom = Math.round(field.getBoundingClientRect().bottom);
           const inside = (candidate) =>
             candidate.left >= composer.left - 0.5 &&
@@ -186,34 +194,36 @@ async function main() {
             plus,
             page,
             pick,
+            contexts,
             // The dock is the box's own bottom row, under the field.
             dockInsideBox:
               dock.left >= composer.left - 0.5 &&
               dock.right <= composer.right + 0.5 &&
               dock.bottom <= composer.bottom + 0.5,
             dockBelowField: dock.top >= fieldBottom - 0.5,
-            controlsInsideBox:
-              inside(plus) && inside(pick) && (!page || inside(page)),
+            controlsInsideBox: inside(plus) && inside(pick),
             controlsBelowField:
-              plus.top >= fieldBottom - 0.5 &&
-              pick.top >= fieldBottom - 0.5 &&
-              (!page || page.top >= fieldBottom - 0.5),
-            sameRow:
-              plus.top < pick.bottom &&
-              pick.top < plus.bottom &&
-              (!page || (plus.top < page.bottom && page.top < plus.bottom)),
-            // The add control leads the row now: it is the leftmost control,
-            // then the page pill; the runtime pick holds the trailing end.
-            plusLeftOfPage: page ? leftOf(plus, page) : null,
-            pageLeftOfPick: page ? leftOf(page, pick) : null,
-            plusLeadsRow:
-              plus.left <= pick.left &&
-              (!page || plus.left <= page.left) &&
-              plus.left - dock.left <= 12,
-            // The pick is the row's right end, less the dock's own end padding
-            // and the box's border (the send control is absent on an empty
-            // draft, so nothing sits to its right).
-            pickRightGap: Math.round(dock.right - pick.right),
+              plus.top >= fieldBottom - 0.5 && pick.top >= fieldBottom - 0.5,
+            sameRow: plus.top < pick.bottom && pick.top < plus.bottom,
+            // The picks took the page pill's old place: after the add control,
+            // on the same row, with the send control still at the far end.
+            plusLeftOfPick: leftOf(plus, pick),
+            plusLeadsRow: plus.left <= pick.left && plus.left - dock.left <= 12,
+            // The page pill is in the context row above the box now.
+            pageInContexts: Boolean(pageEl && pageEl.parentElement === contextsEl),
+            pageAboveBox: Boolean(page && page.bottom <= composer.top + 1),
+            pageAboveField: Boolean(page && page.bottom <= fieldBottom + 1),
+            // Neither chip wears a border; one hairline sits between them.
+            pillBorders: pills.map((pill) => getComputedStyle(pill).borderTopWidth),
+            dividerWidth: divider ? divider.width : null,
+            dividerBetweenPills: Boolean(
+              divider &&
+                pillBoxes.length === 2 &&
+                divider.left >= pillBoxes[0].right - 1 &&
+                divider.right <= pillBoxes[1].left + 1 &&
+                divider.top >= pillBoxes[0].top &&
+                divider.bottom <= pillBoxes[0].bottom + 1,
+            ),
           };
         })(),
       };
@@ -337,21 +347,28 @@ async function main() {
         `field bottom ${initial.line?.fieldBottom}`,
     );
     check(
-      "the add control leads the dock row, then the page pill",
-      initial.line?.plusLeadsRow === true &&
-        initial.line?.plusLeftOfPage === true &&
-        initial.line?.pageLeftOfPick === true,
-      `plus ${JSON.stringify(initial.line?.plus)} / page ${JSON.stringify(initial.line?.page)} ` +
+      "the add control leads the dock row, then the runtime picks",
+      initial.line?.plusLeadsRow === true && initial.line?.plusLeftOfPick === true,
+      `plus ${JSON.stringify(initial.line?.plus)} / picks ${JSON.stringify(initial.line?.pick)} ` +
         `on dock ${JSON.stringify(initial.line?.dock)}`,
     );
     check(
-      "the runtime pick sits near the right end of the same row",
-      initial.line?.sameRow === true &&
-        initial.line?.pageLeftOfPick === true &&
-        initial.line?.pickRightGap >= 0 &&
-        initial.line.pickRightGap <= 12,
-      `pick ${JSON.stringify(initial.line?.pick)} on dock ${JSON.stringify(initial.line?.dock)} ` +
-        `(right gap ${initial.line?.pickRightGap}px)`,
+      "the page pill sits on the context row above the box",
+      initial.line?.pageInContexts === true &&
+        initial.line?.pageAboveBox === true &&
+        initial.line?.pageAboveField === true &&
+        initial.line?.sameRow === true,
+      `page ${JSON.stringify(initial.line?.page)} on contexts ` +
+        `${JSON.stringify(initial.line?.contexts)} above box ${JSON.stringify(initial.line?.box)}`,
+    );
+    check(
+      "the two picks are borderless with one hairline between them",
+      initial.line?.pillBorders?.every((width) => parseFloat(width) === 0) === true &&
+        initial.line?.dividerBetweenPills === true &&
+        typeof initial.line?.dividerWidth === "number" &&
+        initial.line.dividerWidth >= 1,
+      `borders ${JSON.stringify(initial.line?.pillBorders)}, divider ` +
+        `${JSON.stringify(initial.line?.dividerWidth)}px between ${JSON.stringify(initial.line?.pick)}`,
     );
     check(
       "two pills at rest: the model and its thinking level",
@@ -868,9 +885,10 @@ async function main() {
     );
     console.log(
       `row: plus ${JSON.stringify(report.initial.line?.plus)} | ` +
-        `page ${JSON.stringify(report.initial.line?.page)} | ` +
+        `page ${JSON.stringify(report.initial.line?.page)} on the context row | ` +
         `pick ${JSON.stringify(report.initial.line?.pick)} (dock ${JSON.stringify(report.initial.line?.dock)}, ` +
-        `field bottom ${report.initial.line?.fieldBottom}, pick right gap ${report.initial.line?.pickRightGap}px)`,
+        `field bottom ${report.initial.line?.fieldBottom}, ` +
+        `divider ${report.initial.line?.dividerWidth}px)`,
     );
     console.log(
       `menu: opens upward ${report.menu?.opensUpward}, inside the panel ${report.menu?.insidePanel}, ` +

@@ -92,9 +92,9 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.35rem 1.25rem;
-  padding: 0.75rem 0.35rem;
+  padding: 0.62rem 0.35rem;
   color: inherit;
-  border-radius: 2px;
+  border-radius: 0;
   transition: background var(--dur-quick) var(--ease-out);
 }
 

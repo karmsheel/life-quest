@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { PhoneState } from "@lifequest/vault-core/phone";
-import { NotPaired, phoneApi } from "./api";
+import { NotPaired, PhoneHttpError, phoneApi } from "./api";
 import {
   cacheGet,
   cachePut,
@@ -25,8 +25,10 @@ import {
   type OutboxDraft,
   type OutboxState,
 } from "./db";
+import { ChatScreen, StudioScreen } from "./screens";
 
 type Phase = "loading" | "pair" | "home";
+type Tab = "home" | "studio" | "chat";
 
 function localDate(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
@@ -75,6 +77,7 @@ export function App() {
   const [pairing, setPairing] = useState(false);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("home");
   const mounted = useRef(true);
 
   /**
@@ -92,13 +95,16 @@ export function App() {
       setState(next);
       setReachable(true);
       await cachePut(next);
-      const resolved = new Set(next.resolved.map((row) => row.clientId));
+      const resolved = new Map(next.resolved.map((row) => [row.clientId, row.status]));
       const pending = new Set(next.pending.map((row) => row.clientId));
-      let cleared = false;
+      let posted = false;
+      let dismissed = false;
       for (const draft of await outboxAll()) {
-        if (resolved.has(draft.clientId)) {
+        const status = resolved.get(draft.clientId);
+        if (status === "posted" || status === "dismissed") {
           await outboxDelete(draft.clientId);
-          cleared = true;
+          if (status === "posted") posted = true;
+          else dismissed = true;
           continue;
         }
         const nextState: OutboxState = pending.has(draft.clientId) ? "queued" : draft.state;
@@ -106,7 +112,8 @@ export function App() {
           await outboxPut({ ...draft, state: nextState, lastError: null });
         }
       }
-      if (cleared) setNotice("Posted");
+      if (posted) setNotice("Posted");
+      else if (dismissed) setNotice("Taken back");
       setOutbox(await outboxAll());
       return "ok";
     } catch (error) {
@@ -134,6 +141,23 @@ export function App() {
         if (error instanceof NotPaired) {
           setPhase("pair");
           return;
+        }
+        if (error instanceof PhoneHttpError && error.code === "already_resolved") {
+          await outboxDelete(draft.clientId);
+          if (error.detail.status === "posted") setNotice("Posted");
+          else setNotice("Taken back");
+          continue;
+        }
+        if (error instanceof PhoneHttpError && error.code === "queue_full") {
+          await outboxPut({
+            ...draft,
+            lastError: "The studio queue is full. This one stays on the phone.",
+          });
+          break;
+        }
+        if (error instanceof PhoneHttpError && error.status >= 400 && error.status < 500) {
+          await outboxPut({ ...draft, lastError: error.message });
+          continue;
         }
         setReachable(false);
         await outboxPut({ ...draft, lastError: "Waiting for your studio" });
@@ -376,6 +400,13 @@ export function App() {
         </p>
       ) : null}
 
+      {tab === "studio" ? (
+        <StudioScreen onUnpaired={() => setPhase("pair")} />
+      ) : null}
+      {tab === "chat" ? <ChatScreen onUnpaired={() => setPhase("pair")} /> : null}
+
+      {tab === "home" ? (
+      <>
       <section className="card" data-testid="phone-metric">
         <p className="label">{metric?.label ?? "No metric pinned"}</p>
         {metric ? (
@@ -461,6 +492,28 @@ export function App() {
           Unpair this phone
         </button>
       </footer>
+      </>
+      ) : null}
+
+      <nav className="tabs" aria-label="Phone">
+        {(
+          [
+            ["home", "Home"],
+            ["studio", "Studio"],
+            ["chat", "Chat"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className="tabs__item"
+            type="button"
+            aria-current={tab === id ? "page" : undefined}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
     </main>
   );
 }

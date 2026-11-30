@@ -134,7 +134,7 @@ function kindLabel(target: DecisionRecord["target"]): string {
     case "mapping":
       return "Mapping";
     case "kit-install":
-      return "Finance kit";
+      return target.kit === "career" ? "Career kit" : "Finance kit";
     case "assumption-set":
       return "Assumptions";
     case "goal":

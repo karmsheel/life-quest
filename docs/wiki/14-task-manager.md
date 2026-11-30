@@ -19,10 +19,10 @@ schedule, and it is the schedule the Dashboard reads when it says what is due.
 - Route: `/act`. A task link from elsewhere arrives as `/act?task=<task-id>`, and the
   Dashboard's **Manage recurring →** arrives as `/act?manage=recurring`, which opens the page
   on its **Recurring tasks** section.
-- Surface: a page in the centre pane: the board, then **Recurring tasks**, then
-  **Run an agent**, then **Recent activity**. The board keeps its own width and
-  scrolls sideways when the window is narrow. The three sections under it stay a
-  reading width.
+- Surface: a full sheet in the centre pane under the shared studio chrome — grey eyebrow,
+  1.5rem title and a one-line lead about the six horizons — then the board, **Recurring
+  tasks**, **Run an agent** and **Recent activity** as 2px panels. The columns and cards
+  are square-cornered.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -60,8 +60,8 @@ card to a fresh companion chat under a confirmation.
 6. Open a card by choosing its title. The editor lets you change:
    - **Notes** — saved when the field loses focus.
    - **Column** — the same six columns the board draws.
-   - **Goal**, **Project**, **Date**, and **Week item** (Year, Monday, Item) — what the card
-     points at.
+   - **Goal**, **Project**, **Area**, **Date**, and **Week item** (Year, Monday, Item) — what the card
+     points at. **Area** offers the live life areas; **No area** clears the link.
 7. Use the card's three-dot actions menu for **Edit details** / **Hide details** and
    **Delete**. Deleting is immediate; there is no confirmation dialog on the card menu.
 8. A task is completed by moving it to **Done** — by drag, by the editor's **Column**
@@ -147,26 +147,29 @@ ticked on the card, and a page link is an internal route. They are restated in
 
 | Part | What it does |
 |---|---|
-| **Task Manager** eyebrow + title | The page name, then the active area's name or **Life**. |
+| **Task Manager** eyebrow, title and lead | The grey eyebrow, the 1.5rem title — the active area's name or **Life** — and the lead "Six horizons, from finished work out to the backlog. Add a task on the board, or hand a card to an agent." |
 | **Tasks** heading | The board's name and a count of every task on it. |
 | Board quick add | **Add a task…** and **Add task**; new cards land in **Backlog**. |
 | Column add | **Add a task** at the foot of each column, opening a composer for that column. |
-| Task card | Title, a drag grip, the **Added by agent** glyph when the companion created it, a three-dot actions menu, and metadata chips for the linked goal, project, scheduled date and week item. |
-| Card editor | **Notes**, **Column**, **Goal**, **Project**, **Date**, **Week item** (Year / Monday / Item). |
+| Task card | Title, a drag grip, the **Added by agent** glyph when the companion created it, a three-dot actions menu, and metadata chips for the linked goal, project, area, scheduled date and week item. |
+| Card editor | **Notes**, **Column**, **Goal**, **Project**, **Area**, **Date**, **Week item** (Year / Monday / Item). |
 | Card menu | **Edit details** / **Hide details**, and **Delete**. |
 | **Send to agent** | A raised key under the card's reading content; disabled while a send is in flight. |
 | **Recurring tasks** | The standing list below the board: a count, **Add recurring task**, and one row per recurring task; **No recurring tasks yet.** when there are none. |
 | Recurring task row | Title, the cadence line (**Every day** / **Every Monday** / **Every month on the 12th** / **Every year on 5 Nov**), **Next due <date>**, a **Paused** / **Overdue** / **Due today** badge, **Last done <date>** once an occurrence is done, and **Edit** / **Pause** (**Resume**) / **Delete**. |
 | Recurring task editor | **Title**, **Repeats** (Daily / Weekly / Monthly / Yearly) with the cadence's **Weekday**, **day of the month**, or **month** and **day**, **First due** (**Next due** when editing), **Page it opens (optional)**, **Notes (optional)**, **Save recurring task** and **Cancel**. |
-| **Run an agent** | **Manage agents** link, **Agent** select, **Task (optional)** prompt, **Run** `<agent name>` / **Running…**, and a reply block per run marked done or failed. |
-| **Recent activity** | The last five life-log entries for the current lens, then **View full log →**. |
+| **Run an agent** panel | A 2px panel with the **Manage agents** link, **Agent** select, **Task (optional)** prompt, **Run** `<agent name>` / **Running…**, and a reply block per run marked done or failed. |
+| **Recent activity** panel | A 2px panel with the last five life-log entries for the current lens, then **View full log →**. |
 
 Card metadata is drawn as chips: a goal chip shows the goal's name, a project chip the
-project's title, a date chip a short date such as "Oct 22", and a week chip the linked week
-item's own text. A chip whose target has disappeared is marked **Missing goal**,
-**Missing project** or **Week item**, with a warning tooltip — the task still holds the id.
+project's title, an area chip the live area's name, a date chip a short date such as
+"Oct 22", and a week chip the linked week item's own text. A chip whose target has
+disappeared is marked **Missing goal**, **Missing project**, the slug with
+**(missing)** for an area, or **Week item**, with a warning tooltip — the task still
+holds the id.
 A card's title renders at the column heading's own size, so the board reads as one surface
-rather than a page of blocks.
+rather than a page of blocks. The board, its columns and its cards all wear 2px corners,
+matching the panels around them.
 
 ## Rules and behaviour
 

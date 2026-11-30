@@ -141,7 +141,7 @@ export function RealWeek({ state, year, onCommand }: Props) {
     : [];
 
   return (
-    <section className="arch-panel">
+    <section className="arch-panel studio-panel">
       <h3>Real week</h3>
       <div className="arch-real-toolbar">
         <label>

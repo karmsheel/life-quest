@@ -10,7 +10,7 @@ This wiki explains the app and how to use it. It is written for the operator, no
 the developer, though the system pages at the end go under the hood for anyone who
 wants to know what is on disk and what runs where.
 
-- **Version covered:** LifeQuest 0.3.6 (desktop, Windows).
+- **Version covered:** LifeQuest 0.4.0 (desktop, Windows).
 - **Product host:** Electron + Vite + React. There is no cloud account and no
   hosted copy of your vault.
 - **Companion:** the built-in **Pi** companion opens the studio on its own;
@@ -65,6 +65,7 @@ wants to know what is on disk and what runs where.
 |---|---|
 | [08 · Blueprints](./08-blueprints.md) | Strategy (How) plus day types, the default week and the real week |
 | [10 · Goals](./10-goals.md) | Goal records, metrics vs definitions of done, progress, deadline pressure |
+| [38 · Skills](./38-skills.md) | Career paths, the skills they require, sources, routines, and the gap to the bar |
 | [11 · Life Map](./11-life-map.md) | The year canvas and month calendar: years, events, day text, month objectives |
 
 ### Act
@@ -96,7 +97,7 @@ wants to know what is on disk and what runs where.
 | Page | What it covers |
 |---|---|
 | [24 · Companion](./24-companion.md) | Pi and Hermes, continuing a chat from another surface, chat tabs, composer, attachments, context, questions |
-| [38 · Phone client](./38-phone-client.md) | The installable phone app: queue a draft with the studio closed, one pinned metric, and the companion that posts it |
+| [38 · Phone client](./38-phone-client.md) | The installable phone app: a draft queue, one pinned metric, the live work, and a companion chat through the studio door |
 
 ### System
 

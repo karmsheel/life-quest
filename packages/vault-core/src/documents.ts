@@ -43,7 +43,9 @@ export function documentTargetLabel(
     return target.domainSlug ? `${target.domainSlug} dashboard` : "Life dashboard";
   }
   if (target.type === "mapping") return fallbackTitle ? `${fallbackTitle}` : "Ingest mapping";
-  if (target.type === "kit-install") return "Finance kit";
+  if (target.type === "kit-install") {
+    return target.kit === "career" ? "Career kit" : "Finance kit";
+  }
   if (target.type === "assumption-set") return "Assumption set";
   if (target.type === "goal") return "Goal";
   if (target.type === "project") return "Project";

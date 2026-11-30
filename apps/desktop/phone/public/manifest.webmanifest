@@ -1,7 +1,7 @@
 {
-  "name": "LifeQuest phone",
+  "name": "LifeQuest",
   "short_name": "LifeQuest",
-  "description": "Queue a draft transaction and see one pinned metric.",
+  "description": "The studio on your phone: live work, the companion, and a draft queue.",
   "start_url": "/phone/",
   "scope": "/phone/",
   "display": "standalone",

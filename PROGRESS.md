@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-28 · master `eb4fdc1`
+Last updated: 2026-11-30 · master `e5163231`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,34 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.3.6**, tagged 2026-11-28 |
-| Released since | 0.3.1 (11-19), 0.3.2 (11-20), 0.3.3 (11-22), 0.3.4 (11-25), 0.3.5 (11-27) |
-| Master | `eb4fdc1` (the release commit) plus this record; the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.0**, tagged 2026-11-30 |
+| Released since | 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25), 0.3.3 (11-22), 0.3.2 (11-20) |
+| Master | `e5163231` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
 | Next | decide the encrypted-context-layer branch, and settle the rigs master was already red on before the phone merge |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed run at release, not in CI |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.0 |
 
 ## Release history
+
+### 0.4.0 — 2026-11-30
+
+The studio sheet reaches the rest of the shell: Define and Plan — Doctrine, Dream, Vision,
+Ideal State, Blueprints, Goals, Life Map and Skills — and Act, the shelf and Log now carry
+the same header and 2px panels. The phone is a client of that studio rather than a separate
+surface, and the Daily Journal stands the day's acts by the heading. Settings → Areas gains
+a create button with a name popup; the Dashboard can dismiss recurring rows and open task
+details and areas; the composer keeps context pills on one line with runtime picks moved
+left, and the rail's update badge has balanced spacing. The wiki and every version example
+describe 0.4.0, with 0.4.1 as the next-release example.
+
+### 0.3.7 — 2026-11-29
+
+Career keeps its own book: the **Skills** page under **Plan** shows a Ledger and a Tree over
+path, skill, source and routine, and the current path's profile sets each required skill
+against its bar and computes the gap from what is still below it. Setup creates the career
+book at `domains/career/data/domain.sqlite`; an agent install files a Decision rather than
+writing rows directly. Notes focus mode drops the inner frame — a wider page, squared keys,
+and acts that wear the page's radius — and the daily-note rig now models the receipt probe
+the dock's chat makes. The wiki and every version example describe 0.3.7.
 
 ### 0.3.6 — 2026-11-28
 
@@ -92,6 +113,36 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 
 ## Broke
 
+**0.4.0.** No user-facing defect is recorded. `npm run release` built over green
+`typecheck` and `docs:check`; both assets uploaded with the manifest's SHA-256 (installer
+`e36c3e7d…`, zip `ce5e2b44…`), verified against the release's asset digests on GitHub. The
+gates behaved as follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `packaged-smoke.json` → `release-0.4.0-packaged-smoke.json` | `pass: true`, 13 checks | With `DISPLAY=:0` the shipped `.exe` runs under Wine: page target, `title=LifeQuest`, the `:8643` door and a vault opened over the bridge. The report is from the built artifact, not the dev tree. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | The real feed answered both times: `0.4.0 -> 0.3.7` before the release existed, `0.4.0 -> 0.4.0` after. The pre-publish report is `update-live-feed-pre-0.4.0.json`. |
+
+The live-feed rig needs a renderer on `:5173` and a main bundle with the E2E seam; the
+release build intentionally compiles that seam out, so the rig ran against a dev bundle
+and a renderer-only Vite launched for it, with a throwaway profile. Neither the operator's
+vault nor the packaged assets were touched. The Vite process was stopped afterwards.
+
+**0.3.7.** No user-facing defect is recorded. The release was built on this Linux box with
+`npm run release` over green `typecheck` and `docs:check`; both assets uploaded with the
+manifest's SHA-256 (installer `f879301d…`, zip `0e9ce76a…`). The gates behaved as follows,
+recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `packaged-smoke.json` → `release-0.3.7-packaged-smoke.json` | `pass: true`, 13 checks (tracked rig, re-run after the release) | With `DISPLAY=:0` (the host's Xwayland) the shipped `.exe` runs under Wine: page target, `title=LifeQuest`, the `:8643` door and a vault opened over the bridge. The rig's literal `recent.json` path assertion failed under Wine (`Z:\home\...` instead of `/home/...`) although the entry held the right id and name; the raw report is `release-0.3.7-packaged-smoke-raw.json`. The assertion now matches the vault's identity instead, so the green report is reproducible from the tracked rig. Without a display the same `.exe` cannot create a window — hence `DISPLAY=:0` is required here. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | Real feed answered in both runs; before publishing the newest release was 0.3.6 against a 0.3.7 build (`0.3.7 -> 0.3.6`), which the rig treats as a red. After `gh release create` it reads `0.3.7 -> 0.3.7`. The pre-publish report is `update-live-feed-pre-0.3.7.json`. |
+
+The editor's npm 12 wrote a machine-local `allowScripts` block into the root manifest while
+installing dependencies; it was reverted in `d867bd16` before the tag. The release also
+needed `npm ci --allow-remote=all` here (the lock pins one remote tarball) and the Electron
+binary installed via its own install script.
+
 **0.3.6.** No user-facing defect is recorded for this window, but the release was cut over a
 red `master` and the gate it failed was `npm run typecheck`: the phone's `tsconfig.json` never
 allowed the engine's explicit `.ts` imports, and the sync merge that gave `phone.ts` a
@@ -159,11 +210,13 @@ this host before writing a report — rerun it before leaning on it.
 
 ## Open limitations
 
-- The phone client is text-only: it queues draft transactions and shows one pinned metric,
-  posted by the companion from chat. It has no receipt photos, chat, notifications, or
-  account/store distribution, and it needs an HTTPS tunnel the operator configures. Its shipped
-  asar boots and opens a vault on this box's Linux probe, but the native Windows `.exe` still
-  cannot be run here.
+- The phone client queues draft transactions, shows one pinned metric with its read time,
+  reads pending decisions, open goals, projects and tasks, and can answer a decision or send a
+  chat through the studio door. Money still posts only when the companion confirms. With the
+  studio quit, drafts and chats stay on the phone until the door returns. It has no receipt
+  photos, notifications, or account/store distribution, and needs an HTTPS tunnel the operator
+  configures. Its shipped asar boots and opens a vault on this box's Linux probe, but the native
+  Windows `.exe` still cannot be run here.
 - Whole-vault encryption and an encrypted context layer are researched, not shipped.
 - The Rust rewrite was declined; native Rust stays an option for specific hot paths only.
 - The archived Next.js + Prisma tree is frozen history, not a runtime.

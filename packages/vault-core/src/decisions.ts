@@ -140,7 +140,7 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
         mappingId: String(t.mappingId),
       };
     } else if (t.type === "kit-install") {
-      target = { type: "kit-install", kit: "finance" as const };
+      target = { type: "kit-install", kit: t.kit === "career" ? "career" : "finance" };
     } else if (t.type === "assumption-set") {
       target = {
         type: "assumption-set",
@@ -405,7 +405,7 @@ function isMappingExplicitTarget(raw: Record<string, unknown>): boolean {
 }
 
 function isKitInstallExplicitTarget(raw: Record<string, unknown>): boolean {
-  return raw.type === "kit-install" && raw.kit === "finance";
+  return raw.type === "kit-install" && (raw.kit === "finance" || raw.kit === "career");
 }
 
 function isAssumptionSetExplicitTarget(raw: Record<string, unknown>): boolean {
@@ -711,7 +711,7 @@ export async function createDecision(
         return { ok: false, error: "domainSlug and mappingId are required" };
       }
     } else if (input.target.type === "kit-install") {
-      if (input.target.kit !== "finance") {
+      if (input.target.kit !== "finance" && input.target.kit !== "career") {
         return { ok: false, error: `Invalid kit: ${String(input.target.kit)}` };
       }
     } else if (input.target.type === "assumption-set") {
@@ -891,13 +891,34 @@ export async function createDecision(
       docLocked = false;
       domainSlugForLog = input.target.domainSlug;
     } else if (input.target.type === "kit-install") {
-      // Kit install is not lockable. Financial domain must be live.
-      const live = await isDomainLive(rootPath, "financial");
-      if (!live) {
-        return { ok: false, error: "Domain not found or archived: financial" };
+      // Kit install is not lockable. Finance must already be a live area.
+      // Career may be missing: approving the decision creates the area.
+      if (input.target.kit === "career") {
+        let archived = false;
+        try {
+          const meta = JSON.parse(
+            await fs.readFile(vaultPaths(rootPath).domainJson("career"), "utf8"),
+          ) as { archivedAt?: string | null };
+          archived = meta.archivedAt != null;
+        } catch {
+          archived = false;
+        }
+        if (archived) {
+          return {
+            ok: false,
+            error: "Career is archived. Unarchive it in Settings, then set up the book.",
+          };
+        }
+        docLocked = false;
+        domainSlugForLog = "career";
+      } else {
+        const live = await isDomainLive(rootPath, "financial");
+        if (!live) {
+          return { ok: false, error: "Domain not found or archived: financial" };
+        }
+        docLocked = false;
+        domainSlugForLog = "financial";
       }
-      docLocked = false;
-      domainSlugForLog = "financial";
     } else if (input.target.type === "assumption-set") {
       // Assumption sets are not lockable. Financial domain must be live and kit installed.
       const live = await isDomainLive(rootPath, "financial");
@@ -972,7 +993,7 @@ export async function createDecision(
             : input.target.type === "mapping"
               ? [input.target.domainSlug]
               : input.target.type === "kit-install"
-                ? ["financial"]
+                ? [input.target.kit === "career" ? "career" : "financial"]
                 : input.target.type === "assumption-set"
                   ? ["financial"]
                   : input.target.type === "database-row" ||
@@ -1721,8 +1742,10 @@ async function applyApprovedBody(
     }
     if (decision.target.type === "kit-install") {
       // Approved kit-install Decision → run the install write path (user-level writes).
-      const { applyFinanceKitInstall } = await import("./finance-kit.ts");
-      const installRes = await applyFinanceKitInstall(rootPath, decision.actor);
+      const installRes =
+        decision.target.kit === "career"
+          ? await (await import("./career-kit.ts")).applyCareerKitInstall(rootPath, decision.actor)
+          : await (await import("./finance-kit.ts")).applyFinanceKitInstall(rootPath, decision.actor);
       if (!installRes.ok) return { ok: false, error: installRes.error, terminal: false };
       return { ok: true, value: undefined };
     }

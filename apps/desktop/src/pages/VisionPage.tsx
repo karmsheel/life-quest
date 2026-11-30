@@ -13,18 +13,21 @@ import { WingEyebrow } from "@/components/shell/WingEyebrow";
  */
 export default function VisionPage() {
   return (
-    <div className="doctrine-page">
-      <header className="doctrine-page__header">
-        <WingEyebrow page="Vision" />
-        <h1 className="stub-page__title">Vision</h1>
-        <p className="stub-page__desc muted">
-          What each area is reaching for, and the board those pictures sit on.
-        </p>
+    <div className="doctrine-page studio-sheet">
+      <header className="doctrine-page__header studio-sheet__head">
+        <div>
+          <WingEyebrow page="Vision" />
+          <h1 className="studio-sheet__title">Vision</h1>
+          <p className="studio-sheet__lead">
+            What each area is reaching for, and the board those pictures sit on.
+          </p>
+        </div>
       </header>
       <DoctrineIndex
         kinds={[...VISION_DOCUMENT_KINDS]}
         basePath="/vision"
         layout="cards"
+        studio
       />
       <VisionBoardPanel />
     </div>

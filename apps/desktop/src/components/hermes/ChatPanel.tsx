@@ -2930,49 +2930,104 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 }}
               >
                 {/*
-                  The cards this chat is about, above the field.
+                  Everything the next turn can be given, above the field, on
+                  one line: the cards this chat is about and the page pill.
+                  Neither is something either side said, and both stay until
+                  the operator takes them off. The page pill used to sit in the
+                  composer's bottom-left corner; the model and thinking picks
+                  took that spot, so the two context pills now share the row
+                  above the box.
 
-                  They sit here rather than in the transcript because they are
-                  not something either side said: they are what the next turn
-                  will be about, and they stay until the operator takes each off.
-                  The field below keeps the placeholder it always had — cards in
-                  context do not change what the composer is for, only what
-                  "this card" means inside it.
-
-                  A continued chat does not show them at all: the WebSocket door
+                  A continued chat drops only the cards: the WebSocket door
                   carries the prompt only, so a card that looked "in context"
-                  there would be a promise the turn cannot keep. The composer's
-                  one-line note says so instead.
+                  there would be a promise the turn cannot keep. The page pill
+                  stays on the row in its "not sent" state, and the composer's
+                  one-line note says why.
                 */}
-                {contextCards.length > 0 && !continuable ? (
-                  <div className="chat-panel__contexts" data-testid="chat-context-pills">
-                    {contextCards.map((card) => (
-                      <div
-                        key={card.pin.id}
-                        className="chat-panel__context"
-                        data-testid="chat-context-pill"
-                        data-context-pin-id={card.pin.id}
-                      >
-                        <MessageSquare size={12} aria-hidden />
-                        <span className="chat-panel__context-label" title={card.label}>
-                          {card.label}
-                        </span>
-                        <span className="chat-panel__context-kind">in context</span>
-                        <button
-                          type="button"
-                          className="chat-panel__context-remove"
-                          data-testid="chat-context-remove"
+                <div className="chat-panel__contexts" data-testid="chat-context-pills">
+                  {contextCards.length > 0 && !continuable
+                    ? contextCards.map((card) => (
+                        <div
+                          key={card.pin.id}
+                          className="chat-panel__context"
+                          data-testid="chat-context-pill"
                           data-context-pin-id={card.pin.id}
-                          aria-label={`Remove "${card.label}" from context`}
-                          title="Remove card from context"
-                          onClick={() => removeCardContext(card.pin.id)}
                         >
-                          <X size={12} aria-hidden />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
+                          <MessageSquare size={12} aria-hidden />
+                          <span className="chat-panel__context-label" title={card.label}>
+                            {card.label}
+                          </span>
+                          <span className="chat-panel__context-kind">in context</span>
+                          <button
+                            type="button"
+                            className="chat-panel__context-remove"
+                            data-testid="chat-context-remove"
+                            data-context-pin-id={card.pin.id}
+                            aria-label={`Remove "${card.label}" from context`}
+                            title="Remove card from context"
+                            onClick={() => removeCardContext(card.pin.id)}
+                          >
+                            <X size={12} aria-hidden />
+                          </button>
+                        </div>
+                      ))
+                    : null}
+                  {/*
+                    The screen the next turn will quote, beside the card pills.
+                    It defaults to on and re-arms on every navigation, because
+                    the failure it answers is an agent that offered to build a
+                    card the screen was already showing. The operator can turn
+                    it off — sometimes the question is about something else —
+                    and the pill stays on the line in its off state, because a
+                    control that vanished when used could not be turned back
+                    on. A continued chat never carries the screen: the pill is
+                    disabled and reads "not sent" rather than promising state
+                    the turn would not honour.
+                  */}
+                  <button
+                    type="button"
+                    className="chat-panel__page"
+                    data-state={pageContext.on && !continuable ? "on" : "off"}
+                    data-testid="chat-page-context"
+                    data-continued-disabled={continuable ? "true" : undefined}
+                    disabled={continuable}
+                    aria-pressed={pageContext.on && !continuable}
+                    aria-label={
+                      continuable
+                        ? continuedPageReason
+                        : pageContext.on
+                          ? `Page context on: the ${pageContext.label} screen rides your next message`
+                          : `Page context off: the ${pageContext.label} screen will not be sent`
+                    }
+                    title={
+                      continuable
+                        ? continuedPageReason
+                        : pageContext.on
+                          ? `The ${pageContext.label} screen is sent with your message — click to stop sending it`
+                          : `The ${pageContext.label} screen is not sent — click to send it again`
+                    }
+                    onClick={() => setPageContextOn(!pageContext.on)}
+                  >
+                    {pageContext.on && !continuable ? (
+                      <Eye size={12} aria-hidden />
+                    ) : (
+                      <EyeOff size={12} aria-hidden />
+                    )}
+                    <span
+                      className="chat-panel__page-label"
+                      data-testid="chat-page-context-label"
+                    >
+                      {pageContext.label}
+                    </span>
+                    <span className="chat-panel__page-kind">
+                      {continuable
+                        ? "not sent"
+                        : pageContext.on
+                          ? "in context"
+                          : "off"}
+                    </span>
+                  </button>
+                </div>
                 {/*
                   The attachments waiting to ride this chat's next turn, above the
                   field: one chip per file, each with its own remove. They ride
@@ -3110,11 +3165,11 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   {/*
                     The row inside the box's bottom edge: the composer's own
                     controls, split by the work they do. The leading cluster is
-                    what a turn can carry — the add control, the page pill and
-                    the waiting receipt — so they sit at the bottom left where
-                    the field starts. The trailing cluster is what the turn runs
-                    on and how it goes — the model and thinking picks, then the
-                    send/stop control — at the bottom right.
+                    what a turn carries and runs on — the add control, the model
+                    and thinking picks, and the waiting receipt — at the bottom
+                    left where the field starts. The trailing cluster is how the
+                    turn goes: the send/stop control at the bottom right. The
+                    page pill left this row for the context line above it.
                   */}
                   <div className="chat-panel__composer-dock">
                     <div className="chat-panel__composer-lead">
@@ -3161,68 +3216,24 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       >
                         <Plus size={15} aria-hidden />
                       </button>
+                      {/*
+                        The dock's version of the Hermes Desktop composer's model
+                        and reasoning pills, in the spot the page pill used to
+                        occupy beside the add control. Every control in it is
+                        `type="button"` - nothing here can submit the field above
+                        it. Absent entirely when the gateway served no catalog,
+                        which leaves the add control and the receipt chip
+                        carrying the left end of the row alone.
+                      */}
+                      <ComposerModelControls
+                        catalog={modelCatalog}
+                        disabled={sending || !sessionId}
+                        sessionModel={activeChatSession?.model ?? null}
+                        pick={runtimePick}
+                        onChange={updateRuntimePick}
+                        continuedReason={continuedPillReason}
+                      />
                       <div className="chat-panel__receipts">
-                        {/*
-                          The page, beside the add control and wearing the
-                          receipt's shape: one pill that says which screen rides
-                          the next turn.
-
-                          It defaults to on and re-arms on every navigation, because
-                          the failure it answers is an agent that offered to build a
-                          card the screen was already showing. The operator can turn
-                          it off — sometimes the question is about something else —
-                          and the pill stays on the line in its off state, because a
-                          control that vanished when used could not be turned back
-                          on.
-
-                          A continued chat never carries the screen: the WebSocket
-                          door has no such field, so the pill is disabled and reads
-                          "not sent" rather than showing an "in context" state the
-                          turn would not honour.
-                        */}
-                        <button
-                          type="button"
-                          className="chat-panel__page"
-                          data-state={pageContext.on && !continuable ? "on" : "off"}
-                          data-testid="chat-page-context"
-                          data-continued-disabled={continuable ? "true" : undefined}
-                          disabled={continuable}
-                          aria-pressed={pageContext.on && !continuable}
-                          aria-label={
-                            continuable
-                              ? continuedPageReason
-                              : pageContext.on
-                                ? `Page context on: the ${pageContext.label} screen rides your next message`
-                                : `Page context off: the ${pageContext.label} screen will not be sent`
-                          }
-                          title={
-                            continuable
-                              ? continuedPageReason
-                              : pageContext.on
-                                ? `The ${pageContext.label} screen is sent with your message — click to stop sending it`
-                                : `The ${pageContext.label} screen is not sent — click to send it again`
-                          }
-                          onClick={() => setPageContextOn(!pageContext.on)}
-                        >
-                          {pageContext.on && !continuable ? (
-                            <Eye size={12} aria-hidden />
-                          ) : (
-                            <EyeOff size={12} aria-hidden />
-                          )}
-                          <span
-                            className="chat-panel__page-label"
-                            data-testid="chat-page-context-label"
-                          >
-                            {pageContext.label}
-                          </span>
-                          <span className="chat-panel__page-kind">
-                            {continuable
-                              ? "not sent"
-                              : pageContext.on
-                                ? "in context"
-                                : "off"}
-                          </span>
-                        </button>
                         {receipt ? (
                           <div className="chat-panel__receipt">
                             <img
@@ -3248,31 +3259,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       </div>
                     </div>
                     {/*
-                      The turn's runtime pick and the send control: the trailing
-                      end of the composer's control row. The model and thinking
-                      pills are what the next turn runs on; the send/stop control is
-                      how it goes. They sit at the bottom right, where the operator
-                      finishes a thought, and the send only appears once there is
-                      something to send — an empty composer is a writing surface
-                      first.
+                      The turn's send control: the trailing end of the composer's
+                      control row. It stays at the bottom right, where the operator
+                      finishes a thought, and only appears once there is something
+                      to send — an empty composer is a writing surface first.
                     */}
                     <div className="chat-panel__composer-trail">
-                      {/*
-                        The dock's version of the Hermes Desktop composer's model
-                        and reasoning pills. Every control in it is
-                        `type="button"` - nothing here can submit the field above
-                        it. Absent entirely when the gateway served no catalog,
-                        which leaves the add control and the receipt chip
-                        carrying the left end of the row alone.
-                      */}
-                      <ComposerModelControls
-                        catalog={modelCatalog}
-                        disabled={sending || !sessionId}
-                        sessionModel={activeChatSession?.model ?? null}
-                        pick={runtimePick}
-                        onChange={updateRuntimePick}
-                        continuedReason={continuedPillReason}
-                      />
                       {controlVisible ? (
                         <button
                           type={sending ? "button" : "submit"}

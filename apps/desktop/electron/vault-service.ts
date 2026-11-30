@@ -142,6 +142,9 @@ import {
   updateAutomation,
   applyMapCommand,
   installFinanceKit,
+  applyCareerCommand,
+  readCareerBook,
+  type CareerBook,
   refreshFxRate,
   setFxRateSource,
   fxSourceOf,
@@ -1902,6 +1905,14 @@ export async function goalsApply(
     if (!applied.ok) return applied;
     return openVault(root);
   });
+}
+
+export async function careerGet(): Promise<Result<CareerBook>> {
+  return withVault((root) => readCareerBook(root));
+}
+
+export async function careerApply(command: unknown): Promise<Result<CareerBook>> {
+  return withVault((root) => applyCareerCommand(root, command, USER_ACTOR));
 }
 
 /** The vault's automation shelf, defaults included when the store is absent. */

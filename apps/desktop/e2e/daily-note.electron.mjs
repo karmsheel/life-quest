@@ -2819,17 +2819,17 @@ async function main() {
   checks.consoleErrors = consoleErrors;
   if (consoleErrors.length > 0) failure(`console errors: ${consoleErrors.join(" | ")}`);
 
-  // ── 10. the day's act sits on the box's foot, one step down ────────────────
-  // The operator asked for the Analyze note control to come off the title row's
-  // top-right and sit at the box's bottom-right, under the prose it commits and
-  // level with the autosave line — with a quieter label (0.875rem, not the
-  // page's own 1rem) and a shorter key (~35.5px, not the ~39.6px the title row's
-  // square keys wear). Today and the square focus key stay up in the title row.
-  // The position is measured from the boxes the page draws — inside the compose
-  // column, below the editor, on its trailing edge — and the size from the
-  // button's own computed styles and box; the raised face is measured in the
-  // palette the page is painted in, because a key that sits quietly still has to
-  // read as a key.
+  // ── 10. the day's act stands by the page's name, above the box ─────────────
+  // The operator asked for the Analyze note control to come up from the box's
+  // foot and stand in the title row beside the page's name — above the prose it
+  // commits, where it reads as the day's own verb rather than as a stray control
+  // under the writing. Its quieter label (0.875rem, not the page's own 1rem) and
+  // shorter key (~35.5px, not the ~39.6px the title row's square keys wear) still
+  // keep it one step down from the page's own keys. Today and focus mode stay
+  // where they were. The position is measured from the boxes the page draws —
+  // inside the header, above the editor, on the title row's own line — and the
+  // raised face in the palette the page is painted in, because a key that sits
+  // quietly still has to read as a key.
   const automation = await win.webContents.executeJavaScript(`(() => {
     const row = document.querySelector(".daily-note__automations");
     const actions = document.querySelector(".daily-note__actions");
@@ -2893,6 +2893,16 @@ async function main() {
       analyzeInActions: Boolean(actions && actions.contains(button)),
       belowBox: rowBox.top >= editorBox.bottom - 1,
       gapBelowBox: Math.round((rowBox.top - editorBox.bottom) * 10) / 10,
+      aboveBox: rowBox.bottom <= editorBox.top + 1,
+      gapAboveBox: Math.round(editorBox.top - rowBox.bottom),
+      levelWithTitleRow: Boolean(
+        titleRow &&
+          Math.abs(
+            (rowBox.top + rowBox.bottom) / 2 -
+              (titleRow.getBoundingClientRect().top +
+                titleRow.getBoundingClientRect().bottom) / 2,
+          ) <= 4,
+      ),
       // The cluster ends on the editor's own trailing edge, not the window's.
       rightEdgeOffBy: Math.round((rowBox.right - editorBox.right) * 10) / 10,
       insideBoxColumn:
@@ -2935,45 +2945,27 @@ async function main() {
   if (!automation.present) {
     failure("the day's Analyze note button is not on the page at all");
   } else {
-    // The act belongs to the box's foot now, not the title row's top-right —
-    // and the page's own keys stay where they were.
-    if (automation.inHeader || automation.inTitleRow || automation.inActions) {
-      failure(
-        "the day's automation is still up in the page's title row rather than on the box's foot",
-      );
+    // The act stands in the title row now, beside the page's name — and the
+    // page's own keys stay where they were.
+    if (!automation.inHeader || !automation.inTitleRow) {
+      failure("the day's automation is not in the title row, beside the page's name");
     }
-    if (!automation.inCompose || !automation.inFooter) {
-      failure(
-        "the day's automation is not in the box's foot: it is outside the compose column's footer",
-      );
-    }
-    if (!automation.footerHasStatus) {
-      failure("the box's foot does not hold the autosave line beside the day's act");
+    if (automation.inCompose || automation.inFooter) {
+      failure("the day's automation is still down in the box's own column or foot");
     }
     if (automation.analyzeInActions) {
-      failure("the day's automation is still in the title row's action cluster");
+      failure("the day's automation is hidden in the title row's action cluster");
     }
     if (!automation.focusInTitleRow || !automation.focusInHeader) {
       failure("focus mode did not stay in the title row as the page's own key");
     }
-    if (!automation.belowBox) {
+    if (!automation.aboveBox) {
       failure(
-        `the day's automation sits ${automation.gapBelowBox}px from the box's bottom edge, not below it`,
+        `the day's automation sits ${automation.gapAboveBox}px below the box's top edge, not above it`,
       );
     }
-    if (!automation.statusLeftOfRow) {
-      failure("the autosave line is not on the foot's leading edge beside the day's act");
-    }
-    if (!automation.levelWithStatus) {
-      failure("the day's act is not level with the autosave line on the box's foot");
-    }
-    if (Math.abs(automation.rightEdgeOffBy) > 2) {
-      failure(
-        `the day's act ends ${automation.rightEdgeOffBy}px from the box's trailing edge, not on it`,
-      );
-    }
-    if (!automation.insideBoxColumn) {
-      failure("the day's automation reaches outside the box's own column");
+    if (!automation.levelWithTitleRow) {
+      failure("the day's automation is not on the title row's own line");
     }
     // One step down: the label is the 0.875rem rung, not the page's own 1rem.
     if (!(automation.fontSize >= 13 && automation.fontSize <= 14.5)) {
@@ -2989,7 +2981,7 @@ async function main() {
     // And a shorter key than the title row's square ones.
     if (!(automation.height >= 33 && automation.height <= 37)) {
       failure(
-        `the Analyze note button is ${automation.height}px tall, not the ~35.5px foot key`,
+        `the Analyze note button is ${automation.height}px tall, not the ~35.5px key`,
       );
     }
     if (automation.focusHeight === null) {

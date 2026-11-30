@@ -89,6 +89,10 @@ base area, is a group like any other in the indexes.
 
 ## The screen
 
+Dream and Vision wear the shared studio sheet: a grey eyebrow, a 1.5rem
+title and a short lead across the full page, with each area's doctrine cards in
+a studio panel (2px corners, area name and document count).
+
 **Dream index.** The page opens with the wing eyebrow, the title, and one line: *Beliefs, purpose, and strategy for each area.* One section per unlocked area, headed by the area name. Inside
 it, three cards in the order Premise, Purpose, Strategy (How), each with a lock
 badge and a body that is either rendered markdown or the coaching copy for that

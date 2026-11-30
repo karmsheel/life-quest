@@ -65,7 +65,7 @@ settings sheet instead of a smaller menu.
    `execute` reads **Act**; its routes and stored question scopes are unchanged.
 2. **Walk the rail.** Click a page under the active wing. **Home** holds
    Dashboard, Data, Pages, Documents, **Agents** and **Images**; **Define** holds
-   Dream, Vision and Ideal State; **Plan** holds Goals, Life Map and Blueprints;
+   Dream, Vision and Ideal State; **Plan** holds Goals, Skills, Life Map and Blueprints;
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
    Daily, Weekly, Monthly, Quarterly and Yearly.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
@@ -186,7 +186,7 @@ The rail:
   sidebar**). The pointer is its only hover cue — no fill behind it and no
   tooltip. The air around the mark — and the rest of the strip beside it — stays
   the window's drag handle.
-- The **build number** (`v0.3.6`), centred directly under the lockup in the
+- The **build number** (`v0.4.0`), centred directly under the lockup in the
   header: the app's one manual update door. It glows when a newer release exists,
   with **Update available** centred under it while the rail is wide enough for the
   words; clicking it opens the update dialog. The thin rail retires the number

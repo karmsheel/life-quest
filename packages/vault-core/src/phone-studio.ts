@@ -1,0 +1,115 @@
+/**
+ * The live work a paired phone may read.
+ *
+ * Titles and a short excerpt. Document bodies, ledger rows, and database cells
+ * stay in the studio. A failure of one list leaves the others; the phone would
+ * rather show a partial board than a blank one.
+ */
+import { listDecisions } from "./decisions.ts";
+import { loadGoals } from "./goals.ts";
+import { loadMapState } from "./map/persist.ts";
+import { projectList } from "./projects.ts";
+import type { PhoneStudioSnapshot } from "./phone.ts";
+import type { DecisionRecord, Task } from "./types.ts";
+
+const TASK_ORDER = ["today", "in-progress", "this-week", "next-30-days", "backlog"];
+
+function excerptOf(decision: DecisionRecord): string {
+  const body = decision.proposedBodyMarkdown.replace(/\s+/g, " ").trim();
+  const text = body || decision.proposedTitle || decision.rationale || "";
+  return text.length > 180 ? `${text.slice(0, 177)}…` : text;
+}
+
+function taskRank(column: string): number {
+  const index = TASK_ORDER.indexOf(column);
+  return index === -1 ? TASK_ORDER.length : index;
+}
+
+export async function readPhoneStudio(
+  root: string,
+  now = new Date(),
+): Promise<PhoneStudioSnapshot> {
+  const notes: string[] = [];
+
+  let decisions: PhoneStudioSnapshot["decisions"] = [];
+  try {
+    const listed = await listDecisions(root);
+    if (!listed.ok) notes.push("Decisions could not be read.");
+    else {
+      decisions = listed.value
+        .filter((row) => row.status === "pending")
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 20)
+        .map((row) => ({
+          id: row.id,
+          title: row.title || row.proposedTitle || "Decision",
+          excerpt: excerptOf(row),
+          createdAt: row.createdAt,
+        }));
+    }
+  } catch {
+    notes.push("Decisions could not be read.");
+  }
+
+  let goals: PhoneStudioSnapshot["goals"] = [];
+  try {
+    const loaded = await loadGoals(root);
+    if (!loaded.ok) notes.push("Goals could not be read.");
+    else {
+      goals = loaded.value
+        .filter((goal) => goal.status === "open")
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, 20)
+        .map((goal) => ({ id: goal.id, name: goal.name }));
+    }
+  } catch {
+    notes.push("Goals could not be read.");
+  }
+
+  let projects: PhoneStudioSnapshot["projects"] = [];
+  try {
+    const listed = await projectList(root);
+    if (!listed.ok) notes.push("Projects could not be read.");
+    else {
+      projects = listed.value.records
+        .filter((project) => project.status !== "done" && project.status !== "closed")
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .slice(0, 20)
+        .map((project) => ({
+          id: project.id,
+          title: project.title,
+          status: project.status,
+          nextAction: project.nextAction,
+        }));
+    }
+  } catch {
+    notes.push("Projects could not be read.");
+  }
+
+  let tasks: PhoneStudioSnapshot["tasks"] = [];
+  try {
+    const loaded = await loadMapState(root);
+    if (!loaded.ok) {
+      if (loaded.error !== "ENOENT") notes.push("Tasks could not be read.");
+    } else {
+      const open = loaded.value.tasks.filter((task: Task) => task.column !== "done");
+      open.sort((a, b) => taskRank(a.column) - taskRank(b.column) || a.title.localeCompare(b.title));
+      tasks = open.slice(0, 30).map((task) => ({
+        id: task.id,
+        title: task.title,
+        column: task.column,
+      }));
+    }
+  } catch {
+    notes.push("Tasks could not be read.");
+  }
+
+  return {
+    readAt: now.toISOString(),
+    decisions,
+    goals,
+    projects,
+    tasks,
+    unavailable: notes.length > 0 ? notes.join(" ") : null,
+  };
+}

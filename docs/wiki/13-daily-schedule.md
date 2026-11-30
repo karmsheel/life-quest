@@ -13,8 +13,9 @@ rewrites the plan in Blueprints.
 - Rail: second row of the Act wing, icon **Clock**, label **Daily Schedule**.
 - Header: the grey **Daily Schedule** page eyebrow above the **Daily Schedule** title, the line *Today's clock, and what is still waiting to be placed.*, the date, and the **Day type** picker. **Clock** and **Leftover** are two panels that stack when the window is narrow.
 - Route: `/daily`.
-- Surface: a full page in the centre pane. It always shows the local calendar date —
-  there is no date switcher and no past-day browsing.
+- Surface: a full sheet in the centre pane — grey eyebrow, 1.5rem title, a lead that
+  names today's date, and a **Day type** select at the head's right edge. It always
+  shows the local calendar date — there is no date switcher and no past-day browsing.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -33,7 +34,7 @@ plan, and the live day is a copy that only exists for the date you open.
 
 1. Choose **Act**, then **Daily Schedule** in the rail. The page opens on today, as a
    date, and ensures a live day exists for it.
-2. Use the template picker beside the date to choose a day type. On first open it already
+2. Use the **Day type** select at the page head to choose a day type. On first open it already
    holds the type the default week gives this weekday; **None** clears the template items.
    Changing the type replaces only the untimed template rows — clock blocks, your own
    additions and task rows stay.
@@ -62,10 +63,10 @@ day is an empty **Clock** and an empty **Leftover** list.
 
 | Part | What it does |
 |---|---|
-| **Daily Schedule** eyebrow + heading | The page eyebrow, the **Daily Schedule** title, and today's date as text (not a control). |
-| Template picker | A select with **None** and every Blueprints day type by name; a dangling type id is shown as `"<id> (missing)"`. |
-| **Clock** | Timed blocks, sorted by start time. Each row shows `HH:MM–HH:MM`, the text, a duration field, a start field, a **Done** checkbox, **Unplace** and **Apply**. |
-| **Leftover** | Stored untimed rows (template copies and your additions) followed by today's unplaced Task Manager tasks, which are prefixed **Task ·**. Each row has a done checkbox and **Place**; added rows also have **Remove**. |
+| **Daily Schedule** eyebrow, title and lead | The grey eyebrow, the 1.5rem **Daily Schedule** title, and a one-line lead that names today's date and explains that the clock is today's day type and loose items wait in Leftover. |
+| **Day type** select | A square-cornered select at the head's right edge with **None** and every Blueprints day type by name; a dangling type id is shown as `"<id> (missing)"`. |
+| **Clock** panel | A 2px panel, beside **Leftover**, with its row count in the head. Timed blocks, sorted by start time. Each row shows `HH:MM–HH:MM`, the text, a duration field, a start field, a **Done** checkbox, **Unplace** and **Apply**. |
+| **Leftover** panel | A 2px panel with its row count in the head. Stored untimed rows (template copies and your additions) followed by today's unplaced Task Manager tasks, which are prefixed **Task ·**. Each row has a done checkbox and **Place**; added rows also have **Remove**. |
 | **Place** fields | Start minute and duration number fields with **Place** and **Cancel**, shown in the row you are placing. |
 | Add row | A text field (placeholder **Add schedule item**) and **Add** at the bottom of **Leftover**. |
 

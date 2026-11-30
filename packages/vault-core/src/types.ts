@@ -105,7 +105,7 @@ export type DocumentTarget =
   | { type: "page"; domainSlug: string; pageId: string }
   | { type: "pins"; domainSlug: string | null }
   | { type: "mapping"; domainSlug: string; mappingId: string }
-  | { type: "kit-install"; kit: "finance" }
+  | { type: "kit-install"; kit: "finance" | "career" }
   | { type: "assumption-set"; rowId: string }
   | { type: "goal" }
   | { type: "day-template" }

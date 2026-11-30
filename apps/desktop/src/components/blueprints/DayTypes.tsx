@@ -36,7 +36,7 @@ export function DayTypes({ state, year, onCommand }: Props) {
   }
 
   return (
-    <section className="arch-panel">
+    <section className="arch-panel studio-panel">
       <h3>Day types</h3>
       {types.length === 0 ? (
         <p className="arch-empty">No day types yet.</p>

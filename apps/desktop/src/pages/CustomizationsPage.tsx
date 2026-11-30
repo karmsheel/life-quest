@@ -525,16 +525,16 @@ export default function CustomizationsPage() {
   const activeFile = keptFile;
 
   return (
-    <div className="customizations-page" data-testid="customizations-page">
-      <header className="customizations-page__header">
+    <div className="customizations-page studio-sheet" data-testid="customizations-page">
+      <header className="customizations-page__header studio-sheet__head">
         <div>
           <WingEyebrow page="Customizations" />
-          <h1 className="stub-page__title">Customizations</h1>
-          <p className="stub-page__desc muted">
-            Data files that change how LifeQuest looks and behaves.
-          </p>
+          <h1 className="stub-page__title studio-sheet__title">Customizations</h1>
+          <p className="studio-sheet__lead">
+            Theme files for palette, chrome and the agent picker. Data only; a
+            refusal names the field.          </p>
         </div>
-        <div className="customizations-page__header-actions">
+        <div className="customizations-page__header-actions studio-sheet__actions">
           <Button
             variant="outline"
             data-testid="customizations-import"
@@ -859,7 +859,12 @@ export default function CustomizationsPage() {
         </section>
       ) : null}
 
-      {themeFiles.length === 0 ? (
+      <section className="studio-panel" aria-labelledby="customizations-files-heading">
+        <div className="studio-panel__head">
+          <h2 id="customizations-files-heading">Files</h2>
+          <span className="studio-panel__count">{themeFiles.length}</span>
+        </div>
+        {themeFiles.length === 0 ? (
         <p className="customizations-page__empty">
           No customizations yet. Create one here, or let the companion write a
           <code> .json</code> file into the profile&rsquo;s <code>themes/</code>{" "}
@@ -997,6 +1002,7 @@ export default function CustomizationsPage() {
           })}
         </ul>
       )}
+      </section>
     </div>
   );
 }

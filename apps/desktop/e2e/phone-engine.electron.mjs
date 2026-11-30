@@ -835,6 +835,35 @@ async function doorLeg(mod) {
       `keys ${keys} / pending ${stateBody.pending?.length} / leaked ${/"amount"|"payee"|"doctrine"|"documents"|"databases"|"rows"/.test(stateText)}`,
     );
 
+    // The live work is a separate authed read. It is not folded into /state,
+    // and chat without a companion handler does not pretend to answer.
+    const studioDenied = await fetch(`${door.url}/api/phone/studio`);
+    const studioRes = await fetch(`${door.url}/api/phone/studio`, { headers: stateHeaders });
+    const studioBody = studioRes.ok ? await studioRes.json() : null;
+    const chatDenied = await api(door, origin, "/chat", {
+      method: "POST",
+      headers: stateHeaders,
+      body: JSON.stringify({ clientId: randomUUID(), text: "hello" }),
+    });
+    check(
+      "studio is a separate authed read",
+      studioDenied.status === 401 &&
+        studioRes.status === 200 &&
+        Array.isArray(studioBody?.decisions) &&
+        Array.isArray(studioBody?.goals) &&
+        Array.isArray(studioBody?.projects) &&
+        Array.isArray(studioBody?.tasks) &&
+        typeof studioBody?.readAt === "string" &&
+        !stateText.includes("\"decisions\""),
+      `denied ${studioDenied.status} / studio ${studioRes.status} / readAt ${studioBody?.readAt}`,
+    );
+    check(
+      "chat without a handler does not answer",
+      chatDenied.status === 503 &&
+        (await chatDenied.json()).error === "companion_unavailable",
+      `chat ${chatDenied.status}`,
+    );
+
     // 8 — CSRF: a foreign origin, a missing origin, and a non-JSON body.
     const foreign = await api(door, "http://evil.example", "/drafts", {
       method: "POST",

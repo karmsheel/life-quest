@@ -18,7 +18,7 @@
  *  1. `rail-execute` — a cold load of `/projects` selects Execute, and the rail's
  *     wing group reads Projects, Daily Schedule, Act with Projects active. This
  *     is the move from Plan to Execute, read off the shipped rail.
- *  2. `rail-plan` / `wing-switch` — clicking Plan shows Goals, Life Map,
+ *  2. `rail-plan` / `wing-switch` — clicking Plan shows Goals, Skills, Life Map,
  *     Blueprints and NOT Projects; clicking Act lands back on `/projects`
  *     with the Projects row active. The route is the wing's own.
  *  3. `list-attributes` / `list-count` — every built-in attribute a row is
@@ -65,7 +65,7 @@ const DETAIL_SIZE = { width: 1280, height: 1180 };
 
 const WING_TABS = ["Home", "Define", "Plan", "Act", "Review"];
 const EXECUTE_RAIL = ["Projects", "Daily Schedule", "Task Manager"];
-const PLAN_RAIL = ["Goals", "Life Map", "Blueprints"];
+const PLAN_RAIL = ["Goals", "Skills", "Life Map", "Blueprints"];
 const LIST_ORDER = ["p-exec", "p-paused", "p-closed", "p-trip"];
 
 const SHOTS = {

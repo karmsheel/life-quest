@@ -78,6 +78,9 @@ in the editor.**
 | Row menu | The three-dot **Document actions** menu, whose only item is **Delete** |
 | Error line | The vault's reason when a write is refused, above the workspace |
 
+The page head, the document and the library wear the shared studio chrome: a
+full-width sheet, grey eyebrow, 1.5rem title, short lead and 2px panels.
+
 The editor and the strip are one workspace; there is no separate preview pane
 and no full-width mode to switch on.
 
