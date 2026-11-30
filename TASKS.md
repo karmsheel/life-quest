@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-11-30 · master `3b72ad46`
+Last updated: 2026-11-30 · master `fec5be6`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,15 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **What's new after an update: the release as a reading sheet, not a wall of notes.**
-  branch: `feat/whats-new` · scope: the new `WhatsNewDialog` / `WhatsNewGate` / `ReleaseNotes`
-  components and `lib/whats-new.ts`, the update offer's folded notes, Settings → Updates'
-  **What's new** door, the updater's `current` answer, the wiki's updates page, `DESIGN.md`
-  and the screenshot · proof: `lifequest-e2e <worktree> tests/whats-new-e2e.test.ts` →
-  `apps/desktop/e2e/artifacts/whats-new.json` plus `whats-new-studio.png`,
-  `whats-new.png` and `whats-new-light.png`; `npm run typecheck` and `npm run docs:check`
-  green · plan: this item and `docs/wiki/27-updates.md`. The ordered queue is under
-  **Next**.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -43,6 +35,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-11-30 | The post-update **What's new** sheet: the release as a reading page — drawn contour cover, New/Improved sections with one mark per change, **All releases** / **Got it** — opened once by the real gate and reachable from Settings → Updates; the offer's folded notes now use the same renderer | merge `fec5be6` · `apps/desktop/e2e/artifacts/whats-new.json`, `docs/design/screens/whats-new.png` |
 | 2026-11-30 | v0.4.0: the studio sheet reaches Define, Plan, Act, the shelf and Log; the phone becomes a client of the same studio, and the Daily Journal stands its day's act by the heading | tag `v0.4.0` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-11-29 | v0.3.7: the career Skills page and career book, and notes focus mode shed its inner frame for a wider page and squared keys | tag `v0.3.7` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-11-28 | v0.3.6 shipped: the phone client (draft queue, pinned metric, pairing door, companion tools, Settings → Phone), Spiritual and Career with the area lens as data, the studio chrome on Documents and the wings, the unwritten review sheet, the centred update caption, and the landing page | tag `v0.3.6` (`eb4fdc1`) · `.scratch/phone-client-artifacts/{phone-engine,phone-ui}.json`, `e2e/artifacts/release-0.3.6-packaged-smoke-linux.json`, `update-live-feed.json` |
