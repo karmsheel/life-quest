@@ -107,9 +107,10 @@ settings sheet instead of a smaller menu.
    launcher. It also lies over whichever layout the window is wearing rather
    than replacing it: leaving the mode puts back the split, or the studio, you
    were in, on the same boxes.
-9. **Arrange the window.** Press the **layouts** control in the title bar, just
-   before the day/night control: a small picker opens over the workspace with
-   four thumbnails, and the one in force is ticked.
+9. **Arrange the window.** Rest the pointer on the **layouts** control in the
+   title bar, just before the day/night control (or press it): a small picker
+   opens over the workspace with four thumbnails, and the one in force is
+   ticked.
    - **Studio** — the shipped studio, with the dock back at its own width.
    - **Page · Agent** — an even split: the page on the left, the agent on the
      right, half the window each.
@@ -126,8 +127,8 @@ settings sheet instead of a smaller menu.
    returns the studio arrangement. **Full agent** is the dock's own full-screen
    mode, not a lookalike: picked from a split it lies over the split, and leaving
    the mode (the dock's control or **Mod+Shift+F**) returns you to the split on
-   the same boxes. The picker closes on a press outside it, on **Escape**, and on
-   a second press of the control.
+   the same boxes. The picker closes when the pointer leaves it, on a press
+   outside it, on **Escape**, and on a second press of the control.
 10. **Open a sheet and leave it.** Press the gear in the title bar (a link to
    `/settings`), or open **Decisions** from the rail. Close with the cross
    (**Close settings** / **Close decisions**), a click on the dimmed background,
@@ -154,7 +155,8 @@ The window title bar:
   window controls when the overlay is unavailable, and with no vault the window
   title is `LifeQuest`.
 - The trailing controls, for a vault window: the **layouts** control
-  (*Layouts*), which opens the four-arrangement picker — **Studio**,
+  (*Layouts*), which opens the four-arrangement picker on hover (a press opens
+  it too, and a second press closes it) — **Studio**,
   **Page · Agent**, **Agent · Page** and **Full agent** — with a thumbnail of
   each and a tick on the one in force; then the day/night control (*Switch to
   day mode* / *Switch to night mode*), which switches the palette on a click and
@@ -425,8 +427,9 @@ in [Settings](./28-settings.md).
   halves follow the window, the rail's collapse and a theme's rail placement, so
   they stay halves rather than a width remembered from the press; a theme that
   floats the rail splits the window itself, with the rail's card riding over the
-  page. Pressing the layouts control again, **Escape**, or a press anywhere
-  outside the picker closes it without changing the arrangement.
+  page. Pressing the layouts control again, **Escape**, a press anywhere outside
+  the picker, or moving the pointer off both the control and the picker closes
+  it without changing the arrangement.
 - A pinned chat cannot be archived or deleted until it is unpinned: while pinned,
   its sidebar row hides the hover archive control and its row menu loses
   **Archive** and **Delete**. The tab's own menu offers **Unpin**.
