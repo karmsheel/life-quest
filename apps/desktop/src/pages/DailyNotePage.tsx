@@ -688,13 +688,35 @@ export default function DailyNotePage() {
               takes the heading's size and the page's name steps down to a label.
               The keys here are the page's own: the way back to today when off it,
               and focus mode. The day's verb — the automation that commits the
-              note — sits at the box's foot, under the prose it commits. */}
+              note — keeps the title row, up beside the page's name and above the
+              box it commits, rather than left under the prose. */}
           <div className="daily-note__title-row">
             {/* The page's name, in the shell's one grey eyebrow: the day below
                 it is the page's heading, so the name is a label rather than a
                 second title, and it wears the same rule and colour every other
                 page's name wears. */}
             <WingEyebrow page="Daily Journal" />
+            {manualAutomations.length > 0 ? (
+              <div className="daily-note__automations">
+                {manualAutomations.map((automation) => (
+                  <Button
+                    key={automation.id}
+                    variant="raised"
+                    className="daily-note__analyze"
+                    data-testid={dailyNoteAutomationTestId(automation.id)}
+                    onClick={() => void onRunAutomation(automation)}
+                    disabled={!canRunAutomation}
+                    title={
+                      automation.description ||
+                      "Open a new chat with this note in context"
+                    }
+                  >
+                    <Sparkles size={14} aria-hidden />
+                    {runningId === automation.id ? "Opening chat…" : automation.name}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             <div className="daily-note__actions">
               {/* The day's way back to today. It only exists on a day that is
                   not today, and it lives with the day's other acts rather than
@@ -715,7 +737,7 @@ export default function DailyNotePage() {
               ) : null}
               {/* Focus mode is the page's own key: it takes the day as it is and
                   writes it on its own. It is the trailing end of the day's
-                  chrome; the act that commits the note lives at the box's foot. */}
+                  chrome; the act that commits the note keeps the title row. */}
               <Button
                 variant="outline"
                 className="daily-note__focus-mode"
@@ -820,12 +842,8 @@ export default function DailyNotePage() {
                 />
               </div>
 
-              {/* The box's foot: the autosave line on the leading edge, and the
-                  day's own act on the trailing one. The act is the one control
-                  that acts on the day, so it belongs under the prose it commits
-                  rather than up among the page's chrome — level with the line
-                  that says whether the prose has reached the vault. Today and
-                  focus mode are the page's own keys and keep the title row. */}
+              {/* The box's foot: the autosave line alone. The day's own act moved
+                  up to the title row, beside the page's name and above the box. */}
               <div className="daily-note__footer">
                 <p
                   className="daily-note__status muted"
@@ -834,27 +852,6 @@ export default function DailyNotePage() {
                 >
                   {status}
                 </p>
-                {manualAutomations.length > 0 ? (
-                  <div className="daily-note__automations">
-                    {manualAutomations.map((automation) => (
-                      <Button
-                        key={automation.id}
-                        variant="raised"
-                        className="daily-note__analyze"
-                        data-testid={dailyNoteAutomationTestId(automation.id)}
-                        onClick={() => void onRunAutomation(automation)}
-                        disabled={!canRunAutomation}
-                        title={
-                          automation.description ||
-                          "Open a new chat with this note in context"
-                        }
-                      >
-                        <Sparkles size={14} aria-hidden />
-                        {runningId === automation.id ? "Opening chat…" : automation.name}
-                      </Button>
-                    ))}
-                  </div>
-                ) : null}
               </div>
             </div>
           )}

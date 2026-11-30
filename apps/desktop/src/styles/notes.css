@@ -67,11 +67,10 @@
   color: var(--fg);
 }
 
-/* The title row: the page's name and the page's own keys on one line. The name
-   keeps the leading edge and the keys take the trailing one: the way back to
-   today when off it, and focus mode. The day's verb — the automation that commits
-   the note — is not here: it sits at the box's foot, under the prose it commits.
-   The row wraps instead of squeezing the buttons when the column is narrow. */
+/* The title row: the page's name, the day's own act and the page's keys on one
+   line. The day's verb — the automation that commits the note — sits up here
+   beside the name, above the box it commits, rather than under the prose. The
+   row wraps instead of squeezing the keys when the column is narrow. */
 .daily-note__title-row {
   display: flex;
   flex-wrap: wrap;
@@ -285,12 +284,8 @@
   cursor: default;
 }
 
-/* The box's foot: the autosave line on the leading edge and the day's own act on
-   the trailing one, under the prose it commits. The act is the one control that
-   acts on the day, so it sits with the day's writing rather than up among the
-   page's chrome — level with the line that says whether the writing reached the
-   vault. Focus mode and the way back to today are the page's own keys and keep
-   the title row. */
+/* The box's foot: the autosave line alone. The day's own act moved up to the
+   title row, beside the page's name and above the box it commits. */
 .daily-note__footer {
   display: flex;
   flex-wrap: wrap;
@@ -300,9 +295,9 @@
   width: 100%;
 }
 
-/* The day's own acts, at the box's trailing edge. There is one of them by default
-   — Analyze note — and any other manual job hosted on the day joins the cluster,
-   which keeps the edge however many there are. */
+/* The day's own acts, beside the page's name in the title row. There is one of
+   them by default — Analyze note — and any other manual job hosted on the day
+   joins the cluster. */
 .daily-note__automations {
   display: flex;
   flex-wrap: wrap;
@@ -311,12 +306,10 @@
   gap: 0.5rem;
 }
 
-/* The day's act, one step down from the page's chrome and the title row's keys.
-   It belongs to the box's foot rather than to the heading: its label is 0.875rem
-   instead of the page's own 1rem, and its height comes from a shorter block
-   padding, so it sits quietly beside the autosave line instead of towering over
-   it. The face, the bevel and the page's `--radius-xs` step are the primitive's,
-   unchanged. */
+/* The day's act, one step down from the page's own keys: its label is 0.875rem
+   instead of 1rem, and its height comes from a shorter block padding, so it sits
+   quietly beside the label instead of towering over it. The face, the bevel and
+   the page's `--radius-xs` step are the primitive's, unchanged. */
 .daily-note .daily-note__analyze {
   display: inline-flex;
   align-items: center;
@@ -329,8 +322,8 @@
 /* The page's own keys share the title row's trailing end, in the order they
    happen: back to today (only off today), then focus mode, which takes the day as
    it is and writes it on its own. The day's matter — the automation that commits
-   the note — is not in this cluster: it sits at the box's foot, under the prose
-   it commits. The cluster takes the row's free space so the keys stay on the
+   the note — shares the row, ahead of this cluster. The cluster takes the row's
+   free space so the keys stay on the
    box's trailing edge, which the cluster's own right edge has to keep matching.
    The gap is the row's own rhythm: enough air that the two read as two controls
    and not as one band.
@@ -411,9 +404,8 @@
 }
 
 /* The autosave line. There is no Save control: this one quiet line is the whole
-   of what the page says about the day reaching the vault. It keeps the foot's
-   leading edge and fills the room the day's act leaves, so the act stays on the
-   box's trailing edge however long the status line reads. */
+   of what the page says about the day reaching the vault. It has the box's foot
+   to itself now, so it simply fills the row beneath the prose. */
 .daily-note__status {
   margin: 0;
   min-height: 1.1rem;
