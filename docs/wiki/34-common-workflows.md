@@ -104,22 +104,26 @@ Full detail: [Goals](./10-goals.md), [Projects](./12-projects.md),
 
 ## Run a weekly review
 
-1. Choose **Review → Weekly**. The page opens on the current, still-in-progress
-   period in one centred reading column. Move with **‹ Prev** and **Next ›**.
-2. With no file for the period, the page shows the unwritten sheet (the four
-   headings, status **Not started**). Choose **Start the life review** (companion
-   session) or **Write it myself** (editor only).
-3. Write in **Document** mode; it saves itself, and Ctrl/Cmd+S saves now. Switch
-   to **Preview** to read the rendered file. **Areas** shows each area as
-   **Missing**, **Draft** or **Done**.
-4. For one area's section, select that area in the lens and start its interview;
-   it is added to the same file.
-5. **Mark done** finishes the active scope. On **Life** it marks the overall
-   review done and locks the file; an area's done does not lock the file.
-   **Unlock** a locked review to edit it.
-6. **Plan next period** starts the next period's planning session and opens
-   **Goals**. **Review rules** edits the standing rules every session of this
-   cadence receives.
+1. Choose **Review → Weekly**. The page opens on the latest period whose review
+   window has opened, in one centred reading column. Move with the arrow keys on
+   either side of the period heading.
+2. Above the tab row, the **Review checklist** lists **Overall life review** and
+   one line per live area. Each line has its status and a **Start review**
+   button. Start any area in any order — the Overall page does not have to be
+   opened first.
+3. Press a line's **Start review** to create that page, fill its figures and open
+   the area's interview. With no file for the period, the page shows the
+   unwritten sheet (the four headings, status **Not started**) and **Write it
+   myself** creates it without a session.
+4. Write in the editor; it saves itself, and Ctrl/Cmd+S saves now. The checklist
+   shows each page as **Not started**, **In progress** or **Complete**.
+5. **Mark … review complete** finishes the active page. On **Overall life
+   review** it marks the whole review done and locks the notebook; an area's
+   complete does not lock it. **Unlock** a locked review to edit it.
+6. The **Overall life review** row is **Locked** until every area is
+   **Complete**; its greyed **Start review** says so in its tooltip. Then start
+   it for the whole-life summary. **Review rules** edits the standing rules every
+   session of this cadence receives.
 7. **Daily notes in this period** lists the journal days in the window.
 
 Full detail: [Reviews](./18-reviews.md), [Daily Journal](./16-daily-journal.md).

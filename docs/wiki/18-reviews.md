@@ -52,42 +52,55 @@ and the area lens does not narrow it: a day is reviewed as a day, because a day
 is too short to be cut into six interviews. It is a single page, as it always
 was.
 
-### The notebook's tabs
+### The notebook's checklist and tabs
 
-A weekly, monthly, quarterly or yearly review opens a **tab row** under the
-period heading:
+A weekly, monthly, quarterly or yearly review opens a **review checklist** under
+the period heading, and a **tab row** directly under the checklist:
 
-- **Overall** sits first — the life review, the whole-life view the area reviews
-  feed. It is the page every review opens on.
-- Then one tab per live area, labelled **Health**, **Mind**, **Finance**,
+- The checklist lists the reviews this period owes: **Overall life review**
+  first, then one line per live area — **Health**, **Mind**, **Finance**,
   **Business**, **Relationships** for a vault with those areas open. A locked or
   archived area is not listed.
-- Each tab is a page of its own: pressing it swaps the editor to that page's
-  Markdown file, and the tab reads **Not started**, **In progress** or **Done**
-  from that page's own status. The active tab is highlighted, and the tab row is
-  a proper `tablist` labelled **Review pages**: Left/Right arrows and Home/End
-  move between tabs, and the focused tab is the usual single tab stop.
-- Above the tabs a progress line counts the work: `2 of 5 areas done · Life
-  review unlocks when every area is done`, then `Every area is reviewed — the
-  life review is ready` when the last area is done, and `Review complete —
-  read-only.` once the overall page is marked complete. The line appears once
-  the period has a notebook.
+- Every line carries a status — **Not started**, **In progress** or **Complete**
+  — and its own **Start review** button. Starting an area creates the period's
+  notebook if it has none (with the overall page and that area's page), fills the
+  area's figures, and opens that area's interview. An area review never waits for
+  the Overall page to be opened first.
+- The **Overall life review** line is the one the areas gate: its status reads
+  **Locked** and its **Start review** is greyed out until every live area is
+  **Complete**. Hovering it says *Complete all the area reviews to unlock the
+  overall review.*
+- The checklist's own line counts the work: `2 of 5 areas done · Life review
+  unlocks when every area is done`, then `Every area is reviewed — the life
+  review is ready` when the last area is done, and `Review complete — read-only.`
+  once the overall page is marked complete.
+- The tab row then picks the page: **Overall** first, then one tab per live area.
+  Each tab is a page of its own: pressing it swaps the editor to that page's
+  Markdown file, and the tab reads that page's own status. The active tab is
+  highlighted, and the tab row is a proper `tablist` labelled **Review pages**:
+  Left/Right arrows and Home/End move between tabs, and the focused tab is the
+  usual single tab stop.
+- The row is **one line**. The report's column is wide enough for the eight
+  reviews the page is drawn for, and when a vault has more tabs the labels share
+  the line and truncate with their full names in the tooltips. Tabs never wrap
+  onto a second line, and the selected tab opens into the document below it.
 
 A page that has not been started is still a page. The active tab sits on the
 same square sheet the editor uses. Inside it are the four headings the review
 will carry — **Look-back**, **Keep**, **Change**, **Next-period intent** — with
 one prompt under each: **What happened.**, **What to keep.**, **What to
 change.**, **What the next period is for.** The line under the sheet reads
-**Not started**. Under that are **Write it myself** and the start button for the
-open page: **Start the life review**, **Start the Health review** (named for the
-area that is open), or **Start the interview** on Daily. Neither creates the
-file until you press it. Daily is the same sheet, with no tabs.
+**Not started**. Under that are **Write it myself** and **Start the life
+review**, **Start the Health review** (named for the area that is open), or
+**Start the interview** on Daily. Neither creates the file until you press it.
+Daily is the same sheet, with no checklist and no tabs.
 
 The **area lens in the window title bar and the tabs are one selection**: press
 a tab and the lens moves to that area; choose an area in the lens and the page
-switches to that tab. The Overall page is the lens's **Whole life** choice.
-Opening an area page from elsewhere in the app — the Dashboard, the wiki's area
-links — lands on that page directly.
+switches to that tab. Pressing a checklist row's **Start review** does both:
+it moves the page to that scope and begins its interview. The Overall page is
+the lens's **Whole life** choice. Opening an area page from elsewhere in the app
+— the Dashboard, the wiki's area links — lands on that page directly.
 
 Each page autosaves on its own: the editor writes the page you are on (700 ms
 after you stop typing, on blur, on **Ctrl+S**, when you switch tabs or periods,
@@ -98,28 +111,29 @@ the file's text. The companion's writes to the page you have open appear in it
 without a navigation; a write to a page you are not looking at updates that tab's
 status.
 
-The page keeps the Daily Journal's 48rem measure as one centred column: the
-eyebrow, the period pager, the progress line and the tab row sit across the top
-in that measure, the tab row sits straight on the document box with no divider
-under it, and the editor and its actions come under them, the same margin on
-both sides. If the sheet is cramped — an open chat dock beside the page, or a
-narrow window — the column simply takes the room the sheet has, with equal
-margins; nothing is ever squeezed to make a second column.
+The page is one centred column, 64rem wide where the sheet has the room: the
+eyebrow, the period pager, the checklist and the tab row sit across the top in
+that measure, the tab row's hairline is the document's own top edge, and the
+editor and its actions come under them, the same margin on both sides. If the
+sheet is cramped — an open chat dock beside the page, or a narrow window — the
+column simply takes the room the sheet has, with equal margins; the tabs stay on
+one line and truncate their labels rather than wrapping.
 
 ### Starting, completing and unlocking a page
 
-The actions under the editor act on the tab you are on:
+The actions under the editor act on the tab you are on; the checklist rows act
+on the scope they name:
 
-- **Start interview** opens that page's own interview, with a companion that is
-  scoped to that area and told to leave the others alone. The Overall page's
-  interview speaks about the whole life and the areas it sums up. Starting a
-  page fills it with the figures the area's metric definitions produce (see
-  [Figures](#figures)), and the page's notice says what was filled.
+- **Start review** (on a checklist row, or in the action row for the open page)
+  opens that page's own interview, with a companion that is scoped to that area
+  and told to leave the others alone. The Overall page's interview speaks about
+  the whole life and the areas it sums up. Starting a page fills it with the
+  figures the area's metric definitions produce (see [Figures](#figures)), and
+  the page's notice says what was filled.
 - **Mark review complete** — **Mark Health review complete**, **Mark Finance
   review complete**, and for the Overall page **Mark life review complete** —
-  finishes that page. Marking an area done updates the progress line and the
-  tabs; the Overall tab stays gated until every area is done.
-- **Plan next period** starts the next period's review from this one.
+  finishes that page. Marking an area done updates the checklist, the progress
+  line and the tabs; the Overall row stays locked until every area is done.
 - **Unlock** appears on a locked review.
 
 A review's overall page locks the whole notebook when it is marked complete: the
@@ -353,30 +367,30 @@ cannot be quietly rewritten.
    creates the file, fills the figures the metric definitions produce, and opens
    the companion chat. **Write it myself** creates the file and opens the editor
    without a session.
-4. On **Weekly** and longer, the checklist is the way in. Press an area row — say
-   **Health review** — and:
+4. On **Weekly** and longer, the checklist above the tabs is the way in. Press
+   **Start review** on an area row — say **Health** — and:
    - the period's notebook is created if it has none, with the overall page and
      a Health page;
    - the figures this area's metric definitions produce are filled by the app;
    - the Health interview opens in the chat pane, bound to this period's Health
      scope — in a tab of its own, and listed in **Chats** under its name from
      its first paint, even while the agent is still writing;
-   - the **Health review** row becomes the checklist's selected row, and the
-     review is on the Health scope.
-5. Write in **Document** mode. The editor takes the whole file, renders markdown
-
-   as you go, and saves itself after a short pause, when the pointer leaves the
-   editor, and on Ctrl/Cmd+S. The status under the document reads **Saved**,
-   **Saving…**, **Not saved**, or **Locked**.
-6. Press **Mark Health review complete** when that area's section says what you
-   wanted. The checklist row flips to **Done**; the notebook stays editable and
-   the other areas stay open. An area you have not started reads **Not started**, and
-   one you opened reads **In progress**.
-7. Work through the areas. The **Life review** row counts them — `2 of 5 areas
-   done` — and stays disabled until every live area reads **Done**.
-8. When the last area is done the page says **Every area is reviewed — the life
-   review is ready.** Press **Life review**. Its interview reads every area's
-   page and summarises across them — what the
+   - the Health tab becomes the page's selected tab.
+   Any area can be started in any order; nothing waits for the Overall page.
+5. Write in the editor. It takes the whole page, renders markdown as you go, and
+   saves itself after a short pause, when the pointer leaves the editor, and on
+   Ctrl/Cmd+S. The status under the document reads **Saved**, **Saving…**,
+   **Not saved**, or **Locked**.
+6. Press **Mark Health review complete** when that area's page says what you
+   wanted. The checklist row flips to **Complete**; the notebook stays editable
+   and the other areas stay open. An area you have not started reads **Not
+   started**, and one you opened reads **In progress**.
+7. Work through the areas. The **Overall life review** row counts them —
+   `2 of 5 areas done` — and its **Start review** stays greyed out until every
+   live area reads **Complete**.
+8. When the last area is done the checklist says **Every area is reviewed — the
+   life review is ready.** Press **Start review** on **Overall life review**. Its
+   interview reads every area's page and summarises across them — what the
    areas say together, where they pull against each other, and what that means
    for the life vision — into the overall **Look-back**, **Keep**, **Change** and
    **Next-period intent**.
@@ -386,9 +400,7 @@ cannot be quietly rewritten.
    row keeps **Unlock**. On a locked review the pager shows a **Locked** badge,
    the checklist is read-only, and **Unlock** appears in the action row. Unlock,
    then edit in place.
-10. **Plan next period** takes period N to a planning session for N+1, opens that
-    session in the chat dock, and navigates to **Goals**.
-11. Open **Review rules** to read or edit the standing rules for this cadence,
+10. Open **Review rules** to read or edit the standing rules for this cadence,
     then **Save rules**. This is the file handed to every session of the cadence.
 
 At the bottom of every review page — empty or not — sits **Daily notes in this
@@ -401,10 +413,10 @@ notes in this period.** and offers **Write today's note**.
 | Part | What it does |
 |---|---|
 | Eyebrow, period heading and pager | The grey eyebrow naming the wing and cadence (for example **Review / Weekly**); the period as the page's one heading (for example `21-27 Sep '26 (W39)`), centred with a **calendar** key beside it; wordless arrow keys on the column's edges; a **Locked** badge when locked. |
-| **Review checklist** | Weekly and longer only; a vertical column beside the report where the sheet has room for the 48rem page and the rail together, and a full-width row between the header and the report where it does not — the reading column is never narrowed to make room for it. **Life review** first, then one button per live area with **Not started** / **In progress** / **Done**, a `<done> of <total> areas done` count, and the hint that the life review waits for every area. |
+| **Review checklist** | Weekly and longer only; a multi-line list between the heading and the tab row. **Overall life review** first, then one line per live area with **Not started** / **In progress** / **Complete**, a `<done> of <total> areas done` count, and a **Start review** button on every line. The Overall line reads **Locked** and its button is greyed until every area is **Complete**, with the reason in its tooltip. |
 | Status text | Under the document: **Saved**, **Saving…**, **Not saved**, **Locked**, or **Not started** while the page has not been opened. |
 | Editor | The Daily Journal's live markdown box at the journal's height, with square corners and its own review title as the first line — `W46 Review: 9-15 Nov '26` — placeholder **Write this review.**, read-only while locked. Before the file exists, the same box shows the four headings and their prompts. |
-| Action buttons | **Start interview** (resumes the active scope's session), **Plan next period**, a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. **Start interview** and **Mark life review complete** are disabled for Life until every area is done. |
+| Action buttons | **Start review** (resumes the active scope's session), a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. On the Overall page **Start review** and **Mark life review complete** are disabled until every area is done. |
 | **Review rules** | A collapsible panel: the cadence's standing rules and any hand-written `lifequest-snapshot` custom figures, with a count and whether they come from your file or the shipped defaults. |
 | **Daily notes in this period** | The journal entries whose dates fall inside the review window. |
 
@@ -413,12 +425,12 @@ shows the **Locked** badge in the pager and an **Unlock** button in the action
 row. The lock is set by **Mark life review complete** on the overall scope, not
 by a separate control.
 
-All five cadences open the same page, and the report column is the Daily
-Journal's measure: the title and pager, the body, the actions and the daily-notes
-strip share one 48rem column, inset from the sheet's edges by the page's own side
-padding. On a wide monitor the checklist rides beside that column and the pair is
-centred; a narrow window only shrinks the column to fit and puts the checklist
-above it.
+All five cadences open the same page, and the column is the page's own: the
+title and pager, the checklist, the tabs, the body, the actions and the
+daily-notes strip share one 64rem column, inset from the sheet's edges by the
+page's own side padding. The checklist sits above the tab row on every
+weekly-or-longer page, the tab row stays on one line, and a narrow window only
+shrinks the column to fit.
 
 The review page has no list of past reviews. You reach a period with the pager;
 the vault index of all review files exists for the companion and the review pass,
@@ -597,9 +609,9 @@ and a `truncated` flag says so.
 
 Planning stubs. `planning/{cadence}/{period}.md` holds frontmatter only —
 `cadence`, `period`, `updatedAt`, `scopes` with companion session ids — and no
-plan body, lock or **Mark done**. The review's **Plan next period** creates or
-resumes the N+1 stub and opens its session; the Goals page's **Plan this period**
-creates or resumes the current period's stub for the active lens.
+plan body, lock or **Mark done**. The Goals page's **Plan this period** creates
+or resumes the current period's stub for the active lens. Planning is a Goals
+surface; the review page no longer carries a plan-next button.
 
 Week start. Settings → Vault has **Week starts on** with **Monday** and
 **Sunday** (default Monday). A weekly review's filename is the week's start date
@@ -630,17 +642,18 @@ neither, so the log stays a record of changes rather than of Starts.
 
 - A brand-new period has no file. The page shows the unwritten sheet, and the
   line under it reads **Not started**. On Daily, **Start the interview** or
-  **Write it myself** creates it. On Weekly and longer, **Start the life review**
-  or the open area's **Start the … review** creates that page. The sheet is not
-  editable until then: the vault refuses a write to a review that does not exist.
-- The checklist is per period. Finishing **Health review** this week does not
-  tick it for next week: every period has its own file and its own statuses.
-- The **Life review** row is disabled while any live area is not done. If an area
-  is not relevant this period, review it briefly rather than leaving it open: the
-  life review is what closes the period.
-- **Start interview** and **Mark life review complete** act on the active scope.
-  With **Life** active and the areas unfinished they are disabled; with an area
-  active they open and complete that area only.
+  **Write it myself** creates it. On Weekly and longer, a checklist row's
+  **Start review** (or the open area's **Start the … review**) creates that page.
+  The sheet is not editable until then: the vault refuses a write to a review
+  that does not exist.
+- The checklist is per period. Finishing **Health** this week does not tick it
+  for next week: every period has its own file and its own statuses.
+- The **Overall life review** row is **Locked** while any live area is not
+  complete. If an area is not relevant this period, review it briefly rather
+  than leaving it open: the life review is what closes the period.
+- **Start review** and **Mark life review complete** act on the active scope.
+  With **Overall** active and the areas unfinished they are disabled; with an
+  area active they open and complete that area only.
 - A failed save holds the page: the status reads **Not saved**, and leaving the
   period is blocked because the app does not know what reached the disk. Fix the
   error, or retry with Ctrl/Cmd+S, before paging away.
@@ -660,9 +673,9 @@ neither, so the log stays a record of changes rather than of Starts.
 - A section for an area that has since been archived remains in the file and is
   not listed in the checklist; its H2 keeps the area's current name on the next
   canonicalising save.
-- If the companion gateway is down, pressing an area row still creates the file
-  and fills the figures; the failure is reported as the one step that failed, not
-  as a lost review.
+- If the companion gateway is down, pressing an area row's **Start review** still
+  creates the file and fills the figures; the failure is reported as the one step
+  that failed, not as a lost review.
 - Daily notes are read from `notes/daily/YYYY-MM-DD.md` and only for dates in the
   window. A review that has not opened yet cannot exist, so it never reads a note
   that is not allowed to exist either.

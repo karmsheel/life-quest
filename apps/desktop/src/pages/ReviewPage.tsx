@@ -34,6 +34,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { DailyNotesPanel } from "@/components/reviews/DailyNotesPanel";
+import { ReviewChecklist } from "@/components/reviews/ReviewChecklist";
 import { ReviewPeriodPicker } from "@/components/reviews/ReviewPeriodPicker";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import type { EyebrowPage } from "@/components/shell/wing-eyebrow";
@@ -52,12 +53,12 @@ const AUTOSAVE_DELAY_MS = 700;
 type PageStatus = "missing" | "draft" | "done";
 
 /**
- * The status vocabulary the tabs share with the retired checklist: a page
- * nobody started, a page opened and in progress, and a page marked done.
+ * The status vocabulary the tabs share with the checklist: a page nobody
+ * started, a page opened and in progress, and a page marked complete.
  */
 function statusLabel(status: PageStatus): string {
   return status === "done"
-    ? "Done"
+    ? "Complete"
     : status === "draft"
       ? "In progress"
       : "Not started";
@@ -121,10 +122,12 @@ function withPageSummary(
  * The area lens in the window title bar is the same selection seen from outside —
  * pressing a tab moves the lens, and a lens change moves the tab.
  *
- * THE CHECKLIST IS RETIRED. Its progress line survives above the tabs, the Start
- * / Mark complete / Unlock actions moved under the editor and act on the active
- * page, and an area with no page yet shows that page's unwritten sheet — the
- * four headings, as prompts — instead of quietly pre-creating every area.
+ * THE CHECKLIST IS THE PAGE'S MAP. It sits above the tab row: one line per
+ * review this period owes, each with its own status and its own Start review
+ * button. An area review can be started on its own, whatever the Overall page is
+ * doing; only the life review waits for the areas, and its Start review button
+ * stays greyed with the reason in its tooltip until every area is complete.
+ * Starting a review no longer needs the Overall page to be opened first.
  *
  * AUTOSAVE IS PER PAGE. The timer and the write queue belong to the page in the
  * box; switching tabs flushes the page being left first (a write that cannot land
@@ -284,6 +287,11 @@ function ReviewPageFor() {
   const refreshToken = useRef(0);
   const periodRef = useRef(period);
   const scopeRef = useRef(activeScope);
+  // A checklist row's Start review selects its page and starts in one act. The
+  // selection's own effect must not clear the notice or error that start
+  // produces: this holds the page key the next selection effect belongs to, and
+  // is spent when that effect sees it.
+  const keepMessagesFor = useRef<string | null>(null);
   useEffect(() => {
     periodRef.current = period;
   }, [period]);
@@ -357,7 +365,6 @@ function ReviewPageFor() {
       // before it must not land on top of it afterwards.
       fileEpoch.current += 1;
       setLoading(true);
-      setError(null);
       try {
         const result = await api().reviewNotebookGet(cadence, targetPeriod);
         if (token !== loadToken.current) return;
@@ -666,8 +673,6 @@ function ReviewPageFor() {
   // reached the disk. The load effect is keyed on the period and the page only;
   // the callbacks read the render they run in.
   const loadForSelection = useCallback(async () => {
-    setNotice(null);
-    setError(null);
     const outcome = await flush();
     if (outcome === "failed") return false;
     await loadView(periodRef.current, scopeRef.current);
@@ -878,14 +883,12 @@ function ReviewPageFor() {
   );
 
   const startFromEmpty = useCallback(() => {
-    // No notebook: the page-level empty state starts the life review (daily: its
-    // one review). An area tab with no page starts that area's page.
-    if (!notebook) {
-      void runStart("overall");
-      return;
-    }
+    // A period with no notebook is not a reason to start the Overall page: the
+    // empty sheet belongs to the tab the operator is on, and starting it makes
+    // the notebook and that page together. The button itself is disabled while
+    // the life review is gated, so an area review never waits behind Overall.
     void runStart(activeScope);
-  }, [activeScope, notebook, runStart]);
+  }, [activeScope, runStart]);
 
   /** Adopt the page after a conflict — the operator's draft is given up. */
   const reloadAfterConflict = useCallback(async () => {
@@ -965,41 +968,6 @@ function ReviewPageFor() {
     reloadPage,
     snapshot,
   ]);
-
-  const onPlanNext = useCallback(async () => {
-    if (!snapshot) return;
-    const next = nextPeriod(cadence, period, weekStartDay);
-    if (!next.ok) {
-      setError(next.error);
-      return;
-    }
-    if ((await flush()) === "failed") return;
-    setBusy(true);
-    setError(null);
-    try {
-      const plan = await api().planningStartOrResume(
-        cadence,
-        next.value,
-        activeScope,
-      );
-      if (!plan.ok) {
-        setError(plan.error);
-        return;
-      }
-      const kickoff = plan.value.created ? plan.value.kickoff : undefined;
-      chatDock.requestSession({
-        id: plan.value.sessionId,
-        kickoff,
-        session: plan.value.session,
-        icon: "plan",
-      });
-      navigate("/goals");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }, [activeScope, cadence, chatDock, flush, navigate, period, snapshot, weekStartDay]);
 
   const goToPeriod = useCallback(
     async (target: string) => {
@@ -1130,30 +1098,18 @@ function ReviewPageFor() {
     [notebook],
   );
 
-  // The life review is gated on the areas, and derived exactly as the rail
-  // derivation was: a live area whose page is not done gates the whole-life
-  // review, and a period with no notebook has nothing done. No live areas means
-  // there is nothing to gate behind.
+  // The life review is gated on the areas: every live area's page has to be
+  // marked complete before the Overall page may start or be marked complete. A
+  // period with no notebook has nothing done, so it gates too. No live areas
+  // means there is nothing to gate behind.
   const allAreasDone =
     liveAreas.length === 0 ||
     liveAreas.every((area) => areaStatus(area.slug) === "done");
-  const lifeReviewGated =
-    !isDaily && activeScope === "overall" && !allAreasDone;
-  const lifeReviewGateHint = "Finish every area review first";
-  const doneCount = liveAreas.filter(
-    (area) => areaStatus(area.slug) === "done",
-  ).length;
-
-  const progressText = useMemo(() => {
-    if (isDaily || !notebook) return null;
-    if (locked && areaStatus("overall") === "done") {
-      return "Review complete — read-only.";
-    }
-    if (allAreasDone) {
-      return "Every area is reviewed — the life review is ready";
-    }
-    return `${doneCount} of ${liveAreas.length} areas done · Life review unlocks when every area is done`;
-  }, [allAreasDone, areaStatus, doneCount, isDaily, liveAreas.length, locked, notebook]);
+  /** The Overall page's own start/mark-done gate, whichever tab is selected. */
+  const overallGated = !isDaily && !allAreasDone;
+  const lifeReviewGated = overallGated && activeScope === "overall";
+  const lifeReviewGateHint =
+    "Complete all the area reviews to unlock the overall review.";
 
   const pageMissing = page === null || page.status === "missing";
   const showEditor = !loading && pageReady && notebook !== null && !pageMissing;
@@ -1167,7 +1123,7 @@ function ReviewPageFor() {
 
   const emptyStartLabel = isDaily
     ? "Start the interview"
-    : !notebook || activeScope === "overall"
+    : activeScope === "overall"
       ? "Start the life review"
       : `Start the ${activeDomainName ?? "area"} review`;
 
@@ -1181,6 +1137,36 @@ function ReviewPageFor() {
     },
     [activeScope, flush, setActiveSlug],
   );
+
+  /**
+   * A checklist row's Start review: put the page on that scope and begin its
+   * interview. It works on its own — an area never waits for Overall — and the
+   * one thing that can stop it is the Overall row's own gate.
+   */
+  const startFromChecklist = useCallback(
+    async (scope: string) => {
+      if (scope === "overall" && overallGated) return;
+      if (scope !== activeScope) {
+        if ((await flush()) !== "saved") return;
+        keepMessagesFor.current = pageKey(period, scope);
+        await setActiveSlug(scope === "overall" ? null : scope);
+      }
+      await runStart(scope);
+    },
+    [activeScope, flush, overallGated, period, runStart, setActiveSlug],
+  );
+
+  // A period or a page change drops the last page's notice and error. The one
+  // exception is the selection a checklist row's Start review just made: that
+  // start's own figures notice and agent error belong to the page it is showing.
+  useEffect(() => {
+    if (keepMessagesFor.current === pageKey(period, activeScope)) {
+      keepMessagesFor.current = null;
+      return;
+    }
+    setNotice(null);
+    setError(null);
+  }, [activeScope, period]);
 
   const onTabKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -1309,22 +1295,24 @@ function ReviewPageFor() {
         <div className="review-page">
           {isDaily ? null : (
             <div className="review-page__pages-nav">
-              {/* The status sentence leads, then the tab row sits straight on the
-                  document it selects between, so the strip reads as the page's own
-                  index rather than as chrome under the header. */}
-              {progressText ? (
-                <p
-                  className="review-page__progress"
-                  data-testid="review-progress"
-                  role="status"
-                >
-                  {progressText}
-                </p>
-              ) : null}
+              {/* The checklist is the page's map: every review this period owes,
+                  one line each, with its status and its own Start review. It is
+                  above the tab row and below the heading, and an area review can
+                  be started from it without the Overall page being opened first. */}
+              <ReviewChecklist
+                rows={tabs}
+                activeScope={activeScope}
+                allAreasDone={allAreasDone}
+                locked={locked}
+                busy={busy}
+                onStart={(scope) => void startFromChecklist(scope)}
+              />
               {/* The tab row is the scope selection. Roving tabIndex and the
                   Arrow/Home/End keys match the studio's field strip; Ctrl+Tab is
-                  the chat dock's and is never claimed here. Six tabs wrap rather
-                  than scroll sideways, so no page hides. */}
+                  the chat dock's and is never claimed here. The row stays on one
+                  line: the column is wide enough for the eight reviews it is drawn
+                  for, and a label that would still not fit truncates with its full
+                  name in the tooltip rather than wrapping onto a second line. */}
               <div
                 className="review-page__tabs"
                 role="tablist"
@@ -1410,7 +1398,8 @@ function ReviewPageFor() {
                     variant="primary"
                     data-testid="review-start"
                     onClick={startFromEmpty}
-                    disabled={busy}
+                    disabled={busy || lifeReviewGated}
+                    title={lifeReviewGated ? lifeReviewGateHint : undefined}
                   >
                     {busy ? "Starting…" : emptyStartLabel}
                   </Button>
@@ -1479,19 +1468,14 @@ function ReviewPageFor() {
                       variant="primary"
                       data-testid="review-start"
                       onClick={() => void runStart(activeScope)}
-                      disabled={busy || page?.status === "done"}
+                      disabled={
+                        busy || page?.status === "done" || lifeReviewGated
+                      }
+                      title={lifeReviewGated ? lifeReviewGateHint : undefined}
                     >
-                      {busy ? "Starting…" : "Start interview"}
+                      {busy ? "Starting…" : "Start review"}
                     </Button>
                   )}
-                  <Button
-                    variant="outline"
-                    data-testid="review-plan-next"
-                    onClick={onPlanNext}
-                    disabled={busy}
-                  >
-                    Plan next period
-                  </Button>
                   {/* Authoring controls are hidden on a locked notebook; the row
                       keeps Unlock as the one way back in. */}
                   {locked ? null : (

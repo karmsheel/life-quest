@@ -1253,7 +1253,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 48rem;
+  max-width: 64rem;
   margin-inline: auto;
 }
 
@@ -1446,15 +1446,19 @@
 }
 
 /* The box is the Daily Journal's box: the same live surface, the same generous
-   height (a review is as long as a day's prose), inside the report's 48rem
-   column rather than the studio's default note height. The review is a page,
+   height (a review is as long as a day's prose), inside the report's own column
+   rather than the studio's default note height. The review is a page,
    not a card: the box keeps square corners so it reads as the sheet's prose
    rather than as a panel floating on it. */
 .review-page__editor {
   width: 100%;
 }
 
+/* The review's box is the report: it takes the column's whole measure (the
+   shared note box caps itself at the 48rem reading measure for every other
+   surface) and keeps the journal's generous height. */
 .review-page__editor .note-live {
+  max-width: none;
   min-height: 32rem;
   max-height: min(80vh, 68rem);
   border-radius: 0;
@@ -1599,22 +1603,21 @@
 
 /* —— The review's one column ——
    A weekly-or-longer review is a notebook of pages, not one file with an area
-   section per area: the tabs under the period select the page, and the page is
-   the 48rem reading column. The header and the body are the same column, so the
-   page reads as one block centred in whatever room the sheet gives it. The old
-   checklist rail is retired; its progress line is one quiet line above the tabs,
-   the tab row sits on the box with no divider or gap, and its actions sit under
-   the editor.
+   section per area: the checklist above the tab row maps the period and starts
+   any page, the tabs select one, and the page is the reading column. The header,
+   the checklist, the tabs and the body are the same column, so the page reads as
+   one block centred in whatever room the sheet gives it. The tab row's hairline
+   is the document's top edge, and its actions sit under the editor.
 
-   DAILY IS THE SAME COLUMN without tabs: a day is one general review and has no
-   pages to choose between. */
+   DAILY IS THE SAME COLUMN without a checklist or tabs: a day is one general
+   review and has no pages to choose between. */
 .review-page-layout {
   width: 100%;
 }
 
 .review-page-layout__inner {
   display: grid;
-  grid-template-columns: minmax(0, 48rem);
+  grid-template-columns: minmax(0, 64rem);
   grid-template-rows: auto auto;
   grid-template-areas:
     "header"
@@ -1630,7 +1633,7 @@
   grid-area: header;
   justify-self: start;
   width: 100%;
-  max-width: 48rem;
+  max-width: 64rem;
   min-width: 0;
 }
 
@@ -1642,22 +1645,41 @@
 
 /* —— The tab row ——
    One tab per page: Overall first, then the live areas in the vault's order. It
-   is the page's scope selection, so it sits directly under the period and above
-   the prose. Tabs wrap rather than scroll: at a narrow sheet the row grows a
-   second line, and a label that would still not fit truncates with its full name
-   in the tooltip — no page is ever hidden behind a sideways scroller. */
+   is the page's scope selection, so it sits directly under the checklist and
+   above the prose. The row is ONE line: the 64rem column holds the eight reviews
+   it is drawn for, and when a vault has more, the labels share the line and
+   truncate with their full names in the tooltips rather than wrapping. The
+   hairline under the row is the document's own top edge, so the selected tab
+   opens into the page instead of floating above it. */
 .review-page__tabs {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.1rem;
+  flex-wrap: nowrap;
+  gap: 0.05rem;
+  min-width: 0;
+  overflow: hidden;
   padding-bottom: 0;
 }
 
+.review-page__tabs::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+
 .review-page__tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: baseline;
   gap: 0.4rem;
-  max-width: 100%;
+  min-width: 0;
   padding: 0.4rem 0.6rem;
   border: 1px solid transparent;
   border-bottom: 0;
@@ -1667,6 +1689,7 @@
   font: inherit;
   font-size: 0.9rem;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1675,6 +1698,9 @@
   color: var(--fg);
 }
 
+/* The selected tab is the document's open tab: its card fills down over the
+   row's hairline, so the page below reads as the same sheet rather than as a
+   separate card under a strip. */
 .review-page__tab.is-active {
   border-color: var(--border);
   background: var(--card);
@@ -1688,16 +1714,17 @@
 }
 
 .review-page__tab-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The status dot reuses the retired checklist's vocabulary: a faint ring for a
-   page nobody started, a filled dot for one in progress, a tick for done. It is
-   decoration — the tab's tooltip carries the words — so it is not coloured as an
-   action. */
+/* The status dot: a filled dot for a page in progress, a tick for one done. It
+   is decoration — the tab's tooltip carries the words — so it is not coloured as
+   an action. */
 .review-page__tab-status {
+  flex: 0 0 auto;
   display: inline-block;
   width: 0.8rem;
   text-align: center;
@@ -1715,22 +1742,124 @@
   color: var(--primary);
 }
 
-/* The retired checklist's progress line, kept as one quiet sentence above the
-   tabs: how many areas are done, and what the life review waits on. It leads the
-   page's own index so the tabs can sit straight on the document. */
-.review-page__progress {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-  line-height: 1.45;
+/* —— The checklist ——
+   The page's own map of the period: one line per review it owes, above the tab
+   row. The Start review button leads each line, the status closes it, and the
+   Overall row is the one the areas gate. */
+.review-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-bottom: 0.6rem;
 }
 
-/* The page's own index above the box: the status sentence, then the tab row,
-   with the row's bottom edge flush against the document. */
+.review-checklist__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.review-checklist__title {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.review-checklist__progress {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.review-checklist__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-checklist__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.12rem 0;
+}
+
+.review-checklist__item + .review-checklist__item {
+  border-top: 1px dotted var(--border);
+}
+
+.review-checklist__item.is-active .review-checklist__name {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.review-checklist__start {
+  padding: 0.14rem 0.55rem;
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.review-checklist__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+  color: var(--muted-foreground);
+}
+
+.review-checklist__status {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.review-checklist__status[data-status="done"] {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.review-checklist__status[data-status="draft"] {
+  color: var(--fg);
+}
+
+.review-checklist__item--overall .review-checklist__name {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.review-checklist__item--overall[data-status="locked"] .review-checklist__name,
+.review-checklist__item--overall[data-status="locked"] .review-checklist__status {
+  color: var(--muted);
+}
+
+.review-checklist__hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* The page's own index above the box: the checklist, then the tab row, with the
+   row's bottom edge flush against the document. */
 .review-page__pages-nav {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+
+/* Under the tab row the document's own top border is the row's hairline: the
+   nested double line is what makes a tab look pasted on rather than attached. */
+.review-page__pages-nav + .review-page__panel .review-page__editor .note-live,
+.review-page__pages-nav + .review-page__panel .review-page__empty .review-page__placeholder {
+  border-top-color: transparent;
 }
 
 /* The page's one panel: the conflict banner, the editor, its status line, the
