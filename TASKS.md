@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-11-28 · master `eb4fdc1`
+Last updated: 2026-11-30 · master `be45309`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,8 +12,13 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**; the release that closed the phone
-  window is in **Done this cycle** with its tag and its artifacts.
+- **Area lens: every name in full, dividers, a raised LIFE mark.**
+  branch: `fix/area-lens-legibility` · scope: `components/shell/DomainSwitcher.tsx`,
+  `styles/global.css`, the shell harness's `?areas=many`, `DESIGN.md` and the five wiki pages
+  that describe the lens · proof: `lifequest-e2e <worktree> tests/domain-lens-e2e.test.ts` →
+  `apps/desktop/e2e/artifacts/domain-lens.json` + `domain-lens-strip.png` (the shell-sidebar
+  rig stays red on the surface-token failures `PROGRESS.md` already records) · follows the
+  operator's 2026-11-30 report.
 
 ## Next
 

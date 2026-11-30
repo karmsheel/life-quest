@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+
+const desktopRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
+const require = createRequire(import.meta.url);
+const electron = require("electron") as string;
+
+const DEV_PORT = 5173;
+const REPORT = path.join(desktopRoot, "e2e/artifacts/domain-lens.json");
+const STRIP = path.join(desktopRoot, "e2e/artifacts/domain-lens-strip.png");
+const PAGE = path.join(desktopRoot, "e2e/artifacts/domain-lens.png");
+
+/** The lens rig needs the Vite dev server. With the server down it skips. */
+function devServerUp(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ port: DEV_PORT, host: "127.0.0.1" });
+    const done = (up: boolean) => {
+      socket.destroy();
+      resolve(up);
+    };
+    socket.on("connect", () => done(true));
+    socket.on("error", () => done(false));
+  });
+}
+
+function runDriver(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      electron,
+      [path.join(desktopRoot, "e2e/domain-lens.electron.mjs")],
+      { cwd: desktopRoot, timeout: 180_000 },
+      (error) => {
+        if (error && typeof error.code !== "number") {
+          reject(error);
+          return;
+        }
+        resolve(error ? (error.code as number) : 0);
+      },
+    );
+  });
+}
+
+describe("area lens (titlebar)", () => {
+  it("shows every area name, divides the row, and lifts LIFE over the page edge", async (t) => {
+    if (!(await devServerUp())) {
+      t.skip(
+        `dev server not listening on ${DEV_PORT} — run \`npm run dev\` to include this e2e`,
+      );
+      return;
+    }
+
+    fs.rmSync(REPORT, { force: true });
+    fs.rmSync(STRIP, { force: true });
+    fs.rmSync(PAGE, { force: true });
+    const exitCode = await runDriver();
+    assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
+
+    const report = JSON.parse(fs.readFileSync(REPORT, "utf8")) as {
+      failures: string[];
+      pass: boolean;
+      domains: string[];
+      many: LensSample;
+      selected: LensSample;
+      narrow: LensSample;
+      three: LensSample;
+    };
+
+    // The driver's own claims first, so a failure names the geometry it broke
+    // rather than surfacing as a missing field in the second pass.
+    assert.deepEqual(report.failures, []);
+    assert.equal(exitCode, 0, "driver exited non-zero");
+    assert.equal(report.pass, true);
+
+    assert.deepEqual(report.domains, [
+      "Health",
+      "Intellectual",
+      "Finance",
+      "Business",
+      "Relationships",
+      "Spiritual",
+      "Career",
+    ]);
+
+    // 20f restated: Life plus every live area, in the split the component draws.
+    const many = report.many;
+    assert.deepEqual(
+      many.options.map((o) => o.text),
+      ["Health", "Intellectual", "Finance", "Business", "LIFE", "Relationships", "Spiritual", "Career"],
+    );
+    for (const option of many.options) {
+      if (!option.name || option.isLife) continue;
+      assert.ok(
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `"${option.text}" is clipped: ${option.name.scrollWidth}px of text in ${option.name.clientWidth}px`,
+      );
+    }
+
+    // The seams: one per neighbouring pair of areas, none before a side's first
+    // area and none beside LIFE.
+    const dividers = many.options.filter((o) => o.divider?.content === '""');
+    assert.equal(
+      dividers.length,
+      5,
+      `five seams expected between seven areas, saw ${dividers.length}`,
+    );
+    assert.ok(
+      many.options
+        .filter((o) => !o.inSide)
+        .every((o) => o.divider?.content !== '""'),
+      "a divider was drawn beside LIFE",
+    );
+    for (const option of dividers) {
+      assert.equal(
+        option.divider?.width,
+        "1px",
+        `the divider before ${option.text} is ${option.divider?.width}, not a hairline`,
+      );
+      assert.notEqual(
+        option.divider?.backgroundColor,
+        "rgba(0, 0, 0, 0)",
+        `the divider before ${option.text} paints no ink`,
+      );
+    }
+
+    // The raised mark: 39px (1.5× the old 26px), round, with room for the word,
+    // starting on the band's top edge and hanging over the page's.
+    assert.ok(many.life, "the lens rendered no LIFE mark");
+    assert.equal(many.life.height, "39px");
+    assert.equal(many.life.width, "39px");
+    assert.equal(many.life.borderRadius, "999px");
+    assert.ok(
+      many.life.box.bottom - many.lens.bottom >= 5,
+      `LIFE ends ${many.life.box.bottom - many.lens.bottom}px past the strip; it must hang over the page`,
+    );
+    assert.ok(
+      many.life.box.bottom - many.lens.bottom <= 12,
+      `LIFE hangs ${many.life.box.bottom - many.lens.bottom}px over the page, too far for "a bit"`,
+    );
+    assert.ok(
+      many.life.box.top >= many.lens.top,
+      `LIFE starts at ${many.life.box.top}px, above the strip's ${many.lens.top}px top`,
+    );
+    assert.ok(many.life.name, "the LIFE mark lost its word");
+    assert.ok(
+      many.life.box.width - many.life.name.box.width >= 10,
+      `the ring is only ${many.life.box.width - many.life.name.box.width}px wider than the word`,
+    );
+
+    // The strip did not spend the rail's or the controls' room to make that fit.
+    assert.ok(
+      many.lens.left >= many.rail.right &&
+        many.lens.right <= many.trailing.left,
+      `lens ${many.lens.left}..${many.lens.right}, rail ends ${many.rail.right}, controls start ${many.trailing.left}`,
+    );
+
+    // The picture the operator can open: the strip is the proof of the three
+    // claims above; the page shot proves the mark really overlaps the page.
+    assert.equal(fs.existsSync(STRIP), true, "driver wrote no strip picture");
+    assert.equal(fs.existsSync(PAGE), true, "driver wrote no page picture");
+
+    // The narrow fallback: words may ellipsize, but the lens and its raised mark
+    // stay inside the two floors.
+    assert.ok(
+      report.narrow.lens.left >= report.narrow.rail.right &&
+        report.narrow.lens.right <= report.narrow.trailing.left,
+      "the narrow lens pushed into the rail or the trailing controls",
+    );
+    assert.equal(report.narrow.life.height, "39px");
+    assert.ok(
+      report.narrow.life.box.bottom > report.narrow.lens.bottom + 4,
+      "the narrow strip clipped the LIFE mark back inside the band",
+    );
+
+    // The mark is a control on every lens: selecting an area must not turn the
+    // centre back into a word in a gap.
+    assert.ok(report.selected.life, "the selected lens lost the LIFE mark");
+    assert.equal(report.selected.life.checked, false);
+    assert.notEqual(
+      report.selected.life.borderColor,
+      "rgba(0, 0, 0, 0)",
+      "the LIFE ring disappeared when an area became the active lens",
+    );
+    assert.ok(
+      report.selected.options.some((o) => o.text === "Health" && o.checked),
+      "the rig never selected Health",
+    );
+
+    // And the three-area vault the old shell rig seeds.
+    for (const option of report.three.options) {
+      if (!option.name || option.isLife) continue;
+      assert.ok(
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `"${option.text}" is clipped in the three-area lens`,
+      );
+    }
+  });
+});
+
+type LensSample = {
+  lens: { left: number; top: number; right: number; bottom: number };
+  rail: { right: number };
+  trailing: { left: number };
+  life: {
+    box: { top: number; bottom: number; width: number; height: number };
+    name: { box: { width: number } } | null;
+    height: string;
+    width: string;
+    borderRadius: string;
+    borderColor: string;
+    checked: boolean;
+  } | null;
+  options: Array<{
+    text: string;
+    isLife: boolean;
+    inSide: boolean;
+    checked: boolean;
+    name: {
+      scrollWidth: number;
+      clientWidth: number;
+    } | null;
+    divider: { content: string; width: string; backgroundColor: string } | null;
+  }>;
+};

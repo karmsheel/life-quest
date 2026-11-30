@@ -226,7 +226,12 @@ dock — stays a placement. The shape is its own data.
 Four modes ship. **Life mark** is the default, and it is the bar a new vault already wears.
 
 - **Life mark** — a round **LIFE** button in the centre of the bar, with the unlocked areas'
-  names on either side, in their usual order.
+  names on either side, in their usual order. In the title bar the row shows every name in full
+  at a normal width, with a hairline between neighbouring areas, and the **LIFE** circle is
+  half again as large as the row, hanging over the page's top edge and keeping its ring while
+  another area is the active lens. A window genuinely too narrow for the rail, the names and
+  the trailing controls together lets a word ellipsize rather than pushing either pane's
+  controls off the window.
 - **Named strip** — **LIFE** leads one row of chips, the same shape as the areas. No circle.
 - **Initials** — the centred **LIFE** circle, and each area as its letter, so a crowded bar
   stays short.

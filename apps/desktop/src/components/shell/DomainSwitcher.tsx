@@ -78,42 +78,140 @@ export function DomainSwitcher() {
 
   const leadingRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);
+  const switcherRef = useRef<HTMLDivElement>(null);
 
   // Both sides take the wider group's width, so LIFE stays on the bar's centre
-  // line when one side has more chips or longer names than the other. Measured
-  // from the chips, not the side box, so setting the basis does not feed back.
+  // line when one side has more chips or longer names than the other. The
+  // measurement is taken from the words, not from the laid-out boxes: a side
+  // that has already been squeezed must still report its full width, or the
+  // first paint's ellipsis would be written back as the control's width and the
+  // names would never recover when the strip had room for them. The titlebar
+  // lens then sizes the whole control against the room the strip actually has
+  // (the rail and the trailing cluster keep their floors), so a normal window
+  // shows every name and only a genuinely narrow one ellipsizes.
   useLayoutEffect(() => {
     if (!centred) return;
     const leadingEl = leadingRef.current;
     const trailingEl = trailingRef.current;
-    if (!leadingEl || !trailingEl) return;
+    const switcherEl = switcherRef.current;
+    if (!leadingEl || !trailingEl || !switcherEl) return;
 
-    const contentWidth = (el: HTMLElement) => {
+    /** One option's width with its label at its natural length. */
+    const naturalOptionWidth = (el: HTMLElement) => {
+      const style = getComputedStyle(el);
+      const chrome =
+        (Number.parseFloat(style.paddingLeft) || 0) +
+        (Number.parseFloat(style.paddingRight) || 0) +
+        (Number.parseFloat(style.borderLeftWidth) || 0) +
+        (Number.parseFloat(style.borderRightWidth) || 0);
+      const label = el.querySelector<HTMLElement>(
+        ".domain-switcher__name, .domain-switcher__initial",
+      );
+      // `scrollWidth` is the unclipped text: it still reports the full word
+      // while the span is ellipsized.
+      const text = label ? label.scrollWidth : 0;
+      return Math.max(el.getBoundingClientRect().width, text + chrome);
+    };
+
+    /** One side's width at its widest, labels and hairline gaps included. */
+    const naturalWidth = (el: HTMLElement) => {
       const children = Array.from(el.children) as HTMLElement[];
       if (children.length === 0) return 0;
-      const style = getComputedStyle(el);
-      const gap = Number.parseFloat(style.columnGap || "0") || 0;
+      const gap = Number.parseFloat(getComputedStyle(el).columnGap || "0") || 0;
       let width = 0;
       for (let i = 0; i < children.length; i += 1) {
-        width += children[i].getBoundingClientRect().width;
+        width += naturalOptionWidth(children[i]);
         if (i > 0) width += gap;
       }
       return width;
     };
 
+    /**
+     * How wide the control may grow inside the strip before it starts taking
+     * room from the rail or the trailing cluster. Only the titlebar lens asks:
+     * every other placement owns a fixed width and lets the flex row shrink.
+     */
+    const availableWidth = () => {
+      const lens = switcherEl.closest<HTMLElement>(".window-titlebar__lens");
+      const bar = lens?.parentElement;
+      if (!lens || !bar || bar.clientWidth <= 0) return Number.POSITIVE_INFINITY;
+      const barStyle = getComputedStyle(bar);
+      const barWidth =
+        bar.clientWidth -
+        (Number.parseFloat(barStyle.paddingLeft) || 0) -
+        (Number.parseFloat(barStyle.paddingRight) || 0);
+      const place = bar.getAttribute("data-nav-place");
+      const trailing = bar.querySelector<HTMLElement>(
+        ".window-titlebar__trailing",
+      );
+      const trailingWidth = trailing?.getBoundingClientRect().width ?? 0;
+      // The two outer tracks share the slack equally and each has a floor: the
+      // rail on one side (left/right rail) or nothing on a floating rail, and
+      // the trailing cluster on the other.
+      const railWidth =
+        place === "floating"
+          ? 0
+          : (document
+              .querySelector<HTMLElement>(".nav-rail")
+              ?.getBoundingClientRect().width ?? 0);
+      // A theme can move the wing switcher into the strip's leading corner as a
+      // fixed overlay; the leading floor must clear it even though it is not in
+      // the grid.
+      const wing = bar.querySelector<HTMLElement>(
+        ".chrome-bar--titlebar-left",
+      );
+      const wingFloor = wing ? wing.getBoundingClientRect().right + 8 : 0;
+      const floor = Math.max(trailingWidth, railWidth, wingFloor);
+      const lensStyle = getComputedStyle(lens);
+      const margins =
+        (Number.parseFloat(lensStyle.marginLeft) || 0) +
+        (Number.parseFloat(lensStyle.marginRight) || 0);
+      const lensPadding =
+        (Number.parseFloat(lensStyle.paddingLeft) || 0) +
+        (Number.parseFloat(lensStyle.paddingRight) || 0);
+      const declaredMax = Number.parseFloat(lensStyle.maxWidth);
+      let available = barWidth - 2 * floor - margins - lensPadding;
+      if (Number.isFinite(declaredMax)) {
+        available = Math.min(available, declaredMax - lensPadding);
+      }
+      return Math.max(0, available);
+    };
+
     let frame = 0;
     const apply = () => {
-      const next = Math.ceil(
-        Math.max(contentWidth(leadingEl), contentWidth(trailingEl)),
+      const sideWidth = Math.ceil(
+        Math.max(naturalWidth(leadingEl), naturalWidth(trailingEl)),
       );
-      if (next <= 0) return;
-      const basis = `${next}px`;
+      if (sideWidth <= 0) return;
+      const basis = `${sideWidth}px`;
       for (const el of [leadingEl, trailingEl]) {
-        if (el.style.flexBasis !== basis) {
-          el.style.flexGrow = "1";
-          el.style.flexShrink = "1";
-          el.style.flexBasis = basis;
-        }
+        // Grow is unnecessary — the control is as wide as its content — and the
+        // titlebar's own width below is what makes the row shrink only when the
+        // window really cannot hold the names.
+        if (el.style.flexBasis !== basis) el.style.flexBasis = basis;
+        el.style.flexGrow = "0";
+        el.style.flexShrink = "1";
+      }
+
+      const tabs = switcherEl.querySelector<HTMLElement>(
+        ".domain-switcher__tabs",
+      );
+      if (!tabs) return;
+      const tabsStyle = getComputedStyle(tabs);
+      const tabsPadding =
+        (Number.parseFloat(tabsStyle.paddingLeft) || 0) +
+        (Number.parseFloat(tabsStyle.paddingRight) || 0);
+      const gap = Number.parseFloat(tabsStyle.columnGap || "0") || 0;
+      const overview = refs.current[OVERVIEW_KEY];
+      const overviewWidth = overview?.getBoundingClientRect().width ?? 0;
+      const needed = Math.ceil(
+        2 * sideWidth + overviewWidth + 2 * gap + tabsPadding,
+      );
+      const max = availableWidth();
+      if (Number.isFinite(max)) {
+        tabs.style.width = `${Math.max(0, Math.min(needed, Math.floor(max)))}px`;
+      } else {
+        tabs.style.width = "";
       }
     };
 
@@ -126,11 +224,22 @@ export function DomainSwitcher() {
     for (const child of [...leadingEl.children, ...trailingEl.children]) {
       observer.observe(child);
     }
+    // The strip's room changes with the window and with the rail's width; the
+    // trailing cluster can also come and go with the dock.
+    const lens = switcherEl.closest<HTMLElement>(".window-titlebar__lens");
+    const bar = lens?.parentElement;
+    if (bar) observer.observe(bar);
+    const trailing = bar?.querySelector<HTMLElement>(".window-titlebar__trailing");
+    if (trailing) observer.observe(trailing);
+    const rail = document.querySelector<HTMLElement>(".nav-rail");
+    if (rail) observer.observe(rail);
+    window.addEventListener("resize", apply);
     const fonts = document.fonts?.ready;
     if (fonts) void fonts.then(apply);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      window.removeEventListener("resize", apply);
     };
   }, [centred, leading, trailing]);
 
@@ -252,6 +361,7 @@ export function DomainSwitcher() {
 
   return (
     <div
+      ref={switcherRef}
       className={switcherClass(recipe)}
       data-mode={choice.mode}
       data-arrangement={recipe.arrangement}
