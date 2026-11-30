@@ -169,6 +169,7 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "connectedAgents:dropInvite",
   "map:apply",
   "goals:apply",
+  "career:apply",
   "review:ensure",
   "review:pageEnsure",
   "review:pageWrite",

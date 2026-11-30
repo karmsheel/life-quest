@@ -270,6 +270,7 @@ function ActContent() {
           state={snapshot.map}
           goals={snapshot.goals}
           projects={projects}
+          areas={liveDomains.map((d) => ({ slug: d.slug, name: d.meta.name }))}
           onCommand={(c) => void onMapCommand(c)}
           onSendToAgent={onSendToAgent}
           initialOpenId={taskParam}

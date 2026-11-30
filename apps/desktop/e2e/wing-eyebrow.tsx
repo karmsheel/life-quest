@@ -47,6 +47,7 @@ import DreamPage from "@/pages/DreamPage";
 import VisionPage from "@/pages/VisionPage";
 import IdealStatePage from "@/pages/IdealStatePage";
 import GoalsPage from "@/pages/GoalsPage";
+import SkillsPage from "@/pages/SkillsPage";
 import ChartPage from "@/pages/ChartPage";
 import BlueprintsPage from "@/pages/BlueprintsPage";
 import ProjectsPage from "@/pages/ProjectsPage";
@@ -308,6 +309,7 @@ createRoot(root).render(
                       <Route path="/vision" element={<VisionPage />} />
                       <Route path="/ideal-state" element={<IdealStatePage />} />
                       <Route path="/goals" element={<GoalsPage />} />
+                      <Route path="/skills" element={<SkillsPage />} />
                       <Route path="/chart" element={<ChartPage />} />
                       <Route path="/blueprints" element={<BlueprintsPage />} />
                       <Route path="/projects" element={<ProjectsPage />} />

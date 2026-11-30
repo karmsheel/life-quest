@@ -19,6 +19,15 @@ on the Task Manager board. The five review cadences are built-in recurring items
 - Completing an overdue occurrence MUST schedule the next occurrence after the local day of completion, and MUST NOT schedule a chain of past dates.
 - A review's recurring row MUST be derived from the vault's review index: a review whose window has opened and whose overall review is not marked done MUST be due on the Dashboard.
 - A review's recurring row MUST link to that review's page and MUST NOT carry a tick.
+- Every recurring row on the Dashboard MUST offer a dismissal of that one occurrence,
+  including the built-in review rows.
+- Dismissing an occurrence MUST NOT record it as completed and MUST NOT write a completion
+  to history.
+- Dismissing an operator's recurring occurrence MUST move the next due date to the next
+  occurrence after the local day, without replaying past dates.
+- Dismissing a review occurrence MUST hide only that review window's row: the review
+  notebook stays untouched and the row returns for the next period.
+- A dismissal whose occurrence no longer matches the record's due date MUST be refused.
 - A review's recurring row MUST clear when the review's overall review is marked done.
 - The five reviews MUST NOT be added, paused or deleted as recurring tasks.
 - A recurring task's page link MUST be an internal route and MUST NOT be an external address.

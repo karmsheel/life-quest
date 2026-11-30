@@ -29,6 +29,16 @@ import { weekStartOnOrBefore } from "../period.ts";
 /** How many completions a record keeps. A short trace, not an archive. */
 export const RECURRING_HISTORY_LIMIT = 12;
 
+/**
+ * The key a skipped occurrence is stored under. A review has no record of its
+ * own, so its row id and the day its window opened stand in for one; a task
+ * advances its due date on dismissal, but the key is written too so the act is
+ * not invisible to the log reader.
+ */
+export function dismissalKey(id: string, occurrence: IsoDate): string {
+  return `${id}|${occurrence}`;
+}
+
 /** The four rhythms, in the order the editor offers them. */
 export const RECURRENCE_UNITS = ["day", "week", "month", "year"] as const;
 export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
@@ -363,4 +373,52 @@ export function completeRecurring(
   const updated = recurring.slice();
   updated[index] = next;
   return ok({ ...state, recurring: updated });
+}
+
+/**
+ * Skip one occurrence, without claiming it was done.
+ *
+ * An operator's record advances to its next occurrence after today — the same
+ * backlog rule a completion uses, but with no entry in `history`, so a skipped
+ * day is not reported as finished work. A built-in review has no record to
+ * advance: its row is derived from the review index, so the skip is remembered
+ * under the row's own key until the next period opens.
+ */
+export function dismissRecurring(
+  state: StoreState,
+  id: string,
+  occurrence: IsoDate,
+  ctx: ApplyContext,
+): Result<StoreState> {
+  const issue = dueDateProblem(occurrence);
+  if (issue) return fail("MALFORMED", issue);
+  if (!id.trim()) return fail("NOT_FOUND", "Recurring row not found.");
+
+  const dismissed = {
+    ...(state.dismissedRecurring ?? {}),
+    [dismissalKey(id, occurrence)]: ctx.today,
+  };
+
+  if (id.startsWith("review:")) {
+    return ok({ ...state, dismissedRecurring: dismissed });
+  }
+
+  const recurring = state.recurring ?? [];
+  const index = recurring.findIndex((item) => item.id === id);
+  if (index < 0) return fail("NOT_FOUND", "Recurring task not found.");
+  const current = recurring[index];
+  if (current.paused) {
+    return fail("MALFORMED", "A paused recurring task is not due.");
+  }
+  // A stale menu must not skip a newer occurrence the operator has not seen.
+  if (current.dueDate !== occurrence) {
+    return fail("MALFORMED", "That occurrence is no longer due.");
+  }
+  const floor = compareIso(occurrence, ctx.today) > 0 ? occurrence : ctx.today;
+  const updated = recurring.slice();
+  updated[index] = {
+    ...current,
+    dueDate: nextOccurrenceAfter(current.recurrence, floor),
+  };
+  return ok({ ...state, recurring: updated, dismissedRecurring: dismissed });
 }

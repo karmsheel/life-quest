@@ -60,8 +60,8 @@ card to a fresh companion chat under a confirmation.
 6. Open a card by choosing its title. The editor lets you change:
    - **Notes** — saved when the field loses focus.
    - **Column** — the same six columns the board draws.
-   - **Goal**, **Project**, **Date**, and **Week item** (Year, Monday, Item) — what the card
-     points at.
+   - **Goal**, **Project**, **Area**, **Date**, and **Week item** (Year, Monday, Item) — what the card
+     points at. **Area** offers the live life areas; **No area** clears the link.
 7. Use the card's three-dot actions menu for **Edit details** / **Hide details** and
    **Delete**. Deleting is immediate; there is no confirmation dialog on the card menu.
 8. A task is completed by moving it to **Done** — by drag, by the editor's **Column**
@@ -151,8 +151,8 @@ ticked on the card, and a page link is an internal route. They are restated in
 | **Tasks** heading | The board's name and a count of every task on it. |
 | Board quick add | **Add a task…** and **Add task**; new cards land in **Backlog**. |
 | Column add | **Add a task** at the foot of each column, opening a composer for that column. |
-| Task card | Title, a drag grip, the **Added by agent** glyph when the companion created it, a three-dot actions menu, and metadata chips for the linked goal, project, scheduled date and week item. |
-| Card editor | **Notes**, **Column**, **Goal**, **Project**, **Date**, **Week item** (Year / Monday / Item). |
+| Task card | Title, a drag grip, the **Added by agent** glyph when the companion created it, a three-dot actions menu, and metadata chips for the linked goal, project, area, scheduled date and week item. |
+| Card editor | **Notes**, **Column**, **Goal**, **Project**, **Area**, **Date**, **Week item** (Year / Monday / Item). |
 | Card menu | **Edit details** / **Hide details**, and **Delete**. |
 | **Send to agent** | A raised key under the card's reading content; disabled while a send is in flight. |
 | **Recurring tasks** | The standing list below the board: a count, **Add recurring task**, and one row per recurring task; **No recurring tasks yet.** when there are none. |
@@ -162,9 +162,11 @@ ticked on the card, and a page link is an internal route. They are restated in
 | **Recent activity** | The last five life-log entries for the current lens, then **View full log →**. |
 
 Card metadata is drawn as chips: a goal chip shows the goal's name, a project chip the
-project's title, a date chip a short date such as "Oct 22", and a week chip the linked week
-item's own text. A chip whose target has disappeared is marked **Missing goal**,
-**Missing project** or **Week item**, with a warning tooltip — the task still holds the id.
+project's title, an area chip the live area's name, a date chip a short date such as
+"Oct 22", and a week chip the linked week item's own text. A chip whose target has
+disappeared is marked **Missing goal**, **Missing project**, the slug with
+**(missing)** for an area, or **Week item**, with a warning tooltip — the task still
+holds the id.
 A card's title renders at the column heading's own size, so the board reads as one surface
 rather than a page of blocks.
 

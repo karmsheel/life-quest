@@ -227,6 +227,11 @@ export function ComposerModelControls({
         <ChevronDown size={11} aria-hidden />
       </button>
 
+      {/* A hairline between the two picks, in place of the borders they wore. */}
+      {supportsReasoning ? (
+        <span className="chat-panel__pill-divider" aria-hidden />
+      ) : null}
+
       {openMenu === "model" ? (
         <div
           className="chat-panel__composer-menu chat-panel__composer-menu--model"

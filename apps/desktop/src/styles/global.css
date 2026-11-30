@@ -1105,14 +1105,16 @@ a {
 /* The build number's slot under the lockup: a column, centred on the rail. The
    number is the control (see `UpdateBadge`); "Update available" is the line under
    it, centred on the same axis, and only while there is something to install.
-   The slot is carved out of the header's drag band. The thin rail hides it:
-   56px cannot hold the version as a target. */
+   The gap under the number matches the header's gap above it, so the badge sits
+   evenly between the lockup and the caption. The slot is carved out of the
+   header's drag band. The thin rail hides it: 56px cannot hold the version as a
+   target. */
 .nav-rail__version {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.45rem;
   max-width: 100%;
   min-width: 0;
   -webkit-app-region: no-drag;
@@ -1951,25 +1953,11 @@ a {
   font-weight: 600;
 }
 
-.domains-manager__create {
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  padding: 0.9rem 1rem;
+/* The page's one act sits at the top; the name it needs is asked in the
+   create-area popup, not in a form at the foot of the page. */
+.domains-manager__header {
   display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.domains-manager__create-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  align-items: flex-end;
-}
-
-.domains-manager__name-field {
-  flex: 1 1 12rem;
-  min-width: 8rem;
+  justify-content: flex-end;
 }
 
 .domains-manager__grid {
@@ -3002,7 +2990,7 @@ a {
   margin-top: 0.25rem;
 }
 
-/* —— Confirm dialog —— */
+/* —— In-window dialogs: confirm & create-area —— */
 /* The app's own confirmation, centred in the application window. A
    `window.confirm` is owned by the platform and centres on the display instead,
    which a half-width window shows as a dialog floating over the desktop.
@@ -3013,8 +3001,10 @@ a {
    token is the ink, so at night the veil was paper-white (a struck-out page
    rather than a dimmed one) and by day it was a grey wash. The backdrop lives on
    `body` (see `ConfirmDialog`), so its z-index orders it in the window's stack
-   rather than in the column of whatever pane asked the question. */
-.confirm-dialog-backdrop {
+   rather than in the column of whatever pane asked the question. The
+   create-area popup shares this scrim and the same modal promise. */
+.confirm-dialog-backdrop,
+.create-area-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -3049,6 +3039,39 @@ a {
 }
 
 .confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* —— Create-area popup —— */
+/* The name-and-Enter prompt behind the top button. Same card material as the
+   confirm dialog, one step narrower because it asks for exactly one field. */
+.create-area-dialog {
+  width: min(22rem, 100%);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  padding: 1rem 1.1rem 1.1rem;
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.create-area-dialog__title {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.create-area-dialog__hint {
+  margin: 0 0 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.create-area-dialog__field {
+  margin-bottom: 0.9rem;
+}
+
+.create-area-dialog__actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
@@ -5696,6 +5719,125 @@ a.home-mini-list__link:hover {
   line-height: 1.35;
   color: var(--fg);
   min-width: 0;
+}
+
+/* The task line is a button, not a link: it opens this card's own detail
+   popover. It reads exactly like the old plain text until the hand arrives. */
+.home-task-row__open {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-task-row__open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.18em;
+}
+
+.home-task-row__open:focus-visible,
+.home-task-row__area:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The row's own area selector: small enough to sit on the line without
+   turning it into a form, but wide enough to name a seeded area. */
+.home-task-row__area {
+  flex: 0 0 auto;
+  max-width: 7rem;
+  margin-left: auto;
+  padding: 0.1rem 0.25rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.home-recurring-row__actions {
+  margin: -0.2rem -0.2rem 0 0;
+}
+
+/* A due row's menu sits on top of the card below it, so its own stacking
+   context has to be above the neighbouring rows. */
+.home-recurring-row .home-recurring-row__actions .task-card__menu {
+  z-index: 8;
+}
+
+/* The task detail card. Portalled to `body`, so it is ordered above the
+   shell's chrome and cannot be clipped by the Dashboard's own scroll box. */
+.home-task-detail {
+  position: fixed;
+  z-index: 70;
+  width: 22rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: min(70vh, 34rem);
+  overflow: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+.home-task-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.home-task-detail__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.home-task-detail__close {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-task-detail__close:hover {
+  background: var(--bg-subtle);
+  color: var(--fg);
+}
+
+.home-task-detail .task-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.6rem;
+}
+
+.home-task-detail .task-week-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.home-task-detail .task-week-item legend {
+  grid-column: 1 / -1;
 }
 
 /* —— Form feedback —— */
@@ -9830,12 +9972,16 @@ button.chat-panel__activity-line:hover {
   margin-top: 0.1rem;
 }
 
-/* The cards this chat is about, stacked above the field. Three pills can arrive
-   at once, and the composer column is narrower than the board, so the row wraps
-   instead of squeezing the field or pushing the send control off the edge. */
+/* Everything that rides the next turn but is not something either side said:
+   the card pills and the page pill, on one line above the field. The row never
+   wraps — the pills' labels already ellipsize and their `min-width: 0` lets
+   them give up width on a narrow dock, so the context stays a single line and
+   the field keeps its height. `align-items: center` keeps the two pill shapes
+   on the same baseline. */
 .chat-panel__contexts {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 0.3rem;
   min-width: 0;
 }
@@ -9994,10 +10140,11 @@ button.chat-panel__activity-line:hover {
 /* The composer's surface: the field the operator writes in and the control row
    that belongs to it, inside one accent ring. The ring used to be the field's
    own border with the row one gap under it; now the box owns the ring, so the
-   model and thinking picks, the send control, the add control and the
-   page pill are all visibly part of the composer rather than a footer under it.
-   `position: relative` is what anchors the pills' menus — they open upward over
-   the transcript, because the composer is the bottom of the panel. */
+   model and thinking picks, the send control, the add control and the waiting
+   receipt are all visibly part of the composer rather than a footer under it.
+   The page pill rides the context line above the box instead. `position:
+   relative` is what anchors the pills' menus — they open upward over the
+   transcript, because the composer is the bottom of the panel. */
 .chat-panel__composer-box {
   position: relative;
   display: flex;
@@ -10020,8 +10167,8 @@ button.chat-panel__activity-line:hover {
 }
 
 /* The row inside the box's bottom edge. The leading cluster is what a turn can
-   carry; the trailing cluster is what it runs on and how it goes. The row keeps
-   the box's width and its own end padding, so the leading control sits at the
+   carry and what it runs on; the trailing cluster is only how it goes. The row
+   keeps the box's width and its own end padding, so the add control sits at the
    bottom left corner and the send control at the bottom right. */
 .chat-panel__composer-dock {
   display: flex;
@@ -10031,9 +10178,9 @@ button.chat-panel__activity-line:hover {
   padding: 0 0.4rem 0.4rem 0.45rem;
 }
 
-/* The leading cluster: add, receipt, page pill, waiting receipt. `min-width: 0`
-   lets a long page name or file name ellipsize instead of pushing the trailing
-   cluster off the row. */
+/* The leading cluster: add, the model and thinking picks, waiting receipt.
+   `min-width: 0` lets a long file name or model label ellipsize instead of
+   pushing the send control off the row. */
 .chat-panel__composer-lead {
   display: flex;
   align-items: center;
@@ -10042,10 +10189,9 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
 }
 
-/* The trailing cluster: the runtime picks, then the send/stop control, at the
-   bottom right where a thought is finished. It may give up width — the pills'
-   labels ellipsize — because the dock can be dragged down to its 300px floor
-   and the send control must not be pushed off the row. */
+/* The trailing cluster: only the send/stop control now, at the bottom right
+   where a thought is finished. It gives up no width, so the labels of the picks
+   in the leading cluster are what ellipsize on a narrow dock. */
 .chat-panel__composer-trail {
   display: flex;
   align-items: center;
@@ -10055,9 +10201,8 @@ button.chat-panel__activity-line:hover {
   margin-left: auto;
 }
 
-/* What the composer carries beside the add control: the page pill and, when one
-   is waiting, the receipt itself. `min-width: 0` lets a long page name or file
-   name ellipsize rather than push the trailing cluster off the row's right end. */
+/* The receipt waiting beside the runtime picks: `min-width: 0` lets a long file
+   name ellipsize rather than push the send control off the row's right end. */
 .chat-panel__receipts {
   display: flex;
   align-items: center;
@@ -10080,13 +10225,13 @@ button.chat-panel__activity-line:hover {
   border: 0;
 }
 
-/* The page the next turn will quote, beside the add control.
+/* The page the next turn will quote, beside the card pills above the field.
    It wears the receipt's shape and the footer line's proportions: one icon, the
-   screen's own name, and a small word for the state. The line under the field is
-   short, so the pill shrinks before it pushes the runtime pick off the right end
-   — `min-width: 0` plus an ellipsized label does that, and `max-width` stops a
-   long page name from spending the field's whole width. Off is the same pill,
-   drained: a control that disappeared when used could not be turned back on. */
+   screen's own name, and a small word for the state. The context line is short,
+   so the pill shrinks before it pushes a card pill off the edge — `min-width: 0`
+   plus an ellipsized label does that, and `max-width` stops a long page name
+   from spending the field's whole width. Off is the same pill, drained: a
+   control that disappeared when used could not be turned back on. */
 .chat-panel__page {
   display: inline-flex;
   align-items: center;
@@ -10713,18 +10858,15 @@ button.chat-panel__activity-line:hover {
   background: currentColor;
 }
 
-/* The model and thinking pills: the right end of the composer's control row,
-   the dock's take on the two pills in the Hermes Desktop composer. `margin-left:
-   auto` is what holds them at the row's trailing edge — the add and receipt
-   controls own its leading end. The wrapper paints nothing and is not a
-   positioning context; the pills' menus anchor to `.chat-panel__composer-box`
-   and open upward over the transcript. */
+/* The model and thinking pills: now at the left of the composer's control row,
+   beside the add control, in the spot the page pill used to occupy. The wrapper
+   paints nothing and is not a positioning context; the pills' menus anchor to
+   `.chat-panel__composer-box` and open upward over the transcript. */
 .chat-panel__composer-controls {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  margin-left: auto;
 }
 
 .chat-panel__pill {
@@ -10735,8 +10877,7 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
   height: 1.5rem;
   padding: 0 0.4rem;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -10756,15 +10897,24 @@ button.chat-panel__activity-line:hover {
 
 /* A pick of the operator's own reads brighter than the profile default it is
    overriding, and carries the small dot the Desktop pill uses for a pin — the
-   one sign that a turn is not running on the gateway's default any more. */
+   one sign that a turn is not running on the gateway's default any more. The
+   picked state is colour and dot only: both chips stay borderless. */
 .chat-panel__pill[data-override="true"] {
   color: var(--fg);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+/* The one line between the two borderless picks: a hairline in the gap rather
+   than a box around each label. */
+.chat-panel__pill-divider {
+  flex: none;
+  width: 1px;
+  height: 0.875rem;
+  background: var(--border);
 }
 
 /* The label ellipsizes rather than holding the pill open: the dock's control
-   row has the page pill on its leading side and the send control after the
-   pills, so a long model name has to give up width on a narrow dock. */
+   row has the add control on the picks' leading side and the send control at
+   the far end, so a long model name has to give up width on a narrow dock. */
 .chat-panel__pill-label {
   min-width: 0;
   overflow: hidden;

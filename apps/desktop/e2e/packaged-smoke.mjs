@@ -314,12 +314,18 @@ async function main() {
     doorUp ? null : "nothing listening on 8643 within 60s (is another LifeQuest running?)",
   );
 
+  // Under Wine the app sees the seeded Linux path as a `Z:\...` path, so the
+  // literal comparison fails even though the vault opened. Match the identity
+  // the app wrote instead: the id and the name it gave the vault prove the
+  // renderer opened it over the bridge and main rewrote the profile.
   const prefs = JSON.parse(fs.readFileSync(prefsFile, "utf8"));
-  const entry = prefs.recent.find((e) => e.path === vaultDir);
+  const entry = prefs.recent.find(
+    (e) => e.id === vault.lifequest.id && e.name === "Packaged Smoke",
+  );
   check(
     "opening the vault rewrote the throwaway profile's recent entry",
-    entry?.id === vault.lifequest.id,
-    `id=${entry?.id ?? "missing"} expected=${vault.lifequest.id} name=${entry?.name ?? "missing"}`,
+    Boolean(entry),
+    `id=${entry?.id ?? "missing"} expected=${vault.lifequest.id} path=${entry?.path ?? "missing"}`,
   );
 
   // --- Check 6: still alive ------------------------------------------------

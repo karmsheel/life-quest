@@ -7,6 +7,7 @@ import {
   CalendarRange,
   FolderKanban,
   GripVertical,
+  Layers,
   MoreVertical,
   PencilLine,
   Plus,
@@ -38,10 +39,15 @@ import { useTaskDrag } from "./useTaskDrag";
  */
 export type SendToAgentResult = { ok: true } | { ok: false; error: string };
 
+/** The area options a task's picker shows: a slug and the name to print. */
+export type TaskAreaOption = { slug: string; name: string };
+
 type Props = {
   state: StoreState;
   goals: Goal[];
   projects: Project[];
+  /** Live areas for the task's Area field; an empty list hides the picker. */
+  areas?: TaskAreaOption[];
   onCommand: (command: MapCommand) => void;
   /**
    * Put one task in front of an agent in a new chat and open that chat. The page
@@ -181,11 +187,12 @@ function weekItemText(
   return label?.replace(/\s*\(weekly\)$/, "") ?? null;
 }
 
-function patchLinks(task: Task, patch: TaskLinks): TaskLinks {
+export function patchTaskLinks(task: Task, patch: TaskLinks): TaskLinks {
   const next: TaskLinks = { ...task.links, ...patch };
   if ("goalId" in patch && !patch.goalId) delete next.goalId;
   // A project link survives a goal change; clearing the select removes it.
   if ("projectId" in patch && !patch.projectId) delete next.projectId;
+  if ("domainSlug" in patch && !patch.domainSlug) delete next.domainSlug;
   if ("date" in patch && !patch.date) delete next.date;
   if ("weekItem" in patch && !patch.weekItem) delete next.weekItem;
   return next;
@@ -195,6 +202,7 @@ export function TaskBoard({
   state,
   goals,
   projects,
+  areas = [],
   onCommand,
   onSendToAgent,
   initialOpenId = null,
@@ -450,6 +458,7 @@ export function TaskBoard({
                         dragging={draggingId === task.id}
                         goals={goals}
                         projects={projects}
+                        areas={areas}
                         missingGoal={
                           Boolean(task.links.goalId) &&
                           !goals.some((g) => g.id === task.links.goalId)
@@ -564,6 +573,7 @@ function TaskCard({
   dragging,
   goals,
   projects,
+  areas,
   missingGoal,
   missingWeekItem,
   state,
@@ -578,6 +588,7 @@ function TaskCard({
   dragging: boolean;
   goals: Goal[];
   projects: Project[];
+  areas: TaskAreaOption[];
   missingGoal: boolean;
   missingWeekItem: boolean;
   state: StoreState;
@@ -600,6 +611,9 @@ function TaskCard({
   const project = task.links.projectId
     ? projects.find((p) => p.id === task.links.projectId)
     : undefined;
+  const areaName = task.links.domainSlug
+    ? (areas.find((a) => a.slug === task.links.domainSlug)?.name ?? null)
+    : null;
   const missingProject = Boolean(task.links.projectId) && !project;
   const weekText = task.links.weekItem
     ? weekItemText(state, task.links.weekItem)
@@ -655,6 +669,7 @@ function TaskCard({
 
       {task.links.goalId ||
       task.links.projectId ||
+      task.links.domainSlug ||
       task.links.date ||
       task.links.weekItem ? (
         <div className="task-card__meta">
@@ -680,6 +695,14 @@ function TaskCard({
                   ? "This task points at a project that no longer exists"
                   : "Linked project"
               }
+            />
+          ) : null}
+          {task.links.domainSlug ? (
+            <TaskChip
+              icon={<Layers size={11} aria-hidden />}
+              label={areaName ?? `${task.links.domainSlug} (missing)`}
+              danger={!areaName}
+              title={areaName ? "Task area" : "This task points at an area that is no longer live"}
             />
           ) : null}
           {task.links.date ? (
@@ -750,6 +773,7 @@ function TaskCard({
           task={task}
           goals={goals}
           projects={projects}
+          areas={areas}
           missingWeekItem={missingWeekItem}
           state={state}
           onCommand={onCommand}
@@ -896,10 +920,11 @@ function TaskCardMenu({
   );
 }
 
-function TaskEditor({
+export function TaskEditor({
   task,
   goals,
   projects,
+  areas = [],
   missingWeekItem,
   state,
   onCommand,
@@ -907,6 +932,7 @@ function TaskEditor({
   task: Task;
   goals: Goal[];
   projects: Project[];
+  areas?: TaskAreaOption[];
   missingWeekItem: boolean;
   state: StoreState;
   onCommand: (command: MapCommand) => void;
@@ -938,7 +964,7 @@ function TaskEditor({
       onCommand({
         type: "updateTask",
         id: task.id,
-        links: patchLinks(task, { date: date || undefined }),
+        links: patchTaskLinks(task, { date: date || undefined }),
       });
     }
   }
@@ -964,7 +990,7 @@ function TaskEditor({
       onCommand({
         type: "updateTask",
         id: task.id,
-        links: patchLinks(task, { weekItem: next }),
+        links: patchTaskLinks(task, { weekItem: next }),
       });
     }
   }
@@ -989,6 +1015,8 @@ function TaskEditor({
   const pickerGoals = goalPickerOptions(goals, task.links.goalId);
   const selectedProject = task.links.projectId ?? "";
   const pickerProjects = projectPickerOptions(projects, task.links.projectId);
+  const selectedArea = task.links.domainSlug ?? "";
+  const areaInPicker = areas.some((a) => a.slug === selectedArea);
 
   return (
     <div className="task-editor">
@@ -1030,7 +1058,7 @@ function TaskEditor({
             onCommand({
               type: "updateTask",
               id: task.id,
-              links: patchLinks(task, { goalId }),
+              links: patchTaskLinks(task, { goalId }),
             });
           }}
         >
@@ -1052,7 +1080,7 @@ function TaskEditor({
             onCommand({
               type: "updateTask",
               id: task.id,
-              links: patchLinks(task, { projectId }),
+              links: patchTaskLinks(task, { projectId }),
             });
           }}
         >
@@ -1060,6 +1088,32 @@ function TaskEditor({
           {pickerProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="task-editor__field">
+        Area
+        <select
+          value={selectedArea}
+          aria-label={`${task.title} area`}
+          data-testid="task-area-select"
+          onChange={(e) => {
+            const domainSlug = e.target.value || undefined;
+            onCommand({
+              type: "updateTask",
+              id: task.id,
+              links: patchTaskLinks(task, { domainSlug }),
+            });
+          }}
+        >
+          <option value="">No area</option>
+          {selectedArea && !areaInPicker ? (
+            <option value={selectedArea}>{selectedArea} (missing)</option>
+          ) : null}
+          {areas.map((a) => (
+            <option key={a.slug} value={a.slug}>
+              {a.name}
             </option>
           ))}
         </select>

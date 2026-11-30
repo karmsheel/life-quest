@@ -28,6 +28,7 @@ export function emptyState(): StoreState {
     years: [],
     tasks: [],
     recurring: [],
+    dismissedRecurring: {},
     liveDays: {},
     aboutMe: "",
   };

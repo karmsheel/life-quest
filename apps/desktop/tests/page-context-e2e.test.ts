@@ -111,15 +111,13 @@ type Sample = {
   plus: { label: string | null; svgs: number; icon: string | null } | null;
   line: { children: string[] } | null;
   inLine: boolean;
-  plusBeforePill: boolean;
-  plusLeftOfPill: boolean;
-  sameRow: boolean;
-  /** The composer box's own rect, and where the pill sits in it. */
+  /** The composer box's own rect, and where the pill sits above it. */
   box: { left: number; right: number; top: number; bottom: number; width: number; height: number } | null;
   fieldBottom: number | null;
-  pillInBox: boolean;
-  pillBelowField: boolean;
-  pillOnBoxLeftHalf: boolean;
+  pillAboveField: boolean;
+  pillOutsideBox: boolean;
+  pillInColumn: boolean;
+  pillOnLeftHalf: boolean;
   pageHeading: string | null;
   railText: string | null;
   calls: number;
@@ -146,8 +144,8 @@ describe("page context e2e", () => {
     const byName = new Map(report.checks.scenarios.map((s) => [s.name, s]));
     for (const name of [
       "the-pill-is-on-by-default",
-      "the-pill-sits-beside-the-add-control",
-      "the-pill-sits-inside-the-composer-box",
+      "the-pill-sits-on-the-context-line",
+      "the-pill-sits-above-the-composer-box",
       "clicking-the-pill-turns-it-off",
       "a-turn-sent-while-off-quotes-nothing",
       "walking-to-another-page-turns-it-back-on",
@@ -161,22 +159,23 @@ describe("page context e2e", () => {
       assert.equal(scenario.pass, true, `${driver} failed ${name}: ${scenario.detail ?? ""}`);
     }
 
-    // Landing: on, named the way the rail names it, and beside the add
-    // control rather than somewhere else on the line.
+    // Landing: on, named the way the rail names it, on the context line with
+    // the card pills. The add control is still in the composer's own row.
     const landing = report.checks.landing;
     assert.equal(landing.path, "/home");
     assert.equal(landing.pill?.label, "Dashboard");
     assert.equal(landing.pill?.state, "on");
     assert.equal(landing.pill?.pressed, "true");
-    assert.equal(landing.plusBeforePill, true, "the pill is not after the add control");
-    assert.equal(landing.inLine, true, "the pill left the composer's receipts group");
+    assert.equal(landing.inLine, true, "the pill left the context row");
+    assert.equal(landing.line?.children.includes("chat-panel__page"), true);
     assert.equal(landing.plus?.label, "Attach a file", "the add control changed");
 
-    // The pill is part of the one bordered composer box now: inside the box's
-    // bottom edge, under the field, and on the box's bottom-left half.
-    assert.equal(landing.pillInBox, true, "the pill left the composer box");
-    assert.equal(landing.pillBelowField, true, "the pill is not under the field");
-    assert.equal(landing.pillOnBoxLeftHalf, true, "the pill is not on the box's left half");
+    // The pill sits above the composer box now, inside the composer's column
+    // and on its left half.
+    assert.equal(landing.pillAboveField, true, "the pill is not above the field");
+    assert.equal(landing.pillOutsideBox, true, "the pill is still in the composer box");
+    assert.equal(landing.pillInColumn, true, "the pill left the composer's column");
+    assert.equal(landing.pillOnLeftHalf, true, "the pill is not on the box's left half");
 
     // Off is a state, not a disappearance: the pill and its name stay put.
     assert.equal(report.checks.off?.state, "off");

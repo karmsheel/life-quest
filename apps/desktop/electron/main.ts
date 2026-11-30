@@ -68,6 +68,7 @@ import {
 import {
   deadlinePressureGoals,
   daysUntilDeadline,
+  todayLocalIso as localIsoDate,
 } from "@lifequest/vault-core/pure";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -351,14 +352,6 @@ const DEFAULT_OVERLAY_SYMBOL = "#e8e4dc";
 
 function usesTitleBarOverlay(): boolean {
   return process.platform === "win32" || process.platform === "linux";
-}
-
-function localIsoDate(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
 }
 
 /**
@@ -1366,6 +1359,8 @@ function registerIpcHandlers() {
   ipcMain.handle("goals:apply", (_e, command: Parameters<typeof vault.goalsApply>[0]) =>
     vault.goalsApply(command),
   );
+  ipcMain.handle("career:get", () => vault.careerGet());
+  ipcMain.handle("career:apply", (_e, command: unknown) => vault.careerApply(command));
   ipcMain.handle("automation:list", () => vault.automationList());
   ipcMain.handle("automation:create", (_e, input: unknown) =>
     vault.automationCreate(input),

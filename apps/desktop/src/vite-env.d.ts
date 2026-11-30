@@ -34,6 +34,8 @@ import type {
   AutomationInput,
   AutomationRecord,
   AutomationRunPatch,
+  CareerBook,
+  CareerCommand,
   AnalyticsMatrix,
   MetricDefinition,
   MetricDefinitionDraft,
@@ -822,6 +824,8 @@ type LifequestApi = {
   mapGetState: () => Promise<Result<MapStoreState>>;
   mapApply: (command: MapCommand) => Promise<Result<VaultSnapshot>>;
   goalsApply: (command: GoalsCommand) => Promise<Result<VaultSnapshot>>;
+  careerGet: () => Promise<Result<CareerBook>>;
+  careerApply: (command: CareerCommand) => Promise<Result<CareerBook>>;
   automationList: () => Promise<Result<AutomationRecord[]>>;
   automationCreate: (input: AutomationInput) => Promise<Result<AutomationRecord[]>>;
   automationUpdate: (

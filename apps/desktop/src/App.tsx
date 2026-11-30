@@ -30,6 +30,7 @@ import VisionPage from "@/pages/VisionPage";
 import IdealStatePage from "@/pages/IdealStatePage";
 import ImagesPage from "@/pages/ImagesPage";
 import GoalsPage from "@/pages/GoalsPage";
+import SkillsPage from "@/pages/SkillsPage";
 import ProjectPage from "@/pages/ProjectPage";
 import ProjectsPage from "@/pages/ProjectsPage";
 import HomePage from "@/pages/HomePage";
@@ -133,6 +134,7 @@ function AppRoutes() {
           <Route path="/ideal-state" element={<IdealStatePage />} />
           <Route path="/images" element={<ImagesPage />} />
           <Route path="/goals" element={<GoalsPage />} />
+          <Route path="/skills" element={<SkillsPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/chart" element={<ChartPage />} />

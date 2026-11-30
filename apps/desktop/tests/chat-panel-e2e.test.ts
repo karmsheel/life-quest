@@ -424,8 +424,8 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
       menuClosed: boolean;
       pills: Pill[];
       /** The row inside the composer box's bottom edge: the dock, the add
-       *  and page controls leading it, and the runtime pick trailing it. Null
-       *  when any required control is missing. */
+       *  control and runtime picks leading it. The page pill now belongs to the
+       *  context row above the box. Null when a required control is missing. */
       line: {
         fieldBottom: number;
         box: { left: number; right: number; top: number; bottom: number; width: number };
@@ -433,15 +433,19 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
         plus: { left: number; right: number; top: number; bottom: number; width: number };
         page: { left: number; right: number; top: number; bottom: number; width: number } | null;
         pick: { left: number; right: number; top: number; bottom: number; width: number };
+        contexts: { left: number; right: number; top: number; bottom: number; width: number };
         dockInsideBox: boolean;
         dockBelowField: boolean;
         controlsInsideBox: boolean;
         controlsBelowField: boolean;
         sameRow: boolean;
-        plusLeftOfPage: boolean | null;
-        pageLeftOfPick: boolean | null;
+        plusLeftOfPick: boolean | null;
         plusLeadsRow: boolean;
-        pickRightGap: number;
+        pageInContexts: boolean;
+        pageAboveBox: boolean;
+        pageAboveField: boolean;
+        dividerBetweenPills: boolean;
+        dividerWidth: number | null;
       } | null;
     };
     defaultThinking: { rows: string[]; closedByEscape: boolean };
@@ -542,28 +546,27 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
       assert.equal(
         report.initial.line!.controlsInsideBox && report.initial.line!.controlsBelowField,
         true,
-        "the add/page/pick controls are not inside the box below the field",
+        "the add and pick controls are not inside the box below the field",
       );
       assert.equal(
-        report.initial.line!.plusLeadsRow && report.initial.line!.plusLeftOfPage,
+        report.initial.line!.plusLeadsRow && report.initial.line!.plusLeftOfPick,
         true,
-        `the add control does not lead the row: plus ${JSON.stringify(report.initial.line!.plus)} page ${JSON.stringify(report.initial.line!.page)}`,
-      );
-      assert.equal(
-        report.initial.line!.pageLeftOfPick,
-        true,
-        `the page pill is not left of the runtime pick: page ${JSON.stringify(report.initial.line!.page)} pick ${JSON.stringify(report.initial.line!.pick)}`,
-      );
-      assert.equal(
-        report.initial.line!.pageLeftOfPick,
-        true,
-        `the page pill is not left of the runtime pick: page ${JSON.stringify(report.initial.line!.page)} pick ${JSON.stringify(report.initial.line!.pick)}`,
+        `the add control does not lead the picks: plus ${JSON.stringify(report.initial.line!.plus)} pick ${JSON.stringify(report.initial.line!.pick)}`,
       );
       assert.equal(report.initial.line!.sameRow, true, "the dock's controls are not on one row");
-      assert.ok(
-        report.initial.line!.pickRightGap >= 0 && report.initial.line!.pickRightGap <= 12,
-        `the runtime pick is ${report.initial.line!.pickRightGap}px from the dock's right end`,
+      assert.equal(
+        report.initial.line!.pageInContexts &&
+          report.initial.line!.pageAboveBox &&
+          report.initial.line!.pageAboveField,
+        true,
+        `the page pill did not move to the context row: page ${JSON.stringify(report.initial.line!.page)} contexts ${JSON.stringify(report.initial.line!.contexts)}`,
       );
+      assert.equal(
+        report.initial.line!.dividerBetweenPills,
+        true,
+        "no hairline between the two borderless picks",
+      );
+      assert.equal(report.initial.line!.dividerWidth, 1);
       assert.equal(report.initial.pills.length, 2, "expected exactly the model and thinking pills");
       assert.equal(report.initial.pills[0]?.label, "space-bunny-alpha", "the model pill lost the default label");
       assert.equal(report.initial.pills[0]?.override, "false", "an unpicked model pill claimed an override");

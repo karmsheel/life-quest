@@ -123,7 +123,14 @@ type Sample = {
   titleRow: Box | null;
   overlay: OverlaySample | null;
   panel:
-    | { box: Box; centre: Centre; className: string; inOverlay: boolean }
+    | {
+        box: Box;
+        centre: Centre;
+        className: string;
+        inOverlay: boolean;
+        borderTopWidth: number;
+        borderTopStyle: string;
+      }
     | null;
   chrome: { box: Box; inPanel: boolean; borderBottom: string } | null;
   title: {
@@ -173,6 +180,7 @@ type Sample = {
     actionText?: string | null;
     actionDisabled?: boolean | null;
     actionSvg?: boolean | null;
+    actionRadius?: number | null;
   };
   editor: {
     box: Box;
@@ -181,6 +189,9 @@ type Sample = {
     inNote: boolean;
     inPanel: boolean;
     inputValue: string | null;
+    borderTopWidth: number;
+    borderTopStyle: string;
+    backgroundColor: string;
   } | null;
   focusInput: { value: string; focused: boolean; ariaLabel: string | null } | null;
   noteLiveInsideOverlay: number;
@@ -712,6 +723,22 @@ describe("daily note focus mode", () => {
     assert.equal(focusActions.actionText, "Analyze note", `the act reads ${JSON.stringify(focusActions.actionText)}`);
     assert.equal(focusActions.actionSvg, true, "the act carries no icon");
 
+    // The shape the page draws its keys with, restated inside the sheet: the
+    // overlay is portalled out of `.daily-note`, so it cannot inherit the page's
+    // `--radius-xs` step. The act must be a rounded rectangle, not the
+    // primitive's pill — and the page's own trigger is the step it has to match.
+    const pageKeyRadius = opened.trigger.present ? opened.trigger.radius : null;
+    assert.ok(pageKeyRadius !== null, "the page's keys are gone, so the act has no step to match");
+    assert.equal(
+      focusActions.actionRadius,
+      pageKeyRadius,
+      `the foot's act is ${focusActions.actionRadius}px, the page's keys are ${pageKeyRadius}px`,
+    );
+    assert.ok(
+      (focusActions.actionRadius ?? Number.POSITIVE_INFINITY) < 20,
+      `the foot's act is still a pill: ${focusActions.actionRadius}px`,
+    );
+
     // The sheet's title is the frame's ACCESSIBLE name, not a piece of chrome:
     // the page the operator reads is headed by the date and nothing else. So the
     // title must still be in the document (the dialog is labelled by it) but must
@@ -782,6 +809,25 @@ describe("daily note focus mode", () => {
       opened.noteLiveInsideOverlay,
       1,
       `the sheet draws ${opened.noteLiveInsideOverlay} note boxes, expected exactly 1`,
+    );
+
+    // The editor is the page, not a box set into one: it paints no hairline and
+    // no fill of its own, so the sheet's own edge is the only frame around the
+    // prose. The panel keeps its border — removing the inner rectangle must not
+    // remove the page's edge with it.
+    assert.equal(
+      opened.editor.borderTopWidth,
+      0,
+      `the focus editor still paints an inner border: ${opened.editor.borderTopStyle} ${opened.editor.borderTopWidth}px`,
+    );
+    assert.equal(
+      alphaOf(opened.editor.backgroundColor),
+      0,
+      `the focus editor still paints its own fill: ${opened.editor.backgroundColor}`,
+    );
+    assert.ok(
+      (opened.panel?.borderTopWidth ?? 0) >= 1,
+      `the sheet's own edge is gone too: ${opened.panel?.borderTopStyle} ${opened.panel?.borderTopWidth}px`,
     );
 
     // The scrim is the app stepped back: blurred and dimmed, not opaque.

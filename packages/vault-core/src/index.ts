@@ -72,6 +72,7 @@ export {
   isTaskColumn,
   RECURRENCE_UNITS,
   RECURRING_HISTORY_LIMIT,
+  dismissalKey,
   isRecurrence,
   nextOccurrenceAfter,
   occurrenceOnOrAfter,
@@ -134,6 +135,7 @@ export {
   isoWeekOf,
   type IsoWeek,
 } from "./period.ts";
+export { calendarDateFromParts, isCalendarDate } from "./calendar-date.ts";
 export {
   DAILY_REVIEW_NO_AREAS,
   ensureReview,
@@ -417,6 +419,30 @@ export {
   ensureFinanceMetrics,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  CAREER_KIT_ID,
+  CAREER_DOMAIN_SLUG,
+  CAREER_DB_IDS,
+  CAREER_ARCHIVED_ERROR,
+  applyCareerCommand,
+  applyCareerKitInstall,
+  readCareerBook,
+} from "./career-kit.ts";
+export type {
+  CareerBook,
+  CareerCommand,
+  CareerGap,
+  CareerLink,
+  CareerNeed,
+  CareerPath,
+  CareerRoutine,
+  CareerSkill,
+  CareerSource,
+  PathStatus,
+  SkillStage,
+  SourceKind,
+  SourceStatus,
+} from "./career-kit.ts";
 export type { FinanceMetricsInstallResult } from "./finance-kit.ts";
 export {
   DEFAULT_FX_SOURCE,
