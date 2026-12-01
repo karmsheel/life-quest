@@ -504,11 +504,14 @@ a {
   user-select: none;
   /* The central LIFE mark is taller than the strip by design, so the strip
      cannot clip its own contents: the button's extra height paints over the
-     page's top edge. The strip is raised as a layer of its own so the page,
-     which comes after it in the document, cannot paint over that overlap. */
+     page's top edge. The strip itself stays in normal paint order instead of
+     carrying a `z-index` of its own: the rail reaches up over this row and must
+     keep painting the window's leading corner, and the dock must keep its own
+     top border. The one layer raised out of the strip is the lens, because the
+     mark it carries hangs past the strip and over whichever pane stands under
+     the window's centre (see `.window-titlebar__lens`). */
   overflow: visible;
   position: relative;
-  z-index: 2;
   /* Windows and Linux draw the window's caption buttons over the strip; the
      `titlebar-area-*` env vars say how much of the trailing edge they own. It
      is reserved as padding so the trailing cluster clears them and the strip
@@ -575,6 +578,14 @@ a {
   grid-column: 2;
   grid-row: 1;
   position: relative;
+  /* The mark is the strip's one raised thing and hangs past the strip's own
+     box. The lens that carries it therefore paints above the shell's panes
+     (they stand at 20): a dock swapped to the leading edge, or full-screen
+     chat, holds the strip's centre, and its top border must not slice the
+     circle. The lens stays under the floating rail (25), the seam handle (30),
+     the chrome a theme moves (40+), and every sheet (50+), so nothing that must
+     win over the strip is overtaken by the mark. */
+  z-index: 21;
   align-self: stretch;
   justify-self: center;
   display: flex;

@@ -18,6 +18,7 @@ const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/domain-lens.json");
 const STRIP = path.join(desktopRoot, "e2e/artifacts/domain-lens-strip.png");
 const PAGE = path.join(desktopRoot, "e2e/artifacts/domain-lens.png");
+const DOCK = path.join(desktopRoot, "e2e/artifacts/domain-lens-dock.png");
 
 /** The lens rig needs the Vite dev server. With the server down it skips. */
 function devServerUp(): Promise<boolean> {
@@ -61,6 +62,7 @@ describe("area lens (titlebar)", () => {
     fs.rmSync(REPORT, { force: true });
     fs.rmSync(STRIP, { force: true });
     fs.rmSync(PAGE, { force: true });
+    fs.rmSync(DOCK, { force: true });
     const exitCode = await runDriver();
     assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
 
@@ -71,6 +73,7 @@ describe("area lens (titlebar)", () => {
       many: LensSample;
       selected: LensSample;
       narrow: LensSample;
+      narrowLeft: LensSample;
       three: LensSample;
     };
 
@@ -216,6 +219,11 @@ describe("area lens (titlebar)", () => {
     // claims above; the page shot proves the mark really overlaps the page.
     assert.equal(fs.existsSync(STRIP), true, "driver wrote no strip picture");
     assert.equal(fs.existsSync(PAGE), true, "driver wrote no page picture");
+    assert.equal(
+      fs.existsSync(DOCK),
+      true,
+      "driver wrote no dock-overhang picture",
+    );
 
     // The narrow fallback: words may ellipsize, but the lens and its raised mark
     // stay inside the two floors.
@@ -228,6 +236,21 @@ describe("area lens (titlebar)", () => {
     assert.ok(
       report.narrow.life.box.bottom > report.narrow.lens.bottom + 4,
       "the narrow strip clipped the LIFE mark back inside the band",
+    );
+
+    // The dock swapped to the leading edge is the pane that stands under the
+    // strip's centre, so its top border is the one surface the raised mark's
+    // overhang can meet. The mark must own that point: if the dock paints over
+    // it the circle reads as sliced, which is the report this rig now guards.
+    assert.equal(
+      report.narrowLeft.lifeBottomHit?.dockCoversPoint,
+      true,
+      "the rig never put the dock under the mark's overhang",
+    );
+    assert.equal(
+      report.narrowLeft.lifeBottomHit?.insideLife,
+      true,
+      `the dock paints over the LIFE mark: ${JSON.stringify(report.narrowLeft.lifeBottomHit)}`,
     );
 
     // The mark is a control on every lens: selecting an area must not turn the
@@ -279,6 +302,14 @@ type LensSample = {
     borderRadius: string;
     borderColor: string;
     checked: boolean;
+  } | null;
+  lifeBottomHit: {
+    x: number;
+    y: number;
+    insideLife: boolean;
+    hitTag: string | null;
+    hitClass: string;
+    dockCoversPoint: boolean;
   } | null;
   options: Array<{
     text: string;

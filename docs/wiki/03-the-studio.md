@@ -157,8 +157,10 @@ The window title bar:
   Inside it the **LIFE** label is quiet until a second area opens, then a
   segmented control with a round **LIFE** button in the centre. That shape is the
   **Life mark** mode; **Settings → Appearance** can wear another (see
-  [Customizations](./37-customizations.md)). The window title is
-  `LifeQuest — <vault name>`.
+  [Customizations](./37-customizations.md)). The round mark is taller than the
+  strip, so its lower edge hangs over the pane below; the lens is drawn above the
+  chat, so the circle stays whole when the dock is moved to the left and stands
+  under the tab's centre. The window title is `LifeQuest — <vault name>`.
 - The open room on either side of the tab is the window's drag handle — empty
   apart from the tab itself, which stays clickable — with the window controls on
   the trailing edge.

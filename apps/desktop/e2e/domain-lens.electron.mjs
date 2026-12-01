@@ -164,6 +164,31 @@ const SAMPLE = `(() => {
       switcher: switcher ? getComputedStyle(switcher).overflow : null,
       tabs: tabs ? getComputedStyle(tabs).overflow : null,
     },
+    /*
+     * The one point where the raised mark and the pane under the strip can
+     * disagree: the mark's bottom overhang sits on the dock's top edge by
+     * design when the dock's column holds the strip's centre. The mark must own
+     * that point, or its circle reads as cut off by the dock.
+     */
+    lifeBottomHit: (() => {
+      if (!life) return null;
+      const b = life.getBoundingClientRect();
+      const x = Math.round(b.left + b.width / 2);
+      const y = Math.round(b.bottom - 2);
+      const hit = document.elementFromPoint(x, y);
+      const dock = q(".chat-panel");
+      const d = dock ? dock.getBoundingClientRect() : null;
+      return {
+        x,
+        y,
+        insideLife: Boolean(hit && life.contains(hit)),
+        hitTag: hit ? hit.tagName.toLowerCase() : null,
+        hitClass: hit && typeof hit.className === "string" ? hit.className : "",
+        dockCoversPoint: Boolean(
+          d && x >= d.left && x <= d.right && y >= d.top && y <= d.bottom,
+        ),
+      };
+    })(),
   };
 })()`;
 
@@ -424,6 +449,46 @@ async function main() {
         narrow.life.box.width >= 38 &&
         narrow.life.box.bottom > narrow.lens.bottom + 4,
       `life ${JSON.stringify(narrow.life?.box)} lens ${JSON.stringify(narrow.lens)}`,
+    );
+
+    // The dock is the pane that can stand under the raised mark: swapped to the
+    // leading edge, its column holds the strip's centre, its top edge is the
+    // page's, and the mark hangs over that edge. The circle therefore meets the
+    // dock's top border at the point that decides whether the mark reads whole
+    // or sliced — and the mark must be the surface on top.
+    const swapped = await run(`(() => {
+      const button = document.querySelector('[data-testid="chat-side-switch"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    check(
+      "the rig moved the dock to the leading edge",
+      swapped === true,
+      "no chat-side-switch to press",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const narrowLeft = await sample();
+    report.narrowLeft = narrowLeft;
+    check(
+      "the dock stands under the mark's overhang",
+      narrowLeft.lifeBottomHit?.dockCoversPoint === true,
+      JSON.stringify(narrowLeft.lifeBottomHit),
+    );
+    check(
+      "the raised LIFE mark paints over the dock, whole circle",
+      narrowLeft.lifeBottomHit?.insideLife === true,
+      JSON.stringify(narrowLeft.lifeBottomHit),
+    );
+    const dockStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: NARROW,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-dock.png"),
+      dockStrip.toPNG(),
     );
 
     const three = await load("all");
