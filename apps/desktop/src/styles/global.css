@@ -6776,6 +6776,20 @@ a.home-mini-list__link:hover {
   flex: 0 1 56rem;
   width: 56rem;
   max-width: 100%;
+  /* A page of paper, not a card: focus mode is the one sheet whose edge *is*
+     the document, and a sheet of notepaper has cut corners rather than a
+     panel's radius. The frame's hairline and shadow stay — they are what make
+     it read as paper rather than a hole in the page — and nothing else in the
+     app changes shape. */
+  border-radius: 0;
+}
+
+/* The clip inside the panel carries the corner cut (the frame moved its
+   `overflow: hidden` here so settings' floating search can cross the top edge);
+   it has to follow the panel's own corner or the page's fill would still be
+   rounded inside a square border. */
+.sheet-overlay__panel--focus .sheet-overlay__clip {
+  border-radius: 0;
 }
 
 /* The page behind focus mode is texture, not context: it is blurred harder than

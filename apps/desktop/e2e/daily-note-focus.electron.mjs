@@ -20,10 +20,10 @@
  * What is measured that a screenshot cannot show: the page's own keys — the focus
  * key's place at the trailing end of the title row's cluster, its square frame,
  * the height it shares with the cluster's token, and the cluster's order ("back
- * to today", then focus mode) both on today and off it; the day's act at the
- * box's foot — under the editor, on the editor's trailing edge, inside the box's
- * column, one type step down from the page's chrome, inert on an empty day and
- * live on a written one; the sheet's own frame, panel measure and centring in a
+ * to today", then focus mode) both on today and off it; the day's act by the
+ * heading — on the title row, right of the eyebrow, outside the keys cluster and
+ * above the box, one type step down from the page's chrome, inert on an empty
+ * day and live on a written one; the sheet's own frame, panel measure and centring in a
  * 1280px window; the title's centre against the panel's centre; the cross's
  * corner; the scrim's computed backdrop-filter and its dim; that the page behind
  * is still mounted; that the page of paper is headed by the day's date and footed
@@ -42,11 +42,10 @@
  *     labelled word, no aria-label, no icon, or an icon squeezed to a sliver), is
  *     not the height of the cluster's own token, or the cluster's right edge is
  *     not on the title row's trailing edge.
- *  1a. The day's act is still the page's: Analyze note sits in the title row's
- *     cluster, beside focus mode, instead of on the box's foot; or it is not
- *     below the editor, not on the editor's trailing edge, outside the box's
- *     column, not one type step down in label and height, or live on a day with
- *     nothing written in it (or inert on a written one).
+ *  1a. The day's act is not where 0.4.0 put it: Analyze note is missing, in the
+ *     title row's keys cluster, below the box instead of by the heading, outside
+ *     the title row, not one type step down in label and height, or live on a
+ *     day with nothing written in it (or inert on a written one).
  *  2. Clicking it paints no sheet, or the sheet is not the shared frame: the
  *     root must carry both `data-focus-overlay` and `data-sheet-overlay`, and the
  *     panel must be `.focus-overlay__panel`.
@@ -59,6 +58,13 @@
  *     above the date, so the page is headed twice instead of once.
  *  4b. The date is not the page's one heading: not centred on the panel's true
  *     centre, not a heading, or not above the prose it heads.
+ *  4c. The paper's corner label is missing, outside the panel, reading anything
+ *     other than "Daily Journal", not in the shell's eyebrow case, not above the
+ *     date, not on the close control's line, or not clearing the left border and
+ *     the top border by the same air. Or the date starts so close under it that
+ *     the head reads as one crowded line.
+ *  4d. The page is still a card: the panel, or the clip inside it, keeps a
+ *     corner radius.
  *  5. The scrim does not blur or does not dim (no `blur(...)` in the computed
  *     backdrop-filter, an opaque background).
  *  6. Focus mode replaces the page instead of covering it: `.daily-note` or
@@ -80,6 +86,8 @@
  * 13. The page of paper has no foot, the foot sits above the prose, the
  *     autosave band is missing or collapses when it has no words (so the page
  *     jumps when the notification lands), or the day's own acts are missing.
+ * 13a. The page's key does not sit on the page's bottom inset: it clears the
+ *     right border and the bottom border by different distances.
  * 14. Pressing the day's act (Analyze note) inside the sheet leaves focus mode
  *     up, or opens no chat — or opens one the operator cannot see: the dock is
  *     collapsed, the pane is on another surface, the thread is not the act's,
@@ -167,6 +175,24 @@ const SAMPLE = `(() => {
   const statusLine = document.querySelector('[data-testid="focus-overlay-status"]');
   const focusActions = document.querySelector(".focus-overlay__actions");
   const focusAction = focusActions ? focusActions.querySelector("button") : null;
+  // The surface's name at the paper's corner: the shell's one wing eyebrow,
+  // scoped to the sheet so the Daily Note page's own eyebrow behind it is not
+  // mistaken for this one.
+  const eyebrow = panel ? panel.querySelector('[data-testid="wing-eyebrow"]') : null;
+  // The clip: the frame moved its corner cut inside the panel (settings' search
+  // straddles the panel's top border), so a square page has to square both.
+  const panelClip = panel ? panel.querySelector(".sheet-overlay__clip") : null;
+  // The label's TEXT line, not its band: the eyebrow shares the close control's
+  // 1.75rem band so its optical centre can be tested there, but the air the
+  // operator sees at the corner is the painted line, so that is what the corner
+  // claim is measured from.
+  const eyebrowLine = (() => {
+    if (!eyebrow) return null;
+    const range = document.createRange();
+    range.selectNodeContents(eyebrow);
+    const r = range.getBoundingClientRect();
+    return { left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom) };
+  })();
 
   // The dock, where an act's chat lands: the panel itself, the shell's own
   // "dock is open" class, the thread header that names the chat, and the turn
@@ -284,8 +310,8 @@ const SAMPLE = `(() => {
           // control, not off the class that was meant to set them.
           analyzeFontSize: analyze ? parseFloat(getComputedStyle(analyze).fontSize) : null,
           analyzeHeight: analyzeBox ? round(analyzeBox.height) : null,
-          // Where the act's cluster is: it belongs to the box's foot now, not to
-          // the title row's keys.
+          // Where the act's cluster is: by the heading, on the title row, outside
+          // the keys cluster (0.4.0 moved it back out of the box's foot).
           inHeader: Boolean(header && header.contains(automations)),
           inTitleRow: Boolean(titleRow && titleRow.contains(automations)),
           inActions: Boolean(actions && actions.contains(automations)),
@@ -363,6 +389,39 @@ const SAMPLE = `(() => {
           // own border is the only line the operator sees around the prose.
           borderTopWidth: parseFloat(getComputedStyle(panel).borderTopWidth),
           borderTopStyle: getComputedStyle(panel).borderTopStyle,
+          // A page of paper, not a card: the focus sheet's corners are cut
+          // corners. Read off the painted panel and the clip inside it, so a
+          // rule that squared one and not the other would fail.
+          cornerRadius: parseFloat(getComputedStyle(panel).borderTopLeftRadius),
+          clipRadius: panelClip
+            ? parseFloat(getComputedStyle(panelClip).borderTopLeftRadius)
+            : null,
+        }
+      : null,
+    // The page's corner label: the surface's name, on the close control's line.
+    eyebrow: eyebrow
+      ? {
+          text: text(eyebrow),
+          box: box(eyebrow),
+          centre: centre(box(eyebrow)),
+          inPanel: Boolean(panel && panel.contains(eyebrow)),
+          textTransform: getComputedStyle(eyebrow).textTransform,
+          // It is a label above the heading, not a second heading on the same
+          // line: the date has to start clear of it.
+          aboveDate: Boolean(pageDate && box(eyebrow).bottom <= box(pageDate).top),
+          // The label and the cross are one band across the head: their optical
+          // centres are the same line, read off the painted boxes.
+          levelWithClose: close
+            ? round(Math.abs(centre(box(eyebrow)).y - centre(box(close)).y))
+            : null,
+          // The air at the paper's corner, read from the panel's own edges: the
+          // label is asked to clear the left border and the top border by the
+          // same distance. The top is the text's line, not the band it shares
+          // with the cross, because the band's own leading is not what the eye
+          // reads as air.
+          leftGap: panelBox ? round(box(eyebrow).left - panelBox.left) : null,
+          topGap: panelBox && eyebrowLine ? round(eyebrowLine.top - panelBox.top) : null,
+          line: eyebrowLine,
         }
       : null,
     chrome: chrome
@@ -463,6 +522,13 @@ const SAMPLE = `(() => {
           actionText: focusAction ? text(focusAction) : null,
           actionDisabled: focusAction ? Boolean(focusAction.disabled) : null,
           actionSvg: focusAction ? Boolean(focusAction.querySelector("svg")) : null,
+          // The key's own corner air: the page's foot sits on the bottom inset,
+          // so the button clears the right border and the bottom border by the
+          // same distance.
+          actionRightGap: focusAction ? round(panelBox.right - box(focusAction).right) : null,
+          actionBottomGap: focusAction
+            ? round(panelBox.bottom - box(focusAction).bottom)
+            : null,
           // The sheet is portalled out of the page, so the page's radius step
           // has to be restated inside it: the act at the foot must be the same
           // rounded rectangle as the page's own keys, not the primitive's pill.
@@ -868,9 +934,9 @@ async function main() {
     if (!today) throw new Error("the harness named no today");
 
     // 1 — the page as it stands: the page's own keys on the title row, and the
-    //     day's act at the box's foot. These are claims, measured here so the red
-    //     run can fail on them: on the baseline the act still sits in the title
-    //     row, beside focus mode, at the page's own type.
+    //     day's act by the heading. These are claims, measured here so the red
+    //     run can fail on them: 0.4.0 moved the act back to the title row, beside
+    //     the page's eyebrow, so that is the shipped placement they measure.
     record("landing", await settle());
     const landing = states.landing;
     if (!landing.trigger.present) throw new Error("the page draws no focus-mode trigger");
@@ -905,23 +971,23 @@ async function main() {
         !landing.actionOrder.some((entry) => /analyze|automations/.test(String(entry))),
       `the title row's cluster reads ${JSON.stringify(landing.actionOrder)} — the day's act is not the page's key`,
     );
+    // The day's act stands by the heading (0.4.0): in the title row, to the
+    // right of the page's eyebrow, outside the keys cluster, and above the box
+    // it commits — not on the box's foot, which is where it was for one release.
     claim(
-      "day-act-under-box",
+      "day-act-by-heading",
       dayAct.present === true &&
-        dayAct.inFooter === true &&
-        dayAct.inHeader === false &&
-        dayAct.inTitleRow === false &&
+        dayAct.inHeader === true &&
+        dayAct.inTitleRow === true &&
         dayAct.inActions === false &&
-        landing.pageFooter?.present === true &&
-        landing.pageFooter?.belowEditor === true &&
-        Boolean(dayAct.box && pageEditorBox) &&
-        dayAct.box.top >= pageEditorBox.bottom - 1 &&
-        Math.abs(dayAct.box.right - pageEditorBox.right) <= 2 &&
-        dayAct.box.left >= pageEditorBox.left - 1 &&
-        dayAct.box.right <= pageEditorBox.right + 2,
-      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inFooter=${dayAct.inFooter} inHeader=${dayAct.inHeader} inActions=${dayAct.inActions}` : "is missing"}; ` +
-        `editor ${pageEditorBox ? `x[${pageEditorBox.left},${pageEditorBox.right}] bottom=${pageEditorBox.bottom}` : "missing"}; ` +
-        `footer=${JSON.stringify(landing.pageFooter?.box)} belowEditor=${landing.pageFooter?.belowEditor}`,
+        dayAct.inFooter === false &&
+        Boolean(dayAct.box && pageEditorBox && landing.titleRow) &&
+        dayAct.box.top >= (landing.titleRow?.top ?? 0) - 1 &&
+        dayAct.box.bottom <= (landing.titleRow?.bottom ?? 0) + 1 &&
+        dayAct.box.left > (landing.titleRow?.left ?? 0) &&
+        dayAct.box.bottom < pageEditorBox.top,
+      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inHeader=${dayAct.inHeader} inTitleRow=${dayAct.inTitleRow} inActions=${dayAct.inActions} inFooter=${dayAct.inFooter}` : "is missing"}; ` +
+        `title row=${JSON.stringify(landing.titleRow)}; editor top=${pageEditorBox?.top}`,
     );
     claim(
       "day-act-size",
@@ -937,13 +1003,13 @@ async function main() {
       dayAct.present === true && dayAct.analyzeDisabled === true,
       `today has no note yet, so the day's act must be inert — disabled=${dayAct.analyzeDisabled}`,
     );
-    // The picture of the moved act: the page at rest, the box, and the act on
-    // the box's foot.
+    // The picture of the moved act: the page at rest, the heading with the
+    // day's act beside it, and the box under them.
     step("footerShot", await shot("daily-note-footer.png"));
 
     // Off today, the title row's cluster reads "back to today, then focus mode":
     // the page's other key is the way back, and the act that commits the note is
-    // still the box's. Yesterday's seeded note is also the written day the act
+    // still by the heading. Yesterday's seeded note is also the written day the act
     // has to be live on — an empty day is the only day it is inert.
     step("prevDayClick", await click('[data-testid="daily-note-prev"]'));
     await waitFor(
@@ -963,18 +1029,18 @@ async function main() {
         offToday.trigger.present === true &&
         offToday.trigger.inTitleRow === true &&
         offToday.trigger.lastInActions === true &&
-        offToday.automations.inFooter === true &&
+        offToday.automations.inHeader === true &&
         offToday.automations.inActions === false,
       `off today the title row reads ${JSON.stringify(offToday.actionOrder)} ` +
         `(focus last=${offToday.trigger.present ? offToday.trigger.lastInActions : "missing"}), ` +
-        `the day's act inFooter=${offToday.automations.inFooter} inActions=${offToday.automations.inActions}`,
+        `the day's act inHeader=${offToday.automations.inHeader} inActions=${offToday.automations.inActions}`,
     );
     claim(
       "day-act-enabled-on-written-day",
       offToday.automations.present === true &&
-        offToday.automations.inFooter === true &&
+        offToday.automations.inHeader === true &&
         offToday.automations.analyzeDisabled === false,
-      `on yesterday's written note the day's act reads inFooter=${offToday.automations.inFooter} disabled=${offToday.automations.analyzeDisabled}`,
+      `on yesterday's written note the day's act reads inHeader=${offToday.automations.inHeader} disabled=${offToday.automations.analyzeDisabled}`,
     );
     step("todayClick", await click('[data-testid="daily-note-today"]'));
     await waitFor(
@@ -1149,7 +1215,8 @@ async function main() {
     );
     console.log(
       `day act:   ${act.present ? `${act.analyzeFontSize}px label, ${act.analyzeHeight}px tall, ` : "MISSING, "}` +
-        `footer=${act.inFooter} header=${act.inHeader} right-gap=${act.box && landingSummary.editorBox ? Math.round((act.box.right - landingSummary.editorBox.right) * 100) / 100 : "—"}px, ` +
+        `header=${act.inHeader} title-row=${act.inTitleRow}` +
+        `${act.box && landingSummary.editorBox ? `, ${Math.round((landingSummary.editorBox.top - act.box.bottom) * 100) / 100}px above the box` : ""}, ` +
         `empty-day disabled=${act.analyzeDisabled}, written-day disabled=${states.offToday?.automations.analyzeDisabled}`,
     );
   }

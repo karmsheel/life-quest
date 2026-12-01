@@ -30,7 +30,7 @@ const electron = require("electron") as string;
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus.json");
 const SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus.png");
-/** The page at rest: the box and the day's act on the box's foot. */
+/** The page at rest: the heading with the day's act beside it, and the box. */
 const FOOTER_SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-footer.png");
 /** The page and the act's chat, after the sheet was asked to leave. */
 const ANALYZE_SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus-analyze.png");
@@ -130,8 +130,25 @@ type Sample = {
         inOverlay: boolean;
         borderTopWidth: number;
         borderTopStyle: string;
+        /** The page's cut corners: the panel and the clip inside it. */
+        cornerRadius: number;
+        clipRadius: number | null;
       }
     | null;
+  /** The surface's name at the paper's corner, on the close control's line. */
+  eyebrow: {
+    text: string;
+    box: Box;
+    centre: Centre;
+    inPanel: boolean;
+    textTransform: string;
+    aboveDate: boolean;
+    levelWithClose: number | null;
+    leftGap: number | null;
+    topGap: number | null;
+    /** The painted text line: the air at the corner is measured from here. */
+    line: { left: number; top: number; right: number; bottom: number } | null;
+  } | null;
   chrome: { box: Box; inPanel: boolean; borderBottom: string } | null;
   title: {
     box: Box;
@@ -181,6 +198,9 @@ type Sample = {
     actionDisabled?: boolean | null;
     actionSvg?: boolean | null;
     actionRadius?: number | null;
+    /** The key's corner air: equal on the right and the bottom. */
+    actionRightGap?: number | null;
+    actionBottomGap?: number | null;
   };
   editor: {
     box: Box;
@@ -384,7 +404,7 @@ describe("daily note focus mode", () => {
     // has, sit in the title row's action cluster as that cluster's LAST key, be
     // square and framed, and stand exactly the height the cluster's own token
     // resolves to. The day's act is not in this cluster — claim 1a reads it off
-    // the box's foot.
+    // the title row, where 0.4.0 stands it beside the page's eyebrow.
     assert.ok(landing.trigger.present, "the page draws no focus-mode trigger");
     if (!landing.trigger.present) return;
     const trigger = landing.trigger;
@@ -473,18 +493,19 @@ describe("daily note focus mode", () => {
       `the key is ${trigger.box.width}px wide and the cluster's token is ${trigger.actHeight}px`,
     );
 
-    // ── 1a. the day's act: on the box's foot, at the box's bottom-right ──────
-    // The operator asked for Analyze note under the box, one type step down from
-    // the page's chrome. Every part is measured: the act's cluster in the foot,
-    // the editor's rendered edge, the label's size and the key's height.
+    // ── 1a. the day's act: by the heading, one type step down ────────────────
+    // 0.4.0 stands the act by the page's heading: on the title row, to the right
+    // of the eyebrow, outside the keys cluster and above the box it commits.
+    // Every part is measured: the act's cluster in the header, the title row it
+    // stands on, the label's size and the key's height.
     const act = landing.automations;
     assert.equal(act.present, true, "Analyze note's container is not on the page");
     assert.ok(act.box, "Analyze note's cluster could not be measured");
     assert.ok(act.analyzeBox, "Analyze note's button could not be measured");
-    assert.equal(act.inFooter, true, "Analyze note is not in the box's foot");
-    assert.equal(act.inHeader, false, "Analyze note is still in the page's header");
-    assert.equal(act.inTitleRow, false, "Analyze note is still on the title row");
-    assert.equal(act.inActions, false, "Analyze note is still in the title row's keys cluster");
+    assert.equal(act.inHeader, true, "Analyze note is not in the page's header");
+    assert.equal(act.inTitleRow, true, "Analyze note is not on the title row");
+    assert.equal(act.inActions, false, "Analyze note is in the title row's keys cluster");
+    assert.equal(act.inFooter, false, "Analyze note is in the box's foot");
     assert.equal(landing.pageFooter?.present, true, "the page draws no foot under the box");
     assert.equal(
       landing.pageFooter?.belowEditor,
@@ -497,18 +518,20 @@ describe("daily note focus mode", () => {
       "the autosave line is not in the foot with the act",
     );
     const pageEditor = landing.editorBox;
+    const titleRow = landing.titleRow;
     assert.ok(pageEditor, "the page editor's box could not be measured");
+    assert.ok(titleRow, "the title row could not be measured");
     assert.ok(
-      act.box!.top >= pageEditor!.bottom - 1,
-      `the act's row (top ${act.box!.top}) is not below the editor (bottom ${pageEditor!.bottom})`,
+      act.box!.top >= titleRow!.top - 1 && act.box!.bottom <= titleRow!.bottom + 1,
+      `the act [top ${act.box!.top}, bottom ${act.box!.bottom}] leaves the title row [top ${titleRow!.top}, bottom ${titleRow!.bottom}]`,
     );
     assert.ok(
-      Math.abs(act.box!.right - pageEditor!.right) <= 2,
-      `the act's right edge (${act.box!.right}) is ${act.box!.right - pageEditor!.right}px off the editor's (${pageEditor!.right})`,
+      act.box!.left > titleRow!.left,
+      `the act's leading edge (${act.box!.left}) is not right of the title row's (${titleRow!.left})`,
     );
     assert.ok(
-      act.box!.left >= pageEditor!.left - 1 && act.box!.right <= pageEditor!.right + 2,
-      `the act [${act.box!.left}, ${act.box!.right}] leaves the box's column [${pageEditor!.left}, ${pageEditor!.right}]`,
+      act.box!.bottom < pageEditor!.top,
+      `the act (bottom ${act.box!.bottom}) is not above the box it commits (top ${pageEditor!.top})`,
     );
     // One step down: a 0.875rem label (13–14.5px at the app's 16px root) and a
     // shorter key (33–37px), against the title row's own key.
@@ -556,7 +579,7 @@ describe("daily note focus mode", () => {
       );
     }
     assert.equal(offToday.automations.present, true, "the off-today page has no day act");
-    assert.equal(offToday.automations.inFooter, true, "the day's act left the box's foot off today");
+    assert.equal(offToday.automations.inHeader, true, "the day's act left the page's header off today");
     assert.equal(
       offToday.automations.inActions,
       false,
@@ -621,7 +644,67 @@ describe("daily note focus mode", () => {
       `the panel is centred at ${panel.centre.x}, not the window's ${opened.viewport.width / 2}`,
     );
 
-    // ── 2a. the page of paper is headed by the day ───────────────────────────
+    // ── 2a. the paper is square, and labelled at its corner ───────────────────
+    // The page's edge IS the document now, so it has cut corners rather than a
+    // card's radius. Both the panel and the clip inside it (the frame moved its
+    // corner cut there so settings' search can straddle the border) have to lose
+    // it: a square border around a rounded page would still be a card.
+    assert.equal(
+      panel.cornerRadius,
+      0,
+      `the page's corners are cut to ${panel.cornerRadius}px, not squared`,
+    );
+    assert.equal(
+      panel.clipRadius,
+      0,
+      `the page's body still clips at ${panel.clipRadius}px inside a square border`,
+    );
+
+    // The surface's name, at the paper's corner, on the close control's line.
+    // It is the shell's one eyebrow, not a second heading: the date stays the
+    // page's heading and the label is the surface's name above it.
+    const eyebrow = opened.eyebrow;
+    assert.ok(eyebrow, "the page has no corner label");
+    if (!eyebrow) return;
+    assert.equal(eyebrow.inPanel, true, "the label is outside the panel");
+    assert.equal(
+      eyebrow.text,
+      "Daily Journal",
+      `the label reads ${JSON.stringify(eyebrow.text)}, not the surface's name`,
+    );
+    assert.equal(
+      eyebrow.textTransform,
+      "uppercase",
+      `the label is set ${eyebrow.textTransform}, not in the shell's eyebrow case`,
+    );
+    assert.ok(eyebrow.aboveDate, "the label is not above the date");
+    assert.ok(
+      eyebrow.levelWithClose !== null && eyebrow.levelWithClose <= 1.5,
+      `the label's line is ${eyebrow.levelWithClose}px off the close control's`,
+    );
+    // The corner air: the label clears the paper's left border and its top
+    // border by the same distance, or it reads as drifting off the corner.
+    const leftGap = eyebrow.leftGap ?? Number.NaN;
+    const topGap = eyebrow.topGap ?? Number.NaN;
+    assert.ok(
+      Number.isFinite(leftGap) && Number.isFinite(topGap),
+      "the rig could not read the label's corner air",
+    );
+    assert.ok(
+      Math.abs(leftGap - topGap) <= 3,
+      `the label clears the left border by ${leftGap}px and the top by ${topGap}px`,
+    );
+    assert.ok(
+      leftGap > 8 && leftGap < 40,
+      `the label sits ${leftGap}px from the left border — neither in the corner nor in the page's margin`,
+    );
+    // Two lines, not one: the heading starts clear of the label's line.
+    assert.ok(
+      (opened.pageDate?.box.top ?? 0) - (eyebrow.line?.bottom ?? Number.POSITIVE_INFINITY) >= 8,
+      "the date starts too close under the label to read as its own line",
+    );
+
+    // ── 2b. the page of paper is headed by the day ───────────────────────────
     // The date is the page's ONE heading, centred over the prose. Without it the
     // operator has to keep the Daily Note page behind the sheet in their head to
     // remember which day they are writing.
@@ -667,7 +750,7 @@ describe("daily note focus mode", () => {
       `the heading is ${pageDate.fontSize}, too small to be the page's own name`,
     );
 
-    // ── 2b. the page of paper has a foot, below the prose ───────────────────
+    // ── 2c. the page of paper has a foot, below the prose ───────────────────
     const foot = opened.foot;
     assert.ok(foot, "the page of paper has no foot");
     if (!foot) return;
@@ -737,6 +820,21 @@ describe("daily note focus mode", () => {
     assert.ok(
       (focusActions.actionRadius ?? Number.POSITIVE_INFINITY) < 20,
       `the foot's act is still a pill: ${focusActions.actionRadius}px`,
+    );
+
+    // The key sits on the page's bottom inset, not its side margin: it clears
+    // the right border and the bottom border by the same air. A key that kept
+    // the 3.5rem side margin read as floating in the page rather than as
+    // belonging to its corner.
+    const actionRightGap = focusActions.actionRightGap ?? Number.NaN;
+    const actionBottomGap = focusActions.actionBottomGap ?? Number.NaN;
+    assert.ok(
+      Number.isFinite(actionRightGap) && Number.isFinite(actionBottomGap),
+      "the rig could not read the key's corner air",
+    );
+    assert.ok(
+      Math.abs(actionRightGap - actionBottomGap) <= 2,
+      `the key clears the right border by ${actionRightGap}px and the bottom by ${actionBottomGap}px`,
     );
 
     // The sheet's title is the frame's ACCESSIBLE name, not a piece of chrome:
@@ -1022,8 +1120,8 @@ describe("daily note focus mode", () => {
       report.screenshots.includes("daily-note-focus-analyze.png"),
       "the run recorded no picture of the page the act handed back",
     );
-    // The picture of the moved act: the page at rest, the box, and Analyze note
-    // on the box's foot.
+    // The picture of the moved act: the page at rest, the heading with Analyze
+    // note beside it, and the box under them.
     assert.ok(
       report.screenshots.includes("daily-note-footer.png"),
       "the run recorded no picture of the box's foot",
