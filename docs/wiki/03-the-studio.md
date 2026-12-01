@@ -106,7 +106,12 @@ settings sheet instead of a smaller menu.
    window back, and collapsing the dock leaves the mode and returns the page and
    launcher. It also lies over whichever layout the window is wearing rather
    than replacing it: leaving the mode puts back the split, or the studio, you
-   were in, on the same boxes.
+   were in, on the same boxes. Walking to another page while the mode is on — a
+   page row in the rail, a wing tab, or a page shortcut — leaves the mode and
+   opens that page; pressing the row of the page already in front moves nothing
+   and leaves the mode on. A sheet, such as Settings or the Decisions inbox, is
+   a surface over the page instead of a walk to a new one, so opening or closing
+   it leaves the mode where it was.
 9. **Arrange the window.** Rest the pointer on the **layouts** control in the
    title bar, just before the day/night control (or press it): a small picker
    opens over the workspace with four thumbnails, and the one in force is
@@ -138,15 +143,18 @@ settings sheet instead of a smaller menu.
 
 The window title bar:
 
-- The **lens tab**, centred on the strip. It is painted on the page canvas,
-  flush with the window's top edge and the full height of the strip; its top
-  corners are rounded and its two bottom corners flare into the page with small
-  concave fillets — the rounded ends make it read as the page's own tab rather
-  than a control floating in the chrome. Inside it is the area lens: a quiet
-  **LIFE** label until a second area opens, then a segmented control with a
-  round **LIFE** button in the centre. That shape is the **Life mark** mode;
-  **Settings → Appearance** can wear another (see [Customizations](./37-customizations.md)).
-  The window title is `LifeQuest — <vault name>`.
+- The **lens tab**, centred on the strip. In the quiet state it is painted on the
+  page canvas, flush with the window's top edge and the full height of the strip;
+  its top corners are rounded and its two bottom corners flare into the page with
+  small concave fillets — the rounded ends make it read as the page's own tab
+  rather than a control floating in the chrome. Once it holds the area lens it
+  becomes the control's own filled pill: no page-ink frame or side padding, square
+  top corners, and only its bottom corners rounded, so it sits on the page edge.
+  Inside it the **LIFE** label is quiet until a second area opens, then a
+  segmented control with a round **LIFE** button in the centre. That shape is the
+  **Life mark** mode; **Settings → Appearance** can wear another (see
+  [Customizations](./37-customizations.md)). The window title is
+  `LifeQuest — <vault name>`.
 - The open room on either side of the tab is the window's drag handle — empty
   apart from the tab itself, which stays clickable — with the window controls on
   the trailing edge.

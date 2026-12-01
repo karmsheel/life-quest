@@ -42,7 +42,13 @@
  *     and draws no divider, with the page gone.
  * 14. **The shortcut is only cosmetic.** `Ctrl+Shift+F` does not toggle the
  *     mode through the shipped keyboard runner.
- * 15. **Bridge stubs masking real calls.** Anything the shell reaches for that
+ * 15. **The page walk is a dead end.** The rail is how the operator asks for a
+ *     page while the dock holds the workspace: pressing another page's row has
+ *     to give that page back, leaving the mode and painting the route it names.
+ *     Pressing the row of the page already in front is not a walk — no route
+ *     moves, so the mode stays. A route that changes behind a full-screen chat
+ *     is a page the operator asked for and never got.
+ * 16. **Bridge stubs masking real calls.** Anything the shell reaches for that
  *     is not named here must not throw.
  *
  * The IPC bridge is stubbed (there is no Electron preload on the dev-server
@@ -250,7 +256,7 @@ createRoot(root).render(
                         <Route
                           path="/home"
                           element={
-                            <div className="stub-page">
+                            <div className="stub-page" data-stub-page="home">
                               {/* Something for the sheet to paint, so its box
                                   is the pane's box rather than an empty one. */}
                               {Array.from({ length: 30 }, (_, i) => (
@@ -258,6 +264,21 @@ createRoot(root).render(
                                   Sheet filler line {i + 1}
                                 </p>
                               ))}
+                            </div>
+                          }
+                        />
+                        {/* The second page the rail can walk to: the mode's
+                            exit is measured as a real route change with a page
+                            painting on the other side of it. */}
+                        <Route
+                          path="/data"
+                          element={
+                            <div className="stub-page" data-stub-page="data">
+                              <h1>Data harness page</h1>
+                              <p className="muted">
+                                The page the rail asked for while the chat held
+                                the workspace.
+                              </p>
                             </div>
                           }
                         />

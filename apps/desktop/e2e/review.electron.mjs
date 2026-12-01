@@ -172,7 +172,7 @@ const NARROW_SIZE = { width: 900, height: 900 };
 const INPUT = ".note-live textarea";
 
 /** The measure the reading column and the inside of the checklist are drawn for. */
-const READING_MEASURE = 48 * 16;
+const READING_MEASURE = 64 * 16;
 /** `--sidebar 16rem`/.review-page columns; the rail's own width sanity bounds. */
 const RAIL_MIN_WIDTH = 180;
 const RAIL_MAX_WIDTH = 420;
@@ -389,8 +389,82 @@ const SAMPLE = `(() => {
     })(),
     railPresent: Boolean(tabsEl),
     railLabel: tabsEl ? tabsEl.getAttribute("aria-label") : null,
+    // The tab row is ONE line: every tab's top is the same y. A row that wrapped
+    // to a second line is the defect this surface exists to keep out.
+    tabRow: (() => {
+      if (!tabsEl) return null;
+      const items = Array.from(tabsEl.querySelectorAll('[role="tab"]'));
+      return {
+        count: items.length,
+        tops: items.map((el) => Math.round(el.getBoundingClientRect().top)),
+        height: Math.round(tabsEl.getBoundingClientRect().height),
+      };
+    })(),
     progress: text(document.querySelector('[data-testid="review-progress"]')),
     hint: text(document.querySelector('[data-testid="review-progress"]')),
+    // The checklist above the tabs: one row per review, each with its own
+    // Start review and its status. The Overall row's button is the one the areas
+    // gate; its disabled state and tooltip are the visible unlock contract.
+    checklist: (() => {
+      const el = document.querySelector('[data-testid="review-checklist"]');
+      if (!el) return null;
+      const startOf = (scope) =>
+        document.querySelector('[data-testid="review-checklist-start-' + scope + '"]');
+      const statusElOf = (scope) =>
+        document.querySelector('[data-testid="review-checklist-status-' + scope + '"]');
+      const statusOf = (scope) => text(statusElOf(scope));
+      const actionOf = (scope) => text(startOf(scope));
+      const actionRect = (scope) => {
+        const node = startOf(scope);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right) };
+      };
+      const statusRect = (scope) => {
+        const node = statusElOf(scope);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right) };
+      };
+      const box = el.getBoundingClientRect();
+      const page = document.querySelector(".review-page");
+      const pageBox = page ? page.getBoundingClientRect() : null;
+      return {
+        rect: {
+          left: Math.round(box.left),
+          right: Math.round(box.right),
+          width: Math.round(box.width),
+        },
+        page: pageBox
+          ? {
+              left: Math.round(pageBox.left),
+              right: Math.round(pageBox.right),
+              width: Math.round(pageBox.width),
+            }
+          : null,
+        // Buttons only exist on a page that is not complete: a done row has
+        // none, a draft row says Continue review, a missing row says Start review.
+        rows: Array.from(el.querySelectorAll('[data-testid^="review-checklist-start-"]')).map(
+          (row) => row.getAttribute("data-testid"),
+        ),
+        overallStatus: statusOf("overall"),
+        healthStatus: statusOf("health"),
+        mindStatus: statusOf("mind"),
+        financeStatus: statusOf("financial"),
+        businessStatus: statusOf("business"),
+        relationshipsStatus: statusOf("relationships"),
+        overallAction: actionOf("overall"),
+        healthAction: actionOf("health"),
+        mindAction: actionOf("mind"),
+        financeAction: actionOf("financial"),
+        businessAction: actionOf("business"),
+        relationshipsAction: actionOf("relationships"),
+        financeActionRect: actionRect("financial"),
+        financeStatusRect: statusRect("financial"),
+        overallDisabled: startOf("overall") ? startOf("overall").disabled === true : null,
+        overallTitle: startOf("overall") ? startOf("overall").getAttribute("title") : null,
+      };
+    })(),
     railButtons,
     tabSelected: selectedTab ? selectedTab.getAttribute("data-scope") : null,
     lifeItem: (() => {
@@ -866,7 +940,7 @@ function layoutReport(layout) {
 }
 
 /**
- * Claim the two-column reading page: the column keeps its 48rem measure where the
+ * Claim the two-column reading page: the column keeps its 64rem measure where the
  * sheet has room for it, the checklist is a real column to its right with the
  * stylesheet's gap, and the pair is centred together inside the page's own side
  * padding — not the page centred with the rail hung off one edge, and not the
@@ -908,7 +982,7 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
       `${when}: the page's side padding is lopsided — ${report.layoutPadLeft}px leading, ${report.layoutPadRight}px trailing`,
     );
   }
-  // The measure: the column never grows past 48rem.
+  // The measure: the column never grows past 64rem.
   if (report.pageWidth > READING_MEASURE + 1) {
     failure(
       `${when}: the reading column is ${report.pageWidth}px wide, past its ${READING_MEASURE}px measure`,
@@ -989,7 +1063,7 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
  *
  * The tab row replaced the checklist rail, so the old two-column claims are
  * gone: there is no second column to sit beside the prose, and nothing to stack
- * on a narrow sheet. What must still hold is the measure — 48rem, never wider,
+ * on a narrow sheet. What must still hold is the measure — 64rem, never wider,
  * the sheet's width when the sheet is narrower — and the same margin on both
  * sides, so the prose is centred rather than run from the leading edge.
  */
@@ -1169,6 +1243,11 @@ function assertRail(page, when, { statuses, progress, lifeStatus, lifeDisabled, 
   }
   if (page.railButtons.includes(LOCKED_ROW)) {
     failure(`${when}: the tabs offer a review for the locked spirit area`);
+  }
+  if (page.tabRow && new Set(page.tabRow.tops).size > 1) {
+    failure(
+      `${when}: the tab row wraps onto ${new Set(page.tabRow.tops).size} lines (tops ${JSON.stringify(page.tabRow.tops)})`,
+    );
   }
   if (progress !== undefined && !String(page.progress ?? "").includes(progress)) {
     failure(`${when}: the progress line reads ${JSON.stringify(page.progress)}, expected it to include ${JSON.stringify(progress)}`);
@@ -1360,8 +1439,9 @@ async function main() {
   // And back to Overall through the lens's Life choice, so the rest of the run
   // starts from the page it arrived on.
   await win.webContents.executeJavaScript(`(() => {
+    // The life face of the lens is written in the app's uppercase label.
     const radio = Array.from(document.querySelectorAll('[role="radio"]')).find(
-      (el) => (el.textContent || "").trim() === "Life",
+      (el) => (el.textContent || "").trim().toUpperCase() === "LIFE",
     );
     if (!radio) return false;
     radio.click();
@@ -1493,10 +1573,10 @@ async function main() {
 
   // ── 2. a wide window: the column keeps its measure and centres ────────────
   // The operator's report is about wide monitors: a page run from the leading
-  // edge leaves every spare pixel on one side, and a rail pinned to the window's
-  // edge leaves the pair split apart. The window is widened past what the pair
-  // needs, so the only way both claims hold is if the column stayed 48rem and
-  // the pair's own spare room is empty page on both sides, split evenly.
+  // edge leaves every spare pixel on one side. The window is widened past what
+  // the column needs, so the only way both claims hold is if the column stayed
+  // its 64rem measure and its spare room is empty page on both sides, split
+  // evenly.
   win.setContentSize(WIDE_SIZE.width, WIDE_SIZE.height);
   await waitFor(
     win,
@@ -1623,18 +1703,19 @@ async function main() {
     failure("the underline tag is printed literally in the box");
   }
 
-  // ── 6. the Finance row starts Finance — even with the agent down ─────────
-  // A rail row is a start request, so the figure pass must run for the scope
-  // the row names before the agent is asked for anything: the document is the
-  // operator's and must be open and filled whether or not a gateway is up.
+  // ── 6. the Finance checklist row starts Finance — even with the agent down ─
+  // A checklist row is its own start request: pressing Start review on Finance
+  // selects that page and opens its interview, with no Overall-first step. The
+  // figure pass must run for the scope the row names before the agent is asked
+  // for anything: the document is the operator's and must be open and filled
+  // whether or not a gateway is up.
   await setHarness(win, "window.reviewRigAgentDown = true");
-  await click(win, '[data-testid="review-tab-financial"]');
+  await click(win, '[data-testid="review-checklist-start-financial"]');
   await waitFor(
     win,
     `Boolean(document.querySelector('[data-testid="review-start"]'))`,
     "the Finance page's Start button",
   );
-  await click(win, '[data-testid="review-start"]');
   await waitFor(
     win,
     `(document.querySelector(".form-error")?.textContent ?? "").includes("Settings › Hermes")`,
@@ -2595,8 +2676,8 @@ async function main() {
   if (locked.railButtons.length !== RAIL_ROWS.length) {
     failure(`the locked review does not offer every page tab: ${JSON.stringify(locked.railButtons)}`);
   }
-  if (locked.actions.includes("Start interview")) {
-    failure("the locked review still offers Start interview");
+  if (locked.actions.includes("Start review")) {
+    failure("the locked review still offers Start review");
   }
   if (!locked.unlockPresent) failure("the locked review offers no way to unlock it");
   // The page's own Mark-done call is what locked this file; the button must not
@@ -3244,6 +3325,51 @@ async function main() {
   }
   checks.consoleErrors = consoleErrors;
   if (consoleErrors.length > 0) failure(`console errors: ${consoleErrors.join(" | ")}`);
+
+  // ── 16. more reviews than the column was drawn for stay on ONE line ───────
+  // The fixture has six reviews. A vault can have more, so ten long extra tabs
+  // are added to the live row: every tab must stay on the same line, and the
+  // labels must truncate rather than wrap. The extras are removed before the
+  // page is sampled again.
+  const crowdedTabs = await win.webContents.executeJavaScript(`(() => {
+    const tabs = document.querySelector('[data-testid="review-tabs"]');
+    if (!tabs) return null;
+    const extras = Array.from({ length: 10 }, (_, i) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.className = "review-page__tab";
+      tab.innerHTML =
+        '<span class="review-page__tab-status" aria-hidden></span>' +
+        '<span class="review-page__tab-label">Extraordinarily long area review name ' + i + '</span>';
+      tabs.append(tab);
+      return tab;
+    });
+    const items = Array.from(tabs.querySelectorAll('[role="tab"]'));
+    const tops = items.map((el) => Math.round(el.getBoundingClientRect().top));
+    const truncated = items.some((el) => {
+      const label = el.querySelector(".review-page__tab-label");
+      return label && label.scrollWidth > label.clientWidth + 1;
+    });
+    const result = {
+      count: items.length,
+      oneLine: new Set(tops).size === 1,
+      truncated,
+    };
+    for (const tab of extras) tab.remove();
+    return result;
+  })()`);
+  checks.crowdedTabs = crowdedTabs;
+  if (!crowdedTabs) {
+    failure("the tab row was not on the page for the crowded-tabs check");
+  } else {
+    if (!crowdedTabs.oneLine) {
+      failure(`sixteen tabs wrapped onto more than one line instead of squeezing`);
+    }
+    if (!crowdedTabs.truncated) {
+      failure("sixteen tabs did not truncate any label to stay on one line");
+    }
+  }
 
   const report = {
     pass: errors.length === 0,

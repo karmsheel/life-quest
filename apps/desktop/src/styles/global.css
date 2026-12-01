@@ -453,7 +453,13 @@ a {
   color: var(--fg);
   -webkit-app-region: drag;
   user-select: none;
-  overflow: hidden;
+  /* The central LIFE mark is taller than the strip by design, so the strip
+     cannot clip its own contents: the button's extra height paints over the
+     page's top edge. The strip is raised as a layer of its own so the page,
+     which comes after it in the document, cannot paint over that overlap. */
+  overflow: visible;
+  position: relative;
+  z-index: 2;
   /* Windows and Linux draw the window's caption buttons over the strip; the
      `titlebar-area-*` env vars say how much of the trailing edge they own. It
      is reserved as padding so the trailing cluster clears them and the strip
@@ -488,19 +494,24 @@ a {
 }
 
 /* —— The titlebar's domain tab —— */
-/* The domain lens left the sheet's top bar for the window's own strip. It is not
-   a control floating in the chrome: it is painted on the page canvas
+/* The domain lens left the sheet's top bar for the window's own strip. In the
+   quiet state — no second area, so no control — it is painted on the page canvas
    (`--background`, the ink the sheet and the dock wear) and reaches from the
-   window's top edge to the sheet's own top edge, so the page reads as one
-   surface raised through the strip. The two `::before`/`::after` pieces are the
-   rounded connection at the bottom: a small page-coloured flare outside each
-   bottom corner whose inner quarter-circle is cut away, so the strip's ink curves
-   into the tab's sides instead of meeting them on two square inside corners. The
-   top corners are rounded by the same step — the strip shows through the two
-   notches above them — so the silhouette is a tab at both ends rather than a
-   block with only its base softened. It is `no-drag` because a control inside the
-   window's drag band must still take a click; the open room on either side of it
-   is the handle.
+   window's top edge to the sheet's own top edge, so the page reads as one surface
+   raised through the strip. The two `::before`/`::after` pieces are the rounded
+   connection at the bottom: a small page-coloured flare outside each bottom
+   corner whose inner quarter-circle is cut away, so the strip's ink curves into
+   the tab's sides instead of meeting them on two square inside corners. The top
+   corners are rounded by the same step — the strip shows through the two notches
+   above them — so the silhouette is a tab at both ends rather than a block with
+   only its base softened.
+
+   Once it holds the switcher, the tab IS the control's pill: the page-ink frame
+   and its two flares are removed, the control's own fill spans the tab's box with
+   no side padding, and the silhouette changes hands — square top corners flush
+   with the strip, only the bottom corners rounded, a tab that sits on the page
+   edge rather than a page tongue rising through the strip. The quiet state keeps
+   the old silhouette because a lone word is not a control.
 
    Placement is the strip's middle track, flush with the window's top edge: the
    tab sits on the window's centre line, with the rail's column on one side and
@@ -508,10 +519,8 @@ a {
    and the trailing floor keeps the controls clear, so it is never pushed against
    either one; those floors only bite on a window too narrow to hold the centre.
    Collapsing the rail widens the drag room beside the tab and leaves the tab where
-   it is. The side margins are the breath the bottom flares sit in: with them the
-   tab keeps 12px of strip on either side even when a narrow window squeezes it
-   against the rail, so the page still curves into the tab and never meets it on a
-   hard corner. */
+   it is. It is `no-drag` because a control inside the window's drag band must
+   still take a click; the open room on either side of it is the handle. */
 .window-titlebar__lens {
   --lens-fillet: 8px;
   grid-column: 2;
@@ -521,6 +530,11 @@ a {
   justify-self: center;
   display: flex;
   align-items: center;
+  /* Definite, so the strip's height is what the pill rides on rather than the
+     LIFE button's 39px deciding both: the circle overflows the pill and the
+     strip, it does not grow either of them. */
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   max-width: 40rem;
   margin: 0 0.75rem;
@@ -560,6 +574,23 @@ a {
   );
 }
 
+/* Once the tab is a control, the page-ink tab and its two flares are no longer
+   the pill's frame: the control's own fill is the pill. It spans the tab's box
+   (the lens padding is gone) and wears the strip's top edge as a straight line,
+   with only its bottom corners rounded — a tab that sits on the page edge rather
+   than a page tongue rising through the strip. The quiet LIFE label, which has
+   no control, keeps the page-ink tab and its flares. */
+.window-titlebar__lens:has(.domain-switcher__tabs) {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.window-titlebar__lens:has(.domain-switcher__tabs)::before,
+.window-titlebar__lens:has(.domain-switcher__tabs)::after {
+  display: none;
+}
+
 /* The tab is one band high; the lens control compacts to fit it rather than
    pushing the strip open. `.ui-segmented` is declared further down this sheet,
    so the overrides are deliberately more specific than it — and the control
@@ -568,18 +599,96 @@ a {
 .window-titlebar__lens .domain-switcher {
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  /* The LIFE mark is deliberately taller than the band it sits in; the lens is
+     the box that lets that extra height out onto the page. */
+  overflow: visible;
   font-size: 0.6875rem;
 }
 
 .window-titlebar__lens .domain-switcher__tabs {
+  /* The strip's own height, so the pill meets both edges and the LIFE circle
+     overflows it instead of deciding it. */
+  height: max(env(titlebar-area-height, 0px), var(--window-titlebar-height));
+  min-height: 0;
   border: none;
+  border-radius: 0 0 var(--lens-fillet) var(--lens-fillet);
   padding: 0.125rem;
   gap: 0.125rem;
+  overflow: visible;
 }
 
 .window-titlebar__lens .domain-switcher__tabs .ui-segmented__option {
   padding: 0.2rem 0.5rem;
+}
+
+/* The lens names every area, so the strip spends its width on words rather than
+   the shared 8.5rem cap that keeps the other placements from growing forever.
+   The switcher script caps the whole control against the strip; only the truly
+   narrow window falls back to the ellipsis. */
+.window-titlebar__lens .domain-switcher__name {
+  max-width: none;
+}
+
+/* The picker's dividers: one hairline between neighbouring areas. It is drawn
+   as a pseudo-element in the flex gap rather than as the option's left border:
+   the tab's rounded corners turn a border-left into a parenthesis, and the row's
+   selected tab already owns a ring that a border would double. The LIFE button
+   is not an area and has no line beside it — the circle's own edge is the seam
+   there — and the active tab hides its neighbour's line so the ring reads alone. */
+.window-titlebar__lens .domain-switcher__side .ui-segmented__option {
+  position: relative;
+}
+
+.window-titlebar__lens
+  .domain-switcher__side
+  .ui-segmented__option
+  + .ui-segmented__option:not(.is-active):not([aria-checked="true"])::before {
+  content: "";
+  position: absolute;
+  top: 0.18rem;
+  bottom: 0.18rem;
+  left: -1px;
+  width: 1px;
+  background: var(--divider);
+  pointer-events: none;
+}
+
+/* The union mark, raised. In the strip the LIFE button is half again the old
+   1.625rem mark and keeps the band at its own height: it starts on the band's
+   top edge and the extra height hangs over the page's top border, so the circle
+   reads as the picker's one raised thing rather than a fourth tab. It stays a
+   circle, and the word gets real air inside it — the old 2px side padding left
+   it touching the border. */
+.window-titlebar__lens
+  .domain-switcher[data-arrangement="centre"][data-mark="circle"]
+  .domain-switcher__overview {
+  align-self: flex-start;
+  width: 2.4375rem;
+  height: 2.4375rem;
+  min-width: 2.4375rem;
+  /* The tab's 2px inset is above the mark; a matching negative margin puts the
+     circle's own top edge on the band's, not inside the fill. */
+  margin-top: -0.125rem;
+  padding: 0;
+  line-height: 1;
+}
+
+.window-titlebar__lens
+  .domain-switcher[data-arrangement="centre"][data-mark="circle"]
+  .domain-switcher__overview
+  .domain-switcher__name {
+  max-width: none;
+  overflow: visible;
+  font-size: 0.6875rem;
+}
+
+/* The mark is a target on every lens, not only the union one: with another area
+   selected the LIFE control keeps its ring so the centre still reads as a round
+   button. The active lens above still takes the raised fill and its own line. */
+.window-titlebar__lens
+  .domain-switcher[data-arrangement="centre"][data-mark="circle"]
+  .domain-switcher__overview:not(.is-active):not([aria-checked="true"]) {
+  border-color: var(--border-soft);
 }
 
 /* The quiet label occupies the same band the segmented control does, so the
