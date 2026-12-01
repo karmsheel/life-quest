@@ -87,8 +87,36 @@ export function useTaskDrag(input: {
   tasks: Task[];
   labels: Record<TaskColumn, string>;
   onMove: (id: string, column: TaskColumn, beforeId: string | null) => void;
+  /**
+   * The markup the gesture reads. The board's own Act columns are the default;
+   * a second surface that draws tasks in columns — the Dashboard's Today and
+   * This week lists — passes its own selectors rather than growing a second,
+   * subtly different drag.
+   *
+   * A column is any element carrying `data-column`, and a card any element
+   * carrying `data-task-id`; both are the vault's own names for the things, so
+   * the hook never has to learn a class name to work out where a drop goes.
+   */
+  cardSelector?: string;
+  columnSelector?: string;
+  columnCardsSelector?: string;
+  scrollerSelector?: string;
+  /**
+   * The control on a card that may start a drag even though it is a button.
+   * Every other button keeps its own press.
+   */
+  handleSelector?: string;
 }): TaskDragController {
-  const { tasks, labels, onMove } = input;
+  const {
+    tasks,
+    labels,
+    onMove,
+    cardSelector = ".task-card[data-task-id]",
+    columnSelector = ".task-column",
+    columnCardsSelector = ".task-list > li > .task-card",
+    scrollerSelector = ".task-board__viewport",
+    handleSelector = ".task-card__title",
+  } = input;
   const [drag, setDrag] = useState<TaskDrag | null>(null);
   const [drop, setDrop] = useState<TaskDrop | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -141,29 +169,30 @@ export function useTaskDrag(input: {
    * only hovers its own slot is a drop in the same place, and it must not make
    * the card jump over itself.
    */
-  const targetAt = useCallback((x: number, y: number): TaskDrop | null => {
-    const hit = document.elementFromPoint(x, y);
-    const columnEl = hit?.closest<HTMLElement>(".task-column") ?? null;
-    const column = columnEl?.dataset.column;
-    if (!columnEl || !isTaskColumn(column)) return null;
+  const targetAt = useCallback(
+    (x: number, y: number): TaskDrop | null => {
+      const hit = document.elementFromPoint(x, y);
+      const columnEl = hit?.closest<HTMLElement>(columnSelector) ?? null;
+      const column = columnEl?.dataset.column;
+      if (!columnEl || !isTaskColumn(column)) return null;
 
-    const activeId = activeRef.current?.id ?? null;
-    const cards = [
-      ...columnEl.querySelectorAll<HTMLElement>(
-        ".task-list > li > .task-card",
-      ),
-    ].filter((card) => card.dataset.taskId !== activeId);
+      const activeId = activeRef.current?.id ?? null;
+      const cards = [
+        ...columnEl.querySelectorAll<HTMLElement>(columnCardsSelector),
+      ].filter((card) => card.dataset.taskId !== activeId);
 
-    let beforeId: string | null = null;
-    for (const card of cards) {
-      const rect = card.getBoundingClientRect();
-      if (y < rect.top + rect.height / 2) {
-        beforeId = card.dataset.taskId ?? null;
-        break;
+      let beforeId: string | null = null;
+      for (const card of cards) {
+        const rect = card.getBoundingClientRect();
+        if (y < rect.top + rect.height / 2) {
+          beforeId = card.dataset.taskId ?? null;
+          break;
+        }
       }
-    }
-    return { column, beforeId };
-  }, []);
+      return { column, beforeId };
+    },
+    [columnCardsSelector, columnSelector],
+  );
 
   const stopAutoScroll = useCallback(() => {
     if (scrollFrameRef.current != null) {
@@ -296,7 +325,7 @@ export function useTaskDrag(input: {
       activeRef.current = active;
       pointerRef.current = { x, y };
       scrollerRef.current =
-        document.querySelector<HTMLElement>(".task-board__viewport");
+        document.querySelector<HTMLElement>(scrollerSelector);
       document.body.classList.add("is-task-dragging");
       setDrag({
         id: active.id,
@@ -311,7 +340,7 @@ export function useTaskDrag(input: {
       requestAnimationFrame(() => positionGhost(x, y));
       startAutoScroll();
     },
-    [positionGhost, startAutoScroll],
+    [positionGhost, scrollerSelector, startAutoScroll],
   );
 
   const onPointerDown = useCallback(
@@ -323,7 +352,7 @@ export function useTaskDrag(input: {
       if (pendingRef.current || activeRef.current) return;
 
       const target = event.target as Element;
-      const card = target.closest<HTMLElement>(".task-card[data-task-id]");
+      const card = target.closest<HTMLElement>(cardSelector);
       const id = card?.dataset.taskId;
       if (!card || !id) return;
 
@@ -338,7 +367,7 @@ export function useTaskDrag(input: {
         return;
       }
       const button = target.closest("button");
-      if (button && !button.classList.contains("task-card__title")) return;
+      if (button && !button.matches(handleSelector)) return;
 
       const task = tasksRef.current.find((candidate) => candidate.id === id);
       if (!task) return;
@@ -357,7 +386,7 @@ export function useTaskDrag(input: {
         height: rect.height,
       };
     },
-    [],
+    [cardSelector, handleSelector],
   );
 
   useEffect(() => {

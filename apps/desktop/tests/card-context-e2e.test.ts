@@ -106,6 +106,16 @@ async function readReport(
   return report;
 }
 
+/** One card's 3-dot, as the chrome probe read it. */
+type ChromeCard = {
+  id: string | null;
+  present: boolean;
+  opacity?: string;
+  border?: string;
+  background?: string;
+  expanded?: string | null;
+};
+
 type CardCheck = {
   id: string;
   heading: string | null;
@@ -167,7 +177,14 @@ describe("dashboard card context e2e", () => {
       "deleting-a-page-takes-the-card-with-it",
       "the-deadline-pin-keeps-its-controls-out-of-the-way",
       "the-cards-say-what-they-show",
+      "the-recurring-heading-carries-its-link",
+      "the-card-footer-names-the-kanban",
+      "an-area-lens-filters-the-task-lanes",
+      "the-card-menu-hides-until-hover",
+      "a-row-drags-into-this-week",
+      "a-row-drags-back-into-today",
       "a-task-tick-marks-it-done",
+      "a-task-can-be-deleted-from-its-details",
     ]);
 
     // ── the old chat control is gone ────────────────────────────────────────
@@ -499,6 +516,38 @@ describe("dashboard card context e2e", () => {
       activity: { width: number; rows: { summary: string; type: string; when: string }[] };
       todayWeek: {
         width: number;
+        lanes: {
+          column: string;
+          left: number;
+          right: number;
+          top: number;
+          bottom: number;
+          width: number;
+        }[];
+        recurring: { width: number; top: number; bottom: number } | null;
+        bottomLink: {
+          text: string;
+          href: string | null;
+          color: string;
+          border: string;
+          manageColor: string | null;
+          right: number | null;
+          manageRight: number | null;
+        } | null;
+        recurringHead: {
+          present: boolean;
+          headingText?: string;
+          countText?: string;
+          countBefore?: string;
+          countAfter?: string;
+          manageText?: string;
+          manageCount?: number;
+          manageInHead?: boolean;
+          manageRight?: number;
+          headRight?: number;
+          sameLine?: boolean;
+          countBeforeHeading?: boolean;
+        };
         columns: { heading: string; tasks: { title: string; checkbox: string }[] }[];
       };
     };
@@ -531,8 +580,45 @@ describe("dashboard card context e2e", () => {
       "the activity card is still a full-row card",
     );
     assert.ok(
-      homeCards.todayWeek.width < homeCards.boardWidth - 40,
-      "the today-and-this-week card is still a full-row card",
+      homeCards.todayWeek.width < homeCards.boardWidth,
+      "the today-and-this-week card became a full-row banner",
+    );
+    // The reported card was one column with This week beneath Today. It is two
+    // design cells wide now, so the two horizons share a line; the Recurring
+    // block still leads the card across both of them.
+    assert.ok(
+      homeCards.todayWeek.width >= 34 * 16,
+      `the today-and-this-week card is only ${homeCards.todayWeek.width}px wide, not two design cells`,
+    );
+    assert.deepEqual(
+      homeCards.todayWeek.lanes.map((lane) => lane.column),
+      ["today", "this-week"],
+      "the card does not draw Today and This week as its two lanes",
+    );
+    const [todayLane, weekLane] = homeCards.todayWeek.lanes;
+    assert.ok(todayLane, "the card has no Today lane");
+    assert.ok(weekLane, "the card has no This week lane");
+    assert.ok(
+      todayLane.right <= weekLane.left,
+      `the lanes are not side by side (Today ends at ${todayLane.right}, This week starts at ${weekLane.left})`,
+    );
+    assert.ok(
+      Math.abs(todayLane.top - weekLane.top) <= 1,
+      "the two lanes do not start on the same line",
+    );
+    assert.ok(
+      homeCards.todayWeek.lanes.every((lane) => lane.width >= 17 * 16),
+      "a lane is narrower than one design cell",
+    );
+    const recurring = homeCards.todayWeek.recurring;
+    assert.ok(recurring, "the card has no Recurring block");
+    assert.ok(
+      recurring.width >= todayLane.width + weekLane.width,
+      "the Recurring block does not span both lanes",
+    );
+    assert.ok(
+      recurring.bottom <= todayLane.top,
+      "the Recurring block does not lead the two lanes",
     );
     assert.equal(homeCards.heading.markerBeforeCount, true, "the count no longer follows the card's marker");
     assert.ok(
@@ -562,6 +648,171 @@ describe("dashboard card context e2e", () => {
       "a task has no tick of its own",
     );
 
+    // ── the Recurring heading holds its count and its link on one line ─────
+    const recurringHead = homeCards.todayWeek.recurringHead;
+    assert.equal(recurringHead.present, true, "the card has no Recurring heading row");
+    assert.match(
+      recurringHead.headingText ?? "",
+      /^Recurring\s*\d+$/,
+      `the Recurring heading reads ${JSON.stringify(recurringHead.headingText)}`,
+    );
+    assert.match(
+      recurringHead.countText ?? "",
+      /^\d+$/,
+      `the Recurring count reads ${JSON.stringify(recurringHead.countText)}`,
+    );
+    assert.match(
+      String(recurringHead.countBefore),
+      /\[/,
+      "the Recurring count is not in square brackets",
+    );
+    assert.match(
+      String(recurringHead.countAfter),
+      /\]/,
+      "the Recurring count is not closed with a square bracket",
+    );
+    assert.equal(recurringHead.countBeforeHeading, true, "the count does not follow the heading");
+    assert.equal(
+      recurringHead.manageText,
+      "Manage recurring →",
+      "the manage link does not name what it manages",
+    );
+    assert.equal(
+      recurringHead.manageCount,
+      1,
+      "the card still draws a second manage link outside the heading",
+    );
+    assert.equal(
+      recurringHead.manageInHead,
+      true,
+      "the manage link is not inside the Recurring heading row",
+    );
+    assert.equal(
+      recurringHead.sameLine,
+      true,
+      "the manage link is on a separate line from the Recurring heading",
+    );
+    assert.ok(
+      Math.abs((recurringHead.manageRight ?? 0) - (recurringHead.headRight ?? 99)) <= 1,
+      "the manage link is not right-aligned with the Recurring heading row",
+    );
+
+    // ── the card's footer names the Kanban and sits with the heading link ──
+    const bottomLink = homeCards.todayWeek.bottomLink;
+    assert.ok(bottomLink, "the card has no footer link to the Kanban board");
+    assert.equal(
+      bottomLink?.text,
+      "Manage Kanban →",
+      `the card's footer reads ${JSON.stringify(bottomLink?.text)}`,
+    );
+    assert.equal(bottomLink?.href, "/act", "the Kanban link points somewhere else");
+    assert.equal(
+      bottomLink?.color,
+      bottomLink?.manageColor,
+      "the Kanban link does not wear the Recurring link's ink",
+    );
+    assert.equal(
+      bottomLink?.border,
+      "0px",
+      "the Kanban link still draws a rule above itself",
+    );
+    assert.ok(
+      Math.abs((bottomLink?.right ?? 0) - (bottomLink?.manageRight ?? 99)) <= 1,
+      "the Kanban link is not right-aligned with the Recurring link",
+    );
+
+    // ── the card's 3-dot is invisible until its card is hovered ────────────
+    const cardChrome = report.checks.cardChrome as {
+      rest: ChromeCard[];
+      hovered: ChromeCard[];
+      after: ChromeCard[];
+      open: ChromeCard[];
+      closed: ChromeCard[];
+    };
+    // The two record cards the earlier delete scenarios removed are gone from
+    // this board, so the probe reads five live cards; the selector still means
+    // "every card on the board".
+    assert.ok(
+      cardChrome.rest.length >= 5 &&
+        cardChrome.rest.length === cardChrome.hovered.length,
+      `the chrome probe read ${cardChrome.rest.length} card(s), ` +
+        `not the board's ${cardChrome.hovered.length}`,
+    );
+    for (const card of cardChrome.rest) {
+      assert.equal(card.opacity, "0", `${card.id}'s menu was visible at rest`);
+      assert.equal(card.border, "0px", `${card.id}'s menu still draws a border`);
+      assert.equal(card.background, "rgba(0, 0, 0, 0)", `${card.id}'s menu still draws a background`);
+    }
+    assert.equal(
+      cardChrome.hovered.find((card) => card.id === "sys:recent-log")?.opacity,
+      "1",
+      "hovering a card did not reveal its menu",
+    );
+    assert.ok(
+      cardChrome.hovered
+        .filter((card) => card.id !== "sys:recent-log")
+        .every((card) => card.opacity === "0"),
+      "hovering one card revealed another card's menu",
+    );
+    assert.ok(
+      cardChrome.after.every((card) => card.opacity === "0"),
+      "the menu stayed visible after the pointer left the card",
+    );
+    const openTrigger = cardChrome.open.find((card) => card.id === "view:financial:v-summary");
+    assert.equal(openTrigger?.expanded, "true", "the menu opened without marking its trigger");
+    assert.equal(openTrigger?.opacity, "1", "an open menu's trigger was invisible");
+    const closedTrigger = cardChrome.closed.find((card) => card.id === "view:financial:v-summary");
+    assert.equal(closedTrigger?.expanded, "false", "the menu did not close");
+    assert.equal(closedTrigger?.opacity, "0", "the closed menu's trigger stayed visible");
+
+    // ── the area lens is the card's task filter ────────────────────────────
+    const areaFilter = report.checks.areaFilter as Record<
+      "financial" | "career" | "life",
+      {
+        headings: string[];
+        titles: string[];
+        areas: string[];
+        title: string | null;
+      }
+    >;
+    assert.equal(areaFilter.financial.title, "Financial", "the Financial lens was not active");
+    assert.deepEqual(
+      areaFilter.financial.headings,
+      ["Today 2", "This week 0"],
+      "Financial did not hide the Career task from This week",
+    );
+    assert.deepEqual(
+      areaFilter.financial.titles,
+      ["Draft the ledger import", "Reply to the accountant"],
+      "Financial did not keep its own task and the unassigned one",
+    );
+    assert.ok(
+      areaFilter.financial.areas.includes("financial"),
+      "the Financial task's own area was not the financial one",
+    );
+    assert.equal(areaFilter.career.title, "Career", "the Career lens was not active");
+    assert.deepEqual(
+      areaFilter.career.headings,
+      ["Today 1", "This week 1"],
+      "Career did not keep its unassigned card and its own",
+    );
+    assert.deepEqual(
+      areaFilter.career.titles,
+      ["Draft the ledger import", "Close the books"],
+      "Career drew another area's task or lost its own",
+    );
+    assert.ok(
+      !areaFilter.career.titles.includes("Reply to the accountant"),
+      "Career drew the Financial task",
+    );
+    assert.equal(areaFilter.life.title, "Life", "the Life lens was not restored");
+    assert.deepEqual(
+      areaFilter.life.headings,
+      ["Today 2", "This week 1"],
+      "the Life lens did not show the whole board again",
+    );
+    assert.equal(areaFilter.life.titles.length, 3, "the Life lens lost a task");
+
     const tick = report.checks.taskTick as {
       commands: unknown[];
       headings: string[];
@@ -581,6 +832,83 @@ describe("dashboard card context e2e", () => {
     assert.ok(tick.titles.includes("Reply to the accountant"), "the tick removed the wrong task");
     assert.ok(!tick.titles.includes("Draft the ledger import"), "the done task stayed on the card");
     assert.equal(tick.context, 0, "pressing a task's tick put the card in the chat's context");
+
+    // ── a row crosses the two horizons, both ways ──────────────────────────
+    const toWeek = report.checks.rowToWeek as {
+      commands: { type?: string; id?: string; column?: string }[];
+      headings: string[];
+      popover: boolean;
+      context: number;
+    };
+    assert.ok(
+      toWeek.commands.some(
+        (command) =>
+          command.type === "moveTask" &&
+          command.id === "t-reply" &&
+          command.column === "this-week",
+      ),
+      `dragging a row into This week wrote ${JSON.stringify(toWeek.commands)}`,
+    );
+    assert.deepEqual(
+      toWeek.headings,
+      ["Today 1", "This week 2"],
+      "the row that left Today did not arrive in This week",
+    );
+    assert.equal(toWeek.popover, false, "the drag left a task's details open");
+    assert.equal(toWeek.context, 0, "dragging a task put the card in the chat's context");
+
+    const toToday = report.checks.rowToToday as {
+      commands: { type?: string; id?: string; column?: string }[];
+      headings: string[];
+      popover: boolean;
+      context: number;
+    };
+    assert.ok(
+      toToday.commands.some(
+        (command) =>
+          command.type === "moveTask" &&
+          command.id === "t-reply" &&
+          command.column === "today",
+      ),
+      `dragging a row back to Today wrote ${JSON.stringify(toToday.commands)}`,
+    );
+    assert.deepEqual(
+      toToday.headings,
+      ["Today 2", "This week 1"],
+      "the row that left This week did not come back to Today",
+    );
+    assert.equal(toToday.popover, false, "the drag back left a task's details open");
+    assert.equal(toToday.context, 0, "dragging a task put the card in the chat's context");
+
+    // ── the details popover can delete the task ────────────────────────────
+    const taskDelete = report.checks.taskDelete as {
+      control: { text: string; inPopover: boolean; belowFields: boolean; color: string } | null;
+      commands: { type?: string; id?: string }[];
+      headings: string[];
+      titles: string[];
+      popover: boolean;
+      error: string | null;
+    };
+    assert.ok(taskDelete.control, "the task details drew no delete control");
+    assert.equal(taskDelete.control?.text, "Delete task", "the delete control does not say what it deletes");
+    assert.equal(taskDelete.control?.inPopover, true, "the delete control sat outside the details popover");
+    assert.equal(taskDelete.control?.belowFields, true, "the delete control sat among the editable fields");
+    assert.deepEqual(
+      taskDelete.commands,
+      [{ type: "deleteTask", id: "t-reply" }],
+      "the popover's delete did not write the Act board's own deleteTask",
+    );
+    assert.deepEqual(
+      taskDelete.headings,
+      ["Today 0", "This week 1"],
+      "deleting a task did not take its row out of the card",
+    );
+    assert.ok(
+      !taskDelete.titles.includes("Reply to the accountant"),
+      "the deleted task stayed on the card",
+    );
+    assert.equal(taskDelete.popover, false, "the deleted task's details stayed open");
+    assert.equal(taskDelete.error, null, `the delete printed an error: ${taskDelete.error}`);
 
     assert.deepEqual(report.checks.unexpectedBridgeCalls, []);
     assert.deepEqual(report.checks.consoleErrors, []);
