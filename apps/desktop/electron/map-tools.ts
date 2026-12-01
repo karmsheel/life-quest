@@ -178,8 +178,37 @@ export async function executeTool(
     // never appears.
     invalidateDecisionList();
     noteDataChanged();
+    // And the same write moved the vault's changed-on-disk baseline: without
+    // this, the focus check reads the task the companion just ticked as an
+    // outside edit and asks the operator to reload a vault already on screen.
+    await moveVaultBaseline();
   }
   return result;
+}
+
+/**
+ * Move the changed-on-disk baseline past a write this door just made.
+ *
+ * The stat-and-digest work lives in `vault-service`, which already imports this
+ * module for the planner loop — so importing it back at module scope would be a
+ * cycle. Loaded on first write instead, and never after that.
+ *
+ * A baseline that cannot move is not allowed to fail the write that caused it:
+ * the cost of a missed move is one unnecessary prompt, and the write is already
+ * on disk.
+ */
+let baselineMover: Promise<typeof import("./vault-service.ts")> | null = null;
+async function moveVaultBaseline(): Promise<void> {
+  try {
+    baselineMover ??= import("./vault-service.ts");
+    const { rebaselineVaultFiles } = await baselineMover;
+    // Queued inside the vault service, so it lands after this write and the
+    // focus check that follows it; nothing here reads the result.
+    rebaselineVaultFiles();
+  } catch {
+    // A vault mid-close, or a module load that failed: the next focus check
+    // may prompt once. That is cheaper than failing a write that succeeded.
+  }
 }
 
 async function executeToolInner(

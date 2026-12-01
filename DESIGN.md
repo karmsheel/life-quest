@@ -151,6 +151,7 @@ Stacks come from `tokens.css:4-7`: `--font-sans: ui-sans-serif, system-ui, -appl
 | Focus sheet | `56rem` page | `global.css:5729-5733` |
 | Composer gutter | `12px` per side at the 300px floor, growing to 12.5% of a wide dock | `global.css:7725-7729` |
 | Settings search | `20rem` floating pill | `global.css:5893-5898` |
+| Vault change notice | `min(30rem, 92vw)`, bottom-centre floating card, above the dock and under every sheet | `global.css:248-306` |
 | Earlier-notes panel | `28rem` beside the box, box-width below it | Daily Note layout |
 
 **The frame.** The shell is three square panes — `.nav-rail`, `.shell__main`, `.chat-panel` — on the `--shell-frame` mat. The rail wears `--canvas-base` and runs to the window's top edge in its own column; the strip above the sheet and dock wears `--titlebar-bg` and begins where the rail ends. The sheet, dock and Welcome wear `--background`. `.shell` is the grid tray, not a sheet: it has no gap, the panes abut, the sheet and dock meet the strip directly, and the frame survives only as the right and bottom slack the panes carry. The sheet's leading edge meets the rail, its trailing edge the dock's leading edge, its bottom the window's bottom, as the dock is flush right and bottom.

@@ -165,8 +165,11 @@ deliberately boring, one open vault and one queue.
   try/catch, because a sync failure must not block the open.
 - It is the only caller of the onboarding batch and the images/attachment stores,
   so those writes sit on the same queue as every other write.
-- `vaultGetSnapshot` re-reads the vault and captures doctrine mtimes, which decides
-  the *Files changed on disk* banner.
+- `vaultGetSnapshot` re-reads the vault and captures the tracked files' fingerprints
+  (mtime and digest), which decides the *Files changed on disk* notice. Every write
+  the app itself makes moves that baseline — the IPC handlers after their own writes,
+  and the MCP/companion door through `rebaselineVaultFiles()` — so the notice is only
+  ever about somebody else's edit.
 
 Everything the renderer can do to the vault is a function on this module; `main.ts`
 is the only place that maps a channel onto it.

@@ -230,27 +230,76 @@ a {
   background: var(--accent-fill);
 }
 
-/* —— External vault file change prompt —— */
-.vault-stale-banner {
+/* —— External vault file change notice ——————————————————————————————————————
+   A notice, not a bar. It used to be a full-width strip rendered above the
+   shell: it took layout height (the whole workspace shifted down), it sat under
+   the window's caption buttons, and it could not be dismissed, so a vault that
+   was already on screen cost a reload to get rid of.
+
+   It is a snackbar now, the same one the theme preview bar uses: floating
+   bottom-centre, over the page rather than in it, additive to nothing. The
+   notice is a warning, so it wears the elevated panel surface and the soft
+   hairline rather than an alarm colour; the only coloured thing is the Reload
+   button, which is the action.
+
+   `z-index: 61` clears the dock and the theme preview bar (60) and stays under
+   the app's sheets (70+): a notice about the vault behind a sheet is not the
+   sheet's business. */
+.vault-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 61;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 1.25rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--warning, #d4a017) 45%, var(--border));
-  background: color-mix(in srgb, var(--warning, #d4a017) 14%, var(--bg));
-  color: var(--fg);
-  position: sticky;
-  top: 0;
-  z-index: 50;
+  gap: 0.6rem;
+  max-width: min(30rem, 92vw);
+  padding: 0.4rem 0.45rem 0.4rem 0.85rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
 }
 
-.vault-stale-banner p {
+.vault-notice__text {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.8rem;
   font-weight: 600;
-  flex: 1;
-  min-width: 12rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vault-notice__action {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.78rem;
+}
+
+/* The dismiss is a quiet glyph beside the action: the notice is benign, so
+   closing it must not look like a second decision. */
+.vault-notice__dismiss {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.vault-notice__dismiss:hover {
+  color: var(--text-strong);
+  background: var(--bg-subtle);
 }
 
 .form-error {
