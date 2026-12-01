@@ -91,6 +91,7 @@ const scenario = ((): Scenario => {
   return asked === "current" ||
     asked === "slow" ||
     asked === "junk" ||
+    asked === "downloading" ||
     asked === "install-fails"
     ? asked
     : "available";
@@ -107,19 +108,31 @@ const scenario = ((): Scenario => {
  * The offered release is a fixed fixture, deliberately far ahead. It has to stay
  * newer than `appVersion`; the driver guards that rather than assuming it.
  */
+const OFFERED =
+  new URLSearchParams(window.location.search).get("offered") ?? "0.4.0";
+
 const AVAILABLE = {
   state: "available" as const,
   current: appVersion,
-  latest: "0.4.0",
-  title: "LifeQuest 0.4.0",
+  latest: OFFERED,
+  title: `LifeQuest ${OFFERED}`,
   notes: "## Added\n\n- The build number glows when a newer release exists\n- A popup that names what changed",
   publishedAt: "2026-03-01T09:00:00Z",
-  releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.0",
+  releaseUrl: `https://github.com/karmsheel/life-quest/releases/tag/v${OFFERED}`,
   installer: {
-    name: "LifeQuest-0.4.0-setup.exe",
-    url: "https://github.com/karmsheel/life-quest/releases/download/v0.4.0/LifeQuest-0.4.0-setup.exe",
+    name: `LifeQuest-${OFFERED}-setup.exe`,
+    url: `https://github.com/karmsheel/life-quest/releases/download/v${OFFERED}/LifeQuest-${OFFERED}-setup.exe`,
     size: 4_194_304,
   },
+  // Downloaded and waiting: the offer's one action is a restart, which is what
+  // the real bridge reports once main has fetched and verified the installer.
+  downloaded: true,
+};
+
+/** The same offer while main is still fetching it: no restart yet. */
+const DOWNLOADING = {
+  ...AVAILABLE,
+  downloaded: false,
 };
 
 const CURRENT = {
@@ -227,7 +240,11 @@ const bridge: Record<string, unknown> = {
     return Promise.resolve({
       ok: true as const,
       decision:
-        scenario === "current" || scenario === "slow" ? CURRENT : AVAILABLE,
+        scenario === "current" || scenario === "slow"
+          ? CURRENT
+          : scenario === "downloading"
+            ? DOWNLOADING
+            : AVAILABLE,
     });
   },
   updateInstall: (asset: unknown) => {

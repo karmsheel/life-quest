@@ -2020,6 +2020,89 @@ a {
   }
 }
 
+/* The update band, at the top of the page column: the one row that says an
+   update is downloaded and waiting, and the one button that takes it.
+   Deliberately not a dialog. Nothing here needs answering before the studio can
+   be used, so it does not cover the page or take the focus — it sits in the
+   page's own column, above the masthead, and leaves the rail's build number as
+   the quiet way to ask about updates at any other moment. The accent fill is the
+   same "there is something for you to do" ink the rail's glowing chip wears. */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex: 0 0 auto;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.9rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-fill);
+  color: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+/* A dot, not an icon: the band is one sentence and a button, and the mark only
+   has to say "live" at a glance. */
+.update-banner__dot {
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0.2rem var(--accent-soft);
+}
+
+.update-banner__text {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-banner__text strong {
+  color: var(--accent);
+}
+
+.update-banner__error {
+  min-width: 0;
+  margin: 0;
+  flex: 0 1 auto;
+}
+
+.update-banner__action {
+  flex: 0 0 auto;
+  padding: 0.28rem 0.75rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+}
+
+.update-banner__dismiss {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.update-banner__dismiss:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.update-banner__dismiss:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
 /* The sidebar toggle, at the trailing end of the rail's foot. `no-drag` is kept
    though the foot sits below the window's drag band: the class belongs to the one
    sidebar control, and a placement that puts it back inside a drag region must not

@@ -859,7 +859,7 @@ const lifequest = {
     >,
   updateInstall: (asset: { name: string; url: string; size: number }) =>
     ipcRenderer.invoke("update:install", asset) as Promise<
-      | { ok: true; launched: true; installer: string; bytes: number }
+      | { ok: true; launched: true; installer: string }
       | { ok: false; error: string }
     >,
   updateOpenReleasePage: (url: string) =>

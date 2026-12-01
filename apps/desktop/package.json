@@ -42,6 +42,7 @@
   },
   "dependencies": {
     "@ui-sdk/core": "^0.1.0-beta.5",
-    "@ui-sdk/react": "^0.1.0-beta.5"
+    "@ui-sdk/react": "^0.1.0-beta.5",
+    "electron-updater": "^6.8.11"
   }
 }

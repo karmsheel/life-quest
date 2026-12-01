@@ -20,7 +20,7 @@ boundary, and the enforcement is in the main process.
 | Which companion runs | The setup screen's picker and Settings → Hermes → **Companion** | `apps/desktop/electron/harness/registry.ts` |
 | MCP doors and their bind errors | Settings → Hermes → **MCP doors** (`Local`, `Invite`) | `apps/desktop/electron/mcp-server.ts`, `pairing-door.ts` |
 | Agent pairing and grants | Agents, and the pairing Decision in Decisions | `apps/desktop/electron/pairing-secrets.ts`, `packages/vault-core/src/pairing-grant.ts` |
-| Update download and install | The rail's build number, Settings → Updates | `apps/desktop/electron/updater.ts`, `main.ts` |
+| Update download and install | The rail's build number, Settings → Updates, the update band | `apps/desktop/electron/updater.ts`, `main.ts` |
 | Database restore | Settings → Vault → **Books** | `packages/vault-core/src/books-export.ts` |
 | Vault path containment | Any vault read or write | `packages/vault-core/src/paths.ts` |
 
@@ -38,8 +38,9 @@ What you do as the operator:
    and never enters the vault; with no keyring it lasts the session only.
 3. **Read the doors.** Settings → Hermes → **MCP doors** says whether agents can
    reach the vault; Agents is where you approve or reject a pairing.
-4. **Install updates and restores deliberately.** The native dialog names the
-   installer before anything runs; **Books** needs **Allow restore** armed.
+4. **Install updates and restores deliberately.** Nothing installs unless you
+   press **Restart to update**; the download is the app's, the install is yours.
+   **Books** still needs **Allow restore** armed.
 
 ## Where secrets live
 
@@ -50,7 +51,7 @@ What you do as the operator:
 | `pairing-secrets/connected-agent-secrets.json` in `userData` | The companion bearer (256-bit), a SHA-256 hex of each connected agent's bearer (never the raw bearer), invite-code hashes with expiry and used-at stamps | `0600` in `0700`; repaired on read if an older build left looser modes |
 | The Hermes profile's `config.yaml` | The companion's `Authorization` header for the `lifequest` MCP entry | Written `0600` by the app when a door binds |
 | The Hermes profile's `.env` | The host's `API_SERVER_KEY` | Written `0600` by the app |
-| `%TEMP%\LifeQuest-update` | The downloaded installer, until it is launched or discarded | Temporary; a failed or truncated download is deleted |
+| `%LOCALAPPDATA%\@lifequestdesktop-updater\pending` | The downloaded installer, until it is launched or discarded | Verified against the feed's sha512; a failed or mismatched download is discarded |
 
 `pi-sessions/` in `userData` holds the built-in companion's transcripts — see
 below. None of these files is in the vault. A vault can be copied, synced, put in
@@ -198,41 +199,41 @@ The one executable this app runs on your behalf is a downloaded installer, so th
 chain from "the feed said so" to "the installer started" is short and checked at
 every step.
 
-1. **The feed.** One anonymous read of
-   `https://api.github.com/repos/karmsheel/life-quest/releases/latest` at launch,
-   and again hourly. An unreachable feed, or a `404`, reports that it could not
-   check — never "up to date". An unreadable tag (`nightly`) fails closed.
-2. **The version.** Compared numerically (`0.10.0` beats `0.9.0`), with a
-   prerelease below the release it precedes. Only a strictly newer version is
-   offered; an older or equal one is not a downgrade prompt.
-3. **The asset.** It must be named for the Windows setup (`setup*.exe`), be
+1. **The feed.** One anonymous read of `latest.yml` from
+   `https://github.com/karmsheel/life-quest/releases/latest/download/` at launch,
+   and again hourly. The file carries the version, the installer's name, size and
+   sha512. An unreachable feed, or a `404`, reports that it could not check —
+   never "up to date". An unreadable version fails closed.
+2. **The version.** Compared by `electron-updater` per semver (`0.10.0` beats
+   `0.9.0`); the app adds the rule that a prerelease is never an upgrade over the
+   release it precedes. Only a strictly newer version is offered.
+3. **The file.** It must be named for the Windows setup (`-setup.exe`), be
    `https`, be on `github.com` (or `githubusercontent.com` under the host policy),
    and be an asset of *this* release:
-   `https://github.com/karmsheel/life-quest/releases/download/…`. The last check
-   matters: `githubusercontent.com` accepts files from any GitHub account, so a
-   host allowlist alone would let a compromised renderer hand the OS an attacker's
-   bytes.
-4. **The request.** The renderer cannot name a URL. `update:install` is accepted
-   only for the exact name, url and size main last offered; a size-less asset is
-   refused, because it cannot be verified.
-5. **The download.** The file lands in `%TEMP%\LifeQuest-update\<basename>` — the
-   name reduced to a basename so a release cannot choose the path. The host is
-   checked **again after redirects**, against the URL the bytes really came from.
-   The byte count must equal the declared size; a truncated download is deleted,
-   and a half-written `.exe` is never launched.
-6. **The human.** Main shows a native dialog — **Install update** / **Cancel**,
-   Cancel by default — naming the file and saying the app will close. A
-   compromised renderer cannot skip this; the confirmation is in main.
-7. **The hand-over.** Only then is the installer handed to Windows and the app
-   quit, a second later, so it can replace locked files. If the launch fails, the
-   app keeps running.
+   `https://github.com/karmsheel/life-quest/releases/download/…`. A feed that
+   names anything else is reported as an error and nothing is downloaded — the
+   download itself does not start until this check passes.
+4. **The bytes.** `electron-updater` verifies the file's sha512 against the feed's
+   before it is offered for install. A mismatch discards the file and the app
+   never offers to restart into it.
+5. **The request.** The renderer cannot name a URL. `update:install` is accepted
+   only for the exact name, url and size main last offered, and only once that
+   file is downloaded.
+6. **The consent.** One button — **Restart to update** — on the band or in the
+   dialog. There is no second native dialog: the button's own words are the
+   question, and main still refuses any install the session did not offer.
+7. **The hand-over.** Main runs the staged installer with `/S --updated
+   --force-run` and quits about a second later: silent, pages skipped, and the new
+   build reopens itself. If the installer will not start, the app keeps running.
 
 A watch read that cannot answer is silent and restores the previous answer, so a
 release the operator can still install is not made stale by a failed check. The
 release build prints each asset's SHA-256 and writes
-`release/release-manifest.json`, so an upload can be checked against it. The app
-does not yet verify a signature or that hash before launching; the installer is
-unsigned today, and the security sweep lists code-signing as the missing anchor.
+`release/release-manifest.json`, so an upload can be checked against it, and it
+refuses to call itself a release without `latest.yml`. The feed's sha512 is an
+integrity check against a corrupted download, not proof of authorship: the
+installer is unsigned today, and the security sweep lists code-signing as the
+missing anchor.
 
 ## The window and the renderer
 
@@ -308,9 +309,9 @@ when the operator runs it from the page. The URL is the operator's.
   **Restore books**; the row disarms itself after a restore. The engine validates
   every row before writing and copies the current `domain.sqlite` to
   `domain.sqlite.bak` first; a failed backup aborts. No git hook restores.
-- **No silent replacement of the app binary.** Updates are offered, never applied
-  in the background: you press **Download and install**, confirm in a native dialog
-  whose default is **Cancel**, and only then does the app hand over and quit.
+- **No silent replacement of the app binary.** The release is downloaded quietly,
+  but nothing installs by itself: you press **Restart to update**, and only then
+  does the app hand the verified installer over and quit.
 - **No killing a gateway it did not start.** The app attaches to a Hermes host it
   did not launch; it shuts down only what it started.
 - **No agent write to a locked document or board without a Decision.** Agents

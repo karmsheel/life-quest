@@ -21,8 +21,15 @@ const electron = require("electron") as string;
  */
 const APP_VERSION = (require("../package.json") as { version: string }).version;
 
-/** The release the harness's stub feed offers — a fixed fixture. */
-const OFFERED = "0.4.0";
+/**
+ * The release the harness is told to offer: one patch past this build, derived
+ * the same way the rig derives it, so a version bump cannot turn the offer into
+ * a downgrade.
+ */
+const OFFERED = (() => {
+  const [major, minor, patch] = APP_VERSION.split(".").map((part) => parseInt(part, 10));
+  return `${major}.${minor}.${patch + 1}`;
+})();
 
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/update-badge.json");
@@ -549,7 +556,7 @@ describe("auto-update badge", () => {
     );
     assert.equal(
       (asking.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install",
+        (button) => button.label === "Restart to update",
       ),
       false,
       "a check that has not answered offered an install",
@@ -566,7 +573,7 @@ describe("auto-update badge", () => {
     );
     assert.ok(
       (manual.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install" && !button.disabled,
+        (button) => button.label === "Restart to update" && !button.disabled,
       ),
       "the manual check found a release with no way to install it",
     );
@@ -595,7 +602,7 @@ describe("auto-update badge", () => {
     );
     assert.equal(
       (afterClick.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install",
+        (button) => button.label === "Restart to update",
       ),
       false,
       "an up-to-date answer offered an install",
@@ -879,7 +886,7 @@ describe("auto-update badge", () => {
     );
     const labels = opened.dialog?.buttons.map((button) => button.label) ?? [];
     assert.ok(
-      labels.includes("Download and install") &&
+      labels.includes("Restart to update") &&
         labels.includes("Open the release page") &&
         labels.includes("Not now"),
       `the popup's actions are ${JSON.stringify(labels)}`,
@@ -917,7 +924,7 @@ describe("auto-update badge", () => {
       `a failed install was not reported: ${JSON.stringify(installFailed.dialog?.error)}`,
     );
     assert.equal(
-      installFailed.dialog?.buttons.find((button) => button.label === "Download and install")
+      installFailed.dialog?.buttons.find((button) => button.label === "Restart to update")
         ?.disabled,
       false,
       "a failed install left the action disabled",
@@ -1184,7 +1191,7 @@ describe("auto-update badge", () => {
     );
     assert.equal(
       (previewDialog.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install",
+        (button) => button.label === "Restart to update",
       ),
       false,
       "the preview offered an install — a preview must not be able to start one",
@@ -1219,7 +1226,7 @@ describe("auto-update badge", () => {
     );
     assert.ok(
       (shadowedDialog.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install",
+        (button) => button.label === "Restart to update",
       ),
       "the real release behind the switch lost its install action",
     );

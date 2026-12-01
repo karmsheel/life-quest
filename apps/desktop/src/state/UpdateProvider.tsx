@@ -77,6 +77,10 @@ const PREVIEW: UpdateDecision = {
   publishedAt: null,
   releaseUrl: "https://github.com/karmsheel/life-quest/releases",
   installer: null,
+  // The preview never installs anything: `installer` is null, so the install path
+  // is unreachable from it no matter what this says.
+  downloaded: false,
+  downloadError: null,
 };
 
 function readPreviewPreference(): boolean {
@@ -305,7 +309,10 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const shown = previewing ? PREVIEW : decision;
 
   const install = useCallback(async () => {
-    if (shown?.state !== "available" || !shown.installer) return;
+    // The installer is already on disk: main downloads it as soon as the release
+    // is offered. Nothing to start here until it is — the button that calls this
+    // is drawn only in the downloaded state.
+    if (shown?.state !== "available" || !shown.installer || !shown.downloaded) return;
     let bridge: ReturnType<typeof api>;
     try {
       bridge = api();
@@ -314,7 +321,6 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     }
     setInstalling(true);
     setInstallError(null);
-    setProgress({ downloaded: 0, total: shown.installer.size });
     try {
       const result = await bridge.updateInstall(shown.installer);
       if (!result || result.ok !== true) {

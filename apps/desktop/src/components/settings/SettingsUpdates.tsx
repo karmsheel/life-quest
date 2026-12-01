@@ -17,7 +17,7 @@ import { useUpdate } from "@/state/UpdateProvider";
  *
  * The cadence is the app's own: a check at launch, and main's watch every hour
  * after that, so a release published while the studio is open turns up here (and
- * as a notice) without anyone asking. This page does not add another poller. What
+ * as the update band) without anyone asking. This page does not add another poller. What
  * it adds is a "Check now", which is the operator asking by hand, so it passes
  * `force` and re-reads the feed instead of replaying the session's answer.
  *
@@ -53,7 +53,9 @@ export function SettingsUpdates() {
     if (error) return error;
     if (!decision) return "No answer from the update feed yet.";
     if (decision.state === "available") {
-      return `LifeQuest ${decision.latest} is available (you are on v${current}).`;
+      return decision.downloaded
+        ? `LifeQuest ${decision.latest} is downloaded — restart to update (you are on v${current}).`
+        : `LifeQuest ${decision.latest} is downloading (you are on v${current}).`;
     }
     if (decision.state === "current") {
       return `Up to date — v${current} is the newest release.`;

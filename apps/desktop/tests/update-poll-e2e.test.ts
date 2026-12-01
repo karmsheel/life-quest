@@ -25,6 +25,28 @@ const CAPTION_TEXT = "Update available";
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/update-poll.json");
 
+/**
+ * The watch reports a release, then reports the same release again when its
+ * installer finishes downloading — one offer, one more fact. The surface is one
+ * answer, so the assertions count answers, not frames.
+ */
+function distinctNews(news: { state: string; latest: string; downloaded?: boolean }[] | undefined) {
+  const out: typeof news = [];
+  for (const entry of news ?? []) {
+    const last = out?.[out.length - 1];
+    if (
+      last &&
+      last.state === entry.state &&
+      last.latest === entry.latest &&
+      Boolean(last.downloaded) === Boolean(entry.downloaded)
+    ) {
+      continue;
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
 type Button = { label: string; disabled: boolean };
 type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 type Badge = {
@@ -130,10 +152,15 @@ function runDriver(): Promise<number> {
       electron,
       [path.join(desktopRoot, "e2e/update-poll.electron.mjs")],
       { cwd: desktopRoot, timeout: 180_000 },
-      (error) => {
+      (error, stdout, stderr) => {
         if (error && typeof error.code !== "number") {
           reject(error);
           return;
+        }
+        if (error) {
+          // The rig's own console is where a throw explains itself; without this
+          // the suite would report only the exit code.
+          console.error("[update-poll] rig output:\n" + stdout + stderr);
         }
         resolve(error ? (error.code as number) : 0);
       },
@@ -327,7 +354,7 @@ describe("update watch", () => {
 
     // ── 3 — later ticks keep the glow and raise nothing ─────────────────────
     assert.equal(
-      states.repeated.news?.length,
+      distinctNews(states.repeated.news).length,
       1,
       `the same release was reported more than once: ${JSON.stringify(states.repeated.news)}`,
     );
@@ -351,7 +378,7 @@ describe("update watch", () => {
 
     // ── 4 — a failing watch read is quiet, and the offer survives it ────────
     assert.equal(
-      states.failedReads.news?.length,
+      distinctNews(states.failedReads.news).length,
       1,
       "a failed read was reported as news",
     );
@@ -380,7 +407,7 @@ describe("update watch", () => {
 
     // ── 5 — withdrawn, then republished: the glow follows the feed ──────────
     assert.equal(
-      states.withdrawn.news?.[1]?.state,
+      distinctNews(states.withdrawn.news)[1]?.state,
       "current",
       `the withdrawal was not reported: ${JSON.stringify(states.withdrawn.news)}`,
     );
@@ -400,7 +427,7 @@ describe("update watch", () => {
       "a withdrawn release left its caption in the bar",
     );
     assert.equal(
-      states.returned.news?.[2]?.state,
+      distinctNews(states.returned.news)[2]?.state,
       "available",
       `the republished release was not reported again: ${JSON.stringify(states.returned.news)}`,
     );
@@ -429,7 +456,7 @@ describe("update watch", () => {
     );
     assert.ok(
       (states.opened.dialog?.buttons ?? []).some((button) =>
-        button.label.includes("Download and install"),
+        button.label.includes("Restart to update"),
       ),
       `the dialog was not the install offer: ${JSON.stringify(states.opened.dialog?.buttons)}`,
     );
