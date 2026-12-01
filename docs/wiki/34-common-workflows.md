@@ -34,7 +34,8 @@ Return to [Wiki home](./index.md).
    Business, Relationships, Spiritual or Career — and choose **Unlock**. There is no confirmation:
    unlocking is a reveal, not an activation, and the lens stays where it was.
 3. **Your areas** now lists it. The area lens becomes a segmented control once a
-   second area is unlocked, with a round **LIFE** button in the centre and the unlocked areas on either side.
+   second area is unlocked, with a round **LIFE** button in the centre and the unlocked areas on either side,
+   each name written in full and split by a hairline; the **LIFE** mark hangs a little over the page's top edge.
 4. A locked area is invisible everywhere until then: no doctrine, databases,
    pages, boards or goals, and the companion cannot leak one.
 5. To remove an area from the switcher, use **Archive** under **Your areas**; the
@@ -169,7 +170,8 @@ Full detail: [Notebox](./15-quick-notes.md).
    in the dock's bottom action bar, next to the **Notebox** (or press
    **Mod+Shift+F**): the main
    page collapses and the chat takes the workspace right of the rail.
-   **Exit full screen chat** brings the split back.
+   **Exit full screen chat** brings the split back, and so does walking to
+   another page in the rail — that page opens and the mode closes.
 
 Full detail: [Daily Journal](./16-daily-journal.md),
 [Automations](./17-automations.md).

@@ -197,9 +197,20 @@ const SEEDED_AT = "2026-01-01T00:00:00.000Z";
  *
  * The driver also opens this page with `?areas=none` and `?areas=one`: a vault
  * with no unlocked area, and one with a single unlocked area, are both the Life
- * surface — the switcher is hidden below two (see `DomainSwitcher`).
+ * surface — the switcher is hidden below two (see `DomainSwitcher`). The lens
+ * rig opens `?areas=many`: a vault with seven custom names around the default's
+ * three, which is the width that used to pin every word to its first syllable.
  */
 const DOMAIN_NAMES = ["Health", "Financial", "Craft"];
+const MANY_DOMAIN_NAMES = [
+  "Health",
+  "Intellectual",
+  "Finance",
+  "Business",
+  "Relationships",
+  "Spiritual",
+  "Career",
+];
 
 const AREAS_MODE = new URLSearchParams(window.location.search).get("areas");
 const HARNESS_DOMAIN_NAMES =
@@ -207,7 +218,9 @@ const HARNESS_DOMAIN_NAMES =
     ? []
     : AREAS_MODE === "one"
       ? DOMAIN_NAMES.slice(0, 1)
-      : DOMAIN_NAMES.slice();
+      : AREAS_MODE === "many"
+        ? MANY_DOMAIN_NAMES.slice()
+        : DOMAIN_NAMES.slice();
 
 function domainDocuments(name: string): DomainRecord["documents"] {
   const doc = (
@@ -229,7 +242,9 @@ function domainDocuments(name: string): DomainRecord["documents"] {
   };
 }
 
-const DOMAINS: DomainRecord[] = DOMAIN_NAMES.map((name, index) => ({
+const DOMAINS: DomainRecord[] = [
+  ...new Set([...DOMAIN_NAMES, ...MANY_DOMAIN_NAMES]),
+].map((name, index) => ({
   slug: name.toLowerCase(),
   meta: {
     name,
@@ -470,7 +485,13 @@ requestAnimationFrame(waitForShell);
 (
   window as unknown as { shellHarnessAreasMode: string }
 ).shellHarnessAreasMode =
-  AREAS_MODE === "none" ? "none" : AREAS_MODE === "one" ? "one" : "all";
+  AREAS_MODE === "none"
+    ? "none"
+    : AREAS_MODE === "one"
+      ? "one"
+      : AREAS_MODE === "many"
+        ? "many"
+        : "all";
 
 /**
  * Switch the harness's skin and mode for the rig's night sweep — the same two

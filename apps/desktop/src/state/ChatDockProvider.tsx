@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 import type { Pin } from "@lifequest/vault-core";
+import { isSheetPath } from "@/components/shell/useSheetBackground";
 import { pageLabelFor } from "@/lib/page-context";
 import { useVault } from "@/state/VaultProvider";
 import type { HermesSession } from "@/vite-env";
@@ -240,9 +241,12 @@ type ChatDockContextValue = {
    * the mode gives the conversation the room the page was using, and nothing
    * else leaves.
    *
-   * The two doors (the dock's top row and the window title bar) and the
-   * `panel.chat.focus` shortcut all toggle this one flag, so they cannot
-   * disagree about whether the mode is on.
+   * The dock's bottom-bar control and the `panel.chat.focus` shortcut both
+   * toggle this one flag, so they cannot disagree about whether the mode is on.
+   *
+   * It also leaves on its own when the operator walks to another page: the mode
+   * trades the page away, so a press that lands on a page is asking to see it,
+   * and a page that changed behind the dock was asked for and never shown.
    */
   focus: boolean;
   /**
@@ -314,10 +318,33 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [pageContextOn, setPageContextOn] = useState(true);
 
+  /**
+   * The page the operator was last on, with sheets taken out.
+   *
+   * Settings and the Decisions inbox are paths in the address bar but surfaces
+   * over the page: the page underneath stays, and the sheet is the thing on
+   * screen. The mode belongs to that page, so a sheet must not end it — not one
+   * the operator opens, and not the inbox the companion's filing opens by
+   * itself.
+   */
+  const lastPagePath = useRef(pathname);
+
   // The page changed, so the page in context changed with it: the operator is
   // looking at something new, and the pill says so from the moment it draws.
+  //
+  // A walk to a different page also ends full-screen chat. The mode trades the
+  // page away for the dock, so a press that lands on another page is the
+  // operator asking to see it; a route that changed behind the dock would be a
+  // page asked for and never shown. The sheet check keeps this a page rule
+  // rather than an address-bar rule: opening or closing a sheet leaves the page
+  // where it was, and the mode with it.
   useEffect(() => {
     setPageContextOn(true);
+    const before = lastPagePath.current;
+    const sheet = isSheetPath(pathname);
+    if (!sheet) lastPagePath.current = pathname;
+    if (sheet || isSheetPath(before)) return;
+    if (before !== pathname) setFocusState(false);
   }, [pathname]);
 
   const commitContextCards = useCallback((next: ChatCardContext[]) => {

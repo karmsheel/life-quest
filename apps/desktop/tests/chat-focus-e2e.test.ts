@@ -122,6 +122,8 @@ type FocusState = {
     rootFontSize: number;
   };
   route: string | null;
+  /** The stub page the sheet is painting, not the route in the address bar. */
+  page: string | null;
   keys: {
     key: string;
     ctrl: boolean;
@@ -211,6 +213,9 @@ type Report = {
   finalRestored: FocusState;
   narrowDock: FocusState;
   narrowRestored: FocusState;
+  sameRowWalk: FocusState;
+  pageWalk: FocusState;
+  pageWalkBack: FocusState;
   scenarios: Scenario[];
   screenshots: string[];
 };
@@ -400,9 +405,20 @@ function assertDoors(label: string, state: FocusState, focused: boolean) {
     `${label}: the door or the Notebox was not measured`,
   );
   assert.ok(
+    bar.newChatBox !== null && bar.shortcutsBox !== null,
+    `${label}: the door's row was not measured`,
+  );
+  // The bar spreads its seven slots evenly, so the door's gap to the Notebox
+  // matches the gaps on either side of the pair. The 8px cap this used to
+  // assert was the two-group layout's spacing, retired with `space-between`.
+  const beforeGap = bar.noteboxBox.left - bar.newChatBox.right;
+  const doorGap = dock.box.left - bar.noteboxBox.right;
+  const afterGap = bar.shortcutsBox.left - dock.box.right;
+  assert.ok(
     bar.noteboxBox.right <= dock.box.left &&
-      dock.box.left - bar.noteboxBox.right <= 8,
-    `${label}: the door does not sit next to the Notebox (${bar.noteboxBox.right}px vs ${dock.box.left}px)`,
+      near(doorGap, beforeGap, 1.5) &&
+      near(doorGap, afterGap, 1.5),
+    `${label}: the door does not sit in the bar's even slot after the Notebox (gaps ${JSON.stringify({ before: beforeGap, door: doorGap, after: afterGap })})`,
   );
   assert.ok(
     bar.newChatBox !== null &&
@@ -969,6 +985,54 @@ describe("full-screen chat", () => {
     );
     assertRestored("narrow restore", report.initial, report.narrowRestored);
     assertDoors("narrow restore", report.narrowRestored, false);
+
+    // —— The rail's page walk: another page's row is a way out of the mode,
+    // and the row of the page already in front is not a walk. ——
+    assert.match(
+      classesOf(report.sameRowWalk),
+      /shell--chat-focus/,
+      `the row already in front left the mode (${classesOf(report.sameRowWalk)})`,
+    );
+    assert.equal(
+      report.sameRowWalk.route,
+      "/home",
+      `the row already in front moved the route (${report.sameRowWalk.route})`,
+    );
+    assert.doesNotMatch(
+      classesOf(report.pageWalk),
+      /shell--chat-focus/,
+      `the mode survived walking to another page (${classesOf(report.pageWalk)})`,
+    );
+    assert.equal(
+      report.pageWalk.route,
+      "/data",
+      `the page walk did not land on the row's route (${report.pageWalk.route})`,
+    );
+    assert.equal(
+      report.pageWalk.page,
+      "data",
+      `the walked-to page is not the one painting (${report.pageWalk.page})`,
+    );
+    assert.equal(
+      report.pageWalk.owners.mainArea,
+      "main",
+      `the walked-to page does not own the workspace (${report.pageWalk.owners.mainArea})`,
+    );
+    assert.match(
+      classesOf(report.pageWalk),
+      /shell--chat-open/,
+      `the page walk left the dock collapsed (${classesOf(report.pageWalk)})`,
+    );
+    assertDoors("page walk", report.pageWalk, false);
+    assertRestored("page walk back", report.initial, report.pageWalkBack);
+    assert.ok(
+      report.scenarios.some((scenario) => scenario.name === "page walk: other page"),
+      "the report has no page-walk scenario",
+    );
+    assertPng(
+      path.join(ARTIFACTS, "chat-focus-page-walk.png"),
+      "the page-walk picture",
+    );
 
     // —— Collapsing the dock while in the mode clears it. ——
     assertCollapsedExit("collapse while focused", report.collapsedFromFocus);
