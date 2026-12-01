@@ -710,50 +710,53 @@ describe("daily note ui e2e", () => {
       );
     }
 
-    // ── the day's act: in the header's title row, above the box, a key ──────
-    // The act stands beside the page's name on the title row, above the box it
-    // commits and on that box's own line, one type step down and a shorter key —
-    // while Today and the square focus key keep the row's trailing end. The
-    // driver measures the placement from the page's own boxes, the size from the
-    // button's box and computed styles, and its picture is the screen they will
-    // see.
+    // ── the day's act: on the box's foot, under the prose, a key ────────────
+    // The act sits on the box's foot inside the compose column: below the editor,
+    // on its trailing edge and level with the autosave line — while Today and the
+    // focus key keep the title row. The driver measures the placement from the
+    // page's own boxes, the size from the button's box and computed styles, and
+    // its picture is the screen they will see.
     const automation = report.checks.automation;
     assert.equal(automation.present, true, "the Analyze note control is not on the page");
     if (!automation.present) return;
     assert.equal(
-      automation.inHeader && automation.inTitleRow,
+      automation.inHeader || automation.inTitleRow,
+      false,
+      "the Analyze note control is up in the title row instead of under the box",
+    );
+    assert.equal(
+      automation.inCompose && automation.inFooter,
       true,
-      "the Analyze note control is not on the header's title row",
+      "the Analyze note control is not in the box's foot inside the compose column",
     );
     assert.equal(
       automation.inActions,
       false,
-      "the Analyze note control is in the title row's action cluster — it belongs beside the name, not among the page's keys",
-    );
-    assert.equal(
-      automation.inCompose || automation.inFooter,
-      false,
-      "the Analyze note control is back down in the box's foot",
-    );
-    assert.equal(
-      automation.footerHasStatus,
-      true,
-      "the box's foot no longer holds the autosave line alone",
-    );
-    assert.equal(
-      automation.aboveBox,
-      true,
-      `the Analyze note control sits ${automation.gapAboveBox}px from the box's top edge, not above it`,
-    );
-    assert.equal(
-      automation.levelWithTitleRow,
-      true,
-      "the Analyze note control is not on the title row's own line",
+      "the Analyze note control is in the title row's action cluster",
     );
     assert.equal(
       automation.analyzeInActions,
       false,
       "the Analyze note control is still in the title row's action cluster",
+    );
+    assert.equal(
+      automation.footerHasStatus && automation.statusLeftOfRow,
+      true,
+      "the box's foot does not keep the autosave line on its leading edge beside the day's act",
+    );
+    assert.equal(
+      automation.belowBox,
+      true,
+      `the Analyze note control sits ${automation.gapBelowBox}px from the box's bottom edge, not below it`,
+    );
+    assert.ok(
+      Math.abs(automation.rightEdgeOffBy) <= 2,
+      `the day's act ends ${automation.rightEdgeOffBy}px from the box's trailing edge`,
+    );
+    assert.equal(
+      automation.levelWithStatus,
+      true,
+      "the Analyze note control is not level with the autosave line",
     );
     assert.equal(
       automation.focusInTitleRow && automation.focusInHeader,

@@ -3107,25 +3107,35 @@ async function main() {
   } else {
     // The act stands in the title row now, beside the page's name — and the
     // page's own keys stay where they were.
-    if (!automation.inHeader || !automation.inTitleRow) {
-      failure("the day's automation is not in the title row, beside the page's name");
+    if (automation.inHeader || automation.inTitleRow) {
+      failure("the day's automation is still up in the title row, beside the page's name");
     }
-    if (automation.inCompose || automation.inFooter) {
-      failure("the day's automation is still down in the box's own column or foot");
+    if (!automation.inCompose || !automation.inFooter) {
+      failure("the day's automation is not in the box's foot inside the compose column");
     }
     if (automation.analyzeInActions) {
-      failure("the day's automation is hidden in the title row's action cluster");
+      failure("the day's automation is in the title row's action cluster");
     }
     if (!automation.focusInTitleRow || !automation.focusInHeader) {
       failure("focus mode did not stay in the title row as the page's own key");
     }
-    if (!automation.aboveBox) {
+    if (!automation.belowBox) {
       failure(
-        `the day's automation sits ${automation.gapAboveBox}px below the box's top edge, not above it`,
+        `the day's automation sits ${automation.gapBelowBox}px above the box's bottom edge, not under it`,
       );
     }
-    if (!automation.levelWithTitleRow) {
-      failure("the day's automation is not on the title row's own line");
+    if (Math.abs(automation.rightEdgeOffBy) > 2) {
+      failure(
+        `the day's automation ends ${automation.rightEdgeOffBy}px from the box's trailing edge, not on it`,
+      );
+    }
+    if (!automation.footerHasStatus || !automation.statusLeftOfRow) {
+      failure(
+        "the box's foot does not keep the autosave line on its leading edge beside the day's act",
+      );
+    }
+    if (!automation.levelWithStatus) {
+      failure("the day's automation is not level with the autosave line it shares the foot with");
     }
     // One step down: the label is the 0.875rem rung, not the page's own 1rem.
     if (!(automation.fontSize >= 13 && automation.fontSize <= 14.5)) {

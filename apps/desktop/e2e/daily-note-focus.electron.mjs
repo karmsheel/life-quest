@@ -142,6 +142,7 @@ const SAMPLE = `(() => {
   // The box and its foot: the day's act belongs to the foot now, judged against
   // the editor's own trailing edge in the same viewport. (pageEditor below is
   // the box's own note-live element; this is the column that holds it.)
+  const compose = document.querySelector(".daily-note__compose");
   const editorWrap = document.querySelector(".daily-note__editor");
   const pageFooter = document.querySelector(".daily-note__footer");
   const pageStatus = document.querySelector('[data-testid="daily-note-status"]');
@@ -262,6 +263,8 @@ const SAMPLE = `(() => {
           borderStyle: getComputedStyle(trigger).borderStyle,
           borderWidth: parseFloat(getComputedStyle(trigger).borderTopWidth),
           radius: parseFloat(getComputedStyle(trigger).borderTopLeftRadius),
+          // No frame, no fill: the icon is the whole control now.
+          background: getComputedStyle(trigger).backgroundColor,
         }
       : { present: false },
     // The box the page's own keys sit on: the trailing end of the title row.
@@ -294,8 +297,10 @@ const SAMPLE = `(() => {
           inHeader: Boolean(header && header.contains(automations)),
           inTitleRow: Boolean(titleRow && titleRow.contains(automations)),
           inActions: Boolean(actions && actions.contains(automations)),
+          inCompose: Boolean(compose && compose.contains(automations)),
           inFooter: Boolean(pageFooter && pageFooter.contains(automations)),
           aboveBox: Boolean(editorBox && automationsBox.bottom <= editorBox.top + 1),
+          belowBox: Boolean(editorBox && automationsBox.top >= editorBox.bottom - 1),
         }
       : {
           present: false,
@@ -310,8 +315,10 @@ const SAMPLE = `(() => {
           inHeader: false,
           inTitleRow: false,
           inActions: false,
+          inCompose: false,
           inFooter: false,
           aboveBox: false,
+          belowBox: false,
         },
     // The box's own column and the foot under it: the act is placed against the
     // editor, so the editor's rendered box is part of the claim's evidence.
@@ -946,13 +953,16 @@ async function main() {
         Math.abs(landingTrigger.box.width - landingTrigger.box.height) <= 1 &&
         Math.abs(landingTrigger.box.height - landingTrigger.actHeight) <= 1 &&
         Math.abs(landingTrigger.box.width - landingTrigger.actHeight) <= 1 &&
-        landingTrigger.borderStyle !== "none" &&
-        landingTrigger.borderWidth >= 1 &&
+        // No frame and no fill at rest: the icon is the whole control, so the
+        // key must paint neither a border nor a background of its own.
+        (landingTrigger.borderStyle === "none" || landingTrigger.borderWidth === 0) &&
+        landingTrigger.background === "rgba(0, 0, 0, 0)" &&
         landing.actionCluster !== null &&
         landing.actionCluster.rightGap <= 2,
       `the focus key reads inTitleRow=${landingTrigger.inTitleRow} inActions=${landingTrigger.inActions} ` +
         `last=${landingTrigger.lastInActions} box=${landingTrigger.box?.width}x${landingTrigger.box?.height} ` +
         `token=${landingTrigger.actHeight} border=${landingTrigger.borderStyle}/${landingTrigger.borderWidth} ` +
+        `background=${landingTrigger.background} ` +
         `disabled=${landingTrigger.disabled} cluster-right-gap=${landing.actionCluster?.rightGap}`,
     );
     claim(
@@ -963,21 +973,22 @@ async function main() {
       `the title row's cluster reads ${JSON.stringify(landing.actionOrder)} — the day's act is not the page's key`,
     );
     claim(
-      "day-act-by-the-heading",
+      "day-act-under-box",
       dayAct.present === true &&
-        dayAct.inHeader === true &&
-        dayAct.inTitleRow === true &&
+        dayAct.inFooter === true &&
+        dayAct.inCompose === true &&
+        dayAct.inHeader === false &&
+        dayAct.inTitleRow === false &&
         dayAct.inActions === false &&
-        dayAct.inFooter === false &&
         Boolean(dayAct.box && pageEditorBox) &&
-        dayAct.aboveBox === true &&
+        dayAct.box.top >= pageEditorBox.bottom - 1 &&
         dayAct.box.left >= pageEditorBox.left - 1 &&
         dayAct.box.right <= pageEditorBox.right + 2 &&
         landing.pageFooter?.present === true &&
         landing.pageFooter?.belowEditor === true &&
         landing.pageFooter?.statusInFooter === true,
-      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inHeader=${dayAct.inHeader} inTitleRow=${dayAct.inTitleRow} inFooter=${dayAct.inFooter} inActions=${dayAct.inActions} aboveBox=${dayAct.aboveBox}` : "is missing"}; ` +
-        `editor ${pageEditorBox ? `x[${pageEditorBox.left},${pageEditorBox.right}] top=${pageEditorBox.top}` : "missing"}; ` +
+      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inFooter=${dayAct.inFooter} inCompose=${dayAct.inCompose} inHeader=${dayAct.inHeader} inTitleRow=${dayAct.inTitleRow} inActions=${dayAct.inActions}` : "is missing"}; ` +
+        `editor ${pageEditorBox ? `x[${pageEditorBox.left},${pageEditorBox.right}] bottom=${pageEditorBox.bottom}` : "missing"}; ` +
         `footer=${JSON.stringify(landing.pageFooter?.box)} belowEditor=${landing.pageFooter?.belowEditor} statusInFooter=${landing.pageFooter?.statusInFooter}`,
     );
     claim(
@@ -1020,19 +1031,18 @@ async function main() {
         offToday.trigger.present === true &&
         offToday.trigger.inTitleRow === true &&
         offToday.trigger.lastInActions === true &&
-        offToday.automations.inTitleRow === true &&
-        offToday.automations.inActions === false &&
-        offToday.automations.inFooter === false,
+        offToday.automations.inFooter === true &&
+        offToday.automations.inActions === false,
       `off today the title row reads ${JSON.stringify(offToday.actionOrder)} ` +
         `(focus last=${offToday.trigger.present ? offToday.trigger.lastInActions : "missing"}), ` +
-        `the day's act inTitleRow=${offToday.automations.inTitleRow} inActions=${offToday.automations.inActions} inFooter=${offToday.automations.inFooter}`,
+        `the day's act inFooter=${offToday.automations.inFooter} inActions=${offToday.automations.inActions}`,
     );
     claim(
       "day-act-enabled-on-written-day",
       offToday.automations.present === true &&
-        offToday.automations.inTitleRow === true &&
+        offToday.automations.inFooter === true &&
         offToday.automations.analyzeDisabled === false,
-      `on yesterday's written note the day's act reads inTitleRow=${offToday.automations.inTitleRow} disabled=${offToday.automations.analyzeDisabled}`,
+      `on yesterday's written note the day's act reads inFooter=${offToday.automations.inFooter} disabled=${offToday.automations.analyzeDisabled}`,
     );
     step("todayClick", await click('[data-testid="daily-note-today"]'));
     await waitFor(
