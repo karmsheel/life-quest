@@ -30,7 +30,7 @@ const electron = require("electron") as string;
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus.json");
 const SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus.png");
-/** The page at rest: the heading with the day's act beside it, and the box. */
+/** The page at rest: the heading, the box, and the day's act on the box's foot. */
 const FOOTER_SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-footer.png");
 /** The page and the act's chat, after the sheet was asked to leave. */
 const ANALYZE_SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus-analyze.png");
@@ -69,6 +69,8 @@ type TriggerSample =
       borderStyle: string;
       borderWidth: number;
       radius: number;
+      /** The key's own background paint — transparent once the frame is gone. */
+      background: string;
     };
 type AutomationsSample = {
   present: boolean;
@@ -84,6 +86,12 @@ type AutomationsSample = {
   inTitleRow: boolean;
   inActions: boolean;
   inFooter: boolean;
+  /** The act's row sits wholly above the box it commits. */
+  aboveBox: boolean;
+  /** The act's cluster is inside the box's own compose column. */
+  inCompose: boolean;
+  /** And under the editor it commits. */
+  belowBox: boolean;
 };
 type OverlaySample = {
   present: true;
@@ -97,7 +105,9 @@ type OverlaySample = {
   background: string;
 };
 type Sample = {
+  /** The document's path, and the address the harness router is on. */
   path: string;
+  route: string | null;
   viewport: { width: number; height: number };
   bodyOverflowStyle: string;
   pageMounted: boolean;
@@ -111,7 +121,7 @@ type Sample = {
   actionCluster: { box: Box; rightGap: number | null } | null;
   /** The box's own column, which the day's act is placed against. */
   editorBox: Box | null;
-  /** The foot under the box: the autosave line and the day's act. */
+  /** The foot under the box: the autosave line's own band. */
   pageFooter: {
     present: boolean;
     box: Box | null;
@@ -381,6 +391,8 @@ describe("daily note focus mode", () => {
     assert.equal(report.window.width, 1280, "the report was measured in a window other than 1280px");
 
     const {
+      focusAddress,
+      afterFocusAddress,
       landing,
       backToToday,
       offToday,
@@ -398,13 +410,55 @@ describe("daily note focus mode", () => {
       pageAfterFocus,
     } = report.states;
 
+    // ── 0. the shelf's address: the day in focus mode, over the journal ──────
+    // The rail's Daily Journal row is the day, not the library: its address opens
+    // the paper on arrival, loaded, over the journal's own page — and closing it
+    // hands the operator the journal, because a focus route has no page of its
+    // own behind the sheet to land back on.
+    assert.equal(
+      focusAddress.route,
+      "/notes/focus",
+      `the focus address opened on ${JSON.stringify(focusAddress.route)}`,
+    );
+    assert.ok(focusAddress.overlay, "the focus address painted no sheet on arrival");
+    assert.equal(
+      focusAddress.overlay?.dataFocusOverlay,
+      true,
+      "the focus address's sheet is not the inspected focus overlay",
+    );
+    assert.ok(
+      (focusAddress.pageDate?.text ?? "").trim().length > 0,
+      "the focus address opened the paper before the day was loaded",
+    );
+    assert.equal(
+      focusAddress.pageDate?.inPanel,
+      true,
+      "the focus address's date is outside the page of paper",
+    );
+    assert.equal(
+      afterFocusAddress.route,
+      "/documents/daily-journal",
+      `closing the focus address landed on ${JSON.stringify(afterFocusAddress.route)}, not the journal`,
+    );
+    assert.equal(afterFocusAddress.overlay, null, "closing the focus address left the sheet up");
+    assert.equal(
+      afterFocusAddress.pageEditorMounted,
+      true,
+      "closing the focus address did not land on the journal's editor",
+    );
+    assert.equal(
+      afterFocusAddress.railMounted,
+      true,
+      "closing the focus address left no rail to navigate by",
+    );
+
     // ── 1. the page's own keys: focus mode at the title row's trailing end ───
     // Falsifiable from the DOM order and the rendered boxes: focus mode must be a
     // button (not a word or an icon), carry the label the operator was told it
-    // has, sit in the title row's action cluster as that cluster's LAST key, be
-    // square and framed, and stand exactly the height the cluster's own token
-    // resolves to. The day's act is not in this cluster — claim 1a reads it off
-    // the title row, where 0.4.0 stands it beside the page's eyebrow.
+    // has, sit in the title row's action cluster as that cluster's LAST key,
+    // stand exactly the height the cluster's own token resolves to, and wear no
+    // frame at all: the operator asked for the icon alone. The day's act is not
+    // in this cluster — claim 1a reads it off the box's foot.
     assert.ok(landing.trigger.present, "the page draws no focus-mode trigger");
     if (!landing.trigger.present) return;
     const trigger = landing.trigger;
@@ -462,16 +516,17 @@ describe("daily note focus mode", () => {
       `the keys' cluster ends ${landing.actionCluster!.rightGap}px off the title row's trailing edge`,
     );
 
-    // The square framed key: the operator asked for a button-like border and a
-    // square UI, so the frame has to be there and the box has to be square.
-    assert.notEqual(
-      trigger.borderStyle,
-      "none",
-      `the trigger paints no border — border-style is ${JSON.stringify(trigger.borderStyle)}`,
-    );
+    // The bare key: the operator asked for the border to come off so only the
+    // icon shows. No border, no fill — and the target stays where it was, so the
+    // control is still the row's key rather than a smaller thing beside it.
     assert.ok(
-      (trigger.borderWidth ?? 0) >= 1,
-      `the trigger's border is ${trigger.borderWidth}px — no frame to see`,
+      trigger.borderStyle === "none" || (trigger.borderWidth ?? 0) === 0,
+      `the trigger still paints a frame — border-style ${JSON.stringify(trigger.borderStyle)}, ${trigger.borderWidth}px`,
+    );
+    assert.equal(
+      trigger.background,
+      "rgba(0, 0, 0, 0)",
+      `the trigger still paints a fill: ${trigger.background}`,
     );
     // Square: the key is as wide as it is tall, within a pixel of the paint.
     assert.ok(
@@ -493,19 +548,22 @@ describe("daily note focus mode", () => {
       `the key is ${trigger.box.width}px wide and the cluster's token is ${trigger.actHeight}px`,
     );
 
-    // ── 1a. the day's act: by the heading, one type step down ────────────────
-    // 0.4.0 stands the act by the page's heading: on the title row, to the right
-    // of the eyebrow, outside the keys cluster and above the box it commits.
-    // Every part is measured: the act's cluster in the header, the title row it
-    // stands on, the label's size and the key's height.
+    // ── 1a. the day's act: on the box's foot, under the prose ────────────────
+    // The act sits on the box's foot, under the editor it commits and level with
+    // the autosave line — not up beside the page's name, and not in the page's
+    // keys: the focus key keeps the cluster's trailing end. Every part is
+    // measured: the act's cluster against the editor's rendered box, the label's
+    // size and the key's height.
     const act = landing.automations;
     assert.equal(act.present, true, "Analyze note's container is not on the page");
     assert.ok(act.box, "Analyze note's cluster could not be measured");
     assert.ok(act.analyzeBox, "Analyze note's button could not be measured");
-    assert.equal(act.inHeader, true, "Analyze note is not in the page's header");
-    assert.equal(act.inTitleRow, true, "Analyze note is not on the title row");
-    assert.equal(act.inActions, false, "Analyze note is in the title row's keys cluster");
-    assert.equal(act.inFooter, false, "Analyze note is in the box's foot");
+    assert.equal(act.inHeader, false, "Analyze note is still up in the page's header");
+    assert.equal(act.inTitleRow, false, "Analyze note is still on the title row");
+    assert.equal(act.inActions, false, "Analyze note is still in the title row's keys cluster");
+    assert.equal(act.inCompose && act.inFooter, true, "Analyze note is not in the box's foot");
+    assert.equal(act.belowBox, true, "Analyze note is not under the box it commits");
+    assert.equal(act.aboveBox, false, "Analyze note is above the box instead of under it");
     assert.equal(landing.pageFooter?.present, true, "the page draws no foot under the box");
     assert.equal(
       landing.pageFooter?.belowEditor,
@@ -515,23 +573,15 @@ describe("daily note focus mode", () => {
     assert.equal(
       landing.pageFooter?.statusInFooter,
       true,
-      "the autosave line is not in the foot with the act",
+      "the autosave line is not in the foot the act left to it",
     );
     const pageEditor = landing.editorBox;
-    const titleRow = landing.titleRow;
     assert.ok(pageEditor, "the page editor's box could not be measured");
-    assert.ok(titleRow, "the title row could not be measured");
+    // It belongs under the prose it commits, on the box's own column — the
+    // trailing end of the title row above is left to the page's own keys.
     assert.ok(
-      act.box!.top >= titleRow!.top - 1 && act.box!.bottom <= titleRow!.bottom + 1,
-      `the act [top ${act.box!.top}, bottom ${act.box!.bottom}] leaves the title row [top ${titleRow!.top}, bottom ${titleRow!.bottom}]`,
-    );
-    assert.ok(
-      act.box!.left > titleRow!.left,
-      `the act's leading edge (${act.box!.left}) is not right of the title row's (${titleRow!.left})`,
-    );
-    assert.ok(
-      act.box!.bottom < pageEditor!.top,
-      `the act (bottom ${act.box!.bottom}) is not above the box it commits (top ${pageEditor!.top})`,
+      act.box!.top >= pageEditor!.bottom - 1,
+      `the act (top ${act.box!.top}) is not under the box it commits (bottom ${pageEditor!.bottom})`,
     );
     // One step down: a 0.875rem label (13–14.5px at the app's 16px root) and a
     // shorter key (33–37px), against the title row's own key.
@@ -579,7 +629,11 @@ describe("daily note focus mode", () => {
       );
     }
     assert.equal(offToday.automations.present, true, "the off-today page has no day act");
-    assert.equal(offToday.automations.inHeader, true, "the day's act left the page's header off today");
+    assert.equal(
+      offToday.automations.inFooter,
+      true,
+      "the day's act left the box's foot off today",
+    );
     assert.equal(
       offToday.automations.inActions,
       false,
@@ -1084,7 +1138,11 @@ describe("daily note focus mode", () => {
     assert.ok(turn, "the act opened a chat but sent no turn");
     if (turn) {
       assert.match(turn.input, /Analyze the Daily Journal for/);
-      assert.equal(turn.pageRoute, "/notes", `the turn's page context is ${JSON.stringify(turn.pageRoute)}`);
+      assert.equal(
+        turn.pageRoute,
+        "/documents/daily-journal",
+        `the turn's page context is ${JSON.stringify(turn.pageRoute)}`,
+      );
       assert.match(
         String(turn.automationContext ?? ""),
         new RegExp(`--- DAILY JOURNAL \\(${today}\\) ---`),
@@ -1120,8 +1178,8 @@ describe("daily note focus mode", () => {
       report.screenshots.includes("daily-note-focus-analyze.png"),
       "the run recorded no picture of the page the act handed back",
     );
-    // The picture of the moved act: the page at rest, the heading with Analyze
-    // note beside it, and the box under them.
+    // The picture of the moved act: the page at rest, the box, and Analyze note
+    // on the box's foot.
     assert.ok(
       report.screenshots.includes("daily-note-footer.png"),
       "the run recorded no picture of the box's foot",

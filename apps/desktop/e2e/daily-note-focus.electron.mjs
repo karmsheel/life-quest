@@ -18,12 +18,12 @@
  * slow first Vite transform is never mistaken for a page that never painted.
  *
  * What is measured that a screenshot cannot show: the page's own keys — the focus
- * key's place at the trailing end of the title row's cluster, its square frame,
- * the height it shares with the cluster's token, and the cluster's order ("back
- * to today", then focus mode) both on today and off it; the day's act by the
- * heading — on the title row, right of the eyebrow, outside the keys cluster and
- * above the box, one type step down from the page's chrome, inert on an empty
- * day and live on a written one; the sheet's own frame, panel measure and centring in a
+ * key's place at the trailing end of the title row's cluster, its bare glyph —
+ * no frame, no fill — the height it shares with the cluster's token, and the
+ * cluster's order ("back to today", then focus mode) both on today and off it;
+ * the day's act on the box's foot — under the editor it commits, level with the
+ * autosave line, outside the keys cluster, one type step down from the page's
+ * chrome, inert on an empty day and live on a written one; the sheet's own frame, panel measure and centring in a
  * 1280px window; the title's centre against the panel's centre; the cross's
  * corner; the scrim's computed backdrop-filter and its dim; that the page behind
  * is still mounted; that the page of paper is headed by the day's date and footed
@@ -38,14 +38,15 @@
  *
  *  1. The page's keys are not the page's: focus mode is missing, is not in the
  *     header's title row, is not in the actions cluster, is not that cluster's
- *     last key, is not the icon-only square framed button it claims to be (a
- *     labelled word, no aria-label, no icon, or an icon squeezed to a sliver), is
- *     not the height of the cluster's own token, or the cluster's right edge is
- *     not on the title row's trailing edge.
- *  1a. The day's act is not where 0.4.0 put it: Analyze note is missing, in the
- *     title row's keys cluster, below the box instead of by the heading, outside
- *     the title row, not one type step down in label and height, or live on a
- *     day with nothing written in it (or inert on a written one).
+ *     last key, is not the icon-only bare button it claims to be (a labelled
+ *     word, a drawn frame or fill, no aria-label, no icon, or an icon squeezed to
+ *     a sliver), is not the height of the cluster's own token, or the cluster's
+ *     right edge is not on the title row's trailing edge.
+ *  1a. The day's act is not where the page puts it: Analyze note is missing, in
+ *     the title row's keys cluster, up beside the heading instead of under the
+ *     box, outside the box's own column, not one type step down in label and
+ *     height, or live on a day with nothing written in it (or inert on a written
+ *     one).
  *  2. Clicking it paints no sheet, or the sheet is not the shared frame: the
  *     root must carry both `data-focus-overlay` and `data-sheet-overlay`, and the
  *     panel must be `.focus-overlay__panel`.
@@ -150,6 +151,7 @@ const SAMPLE = `(() => {
   // The box and its foot: the day's act belongs to the foot now, judged against
   // the editor's own trailing edge in the same viewport. (pageEditor below is
   // the box's own note-live element; this is the column that holds it.)
+  const compose = document.querySelector(".daily-note__compose");
   const editorWrap = document.querySelector(".daily-note__editor");
   const pageFooter = document.querySelector(".daily-note__footer");
   const pageStatus = document.querySelector('[data-testid="daily-note-status"]');
@@ -235,7 +237,10 @@ const SAMPLE = `(() => {
   const actionsBox = box(actions);
 
   return {
+    // The document's own path and the router's: the rig mounts MemoryRouter, so
+    // the address under test is only readable from the router's location.
     path: location.pathname,
+    route: window.dailyNotePath ?? null,
     viewport: { width: window.innerWidth, height: window.innerHeight },
     bodyOverflowStyle: document.body.style.overflow,
     pageMounted: Boolean(page),
@@ -280,11 +285,13 @@ const SAMPLE = `(() => {
             probe.remove();
             return Number.isFinite(resolved) ? round(resolved) : null;
           })(),
-          // The square framed key: a visible border, and a box that stands the
-          // height of the cluster's token and no wider than it is tall.
+          // The bare key: no frame and no fill, in a box that stands the height
+          // of the cluster's token and no wider than it is tall.
           borderStyle: getComputedStyle(trigger).borderStyle,
           borderWidth: parseFloat(getComputedStyle(trigger).borderTopWidth),
           radius: parseFloat(getComputedStyle(trigger).borderTopLeftRadius),
+          // No frame, no fill: the icon is the whole control now.
+          background: getComputedStyle(trigger).backgroundColor,
         }
       : { present: false },
     // The box the page's own keys sit on: the trailing end of the title row.
@@ -310,12 +317,17 @@ const SAMPLE = `(() => {
           // control, not off the class that was meant to set them.
           analyzeFontSize: analyze ? parseFloat(getComputedStyle(analyze).fontSize) : null,
           analyzeHeight: analyzeBox ? round(analyzeBox.height) : null,
-          // Where the act's cluster is: by the heading, on the title row, outside
-          // the keys cluster (0.4.0 moved it back out of the box's foot).
+          // Where the act's cluster is: on the box's foot, under the prose it
+          // commits and level with the autosave line, which keeps the foot's
+          // leading edge. It is NOT one of the page's keys — the focus key keeps
+          // the title row's trailing end.
           inHeader: Boolean(header && header.contains(automations)),
           inTitleRow: Boolean(titleRow && titleRow.contains(automations)),
           inActions: Boolean(actions && actions.contains(automations)),
+          inCompose: Boolean(compose && compose.contains(automations)),
           inFooter: Boolean(pageFooter && pageFooter.contains(automations)),
+          aboveBox: Boolean(editorBox && automationsBox.bottom <= editorBox.top + 1),
+          belowBox: Boolean(editorBox && automationsBox.top >= editorBox.bottom - 1),
         }
       : {
           present: false,
@@ -330,7 +342,10 @@ const SAMPLE = `(() => {
           inHeader: false,
           inTitleRow: false,
           inActions: false,
+          inCompose: false,
           inFooter: false,
+          aboveBox: false,
+          belowBox: false,
         },
     // The box's own column and the foot under it: the act is placed against the
     // editor, so the editor's rendered box is part of the claim's evidence.
@@ -933,10 +948,60 @@ async function main() {
     report.checks.today = today;
     if (!today) throw new Error("the harness named no today");
 
+    // 0 — the shelf's address: the rail's Daily Journal row is the day in focus
+    //     mode, so its route opens the paper on arrival, over the journal's own
+    //     page. Closing it is the journal's page, not an empty one: the focus
+    //     address has no page of its own to hand back.
+    await run(`window.dailyNoteGoto("/notes/focus")`);
+    await waitFor(
+      win,
+      `Boolean(document.querySelector('[data-focus-overlay]'))`,
+      "the focus address to open the sheet",
+    );
+    const onFocusAddress = record("focusAddress", await settle());
+    claim(
+      "focus-address-opens-sheet",
+      onFocusAddress.route === "/notes/focus" &&
+        onFocusAddress.overlay !== null &&
+        onFocusAddress.overlay?.dataFocusOverlay === true,
+      `route=${JSON.stringify(onFocusAddress.route)} overlay=${Boolean(onFocusAddress.overlay)} focus=${onFocusAddress.overlay?.dataFocusOverlay}`,
+    );
+    // The paper arrived loaded: a sheet over a day still loading would read as an
+    // empty page and then rewrite itself under the operator's hands.
+    claim(
+      "focus-address-loaded-day",
+      onFocusAddress.route === "/notes/focus" &&
+        Boolean(onFocusAddress.pageDate?.inPanel) &&
+        (onFocusAddress.pageDate?.text ?? "").trim().length > 0,
+      `date=${JSON.stringify(onFocusAddress.pageDate?.text)} inPanel=${onFocusAddress.pageDate?.inPanel}`,
+    );
+    // Escape is the third way out everywhere else; here it also has to land the
+    // operator on the journal's page.
+    await pressEscape();
+    await waitFor(
+      win,
+      `!document.querySelector('[data-focus-overlay]')`,
+      "the focus address to close",
+    );
+    await waitFor(
+      win,
+      `window.dailyNotePath === "/documents/daily-journal"`,
+      "the journal's page after the focus address closed",
+    );
+    const afterFocusAddress = record("afterFocusAddress", await settle());
+    claim(
+      "focus-address-closes-to-journal",
+      afterFocusAddress.route === "/documents/daily-journal" &&
+        afterFocusAddress.overlay === null &&
+        afterFocusAddress.pageEditorMounted === true &&
+        afterFocusAddress.railMounted === true,
+      `route=${JSON.stringify(afterFocusAddress.route)} overlay=${Boolean(afterFocusAddress.overlay)} editor=${afterFocusAddress.pageEditorMounted} rail=${afterFocusAddress.railMounted}`,
+    );
+
     // 1 — the page as it stands: the page's own keys on the title row, and the
-    //     day's act by the heading. These are claims, measured here so the red
-    //     run can fail on them: 0.4.0 moved the act back to the title row, beside
-    //     the page's eyebrow, so that is the shipped placement they measure.
+    //     day's act on the box's foot under them. These are claims, measured here
+    //     so the red run can fail on them: the act sits under the prose it
+    //     commits, on the box's trailing edge, level with the autosave line.
     record("landing", await settle());
     const landing = states.landing;
     if (!landing.trigger.present) throw new Error("the page draws no focus-mode trigger");
@@ -955,13 +1020,16 @@ async function main() {
         Math.abs(landingTrigger.box.width - landingTrigger.box.height) <= 1 &&
         Math.abs(landingTrigger.box.height - landingTrigger.actHeight) <= 1 &&
         Math.abs(landingTrigger.box.width - landingTrigger.actHeight) <= 1 &&
-        landingTrigger.borderStyle !== "none" &&
-        landingTrigger.borderWidth >= 1 &&
+        // No frame and no fill at rest: the icon is the whole control, so the
+        // key must paint neither a border nor a background of its own.
+        (landingTrigger.borderStyle === "none" || landingTrigger.borderWidth === 0) &&
+        landingTrigger.background === "rgba(0, 0, 0, 0)" &&
         landing.actionCluster !== null &&
         landing.actionCluster.rightGap <= 2,
       `the focus key reads inTitleRow=${landingTrigger.inTitleRow} inActions=${landingTrigger.inActions} ` +
         `last=${landingTrigger.lastInActions} box=${landingTrigger.box?.width}x${landingTrigger.box?.height} ` +
         `token=${landingTrigger.actHeight} border=${landingTrigger.borderStyle}/${landingTrigger.borderWidth} ` +
+        `background=${landingTrigger.background} ` +
         `disabled=${landingTrigger.disabled} cluster-right-gap=${landing.actionCluster?.rightGap}`,
     );
     claim(
@@ -971,23 +1039,27 @@ async function main() {
         !landing.actionOrder.some((entry) => /analyze|automations/.test(String(entry))),
       `the title row's cluster reads ${JSON.stringify(landing.actionOrder)} — the day's act is not the page's key`,
     );
-    // The day's act stands by the heading (0.4.0): in the title row, to the
-    // right of the page's eyebrow, outside the keys cluster, and above the box
-    // it commits — not on the box's foot, which is where it was for one release.
+    // The day's act sits on the box's foot: under the editor it commits, on the
+    // box's trailing edge, level with the autosave line and outside the page's
+    // keys — the focus key keeps the title row's trailing end.
     claim(
-      "day-act-by-heading",
+      "day-act-under-box",
       dayAct.present === true &&
-        dayAct.inHeader === true &&
-        dayAct.inTitleRow === true &&
+        dayAct.inFooter === true &&
+        dayAct.inCompose === true &&
+        dayAct.inHeader === false &&
+        dayAct.inTitleRow === false &&
         dayAct.inActions === false &&
-        dayAct.inFooter === false &&
-        Boolean(dayAct.box && pageEditorBox && landing.titleRow) &&
-        dayAct.box.top >= (landing.titleRow?.top ?? 0) - 1 &&
-        dayAct.box.bottom <= (landing.titleRow?.bottom ?? 0) + 1 &&
-        dayAct.box.left > (landing.titleRow?.left ?? 0) &&
-        dayAct.box.bottom < pageEditorBox.top,
-      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inHeader=${dayAct.inHeader} inTitleRow=${dayAct.inTitleRow} inActions=${dayAct.inActions} inFooter=${dayAct.inFooter}` : "is missing"}; ` +
-        `title row=${JSON.stringify(landing.titleRow)}; editor top=${pageEditorBox?.top}`,
+        Boolean(dayAct.box && pageEditorBox) &&
+        dayAct.box.top >= pageEditorBox.bottom - 1 &&
+        dayAct.box.left >= pageEditorBox.left - 1 &&
+        dayAct.box.right <= pageEditorBox.right + 2 &&
+        landing.pageFooter?.present === true &&
+        landing.pageFooter?.belowEditor === true &&
+        landing.pageFooter?.statusInFooter === true,
+      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inFooter=${dayAct.inFooter} inCompose=${dayAct.inCompose} inHeader=${dayAct.inHeader} inTitleRow=${dayAct.inTitleRow} inActions=${dayAct.inActions}` : "is missing"}; ` +
+        `editor ${pageEditorBox ? `x[${pageEditorBox.left},${pageEditorBox.right}] bottom=${pageEditorBox.bottom}` : "missing"}; ` +
+        `footer=${JSON.stringify(landing.pageFooter?.box)} belowEditor=${landing.pageFooter?.belowEditor} statusInFooter=${landing.pageFooter?.statusInFooter}`,
     );
     claim(
       "day-act-size",
@@ -1009,8 +1081,8 @@ async function main() {
 
     // Off today, the title row's cluster reads "back to today, then focus mode":
     // the page's other key is the way back, and the act that commits the note is
-    // still by the heading. Yesterday's seeded note is also the written day the act
-    // has to be live on — an empty day is the only day it is inert.
+    // still on the box's foot. Yesterday's seeded note is also the written day the
+    // act has to be live on — an empty day is the only day it is inert.
     step("prevDayClick", await click('[data-testid="daily-note-prev"]'));
     await waitFor(
       win,
@@ -1029,18 +1101,18 @@ async function main() {
         offToday.trigger.present === true &&
         offToday.trigger.inTitleRow === true &&
         offToday.trigger.lastInActions === true &&
-        offToday.automations.inHeader === true &&
+        offToday.automations.inFooter === true &&
         offToday.automations.inActions === false,
       `off today the title row reads ${JSON.stringify(offToday.actionOrder)} ` +
         `(focus last=${offToday.trigger.present ? offToday.trigger.lastInActions : "missing"}), ` +
-        `the day's act inHeader=${offToday.automations.inHeader} inActions=${offToday.automations.inActions}`,
+        `the day's act inFooter=${offToday.automations.inFooter} inActions=${offToday.automations.inActions}`,
     );
     claim(
       "day-act-enabled-on-written-day",
       offToday.automations.present === true &&
-        offToday.automations.inHeader === true &&
+        offToday.automations.inFooter === true &&
         offToday.automations.analyzeDisabled === false,
-      `on yesterday's written note the day's act reads inHeader=${offToday.automations.inHeader} disabled=${offToday.automations.analyzeDisabled}`,
+      `on yesterday's written note the day's act reads inFooter=${offToday.automations.inFooter} disabled=${offToday.automations.analyzeDisabled}`,
     );
     step("todayClick", await click('[data-testid="daily-note-today"]'));
     await waitFor(

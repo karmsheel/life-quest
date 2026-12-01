@@ -1690,6 +1690,108 @@ a {
   white-space: nowrap;
 }
 
+/* —— A section of the rail —— */
+/* A row that holds pages is a section, not a second kind of list. The row is
+   still a link to the section's own page — Documents opens the library — and
+   the fold tucked into its trailing corner shows what lives inside that page's
+   space. One row, so the section reads as one line of the rail.
+
+   The row's link and the fold split the row, which is why the link takes the
+   slack and the fold keeps a fixed square: the label never grows a control into
+   its own text, and the fold sits in the same column as the rail's other
+   trailing marks. */
+.nav-rail__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.nav-rail__group-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.1rem;
+}
+
+.nav-rail__group-row > .nav-rail__link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.nav-rail__group-toggle {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The rail's rows darken under the pointer rather than lighting up with the
+   accent, and the fold is one of those rows. */
+.nav-rail__group-toggle:hover {
+  background: var(--selected-soft);
+  color: var(--fg);
+}
+
+.nav-rail__group-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The fold's state is the chevron's direction: down while the pages are folded
+   away, up while they are out. The motion is short and one-way, like the rest
+   of the rail's — nothing here travels across the sheet. */
+.nav-rail__group-chevron {
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.nav-rail__group-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-rail__group-chevron {
+    transition: none;
+  }
+}
+
+/* The section's pages: indented under the row that holds them and set behind the
+   group's own hairline, so the fold reads as a space *inside* Documents rather
+   than as another section beside it. The indent is the parent's icon column, so
+   the child's icon lines up under the parent's label rather than under its icon —
+   the tree says "these live in there". */
+.nav-rail__subpages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-left: 1.05rem;
+  padding-left: 0.45rem;
+  border-left: var(--divider-width) solid var(--divider);
+}
+
+/* A page inside a section reads one step quieter than the rail's own rows: the
+   parent names the space, the child is what the operator came to choose. */
+.nav-rail__link--sub {
+  gap: 0.45rem;
+  font-size: 0.75rem;
+}
+
+/* The row an open section belongs to. The page inside it is the lit row — "you
+   are here" belongs to exactly one row — so the parent marks only the trail: the
+   rail's own ink and weight, never the accent and never a second fill. */
+.nav-rail__link--ancestor {
+  background: transparent;
+  color: var(--fg);
+  font-weight: 600;
+}
+
 /* —— The thin rail —— */
 /* Collapsed, the rail is an icon column, not a hidden sidebar: the same pane at
    --shell-nav-width-collapsed, its rows reduced to the icons and the counts.

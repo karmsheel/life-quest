@@ -126,7 +126,7 @@ the window title bar — is the data filter for area-scoped lists.
 
 | Wing | Pages | The question it answers |
 |---|---|---|
-| **Home** | Dashboard, Data, Pages, Documents, Agents, Images | What is happening now, and what do I have? |
+| **Home** | Dashboard, Data, Pages, Documents (the library and the Daily Journal inside it), Agents, Images | What is happening now, and what do I have? |
 | **Define** | Dream, Vision, Ideal State | What do I believe, want and aim for? |
 | **Plan** | Goals, Skills, Life Map, Blueprints | What am I reaching for, by when, and in what shape? |
 | **Act** | Projects, Daily Schedule, Task Manager | What am I actually doing? |
@@ -139,7 +139,8 @@ question scopes stay `execute`, so saved links and prompts keep working.
 
 **Notebox**, **Decisions**, **Daily Journal** and **Automations** are pinned
 above the **Log** because they are governance, not a wing: they belong to no area
-and are reachable from everywhere. The version badge lives at the top of the
+and are reachable from everywhere. The shelf's **Daily Journal** row is the day in
+focus mode; the journal's full page lives inside **Documents**, in the Home wing. The version badge lives at the top of the
 rail, under the **LifeQuest lockup**, not in the dock's chrome.
 
 The chat dock holds the companion. Its strip carries the open chats as tabs —

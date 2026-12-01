@@ -12,7 +12,15 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **The journal moves into Documents; the shelf's row opens the day in focus mode.**
+  branch: `feat/documents-journal-nav` · scope: `components/shell/{nav-items.ts,NavRail.tsx,wing.ts}`,
+  `App.tsx`, `pages/DailyNotePage.tsx`, `lib/page-context.ts`, `reviews/DailyNotesPanel.tsx`, the
+  daily-note, daily-note-focus and automation rigs, `docs/wiki/{01,03,16,22}`, `DESIGN.md` · proof:
+  `lifequest-e2e <worktree> tests/daily-note-ui-e2e.test.ts tests/daily-note-focus-ui-e2e.test.ts
+  tests/automation-e2e.test.ts` → `apps/desktop/e2e/artifacts/daily-note.{json,png}` (+
+  `daily-note-focus`, `automation`).
+
+The ordered queue is under **Next**.
 
 ## Next
 

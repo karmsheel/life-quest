@@ -103,7 +103,7 @@ export function DailyNotesPanel({
       ) : newestFirst.length === 0 ? (
         <>
           <p className="muted">No daily notes in this period.</p>
-          <Button variant="ghost" to="/notes">
+          <Button variant="ghost" to="/documents/daily-journal">
             Write today&rsquo;s note
           </Button>
         </>

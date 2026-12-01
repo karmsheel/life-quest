@@ -31,6 +31,21 @@ import {
 } from "lucide-react";
 import type { WingId } from "./wing.ts";
 
+/**
+ * One page inside a rail group: drawn under its parent row while the group is
+ * open, and reachable only through it.
+ *
+ * A sub-page is not a section of the rail — it has no divider and no pin of its
+ * own — so it carries only what the row needs to be drawn and to be read out:
+ * where it goes, what it is called, and the mark it wears.
+ */
+export type NavSubItem = {
+  id: string;
+  href: string;
+  label: string;
+  icon: LucideIcon;
+};
+
 export type NavItem = {
   id: string;
   href: string;
@@ -38,6 +53,21 @@ export type NavItem = {
   icon: LucideIcon;
   section?: "main" | "governance";
   wing?: WingId;
+  /**
+   * The pages this row holds, when the row is a section rather than a page.
+   *
+   * A row with children is drawn as a group: the row itself still opens the
+   * page at its `href` (Documents opens the library), and the chevron beside it
+   * folds the pages that live inside that page's space in and out. The first
+   * child is the first page the section holds.
+   */
+  children?: NavSubItem[];
+  /**
+   * What the row is called to a screen reader and on hover, when the label
+   * alone would name it twice. The visible label stays the short one the rail
+   * has room for.
+   */
+  title?: string;
   /**
    * Where the row sits on the rail.
    *
@@ -49,7 +79,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Data, Pages, Documents, Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal, Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Data, Pages, Documents (a section: the library and the Daily Journal inside it), Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -68,11 +98,19 @@ export const NAV_ITEMS: NavItem[] = [
     pin: "bottom",
   },
   {
-    // Directly under Decisions: the day's own page, and the journal a review
-    // reads back. Governance, not a wing — it belongs to no domain.
+    // The shelf's Daily Journal row is the *day*, not the library: it opens the
+    // journal straight into focus mode, the one page of paper the day is written
+    // on. The full journal — the editor, the pager and the earlier notes — lives
+    // in the Documents group under Home now (see `documents` below), so the two
+    // rows are two ways into one day rather than two addresses for one page.
+    //
+    // The `id` stays "note": stored rail preferences and pinned shelves resolve
+    // rows by id, so renaming it would forget where every operator had put this
+    // row. The label and accessible name are what the operator reads.
     id: "note",
-    href: "/notes",
+    href: "/notes/focus",
     label: "Daily Journal",
+    title: "Daily Journal — focus mode",
     icon: NotebookPen,
     section: "governance",
     pin: "bottom",
@@ -134,12 +172,25 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
+    // Home's Documents row is now a section rather than one page: the row still
+    // opens the library at `/documents`, and the pages written inside the
+    // library's space hang under it. The Daily Journal is the first of them —
+    // the day's own page, with the editor, the pager and the earlier notes that
+    // the shelf's focus row leaves behind.
     id: "documents",
     href: "/documents",
     label: "Documents",
     icon: FileText,
     section: "main",
     wing: "home",
+    children: [
+      {
+        id: "daily-journal",
+        href: "/documents/daily-journal",
+        label: "Daily Journal",
+        icon: NotebookPen,
+      },
+    ],
   },
   {
     id: "personnel",

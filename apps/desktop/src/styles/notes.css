@@ -67,10 +67,11 @@
   color: var(--fg);
 }
 
-/* The title row: the page's name, the day's own act and the page's keys on one
-   line. The day's verb — the automation that commits the note — sits up here
-   beside the name, above the box it commits, rather than under the prose. The
-   row wraps instead of squeezing the keys when the column is narrow. */
+/* The title row: the page's name and the page's own keys on one line. The day's
+   verb is not up here — the automation that commits the note belongs on the
+   box's foot, under the prose — so the row holds the name on its leading edge
+   and the keys on its trailing one. It wraps instead of squeezing the keys when
+   the column is narrow. */
 .daily-note__title-row {
   display: flex;
   flex-wrap: wrap;
@@ -284,8 +285,9 @@
   cursor: default;
 }
 
-/* The box's foot: the autosave line alone. The day's own act moved up to the
-   title row, beside the page's name and above the box it commits. */
+/* The box's foot: the autosave line on the leading edge and the day's own
+   automations on the trailing one. The day's act belongs under the prose it
+   commits — down here it reads as the page's own verb. */
 .daily-note__footer {
   display: flex;
   flex-wrap: wrap;
@@ -295,9 +297,10 @@
   width: 100%;
 }
 
-/* The day's own acts, beside the page's name in the title row. There is one of
-   them by default — Analyze note — and any other manual job hosted on the day
-   joins the cluster. */
+/* The day's own acts, on the box's foot's trailing edge. There is one of them by
+   default — Analyze note — and any other manual job hosted on the day joins the
+   cluster. The face is the primitive's raised key, so the act reads as the page's
+   own verb under the prose rather than as page chrome. */
 .daily-note__automations {
   display: flex;
   flex-wrap: wrap;
@@ -308,8 +311,8 @@
 
 /* The day's act, one step down from the page's own keys: its label is 0.875rem
    instead of 1rem, and its height comes from a shorter block padding, so it sits
-   quietly beside the label instead of towering over it. The face, the bevel and
-   the page's `--radius-xs` step are the primitive's, unchanged. */
+   quietly on the autosave line instead of towering over it. The face, the bevel
+   and the page's `--radius-xs` step are the primitive's, unchanged. */
 .daily-note .daily-note__analyze {
   display: inline-flex;
   align-items: center;
@@ -349,17 +352,17 @@
   line-height: 1.25;
 }
 
-/* The icon-only key at the trailing end of the page's keys. It is the outline
-   primitive at the page's square step — a key with a visible frame, square
-   rather than a pill because a control with no word in it should read as the
-   same family as the pager below it — and it stands the height the page's key
-   step declares, so the title row reads as one line of keys rather than as a row
-   with one short one in it.
+/* The icon-only key at the trailing end of the page's keys. It is the ghost
+   primitive: no frame, no fill — the icon is the whole control, the way the
+   pager's steps and the calendar key beside the day are drawn. Its box keeps the
+   page's key step, so the target stays as tall as the row's other key and the
+   thing to hit does not shrink with the paint; the square is expressed rather
+   than derived, because a flex item resolves its main size before a stretch
+   lands.
 
-   Both dimensions are that shared height, so the icon sits in a true square
-   rather than in a rectangle. The selector carries the page's class so the size
-   wins over `.btn`'s own padding: notes.css is imported ahead of the primitive
-   in global.css, so one class here would lose. */
+   The selector carries the page's class so the size wins over `.btn`'s own
+   padding: notes.css is imported ahead of the primitive in global.css, so one
+   class here would lose. */
 .daily-note .daily-note__focus-mode {
   display: inline-flex;
   align-items: center;
@@ -367,6 +370,16 @@
   width: var(--daily-note-act-height);
   height: var(--daily-note-act-height);
   padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+/* A key with no frame still answers the pointer: the quiet fill the pager's steps
+   wear, so the control is findable without becoming a box. */
+.daily-note .daily-note__focus-mode:hover:not(:disabled) {
+  background: var(--selected-soft);
+  color: var(--fg);
 }
 
 /* The box and the strip are one workspace: a column while the page is narrow,

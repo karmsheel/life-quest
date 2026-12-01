@@ -11,9 +11,12 @@
  *
  * ── How this can fail (written before the assertions) ────────────────────────
  *
- *  1. The rail entry is missing, or it is not where the operator was told it
- *     would be: directly under Decisions, above the divider, with an icon and a
- *     label, and pointing at `/notes`.
+ *  1. The journal is in the wrong place: Documents does not open as a section
+ *     with the day's page under it, the sub-page is not the row that is lit on
+ *     this route, or the shelf's own Daily Journal row no longer opens the focus
+ *     address. The journal is a page inside Documents now, and the shelf's row
+ *     is the day in focus mode — two ways into one day, not two addresses for
+ *     one page.
  *  2. The page lands on the wrong day — not the local today — so the note is
  *     written under a date the operator did not mean.
  *  3. The editor opens dirty: a freshly loaded day must not claim unsaved
@@ -57,8 +60,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   MemoryRouter,
+  Navigate,
   Route,
   Routes,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 import type { DailyNote, DailyNoteIndexEntry, VaultSnapshot } from "@lifequest/vault-core";
@@ -137,6 +142,8 @@ type HarnessWindow = Window & {
   dailyNoteFarDayYear?: string;
   /** Move the harness router, so one rig can cover the page and the panel. */
   dailyNoteGoto?: (path: string) => void;
+  /** The route the harness router is on, so a redirect can be read back. */
+  dailyNotePath?: string;
 };
 
 const harness = window as HarnessWindow;
@@ -433,6 +440,13 @@ const bridge: Record<string, unknown> = {
   // The review itself is not this rig's subject; a period with no file is the
   // ordinary empty state and keeps the page on its preview branch.
   reviewGet: () => Promise.resolve(fail("Review file not found")),
+  // The review page's notebook is a later read than its file, and it is a page
+  // this rig only visits for the daily-notes panel beside it. A period nobody
+  // has reviewed is the ordinary empty state, and the page's own words for it
+  // are "not found" — the same answer the other rigs give, so the panel draws
+  // over an empty notebook rather than the run failing on a bridge call this
+  // rig was never about.
+  reviewNotebookGet: () => Promise.resolve(fail("Review not found")),
   // The chat in the dock asks whether the receipt kit is installed before it
   // offers to file one. This rig's subject is the day, not receipts, so it
   // answers "no" — the same answer every other rig without a kit gives — and
@@ -465,16 +479,22 @@ if (!root) throw new Error("#root missing from daily-note.html");
  * One rig, two surfaces: the day's page and the Review panel that reads the same
  * journal. The driver moves between them through the harness's own router rather
  * than by clicking the rail, so the route under test is named in the driver.
+ *
+ * The route it is on is published too, because the journal has three addresses
+ * now: the day's full page inside Documents, the shelf's focus address, and the
+ * old `/notes` that has to keep landing on the page it always named.
  */
 function RouterControl() {
   const navigate = useNavigate();
+  const location = useLocation();
   harness.dailyNoteGoto = (path: string) => navigate(path);
+  harness.dailyNotePath = location.pathname;
   return null;
 }
 
 createRoot(root).render(
   <StrictMode>
-    <MemoryRouter initialEntries={["/notes"]}>
+    <MemoryRouter initialEntries={["/documents/daily-journal"]}>
       <RouterControl />
       <ThemeProvider>
         <VaultProvider>
@@ -485,7 +505,16 @@ createRoot(root).render(
                 <div className="app-root__body">
                   <Routes>
                     <Route element={<AppShell />}>
-                      <Route path="/notes" element={<DailyNotePage />} />
+                      {/* The journal's three addresses, exactly as App.tsx
+                          spells them: the full page inside Documents, the
+                          shelf's focus address, and the old route that only
+                          redirects. */}
+                      <Route path="/documents/daily-journal" element={<DailyNotePage />} />
+                      <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
+                      <Route
+                        path="/notes"
+                        element={<Navigate to="/documents/daily-journal" replace />}
+                      />
                       <Route path="/review/:cadence" element={<ReviewPage />} />
                     </Route>
                   </Routes>

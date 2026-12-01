@@ -21,11 +21,14 @@
  *
  * What this rig claims, and what makes each claim falsifiable:
  *
- *  1. The rail carries Daily Note *directly under Decisions*, in the governed
- *     shelf at the foot of the rail, with an icon, a label and an href of
- *     `#/notes`, and it is the active link on this route. Reading the rail's own
- *     DOM order is what makes "under Decisions" a fact rather than an intention:
- *     move the entry in `NAV_ITEMS` and the array this rig reads changes.
+ *  1. The journal is a page inside **Documents**: the Home row is a section whose
+ *     fold holds the day's page, indented under it, with an icon, a label and an
+ *     href of `#/documents/daily-journal`, and the sub-page is the row that is lit
+ *     on this route. The governed shelf's own **Daily Journal** row still exists —
+ *     Directly under **Decisions**, in the cordoned group at the foot of the rail —
+ *     and it opens the day in focus mode (`#/notes/focus`). Reading the rail's own
+ *     DOM order and hrefs is what makes both facts rather than intentions: move a
+ *     row in `NAV_ITEMS` and the arrays this rig reads change.
  *  2. The note is ONE box. The page draws exactly one editor, no split grid and
  *     no preview pane, and at most one paragraph is open as markdown at a time.
  *     Counting the page's own `.note-live` / `.doc-editor__split` /
@@ -208,6 +211,36 @@ const SAMPLE = `(() => {
         active: el.classList.contains("nav-rail__link--active"),
       }))
     : [];
+  // The Documents section in the Home wing: the row itself (which opens the
+  // library), its fold, and the pages the fold holds. The journal is a page in
+  // here now, so this is where the rail has to say so.
+  const documentsRow = document.querySelector('[data-nav-group-row="documents"]');
+  const documents = documentsRow
+    ? {
+        href: documentsRow.querySelector(".nav-rail__link")?.getAttribute("href") ?? null,
+        open: documentsRow.getAttribute("data-group-open"),
+        // The fold's own state, read from the control rather than the panel: a
+        // disclosure that paints closed must announce closed too.
+        expanded:
+          documentsRow
+            .querySelector(".nav-rail__group-toggle")
+            ?.getAttribute("aria-expanded") ?? null,
+        fold: Boolean(documentsRow.querySelector(".nav-rail__group-toggle")),
+        pages: Array.from(documentsRow.querySelectorAll(".nav-rail__link--sub")).map((el) => ({
+          label: (el.textContent || "").trim(),
+          href: el.getAttribute("href"),
+          icon: Boolean(el.querySelector("svg")),
+          active: el.classList.contains("nav-rail__link--active"),
+          indent: Math.round(
+            el.getBoundingClientRect().left -
+              (documentsRow.querySelector(".nav-rail__link")?.getBoundingClientRect().left ?? 0),
+          ),
+        })),
+      }
+    : null;
+  // The route the harness router is on, so a redirect is read back rather than
+  // assumed (the rig mounts MemoryRouter, so the address is not in the window).
+  const route = window.dailyNotePath ?? null;
   const box = document.querySelector(".note-live");
   const input = document.querySelector('[data-testid="daily-note-editor-input"]');
   const blocks = box ? Array.from(box.querySelectorAll("[data-note-block]")) : [];
@@ -303,6 +336,8 @@ const SAMPLE = `(() => {
   const shell = document.querySelector(".shell");
   return {
     links,
+    documents,
+    route,
     heading: text(".daily-note .wing-eyebrow"),
     // The date IS the page's heading now, so it is read as one: the tag it is
     // painted as, and the size it is painted at. "Daily Note" is a label
@@ -1034,6 +1069,23 @@ function measureHardBreakShape(win) {
   })()`);
 }
 
+/**
+ * Wait for the calendar to draw a day's cell, without throwing when it does not:
+ * the caller turns a missing cell into a named failure in the report, where a
+ * wait that threw would take the report down with it.
+ */
+async function waitForCell(win, iso, timeoutMs = 5_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="day-picker-day-${iso}"]'))`,
+    );
+    if (found) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
 function click(win, testId) {
   return win.webContents.executeJavaScript(
     `(() => { const el = document.querySelector('[data-testid="${testId}"]'); if (!el) return false; el.click(); return true; })()`,
@@ -1527,9 +1579,21 @@ async function main() {
     );
   }
 
-  // ── 1. the rail: Daily Note, directly under Decisions on the shelf ────────
+  // ── 1. the rail: the journal is a page inside Documents, and the shelf's ──
+  //      Daily Journal row is the day in focus mode
   const landing = await sample(win);
   checks.rail = landing.links;
+  checks.documents = landing.documents;
+  checks.landingRoute = landing.route;
+
+  // The page is where the rail says it is: /documents/daily-journal, inside the
+  // Documents section, not the shelf.
+  if (landing.route !== "/documents/daily-journal") {
+    failure(`the journal's page is at ${JSON.stringify(landing.route)}, not /documents/daily-journal`);
+  }
+
+  // The shelf is the same cordoned five it was, and the journal's row opens the
+  // focus address rather than the full page.
   const labels = landing.links.map((entry) => entry.label);
   if (labels[labels.length - 1] !== "Customizations") {
     failure(`the governed shelf does not end with Customizations: ${JSON.stringify(labels)}`);
@@ -1543,18 +1607,102 @@ async function main() {
   if (labels[labels.length - 4] !== "Decisions") {
     failure(`Daily Journal is not directly under Decisions: ${JSON.stringify(labels)}`);
   }
-  const noteLink = landing.links.find((entry) => entry.label === "Daily Journal");
-  if (!noteLink) {
-    failure("the rail carries no Daily Journal entry at all");
+  const focusLink = landing.links.find((entry) => entry.label === "Daily Journal");
+  if (!focusLink) {
+    failure("the shelf carries no Daily Journal entry at all");
   } else {
     // The href is read as the route it names: this rig mounts MemoryRouter, so
-    // the studio's HashRouter `#/notes` appears here as `/notes`.
-    if (!(noteLink.href ?? "").endsWith("/notes")) {
-      failure(`the rail entry points at ${JSON.stringify(noteLink.href)}, expected the notes route`);
+    // the studio's HashRouter `#/notes/focus` appears here as `/notes/focus`.
+    if (!(focusLink.href ?? "").endsWith("/notes/focus")) {
+      failure(
+        `the shelf's Daily Journal row points at ${JSON.stringify(focusLink.href)}, expected the focus address`,
+      );
     }
-    if (!noteLink.icon) failure("the rail entry drew no icon");
-    if (!noteLink.active) failure("the rail did not mark Daily Journal active on its own route");
+    if (!focusLink.icon) failure("the shelf's Daily Journal row drew no icon");
+    if (focusLink.active) {
+      failure("the shelf's focus row is marked active on the journal's full page");
+    }
   }
+
+  // The Documents section: its row opens the library, its fold holds the pages
+  // that live inside it, and the journal is the first of them.
+  const documents = landing.documents;
+  if (!documents) {
+    failure("the rail's Home wing carries no Documents section");
+  } else {
+    if (!(documents.href ?? "").endsWith("/documents")) {
+      failure(`the Documents row points at ${JSON.stringify(documents.href)}, not the library`);
+    }
+    if (!documents.fold) {
+      failure("the Documents row has no fold, so its pages cannot be opened");
+    }
+    // Arriving on one of the section's pages opens the section: the operator
+    // must be able to see the lit row, not just be on the route it names.
+    if (documents.open !== "true" || documents.expanded !== "true") {
+      failure(
+        `the Documents section is ${JSON.stringify(documents.open)}/${JSON.stringify(documents.expanded)} on its own page; it should be open`,
+      );
+    }
+    const page = (documents.pages ?? []).find((entry) => entry.label === "Daily Journal");
+    if (!page) {
+      failure(
+        `the open Documents section lists no Daily Journal page: ${JSON.stringify(documents.pages)}`,
+      );
+    } else {
+      if (!(page.href ?? "").endsWith("/documents/daily-journal")) {
+        failure(
+          `the journal's page under Documents points at ${JSON.stringify(page.href)}`,
+        );
+      }
+      if (!page.icon) failure("the journal's page under Documents drew no icon");
+      if (!page.active) {
+        failure("the journal's page under Documents is not the lit row on its own route");
+      }
+      // Nested, not beside: the sub-page starts to the right of the row that
+      // holds it, so the rail reads as a section rather than as another row.
+      if (!(page.indent > 0)) {
+        failure(`the journal's page under Documents is not indented (${page.indent}px)`);
+      }
+    }
+  }
+
+  // The fold closes without leaving the page, and opens again.
+  const folded = await (async () => {
+    await win.webContents.executeJavaScript(
+      `document.querySelector('[data-nav-group-row="documents"] .nav-rail__group-toggle').click()`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const closed = await sample(win);
+    await win.webContents.executeJavaScript(
+      `document.querySelector('[data-nav-group-row="documents"] .nav-rail__group-toggle').click()`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const reopened = await sample(win);
+    return { closed, reopened };
+  })();
+  checks.documentsFold = {
+    closedOpen: folded.closed.documents?.open ?? null,
+    closedPages: (folded.closed.documents?.pages ?? []).length,
+    closedRoute: folded.closed.route,
+    reopenedOpen: folded.reopened.documents?.open ?? null,
+    reopenedPages: (folded.reopened.documents?.pages ?? []).length,
+  };
+  if (checks.documentsFold.closedOpen !== "false" || checks.documentsFold.closedPages !== 0) {
+    failure(
+      `folding the Documents section left open=${checks.documentsFold.closedOpen} pages=${checks.documentsFold.closedPages}`,
+    );
+  }
+  if (checks.documentsFold.closedRoute !== "/documents/daily-journal") {
+    failure(
+      `folding the Documents section left the page: route is ${JSON.stringify(checks.documentsFold.closedRoute)}`,
+    );
+  }
+  if (checks.documentsFold.reopenedOpen !== "true" || checks.documentsFold.reopenedPages !== 1) {
+    failure(
+      `reopening the Documents section left open=${checks.documentsFold.reopenedOpen} pages=${checks.documentsFold.reopenedPages}`,
+    );
+  }
+
   const decisionsLink = landing.links.find((entry) => entry.label === "Decisions");
   if (decisionsLink && !decisionsLink.icon) failure("the Decisions entry lost its icon");
   const automationsLink = landing.links.find((entry) => entry.label === "Automations");
@@ -1567,7 +1715,7 @@ async function main() {
       );
     }
     if (!automationsLink.icon) failure("the Automations entry drew no icon");
-    if (automationsLink.active) failure("Automations is marked active on the Daily Journal route");
+    if (automationsLink.active) failure("Automations is marked active on the journal route");
   }
   const customizationsLink = landing.links.find((entry) => entry.label === "Customizations");
   if (!customizationsLink) {
@@ -1579,7 +1727,19 @@ async function main() {
       );
     }
     if (!customizationsLink.icon) failure("the Customizations entry drew no icon");
-    if (customizationsLink.active) failure("Customizations is marked active on the Daily Journal route");
+    if (customizationsLink.active) failure("Customizations is marked active on the journal route");
+  }
+
+  // The journal's old address still lands on the journal: pins, chat context and
+  // stored page links all kept naming /notes.
+  await win.webContents.executeJavaScript(`window.dailyNoteGoto("/notes")`);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const viaOldAddress = await sample(win);
+  checks.oldAddress = viaOldAddress.route;
+  if (viaOldAddress.route !== "/documents/daily-journal") {
+    failure(
+      `the old /notes address landed on ${JSON.stringify(viaOldAddress.route)}, not the journal`,
+    );
   }
 
   // ── 2. the page lands on today, in ONE box, empty, and writes nothing ────
@@ -2594,7 +2754,7 @@ async function main() {
   const empty = await win.webContents.executeJavaScript(PANEL_SAMPLE);
   checks.panelEmpty = empty;
   if (empty.rows.length !== 0) failure("an empty period listed days");
-  if (!empty.noteLinks.some((href) => (href ?? "").endsWith("/notes"))) {
+  if (!empty.noteLinks.some((href) => (href ?? "").endsWith("/documents/daily-journal"))) {
     failure(`the empty panel offered no way to the day's page: ${JSON.stringify(empty.noteLinks)}`);
   }
   await win.webContents.executeJavaScript("window.dailyNoteEmptyWindow = false");
@@ -2947,25 +3107,35 @@ async function main() {
   } else {
     // The act stands in the title row now, beside the page's name — and the
     // page's own keys stay where they were.
-    if (!automation.inHeader || !automation.inTitleRow) {
-      failure("the day's automation is not in the title row, beside the page's name");
+    if (automation.inHeader || automation.inTitleRow) {
+      failure("the day's automation is still up in the title row, beside the page's name");
     }
-    if (automation.inCompose || automation.inFooter) {
-      failure("the day's automation is still down in the box's own column or foot");
+    if (!automation.inCompose || !automation.inFooter) {
+      failure("the day's automation is not in the box's foot inside the compose column");
     }
     if (automation.analyzeInActions) {
-      failure("the day's automation is hidden in the title row's action cluster");
+      failure("the day's automation is in the title row's action cluster");
     }
     if (!automation.focusInTitleRow || !automation.focusInHeader) {
       failure("focus mode did not stay in the title row as the page's own key");
     }
-    if (!automation.aboveBox) {
+    if (!automation.belowBox) {
       failure(
-        `the day's automation sits ${automation.gapAboveBox}px below the box's top edge, not above it`,
+        `the day's automation sits ${automation.gapBelowBox}px above the box's bottom edge, not under it`,
       );
     }
-    if (!automation.levelWithTitleRow) {
-      failure("the day's automation is not on the title row's own line");
+    if (Math.abs(automation.rightEdgeOffBy) > 2) {
+      failure(
+        `the day's automation ends ${automation.rightEdgeOffBy}px from the box's trailing edge, not on it`,
+      );
+    }
+    if (!automation.footerHasStatus || !automation.statusLeftOfRow) {
+      failure(
+        "the box's foot does not keep the autosave line on its leading edge beside the day's act",
+      );
+    }
+    if (!automation.levelWithStatus) {
+      failure("the day's automation is not level with the autosave line it shares the foot with");
     }
     // One step down: the label is the 0.875rem rung, not the page's own 1rem.
     if (!(automation.fontSize >= 13 && automation.fontSize <= 14.5)) {
@@ -3110,7 +3280,20 @@ async function main() {
         `the calendar offers ${liveFutureDays.map((day) => day.date).join(", ")} — days that have not happened`,
       );
     }
-    const chosen = picker.days.find((day) => day.date === yesterday);
+    // The month on screen is today's, which is the claim above. Yesterday can
+    // belong to the month before it — this rig runs on the 1st of a month too —
+    // so the calendar is stepped back to the month that draws it, the same two
+    // presses the operator would make, and only then is the day chosen. What is
+    // claimed stays the same: a day the calendar drew lands the page on it.
+    let drawnDays = picker.days;
+    if (!drawnDays.some((day) => day.date === yesterday)) {
+      await click(win, "day-picker-prev-month");
+      if (!(await waitForCell(win, yesterday))) {
+        failure("the calendar drew no cell for yesterday, this month or the one before");
+      }
+      drawnDays = (await pickerSample(win)).days;
+    }
+    const chosen = drawnDays.find((day) => day.date === yesterday);
     if (!chosen) {
       failure("the calendar drew no cell for yesterday");
     } else if (chosen.disabled) {

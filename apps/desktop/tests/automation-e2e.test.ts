@@ -235,8 +235,8 @@ describe("automations e2e", () => {
     // ── the shelf is its own cordoned group, above the Log ──────────────────
     assert.deepEqual(
       landing.rail.shelf.map((link) => link.label),
-      ["Notebox", "Decisions", "Daily Journal", "Automations"],
-      "the governed shelf is not the four icons the operator named",
+      ["Notebox", "Decisions", "Daily Journal", "Automations", "Customizations"],
+      "the governed shelf is not the five rows the operator named",
     );
     assert.deepEqual(
       landing.rail.shelf[3],
@@ -469,7 +469,7 @@ describe("automations e2e", () => {
       context.length > report.checks.noteLength - 200,
       `the automation context (${context.length}) is shorter than the note (${report.checks.noteLength}) — the note was not fed whole`,
     );
-    assert.equal(call.instructionsContext.pageContext?.route, "/notes");
+    assert.equal(call.instructionsContext.pageContext?.route, "/documents/daily-journal");
 
     // ── the real instructions main builds carry the note ────────────────────
     const instructions = buildInstructions(call.instructionsContext);

@@ -68,6 +68,10 @@ settings sheet instead of a smaller menu.
    Dream, Vision and Ideal State; **Plan** holds Goals, Skills, Life Map and Blueprints;
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
    Daily, Weekly, Monthly, Quarterly and Yearly.
+   A row with pages inside it is a **section**: **Documents** opens the library and its
+   chevron folds the pages in the library's space — the **Daily Journal** — in and out.
+   Arriving on one of its pages opens the section, so the lit row is always one you can
+   see. The chevron folds without leaving the page you are on.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
    the title bar's lens tab. This is the data filter for area-scoped lists
    (Dashboard boards, Data, Pages, Notebox and others). **←** and **→** move

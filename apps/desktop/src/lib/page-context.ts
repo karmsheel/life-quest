@@ -96,12 +96,23 @@ const OFF_RAIL_LABELS: Record<string, string> = {
   "/settings": "Settings",
   "/welcome": "Welcome",
   "/domains": "Settings",
+  // The shelf's own Daily Journal row: it opens the day in focus mode, and the
+  // rail still calls that day "Daily Journal" — the sheet is the day, not a
+  // screen of its own the pill should name.
+  "/notes/focus": "Daily Journal",
 };
 
 export function pageLabelFor(pathname: string): string {
   const route = normalizeRoute(pathname);
   const exact = NAV_ITEMS.find((item) => normalizeRoute(item.href) === route);
   if (exact) return exact.label;
+  // A page inside a section is named by the section's table too: the journal's
+  // full page is under Documents, and the pill must say "Daily Journal" rather
+  // than the name of the library it lives in.
+  const subPage = NAV_ITEMS.flatMap((item) => item.children ?? []).find(
+    (child) => normalizeRoute(child.href) === route,
+  );
+  if (subPage) return subPage.label;
   const offRail = OFF_RAIL_LABELS[route];
   if (offRail) return offRail;
   const nested = NAV_ITEMS.filter((item) => {

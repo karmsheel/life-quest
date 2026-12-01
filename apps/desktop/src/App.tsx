@@ -151,7 +151,18 @@ function AppRoutes() {
             element={<Navigate to="/blueprints" replace />}
           />
           <Route path="/act" element={<ActPage />} />
-          <Route path="/notes" element={<DailyNotePage />} />
+          {/* The journal's full page — the editor, the pager and the earlier
+              notes — is a page inside Documents now, and its address says so.
+              The shelf's Daily Journal row opens the day in focus mode instead:
+              one day, one page of paper. */}
+          <Route path="/documents/daily-journal" element={<DailyNotePage />} />
+          <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
+          {/* The journal's old address. Pins, chat context and stored page links
+              kept /notes alive; the redirect keeps them working. */}
+          <Route
+            path="/notes"
+            element={<Navigate to="/documents/daily-journal" replace />}
+          />
           <Route path="/automations" element={<AutomationsPage />} />
           <Route path="/customizations" element={<CustomizationsPage />} />
           {/* The old address. Pins and bookmarks kept /extensions alive; the

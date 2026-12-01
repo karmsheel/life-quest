@@ -285,6 +285,17 @@ const bridge: Record<string, unknown> = {
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},
+  // The theme provider subscribes to the main process's theme list on mount and
+  // calls what it gets back on unmount. A proxy that answered with the usual
+  // failed promise would hand the provider a promise where it expects the
+  // unsubscribe function, and the page would crash on cleanup before painting.
+  onThemesChanged: () => () => {},
+  // The provider also asks which theme files the profile carries: none, so the
+  // page paints in the app's own skin and the provider's list stays empty.
+  themesList: () => ok([]),
+  // No theme file is kept, so the app wears its own skin: the provider reads this
+  // on every boot and a failed promise would leave it without a state to paint.
+  themeGetState: () => Promise.resolve(ok({ keptFile: null })),
   domainGetActive: () => ok(null),
   domainSetActive: () => ok(null),
   windowChrome: {
@@ -297,6 +308,11 @@ const bridge: Record<string, unknown> = {
     onMaximizeChange: () => () => {},
   },
   pinsList: () => ok({ pins: [], locked: false }),
+  // The chat in the dock asks whether the receipt kit is installed before it
+  // offers to file one. This rig's subject is the automation, not receipts, so
+  // it answers "no" — the same answer every other rig without a kit gives — and
+  // the chat still opens.
+  receiptReady: () => Promise.resolve(ok(false)),
   companionStatus: () => Promise.resolve({ kind: "ready" }),
   companionModelOptions: () =>
     ok({ providers: [], current: { model: "harness", provider: "harness" } }),
@@ -463,7 +479,7 @@ createRoot(root).render(
                 <div className="app-root__body">
                   <Routes>
                     <Route element={<AppShell />}>
-                      <Route path="/notes" element={<DailyNotePage />} />
+                      <Route path="/documents/daily-journal" element={<DailyNotePage />} />
                       <Route path="/automations" element={<AutomationsPage />} />
                     </Route>
                   </Routes>
