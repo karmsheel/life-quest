@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { EyeOff, MoreVertical } from "lucide-react";
+import { EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
 import {
   todayLocalIso,
   type MapCommand,
@@ -18,12 +18,15 @@ import {
 import { api } from "@/lib/ipc";
 import { dueStateLabel } from "@/lib/recurring-copy";
 import { useVault } from "@/state/VaultProvider";
+import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { BuiltInBadge } from "@/components/home/BuiltInBadge";
 import {
+  COLUMN_LABELS,
   patchTaskLinks,
   TaskEditor,
   type TaskAreaOption,
 } from "@/components/tasks/TaskBoard";
+import { useTaskDrag } from "@/components/tasks/useTaskDrag";
 
 /**
  * The local calendar day a vault was created on.
@@ -56,9 +59,11 @@ function localDayOf(timestamp: string): string | undefined {
  */
 export function TodayWeekCard() {
   const { snapshot, refresh, reloadGeneration } = useVault();
+  const lens = useDomainLens();
   const [doneBusyId, setDoneBusyId] = useState<string | null>(null);
   const [recurringBusyId, setRecurringBusyId] = useState<string | null>(null);
   const [areaBusyId, setAreaBusyId] = useState<string | null>(null);
+  const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [openTask, setOpenTask] = useState<{
@@ -90,14 +95,68 @@ export function TodayWeekCard() {
     })();
   }, [reloadGeneration]);
 
+  /**
+   * The board's area lens is this card's filter.
+   *
+   * A task filed under a life area belongs to that area's board, so the card
+   * only draws the tasks that are the board's business: unassigned work (no area
+   * yet claims it) and work filed under the area being looked at. The Life lens
+   * is the whole board, so it draws every task. The filter is read here rather
+   * than passed from the page because the card is also handed to the companion
+   * and to rigs on its own, and the lens is the same fact either way.
+   *
+   * The recurring rows are not filtered: a recurring task is a standing schedule,
+   * not a board card, and it carries no area of its own.
+   */
+  const lensSlug = lens.kind === "domain" ? lens.slug : null;
+  const visibleTasks = useMemo(() => {
+    const tasks = snapshot?.map?.tasks ?? [];
+    if (lensSlug === null) return tasks;
+    return tasks.filter(
+      (task) => !task.links.domainSlug || task.links.domainSlug === lensSlug,
+    );
+  }, [snapshot?.map?.tasks, lensSlug]);
+
   const todayTasks = useMemo(
-    () => (snapshot?.map?.tasks ?? []).filter((t) => t.column === "today"),
-    [snapshot?.map?.tasks],
+    () => visibleTasks.filter((t) => t.column === "today"),
+    [visibleTasks],
   );
   const weekTasks = useMemo(
-    () => (snapshot?.map?.tasks ?? []).filter((t) => t.column === "this-week"),
-    [snapshot?.map?.tasks],
+    () => visibleTasks.filter((t) => t.column === "this-week"),
+    [visibleTasks],
   );
+
+  /**
+   * The card's own drag between its two horizons.
+   *
+   * It is the Act board's gesture, not a second one: the same controller that
+   * lifts a card there reads this card's rows and lanes by selector, so the
+   * drop rule, the insertion line, the drag ghost and the click the browser
+   * leaves behind all behave the way the board already taught the operator.
+   * The write is also the board's: one `moveTask`, with the card's new column
+   * and the row it was dropped before.
+   *
+   * The Dashboard's arrange gesture must not arm underneath this one, so a press
+   * inside a row is stopped before it reaches the board — see the lane box's
+   * own `onPointerDown` below.
+   */
+  const drag = useTaskDrag({
+    tasks: snapshot?.map?.tasks ?? [],
+    labels: COLUMN_LABELS,
+    onMove: (id, column, beforeId) => {
+      void applyTaskCommand({
+        type: "moveTask",
+        id,
+        column,
+        ...(beforeId ? { beforeId } : {}),
+      });
+    },
+    cardSelector: ".home-task-row[data-task-id]",
+    columnSelector: ".home-task-col",
+    columnCardsSelector: ".home-task-list > li.home-task-row",
+    scrollerSelector: ".home-dashboard__grid",
+    handleSelector: ".home-task-row__open",
+  });
 
   /**
    * What comes round and is owed now. The model still names three states —
@@ -236,6 +295,35 @@ export function TodayWeekCard() {
     }
   }
 
+  /**
+   * Delete the task the detail popover is showing.
+   *
+   * It is the Act board's own `deleteTask` command, immediate like the board's
+   * card menu: a task is a working card, not a record, and the Dashboard is
+   * where the operator can already finish one with a tick. The popover closes
+   * once the write lands because there is no longer a task to describe; a
+   * refusal is printed on the card and leaves the popover open so the words are
+   * not lost with it.
+   */
+  async function deleteTask(task: Task) {
+    if (deleteBusyId) return;
+    setDeleteBusyId(task.id);
+    setError(null);
+    try {
+      const result = await api().mapApply({ type: "deleteTask", id: task.id });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      closeDetails();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete task");
+    } finally {
+      setDeleteBusyId(null);
+    }
+  }
+
   /** Place the popover beside the row, inside the window on either axis. */
   function openDetails(task: Task, trigger: HTMLElement) {
     const rect = trigger.getBoundingClientRect();
@@ -260,60 +348,102 @@ export function TodayWeekCard() {
     setOpenTask(null);
   }
 
-  function taskList(tasks: Task[], emptyText: string) {
-    if (tasks.length === 0) {
-      return <p className="muted home-card__empty">{emptyText}</p>;
-    }
+  /**
+   * One horizon's lane: its heading, its rows, and the two marks that make a
+   * drop legible while a row is in the air.
+   *
+   * The lane carries `data-column` because that is what the shared drag reads to
+   * name where a row will land; the rows carry `data-task-id` for the same
+   * reason. `is-drop-before` and `is-drop-end` are the Act board's own insertion
+   * marks, so a drop between two Dashboard rows looks exactly like a drop
+   * between two cards.
+   */
+  function taskList(
+    column: "today" | "this-week",
+    tasks: Task[],
+    emptyText: string,
+  ) {
+    const drop = drag.drop;
+    const isDropTarget = drop?.column === column;
+    const dropsAtEnd = isDropTarget && drop?.beforeId === null;
     return (
-      <ul className="home-task-list">
-        {tasks.map((task) => {
-          const busy = doneBusyId === task.id;
-          const currentArea = task.links.domainSlug ?? "";
-          const areaInOptions = areas.some((a) => a.slug === currentArea);
-          return (
-            <li key={task.id} className="home-task-row home-task-row--task">
-              <input
-                type="checkbox"
-                className="home-task-row__check"
-                checked={busy}
-                disabled={doneBusyId !== null}
-                onChange={() => void markDone(task)}
-                aria-label={`Mark "${task.title}" done`}
-                title="Mark done"
-              />
-              <button
-                type="button"
-                className="home-task-row__title home-task-row__open"
-                onClick={(event) => openDetails(task, event.currentTarget)}
-                aria-expanded={openTask?.id === task.id}
-                data-testid={`task-detail-${task.id}`}
-                title="Open task details"
-              >
-                {task.title}
-              </button>
-              <select
-                className="home-task-row__area"
-                value={currentArea}
-                disabled={areaBusyId !== null}
-                aria-label={`Area for ${task.title}`}
-                title="Task area"
-                data-testid={`task-area-${task.id}`}
-                onChange={(event) => void setTaskArea(task, event.target.value)}
-              >
-                <option value="">—</option>
-                {currentArea && !areaInOptions ? (
-                  <option value={currentArea}>{currentArea} (missing)</option>
-                ) : null}
-                {areas.map((area) => (
-                  <option key={area.slug} value={area.slug}>
-                    {area.name}
-                  </option>
-                ))}
-              </select>
-            </li>
-          );
-        })}
-      </ul>
+      <div
+        className={`home-task-col${isDropTarget ? " is-drop-target" : ""}`}
+        data-column={column}
+        data-testid={`today-week-col-${column}`}
+      >
+        <h3 className="home-task-cols__head">
+          {COLUMN_LABELS[column]}{" "}
+          <span className="home-task-cols__count">{tasks.length}</span>
+        </h3>
+        {tasks.length === 0 ? (
+          <p className="muted home-card__empty">
+            {isDropTarget ? "Drop here" : emptyText}
+          </p>
+        ) : (
+          <ul
+            className={`home-task-list${dropsAtEnd ? " is-drop-end" : ""}`}
+          >
+            {tasks.map((task) => {
+              const busy = doneBusyId === task.id;
+              const currentArea = task.links.domainSlug ?? "";
+              const areaInOptions = areas.some((a) => a.slug === currentArea);
+              const dropBefore =
+                isDropTarget && drop?.beforeId === task.id;
+              return (
+                <li
+                  key={task.id}
+                  data-task-id={task.id}
+                  className={`home-task-row home-task-row--task${
+                    dropBefore ? " is-drop-before" : ""
+                  }${drag.drag?.id === task.id ? " is-dragging" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="home-task-row__check"
+                    checked={busy}
+                    disabled={doneBusyId !== null}
+                    onChange={() => void markDone(task)}
+                    aria-label={`Mark "${task.title}" done`}
+                    title="Mark done"
+                  />
+                  <button
+                    type="button"
+                    className="home-task-row__title home-task-row__open"
+                    onClick={(event) => openDetails(task, event.currentTarget)}
+                    aria-expanded={openTask?.id === task.id}
+                    data-testid={`task-detail-${task.id}`}
+                    title="Open task details"
+                  >
+                    {task.title}
+                  </button>
+                  <select
+                    className="home-task-row__area"
+                    value={currentArea}
+                    disabled={areaBusyId !== null}
+                    aria-label={`Area for ${task.title}`}
+                    title="Task area"
+                    data-testid={`task-area-${task.id}`}
+                    onChange={(event) =>
+                      void setTaskArea(task, event.target.value)
+                    }
+                  >
+                    <option value="">—</option>
+                    {currentArea && !areaInOptions ? (
+                      <option value={currentArea}>{currentArea} (missing)</option>
+                    ) : null}
+                    {areas.map((area) => (
+                      <option key={area.slug} value={area.slug}>
+                        {area.name}
+                      </option>
+                    ))}
+                  </select>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     );
   }
 
@@ -338,10 +468,24 @@ export function TodayWeekCard() {
           page is the truth, so the row clears when the review is done there — but
           every row has a menu so an occurrence can be dismissed. */}
       <div className="home-recurring">
-        <h3 className="home-task-cols__head">
-          Recurring
-          <span className="home-task-cols__count">{recurring.length}</span>
-        </h3>
+        {/* The count rides the heading in square brackets and the manage link
+            sits at the far end of the same line: the block's own footer row said
+            the same thing one line lower, and the card is sized by its content. */}
+        <div className="home-recurring__head">
+          <h3 className="home-task-cols__head home-recurring__title">
+            Recurring
+            <span className="home-task-cols__count home-recurring__count">
+              {recurring.length}
+            </span>
+          </h3>
+          <Link
+            to="/act?manage=recurring"
+            className="home-recurring__manage"
+            data-testid="today-week-recurring-manage"
+          >
+            Manage recurring →
+          </Link>
+        </div>
         {recurring.length === 0 ? (
           <p className="muted home-card__empty">Nothing recurring due.</p>
         ) : (
@@ -394,32 +538,51 @@ export function TodayWeekCard() {
             })}
           </ul>
         )}
-        <Link
-          to="/act?manage=recurring"
-          className="home-card__more home-recurring__manage"
-          data-testid="today-week-recurring-manage"
+      </div>
+
+      {/* Today and this week side by side, each a drop target for the other.
+          The press handler is what keeps the Dashboard's whole-card arrange
+          gesture from arming under a row: a press that starts on a task is the
+          task's, not the board's. */}
+      <div
+        className="home-task-cols"
+        onPointerDown={(event) => {
+          const target = event.target as Element | null;
+          if (target?.closest("[data-task-id]")) event.stopPropagation();
+          drag.onPointerDown(event);
+        }}
+      >
+        {taskList("today", todayTasks, "No tasks today.")}
+        {taskList("this-week", weekTasks, "Nothing queued this week.")}
+      </div>
+
+      {drag.drag ? (
+        <div
+          ref={drag.ghostRef}
+          className="task-drag-ghost home-task-drag-ghost"
+          style={{ width: drag.drag.width }}
+          aria-hidden
         >
-          Manage recurring →
-        </Link>
-      </div>
-
-      <div className="home-task-cols">
-        <div>
-          <h3 className="home-task-cols__head">
-            Today <span className="home-task-cols__count">{todayTasks.length}</span>
-          </h3>
-          {taskList(todayTasks, "No tasks today.")}
+          <div className="task-drag-ghost__row">
+            <span className="task-drag-ghost__grip">
+              <GripVertical size={13} aria-hidden />
+            </span>
+            <span className="task-drag-ghost__title">{drag.drag.title}</span>
+          </div>
+          {drag.drop ? (
+            <span className="task-drag-ghost__column">
+              {COLUMN_LABELS[drag.drop.column]}
+            </span>
+          ) : null}
         </div>
-        <div>
-          <h3 className="home-task-cols__head">
-            This week <span className="home-task-cols__count">{weekTasks.length}</span>
-          </h3>
-          {taskList(weekTasks, "Nothing queued this week.")}
-        </div>
-      </div>
+      ) : null}
 
-      <Link to="/act" className="home-card__more">
-        Open Act →
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {drag.announce}
+      </p>
+
+      <Link to="/act" className="home-card__more home-task-card__more">
+        Manage Kanban →
       </Link>
 
       {openTask && openTaskRecord && snapshot?.map ? (
@@ -431,7 +594,9 @@ export function TodayWeekCard() {
           areas={areas}
           top={openTask.top}
           left={openTask.left}
+          deleting={deleteBusyId === openTaskRecord.id}
           onCommand={(command) => void applyTaskCommand(command)}
+          onDelete={() => void deleteTask(openTaskRecord)}
           onClose={closeDetails}
         />
       ) : null}
@@ -541,7 +706,9 @@ function TaskDetailPopover({
   areas,
   top,
   left,
+  deleting,
   onCommand,
+  onDelete,
   onClose,
 }: {
   task: Task;
@@ -551,7 +718,10 @@ function TaskDetailPopover({
   areas: TaskAreaOption[];
   top: number;
   left: number;
+  /** The delete is in flight: the control says so and cannot be pressed again. */
+  deleting: boolean;
   onCommand: (command: MapCommand) => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -612,6 +782,22 @@ function TaskDetailPopover({
         )}
         onCommand={onCommand}
       />
+      {/* The card's one destructive action, at the foot of its own details.
+          It is the Act board's `deleteTask` and, like the board's card menu,
+          immediate: a task is a working card, and the operator got here on
+          purpose. The label says what leaves, not just "Delete". */}
+      <div className="home-task-detail__foot">
+        <button
+          type="button"
+          className="home-task-detail__delete"
+          data-testid={`task-delete-${task.id}`}
+          disabled={deleting}
+          onClick={onDelete}
+        >
+          <Trash2 size={13} aria-hidden />
+          {deleting ? "Deleting…" : "Delete task"}
+        </button>
+      </div>
     </div>,
     document.body,
   );

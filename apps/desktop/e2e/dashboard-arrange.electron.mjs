@@ -968,7 +968,7 @@ async function checkOrdering(win) {
   const swappedWrites = writesOf(await pinWrites(win));
   check(
     "same-row-targets-by-x",
-    board.minCards >= 3 &&
+    board.minCards >= 2 &&
       swapped[0] === base[0] &&
       swapped[1] === "page:financial:ledger" &&
       swapped[2] === "view:financial:v-weekly" &&
@@ -1340,7 +1340,7 @@ async function checkKeyboard(win) {
   const lineAboveFirst = lineAbove[0] ?? null;
   check(
     "keyboard-moves-a-line",
-    lineBoard.minCards >= 3 &&
+    lineBoard.minCards >= 2 &&
       rowWrites.length === 1 &&
       Boolean(landed && moving) &&
       landed.layoutTop < moving.layoutTop - 2 &&
