@@ -529,6 +529,7 @@ describe("dashboard card context e2e", () => {
           text: string;
           href: string | null;
           color: string;
+          border: string;
           manageColor: string | null;
           right: number | null;
           manageRight: number | null;
@@ -709,6 +710,11 @@ describe("dashboard card context e2e", () => {
       bottomLink?.color,
       bottomLink?.manageColor,
       "the Kanban link does not wear the Recurring link's ink",
+    );
+    assert.equal(
+      bottomLink?.border,
+      "0px",
+      "the Kanban link still draws a rule above itself",
     );
     assert.ok(
       Math.abs((bottomLink?.right ?? 0) - (bottomLink?.manageRight ?? 99)) <= 1,

@@ -469,6 +469,7 @@ const HOME_CARDS_SAMPLE = `(() => {
             text: text(bottomLink),
             href: bottomLink.getAttribute("href"),
             color: getComputedStyle(bottomLink).color,
+            border: getComputedStyle(bottomLink).borderTopWidth,
             manageColor: manageLink ? getComputedStyle(manageLink).color : null,
             right: bottomLinkBox ? Math.round(bottomLinkBox.right) : null,
             manageRight: manageBox ? Math.round(manageBox.right) : null,
@@ -2273,6 +2274,7 @@ async function main() {
       homeCards.todayWeek.bottomLink.href === "/act" &&
       homeCards.todayWeek.bottomLink.color ===
         homeCards.todayWeek.bottomLink.manageColor &&
+      homeCards.todayWeek.bottomLink.border === "0px" &&
       Math.abs(
         (homeCards.todayWeek.bottomLink.right ?? 0) -
           (homeCards.todayWeek.bottomLink.manageRight ?? 1),

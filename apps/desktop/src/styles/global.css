@@ -6146,6 +6146,10 @@ a.home-mini-list__link:hover {
    edge, and taking the accent only when the hand arrives. */
 .home-task-card__more {
   align-self: flex-end;
+  /* No rule above it: the footer is one quiet link, not another section of the
+     card. The gap above it is the card's own flow, not a border's padding. */
+  border-top: 0;
+  padding-top: 0;
   text-align: right;
   color: var(--muted-foreground);
   font-size: 0.72rem;
