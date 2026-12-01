@@ -123,11 +123,12 @@ function withPageSummary(
  * pressing a tab moves the lens, and a lens change moves the tab.
  *
  * THE CHECKLIST IS THE PAGE'S MAP. It sits above the tab row: one line per
- * review this period owes, each with its own status and its own Start review
- * button. An area review can be started on its own, whatever the Overall page is
- * doing; only the life review waits for the areas, and its Start review button
- * stays greyed with the reason in its tooltip until every area is complete.
- * Starting a review no longer needs the Overall page to be opened first.
+ * review this period owes, each with its status and the one action it allows —
+ * Start review, Continue review once it has a chat, or no action once it is
+ * complete. An area review can be started on its own, whatever the Overall page
+ * is doing; only the life review waits for the areas, and its action stays
+ * greyed with the reason in its tooltip until every area is complete. Starting
+ * a review no longer needs the Overall page to be opened first.
  *
  * AUTOSAVE IS PER PAGE. The timer and the write queue belong to the page in the
  * box; switching tabs flushes the page being left first (a write that cannot land
@@ -1463,17 +1464,19 @@ function ReviewPageFor() {
                 </div>
 
                 <div className="review-page__actions" data-testid="review-actions">
-                  {locked ? null : (
+                  {locked || page?.status === "done" ? null : (
                     <Button
                       variant="primary"
                       data-testid="review-start"
                       onClick={() => void runStart(activeScope)}
-                      disabled={
-                        busy || page?.status === "done" || lifeReviewGated
-                      }
+                      disabled={busy || lifeReviewGated}
                       title={lifeReviewGated ? lifeReviewGateHint : undefined}
                     >
-                      {busy ? "Starting…" : "Start review"}
+                      {busy
+                        ? "Starting…"
+                        : page?.status === "draft"
+                          ? "Continue review"
+                          : "Start review"}
                     </Button>
                   )}
                   {/* Authoring controls are hidden on a locked notebook; the row

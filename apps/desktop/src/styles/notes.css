@@ -1750,6 +1750,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
   padding-bottom: 0.6rem;
 }
 
@@ -1784,9 +1787,12 @@
   list-style: none;
 }
 
+/* One line per review: the name on the leading edge, then — directly left of
+   the status on the trailing edge — the one action that page allows. A complete
+   page has no action at all, so the status alone closes its line. */
 .review-checklist__item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.55rem;
   padding: 0.12rem 0;
@@ -1802,12 +1808,14 @@
 }
 
 .review-checklist__start {
+  grid-column: 2;
   padding: 0.14rem 0.55rem;
   font-size: 0.76rem;
   line-height: 1.5;
 }
 
 .review-checklist__name {
+  grid-column: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1817,6 +1825,8 @@
 }
 
 .review-checklist__status {
+  grid-column: 3;
+  justify-self: end;
   font-size: 0.78rem;
   color: var(--muted);
 }

@@ -62,14 +62,19 @@ the period heading, and a **tab row** directly under the checklist:
   **Business**, **Relationships** for a vault with those areas open. A locked or
   archived area is not listed.
 - Every line carries a status — **Not started**, **In progress** or **Complete**
-  — and its own **Start review** button. Starting an area creates the period's
-  notebook if it has none (with the overall page and that area's page), fills the
-  area's figures, and opens that area's interview. An area review never waits for
-  the Overall page to be opened first.
+  — and the one action that page allows, sitting directly left of the status. A
+  page nobody started offers **Start review**; one in progress offers **Continue
+  review**, which opens the chat that page already has; a complete page offers no
+  button at all. Starting an area creates the period's notebook if it has none
+  (with the overall page and that area's page), fills the area's figures, and
+  opens that area's interview. An area review never waits for the Overall page to
+  be opened first.
 - The **Overall life review** line is the one the areas gate: its status reads
-  **Locked** and its **Start review** is greyed out until every live area is
-  **Complete**. Hovering it says *Complete all the area reviews to unlock the
-  overall review.*
+  **Locked** and its action is greyed out until every live area is **Complete**.
+  Hovering it says *Complete all the area reviews to unlock the overall review.*
+  Once unlocked it is **Start review** or **Continue review** like any other page.
+- The checklist is its own narrower block, 48rem wide and centred on the report,
+  so its statuses sit close to the names rather than at the far edge of the page.
 - The checklist's own line counts the work: `2 of 5 areas done · Life review
   unlocks when every area is done`, then `Every area is reviewed — the life
   review is ready` when the last area is done, and `Review complete — read-only.`
@@ -97,7 +102,8 @@ Daily is the same sheet, with no checklist and no tabs.
 
 The **area lens in the window title bar and the tabs are one selection**: press
 a tab and the lens moves to that area; choose an area in the lens and the page
-switches to that tab. Pressing a checklist row's **Start review** does both:
+switches to that tab. Pressing a checklist row's **Start review** / **Continue
+review** does both:
 it moves the page to that scope and begins its interview. The Overall page is
 the lens's **Whole life** choice. Opening an area page from elsewhere in the app
 — the Dashboard, the wiki's area links — lands on that page directly.
@@ -124,9 +130,11 @@ one line and truncate their labels rather than wrapping.
 The actions under the editor act on the tab you are on; the checklist rows act
 on the scope they name:
 
-- **Start review** (on a checklist row, or in the action row for the open page)
-  opens that page's own interview, with a companion that is scoped to that area
-  and told to leave the others alone. The Overall page's interview speaks about
+- **Start review** / **Continue review** (on a checklist row, or in the action
+  row for the open page) opens that page's own interview, with a companion that
+  is scoped to that area and told to leave the others alone. **Continue review**
+  is the same action on a page that already has a chat: it resumes that thread,
+  it does not start a second one. A complete page shows no action. The Overall page's interview speaks about
   the whole life and the areas it sums up. Starting a page fills it with the
   figures the area's metric definitions produce (see [Figures](#figures)), and
   the page's notice says what was filled.
@@ -368,7 +376,8 @@ cannot be quietly rewritten.
    the companion chat. **Write it myself** creates the file and opens the editor
    without a session.
 4. On **Weekly** and longer, the checklist above the tabs is the way in. Press
-   **Start review** on an area row — say **Health** — and:
+   **Start review** on an area row — say **Health**; a page already in progress
+   says **Continue review** and reopens its chat — and:
    - the period's notebook is created if it has none, with the overall page and
      a Health page;
    - the figures this area's metric definitions produce are filled by the app;
@@ -413,10 +422,10 @@ notes in this period.** and offers **Write today's note**.
 | Part | What it does |
 |---|---|
 | Eyebrow, period heading and pager | The grey eyebrow naming the wing and cadence (for example **Review / Weekly**); the period as the page's one heading (for example `21-27 Sep '26 (W39)`), centred with a **calendar** key beside it; wordless arrow keys on the column's edges; a **Locked** badge when locked. |
-| **Review checklist** | Weekly and longer only; a multi-line list between the heading and the tab row. **Overall life review** first, then one line per live area with **Not started** / **In progress** / **Complete**, a `<done> of <total> areas done` count, and a **Start review** button on every line. The Overall line reads **Locked** and its button is greyed until every area is **Complete**, with the reason in its tooltip. |
+| **Review checklist** | Weekly and longer only; a 48rem, centred multi-line list between the heading and the tab row. **Overall life review** first, then one line per live area with **Not started** / **In progress** / **Complete**, a `<done> of <total> areas done` count, and one action directly left of the status: **Start review** when not started, **Continue review** when in progress, nothing when complete. The Overall line reads **Locked** and its action is greyed until every area is **Complete**, with the reason in its tooltip. |
 | Status text | Under the document: **Saved**, **Saving…**, **Not saved**, **Locked**, or **Not started** while the page has not been opened. |
 | Editor | The Daily Journal's live markdown box at the journal's height, with square corners and its own review title as the first line — `W46 Review: 9-15 Nov '26` — placeholder **Write this review.**, read-only while locked. Before the file exists, the same box shows the four headings and their prompts. |
-| Action buttons | **Start review** (resumes the active scope's session), a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. On the Overall page **Start review** and **Mark life review complete** are disabled until every area is done. |
+| Action buttons | **Start review** or **Continue review** (resumes the active scope's session; absent once the page is complete), a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. On the Overall page the start action and **Mark life review complete** are disabled until every area is done. |
 | **Review rules** | A collapsible panel: the cadence's standing rules and any hand-written `lifequest-snapshot` custom figures, with a count and whether they come from your file or the shipped defaults. |
 | **Daily notes in this period** | The journal entries whose dates fall inside the review window. |
 

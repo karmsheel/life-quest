@@ -108,13 +108,14 @@ Full detail: [Goals](./10-goals.md), [Projects](./12-projects.md),
    window has opened, in one centred reading column. Move with the arrow keys on
    either side of the period heading.
 2. Above the tab row, the **Review checklist** lists **Overall life review** and
-   one line per live area. Each line has its status and a **Start review**
-   button. Start any area in any order — the Overall page does not have to be
-   opened first.
-3. Press a line's **Start review** to create that page, fill its figures and open
-   the area's interview. With no file for the period, the page shows the
-   unwritten sheet (the four headings, status **Not started**) and **Write it
-   myself** creates it without a session.
+   one line per live area. Each line has its status and, directly left of it, the
+   one action that page allows: **Start review**, **Continue review** when its
+   chat already exists, or nothing once it is **Complete**. Start any area in any
+   order — the Overall page does not have to be opened first.
+3. Press a line's **Start review** (or **Continue review**) to create or reopen
+   that page, fill its figures and open the area's interview. With no file for
+   the period, the page shows the unwritten sheet (the four headings, status
+   **Not started**) and **Write it myself** creates it without a session.
 4. Write in the editor; it saves itself, and Ctrl/Cmd+S saves now. The checklist
    shows each page as **Not started**, **In progress** or **Complete**.
 5. **Mark … review complete** finishes the active page. On **Overall life

@@ -410,9 +410,40 @@ const SAMPLE = `(() => {
       if (!el) return null;
       const startOf = (scope) =>
         document.querySelector('[data-testid="review-checklist-start-' + scope + '"]');
-      const statusOf = (scope) =>
-        text(document.querySelector('[data-testid="review-checklist-status-' + scope + '"]'));
+      const statusElOf = (scope) =>
+        document.querySelector('[data-testid="review-checklist-status-' + scope + '"]');
+      const statusOf = (scope) => text(statusElOf(scope));
+      const actionOf = (scope) => text(startOf(scope));
+      const actionRect = (scope) => {
+        const node = startOf(scope);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right) };
+      };
+      const statusRect = (scope) => {
+        const node = statusElOf(scope);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right) };
+      };
+      const box = el.getBoundingClientRect();
+      const page = document.querySelector(".review-page");
+      const pageBox = page ? page.getBoundingClientRect() : null;
       return {
+        rect: {
+          left: Math.round(box.left),
+          right: Math.round(box.right),
+          width: Math.round(box.width),
+        },
+        page: pageBox
+          ? {
+              left: Math.round(pageBox.left),
+              right: Math.round(pageBox.right),
+              width: Math.round(pageBox.width),
+            }
+          : null,
+        // Buttons only exist on a page that is not complete: a done row has
+        // none, a draft row says Continue review, a missing row says Start review.
         rows: Array.from(el.querySelectorAll('[data-testid^="review-checklist-start-"]')).map(
           (row) => row.getAttribute("data-testid"),
         ),
@@ -422,6 +453,14 @@ const SAMPLE = `(() => {
         financeStatus: statusOf("financial"),
         businessStatus: statusOf("business"),
         relationshipsStatus: statusOf("relationships"),
+        overallAction: actionOf("overall"),
+        healthAction: actionOf("health"),
+        mindAction: actionOf("mind"),
+        financeAction: actionOf("financial"),
+        businessAction: actionOf("business"),
+        relationshipsAction: actionOf("relationships"),
+        financeActionRect: actionRect("financial"),
+        financeStatusRect: statusRect("financial"),
         overallDisabled: startOf("overall") ? startOf("overall").disabled === true : null,
         overallTitle: startOf("overall") ? startOf("overall").getAttribute("title") : null,
       };

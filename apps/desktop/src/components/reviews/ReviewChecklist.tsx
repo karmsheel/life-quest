@@ -36,10 +36,11 @@ const GATE_HINT =
  * The review checklist: every review this period owes, one line each.
  *
  * It sits above the tab row and below the page heading. Each row owns its own
- * Start review, so an area review never waits for the Overall page to be opened
- * first — the old mechanism that made Overall the only door in is gone. The
- * Overall row is the one exception: its button is greyed until every live area's
- * page is complete, and its tooltip says exactly what unlocks it.
+ * action — Start review when it has no page, Continue review when it is in
+ * progress, nothing once it is complete — so an area review never waits for the
+ * Overall page to be opened first. The Overall row is the one exception: its
+ * action is greyed until every live area's page is complete, and its tooltip
+ * says exactly what unlocks it.
  *
  * Status is derived from the notebook summary the page already loaded, so the
  * checklist and the tabs can never disagree: a scope with no page entry has not
@@ -79,6 +80,8 @@ export function ReviewChecklist({
     : locked
       ? "This review is locked."
       : undefined;
+  const actionLabel = (status: ReviewChecklistStatus | "locked"): string =>
+    status === "draft" ? "Continue review" : "Start review";
 
   return (
     <section
@@ -106,18 +109,24 @@ export function ReviewChecklist({
           data-status={overallStatus}
           title={overallTitle}
         >
-          <Button
-            variant="outline"
-            className="review-checklist__start"
-            data-testid="review-checklist-start-overall"
-            aria-label="Start the life review"
-            disabled={overallDisabled}
-            title={overallTitle}
-            onClick={() => onStart("overall")}
-          >
-            Start review
-          </Button>
           <span className="review-checklist__name">Overall life review</span>
+          {overallStatus === "done" ? null : (
+            <Button
+              variant="outline"
+              className="review-checklist__start"
+              data-testid="review-checklist-start-overall"
+              aria-label={
+                overallStatus === "draft"
+                  ? "Continue the life review"
+                  : "Start the life review"
+              }
+              disabled={overallDisabled}
+              title={overallTitle}
+              onClick={() => onStart("overall")}
+            >
+              {actionLabel(overallStatus)}
+            </Button>
+          )}
           <span
             className="review-checklist__status"
             data-status={overallStatus}
@@ -136,17 +145,23 @@ export function ReviewChecklist({
               data-testid={`review-checklist-${area.scope}`}
               data-status={area.status}
             >
-              <Button
-                variant="outline"
-                className="review-checklist__start"
-                data-testid={`review-checklist-start-${area.scope}`}
-                aria-label={`Start the ${area.label} review`}
-                disabled={busy || locked}
-                onClick={() => onStart(area.scope)}
-              >
-                Start review
-              </Button>
               <span className="review-checklist__name">{area.label}</span>
+              {area.status === "done" ? null : (
+                <Button
+                  variant="outline"
+                  className="review-checklist__start"
+                  data-testid={`review-checklist-start-${area.scope}`}
+                  aria-label={
+                    area.status === "draft"
+                      ? `Continue the ${area.label} review`
+                      : `Start the ${area.label} review`
+                  }
+                  disabled={busy || locked}
+                  onClick={() => onStart(area.scope)}
+                >
+                  {actionLabel(area.status)}
+                </Button>
+              )}
               <span
                 className="review-checklist__status"
                 data-status={area.status}

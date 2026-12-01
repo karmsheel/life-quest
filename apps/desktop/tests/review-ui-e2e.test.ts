@@ -251,6 +251,8 @@ type Page = {
   tabRow: { count: number; tops: number[]; height: number } | null;
   /** The checklist above the tab row: its rows, statuses and Overall gate. */
   checklist: {
+    rect: { left: number; right: number; width: number };
+    page: { left: number; right: number; width: number } | null;
     rows: string[];
     overallStatus: string | null;
     healthStatus: string | null;
@@ -258,6 +260,14 @@ type Page = {
     financeStatus: string | null;
     businessStatus: string | null;
     relationshipsStatus: string | null;
+    overallAction: string | null;
+    healthAction: string | null;
+    mindAction: string | null;
+    financeAction: string | null;
+    businessAction: string | null;
+    relationshipsAction: string | null;
+    financeActionRect: { left: number; right: number } | null;
+    financeStatusRect: { left: number; right: number } | null;
     overallDisabled: boolean | null;
     overallTitle: string | null;
   } | null;
@@ -706,17 +716,62 @@ describe("review ui e2e", () => {
     );
     // ── the checklist above the tabs, one line per review ────────────────────
     assert.ok(opened.checklist, "the review has no checklist above the tabs");
+    // A complete page has no action at all, so Health contributes no button:
+    // the other rows, in tab order, are the ones a review can still be opened on.
     assert.deepEqual(
       opened.checklist.rows,
-      ["overall", ...AREAS.map((area) => area.slug)].map(
+      ["overall", "mind", "financial", "business", "relationships"].map(
         (scope) => `review-checklist-start-${scope}`,
       ),
-      "the checklist does not list the Overall review then the live areas in vault order",
+      "the checklist's action buttons are not the incomplete reviews in vault order",
     );
     assert.equal(
       opened.checklist.healthStatus,
       "Complete",
       "the done area's checklist status is not Complete",
+    );
+    assert.equal(
+      opened.checklist.healthAction,
+      null,
+      "a complete area still offers a Start review button",
+    );
+    assert.equal(
+      opened.checklist.financeAction,
+      "Continue review",
+      "an in-progress area's action is not Continue review",
+    );
+    assert.equal(
+      opened.checklist.mindAction,
+      "Start review",
+      "a not-started area's action is not Start review",
+    );
+    assert.equal(
+      opened.checklist.overallAction,
+      "Start review",
+      "the gated Overall row's action is not Start review",
+    );
+    // The checklist is its own narrower block, centred on the report column.
+    assert.ok(opened.checklist.page, "the report column could not be measured");
+    assert.ok(
+      opened.checklist.rect.width <= 48 * 16 + 1,
+      `the checklist is ${opened.checklist.rect.width}px wide, past its 48rem block`,
+    );
+    assert.ok(
+      Math.abs(
+        (opened.checklist.rect.left + opened.checklist.rect.right) / 2 -
+          (opened.checklist.page.left + opened.checklist.page.right) / 2,
+      ) <= 2,
+      "the checklist block is not centred on the report column",
+    );
+    // The action sits directly left of the status, on the trailing edge.
+    assert.ok(
+      opened.checklist.financeActionRect && opened.checklist.financeStatusRect,
+      "the Finance action and status could not be measured",
+    );
+    assert.ok(
+      opened.checklist.financeActionRect.right <=
+        opened.checklist.financeStatusRect.left,
+      "the Finance action is not to the left of its status",
     );
     assert.equal(
       opened.checklist.financeStatus,
@@ -1359,6 +1414,35 @@ describe("review ui e2e", () => {
       null,
       "the unlocked Overall button still carries the gate tooltip",
     );
+    // Every area is complete, so every area's action is gone; the Overall page
+    // is in progress, so its one action is Continue review.
+    assert.deepEqual(
+      allDone.checklist?.rows,
+      ["review-checklist-start-overall"],
+      "a complete area still offers an action after the whole review is done",
+    );
+    assert.equal(
+      allDone.checklist?.overallAction,
+      "Continue review",
+      "the in-progress Overall action is not Continue review",
+    );
+    for (const area of AREAS) {
+      const action =
+        area.slug === "financial"
+          ? allDone.checklist?.financeAction
+          : area.slug === "mind"
+            ? allDone.checklist?.mindAction
+            : area.slug === "business"
+              ? allDone.checklist?.businessAction
+              : area.slug === "relationships"
+                ? allDone.checklist?.relationshipsAction
+                : allDone.checklist?.healthAction;
+      assert.equal(
+        action,
+        null,
+        `the complete ${area.name} row still offers an action`,
+      );
+    }
 
     // ── the daily review is one general review, with no checklist ───────────
     const dailyOpen = report.checks.dailyOpen;
