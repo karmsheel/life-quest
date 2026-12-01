@@ -73,10 +73,12 @@ export interface ForgeSkin {
    * Every first-party LifeQuest skin steps **up**: the page canvas is the
    * deepest surface and the cards and panels rise off it. A faithful copy of an
    * upstream theme can inherit the opposite from its source — GitHub Dark
-   * Default, which `nous` forks, paints its cards (`#010409`) *below* its page
-   * (`#0d1117`) — and bending the palette to fit would stop it being a copy.
+   * Default paints its cards (`#010409`) *below* its page (`#0d1117`) — and
+   * bending the palette to fit would stop it being a copy. A built-in palette is
+   * not bound to that: `nous` keeps GitHub's inks but is re-seated on the
+   * standard ladder (its page is GitHub's darkest ink).
    *
-   * Declaring `"inverted"` keeps the palette faithful and tells the shell rig to
+   * Declaring `"inverted"` keeps a palette faithful and tells the shell rig to
    * assert the inverted direction rather than skip the claim, so a palette that
    * drifts either way still fails.
    */

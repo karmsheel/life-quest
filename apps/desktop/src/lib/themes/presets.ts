@@ -31,17 +31,25 @@ import type { ForgeSkin, SkinColors } from "./types.ts";
 const NOUS_BLUE = "#0053fd";
 const NOUS_BLUE_DARK = "#4a84fe";
 
+/**
+ * The night ladder, re-seated for LifeQuest.
+ *
+ * GitHub Dark Default puts its cards **below** its page (`#010409` under
+ * `#0d1117`), the inverse of LifeQuest's Dark Ladder. The palette is otherwise
+ * Hermes's, but the two surfaces trade places: GitHub's darkest ink becomes the
+ * page and its canvas default the card step above it, so the page is the
+ * darkest surface in the window and Nous night reads as deep as Forge's. The
+ * mat the rail and titlebar wear is the same blend Forge uses for its quiet
+ * band — between the page and the cards, never below the page.
+ */
+const NOUS_NIGHT_PAGE = "#010409";
+const NOUS_NIGHT_CARD = "#0d1117";
+const NOUS_NIGHT_BAND = mix(NOUS_NIGHT_PAGE, NOUS_NIGHT_CARD, 0.36);
+
 export const nousSkin: ForgeSkin = {
   name: "nous",
   label: "Nous",
   description: "GitHub chrome, Nous blue accent",
-  /**
-   * GitHub Dark Default puts its cards **below** its page (`#010409` under
-   * `#0d1117`), which is the inverse of LifeQuest's Dark Ladder. The palette is
-   * a copy of Hermes's, so the direction is kept and declared rather than bent:
-   * see `darkLadder` on `ForgeSkin`, and the exemption named in DESIGN.md.
-   */
-  darkLadder: "inverted",
   /**
    * `background` and `card` are Hermes's **swapped**, and that is deliberate.
    *
@@ -82,11 +90,11 @@ export const nousSkin: ForgeSkin = {
     userBubbleBorder: "#d0d7de",
   },
   darkColors: {
-    background: "#0d1117",
+    background: NOUS_NIGHT_PAGE,
     foreground: "#e6edf3",
-    card: "#010409",
+    card: NOUS_NIGHT_CARD,
     cardForeground: "#e6edf3",
-    muted: "#1a1e24",
+    muted: NOUS_NIGHT_BAND,
     mutedForeground: "#7d8590",
     popover: "#161b22",
     popoverForeground: "#e6edf3",
