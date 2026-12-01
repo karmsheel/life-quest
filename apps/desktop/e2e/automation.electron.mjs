@@ -74,6 +74,19 @@ const SAMPLE = `(() => {
         }))
       : [];
   const bottom = document.querySelector(".nav-rail__section--bottom");
+  // The journal's full page is a page inside Documents now, so the rail's Home
+  // wing is read too: the section and the rows its fold holds.
+  const documentsRow = document.querySelector('[data-nav-group-row="documents"]');
+  const documents = documentsRow
+    ? {
+        open: documentsRow.getAttribute("data-group-open"),
+        pages: Array.from(documentsRow.querySelectorAll(".nav-rail__link--sub")).map((a) => ({
+          label: text(a.querySelector(".nav-rail__label")),
+          href: a.getAttribute("href"),
+          active: a.classList.contains("nav-rail__link--active"),
+        })),
+      }
+    : null;
   const shelf = document.querySelector('[data-nav-group="governance"]');
   const footer = document.querySelector('[data-nav-group="footer"]');
   const wing = document.querySelector('[data-nav-group="wing"]');
@@ -142,6 +155,7 @@ const SAMPLE = `(() => {
   return {
     route: window.automationRoute ?? null,
     priorChatTitle: window.automationPriorChatTitle ?? null,
+    documents,
     rail: {
       wing: links(wing),
       shelf: links(shelf),
@@ -391,9 +405,15 @@ async function main() {
     checks.landing = landing;
     check("the harness landed on /automations", landing.route === "/automations", landing.route);
     check(
-      "the shelf is Notebox, Decisions, Daily Journal, Automations",
+      "the shelf is Notebox, Decisions, Daily Journal, Automations, Customizations",
       JSON.stringify(landing.rail.shelf.map((l) => l.label)) ===
-        JSON.stringify(["Notebox", "Decisions", "Daily Journal", "Automations"]),
+        JSON.stringify([
+          "Notebox",
+          "Decisions",
+          "Daily Journal",
+          "Automations",
+          "Customizations",
+        ]),
       JSON.stringify(landing.rail.shelf.map((l) => l.label)),
     );
     check(
@@ -747,11 +767,11 @@ async function main() {
 
     // ── 6. the Daily Note's own manual button ──────────────────────────────
     await win.webContents.executeJavaScript(
-      `window.automationGoto("/notes")`,
+      `window.automationGoto("/documents/daily-journal")`,
     );
     await waitFor(
       win,
-      `window.automationRoute === "/notes" && Boolean(document.querySelector('[data-testid="daily-note-analyze"]')) && !document.querySelector('[data-testid="daily-note-analyze"]').disabled`,
+      `window.automationRoute === "/documents/daily-journal" && Boolean(document.querySelector('[data-testid="daily-note-analyze"]')) && !document.querySelector('[data-testid="daily-note-analyze"]').disabled`,
       "the Analyze note trigger to become available",
     );
     const dayPage = await sample(win);
@@ -781,8 +801,19 @@ async function main() {
       JSON.stringify(dayPage.note.automationButtons),
     );
     check(
-      "Daily Journal is the active rail row on its route",
-      dayPage.rail.shelf.find((l) => l.label === "Daily Journal")?.active === true,
+      "the journal's page is the lit row inside Documents",
+      dayPage.documents?.open === "true" &&
+        dayPage.documents?.pages.some(
+          (page) => page.label === "Daily Journal" && page.active === true,
+        ) === true,
+      JSON.stringify(dayPage.documents),
+    );
+    check(
+      "the shelf's Daily Journal row is the focus address, not the full page",
+      (() => {
+        const row = dayPage.rail.shelf.find((l) => l.label === "Daily Journal");
+        return row?.href === "/notes/focus" && row?.active === false;
+      })(),
       JSON.stringify(dayPage.rail.shelf),
     );
     check(
@@ -910,7 +941,7 @@ async function main() {
     );
     check(
       "the page-context pill still rides the turn as the screen",
-      call?.instructionsContext?.pageContext?.route === "/notes",
+      call?.instructionsContext?.pageContext?.route === "/documents/daily-journal",
       JSON.stringify(call?.instructionsContext?.pageContext?.route),
     );
 

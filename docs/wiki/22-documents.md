@@ -11,6 +11,12 @@ rewrites — by you or by the companion.
 **Home** wing → **Documents** (route `/documents`). The page is a file tree on
 the left and one editor on the right.
 
+- The row is a section, not a single page. Pressing **Documents** opens the library
+  *and* unfolds the pages that live in its space; the chevron beside the row folds
+  them away again without leaving the library. **Daily Journal** is the first of
+  them, at `/documents/daily-journal` — the day's full page, with its editor, pager
+  and **Earlier notes**. The bottom shelf's own **Daily Journal** row is the day in
+  focus mode, not this page; see [The Daily Journal](./16-daily-journal.md).
 - The tree groups **Notes**, **Ideal State**, **Projects**, and **Doctrine**.
   Doctrine is nested by area, and each file keeps the kind name (Beliefs &
   Premise, Vision & Desire, Purpose, Strategy (How)).
@@ -19,7 +25,8 @@ the left and one editor on the right.
 - **+** creates a library note titled **Untitled**. Ideal State, projects, and
   doctrine appear here when they are created on their own pages. Opening one
   edits that same file.
-- There is no per-note route. Daily Journal and review periods are not in the tree.
+- There is no per-note route. The Daily Journal is a page in the section rather than a
+  file in the tree, and review periods are not in the tree.
 - When a note or a doctrine file is open, its actions live in one three-dot menu
   at the page's top right, with the lock badge beside it. A note's menu is
   labelled **Note actions**.

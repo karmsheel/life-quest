@@ -16,6 +16,7 @@ import {
   FolderOpen,
   Sparkles,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
@@ -174,8 +175,24 @@ function weekTitle(week: IsoWeek): string {
  * the same draft through the same box, so it is a way of looking at the day
  * rather than a second note — closing it lands back on the page with the prose
  * wherever the operator left it.
+ *
+ * The page has two addresses, and they are two ways into one day rather than two
+ * pages. `initialFocus` is the shelf's own row: the rail's Daily Journal opens
+ * the day straight in focus mode, with this page behind the paper, so the
+ * operator who wants to write lands on the sheet and the one who closes it lands
+ * on the journal. Closing the sheet on that address hands the operator the
+ * journal's own page, because a focus route with the paper gone has nothing left
+ * to show — the day belongs at `/documents/daily-journal`, inside Documents.
  */
-export default function DailyNotePage() {
+export default function DailyNotePage({
+  initialFocus = false,
+}: {
+  /**
+   * Open the day in focus mode on arrival: the rail's Daily Journal row is the
+   * day itself, and the sheet is how a day is written.
+   */
+  initialFocus?: boolean;
+} = {}) {
   const { snapshot } = useVault();
   const chatDock = useChatDock();
   const { automations } = useAutomations();
@@ -198,7 +215,24 @@ export default function DailyNotePage() {
   /** The earlier weeks whose days are on screen; every other week is folded. */
   const [openWeeks, setOpenWeeks] = useState<string[]>([]);
   /** Whether the day is being written in focus mode, over the page. */
-  const [focusMode, setFocusMode] = useState(false);
+  const [focusMode, setFocusMode] = useState(initialFocus);
+  const navigate = useNavigate();
+
+  /**
+   * The focus address asks for the paper, and the page answers whenever it is
+   * asked.
+   *
+   * `initialFocus` cannot be a mount-time fact alone: the journal's two
+   * addresses render the same page, so walking from the full page to the focus
+   * address reuses this component with a new prop rather than mounting it, and a
+   * state seeded at mount would never hear the request. The prop is true only on
+   * the focus address, and closing the sheet there leaves for the journal's own
+   * address, so this can re-open the paper only when the operator has just asked
+   * for it — never in a loop after a close.
+   */
+  useEffect(() => {
+    if (initialFocus) setFocusMode(true);
+  }, [initialFocus]);
 
   // A load for a day the operator has already left must not land in the editor.
   const loadToken = useRef(0);
@@ -377,11 +411,23 @@ export default function DailyNotePage() {
    * but the last keystroke may still be inside the autosave debounce while the
    * surface that holds it is leaving, so the day is written on the way out, the
    * same way it is written when the pointer leaves the page's box.
+   *
+   * On the focus address (`initialFocus`) there is no page to land back on: the
+   * day belongs to Documents, so the sheet is written out first and the journal's
+   * own page is opened in its place. The write is awaited before the route moves,
+   * so the page that arrives reads the day the operator just wrote rather than
+   * the body that was on disk a moment before.
    */
   const closeFocusMode = useCallback(() => {
     setFocusMode(false);
+    if (initialFocus) {
+      void flush().finally(() =>
+        navigate("/documents/daily-journal", { replace: true }),
+      );
+      return;
+    }
     void flush();
-  }, [flush]);
+  }, [flush, initialFocus, navigate]);
 
   const goToDay = useCallback(
     async (target: string) => {
@@ -505,6 +551,11 @@ export default function DailyNotePage() {
    * operator cannot see it. So the day's act leaves focus mode first — the page
    * and its dock are handed back — and the run proceeds on the same draft the
    * sheet was writing, for the same day.
+   *
+   * On the focus address that hand-back is a route change as well as a closed
+   * sheet: the act is started on the day, the sheet's exit carries the operator
+   * to the journal's own page, and the chat it opens is waiting in the dock when
+   * the page arrives.
    */
   const runFocusAction = useCallback(
     (automation: AutomationRecord) => {
@@ -1011,8 +1062,11 @@ export default function DailyNotePage() {
       </div>
       {/* Focus mode is the same day in the same draft, without the page around
           it: a sheet over this one, so the page stays where it was behind the
-          blurred scrim and closing hands it back untouched. */}
-      {focusMode ? (
+          blurred scrim and closing hands it back untouched. Arriving on the
+          focus address waits for the day to be in the box for the same reason the
+          page's own key does: a paper opened over a day still loading would read
+          as an empty page and then rewrite itself under the operator's hands. */}
+      {focusMode && canFocus ? (
         <FocusModeOverlay
           date={date}
           dateLabel={label}

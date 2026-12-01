@@ -209,7 +209,10 @@ const SAMPLE = `(() => {
   const actionsBox = box(actions);
 
   return {
+    // The document's own path and the router's: the rig mounts MemoryRouter, so
+    // the address under test is only readable from the router's location.
     path: location.pathname,
+    route: window.dailyNotePath ?? null,
     viewport: { width: window.innerWidth, height: window.innerHeight },
     bodyOverflowStyle: document.body.style.overflow,
     pageMounted: Boolean(page),
@@ -284,12 +287,15 @@ const SAMPLE = `(() => {
           // control, not off the class that was meant to set them.
           analyzeFontSize: analyze ? parseFloat(getComputedStyle(analyze).fontSize) : null,
           analyzeHeight: analyzeBox ? round(analyzeBox.height) : null,
-          // Where the act's cluster is: it belongs to the box's foot now, not to
-          // the title row's keys.
+          // Where the act's cluster is: it stands in the header's title row,
+          // level with the day's heading and above the box it commits, and it is
+          // NOT one of the page's keys — the focus key keeps that row's trailing
+          // end. The box's foot is the autosave line's alone.
           inHeader: Boolean(header && header.contains(automations)),
           inTitleRow: Boolean(titleRow && titleRow.contains(automations)),
           inActions: Boolean(actions && actions.contains(automations)),
           inFooter: Boolean(pageFooter && pageFooter.contains(automations)),
+          aboveBox: Boolean(editorBox && automationsBox.bottom <= editorBox.top + 1),
         }
       : {
           present: false,
@@ -305,6 +311,7 @@ const SAMPLE = `(() => {
           inTitleRow: false,
           inActions: false,
           inFooter: false,
+          aboveBox: false,
         },
     // The box's own column and the foot under it: the act is placed against the
     // editor, so the editor's rendered box is part of the claim's evidence.
@@ -867,6 +874,56 @@ async function main() {
     report.checks.today = today;
     if (!today) throw new Error("the harness named no today");
 
+    // 0 — the shelf's address: the rail's Daily Journal row is the day in focus
+    //     mode, so its route opens the paper on arrival, over the journal's own
+    //     page. Closing it is the journal's page, not an empty one: the focus
+    //     address has no page of its own to hand back.
+    await run(`window.dailyNoteGoto("/notes/focus")`);
+    await waitFor(
+      win,
+      `Boolean(document.querySelector('[data-focus-overlay]'))`,
+      "the focus address to open the sheet",
+    );
+    const onFocusAddress = record("focusAddress", await settle());
+    claim(
+      "focus-address-opens-sheet",
+      onFocusAddress.route === "/notes/focus" &&
+        onFocusAddress.overlay !== null &&
+        onFocusAddress.overlay?.dataFocusOverlay === true,
+      `route=${JSON.stringify(onFocusAddress.route)} overlay=${Boolean(onFocusAddress.overlay)} focus=${onFocusAddress.overlay?.dataFocusOverlay}`,
+    );
+    // The paper arrived loaded: a sheet over a day still loading would read as an
+    // empty page and then rewrite itself under the operator's hands.
+    claim(
+      "focus-address-loaded-day",
+      onFocusAddress.route === "/notes/focus" &&
+        Boolean(onFocusAddress.pageDate?.inPanel) &&
+        (onFocusAddress.pageDate?.text ?? "").trim().length > 0,
+      `date=${JSON.stringify(onFocusAddress.pageDate?.text)} inPanel=${onFocusAddress.pageDate?.inPanel}`,
+    );
+    // Escape is the third way out everywhere else; here it also has to land the
+    // operator on the journal's page.
+    await pressEscape();
+    await waitFor(
+      win,
+      `!document.querySelector('[data-focus-overlay]')`,
+      "the focus address to close",
+    );
+    await waitFor(
+      win,
+      `window.dailyNotePath === "/documents/daily-journal"`,
+      "the journal's page after the focus address closed",
+    );
+    const afterFocusAddress = record("afterFocusAddress", await settle());
+    claim(
+      "focus-address-closes-to-journal",
+      afterFocusAddress.route === "/documents/daily-journal" &&
+        afterFocusAddress.overlay === null &&
+        afterFocusAddress.pageEditorMounted === true &&
+        afterFocusAddress.railMounted === true,
+      `route=${JSON.stringify(afterFocusAddress.route)} overlay=${Boolean(afterFocusAddress.overlay)} editor=${afterFocusAddress.pageEditorMounted} rail=${afterFocusAddress.railMounted}`,
+    );
+
     // 1 — the page as it stands: the page's own keys on the title row, and the
     //     day's act at the box's foot. These are claims, measured here so the red
     //     run can fail on them: on the baseline the act still sits in the title
@@ -906,22 +963,22 @@ async function main() {
       `the title row's cluster reads ${JSON.stringify(landing.actionOrder)} — the day's act is not the page's key`,
     );
     claim(
-      "day-act-under-box",
+      "day-act-by-the-heading",
       dayAct.present === true &&
-        dayAct.inFooter === true &&
-        dayAct.inHeader === false &&
-        dayAct.inTitleRow === false &&
+        dayAct.inHeader === true &&
+        dayAct.inTitleRow === true &&
         dayAct.inActions === false &&
+        dayAct.inFooter === false &&
+        Boolean(dayAct.box && pageEditorBox) &&
+        dayAct.aboveBox === true &&
+        dayAct.box.left >= pageEditorBox.left - 1 &&
+        dayAct.box.right <= pageEditorBox.right + 2 &&
         landing.pageFooter?.present === true &&
         landing.pageFooter?.belowEditor === true &&
-        Boolean(dayAct.box && pageEditorBox) &&
-        dayAct.box.top >= pageEditorBox.bottom - 1 &&
-        Math.abs(dayAct.box.right - pageEditorBox.right) <= 2 &&
-        dayAct.box.left >= pageEditorBox.left - 1 &&
-        dayAct.box.right <= pageEditorBox.right + 2,
-      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inFooter=${dayAct.inFooter} inHeader=${dayAct.inHeader} inActions=${dayAct.inActions}` : "is missing"}; ` +
-        `editor ${pageEditorBox ? `x[${pageEditorBox.left},${pageEditorBox.right}] bottom=${pageEditorBox.bottom}` : "missing"}; ` +
-        `footer=${JSON.stringify(landing.pageFooter?.box)} belowEditor=${landing.pageFooter?.belowEditor}`,
+        landing.pageFooter?.statusInFooter === true,
+      `the day's act ${dayAct.present ? `is at x[${dayAct.box?.left},${dayAct.box?.right}] y${dayAct.box?.top} inHeader=${dayAct.inHeader} inTitleRow=${dayAct.inTitleRow} inFooter=${dayAct.inFooter} inActions=${dayAct.inActions} aboveBox=${dayAct.aboveBox}` : "is missing"}; ` +
+        `editor ${pageEditorBox ? `x[${pageEditorBox.left},${pageEditorBox.right}] top=${pageEditorBox.top}` : "missing"}; ` +
+        `footer=${JSON.stringify(landing.pageFooter?.box)} belowEditor=${landing.pageFooter?.belowEditor} statusInFooter=${landing.pageFooter?.statusInFooter}`,
     );
     claim(
       "day-act-size",
@@ -963,18 +1020,19 @@ async function main() {
         offToday.trigger.present === true &&
         offToday.trigger.inTitleRow === true &&
         offToday.trigger.lastInActions === true &&
-        offToday.automations.inFooter === true &&
-        offToday.automations.inActions === false,
+        offToday.automations.inTitleRow === true &&
+        offToday.automations.inActions === false &&
+        offToday.automations.inFooter === false,
       `off today the title row reads ${JSON.stringify(offToday.actionOrder)} ` +
         `(focus last=${offToday.trigger.present ? offToday.trigger.lastInActions : "missing"}), ` +
-        `the day's act inFooter=${offToday.automations.inFooter} inActions=${offToday.automations.inActions}`,
+        `the day's act inTitleRow=${offToday.automations.inTitleRow} inActions=${offToday.automations.inActions} inFooter=${offToday.automations.inFooter}`,
     );
     claim(
       "day-act-enabled-on-written-day",
       offToday.automations.present === true &&
-        offToday.automations.inFooter === true &&
+        offToday.automations.inTitleRow === true &&
         offToday.automations.analyzeDisabled === false,
-      `on yesterday's written note the day's act reads inFooter=${offToday.automations.inFooter} disabled=${offToday.automations.analyzeDisabled}`,
+      `on yesterday's written note the day's act reads inTitleRow=${offToday.automations.inTitleRow} disabled=${offToday.automations.analyzeDisabled}`,
     );
     step("todayClick", await click('[data-testid="daily-note-today"]'));
     await waitFor(

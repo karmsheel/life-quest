@@ -126,6 +126,24 @@ type Row = {
   current: boolean;
 };
 type Link = { label: string; href: string | null; icon: boolean; active: boolean };
+/**
+ * The Documents section in the Home wing: the row that opens the library, its
+ * fold, and the pages the fold holds. The journal is the last of them now.
+ */
+type SectionPage = {
+  label: string;
+  href: string | null;
+  icon: boolean;
+  active: boolean;
+  indent: number;
+};
+type DocumentsSection = {
+  href: string | null;
+  open: string | null;
+  expanded: string | null;
+  fold: boolean;
+  pages: SectionPage[];
+};
 /** A write to the vault, with the day the page was showing when it made it. */
 type Write = { date: string; body: string; shown: string | null };
 type Corners = { radius: number; height: number; background: string };
@@ -393,6 +411,20 @@ type Report = {
     farDay: string;
     farDayYear: string;
     rail: Link[];
+    /** The Documents section the journal's page lives in. */
+    documents: DocumentsSection | null;
+    /** The route the harness router is on at landing. */
+    landingRoute: string | null;
+    /** The Documents fold, measured closed and reopened. */
+    documentsFold: {
+      closedOpen: string | null;
+      closedPages: number;
+      closedRoute: string | null;
+      reopenedOpen: string | null;
+      reopenedPages: number;
+    };
+    /** Where the journal's old address lands. */
+    oldAddress: string | null;
     landing: Sample;
     centering: {
       contentCenter: number | null;
@@ -461,7 +493,7 @@ type Report = {
 };
 
 describe("daily note ui e2e", () => {
-  it("writes the day on its own in one box, under Decisions in the rail", async (t) => {
+  it("writes the day on its own in one box, inside Documents in the rail", async (t) => {
     if (!(await devServerUp())) {
       t.skip(
         `dev server not listening on ${DEV_PORT} — run \`npm run dev\` to include this e2e`,
@@ -519,20 +551,31 @@ describe("daily note ui e2e", () => {
 
     const { today, yesterday, twoBack, tomorrow, farDay, farDayYear } = report.checks;
 
-    // The rail: the entry is where the operator was told it would be, with an
-    // icon, and it is the active link on /notes.
+    // The rail: the journal is a page inside Documents now, and the shelf's
+    // Daily Journal row is the day in focus mode. The two are two ways into one
+    // day — the full page with the editor, the pager and the earlier notes; and
+    // the one page of paper — rather than two addresses for one page.
+    assert.equal(
+      report.checks.landingRoute,
+      "/documents/daily-journal",
+      `the journal's page is at ${JSON.stringify(report.checks.landingRoute)}`,
+    );
     assert.deepEqual(
       report.checks.rail.map((entry) => entry.label),
       ["Notebox", "Decisions", "Daily Journal", "Automations", "Customizations"],
       "the governed shelf is not Notebox, Decisions, Daily Journal, Automations, Customizations",
     );
-    const note = report.checks.rail[2]!;
+    const focusRow = report.checks.rail[2]!;
     assert.ok(
-      (note.href ?? "").endsWith("/notes"),
-      `the rail entry points at ${JSON.stringify(note.href)}`,
+      (focusRow.href ?? "").endsWith("/notes/focus"),
+      `the shelf's Daily Journal row points at ${JSON.stringify(focusRow.href)}, expected the focus address`,
     );
-    assert.equal(note.icon, true, "the Daily Journal entry has no icon");
-    assert.equal(note.active, true, "Daily Journal is not the active rail link on /notes");
+    assert.equal(focusRow.icon, true, "the shelf's Daily Journal row has no icon");
+    assert.equal(
+      focusRow.active,
+      false,
+      "the shelf's focus row is marked active on the journal's full page",
+    );
     assert.equal(report.checks.rail[1]!.label, "Decisions", "Daily Journal is not directly under Decisions");
     assert.equal(
       report.checks.rail[3]!.label,
@@ -543,6 +586,72 @@ describe("daily note ui e2e", () => {
       report.checks.rail[4]!.label,
       "Customizations",
       "Customizations is not directly under Automations",
+    );
+
+    // The Documents section: the row opens the library, the fold holds its
+    // pages, and the journal is the page inside it — open on its own route,
+    // indented under the row that holds it, and the row that is lit.
+    const documents = report.checks.documents;
+    assert.ok(documents, "the rail's Home wing carries no Documents section");
+    assert.ok(
+      (documents.href ?? "").endsWith("/documents"),
+      `the Documents row points at ${JSON.stringify(documents.href)}`,
+    );
+    assert.equal(documents.fold, true, "the Documents row has no fold");
+    assert.equal(documents.open, "true", "the Documents section is closed on its own page");
+    assert.equal(documents.expanded, "true", "the Documents fold announces itself closed");
+    const sectionPage = documents.pages.find((entry) => entry.label === "Daily Journal");
+    assert.ok(
+      sectionPage,
+      `the open Documents section lists no Daily Journal page: ${JSON.stringify(documents.pages)}`,
+    );
+    assert.ok(
+      (sectionPage.href ?? "").endsWith("/documents/daily-journal"),
+      `the journal's page under Documents points at ${JSON.stringify(sectionPage.href)}`,
+    );
+    assert.equal(sectionPage.icon, true, "the journal's page under Documents has no icon");
+    assert.equal(
+      sectionPage.active,
+      true,
+      "the journal's page under Documents is not the lit row on its own route",
+    );
+    assert.ok(
+      sectionPage.indent > 0,
+      `the journal's page under Documents is not indented (${sectionPage.indent}px)`,
+    );
+
+    // The fold closes without leaving the page, and opens again.
+    assert.equal(
+      report.checks.documentsFold.closedOpen,
+      "false",
+      "folding the Documents section left it open",
+    );
+    assert.equal(
+      report.checks.documentsFold.closedPages,
+      0,
+      "folding the Documents section left its pages drawn",
+    );
+    assert.equal(
+      report.checks.documentsFold.closedRoute,
+      "/documents/daily-journal",
+      "folding the Documents section left the page it belongs to",
+    );
+    assert.equal(
+      report.checks.documentsFold.reopenedOpen,
+      "true",
+      "reopening the Documents section did not open it",
+    );
+    assert.equal(
+      report.checks.documentsFold.reopenedPages,
+      1,
+      "reopening the Documents section did not draw its page",
+    );
+
+    // Pins, chat context and stored page links all kept naming /notes.
+    assert.equal(
+      report.checks.oldAddress,
+      "/documents/daily-journal",
+      `the old /notes address landed on ${JSON.stringify(report.checks.oldAddress)}`,
     );
 
     // ── the heading: the DAY is the heading, the page's name is a label ─────
@@ -602,29 +711,44 @@ describe("daily note ui e2e", () => {
     }
 
     // ── the day's act: in the header's title row, above the box, a key ──────
-    // The operator asked for the act to come off the title row's top-right and
-    // sit at the box's foot: under the prose it commits, level with the autosave
-    // line, one type step down and a shorter key — while Today and the square
-    // focus key keep the title row. The driver measures the placement from the
-    // page's own boxes, the size from the button's box and computed styles, and
-    // its picture is the screen they will see.
+    // The act stands beside the page's name on the title row, above the box it
+    // commits and on that box's own line, one type step down and a shorter key —
+    // while Today and the square focus key keep the row's trailing end. The
+    // driver measures the placement from the page's own boxes, the size from the
+    // button's box and computed styles, and its picture is the screen they will
+    // see.
     const automation = report.checks.automation;
     assert.equal(automation.present, true, "the Analyze note control is not on the page");
     if (!automation.present) return;
     assert.equal(
-      automation.inHeader || automation.inTitleRow || automation.inActions,
-      false,
-      "the Analyze note control is still up in the page's title row",
+      automation.inHeader && automation.inTitleRow,
+      true,
+      "the Analyze note control is not on the header's title row",
     );
     assert.equal(
-      automation.inCompose && automation.inFooter,
-      true,
-      "the Analyze note control is not in the box's foot inside the compose column",
+      automation.inActions,
+      false,
+      "the Analyze note control is in the title row's action cluster — it belongs beside the name, not among the page's keys",
+    );
+    assert.equal(
+      automation.inCompose || automation.inFooter,
+      false,
+      "the Analyze note control is back down in the box's foot",
     );
     assert.equal(
       automation.footerHasStatus,
       true,
-      "the box's foot does not hold the autosave line beside the day's act",
+      "the box's foot no longer holds the autosave line alone",
+    );
+    assert.equal(
+      automation.aboveBox,
+      true,
+      `the Analyze note control sits ${automation.gapAboveBox}px from the box's top edge, not above it`,
+    );
+    assert.equal(
+      automation.levelWithTitleRow,
+      true,
+      "the Analyze note control is not on the title row's own line",
     );
     assert.equal(
       automation.analyzeInActions,
@@ -635,25 +759,6 @@ describe("daily note ui e2e", () => {
       automation.focusInTitleRow && automation.focusInHeader,
       true,
       "focus mode did not stay in the title row",
-    );
-    assert.equal(
-      automation.belowBox,
-      true,
-      `the Analyze note control sits ${automation.gapBelowBox}px from the box's bottom edge, not below it`,
-    );
-    assert.equal(
-      automation.statusLeftOfRow,
-      true,
-      "the autosave line is not on the foot's leading edge beside the day's act",
-    );
-    assert.equal(
-      automation.levelWithStatus,
-      true,
-      "the Analyze note control is not level with the autosave line",
-    );
-    assert.ok(
-      Math.abs(automation.rightEdgeOffBy) <= 2,
-      `the day's act ends ${automation.rightEdgeOffBy}px from the box's trailing edge`,
     );
     assert.equal(
       automation.insideBoxColumn,
@@ -1452,7 +1557,9 @@ describe("daily note ui e2e", () => {
     assert.equal(report.checks.panelEmpty.rows.length, 0, "an empty period listed days");
     assert.match(String(report.checks.panelEmpty.empty), /No daily notes in this period/);
     assert.ok(
-      report.checks.panelEmpty.noteLinks.some((href) => (href ?? "").endsWith("/notes")),
+      report.checks.panelEmpty.noteLinks.some((href) =>
+        (href ?? "").endsWith("/documents/daily-journal"),
+      ),
       "the empty panel offered no way to the day's page",
     );
 

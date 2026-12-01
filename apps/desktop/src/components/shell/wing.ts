@@ -26,13 +26,30 @@ export const WING_DEFAULTS: Record<WingId, string> = {
   review: "/review/daily",
 };
 
-const PINNED_PATHS = new Set(["/chain", "/log", "/decisions", "/settings"]);
+const PINNED_PATHS = new Set([
+  "/chain",
+  "/log",
+  "/decisions",
+  "/settings",
+  // The journal's two addresses. The full page belongs to Home (it is a page
+  // inside Documents), and the focus sheet is the shelf's own row: neither is a
+  // wing's page, so walking into them must not move the wing the operator was
+  // in. `/notes` is the journal's old address and lives on only as a redirect —
+  // kept here so a stored pin that still names it cannot flip the wing on its
+  // way to `/documents/daily-journal`.
+  "/notes",
+  "/notes/focus",
+]);
 
 const PATH_WING: Record<string, WingId> = {
   "/home": "home",
   "/data": "home",
   "/pages": "home",
   "/documents": "home",
+  // The journal's full page lives inside the Documents section, so it is a Home
+  // page: the wing the operator is in does not change when they open a section's
+  // page. (The focus route is a pinned path, not a wing's — see PINNED_PATHS.)
+  "/documents/daily-journal": "home",
   "/personnel": "home",
   // Images moved from Define to Home: the picture library is part of what the
   // operator already has, not part of what they are defining. The route is
@@ -84,6 +101,7 @@ export function wingForPath(pathname: string): WingId | null {
   if (pathname.startsWith("/projects/")) return "execute";
   if (pathname.startsWith("/data/")) return "home";
   if (pathname.startsWith("/pages/")) return "home";
+  if (pathname.startsWith("/documents/")) return "home";
   return null;
 }
 

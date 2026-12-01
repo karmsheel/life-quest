@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import type { DecisionRecord } from "@lifequest/vault-core";
 import { api } from "@/lib/ipc";
 import { useLiveData } from "@/state/LiveDataProvider";
@@ -31,6 +32,18 @@ const BADGE_ARRIVAL_MS = 4_000;
  */
 function countPending(decisions: readonly DecisionRecord[]): number {
   return decisions.filter((decision) => decision.status === "pending").length;
+}
+
+/** Whether `pathname` is inside the page at `href`, the page itself included. */
+function isWithin(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** The groups whose pages hold this route, so the rail can open around them. */
+function groupsForPath(pathname: string): string[] {
+  return NAV_ITEMS.filter(
+    (item) => item.children?.some((child) => isWithin(pathname, child.href)) ?? false,
+  ).map((item) => item.id);
 }
 
 export function NavRail() {
@@ -109,22 +122,74 @@ export function NavRail() {
   const bottomPinned = NAV_ITEMS.filter((item) => item.pin === "bottom");
   const footerPinned = NAV_ITEMS.filter((item) => item.pin === "footer");
 
+  const location = useLocation();
+  /**
+   * The rail's sections that are open, by row id.
+   *
+   * A row with sub-pages is a section, and a section is closed until the
+   * operator opens it or walks into it: landing on one of its pages opens the
+   * group around it, so the row that is lit is always one the operator can see
+   * the name of. Folding is the operator's own act, and it stays folded until
+   * they walk into the group again (see `groupsForPath`).
+   */
+  const [openGroups, setOpenGroups] = useState<string[]>(() =>
+    groupsForPath(location.pathname),
+  );
+  useEffect(() => {
+    const ids = groupsForPath(location.pathname);
+    if (ids.length === 0) return;
+    setOpenGroups((prev) => {
+      const missing = ids.filter((id) => !prev.includes(id));
+      return missing.length > 0 ? [...prev, ...missing] : prev;
+    });
+  }, [location.pathname]);
+
+  const setGroupOpen = (id: string, open: boolean) =>
+    setOpenGroups((prev) =>
+      open
+        ? prev.includes(id)
+          ? prev
+          : [...prev, id]
+        : prev.filter((entry) => entry !== id),
+    );
+
   function renderItem(item: NavItem) {
     const Icon = item.icon;
     const count = item.id === "decisions" ? pendingCount : 0;
-    const name = count > 0 ? `${item.label}, ${count} pending` : item.label;
+    const name =
+      count > 0
+        ? `${item.title ?? item.label}, ${count} pending`
+        : item.title ?? item.label;
+    const children = item.children ?? [];
+    const isSection = children.length > 0;
+    const open = isSection && openGroups.includes(item.id);
+    const panelId = `nav-rail-pages-${item.id}`;
+    const pageActive = children.some((child) => isWithin(location.pathname, child.href));
 
-    return (
+    const link = (
       <NavLink
         key={item.id}
         to={item.href}
+        // A section's row is one page of the section — the library itself — so
+        // it is lit only on that page, not on every page the section holds: the
+        // sub-page under it is the row that says where the operator is.
+        end={isSection}
         className={({ isActive }) =>
-          ["nav-rail__link", isActive ? "nav-rail__link--active" : ""]
+          [
+            "nav-rail__link",
+            isActive ? "nav-rail__link--active" : "",
+            isSection && pageActive && !isActive ? "nav-rail__link--ancestor" : "",
+          ]
             .filter(Boolean)
             .join(" ")
         }
         title={name}
         aria-label={name}
+        // Pressing the section's row opens the library *and* shows what lives in
+        // its space: the operator who presses Documents is asking to see the
+        // pages inside it as much as to read the library. The chevron beside the
+        // row is the fold, and folds without leaving the page.
+        onClick={isSection ? () => setGroupOpen(item.id, true) : undefined}
       >
         <span className="nav-rail__icon-wrap">
           <Icon size={18} aria-hidden />
@@ -149,6 +214,85 @@ export function NavRail() {
         </span>
         <span className="nav-rail__label">{item.label}</span>
       </NavLink>
+    );
+
+    if (!isSection) return link;
+
+    return (
+      <div
+        key={item.id}
+        className="nav-rail__group"
+        data-nav-group-row={item.id}
+        data-group-open={open ? "true" : "false"}
+      >
+        <div className="nav-rail__group-row">
+          {link}
+          {/*
+            The fold. It is a control of its own so it can be used without
+            leaving the page the row opens — the row is a link, and a link that
+            also folded would have to guess which of the two the operator meant.
+            The thin rail has no room for a second row, so the fold leaves with
+            the labels.
+          */}
+          {collapsed ? null : (
+            <button
+              type="button"
+              className="nav-rail__group-toggle"
+              aria-expanded={open}
+              aria-controls={open ? panelId : undefined}
+              aria-label={`${item.label} pages`}
+              title={
+                open
+                  ? `Hide the pages inside ${item.label}`
+                  : `Show the pages inside ${item.label}`
+              }
+              onClick={() => setGroupOpen(item.id, !open)}
+            >
+              <ChevronDown
+                size={14}
+                aria-hidden
+                className={open ? "nav-rail__group-chevron is-open" : "nav-rail__group-chevron"}
+              />
+            </button>
+          )}
+        </div>
+        {/*
+          The section's pages, indented under the row that holds them. They are
+          drawn only while the group is open and the rail is wide enough to say
+          their names — the thin rail is an icon column, and a page that could
+          not be named would be a row the operator cannot choose.
+        */}
+        {open && !collapsed ? (
+          <div className="nav-rail__subpages" id={panelId} data-nav-group={`${item.id}-pages`}>
+            {children.map((child) => {
+              const ChildIcon = child.icon;
+              return (
+                <NavLink
+                  key={child.id}
+                  to={child.href}
+                  className={({ isActive }) =>
+                    [
+                      "nav-rail__link",
+                      "nav-rail__link--sub",
+                      isActive ? "nav-rail__link--active" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                  title={child.label}
+                  aria-label={child.label}
+                  data-subpage={child.id}
+                >
+                  <span className="nav-rail__icon-wrap">
+                    <ChildIcon size={16} aria-hidden />
+                  </span>
+                  <span className="nav-rail__label">{child.label}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
     );
   }
 
