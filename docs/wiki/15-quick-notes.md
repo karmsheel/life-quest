@@ -342,6 +342,46 @@ area shows Life (general) + that area. This is the data-filter law — see
 [`LAWS/DOMAIN-FILTER.md`](../../LAWS/DOMAIN-FILTER.md) and [Areas](./05-areas.md). Wing tabs
 never filter the chain ([`LAWS/WINGS.md`](../../LAWS/WINGS.md)).
 
+## Tracking the Notebox
+
+Notebox is a **metric source** of its own: **Analytics** and the review figures
+can count captures without the chain being copied into a database. A **signals**
+metric counts captures by the day they were captured, so the number in a review
+is the number of notes you added that period.
+
+**One click.** On **Review → Analytics**, **Notebox stats** installs the six
+standard definitions into the current area: **Notebox captures**, **Text
+captures**, **Picture captures**, **File captures**, **Link captures** and
+**Still-open captures**. Their ids never change, so every later period compares
+against the same series. Installing is additive — ids that already exist are
+left untouched, including ones you have edited — so pressing it twice changes
+nothing. The next review **Start** writes a figure for each one under
+`Look-back` (see [Reviews](./18-reviews.md#figures)).
+
+**Your own count.** **New metric → Source: Notebox** defines one with a label,
+a **Counts** choice (**All captures**, one kind, or **Still open**) and a
+**Scope**:
+
+- **Whole vault** counts every capture, whichever area it was filed to. This is
+  the "how many notes did I add" number, and it is the same on every area's
+  review page.
+- **This area** counts only the captures filed to the definition's area (under
+  **Life**, the unfiled ones, because that is where unfiled captures live).
+
+The capture **kind** comes from the attachment: a picture, a file and a link are
+each their own kind, and a plain note is **text**. A **Still open** metric reads
+each capture's current triage state — `inbox`, `triaged` or `acting` — so it
+answers "notes from this period I have not worked through yet", and a capture
+triaged to **Done** after the fact drops out of it.
+
+Two rules make the number trustworthy. A signals count folds with **count**
+only, because a capture has no amount to sum. And a window with no captures
+reads **0 captures**, not "no rows": the chain is complete, so the app can tell a
+quiet week from a missing one.
+
+The companion can define these too — `define_metric` takes `source: "signals"`
+with `signalScope`, `signalKinds`, `signalTypes` and `signalStatuses`.
+
 ## Tips and edge cases
 
 - The composer still has no type, title, project, status or priority field: capture first,
@@ -389,3 +429,4 @@ never filter the chain ([`LAWS/WINGS.md`](../../LAWS/WINGS.md)).
 - [Decisions](./23-decisions.md) — why task, signal and triage writes do not appear here.
 - [The vault](./04-the-vault.md) — where `.lifequest/signal-chain/` sits on disk.
 - [Log](./26-log.md) — the `signal.created` and `signal.updated` lines a write leaves.
+- [Reviews](./18-reviews.md#figures) — the figures a Notebox count feeds.

@@ -531,6 +531,19 @@ export { PAGE_TOOL_DEFS, executePageTool } from "./pages-tools.ts";
 export type { PageToolResult } from "./pages-tools.ts";
 export { SIGNAL_TOOL_DEFS, executeSignalTool } from "./signal-tools.ts";
 export type { SignalToolResult } from "./signal-tools.ts";
+export {
+  countSignalsForMetric,
+  readSignalMetricFilter,
+  readSignalSource,
+  signalMetricKind,
+  signalMatchesMetric,
+} from "./signal-metrics.ts";
+export type { SignalMetricFilter, SignalSource, SignalWindow } from "./signal-metrics.ts";
+export {
+  NOTEBOX_METRIC_SET,
+  ensureNoteboxMetrics,
+} from "./notebox-metrics.ts";
+export type { NoteboxMetricDefinition, NoteboxMetricsInstall } from "./notebox-metrics.ts";
 export type { ProjectToolResult } from "./projects.ts";
 
 import { MAP_TOOL_DEFS, GOALS_TOOL_DEFS } from "./map/tools.ts";

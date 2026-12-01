@@ -126,6 +126,7 @@ import {
   listMetricEvents,
   logMetric,
   defineMetric,
+  ensureNoteboxMetrics,
   getMetric,
   draftToDefineMetricInput,
   proposeMetricDefinitionChange,
@@ -2404,6 +2405,20 @@ export async function metricGet(input: {
     if (!read.ok) return { ok: false, error: read.error };
     return { ok: true, value: read.value };
   });
+}
+
+/**
+ * Install the six standard Notebox metrics into one live area.
+ *
+ * Additive and idempotent: an id that already exists is reported back and left
+ * untouched, so the button can be pressed twice and an operator-edited
+ * definition is never overwritten. Creating definitions applies immediately,
+ * the same rule as one metric from the form.
+ */
+export async function metricInstallNotebox(input: {
+  area: string;
+}): Promise<Result<{ created: string[]; existing: string[]; problems: string[] }>> {
+  return withVault((root) => ensureNoteboxMetrics(root, input.area, USER_ACTOR));
 }
 
 /**

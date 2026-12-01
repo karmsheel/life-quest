@@ -21,6 +21,11 @@ import {
   previousPeriod,
 } from "./period.ts";
 import { formatMetricNumber, metricUnitSuffix } from "./review-figures.ts";
+import {
+  countSignalsForMetric,
+  readSignalSource,
+  type SignalSource,
+} from "./signal-metrics.ts";
 import type {
   MetricAggregation,
   MetricDefinition,
@@ -101,7 +106,7 @@ export type AnalyticsMetricRow = {
   metricId: string;
   label: string;
   unit: string;
-  source: "derived" | "events";
+  source: "derived" | "events" | "signals";
   aggregation: MetricAggregation;
   direction: MetricDirection | null;
   target: number | null;
@@ -261,6 +266,7 @@ async function answerDefinition(
   eventColumns: MetricEventColumns | null,
   now: Date,
   problems: string[],
+  loadSignals: () => Promise<Result<SignalSource>>,
 ): Promise<AnalyticsMetricRow> {
   const values: Array<number | null> = [];
   let failed: string | null = null;
@@ -270,6 +276,22 @@ async function answerDefinition(
       continue;
     }
     try {
+      if (definition.source === "signals") {
+        // The Notebox is one chain for the whole vault; a signals definition
+        // counts the captures inside this window. Zero is a real answer here.
+        const loaded = await loadSignals();
+        if (!loaded.ok) {
+          failed = loaded.error;
+          values.push(null);
+          continue;
+        }
+        const count = countSignalsForMetric(loaded.value, definition, areaSlug, {
+          start: window.start,
+          end: window.end,
+        });
+        values.push(metricDisplayValue(count, definition.formatting ?? null));
+        continue;
+      }
       // An events definition reads rows in the area's `metrics` database. When
       // that database is not there, the honest answer is "no rows" — a read must
       // not create it (and did not: it was read with `getDatabase`).
@@ -416,6 +438,21 @@ export async function getAnalyticsMatrix(
     }
 
     const rows: AnalyticsMetricRow[] = [];
+    // One chain scan serves every signals row in the matrix; the malformed
+    // files it dropped are named once so a short count is not silent.
+    let signalSource: Result<SignalSource> | null = null;
+    let signalSkipReported = false;
+    const loadSignals = async (): Promise<Result<SignalSource>> => {
+      if (signalSource === null) signalSource = await readSignalSource(root);
+      if (!signalSource.ok) return signalSource;
+      if (!signalSkipReported && signalSource.value.skipped > 0) {
+        signalSkipReported = true;
+        problems.push(
+          `${signalSource.value.skipped} capture file(s) under .lifequest/signal-chain could not be read, so the Notebox counts are short by them.`,
+        );
+      }
+      return signalSource;
+    };
     for (const area of areas) {
       const definitions = await listMetricDefinitions(root, area.slug);
       if (!definitions.ok) {
@@ -438,6 +475,7 @@ export async function getAnalyticsMatrix(
           eventColumns,
           now,
           problems,
+          loadSignals,
         );
         row.areaName = area.name;
         rows.push(row);
@@ -491,7 +529,9 @@ export async function listMetricEvents(
     if (definition.source !== "events") {
       return {
         ok: false,
-        error: `"${definition.label}" is a derived metric: it reads its own database and has no logged events. Only events metrics list events.`,
+        error:
+          `"${definition.label}" ${definition.source === "signals" ? "counts the Notebox" : "is a derived metric"}: ` +
+          "it has no logged events. Only events metrics list events.",
       };
     }
     const eventKey = definition.eventKey ?? "";

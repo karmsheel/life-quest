@@ -385,7 +385,7 @@ type FixtureRow = {
   metricId: string;
   label: string;
   unit: string;
-  source: "derived" | "events";
+  source: "derived" | "events" | "signals";
   aggregation: "sum" | "count" | "last" | "avg";
   direction: "higher-is-better" | "lower-is-better" | "neutral" | null;
   target: number | null;
@@ -424,7 +424,7 @@ type DefinedMetric = {
   unit: string;
   aggregation: "sum" | "count" | "last" | "avg";
   target: number | null;
-  source: "derived" | "events";
+  source: "derived" | "events" | "signals";
   databaseId: string | null;
   timeColumnId: string | null;
 };
@@ -443,6 +443,34 @@ function trainingRow(periods: AnalyticsPeriod[], values: Array<number | null>): 
     databaseId: null,
     timeColumnId: null,
     cells: cellsFor(periods, values, "sessions", 0),
+  };
+}
+
+/**
+ * The Notebox's captures per week — a `signals` metric, served with the counts
+ * the engine would compute (the chain is complete, so 0 is a real answer). The
+ * newest column is 3 captures.
+ */
+const NOTEBOX_WEEKLY = [2, 1, 3, 0, 2, 1, 4, 3];
+
+function noteboxRow(periods: AnalyticsPeriod[]): FixtureRow {
+  return {
+    areaSlug: "health",
+    metricId: "notebox-1-captures",
+    label: "Notebox captures",
+    unit: "captures",
+    source: "signals",
+    aggregation: "count",
+    direction: null,
+    target: null,
+    databaseId: null,
+    timeColumnId: null,
+    cells: cellsFor(
+      periods,
+      periods.map((_, index) => NOTEBOX_WEEKLY[index % NOTEBOX_WEEKLY.length] ?? 0),
+      "captures",
+      0,
+    ),
   };
 }
 
@@ -493,6 +521,7 @@ function rowsFor(cadence: ReviewCadence, lens: string | null): AnalyticsMetricRo
       periods,
       cadence === "weekly" ? trainingWeeklyValues() : MONTHLY_TRAINING,
     ),
+    noteboxRow(periods),
     ...financeRows(periods),
   ];
   for (const defined of definedMetrics) {
@@ -501,13 +530,20 @@ function rowsFor(cadence: ReviewCadence, lens: string | null): AnalyticsMetricRo
       metricId: defined.metricId,
       label: defined.label,
       unit: defined.unit,
-      source: "events",
+      source: defined.source,
       aggregation: defined.aggregation,
       direction: null,
       target: defined.target,
       databaseId: defined.databaseId,
       timeColumnId: defined.timeColumnId,
-      cells: cellsFor(periods, periods.map(() => null), defined.unit, 2),
+      cells: cellsFor(
+        periods,
+        defined.source === "signals"
+          ? periods.map((_, index) => index % 4)
+          : periods.map(() => null),
+        defined.unit,
+        2,
+      ),
     });
   }
   const visible = lens === null ? fixtureRows : fixtureRows.filter((row) => row.areaSlug === lens);
@@ -709,8 +745,11 @@ type DefineDraft = {
   id: string;
   label: string;
   unit: string;
-  source: "events" | "derived";
+  source: "events" | "derived" | "signals";
   aggregation: "sum" | "count" | "last" | "avg";
+  signalScope?: "vault" | "area";
+  signalKinds?: string[];
+  signalStatuses?: string[];
   eventKey?: string;
   databaseId?: string;
   measureColumnId?: string;
@@ -761,6 +800,7 @@ type HarnessWindow = Window & {
   analyticsRigEventsInputs?: EventsInput[];
   analyticsRigLogInputs?: LogInput[];
   analyticsRigDefineInputs?: DefineInput[];
+  analyticsRigNoteboxInputs?: Array<{ area: string }>;
   analyticsRigMetricGets?: MetricGetInput[];
   analyticsRigProposals?: ProposeInput[];
   analyticsRigDbListInputs?: string[];
@@ -791,6 +831,7 @@ harness.analyticsRigMatrixInputs = [];
 harness.analyticsRigEventsInputs = [];
 harness.analyticsRigLogInputs = [];
 harness.analyticsRigDefineInputs = [];
+harness.analyticsRigNoteboxInputs = [];
 harness.analyticsRigMetricGets = [];
 harness.analyticsRigProposals = [];
 harness.analyticsRigDbListInputs = [];
@@ -968,6 +1009,48 @@ const bridge: Record<string, unknown> = {
     ];
     announceDataChanged();
     return Promise.resolve(ok(definition));
+  },
+  /**
+   * The one-click Notebox set. The engine's install is additive and idempotent;
+   * the stub models that by skipping ids it already has and reporting them as
+   * existing, then announcing the change so the open matrix re-reads.
+   */
+  metricInstallNotebox: (input: { area: string }) => {
+    harness.analyticsRigCalls?.push(`metricInstallNotebox:${input.area}`);
+    harness.analyticsRigNoteboxInputs?.push({ ...input });
+    const set = [
+      { id: "notebox-1-captures", label: "Notebox captures" },
+      { id: "notebox-2-text", label: "Text captures" },
+      { id: "notebox-3-pictures", label: "Picture captures" },
+      { id: "notebox-4-files", label: "File captures" },
+      { id: "notebox-5-links", label: "Link captures" },
+      { id: "notebox-6-open", label: "Still-open captures" },
+    ];
+    const created: string[] = [];
+    const existing: string[] = [];
+    for (const definition of set) {
+      if (definedMetrics.some((row) => row.metricId === definition.id)) {
+        existing.push(definition.id);
+        continue;
+      }
+      definedMetrics = [
+        ...definedMetrics,
+        {
+          areaSlug: input.area,
+          metricId: definition.id,
+          label: definition.label,
+          unit: "captures",
+          aggregation: "count",
+          target: null,
+          source: "signals",
+          databaseId: null,
+          timeColumnId: null,
+        },
+      ];
+      created.push(definition.id);
+    }
+    announceDataChanged();
+    return Promise.resolve(ok({ created, existing, problems: [] }));
   },
   /**
    * The registry read the derived form does: one area's databases and columns.

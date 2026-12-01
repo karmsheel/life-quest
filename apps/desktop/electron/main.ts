@@ -1577,6 +1577,11 @@ function registerIpcHandlers() {
     (_e, input: Parameters<typeof vault.metricDefine>[0]) => vault.metricDefine(input),
   );
   ipcMain.handle(
+    "metrics:installNotebox",
+    (_e, input: Parameters<typeof vault.metricInstallNotebox>[0]) =>
+      vault.metricInstallNotebox(input),
+  );
+  ipcMain.handle(
     "metrics:get",
     (_e, input: Parameters<typeof vault.metricGet>[0]) => vault.metricGet(input),
   );

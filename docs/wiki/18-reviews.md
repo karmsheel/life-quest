@@ -176,11 +176,15 @@ Each figure carries five things, and each one is there for a reason:
 - **the label** — the definition's own name, so a figure cannot drift from what
   it measures;
 - **the value and unit** — `3 sessions`, `120 minutes`, `5,000 (ZAR)`; a window
-  with no rows reads **No rows in this window.**, never a fabricated 0;
+  with no rows reads **No rows in this window.**, never a fabricated 0. A
+  **Notebox** count is the one exception, and only because it is not an
+  exception to the rule: the chain holds every capture there is, so `0
+  captures` is a measured zero, not a missing one;
 - **the window** — the review period exactly, with ` (period to date)` whenever
   Start ran before the period ended (reviews open before their period does);
 - **the as-of minute** — when the read actually ran, in your local time; and
-- **the source** — the database, or the events key, the number came from.
+- **the source** — the database, the events key, or the Notebox with the scope
+  it counted (`every area` or `this area`), the number came from.
 
 On an area's page the figures sit under **Look-back**, above your writing, one
 per definition in definition order. On the **Overall** page — and on **Daily**,
@@ -196,10 +200,21 @@ a live dashboard. **Unlock** and Start again to refresh them.
 
 Where the numbers come from. An area's metric definitions live at
 `domains/<area>/metrics/<id>.json`; each names a label, a unit, a source (dated
-events, or a database view), an aggregation and display formatting. Add a
-definition and the next Start writes the new figure; delete one and the next
-Start removes its block. The shipped finance definitions — **Cash in**, **Cash
-out**, **Net cash flow** — install with the kit.
+events, a database view, or the Notebox), an aggregation and display formatting.
+Add a definition and the next Start writes the new figure; delete one and the
+next Start removes its block. The shipped finance definitions — **Cash in**,
+**Cash out**, **Net cash flow** — install with the kit.
+
+**Counting the Notebox.** A **signals** metric counts captures by the day they
+were captured, so the number in the review is the number of notes you actually
+added that period — see [Notebox](./15-quick-notes.md#tracking-the-notebox).
+It carries a **scope** (the whole vault, or only captures filed to the
+definition's area) and optional filters: the capture kind (text, pictures,
+files, links), the signal type, and the triage state. A status filter reads each
+capture's *current* state, which is how **Still-open captures** means "notes
+from this period that have not been triaged away yet". The source is not a
+database, so a signals definition folds with **count** only — a capture has no
+amount to sum.
 
 Custom figures still work. A cadence's rules file may keep hand-written
 `lifequest-snapshot` fences for anything a definition does not cover; Start runs
@@ -243,6 +258,11 @@ From there you can:
 - **Open that period's review.** The page jumps to the review for that period
   and area, ready to write the review the numbers belong to.
 
+A **signals** metric has no period rows to open either: its cell is a reading,
+not a door, because the captures it counts live in the Notebox and are browsed
+there. Its row's quiet line says **Notebox** instead of **database** or
+**events**.
+
 A **derived** metric — one computed from a database, like **Cash out** — has no
 entries to log, so its cell opens the source database in Data instead (for
 example `/data/financial/finance:transactions`). When the definition names a
@@ -268,6 +288,19 @@ either kind of metric directly, chosen with a **Source** selector:
   measures and the **date** column its review periods use. The engine builds the
   one-number query from those choices; if the area has no database with a number
   and a date column, the form says so and points at Data.
+- **Notebox** — counts captures rather than storing rows. Pick what to count
+  (**All captures**, one kind, or **Still open**) and the **Scope** (the whole
+  vault or this area only); the unit is offered as `captures` and the fold is
+  count. The capture's own day is the period, so nothing has to be logged by
+  hand.
+
+**Notebox stats.** The **Notebox stats** button above the matrix installs the six
+standard definitions into the lens area in one click: **Notebox captures**,
+**Text captures**, **Picture captures**, **File captures**, **Link captures** and
+**Still-open captures**. They use the same ids every time, so their history
+stays comparable period over period. Installing is additive: a definition that
+already exists is reported and left alone, including one you have edited, so a
+second click changes nothing.
 
 **Ask the companion** still opens a prepared chat briefed to define a metric for
 the lens area; definitions are the same vault objects either way. Creating a
