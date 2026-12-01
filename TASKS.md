@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-01 · master `fc81c1a`
+Last updated: 2026-12-01 · master `2b91161`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -35,6 +35,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-01 | v0.4.1: the post-update **What's new** sheet; the area lens as one square-top pill that spells every name; a page walk leaves full-screen chat; the Dashboard's Today & this week as two area-filterable lanes; the review checklist above one-line tabs; the journal as a page inside Documents, the shelf row opening the day in focus mode; a changed-on-disk notice that only reports an outside edit | tag `v0.4.1` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-01 | The journal is a page inside **Documents** (a section: the row opens the library, its chevron folds the pages inside it) and the shelf's **Daily Journal** row opens the day in focus mode; the act is back on the box's foot and the focus key wears no frame. Three rigs master was already red on came back green with it | merge `fc81c1a` · `apps/desktop/e2e/artifacts/daily-note.{json,png}`, `daily-note-focus.{json,png}`, `automation.{json,png}` |
 | 2026-11-30 | The area lens reads every area name in full, divides neighbouring areas with a hairline, lifts a 1.5× LIFE mark over the page edge, and becomes one filled pill with square top corners, rounded bottom corners and no page-ink connector | merge `a14bc3a` · `apps/desktop/e2e/artifacts/domain-lens.json`, `domain-lens-strip.png` |
 | 2026-11-30 | Full-screen chat gives way to a page walk: clicking another page in the rail leaves the mode and opens that page, the row already in front is not a walk, and a sheet leaves the mode alone | merge `5dc9b34` · `apps/desktop/e2e/artifacts/chat-focus.json`, `chat-focus-page-walk.png` |

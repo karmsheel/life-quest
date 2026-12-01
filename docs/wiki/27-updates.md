@@ -12,7 +12,7 @@ read again from **Settings → Updates**. See also [Wiki home](./index.md).
 
 ## Where it lives
 
-- The version badge (`v0.4.0`) sits directly under the rail's lockup, centred on
+- The version badge (`v0.4.1`) sits directly under the rail's lockup, centred on
   the column. The foot's one row holds the **Log**, the **vault chip** and the
   sidebar's collapse toggle, which keeps the trailing corner immediately right of
   the chip.
@@ -63,7 +63,7 @@ byte moves.
 1. Restart into the new build. LifeQuest compares the version this window ran
    last with the one it is running now; when the new build is newer, it opens
    **Here's what's new** once, after the vault opens.
-2. Read the panel: the version line says **Updated to v0.4.0**, the date sits
+2. Read the panel: the version line says **Updated to v0.4.1**, the date sits
    beside it, and the changes are under **New**, **Improved** or **Fixed**,
    whichever the release has. Each row is one change with its own mark; the full
    technical record stays on GitHub.
@@ -99,7 +99,7 @@ that comes back glows again.
 1. Click the version number under the rail's lockup in any state. If an offer is
    already known, the dialog opens on it; if not, it opens on **Checking for
    updates** and reads the feed.
-2. Read the offer: "You are running **v0.4.0**. Version **0.4.1** is ready to
+2. Read the offer: "You are running **v0.4.1**. Version **0.4.2** is ready to
    download." Choose **What changed** to unfold the release notes as sections and
    rows — the same shape the **What's new** panel uses. An unreadable body falls
    back to the text exactly as written on GitHub. The installer's file name and
@@ -122,7 +122,7 @@ makes when a release carries no Windows installer.
 ### When there is nothing new
 
 1. When the feed says this build is current, the dialog is titled **LifeQuest
-   v0.4.0**, the kicker is **Up to date**, and the body reads "That is the newest
+   v0.4.1**, the kicker is **Up to date**, and the body reads "That is the newest
    release — there is nothing to download." **Check again** repeats the read
    (forcing the network); **Close** dismisses.
 2. If the check could not answer, the kicker reads **Update check failed**, the
@@ -133,9 +133,9 @@ makes when a release carries no Windows installer.
 ### Check and preview from Settings
 
 - **Settings → Updates** is titled **Updates** with the subtitle "LifeQuest
-  v0.4.0 · checked from GitHub Releases". Its status line summarises the last
-  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.1 is available
-  (you are on v0.4.0).", "Up to date — v0.4.0 is the newest release.", "No answer
+  v0.4.1 · checked from GitHub Releases". Its status line summarises the last
+  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.2 is available
+  (you are on v0.4.1).", "Up to date — v0.4.1 is the newest release.", "No answer
   from the update feed yet.", or the failure. **Check now** reads the feed again
   (it reads **Checking…** while it works), **What's new** opens the panel, and
   **Release page** appears when a release is being offered.
@@ -152,13 +152,13 @@ makes when a release carries no Windows installer.
 | Part | What it does |
 |---|---|
 | **Update available** | Quiet label centred under the build number, under the rail's lockup, shown while an offer (or the preview) is up and the rail has room for the words. |
-| Version number | `v0.4.0`. Always a button, with a title of "Check for updates" or "LifeQuest 0.4.1 is available". Glows only when there is something to install. |
-| Native notification | Title **LifeQuest 0.4.1 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
+| Version number | `v0.4.1`. Always a button, with a title of "Check for updates" or "LifeQuest 0.4.2 is available". Glows only when there is something to install. |
+| Native notification | Title **LifeQuest 0.4.2 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
 | Dialog kicker | **Upgrade available**, **Preview — not a real release**, **Checking for updates**, **Up to date**, or **Update check failed**. |
 | Dialog title | The offered version, this build's version, or "Could not check for updates". |
 | **What changed** / **Hide what changed** | Folds the release notes open and closed, as sections and rows. An unreadable body is shown as plain text. |
 | **Here's what's new** | The panel's title, over the released version and date. |
-| **Updated to v0.4.0** | The panel's kicker: the build now running. Settings opens it as **LifeQuest v0.4.0**, or **What's new in LifeQuest 0.4.1** while an offer is waiting. |
+| **Updated to v0.4.1** | The panel's kicker: the build now running. Settings opens it as **LifeQuest v0.4.1**, or **What's new in LifeQuest 0.4.2** while an offer is waiting. |
 | **New / Improved / Fixed** | The release's sections, each row a change with its own mark. |
 | **All releases / Got it** | The panel's two doors: the release page, or dismissal. |
 | File line | The installer's name and size, when the release carries one. |
