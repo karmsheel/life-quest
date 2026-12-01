@@ -141,7 +141,7 @@ function freePort() {
 /** The update feed, the installer bytes, and the two foreign origins. */
 async function startServers(ports) {
   let base = "";
-  const counts = { feed: 0, asset: 0, forged: 0, nav: 0, popup: 0, click: 0 };
+  const counts = { feed: 0, asset: 0, forged: 0, nav: 0, popup: 0, click: 0, unknown: 0 };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", base);
     if (url.pathname === "/latest.yml" || url.pathname === "/latest-linux.yml") {
@@ -187,6 +187,15 @@ async function startServers(ports) {
     }
     if (url.pathname === "/pwn" || url.pathname.startsWith("/pwn-click")) {
       counts.nav += 1;
+      (state.navRequests ??= []).push({
+        path: url.pathname,
+        method: req.method,
+        ua: req.headers["user-agent"] ?? null,
+        referer: req.headers.referer ?? null,
+        dest: req.headers["sec-fetch-dest"] ?? null,
+        mode: req.headers["sec-fetch-mode"] ?? null,
+        site: req.headers["sec-fetch-site"] ?? null,
+      });
       res.writeHead(200, { "content-type": "text/html" });
       res.end("<!doctype html><title>pwn</title><h1>pwn origin</h1>");
       return;
@@ -197,7 +206,17 @@ async function startServers(ports) {
       res.end("<!doctype html><title>popup</title><h1>popup origin</h1>");
       return;
     }
-    counts.nav += 1;
+    // The updater's own probes are not navigation. A differential download asks
+    // for the old and new `.blockmap` next to the installer; this rig serves no
+    // blockmap, so `electron-updater` falls back to a full download — but the
+    // ask must not be counted as the app reaching a foreign origin.
+    if (url.pathname.endsWith(".blockmap")) {
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end("no blockmap in this rig");
+      return;
+    }
+    // Anything else is a path this rig does not serve — never a navigation.
+    counts.unknown += 1;
     res.writeHead(404, { "content-type": "text/plain" });
     res.end("not found");
   });
@@ -432,7 +451,7 @@ async function main() {
   check(
     "ui01.clickDoesNotNavigate",
     win.webContents.getURL() === beforeClick && servers.counts.nav === 0,
-    `url=${win.webContents.getURL()} foreignRequests=${servers.counts.nav}`,
+    `before=${beforeClick} after=${win.webContents.getURL()} foreignRequests=${servers.counts.nav} requests=${JSON.stringify(state.navRequests ?? [])}`,
   );
 
   // —— 3. SHELL-01/04: navigation and window.open ————————————————————————————
@@ -442,7 +461,7 @@ async function main() {
   check(
     "shell01.inPlaceNavigationDenied",
     win.webContents.getURL() === beforeNav && servers.counts.nav === 0,
-    `url=${win.webContents.getURL()} foreignRequests=${servers.counts.nav}`,
+    `before=${beforeNav} after=${win.webContents.getURL()} foreignRequests=${servers.counts.nav} requests=${JSON.stringify(state.navRequests ?? [])}`,
   );
   const windowsBefore = BrowserWindow.getAllWindows().length;
   await run(`window.open("http://127.0.0.1:${new URL(servers.base).port}/pwn-popup")`).catch(() => {});
