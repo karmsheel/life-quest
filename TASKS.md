@@ -21,7 +21,9 @@ command and artifact that show it works), and the **plan** or spec it follows.
   with **Restart to update** replaces the dialog's download/install/confirm/wizard chain, and
   `quitAndInstall(true, true)` installs silently and reopens the app · proof:
   `apps/desktop/e2e/artifacts/update-install.json` plus the poll/badge reports, green; the
-  packaged Windows pass (silent NSIS, `latest.yml` upload) is still owed before a release.
+  Windows release build now emits `latest.yml` and the blockmap (proved on the Linux builder),
+  but the silent upgrade itself — one click, no wizard, the app reopening — is still owed on a
+  real Windows machine before the next release.
 
 ## Next
 

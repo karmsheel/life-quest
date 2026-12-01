@@ -87,8 +87,7 @@ export function UpdateBanner() {
     >
       <span className="update-banner__dot" aria-hidden="true" />
       <p className="update-banner__text">
-        <strong>LifeQuest {latest} is ready.</strong> Restart to update — the
-        studio reopens on the new version.
+        <strong>LifeQuest {latest} is ready.</strong> Restart to update.
       </p>
       {installError ? (
         <p className="update-banner__error form-error" role="alert">
