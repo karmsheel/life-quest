@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-11-30 · master `a14bc3a`
+Last updated: 2026-12-01 · master `fc81c1a`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,15 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **The journal moves into Documents; the shelf's row opens the day in focus mode.**
-  branch: `feat/documents-journal-nav` · scope: `components/shell/{nav-items.ts,NavRail.tsx,wing.ts}`,
-  `App.tsx`, `pages/DailyNotePage.tsx`, `lib/page-context.ts`, `reviews/DailyNotesPanel.tsx`, the
-  daily-note, daily-note-focus and automation rigs, `docs/wiki/{01,03,16,22}`, `DESIGN.md` · proof:
-  `lifequest-e2e <worktree> tests/daily-note-ui-e2e.test.ts tests/daily-note-focus-ui-e2e.test.ts
-  tests/automation-e2e.test.ts` → `apps/desktop/e2e/artifacts/daily-note.{json,png}` (+
-  `daily-note-focus`, `automation`).
-
-The ordered queue is under **Next**.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -43,6 +35,7 @@ The ordered queue is under **Next**.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-01 | The journal is a page inside **Documents** (a section: the row opens the library, its chevron folds the pages inside it) and the shelf's **Daily Journal** row opens the day in focus mode; the act is back on the box's foot and the focus key wears no frame. Three rigs master was already red on came back green with it | merge `fc81c1a` · `apps/desktop/e2e/artifacts/daily-note.{json,png}`, `daily-note-focus.{json,png}`, `automation.{json,png}` |
 | 2026-11-30 | The area lens reads every area name in full, divides neighbouring areas with a hairline, lifts a 1.5× LIFE mark over the page edge, and becomes one filled pill with square top corners, rounded bottom corners and no page-ink connector | merge `a14bc3a` · `apps/desktop/e2e/artifacts/domain-lens.json`, `domain-lens-strip.png` |
 | 2026-11-30 | Full-screen chat gives way to a page walk: clicking another page in the rail leaves the mode and opens that page, the row already in front is not a walk, and a sheet leaves the mode alone | merge `5dc9b34` · `apps/desktop/e2e/artifacts/chat-focus.json`, `chat-focus-page-walk.png` |
 | 2026-11-30 | The post-update **What's new** sheet: the release as a reading page — drawn contour cover, New/Improved sections with one mark per change, **All releases** / **Got it** — opened once by the real gate and reachable from Settings → Updates; the offer's folded notes now use the same renderer | merge `fec5be6` · `apps/desktop/e2e/artifacts/whats-new.json`, `docs/design/screens/whats-new.png` |
