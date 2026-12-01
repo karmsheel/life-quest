@@ -576,13 +576,12 @@ describe("daily note focus mode", () => {
       "the autosave line is not in the foot the act left to it",
     );
     const pageEditor = landing.editorBox;
-    const titleRow = landing.titleRow;
     assert.ok(pageEditor, "the page editor's box could not be measured");
     // It belongs under the prose it commits, on the box's own column — the
     // trailing end of the title row above is left to the page's own keys.
     assert.ok(
-      act.box!.bottom < pageEditor!.top,
-      `the act (bottom ${act.box!.bottom}) is not above the box it commits (top ${pageEditor!.top})`,
+      act.box!.top >= pageEditor!.bottom - 1,
+      `the act (top ${act.box!.top}) is not under the box it commits (bottom ${pageEditor!.bottom})`,
     );
     // One step down: a 0.875rem label (13–14.5px at the app's 16px root) and a
     // shorter key (33–37px), against the title row's own key.

@@ -18,12 +18,12 @@
  * slow first Vite transform is never mistaken for a page that never painted.
  *
  * What is measured that a screenshot cannot show: the page's own keys — the focus
- * key's place at the trailing end of the title row's cluster, its square frame,
- * the height it shares with the cluster's token, and the cluster's order ("back
- * to today", then focus mode) both on today and off it; the day's act by the
- * heading — on the title row, right of the eyebrow, outside the keys cluster and
- * above the box, one type step down from the page's chrome, inert on an empty
- * day and live on a written one; the sheet's own frame, panel measure and centring in a
+ * key's place at the trailing end of the title row's cluster, its bare glyph —
+ * no frame, no fill — the height it shares with the cluster's token, and the
+ * cluster's order ("back to today", then focus mode) both on today and off it;
+ * the day's act on the box's foot — under the editor it commits, level with the
+ * autosave line, outside the keys cluster, one type step down from the page's
+ * chrome, inert on an empty day and live on a written one; the sheet's own frame, panel measure and centring in a
  * 1280px window; the title's centre against the panel's centre; the cross's
  * corner; the scrim's computed backdrop-filter and its dim; that the page behind
  * is still mounted; that the page of paper is headed by the day's date and footed
@@ -38,14 +38,15 @@
  *
  *  1. The page's keys are not the page's: focus mode is missing, is not in the
  *     header's title row, is not in the actions cluster, is not that cluster's
- *     last key, is not the icon-only square framed button it claims to be (a
- *     labelled word, no aria-label, no icon, or an icon squeezed to a sliver), is
- *     not the height of the cluster's own token, or the cluster's right edge is
- *     not on the title row's trailing edge.
- *  1a. The day's act is not where 0.4.0 put it: Analyze note is missing, in the
- *     title row's keys cluster, below the box instead of by the heading, outside
- *     the title row, not one type step down in label and height, or live on a
- *     day with nothing written in it (or inert on a written one).
+ *     last key, is not the icon-only bare button it claims to be (a labelled
+ *     word, a drawn frame or fill, no aria-label, no icon, or an icon squeezed to
+ *     a sliver), is not the height of the cluster's own token, or the cluster's
+ *     right edge is not on the title row's trailing edge.
+ *  1a. The day's act is not where the page puts it: Analyze note is missing, in
+ *     the title row's keys cluster, up beside the heading instead of under the
+ *     box, outside the box's own column, not one type step down in label and
+ *     height, or live on a day with nothing written in it (or inert on a written
+ *     one).
  *  2. Clicking it paints no sheet, or the sheet is not the shared frame: the
  *     root must carry both `data-focus-overlay` and `data-sheet-overlay`, and the
  *     panel must be `.focus-overlay__panel`.
@@ -284,8 +285,8 @@ const SAMPLE = `(() => {
             probe.remove();
             return Number.isFinite(resolved) ? round(resolved) : null;
           })(),
-          // The square framed key: a visible border, and a box that stands the
-          // height of the cluster's token and no wider than it is tall.
+          // The bare key: no frame and no fill, in a box that stands the height
+          // of the cluster's token and no wider than it is tall.
           borderStyle: getComputedStyle(trigger).borderStyle,
           borderWidth: parseFloat(getComputedStyle(trigger).borderTopWidth),
           radius: parseFloat(getComputedStyle(trigger).borderTopLeftRadius),
@@ -998,9 +999,9 @@ async function main() {
     );
 
     // 1 — the page as it stands: the page's own keys on the title row, and the
-    //     day's act by the heading. These are claims, measured here so the red
-    //     run can fail on them: 0.4.0 moved the act back to the title row, beside
-    //     the page's eyebrow, so that is the shipped placement they measure.
+    //     day's act on the box's foot under them. These are claims, measured here
+    //     so the red run can fail on them: the act sits under the prose it
+    //     commits, on the box's trailing edge, level with the autosave line.
     record("landing", await settle());
     const landing = states.landing;
     if (!landing.trigger.present) throw new Error("the page draws no focus-mode trigger");
@@ -1080,8 +1081,8 @@ async function main() {
 
     // Off today, the title row's cluster reads "back to today, then focus mode":
     // the page's other key is the way back, and the act that commits the note is
-    // still by the heading. Yesterday's seeded note is also the written day the act
-    // has to be live on — an empty day is the only day it is inert.
+    // still on the box's foot. Yesterday's seeded note is also the written day the
+    // act has to be live on — an empty day is the only day it is inert.
     step("prevDayClick", await click('[data-testid="daily-note-prev"]'));
     await waitFor(
       win,
@@ -1100,18 +1101,18 @@ async function main() {
         offToday.trigger.present === true &&
         offToday.trigger.inTitleRow === true &&
         offToday.trigger.lastInActions === true &&
-        offToday.automations.inHeader === true &&
+        offToday.automations.inFooter === true &&
         offToday.automations.inActions === false,
       `off today the title row reads ${JSON.stringify(offToday.actionOrder)} ` +
         `(focus last=${offToday.trigger.present ? offToday.trigger.lastInActions : "missing"}), ` +
-        `the day's act inHeader=${offToday.automations.inHeader} inActions=${offToday.automations.inActions}`,
+        `the day's act inFooter=${offToday.automations.inFooter} inActions=${offToday.automations.inActions}`,
     );
     claim(
       "day-act-enabled-on-written-day",
       offToday.automations.present === true &&
-        offToday.automations.inHeader === true &&
+        offToday.automations.inFooter === true &&
         offToday.automations.analyzeDisabled === false,
-      `on yesterday's written note the day's act reads inHeader=${offToday.automations.inHeader} disabled=${offToday.automations.analyzeDisabled}`,
+      `on yesterday's written note the day's act reads inFooter=${offToday.automations.inFooter} disabled=${offToday.automations.analyzeDisabled}`,
     );
     step("todayClick", await click('[data-testid="daily-note-today"]'));
     await waitFor(
