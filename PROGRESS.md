@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-30 · master `e5163231`
+Last updated: 2026-12-01 · master `0a093a3`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,30 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.0**, tagged 2026-11-30 |
-| Released since | 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25), 0.3.3 (11-22), 0.3.2 (11-20) |
-| Master | `e5163231` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.1**, tagged 2026-12-01 |
+| Released since | 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25), 0.3.3 (11-22) |
+| Master | `0a093a3` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
 | Next | decide the encrypted-context-layer branch, and settle the rigs master was already red on before the phone merge |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.0 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.1 |
 
 ## Release history
+
+### 0.4.1 — 2026-12-01
+
+A release now opens as a reading sheet: **Here's what's new** draws the release on a contour
+cover with **New**, **Improved** and **Fixed** sections, one mark per change, and its two doors
+— **All releases** and **Got it** — opens once after an update and again from **Settings →
+Updates**, and the offer's folded notes wear the same shape. Around the studio: the area lens
+becomes one filled pill with square top corners that spells every name in full and raises the
+LIFE mark over the page edge; a page walk leaves full-screen chat; the layouts picker opens on
+hover and the dock's action bar spaces its seven slots evenly. The Dashboard's **Today & this
+week** card splits into two lanes filterable by area, folds remind into the **Recurring**
+heading and points its footer at the Kanban. Reviews open on a compact centred checklist above
+one-line tabs, with status-aware actions. The Daily Journal is a page inside **Documents** and
+the shelf's row opens the day in focus mode — the act back on the box's foot, the focus key
+wearing no frame, the page cut square and labelled at its corner. A changed-on-disk notice
+floats over the page and only reports an edit that came from outside. The wiki and every
+version example describe 0.4.1, with 0.4.2 as the next-release example.
 
 ### 0.4.0 — 2026-11-30
 
@@ -112,6 +129,21 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.1.** No user-facing defect is recorded. `npm run release` built over green `typecheck`
+and `docs:check`; both assets uploaded with the manifest's SHA-256 (installer `5b6b680e…`, zip
+`57b89b9f…`), verified against the release's asset digests on GitHub. The gates behaved as
+follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.1-packaged-smoke-linux.json` | `pass: true`, 17 checks | The shipped Windows build's own `app.asar` and packaged `package.json` (version 0.4.1) loaded in a packaged Linux layout: the renderer came from inside the asar, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge, and the captured screen shows the rail's `v0.4.1`. The native `.exe` rig (`packaged-smoke.mjs`) could not run: Wine 9.0 starts the browser process here but never paints a window (no Xwayland `:0`; the only display is the bench's Xvfb `:99`), so its page-target and door checks went red while its asar checks stayed green. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | The real feed answered both times: `0.4.1 -> 0.4.0` before the release existed (the pre-publish report is `update-live-feed-pre-0.4.1.json`), and `0.4.1 -> 0.4.1` after. The green run took a second attempt because GitHub's `releases/latest` kept answering `0.4.0` for about two minutes after `gh release create` while the public API already listed `v0.4.1`. |
+
+Known red, unchanged by this release: the update-badge rigs offer a fixed `0.4.0` while
+requiring the offer to be newer than the running build, so their own fixture guard cannot pass
+on any build at or past `0.4.0`. It was not a gate for this release and belongs to the queue in
+[`TASKS.md`](TASKS.md).
 
 **0.4.0.** No user-facing defect is recorded. `npm run release` built over green
 `typecheck` and `docs:check`; both assets uploaded with the manifest's SHA-256 (installer

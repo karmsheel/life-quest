@@ -25,6 +25,13 @@ command and artifact that show it works), and the **plan** or spec it follows.
    branch: `audit/implicit-invariants` (0 commits ahead, 309 behind master) · it holds no work;
    either start the audit it was made for or remove the worktree so `git worktree list` is the
    real queue again.
+3. **Keep the update-badge fixtures ahead of the build.**
+   branch: `chore/` · scope: `apps/desktop/e2e/update-badge.electron.mjs`,
+   `apps/desktop/e2e/update-settings.tsx`, `apps/desktop/e2e/update-badge.tsx`,
+   `apps/desktop/tests/update-badge-e2e.test.ts` · change: the rigs offer a fixed `0.4.0` and
+   guard that the offer is newer than the running build, so the guard fails on any build at or
+   past `0.4.0`; derive the offer from `package.json`'s version (the next patch) or bump it with
+   each release · proof: the update-badge rig's own report, green.
 
 ## Blocked
 
