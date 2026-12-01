@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Sparkles } from "lucide-react";
 import { SheetOverlay } from "@/components/shell/SheetOverlay";
+import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { Button } from "@/components/ui/Button";
 
@@ -44,6 +45,14 @@ import { Button } from "@/components/ui/Button";
  *    changes height when the notification arrives is a page that jumps under
  *    the operator's hands. The band is reserved space, so "Saving…" arrives in
  *    a place that was already there.
+ *  - The page is headed twice, the way every other page in the studio is: the
+ *    shell's one grey eyebrow — "Daily Journal" — labels the surface at the
+ *    paper's top-left corner, and the day is the page's heading under it. The
+ *    label sits on the close control's line, flush with the paper's corner, and
+ *    the date steps down a few pixels so the two read as two lines rather than
+ *    one.
+ *  - The paper is square: a sheet of notepaper has cut corners, not a card's
+ *    radius, and focus mode is the one surface whose edge *is* the document.
  */
 
 /** One of the day's acts, offered at the foot of the page. */
@@ -105,10 +114,16 @@ export function FocusModeOverlay({
           {error}
         </p>
       ) : null}
-      {/* The page's one heading: the day, centred over the prose. The sheet's
-          own title is hidden rather than removed — it still names the surface
-          for a screen reader and for the frame's accessible name, but the page
-          the operator sees is headed by the day and nothing else. */}
+      {/* The page's corner label: the shell's one grey eyebrow, printed at the
+          paper's top-left on the close control's line. It comes before the date
+          in the source, so a screen reader meets the surface's name before the
+          day; the layout pins it out of the page's flow, so the date keeps the
+          paper's true centre. */}
+      <WingEyebrow page="Daily Journal" className="focus-overlay__eyebrow" />
+      {/* The page's heading: the day, centred over the prose. The sheet's own
+          title is hidden rather than removed — it still names the surface for a
+          screen reader and for the frame's accessible name, but the page the
+          operator reads is headed by the day, under the eyebrow. */}
       <h2 className="focus-overlay__date" data-testid="focus-overlay-date">
         {weekday ? `${weekday}, ` : ""}
         {dateLabel}

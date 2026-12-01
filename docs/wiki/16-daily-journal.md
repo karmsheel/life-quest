@@ -63,17 +63,20 @@ to remember, because the date is the filename.
    The day's own act sits on the box's foot, under the prose it commits, on its trailing
    edge and level with the autosave line — not up with the page's keys:
    - **Analyze note** — the day's built-in manual job, wearing the raised key. It is
-     drawn one step smaller than the title row's keys so it reads as the act on the
-     day rather than as page chrome. While the chat opens it reads **Opening chat…**.
+     drawn one step smaller than the title row's keys so it reads as the box's own act
+     rather than as page chrome. While the chat opens it reads **Opening chat…**.
 7. Choose **Focus mode** to write the day on its own — or open it from the bottom shelf's
-   **Daily Journal** row, whose route (`/notes/focus`) arrives with the sheet already
-   open. The page blurs behind a sheet of paper
-   56rem wide: the day prints at the top as the page's heading, the editor fills the rest
-   without a box frame of its own — the sheet itself is the page, so its edge is the only
-   line around the prose, which is inset on the page's margin and set off from the heading
-   by its own leading — and the autosave band and the day's acts sit at the foot. The
-   sheet's own title, **Daily Journal**, is hidden but still names the surface for a screen
-   reader, so the date is the only heading you see. Choose an act at the foot — **Analyze
+   **Daily Journal** row, whose route (`/notes/focus`) arrives with the sheet already open.
+   The page blurs behind a sheet of paper 56rem wide and cut square like a sheet of
+   notepaper, labelled **Daily Journal** in the shell's one grey eyebrow at its top-left
+   corner, level with the close control, with the day printed under it as the page's
+   heading and the editor filling the rest without a box frame of its own — the sheet
+   itself is the page, so its edge is the only line around the prose, which is inset on
+   the page's margin and set off from the heading by its own leading — and the autosave
+   band and the day's acts at the foot, the acts clearing the trailing edge by the same air
+   as the bottom edge. The sheet's own title is hidden but still names the surface for a
+   screen reader; the name you see is the eyebrow, and the date is the page's heading.
+   Choose an act at the foot — **Analyze
    note**, or another manual job hosted on the day — and the sheet closes, hands the page back
    and opens that act's chat in the dock with its first turn already sent. Close with the
    cross, a click outside the sheet, or **Escape**; the day is written on the way out and the
@@ -105,7 +108,7 @@ An empty day is an empty editor, not an error and not a page of instructions.
 | Editor | A live markdown box, focused on an empty day. |
 | Status line | **Saving…**, **Saved**, **Not saved**, or **No note for this day yet**; it keeps the box's foot's leading edge, level with the day's act. |
 | **Earlier notes** | The journal index as a framed folder panel: **Date**, **Day**, **Last edited** columns; **This week** as the open folder, earlier weeks as folder toggles; unreadable files reported in their own group as "unreadable". Drawn one type step below the page's prose. |
-| **Focus mode** | A 56rem page of paper over the blurred page: the date as its one heading, the editor filling the measure on a wide margin with no frame of its own and air under the heading, a reserved autosave band and the day's acts at the foot. The bottom shelf's **Daily Journal** row opens it directly. |
+| **Focus mode** | A square-cut 56rem page of paper over the blurred page: **Daily Journal** in the shell's eyebrow at its top-left corner, on the close control's line; the date below it as the page's one heading; the editor filling the measure on a wide margin with no frame of its own and air under the heading; a reserved autosave band, and the day's acts at the foot, clearing the trailing edge and the bottom edge by the same air. The bottom shelf's **Daily Journal** row opens it directly. |
 
 ## Rules and behaviour
 

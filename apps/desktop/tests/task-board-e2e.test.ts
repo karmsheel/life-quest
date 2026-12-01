@@ -314,13 +314,13 @@ describe("Act task board e2e", () => {
     assert.equal(report.checks.dom.cardCount, 11, "the fixture's eleven cards are not on the board");
     assert.deepEqual(
       [...new Set(report.checks.dom.cardRadii)],
-      [6],
-      "cards are not at the design's --radius-xs step",
+      [2],
+      "cards are not at the studio sheet's 2px step",
     );
     assert.deepEqual(
       [...new Set(report.checks.dom.columnRadii)],
-      [12],
-      "columns are not at the design's --radius-sm step",
+      [2],
+      "columns are not at the studio sheet's 2px step",
     );
     assert.equal(report.checks.dom.bareDeletes, 0, "a card still draws a bare Delete");
 

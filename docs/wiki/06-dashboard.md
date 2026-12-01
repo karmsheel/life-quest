@@ -91,9 +91,12 @@ to keep something the companion says, put it in a page or a note.
 ### Work the recurring block
 
 The **Today & this week** card leads with a **Recurring** block and draws its two
-task columns beneath it. Its rows are the things that come round and are owed now —
-the ones already **Overdue** and the ones **Due today**. A task due on a later day,
-even later this same week, waits for its own day and is not drawn before it.
+task columns side by side beneath it. The card is two design cells wide, so
+**Today** and **This week** sit on one line instead of stacking; the Recurring
+block still runs across the card's whole width. Its rows are the things that come
+round and are owed now — the ones already **Overdue** and the ones **Due today**.
+A task due on a later day, even later this same week, waits for its own day and
+is not drawn before it.
 
 1. Read the rows top to bottom. They are in urgency order — the oldest
    **Overdue** row first, then **Due today** — and each row is the recurring
@@ -117,27 +120,40 @@ even later this same week, waits for its own day and is not drawn before it.
    it. A dismissed task is NOT recorded as done and gets no **Last done** entry: its next
    due date simply moves on. A dismissed review stays open in its notebook and its row comes
    back with the next review period; only that window is skipped.
-6. The block's footer link **Manage recurring →** opens the Task Manager's
-   **Recurring tasks** section, where a recurring task is added, edited, paused
-   and deleted. That list keeps the full schedule — every record with its next
+6. The **Manage recurring →** link at the far end of the **Recurring** heading
+   line opens the Task Manager's **Recurring tasks** section, where a recurring
+   task is added, edited, paused and deleted. That list keeps the full schedule — every record with its next
    due date — so a task waiting for a later day is still there to see and edit;
    only this card waits for the day. See [Task Manager](./14-task-manager.md).
 
 With nothing due the block says **Nothing recurring due.** and still offers the
-manage link. A paused recurring task is not due, so the card does not draw it
+manage link in its heading line. A paused recurring task is not due, so the card does not draw it
 while it stays in the manager's list.
 
 ### Work the task rows
 
-The card's **Today** and **This week** columns list the Act board's own cards.
+The card's **Today** and **This week** columns sit side by side and list the Act
+board's own cards. The board's area is the card's filter: on an area's board the
+lanes show that area's tasks plus tasks with no area, and on the **Life** board
+they show every task. An unassigned task therefore stays visible while it is
+unassigned, and leaves the card for its area's board as soon as it is filed.
+The Recurring block is not filtered — a recurring task is a schedule, not a card,
+and carries no area of its own.
 
 1. Tick a row to move that task to **Done** on the board. A failed write prints its reason
    on the card and leaves the row in place.
-2. Choose a task's title to open a small detail card over the dashboard. It is the same
+2. Drag a row by its title from **Today** into **This week**, or back again. The drag
+   ghost names the column the row will land in and a line marks where it will sit; the
+   drop writes the same move the Act board's drag does. A dropped row's details do not
+   open, and the press is not a chat-context press.
+3. Choose a task's title to open a small detail card over the dashboard. It is the same
    editor the Act board uses, so its fields cannot disagree: **Notes**, **Column**,
    **Goal**, **Project**, **Area**, **Date** and **Week item** (Year / Monday / Item).
    Press outside it or **Escape** to close; a notes edit is saved as the card closes.
-3. Each row also carries a compact **Area** selector at its right edge. Choose a live area
+4. The detail card's foot carries **Delete task**. Like the Act card's menu, deleting is
+   immediate: the task leaves the map and its row leaves the card. A failed delete prints
+   its reason on the card and keeps the detail card open.
+5. Each row also carries a compact **Area** selector at its right edge. Choose a live area
    to file the task under it, or the dash to clear it. The same choice is available in the
    detail card's **Area** field and on the Act card's metadata chip.
 
@@ -239,7 +255,7 @@ same menu.
 | **Add pin** row | Built-in cards, page titles and saved views not yet on this board |
 | Cards | The pinned content: the companion brief, goals, deadline, today & this week, pending decisions, recent activity, views, pages |
 | Card context | Click a card to add or remove it as companion chat context, up to three; empty board space clears them all |
-| **Card actions** menu | **Edit card**, **Archive**, **Delete** (where applicable) |
+| **Card actions** menu | The card's three-dot control: **Edit card**, **Archive**, **Delete** (where applicable). It has no frame or fill, and stays invisible until the card is hovered or the control is focused; an open menu keeps it on screen |
 | **Built-in card** marker | A small blocks icon in the card's heading row, on the cards the app ships; a view or page you created yourself has none |
 | Card borders in Edit mode | Width (right) and height (bottom) handles |
 | **Finance** install card | Shown on the Life board and the Finance board while the Finance area is unlocked and the kit is not installed: **Install the kit into the Finance area. It adds the ledger databases and starter pages.** with **Install Finance kit** |
@@ -251,7 +267,7 @@ same menu.
 | Companion brief (`companion-brief`) | The companion's typed items — watch, prompt, ahead, commitment, pattern — in priority order with the reason beneath; items expire and you dismiss them. Seeded first on the board; an empty brief says so |
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** banner when an open goal in the lens is due within seven days or already overdue: the first goal's name (or that name and "N others") and **Dismiss**, which hides it until tomorrow |
-| Today & this week (`today-week`) | The card's **Recurring** block leads: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick — then **Manage recurring →**. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled groups, **Today** and **This week**, each with its task count, and each task with a tick that marks it done. |
+| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count; each task has a tick that marks it done, a title that opens its details, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
 | Pending decisions (`pending-decisions`) | A count, then up to four pending Decisions visible in this lens, linked to the inbox |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
 
@@ -307,9 +323,14 @@ there is no migration write.
   row is derived from the review index, it links to the cadence's page, it
   carries no tick, and it clears when the overall review is marked done. There
   is nothing to add, pause or delete in the manager for it.
-- **Manage recurring →** is the block's only link out: it opens the Task
-  Manager's **Recurring tasks** section, which is where a recurring task is
-  edited. The card does not edit one in place.
+- **Manage recurring →** is the block's only link out: it sits at the far end of
+  the **Recurring [n]** heading line and opens the Task Manager's **Recurring
+  tasks** section, which is where a recurring task is edited. The card does not
+  edit one in place.
+- Every card's **Card actions** control is quiet at rest: no border, no fill,
+  and no glyph until the card is hovered. It is still a real button and a tab
+  stop — focusing it, or opening its menu, reveals it — so the keyboard path
+  does not depend on a hover.
 - The **companion brief** is one record for the studio, at
   `.lifequest/companion-brief.json`. It is rewritten wholesale each time — a
   write replaces the active set rather than appending to it — while the
@@ -347,6 +368,16 @@ the review index — are in [`LAWS/RECURRING.md`](../../LAWS/RECURRING.md).
 - A tick on **Today & this week** finishes the task: it writes the same move to
   Done that the Task Manager board's drag makes, and the task leaves the card
   with the group's count following it.
+- The **Today & this week** task lanes follow the board's area lens: an area
+  board shows that area's tasks and unassigned ones; the **Life** board shows
+  every task. The Recurring block is not filtered.
+- A task row on **Today & this week** can be dragged between the card's two
+  lanes. The drop writes the same `move_task` the board's drag does — the
+  task's column, and its place in that column — and the card redraws from the
+  store. The Dashboard's own whole-card arrange gesture does not arm while a
+  task row is pressed.
+- A task's detail card — opened from its title — carries **Delete task** at its
+  foot. Like the Act card menu, deleting is immediate and writes `delete_task`.
 - A tick on a **Recurring** row is a completion, not a task move: it records the
   occurrence and moves the task's next due date on, and the row leaves the card
   with no Done card written anywhere. A tick on an overdue row schedules the next

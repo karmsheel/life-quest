@@ -230,27 +230,76 @@ a {
   background: var(--accent-fill);
 }
 
-/* —— External vault file change prompt —— */
-.vault-stale-banner {
+/* —— External vault file change notice ——————————————————————————————————————
+   A notice, not a bar. It used to be a full-width strip rendered above the
+   shell: it took layout height (the whole workspace shifted down), it sat under
+   the window's caption buttons, and it could not be dismissed, so a vault that
+   was already on screen cost a reload to get rid of.
+
+   It is a snackbar now, the same one the theme preview bar uses: floating
+   bottom-centre, over the page rather than in it, additive to nothing. The
+   notice is a warning, so it wears the elevated panel surface and the soft
+   hairline rather than an alarm colour; the only coloured thing is the Reload
+   button, which is the action.
+
+   `z-index: 61` clears the dock and the theme preview bar (60) and stays under
+   the app's sheets (70+): a notice about the vault behind a sheet is not the
+   sheet's business. */
+.vault-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 61;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 1.25rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--warning, #d4a017) 45%, var(--border));
-  background: color-mix(in srgb, var(--warning, #d4a017) 14%, var(--bg));
-  color: var(--fg);
-  position: sticky;
-  top: 0;
-  z-index: 50;
+  gap: 0.6rem;
+  max-width: min(30rem, 92vw);
+  padding: 0.4rem 0.45rem 0.4rem 0.85rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
 }
 
-.vault-stale-banner p {
+.vault-notice__text {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.8rem;
   font-weight: 600;
-  flex: 1;
-  min-width: 12rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vault-notice__action {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.78rem;
+}
+
+/* The dismiss is a quiet glyph beside the action: the notice is benign, so
+   closing it must not look like a second decision. */
+.vault-notice__dismiss {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.vault-notice__dismiss:hover {
+  color: var(--text-strong);
+  background: var(--bg-subtle);
 }
 
 .form-error {
@@ -5997,6 +6046,13 @@ a.home-mini-list__link:hover {
   color: var(--danger);
 }
 
+/* The card's 3-dot is a reading surface's one control, not a button competing
+   with the card's content: no frame, no fill, and no ink until the hand or the
+   keyboard arrives. The card it belongs to says when it appears, so the corner
+   is quiet while the operator is reading and the menu is one hover away when
+   they are not. The hit area is still the full 1.55rem box, invisible or not;
+   `:focus-visible` and an open menu keep it on screen for the keyboard and for
+   the duration of the menu. */
 .home-pin__btn {
   appearance: none;
   position: relative;
@@ -6006,14 +6062,23 @@ a.home-mini-list__link:hover {
   height: 1.55rem;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--home-radius);
-  background: var(--background);
+  background: transparent;
   color: var(--muted-foreground);
   font: inherit;
   font-size: 0.72rem;
   line-height: 1;
   cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick) ease, color var(--dur-quick) ease;
+}
+
+.home-pin:hover .home-pin__btn,
+.home-pin:focus-within .home-pin__btn,
+.home-pin__btn:focus-visible,
+.home-pin__btn[aria-expanded="true"] {
+  opacity: 1;
 }
 
 /* The buttons are icon-only, so the glyph decides the size and the button only
@@ -6033,8 +6098,6 @@ a.home-mini-list__link:hover {
 }
 
 .home-pin__btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-tint);
   color: var(--foreground);
 }
 
@@ -6052,11 +6115,19 @@ a.home-mini-list__link:hover {
 }
 
 .home-pin__btn:disabled {
-  opacity: 0.4;
+  opacity: 0;
   cursor: not-allowed;
 }
 
+/* A busy card still shows its disabled control while the hand is on it, dimmed:
+   the card is saying "wait", not hiding the control. */
+.home-pin:hover .home-pin__btn:disabled,
+.home-pin:focus-within .home-pin__btn:disabled {
+  opacity: 0.4;
+}
+
 .home-pin__btn:focus-visible,
+.home-recurring__manage:focus-visible,
 .home-pin-add__btn:focus-visible,
 .deadline-banner__dismiss:focus-visible,
 .home-goal-current-input:focus-visible {
@@ -6244,18 +6315,108 @@ a.home-mini-list__link:hover {
   color: var(--muted-foreground);
 }
 
-/* The card is a column now, not a full-row board: Today and This week stack as
-   two labelled groups, so the card is as wide as its tasks and sits beside its
-   neighbours instead of pushing them off the row. A rule between the groups
-   keeps the two lists from reading as one. */
+/* The card's two horizons side by side, each a full design cell wide: the card
+   therefore asks the tile grid for two cells (8 layout units) and the rows have
+   room to read on one line. The Recurring block above keeps the whole card's
+   width, because an occurrence is not part of either horizon. A rule between the
+   lanes keeps the two lists from reading as one, the way the horizontal rule
+   between the stacked groups used to. */
 .home-task-card .home-task-cols {
-  grid-template-columns: 1fr;
-  gap: 0.85rem;
+  grid-template-columns: repeat(2, minmax(17rem, 1fr));
+  gap: 0;
+  min-width: 0;
 }
 
-.home-task-card .home-task-cols > div + div {
-  border-top: 1px solid var(--border-soft);
-  padding-top: 0.7rem;
+.home-task-col {
+  min-width: 0;
+}
+
+.home-task-card .home-task-col:first-child {
+  padding-right: 0.9rem;
+}
+
+.home-task-card .home-task-col + .home-task-col {
+  border-left: 1px solid var(--border-soft);
+  padding-left: 0.9rem;
+}
+
+/* A lane under the hand says where the row will land. */
+.home-task-col.is-drop-target {
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.home-task-col.is-drop-target > .home-task-cols__head {
+  color: var(--accent);
+}
+
+/* Inside a lane the row is a list item rather than a full-width strip, so it
+   bleeds by its own small gutter instead of the card's whole padding. */
+.home-task-card .home-task-list {
+  margin: 0 -0.35rem;
+}
+
+.home-task-card .home-task-list > .home-task-row {
+  padding-inline: 0.35rem;
+}
+
+/* The insertion marks are the Act board's, drawn on this card's rows: a line in
+   the gap above the row it will precede, and a line under the list for a drop
+   at the end. */
+.home-task-list > li.is-drop-before {
+  position: relative;
+}
+
+.home-task-list > li.is-drop-before::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: -0.18rem;
+  right: -0.18rem;
+  top: -0.34rem;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.home-task-list.is-drop-end::after {
+  content: "";
+  height: 2px;
+  margin-top: 0.1rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+/* The row the hand is carrying stays in flow as a faded placeholder, exactly as
+   the Act board's lifted card does. */
+.home-task-row.is-dragging {
+  opacity: 0.38;
+}
+
+.home-task-row__open {
+  cursor: grab;
+}
+
+/* The card's way into the Kanban board, at the quiet end of the card: the same
+   muted ink as the Recurring heading's link, right-aligned with the card's own
+   edge, and taking the accent only when the hand arrives. */
+.home-task-card__more {
+  align-self: flex-end;
+  /* No rule above it: the footer is one quiet link, not another section of the
+     card. The gap above it is the card's own flow, not a border's padding. */
+  border-top: 0;
+  padding-top: 0;
+  text-align: right;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+
+.home-task-card__more:hover {
+  color: var(--accent);
 }
 
 /* A column's own count: the number of tasks the head stands for, on the same
@@ -6433,6 +6594,45 @@ a.home-mini-list__link:hover {
 
 .home-task-detail .task-week-item legend {
   grid-column: 1 / -1;
+}
+
+/* The detail popover's foot: the card's one destructive action, set apart from
+   the fields above it so a field's edge cannot be mistaken for its own. */
+.home-task-detail__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.home-task-detail__delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--destructive) 38%, var(--border));
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--destructive);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-task-detail__delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+}
+
+.home-task-detail__delete:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.home-task-detail__delete:disabled {
+  opacity: 0.55;
+  cursor: progress;
 }
 
 /* —— Form feedback —— */
@@ -6678,6 +6878,20 @@ a.home-mini-list__link:hover {
   flex: 0 1 56rem;
   width: 56rem;
   max-width: 100%;
+  /* A page of paper, not a card: focus mode is the one sheet whose edge *is*
+     the document, and a sheet of notepaper has cut corners rather than a
+     panel's radius. The frame's hairline and shadow stay — they are what make
+     it read as paper rather than a hole in the page — and nothing else in the
+     app changes shape. */
+  border-radius: 0;
+}
+
+/* The clip inside the panel carries the corner cut (the frame moved its
+   `overflow: hidden` here so settings' floating search can cross the top edge);
+   it has to follow the panel's own corner or the page's fill would still be
+   rounded inside a square border. */
+.sheet-overlay__panel--focus .sheet-overlay__clip {
+  border-radius: 0;
 }
 
 /* The page behind focus mode is texture, not context: it is blurred harder than
@@ -17600,10 +17814,48 @@ button.chat-panel__activity-line:hover {
   color: var(--accent);
 }
 
-/* Inside the block the manage link has no slack to push down, so it sits at the
-   foot of the list like a quiet footer rather than floating. */
+/* The block's heading line: the title and its count at the start, the manage
+   link at the far end. The link is the block's one way out, so it belongs on the
+   same line as the heading it is about — a separate footer row cost the card a
+   line of height and read as another list item. */
+.home-recurring__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.home-recurring__title {
+  margin-bottom: 0;
+}
+
+/* The count is a number in brackets, drawn by the sheet so the DOM still says a
+   number: the rigs read the heading's count as a value, and the brackets are the
+   operator's reading, not part of the value. */
+.home-recurring__count::before {
+  content: "[";
+}
+
+.home-recurring__count::after {
+  content: "]";
+}
+
+/* At rest the link is quiet — the block's rows are the thing to read — and it
+   takes the accent when the hand arrives, like the card's other links. */
 .home-recurring__manage {
-  margin-top: 0;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.home-recurring__manage:hover {
+  color: var(--accent);
 }
 
 /* —— The Task Manager's recurring tasks —— */

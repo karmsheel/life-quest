@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>LifeQuest vault notice harness</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // A harness that never becomes ready must fail with the renderer's own
+      // words, not with a watchdog: the driver reads this list.
+      window.__harnessErrors = [];
+      window.addEventListener("error", (event) => {
+        window.__harnessErrors.push(String(event.message || event.error));
+      });
+      window.addEventListener("unhandledrejection", (event) => {
+        window.__harnessErrors.push(String(event.reason));
+      });
+      // The harness names an unmodelled bridge call through console.error; keep
+      // those words, because the named call is the whole diagnosis.
+      const consoleError = console.error.bind(console);
+      console.error = (...args) => {
+        window.__harnessErrors.push(args.map(String).join(" "));
+        consoleError(...args);
+      };
+    </script>
+    <script type="module" src="./vault-notice.tsx"></script>
+  </body>
+</html>

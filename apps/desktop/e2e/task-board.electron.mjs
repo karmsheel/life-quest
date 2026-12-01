@@ -646,7 +646,7 @@ async function main() {
       !standard.briefSection &&
       !standard.taskPageText &&
       JSON.stringify(standard.sectionTitles) ===
-        JSON.stringify(["Run an agent", "Recent activity"]),
+        JSON.stringify(["Recurring tasks", "Run an agent", "Recent activity"]),
     `badge=${standard.alignmentBadge}, brief=${standard.briefSection}, ` +
       `text=${standard.taskPageText}, sections=${JSON.stringify(standard.sectionTitles)}`,
   );

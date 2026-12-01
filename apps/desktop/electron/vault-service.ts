@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   amendDecision,
   applyScriptBlock,
@@ -329,8 +329,17 @@ let currentRoot: string | null = null;
 let currentVaultId: string | null = null;
 let currentLens: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
-/** Last-known mtimes for doctrine files (why/what/how.md) under the open vault. */
-let doctrineMtimes: Map<string, number> = new Map();
+/**
+ * What the open vault's tracked files looked like when the app last read them.
+ *
+ * The mtime is the cheap half: it says "look again". The digest is the half that
+ * decides. A file whose bytes are byte-identical is not news — a sync client, an
+ * editor's save, or this app's own atomic rewrite can all move an mtime without
+ * changing a character, and a prompt the operator can do nothing about is worse
+ * than no prompt.
+ */
+type DoctrineFingerprint = { mtimeMs: number; size: number; digest: string };
+let doctrineBaseline: Map<string, DoctrineFingerprint> = new Map();
 /** Last MCP start error, surfaced in Settings while a vault is open. */
 let mcpError: string | null = null;
 
@@ -470,10 +479,40 @@ function adapterSecretStore(): AdapterSecretStore {
   };
 }
 
-/** Snapshot mtimes for all doctrine markdown files under the vault. */
-async function captureDoctrineMtimes(root: string): Promise<void> {
+/**
+ * The digest of a file's bytes, or null when it is gone.
+ *
+ * The doctrine files and the two store files are small (a few KB), so a full
+ * read is cheaper than keeping a second copy of every document in memory just to
+ * compare it.
+ */
+async function fingerprintFile(filePath: string): Promise<DoctrineFingerprint | null> {
+  try {
+    const bytes = await fs.readFile(filePath);
+    return {
+      mtimeMs: (await fs.stat(filePath)).mtimeMs,
+      size: bytes.byteLength,
+      digest: createHash("sha256").update(bytes).digest("hex"),
+    };
+  } catch {
+    // Missing file — omitted from the baseline, which makes a later appearance
+    // an addition rather than a phantom change (the path is simply not tracked).
+    return null;
+  }
+}
+
+/**
+ * Read the tracked files as the vault on disk is now: every area's doctrine
+ * markdown, the Map store and About me, and Goals.
+ *
+ * Called when the app reads the vault (open, refresh, create) and after every
+ * write the app itself makes, so "changed on disk" means "changed since the app
+ * last looked", never "since some checkpoint only the IPC door knew about".
+ */
+async function captureDoctrineBaseline(root: string): Promise<void> {
   const paths = vaultPaths(root);
-  const next = new Map<string, number>();
+  const next = new Map<string, DoctrineFingerprint>();
+  const tracks: string[] = [];
   try {
     const domainEntries = await fs.readdir(paths.domainsDir, {
       withFileTypes: true,
@@ -481,49 +520,75 @@ async function captureDoctrineMtimes(root: string): Promise<void> {
     for (const entry of domainEntries) {
       if (!entry.isDirectory()) continue;
       for (const kind of DOCUMENT_KINDS) {
-        const filePath = paths.documentMd(entry.name, kind);
-        try {
-          const st = await fs.stat(filePath);
-          next.set(filePath, st.mtimeMs);
-        } catch {
-          // Missing doctrine file — omit from snapshot.
-        }
-      }
-    }
-    // Watch Map store and Goals files so external edits surface in the focus reload prompt.
-    for (const mapFile of [paths.mapJson, paths.aboutMd, paths.goalsJson]) {
-      try {
-        const st = await fs.stat(mapFile);
-        next.set(mapFile, st.mtimeMs);
-      } catch {
-        // Map store not yet created — omit.
+        tracks.push(paths.documentMd(entry.name, kind));
       }
     }
   } catch {
-    // No domains dir — empty snapshot.
+    // No domains dir — the store files below are still tracked.
   }
-  doctrineMtimes = next;
+  // Watch the Map store and Goals files so external edits surface in the
+  // focus reload prompt.
+  tracks.push(paths.mapJson, paths.aboutMd, paths.goalsJson);
+  for (const filePath of tracks) {
+    const fingerprint = await fingerprintFile(filePath);
+    if (fingerprint) next.set(filePath, fingerprint);
+  }
+  doctrineBaseline = next;
 }
 
 /**
- * Re-stat tracked doctrine files. Returns paths whose mtimeMs differs from
- * the last snapshot (or that are missing). Does not update the snapshot so
- * the UI can keep prompting until the user reloads.
- * Runs on the vault write queue so mtime reads do not race in-flight writes.
+ * Move the baseline past writes this process just made through a door that does
+ * not go through the IPC wrappers above.
+ *
+ * The MCP door — the companion's only way to write — applies map commands
+ * straight through `map-tools.ts`, and deleting an archived area removes its
+ * doctrine files. Neither is a `withVault` caller, so without this the next
+ * focus check reads the app's own work as somebody else's edit and asks the
+ * operator to reload a vault that is already current.
+ *
+ * Queued, not awaited: the read has to land after every write in flight, and a
+ * caller that is itself running inside the queue must never wait on it. Nobody
+ * reads the answer — the next focus check needs the baseline, and it is queued
+ * behind this task.
+ */
+export function rebaselineVaultFiles(): void {
+  if (!currentRoot) return;
+  const root = currentRoot;
+  void enqueue(async () => {
+    await captureDoctrineBaseline(root);
+  }).catch(() => undefined);
+}
+
+/**
+ * Re-stat the tracked files and report the ones whose bytes are not what the app
+ * last read. A missing tracked file counts: the page is older than a vault that
+ * lost a document, and the operator is the one who can put it back.
+ *
+ * Does not update the baseline, so the notice stays up until the operator
+ * reloads or dismisses it. Runs on the vault write queue so the reads do not
+ * race in-flight writes.
  */
 export async function detectExternalDoctrineChanges(): Promise<
   { path: string }[]
 > {
   return enqueue(async () => {
-    if (!currentRoot || doctrineMtimes.size === 0) return [];
+    if (!currentRoot || doctrineBaseline.size === 0) return [];
     const changed: { path: string }[] = [];
-    for (const [filePath, prevMtime] of doctrineMtimes) {
+    for (const [filePath, previous] of doctrineBaseline) {
+      let stat: Awaited<ReturnType<typeof fs.stat>>;
       try {
-        const st = await fs.stat(filePath);
-        if (st.mtimeMs !== prevMtime) {
-          changed.push({ path: filePath });
-        }
+        stat = await fs.stat(filePath);
       } catch {
+        changed.push({ path: filePath });
+        continue;
+      }
+      // The cheap half: an untouched mtime and size cannot hide an edit.
+      if (stat.mtimeMs === previous.mtimeMs && stat.size === previous.size) {
+        continue;
+      }
+      // The half that decides: bytes this app already read are not news.
+      const fingerprint = await fingerprintFile(filePath);
+      if (!fingerprint || fingerprint.digest !== previous.digest) {
         changed.push({ path: filePath });
       }
     }
@@ -556,7 +621,7 @@ async function rememberOpen(snapshot: VaultSnapshot): Promise<void> {
   if (persisted !== null && currentLens === null) {
     await setActiveDomain(snapshot.lifequest.id, null);
   }
-  await captureDoctrineMtimes(snapshot.rootPath);
+  await captureDoctrineBaseline(snapshot.rootPath);
   // Whether this install has a pre-vault world must be read BEFORE this open is
   // recorded as recent: afterwards every install looks like it had a previous
   // vault, and a fresh install whose machine happens to have Hermes on PATH
@@ -885,7 +950,7 @@ export async function vaultGetSnapshot(): Promise<Result<VaultSnapshot | null>> 
     if (!currentRoot) return { ok: true, value: null };
     const res = await openVault(currentRoot);
     if (res.ok) {
-      await captureDoctrineMtimes(currentRoot);
+      await captureDoctrineBaseline(currentRoot);
     }
     return res;
   });
@@ -901,7 +966,7 @@ export async function domainCreate(input: {
 }): Promise<Result<DomainRecord>> {
   return withVault(async (root) => {
     const res = await createDomain(root, input);
-    if (res.ok) await captureDoctrineMtimes(root);
+    if (res.ok) await captureDoctrineBaseline(root);
     return res;
   });
 }
@@ -958,7 +1023,7 @@ export async function onboardingConfirm(
 ): Promise<Result<OnboardingConfirmResult>> {
   return withVault(async (root) => {
     const res = await confirmOnboarding(root, options);
-    if (res.ok) await captureDoctrineMtimes(root);
+    if (res.ok) await captureDoctrineBaseline(root);
     return res;
   });
 }
@@ -982,6 +1047,9 @@ export async function domainDelete(
 ): Promise<Result<{ slug: string }>> {
   return withVault(async (root) => {
     const res = await deleteDomain(root, slug);
+    // The area's doctrine files went with it: re-read the baseline or the next
+    // focus check reports the app's own delete as an outside edit.
+    if (res.ok) await captureDoctrineBaseline(root);
     if (res.ok && currentLens === slug && currentVaultId) {
       currentLens = null;
       await setActiveDomain(currentVaultId, null);
@@ -1394,10 +1462,9 @@ export async function documentSave(
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
     const res = await saveDocument(root, slug, kind, bodyMarkdown, title);
-    if (res.ok) {
-      const filePath = vaultPaths(root).documentMd(slug, kind);
-      doctrineMtimes.set(filePath, res.value.mtimeMs);
-    }
+    // The save rewrote one tracked file; the baseline moves with it so the next
+    // focus check does not report the app's own edit.
+    if (res.ok) await captureDoctrineBaseline(root);
     return res;
   });
 }
@@ -1409,10 +1476,7 @@ export async function documentSetLocked(
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
     const res = await setDocumentLocked(root, slug, kind, locked, USER_ACTOR);
-    if (res.ok) {
-      const filePath = vaultPaths(root).documentMd(slug, kind);
-      doctrineMtimes.set(filePath, res.value.mtimeMs);
-    }
+    if (res.ok) await captureDoctrineBaseline(root);
     return res;
   });
 }
@@ -1598,7 +1662,7 @@ export async function decisionResolve(
     const res = await resolveDecision(root, id, resolution);
     // Approval rewrites a doctrine file — refresh mtimes to avoid false stale.
     if (res.ok) {
-      await captureDoctrineMtimes(root);
+      await captureDoctrineBaseline(root);
       // The card the operator just answered must be answered on the next read,
       // without a re-read to learn it: patching is what keeps an approve burst
       // free of list scans.

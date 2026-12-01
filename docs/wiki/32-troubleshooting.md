@@ -14,7 +14,7 @@ it. It only describes controls and messages the app actually has. Start from
 | The splash (logo over the window) | For the first ~1.5–2 s of any launch | The app's own boot is still running |
 | The **LifeQuest companion** setup card | Whenever the companion is not `ready` | Which companion failure it is, **Recheck**, the boot companion picker, and the Pi endpoint form |
 | The welcome page | No vault open | **Create vault**, **Open vault**, **Recent vaults**, and the open error |
-| *Files changed on disk* banner | The vault changed outside the app's own writes | A **Reload** button |
+| *Files changed on disk* notice | A tracked vault file's bytes changed outside the app | **Reload** and **Dismiss** |
 | The chat dock | A new vault, or the companion's answers | The **Welcome to LifeQuest** onboarding card |
 | Settings → Hermes | Anytime | Companion status, **Agents in this vault**, **MCP doors**, **Recheck** |
 | Settings → Areas | Locked areas are missing | **Unlock another area**, **Your areas**, **Archived** |
@@ -244,10 +244,18 @@ Vault shows the open vault's **Name**, **Id** and **Path** so you can confirm fi
 
 ### Files changed on disk
 
-When the vault changes outside the app's own writes — a sync client, another editor,
-a second copy — a **Files changed on disk** banner appears with a **Reload** button.
-Press it to re-read the vault. The app is not broken; its snapshot is older than the
-files.
+When a tracked file's bytes change outside the app — a sync client, another editor,
+a second copy — a small **Files changed on disk** notice appears at the bottom of the
+window with **Reload** and **Dismiss**. Reload re-reads the vault; Dismiss closes the
+notice and leaves the screen as it is. The app is not broken; its snapshot is older
+than the files.
+
+The notice does not appear for the app's own writes: a document you edit, a task the
+companion ticks, an area you delete all move the baseline the notice compares against.
+A file that was only *touched* — same bytes, new timestamp — is not a change either,
+which is what keeps a sync client's churn quiet. The tracked files are every area's
+`premise.md`, `what.md`, `why.md` and `how.md`, plus `.lifequest/map.json`,
+`.lifequest/about.md` and `.lifequest/goals.json`.
 
 ### Agent changes are not showing up
 
@@ -369,7 +377,7 @@ The app writes no log file of its own. Output goes to:
 
 | Situation | What to do |
 |---|---|
-| A page looks stale after an external edit | **Reload** in the *Files changed on disk* banner, or `Ctrl+R` |
+| A page looks stale after an external edit | **Reload** in the *Files changed on disk* notice, or `Ctrl+R` |
 | A renderer change you made is not visible | HMR normally handles it; `Ctrl+R` if it missed one |
 | A main-process or preload change in dev | Nothing — `npm run dev` rebundles and relaunches |
 | The companion state is wrong but the app is alive | **Recheck** on the setup card or in Settings → Hermes |

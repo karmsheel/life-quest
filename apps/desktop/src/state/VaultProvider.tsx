@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { X } from "lucide-react";
 import type { Result, VaultSettings, VaultSnapshot } from "@lifequest/vault-core";
 import {
   domainLens,
@@ -34,7 +35,7 @@ export type VaultContextValue = {
   activeSlug: string | null;
   /** True until first vaultGetSnapshot completes. */
   booting: boolean;
-  /** True when doctrine files changed on disk since last load. */
+  /** True when a tracked vault file's bytes differ from what the app last read. */
   stale: boolean;
   /**
    * Increments after a successful vault refresh / open / create so open
@@ -45,6 +46,14 @@ export type VaultContextValue = {
   error: string | null;
   busy: boolean;
   refresh: () => Promise<void>;
+  /**
+   * Drop the "changed on disk" notice without re-reading the vault.
+   *
+   * The notice is a warning, not a gate: a vault that a sync client touched, or
+   * an edit the operator already made in another window, must not cost a reload
+   * to clear. `refresh()` remains the way to take the new bytes.
+   */
+  dismissStale: () => void;
   /** Patch vault settings without reloading doctrine editors. */
   updateSettings: (
     patch: Partial<VaultSettings>,
@@ -259,6 +268,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   const clearError = useCallback(() => setError(null), []);
 
+  const dismissStale = useCallback(() => setStale(false), []);
+
   const createVault = useCallback(
     async (name?: string): Promise<boolean> => {
       setBusy(true);
@@ -349,6 +360,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       error,
       busy,
       refresh,
+      dismissStale,
       updateSettings,
       setLens,
       setActiveSlug,
@@ -370,6 +382,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       error,
       busy,
       refresh,
+      dismissStale,
       updateSettings,
       setLens,
       setActiveSlug,
@@ -385,15 +398,23 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   return (
     <VaultContext.Provider value={value}>
       {stale && snapshot ? (
-        <div className="vault-stale-banner" role="status">
-          <p>Files changed on disk</p>
+        <div className="vault-notice" role="status">
+          <p className="vault-notice__text">Files changed on disk</p>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary vault-notice__action"
             onClick={() => void refresh()}
             disabled={busy}
           >
             Reload
+          </button>
+          <button
+            type="button"
+            className="vault-notice__dismiss"
+            onClick={dismissStale}
+            aria-label="Dismiss"
+          >
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
       ) : null}

@@ -129,14 +129,16 @@ describe("dashboard arrange e2e", () => {
       "sys:pending-decisions",
       "sys:recent-log",
     ]);
-    // The board is wide enough for three minimum cards on a line: the slot rule
-    // and the keyboard's line moves are claims about a board that wraps, and a
-    // one-card-wide board would make them vacuous. The track count is no longer
-    // the measure of that — cards are measured from their content and drawn in
-    // layout units a quarter of a cell wide, so the tracks outnumber the cards by
-    // design and three of them mean nothing.
+    // The board is wide enough for more than one minimum card on a line: the
+    // slot rule and the keyboard's line moves are claims about a board that
+    // wraps, and a one-card-wide board would make them vacuous. Two is the honest
+    // floor now that Today & this week asks for two design cells — at the
+    // standard window it takes half a line, so the board's rows hold two cards
+    // rather than three. The track count is no longer the measure of that:
+    // cards are measured from their content and drawn in layout units a quarter
+    // of a cell wide, so the tracks outnumber the cards by design.
     assert.ok(
-      report.checks.minCardsPerLine >= 3,
+      report.checks.minCardsPerLine >= 2,
       `the harness board holds only ${report.checks.minCardsPerLine} minimum cards a line`,
     );
     assert.ok(
