@@ -873,7 +873,18 @@ async function main() {
   );
   // The offer the operator can still install must survive those failures: the
   // session's cached answer is what `update:install` validates against.
-  const afterFailures = await run(`window.lifequest.updateCheck()`);
+  //
+  // A probe can land while a failing read is still in flight and get that read's
+  // rejection back, so wait for the session to settle rather than sampling once.
+  const afterFailures = await (async () => {
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      const answer = await run("window.lifequest.updateCheck()");
+      if (answer?.ok === true && answer.decision?.state === "available") return answer;
+      if (Date.now() > deadline) return answer;
+      await sleep(100);
+    }
+  })();
   states.afterFailures = afterFailures;
   check(
     "a failed watch read does not erase the session's answered offer",

@@ -583,7 +583,14 @@ export type UpdateCheckOptions = {
 export async function checkForUpdate(
   options: UpdateCheckOptions = {},
 ): Promise<UpdateCheckResult> {
-  if (!options.force && sessionCheck) return sessionCheck;
+  if (!options.force) {
+    // The session's settled answer outranks a read that is still on its way: a
+    // caller who did not ask for the network (the renderer mounting, a dialog
+    // opening) should not be handed a rejection from the watch's in-flight tick
+    // and lose the offer on screen.
+    if (sessionAnswer) return sessionAnswer;
+    if (sessionCheck) return sessionCheck;
+  }
 
   // The answer to fall back to if a background read cannot reach the feed.
   const previousCheck = sessionCheck;

@@ -102,7 +102,7 @@ const bridge: Record<string, unknown> = {
     calls.openRoll.push(url);
     return ok(true);
   },
-  updateInstall: () => Promise.resolve({ ok: true as const, launched: true as const, installer: "", bytes: 0 }),
+  updateInstall: () => Promise.resolve({ ok: true as const, launched: true as const, installer: "" }),
   onUpdateProgress: () => () => {},
   // The theme provider subscribes to the theme folder's watcher and reads the
   // folder on mount. They are real bridge calls the shell makes; without stubs
