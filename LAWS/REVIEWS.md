@@ -49,10 +49,13 @@ Week start is a vault setting and cannot change while weekly review or planning 
   `<!-- /lifequest:metrics:overall -->`, with one row per definition of every
   live area in notebook order: area, metric, this period, previous period, delta.
 - A figure MUST print its label, value with unit, the window it read, the as-of
-  instant at local minute precision, and its provenance (the events key or the
-  source database). A window with no rows MUST print the no-rows sentence or
-  `—`, never a fabricated 0; a delta MUST be the signed change of the two
-  DISPLAYED values and MUST be `—` when either side has no data.
+  instant at local minute precision, and its provenance (the events key, the
+  source database, or the Notebox with the scope it counted). A window with no
+  rows MUST print the no-rows sentence or `—`, never a fabricated 0; a delta
+  MUST be the signed change of the two DISPLAYED values and MUST be `—` when
+  either side has no data. The one source whose zero is measured is a Notebox
+  count: the chain is complete, so a signals figure MUST print `0 captures`
+  for a window with no captures rather than the no-rows sentence.
 - A figure's window MUST say `(period to date)` while the pass runs before the
   window's end date, because a review window opens before its period ends.
 - Placement MUST replace a block by its own markers and MUST preserve every
@@ -136,6 +139,11 @@ _As of 2026-11-27 15:59 · Previous period: 2026-10-05 → 2026-10-11_
   suffix, magnitude) is applied to the printed value only, never to the query.
 - Figures are written from the area's metric definitions through one
   `getMetricsSummary` read per definition; there is no second aggregation path.
+- A `signals` metric MUST count Notebox captures by the capture's own local
+  day inside the review window, MUST fold with `count` only, and MUST NOT copy
+  captures into a database. Its `area` scope MUST mean the captures filed to the
+  definition's area (unfiled captures are the base area's); its status filter
+  MUST read the capture's CURRENT triage state, never a state the window held.
 - Figures refresh on Start while the notebook is unlocked and freeze at lock.
 - A `lifequest-snapshot` fence the operator wrote still runs in the same pass and
   writes its own marker block, so a custom figure and the definitions' figures

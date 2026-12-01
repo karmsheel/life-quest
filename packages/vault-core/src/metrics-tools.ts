@@ -30,7 +30,12 @@ export const METRICS_TOOL_DEFS: MapToolDef[] = [
       'source "derived" runs ONE view spec over any database in the area — pass spec {databaseId, title, presentation:"metric", ' +
       'groupBy:null, timeColumnId, filters, measure, measureColumnId} (one number per period; no blocks, grouping, series or ' +
       'limit). source "events" logs dated rows with log_metric: pass eventKey (the metric cell value those rows carry) and no ' +
-      'spec. aggregation is sum, count, last or avg. A NEW id applies immediately and is logged. An EXISTING id files a pending ' +
+      'spec. source "signals" counts Notebox captures by the day they were captured: pass signalScope ("vault" for every area, ' +
+      '"area" for this area only) and optionally signalKinds (text/image/file/link), signalTypes (thought/idea/notice/other) or ' +
+      "signalStatuses (inbox/triaged/acting/done/dropped). Omit a filter to count every value; only the status filter looks at " +
+      "the capture's CURRENT state, so a status filter answers \"still open from this period\" while the window itself is the " +
+      'capture day. aggregation is sum, count, last or avg — "count" only for signals. ' +
+      "A NEW id applies immediately and is logged. An EXISTING id files a pending " +
       "UPDATE Decision (the result names its decisionId) and changes nothing until the operator approves it — call the tool " +
       "again with the same payload only if you want the same pending card back.",
     parameters: {
@@ -43,7 +48,7 @@ export const METRICS_TOOL_DEFS: MapToolDef[] = [
         },
         label: { type: "string", description: "The operator-facing name, e.g. 'Training minutes'." },
         unit: { type: "string", description: "Display-only unit: 'minutes', 'sessions', 'pages', 'ZAR', …" },
-        source: { type: "string", enum: ["derived", "events"] },
+        source: { type: "string", enum: ["derived", "events", "signals"] },
         aggregation: { type: "string", enum: ["sum", "count", "last", "avg"] },
         spec: {
           type: "object",
@@ -54,6 +59,30 @@ export const METRICS_TOOL_DEFS: MapToolDef[] = [
         eventKey: {
           type: "string",
           description: 'events metrics only: the metric cell value logged rows carry, e.g. "training".',
+        },
+        signalScope: {
+          type: "string",
+          enum: ["vault", "area"],
+          description:
+            'signals metrics only: "vault" counts every area\'s captures, "area" only those filed to the ' +
+            "definition's area (unfiled captures belong to Life). Defaults to vault.",
+        },
+        signalKinds: {
+          type: "array",
+          items: { type: "string", enum: ["text", "image", "file", "link"] },
+          description:
+            "signals metrics only: count these capture kinds. Omit for every kind — text is a capture with no attachment.",
+        },
+        signalTypes: {
+          type: "array",
+          items: { type: "string", enum: ["thought", "idea", "notice", "other"] },
+          description: "signals metrics only: count these signal types. Omit for every type.",
+        },
+        signalStatuses: {
+          type: "array",
+          items: { type: "string", enum: ["inbox", "triaged", "acting", "done", "dropped"] },
+          description:
+            "signals metrics only: count captures whose CURRENT triage state is one of these. Omit for every state.",
         },
         direction: { type: "string", enum: ["higher-is-better", "lower-is-better", "neutral"] },
         target: { type: "number", description: "Optional target number; null means none." },
@@ -154,6 +183,10 @@ function definitionView(definition: {
   target?: number | null;
   formatting?: unknown;
   eventKey?: string;
+  signalScope?: string;
+  signalKinds?: string[];
+  signalTypes?: string[];
+  signalStatuses?: string[];
   spec?: unknown;
   createdBy: string;
   createdAt: string;
@@ -170,6 +203,12 @@ function definitionView(definition: {
     target: definition.target ?? null,
     formatting: definition.formatting ?? null,
     ...(definition.eventKey !== undefined ? { eventKey: definition.eventKey } : {}),
+    ...(definition.signalScope !== undefined ? { signalScope: definition.signalScope } : {}),
+    ...(definition.signalKinds !== undefined ? { signalKinds: definition.signalKinds } : {}),
+    ...(definition.signalTypes !== undefined ? { signalTypes: definition.signalTypes } : {}),
+    ...(definition.signalStatuses !== undefined
+      ? { signalStatuses: definition.signalStatuses }
+      : {}),
     ...(definition.spec !== undefined ? { spec: definition.spec } : {}),
     createdBy: definition.createdBy,
     createdAt: definition.createdAt,
@@ -201,6 +240,21 @@ export async function executeMetricsTool(
           ? { spec: args.spec as DefineMetricInput["spec"] }
           : {}),
         ...(typeof args.eventKey === "string" ? { eventKey: args.eventKey } : {}),
+        ...(typeof args.signalScope === "string"
+          ? { signalScope: args.signalScope as DefineMetricInput["signalScope"] }
+          : {}),
+        ...(Array.isArray(args.signalKinds)
+          ? { signalKinds: args.signalKinds as NonNullable<DefineMetricInput["signalKinds"]> }
+          : {}),
+        ...(Array.isArray(args.signalTypes)
+          ? { signalTypes: args.signalTypes as NonNullable<DefineMetricInput["signalTypes"]> }
+          : {}),
+        ...(Array.isArray(args.signalStatuses)
+          ? {
+              signalStatuses:
+                args.signalStatuses as NonNullable<DefineMetricInput["signalStatuses"]>,
+            }
+          : {}),
         ...(typeof args.direction === "string"
           ? { direction: args.direction as DefineMetricInput["direction"] }
           : {}),

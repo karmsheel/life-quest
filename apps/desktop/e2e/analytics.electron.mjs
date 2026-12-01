@@ -13,6 +13,10 @@
  *   analytics.png   the matrix on the Life lens: eight period columns, the
  *                   Health and Finance area groups, values with their units,
  *                   no-data markers and deltas, on the table surface.
+ *   analytics-notebox.png
+ *                   the matrix after the six standard Notebox metrics were
+ *                   installed: the Notebox captures row with its counts, and
+ *                   the install's status line on the page.
  *
  * What this rig claims, and what makes each claim falsifiable:
  *
@@ -58,7 +62,11 @@
  *     second transport.
  * 15. The empty read is an empty STATE: a lens with no definitions shows
  *     `analytics-empty`, never an empty grid with fake zeros.
- * 16. No bridge call this rig does not model, and no console error.
+ * 16. The Notebox source: its row and cell are drawn from served counts, the
+ *     cell is a reading rather than a door, the form sends a signals draft
+ *     (scope, kinds/statuses, count) and the one-click set installs into the
+ *     lens area and reloads the matrix.
+ * 17. No bridge call this rig does not model, and no console error.
  *
  * NOT covered here: that any of it reaches disk (that is the engine's
  * `tests/analytics-engine-e2e.test.ts`), and the shell's own rails/lens visuals
@@ -180,6 +188,7 @@ const SAMPLE = `(() => {
       value: el.getAttribute("data-value"),
       delta: el.getAttribute("data-delta"),
       nodata: el.getAttribute("data-nodata"),
+      static: el.getAttribute("data-static"),
     }));
   const panel = tid("analytics-cell-panel");
   const isEventRow = (id) => {
@@ -250,9 +259,14 @@ const SAMPLE = `(() => {
       database: field("analytics-metric-database"),
       measure: field("analytics-metric-measure"),
       dateColumn: field("analytics-metric-date"),
+      signalPreset: field("analytics-metric-signal-preset"),
+      signalScope: field("analytics-metric-signal-scope"),
       save: Boolean(tid("analytics-metric-save")),
     },
     derivedHint: text(tid("analytics-metric-derived-hint")),
+    signalHint: text(tid("analytics-metric-signal-hint")),
+    noteboxStatus: text(tid("analytics-notebox-status")),
+    noteboxButton: Boolean(tid("analytics-notebox-metrics")),
     proposalStatus: text(tid("analytics-proposal-status")),
     deleteConfirm: {
       panel: Boolean(tid("analytics-metric-delete-panel")),
@@ -268,6 +282,7 @@ const SAMPLE = `(() => {
     eventsInputs: window.analyticsRigEventsInputs ?? [],
     logInputs: window.analyticsRigLogInputs ?? [],
     defineInputs: window.analyticsRigDefineInputs ?? [],
+    noteboxInputs: window.analyticsRigNoteboxInputs ?? [],
     metricGets: window.analyticsRigMetricGets ?? [],
     proposals: window.analyticsRigProposals ?? [],
     dbListInputs: window.analyticsRigDbListInputs ?? [],
@@ -1675,6 +1690,234 @@ async function main() {
     }
     if (asked.sessions.length <= sessionsBefore) {
       failure("ask-companion did not create the chat it opened the dock onto");
+    }
+  }
+
+  // ── 12b. the Notebox source: a signals row, its static cell, the form, the set ─
+  {
+    const lastWeekAgain = weekly[weekly.length - 1];
+    if (!lastWeekAgain) throw new Error("the fixture has no last weekly period");
+    await frames(win);
+    const withNotebox = await sample(win);
+    const noteboxCell = cellOf(
+      withNotebox,
+      `analytics-cell-health-notebox-1-captures-${lastWeekAgain.period}`,
+    );
+    const noteboxMatrixRow = withNotebox.rows.find(
+      (row) => row.testid === "analytics-row-health-notebox-1-captures",
+    );
+    checks.notebox = {
+      row: noteboxMatrixRow ?? null,
+      cell: noteboxCell,
+    };
+    if (!noteboxMatrixRow) {
+      failure(
+        `the matrix has no Notebox captures row (drawn: ${JSON.stringify(
+          withNotebox.rows.map((row) => row.testid),
+        )})`,
+      );
+    }
+    if (!noteboxCell) {
+      failure(
+        `the Notebox captures cell (analytics-cell-health-notebox-1-captures-${lastWeekAgain.period}) is not drawn`,
+      );
+    } else {
+      if (noteboxCell.static !== "true") {
+        failure(
+          "a Notebox cell is a button; a signals count has no period rows to open, so the cell must be a reading",
+        );
+      }
+      if (!String(noteboxCell.value ?? "").includes("3 captures")) {
+        failure(
+          `the Notebox cell prints ${JSON.stringify(
+            noteboxCell.value,
+          )}, expected the served "3 captures"`,
+        );
+      }
+    }
+
+    // The form's third source: scope and what-to-count, count implied.
+    if (!(await clickTestId(win, "analytics-new-metric"))) {
+      failure("the page has no New metric control for the Notebox leg");
+    } else {
+      await waitFor(
+        win,
+        `Boolean(document.querySelector('[data-testid="analytics-metric-form"]'))`,
+        "the New metric form for the Notebox leg",
+      );
+      const signalsSet = await setSelectValue(win, "analytics-metric-source", "signals");
+      if (signalsSet !== "signals") {
+        failure("the New metric form has no Notebox source option");
+      }
+      try {
+        await waitFor(
+          win,
+          `Boolean(document.querySelector('[data-testid="analytics-metric-signal-preset"]'))`,
+          "the Notebox form's what-to-count select",
+        );
+      } catch (error) {
+        failure(String(error instanceof Error ? error.message : error));
+      }
+      await setSelectValue(win, "analytics-metric-area", "health");
+      await setField(win, "analytics-metric-label", "Open notes");
+      const presetSet = await setSelectValue(
+        win,
+        "analytics-metric-signal-preset",
+        "open",
+      );
+      const scopeSet = await setSelectValue(
+        win,
+        "analytics-metric-signal-scope",
+        "vault",
+      );
+      await frames(win);
+      const noteboxForm = await sample(win);
+      // `field()` answers the control, not its text: the value is what the save
+      // will send, so that is what this leg compares.
+      const unitValue = noteboxForm.metricForm.unit?.value ?? null;
+      const aggregationValue = noteboxForm.metricForm.aggregation?.value ?? null;
+      checks.noteboxForm = {
+        unit: unitValue,
+        aggregation: aggregationValue,
+        hint: noteboxForm.signalHint,
+        presetSet,
+        scopeSet,
+      };
+      if (unitValue !== "captures") {
+        failure(
+          `the Notebox form's unit is ${JSON.stringify(
+            unitValue,
+          )}, expected the offered "captures"`,
+        );
+      }
+      if (aggregationValue !== "count") {
+        failure(
+          `the Notebox form's aggregation is ${JSON.stringify(
+            aggregationValue,
+          )}, expected count`,
+        );
+      }
+      if (!String(noteboxForm.signalHint ?? "").includes("Still open")) {
+        failure("the Notebox form does not explain the still-open state");
+      }
+      if (!(await clickTestId(win, "analytics-metric-save"))) {
+        failure("the Notebox form has no save button");
+      } else {
+        try {
+          await waitFor(
+            win,
+            `(window.analyticsRigDefineInputs ?? []).some((input) => input.definition?.source === "signals")`,
+            "the Notebox form's metricDefine",
+          );
+          await waitFor(
+            win,
+            `Boolean(document.querySelector('[data-testid="analytics-row-health-open-notes"]'))`,
+            "the matrix to reload with the Notebox metric row",
+          );
+        } catch (error) {
+          failure(String(error instanceof Error ? error.message : error));
+        }
+        await frames(win);
+        const afterSave = await sample(win);
+        const definition = afterSave.defineInputs
+          .filter((input) => input.definition?.source === "signals")
+          .pop();
+        checks.noteboxForm.input = definition ?? null;
+        checks.noteboxForm.rowPresent = afterSave.rows.some(
+          (row) => row.testid === "analytics-row-health-open-notes",
+        );
+        if (!definition) {
+          failure("the Notebox form did not call metricDefine with a signals draft");
+        } else {
+          const draft = definition.definition ?? {};
+          if (definition.area !== "health") {
+            failure(`the Notebox definition's area is ${JSON.stringify(definition.area)}, expected health`);
+          }
+          if (draft.aggregation !== "count") {
+            failure(`the Notebox draft's aggregation is ${JSON.stringify(draft.aggregation)}, expected count`);
+          }
+          if (draft.signalScope !== "vault") {
+            failure(`the Notebox draft's scope is ${JSON.stringify(draft.signalScope)}, expected vault`);
+          }
+          if (
+            !Array.isArray(draft.signalStatuses) ||
+            !draft.signalStatuses.includes("inbox") ||
+            !draft.signalStatuses.includes("triaged") ||
+            !draft.signalStatuses.includes("acting")
+          ) {
+            failure(
+              `the Notebox draft's statuses are ${JSON.stringify(
+                draft.signalStatuses,
+              )}, expected the three open states`,
+            );
+          }
+          if (draft.signalKinds !== undefined) {
+            failure("a still-open Notebox draft must not also carry a kind filter");
+          }
+          if (draft.eventKey !== undefined || draft.spec !== undefined) {
+            failure("the Notebox draft carried an events key or a database spec");
+          }
+          if (draft.id !== "open-notes") {
+            failure(`the Notebox draft's id is ${JSON.stringify(draft.id)}, expected open-notes`);
+          }
+        }
+        if (!checks.noteboxForm.rowPresent) {
+          failure("the Notebox metric row did not appear in the matrix after save");
+        }
+      }
+    }
+
+    // The one-click set installs into the lens area (Life when there is no lens).
+    if (!(await clickTestId(win, "analytics-notebox-metrics"))) {
+      failure("the page has no Notebox stats control (analytics-notebox-metrics)");
+    } else {
+      try {
+        await waitFor(
+          win,
+          `(window.analyticsRigNoteboxInputs ?? []).length > 0`,
+          "the Notebox stats install",
+        );
+        await waitFor(
+          win,
+          `Boolean(document.querySelector('[data-testid="analytics-row-life-notebox-1-captures"]'))`,
+          "the matrix to reload with the installed Notebox set",
+        );
+      } catch (error) {
+        failure(String(error instanceof Error ? error.message : error));
+      }
+      await frames(win);
+      const installed = await sample(win);
+      checks.noteboxInstall = {
+        input: installed.noteboxInputs.at(-1) ?? null,
+        status: installed.noteboxStatus,
+        rows: installed.rows
+          .map((row) => row.testid)
+          .filter((id) => id.includes("notebox-")),
+      };
+      if (checks.noteboxInstall.input?.area !== "life") {
+        failure(
+          `the Notebox set installed into ${JSON.stringify(
+            checks.noteboxInstall.input?.area,
+          )}, expected the Life lens's area "life"`,
+        );
+      }
+      if (!String(installed.noteboxStatus ?? "").includes("Added 6")) {
+        failure(
+          `the Notebox install's status reads ${JSON.stringify(
+            installed.noteboxStatus,
+          )}, expected it to report the six definitions`,
+        );
+      }
+      if (!installed.rows.some((row) => row.testid === "analytics-row-life-notebox-6-open")) {
+        failure("the installed set is missing its still-open row");
+      }
+      checks.noteboxScreenshot = {
+        file: path.join(artifactsDir, "analytics-notebox.png"),
+        bytes: await shot(win, "analytics-notebox.png"),
+      };
+      if (checks.noteboxScreenshot.bytes < 20_000) {
+        failure("the analytics-notebox.png screenshot is too small — the page was probably not on screen");
+      }
     }
   }
 

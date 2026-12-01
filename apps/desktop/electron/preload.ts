@@ -750,6 +750,10 @@ const lifequest = {
     area: string;
     definition: MetricDefinitionDraft;
   }) => ipcRenderer.invoke("metrics:define", input) as Promise<Result<unknown>>,
+  // The six standard Notebox metrics, installed into one area at once.
+  metricInstallNotebox: (input: {
+    area: string;
+  }) => ipcRenderer.invoke("metrics:installNotebox", input) as Promise<Result<unknown>>,
   // Editing/deleting a definition is a governed change: these door calls read
   // one definition for the form, or file the proposal (nothing changes until the
   // operator approves the Decision).

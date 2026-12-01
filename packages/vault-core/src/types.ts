@@ -755,9 +755,28 @@ export type ReviewPrepopulateResult = {
 // through the one view engine rather than a second aggregation path.
 // ---------------------------------------------------------------------------
 
-/** Where a metric's rows come from. */
-export const METRIC_SOURCES = ["derived", "events"] as const;
+/**
+ * Where a metric's rows come from.
+ *
+ * `signals` is the Notebox: captures are JSON records, not SQLite rows, so a
+ * signals metric counts them directly instead of copying them into a database
+ * the review would then disagree with.
+ */
+export const METRIC_SOURCES = ["derived", "events", "signals"] as const;
 export type MetricSource = (typeof METRIC_SOURCES)[number];
+
+/** A signals metric counts every area's captures, or one area's own. */
+export const SIGNAL_METRIC_SCOPES = ["vault", "area"] as const;
+export type SignalMetricScope = (typeof SIGNAL_METRIC_SCOPES)[number];
+
+/**
+ * The kind of a capture, decided by the attachment it carries: a plain note is
+ * `text`, and the three attachments are the three other kinds. This is the
+ * Notebox's own vocabulary (what the operator dropped), not the signal `type`
+ * (thought/idea/notice/other), which says what kind of thought it was.
+ */
+export const SIGNAL_METRIC_KINDS = ["text", "image", "file", "link"] as const;
+export type SignalMetricKind = (typeof SIGNAL_METRIC_KINDS)[number];
 
 /** The measures a metric may fold its rows with. `avg-per` stays a view-only measure. */
 export const METRIC_AGGREGATIONS = ["sum", "count", "last", "avg"] as const;
@@ -789,6 +808,11 @@ export type MetricFormatting = {
  * carry. `aggregation` is the fold for an events metric and display metadata
  * for a derived one, whose query stays in `spec` (the same split a saved view
  * makes between its data and its drawing).
+ *
+ * `signals` carries the Notebox filter instead: which captures the count
+ * covers (every area's or this area's), and optional kind/type/status
+ * narrowings. A signals metric folds with `count` only — a capture has no
+ * amount to sum — and its window is the capture's own `createdAt` day.
  */
 export type MetricDefinition = {
   schemaVersion: 1;
@@ -804,6 +828,14 @@ export type MetricDefinition = {
   spec?: Omit<ViewSpec, "schemaVersion">;
   /** events: the `metric` cell value the logged rows carry. */
   eventKey?: string;
+  /** signals: every area's captures, or this definition's area's own. */
+  signalScope?: SignalMetricScope;
+  /** signals: count only these capture kinds; absent or empty counts every kind. */
+  signalKinds?: SignalMetricKind[];
+  /** signals: count only these signal types; absent or empty counts every type. */
+  signalTypes?: SignalType[];
+  /** signals: count only captures in these triage states; absent or empty counts every state. */
+  signalStatuses?: SignalStatus[];
   aggregation: MetricAggregation;
   direction?: MetricDirection;
   target?: number | null;
@@ -839,10 +871,11 @@ export type DefineMetricInput = Omit<
  * What the bridge accepts where a full definition would be sent: a create, or
  * the proposed payload of an update Decision.
  *
- * The two arms are the two sources, and neither carries a `spec` — the engine
- * builds and validates the one-number query a derived metric runs. An `events`
- * draft names the `eventKey` its logged rows carry; a `derived` draft names the
- * database and the two columns the engine should query.
+ * The arms are the three sources. None carries a `spec` — the engine builds
+ * and validates the one-number query a derived metric runs. An `events` draft
+ * names the `eventKey` its logged rows carry; a `derived` draft names the
+ * database and the two columns the engine should query; a `signals` draft names
+ * the Notebox filter and folds with `count` only.
  */
 export type MetricDefinitionDraft =
   | {
@@ -865,6 +898,20 @@ export type MetricDefinitionDraft =
       databaseId: string;
       measureColumnId?: string | null;
       timeColumnId: string;
+      target?: number | null;
+      direction?: MetricDirection | null;
+      formatting?: MetricFormatting | null;
+    }
+  | {
+      id: string;
+      label: string;
+      unit: string;
+      source: "signals";
+      aggregation: Extract<MetricAggregation, "count">;
+      signalScope: SignalMetricScope;
+      signalKinds?: SignalMetricKind[] | null;
+      signalTypes?: SignalType[] | null;
+      signalStatuses?: SignalStatus[] | null;
       target?: number | null;
       direction?: MetricDirection | null;
       formatting?: MetricFormatting | null;
@@ -895,7 +942,7 @@ export type MetricSummary = {
   /** The instant the read ran, ISO — a review window opens before the period ends. */
   asOf: string;
   /** Where the number came from, for the figure's provenance line. */
-  provenance: { databaseId: string; eventKey?: string };
+  provenance: { databaseId: string; eventKey?: string; signalScope?: SignalMetricScope };
 };
 
 /**

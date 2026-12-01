@@ -17,6 +17,12 @@ import { isValidLocalIsoDate, periodBounds, previousPeriod } from "./period.ts";
 import { applyViewDefaults, runView, validateViewSpecForVault } from "./views.ts";
 import { createDecision, listDecisions } from "./decisions.ts";
 import {
+  countSignalsForMetric,
+  readSignalMetricFilter,
+  readSignalSource,
+  type SignalSource,
+} from "./signal-metrics.ts";
+import {
   USER_ACTOR,
   type Actor,
   type DatabaseMeta,
@@ -147,6 +153,21 @@ export function draftToDefineMetricInput(draft: MetricDefinitionDraft): DefineMe
   if (draft.source === "events") {
     return { ...common, eventKey: draft.eventKey };
   }
+  if (draft.source === "signals") {
+    return {
+      ...common,
+      signalScope: draft.signalScope,
+      ...(draft.signalKinds && draft.signalKinds.length > 0
+        ? { signalKinds: draft.signalKinds }
+        : {}),
+      ...(draft.signalTypes && draft.signalTypes.length > 0
+        ? { signalTypes: draft.signalTypes }
+        : {}),
+      ...(draft.signalStatuses && draft.signalStatuses.length > 0
+        ? { signalStatuses: draft.signalStatuses }
+        : {}),
+    };
+  }
   return {
     ...common,
     databaseId: draft.databaseId,
@@ -255,8 +276,8 @@ function coerceDefinition(
   const unit = typeof raw.unit === "string" ? raw.unit.trim() : "";
   if (!unit) return { reason: "unit is required" };
   const source = raw.source;
-  if (source !== "derived" && source !== "events") {
-    return { reason: `source must be "derived" or "events"` };
+  if (source !== "derived" && source !== "events" && source !== "signals") {
+    return { reason: `source must be "derived", "events" or "signals"` };
   }
   const aggregation = raw.aggregation;
   if (
@@ -266,6 +287,9 @@ function coerceDefinition(
     aggregation !== "avg"
   ) {
     return { reason: `aggregation must be sum, count, last or avg` };
+  }
+  if (source === "signals" && aggregation !== "count") {
+    return { reason: "a signals metric folds with count only — a capture has no amount to sum" };
   }
   let direction: MetricDefinition["direction"];
   if (raw.direction !== undefined && raw.direction !== null) {
@@ -290,9 +314,15 @@ function coerceDefinition(
     return { reason: "formatting has an unknown shape" };
   }
   let spec: Omit<ViewSpec, "schemaVersion"> | undefined;
+  let signalFilter: ReturnType<typeof readSignalMetricFilter> | null = null;
   if (source === "derived") {
     if (!isPlainObject(raw.spec)) return { reason: "a derived metric needs a spec object" };
     spec = raw.spec as unknown as Omit<ViewSpec, "schemaVersion">;
+  } else if (source === "signals") {
+    if (raw.spec !== undefined) return { reason: "a signals metric takes no spec" };
+    if (raw.eventKey !== undefined) return { reason: "a signals metric takes no eventKey" };
+    signalFilter = readSignalMetricFilter(raw);
+    if (!signalFilter.ok) return { reason: signalFilter.error };
   } else {
     if (raw.spec !== undefined) return { reason: "an events metric takes no spec" };
     if (typeof raw.eventKey !== "string" || !raw.eventKey.trim()) {
@@ -318,6 +348,20 @@ function coerceDefinition(
       ...(spec ? { spec } : {}),
       ...(source === "events"
         ? { eventKey: (raw.eventKey as string).trim() }
+        : {}),
+      ...(signalFilter
+        ? {
+            signalScope: signalFilter.value.signalScope,
+            ...(signalFilter.value.signalKinds
+              ? { signalKinds: signalFilter.value.signalKinds }
+              : {}),
+            ...(signalFilter.value.signalTypes
+              ? { signalTypes: signalFilter.value.signalTypes }
+              : {}),
+            ...(signalFilter.value.signalStatuses
+              ? { signalStatuses: signalFilter.value.signalStatuses }
+              : {}),
+          }
         : {}),
       aggregation,
       ...(direction ? { direction } : {}),
@@ -573,8 +617,12 @@ async function validateDefinitionInput(
     return { ok: false, code: "MALFORMED", error: `The metric unit is longer than ${MAX_UNIT_CHARS} characters` };
   }
   const source = input.source;
-  if (source !== "derived" && source !== "events") {
-    return { ok: false, code: "MALFORMED", error: 'source must be "derived" or "events"' };
+  if (source !== "derived" && source !== "events" && source !== "signals") {
+    return {
+      ok: false,
+      code: "MALFORMED",
+      error: 'source must be "derived", "events" or "signals"',
+    };
   }
   const aggregation = input.aggregation;
   if (
@@ -587,6 +635,15 @@ async function validateDefinitionInput(
       ok: false,
       code: "MALFORMED",
       error: "aggregation must be one of sum, count, last, avg",
+    };
+  }
+  if (source === "signals" && aggregation !== "count") {
+    return {
+      ok: false,
+      code: "MALFORMED",
+      error:
+        "A signals metric folds with count only: a capture is one note, and there is no amount " +
+        "on it to sum, average or take the last of.",
     };
   }
   if (input.direction !== undefined && input.direction !== null) {
@@ -669,6 +726,50 @@ async function validateDefinitionInput(
     const checked = await validateDerivedSpec(root, slug, rawSpec);
     if (!checked.ok) return checked;
     spec = checked.value;
+  } else if (source === "signals") {
+    if (input.spec !== undefined) {
+      return { ok: false, code: "MALFORMED", error: "A signals metric takes no spec" };
+    }
+    if (input.eventKey !== undefined) {
+      return { ok: false, code: "MALFORMED", error: "A signals metric takes no eventKey" };
+    }
+    if (
+      input.databaseId !== undefined ||
+      input.measureColumnId !== undefined ||
+      input.timeColumnId !== undefined
+    ) {
+      return {
+        ok: false,
+        code: "MALFORMED",
+        error: "A signals metric reads the Notebox, so it takes no database or column names.",
+      };
+    }
+    const filter = readSignalMetricFilter(input);
+    if (!filter.ok) return { ok: false, code: "MALFORMED", error: filter.error };
+    return {
+      ok: true,
+      value: {
+        schemaVersion: 1,
+        id,
+        domainSlug: slug,
+        label,
+        unit,
+        source,
+        aggregation,
+        signalScope: filter.value.signalScope,
+        ...(filter.value.signalKinds ? { signalKinds: filter.value.signalKinds } : {}),
+        ...(filter.value.signalTypes ? { signalTypes: filter.value.signalTypes } : {}),
+        ...(filter.value.signalStatuses
+          ? { signalStatuses: filter.value.signalStatuses }
+          : {}),
+        ...(input.direction ? { direction: input.direction } : {}),
+        ...(input.target !== undefined ? { target: input.target } : {}),
+        ...(formatting ? { formatting } : {}),
+        createdBy: "user",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    };
   } else {
     if (input.spec !== undefined) {
       return { ok: false, code: "MALFORMED", error: "An events metric takes no spec" };
@@ -1230,7 +1331,9 @@ export async function logMetric(
       return {
         ok: false,
         code: "MALFORMED",
-        error: `"${definition.label}" is a derived metric: it reads its own database and cannot be logged. Log an event on an events metric.`,
+        error:
+          `"${definition.label}" ${definition.source === "signals" ? "counts the Notebox" : "is a derived metric"}: ` +
+          "it reads its own source and cannot be logged. Log an event on an events metric.",
       };
     }
     const date = input.date ?? todayLocalIso();
@@ -1362,6 +1465,14 @@ export function compileMetricSpec(
       convertToZar: false,
       columns: [],
     };
+  }
+  if (definition.source === "signals") {
+    // A signals metric has no ViewSpec: it counts capture records. Callers that
+    // answer one read `countSignalsForMetric`; asking the view engine for a
+    // spec here would be a second, disagreeing aggregation path.
+    throw new Error(
+      `Metric ${definition.id} counts the Notebox and has no view spec; read it with countSignalsForMetric`,
+    );
   }
   if (!definition.spec) {
     throw new Error(`Metric ${definition.id} is derived but carries no spec`);
@@ -1541,6 +1652,19 @@ export async function getMetricsSummary(
      * fabricated number for it.
      */
     const problems: MetricDefinitionProblem[] = [...listed.value.problems];
+    /** Where a figure says the number came from; one rule for every source. */
+    const provenanceFor = (definition: MetricDefinition): MetricSummary["provenance"] => {
+      if (definition.source === "events") {
+        return { databaseId: METRICS_DATABASE_ID, eventKey: definition.eventKey };
+      }
+      if (definition.source === "signals") {
+        return {
+          databaseId: "signal-chain",
+          signalScope: definition.signalScope ?? "vault",
+        };
+      }
+      return { databaseId: (definition.spec?.databaseId as string) ?? "" };
+    };
     const failedSummary = (definition: MetricDefinition): MetricSummary => ({
       id: definition.id,
       label: definition.label,
@@ -1555,10 +1679,7 @@ export async function getMetricsSummary(
       window: bounds.value,
       previousWindow: previousBounds.value,
       asOf,
-      provenance:
-        definition.source === "events"
-          ? { databaseId: METRICS_DATABASE_ID, eventKey: definition.eventKey }
-          : { databaseId: (definition.spec?.databaseId as string) ?? "" },
+      provenance: provenanceFor(definition),
     });
     const fail = (definition: MetricDefinition, reason: string): void => {
       problems.push({
@@ -1569,12 +1690,56 @@ export async function getMetricsSummary(
       summaries.push(failedSummary(definition));
     };
 
+    /**
+     * The chain is read once for every signals metric in this summary — six
+     * Notebox metrics must not scan the same directory twelve times. A chain
+     * that cannot be listed fails only the signals definitions, and the number
+     * of malformed files it dropped is reported once so a short count is not
+     * read as "that is all there was".
+     */
+    let signalSource: Result<SignalSource> | null = null;
+    let signalSkipReported = false;
+    const loadSignals = async (): Promise<Result<SignalSource>> => {
+      if (signalSource === null) signalSource = await readSignalSource(root);
+      if (!signalSource.ok) return signalSource;
+      if (!signalSkipReported && signalSource.value.skipped > 0) {
+        signalSkipReported = true;
+        problems.push({
+          file: ".lifequest/signal-chain",
+          reason: `${signalSource.value.skipped} capture file(s) could not be read, so the Notebox count is short by them.`,
+        });
+      }
+      return signalSource;
+    };
+
     for (const definition of defs) {
       const formatting = definition.formatting ?? null;
       let current: MetricResult<number | null>;
       let previous: MetricResult<number | null>;
       try {
-        if (definition.source === "events" && !eventColumns) {
+        if (definition.source === "signals") {
+          const loaded = await loadSignals();
+          if (!loaded.ok) {
+            fail(definition, loaded.error);
+            continue;
+          }
+          // Zero is a genuine answer here: the chain is complete, so a window
+          // with no captures held none (unlike a logged metric, where no rows
+          // means "not tracked").
+          current = {
+            ok: true,
+            value: countSignalsForMetric(loaded.value, definition, slug, bounds.value),
+          };
+          previous = {
+            ok: true,
+            value: countSignalsForMetric(
+              loaded.value,
+              definition,
+              slug,
+              previousBounds.value,
+            ),
+          };
+        } else if (definition.source === "events" && !eventColumns) {
           current = { ok: true, value: null };
           previous = { ok: true, value: null };
         } else {
@@ -1618,10 +1783,7 @@ export async function getMetricsSummary(
         window: bounds.value,
         previousWindow: previousBounds.value,
         asOf,
-        provenance:
-          definition.source === "events"
-            ? { databaseId: METRICS_DATABASE_ID, eventKey: definition.eventKey }
-            : { databaseId: (definition.spec?.databaseId as string) ?? "" },
+        provenance: provenanceFor(definition),
       });
     }
     return {

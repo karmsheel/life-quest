@@ -313,10 +313,18 @@ with one query path:
   `1` as the defaults. "Training sessions" is the count of those rows and
   "Training minutes" the sum of their values, so two definitions can share one
   event key with no roll-up rules.
-- **Reading a value.** Both sources compile to an ordinary view spec whose
-  window is the review period (and the previous period of the same cadence), and
-  the view engine runs it — the same path a dashboard card takes. A window with
-  no rows answers "no data", never a fabricated zero.
+- **A `signals` metric** counts **Notebox** captures instead of reading rows.
+  The chain stays the one copy of a capture — nothing is copied into a database
+  — and the definition carries the filter: the scope (**vault**, every area, or
+  **area**, the definition's own), and optional kinds (`text`, `image`, `file`,
+  `link`), signal types and triage statuses. It folds with **count** only. See
+  [Notebox](./15-quick-notes.md#tracking-the-notebox).
+- **Reading a value.** A derived or events definition compiles to an ordinary
+  view spec whose window is the review period (and the previous period of the
+  same cadence), and the view engine runs it — the same path a dashboard card
+  takes. A signals definition counts the chain over that same window. A window
+  with no rows answers "no data", never a fabricated zero — except a signals
+  count, whose 0 is measured because the chain holds every capture.
 
 The `metrics` database is created with the first events metric definition (or the
 first logged event, whichever comes first), only in a live area, and it is
@@ -324,7 +332,8 @@ reused with its columns intact afterwards. Creating a definition and logging an
 event apply immediately; editing or deleting an existing definition is proposed
 in Decisions and applies only when you approve it, with a stale check that
 refuses the change if the definition moved in between. The companion's tools are
-`define_metric`, `log_metric`, `list_metrics` and `get_metrics_summary`.
+`define_metric` (which takes `source: "signals"` too), `log_metric`,
+`list_metrics` and `get_metrics_summary`.
 
 ### JSON restore is deliberate
 

@@ -185,6 +185,7 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   // board must redraw to show the new pending card.
   "metrics:logEvent",
   "metrics:define",
+  "metrics:installNotebox",
   "metrics:propose",
   "note:write",
   "planning:ensure",

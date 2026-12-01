@@ -940,6 +940,11 @@ type LifequestApi = {
     area: string;
     definition: MetricDefinitionDraft;
   }) => Promise<Result<MetricDefinition>>;
+  /** Install the six standard Notebox metrics into one area. Additive and
+   *  idempotent: existing ids are reported and left untouched. */
+  metricInstallNotebox: (input: {
+    area: string;
+  }) => Promise<Result<{ created: string[]; existing: string[]; problems: string[] }>>;
   /** Read one definition, e.g. to prefill the Analytics edit form. */
   metricGet: (input: {
     area: string;

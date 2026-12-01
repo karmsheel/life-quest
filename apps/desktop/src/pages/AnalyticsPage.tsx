@@ -14,6 +14,10 @@ import {
   type MetricEvents,
   type MetricSource,
   type ReviewCadence,
+  type SignalMetricKind,
+  type SignalMetricScope,
+  type SignalStatus,
+  type SignalType,
 } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
 import { useVault } from "@/state/VaultProvider";
@@ -43,9 +47,10 @@ import { Button } from "@/components/ui/Button";
  * filtered to the cell's period when the definition names a date column. A
  * period header is a door into that period's review.
  *
- * A definition can be created from this page — an events metric, or a database-
+ * A definition can be created from this page — an events metric, a database-
  * derived one whose spec the engine builds from the database/columns chosen
- * here. Creating one applies immediately; editing or deleting an existing
+ * here, or a Notebox one that counts captures by the day they were captured.
+ * Creating one applies immediately; editing or deleting an existing
  * definition is proposed in Decisions instead, because it changes what a review
  * measures. Either path reloads the matrix, which therefore keeps showing the
  * old definition until the Decision is approved.
@@ -79,6 +84,18 @@ const AGGREGATION_LABELS: Record<MetricAggregation, string> = {
   last: "last",
   avg: "average",
 };
+
+/** What a Notebox metric counts, as the form offers it. */
+const SIGNAL_PRESETS = [
+  { value: "all", label: "All captures" },
+  { value: "text", label: "Text only" },
+  { value: "image", label: "Pictures only" },
+  { value: "file", label: "Files only" },
+  { value: "link", label: "Links only" },
+  { value: "open", label: "Still open (inbox, triaged, acting)" },
+] as const;
+
+type SignalPreset = (typeof SIGNAL_PRESETS)[number]["value"];
 
 const DIRECTION_LABELS: Record<MetricDirection, string> = {
   "higher-is-better": "higher is better",
@@ -138,7 +155,13 @@ function metricIdFromLabel(label: string): string {
 function rowMeta(row: AnalyticsMetricRow): string {
   const parts: string[] = [];
   if (row.unit) parts.push(row.unit);
-  parts.push(row.source === "derived" ? "database" : "events");
+  parts.push(
+    row.source === "derived"
+      ? "database"
+      : row.source === "signals"
+        ? "Notebox"
+        : "events",
+  );
   parts.push(AGGREGATION_LABELS[row.aggregation]);
   if (row.target !== null) parts.push(`target ${row.target}`);
   if (row.direction) parts.push(DIRECTION_LABELS[row.direction]);
@@ -219,6 +242,30 @@ export default function AnalyticsPage() {
   const [metricDatabaseId, setMetricDatabaseId] = useState("");
   const [metricMeasureColumnId, setMetricMeasureColumnId] = useState("");
   const [metricTimeColumnId, setMetricTimeColumnId] = useState("");
+  const [metricSignalScope, setMetricSignalScope] =
+    useState<SignalMetricScope>("vault");
+  const [metricSignalPreset, setMetricSignalPreset] =
+    useState<SignalPreset>("all");
+  /**
+   * A signals definition can also narrow by signal type (thought/idea/notice).
+   * The form does not offer that picker, but an edit keeps whatever the
+   * definition already had instead of silently widening it to every type.
+   */
+  const [metricSignalTypes, setMetricSignalTypes] = useState<SignalType[]>([]);
+  /**
+   * The filter a definition already had, and whether the operator changed the
+   * "what to count" picker. A definition the form cannot fully represent (a
+   * kind AND a status, or a status outside the open three) is saved back
+   * verbatim unless the picker was actually touched.
+   */
+  const [metricSignalOriginal, setMetricSignalOriginal] = useState<{
+    kinds?: SignalMetricKind[];
+    statuses?: SignalStatus[];
+  } | null>(null);
+  const [metricSignalPresetTouched, setMetricSignalPresetTouched] =
+    useState(false);
+  const [noteboxStatus, setNoteboxStatus] = useState<string | null>(null);
+  const [noteboxInstalling, setNoteboxInstalling] = useState(false);
   const [metricDatabases, setMetricDatabases] = useState<DatabaseListEntry[]>(
     [],
   );
@@ -671,6 +718,44 @@ export default function AnalyticsPage() {
     }
   }, [chatDock, lensName]);
 
+  /**
+   * Install the six standard Notebox metrics into the lens area (Life when the
+   * lens is Life). The engine's install is additive and idempotent, so pressing
+   * it twice reports the existing definitions instead of duplicating them, and
+   * an operator-edited definition is never overwritten.
+   */
+  const onInstallNotebox = useCallback(async () => {
+    if (noteboxInstalling) return;
+    setNoteboxInstalling(true);
+    setNoteboxStatus(null);
+    mutatingRef.current = true;
+    try {
+      const result = await api().metricInstallNotebox({ area: lensSlug ?? "life" });
+      if (!result.ok) {
+        setNoteboxStatus(result.error);
+        return;
+      }
+      lastMutationAt.current = Date.now();
+      const { created, existing, problems } = result.value;
+      setNoteboxStatus(
+        created.length > 0
+          ? `Added ${created.length} Notebox metric${created.length === 1 ? "" : "s"}` +
+              (existing.length > 0 ? ` (${existing.length} already defined)` : "") +
+              (problems.length > 0 ? ` — ${problems.join("; ")}` : "") +
+              "."
+          : problems.length > 0
+            ? problems.join("; ")
+            : "The Notebox metrics are already defined here; nothing changed.",
+      );
+      refreshMatrix();
+    } catch (err) {
+      setNoteboxStatus(errorText(err));
+    } finally {
+      setNoteboxInstalling(false);
+      mutatingRef.current = false;
+    }
+  }, [lensSlug, noteboxInstalling, refreshMatrix]);
+
   /** Start a new metric: the events source is the one that applies immediately. */
   const openMetricForm = useCallback(() => {
     setEditingMetric(null);
@@ -684,6 +769,11 @@ export default function AnalyticsPage() {
     setMetricDatabaseId("");
     setMetricMeasureColumnId("");
     setMetricTimeColumnId("");
+    setMetricSignalScope("vault");
+    setMetricSignalPreset("all");
+    setMetricSignalTypes([]);
+    setMetricSignalOriginal(null);
+    setMetricSignalPresetTouched(false);
     setMetricDatabases([]);
     setMetricDatabasesError(null);
     setMetricStatus(null);
@@ -724,6 +814,11 @@ export default function AnalyticsPage() {
     setMetricDatabaseId(row.databaseId ?? "");
     setMetricMeasureColumnId("");
     setMetricTimeColumnId(row.timeColumnId ?? "");
+    setMetricSignalScope("vault");
+    setMetricSignalPreset("all");
+    setMetricSignalTypes([]);
+    setMetricSignalOriginal(null);
+    setMetricSignalPresetTouched(false);
     setMetricDatabases([]);
     setMetricDatabasesError(null);
     setMetricFormOpen(true);
@@ -756,6 +851,32 @@ export default function AnalyticsPage() {
         setMetricDatabaseId(definition.spec?.databaseId ?? "");
         setMetricMeasureColumnId(definition.spec?.measureColumnId ?? "");
         setMetricTimeColumnId(definition.spec?.timeColumnId ?? "");
+      } else if (definition.source === "signals") {
+        setEditingMetric({
+          area: row.areaSlug,
+          metricId: row.metricId,
+          eventKey: null,
+        });
+        setMetricSignalScope(definition.signalScope ?? "vault");
+        setMetricSignalTypes(definition.signalTypes ?? []);
+        const kinds = definition.signalKinds ?? [];
+        const statuses = definition.signalStatuses ?? [];
+        setMetricSignalOriginal({
+          ...(kinds.length > 0 ? { kinds } : {}),
+          ...(statuses.length > 0 ? { statuses } : {}),
+        });
+        setMetricSignalPresetTouched(false);
+        setMetricSignalPreset(
+          statuses.length > 0
+            ? "open"
+            : kinds.length === 1 &&
+                (kinds[0] === "text" ||
+                  kinds[0] === "image" ||
+                  kinds[0] === "file" ||
+                  kinds[0] === "link")
+              ? kinds[0]
+              : "all",
+        );
       } else {
         setEditingMetric({
           area: row.areaSlug,
@@ -843,6 +964,39 @@ export default function AnalyticsPage() {
         target,
         ...(metricDirection ? { direction: metricDirection } : {}),
       };
+    } else if (metricSource === "signals") {
+      // A Notebox metric counts captures: the form's "what" picks the kind or
+      // the still-open state, never an amount, so the fold is always count.
+      // An untouched edit keeps the definition's own filter, which may be a
+      // combination this form does not offer; a touched one is exactly what the
+      // picker says.
+      const filter =
+        !metricSignalPresetTouched && metricSignalOriginal
+          ? {
+              ...(metricSignalOriginal.kinds
+                ? { signalKinds: metricSignalOriginal.kinds }
+                : {}),
+              ...(metricSignalOriginal.statuses
+                ? { signalStatuses: metricSignalOriginal.statuses }
+                : {}),
+            }
+          : metricSignalPreset === "open"
+            ? { signalStatuses: ["inbox", "triaged", "acting"] as SignalStatus[] }
+            : metricSignalPreset === "all"
+              ? {}
+              : { signalKinds: [metricSignalPreset] };
+      definition = {
+        id,
+        label,
+        unit: metricUnit.trim(),
+        source: "signals",
+        aggregation: "count",
+        signalScope: metricSignalScope,
+        ...filter,
+        ...(metricSignalTypes.length > 0 ? { signalTypes: metricSignalTypes } : {}),
+        target,
+        ...(metricDirection ? { direction: metricDirection } : {}),
+      };
     } else {
       definition = {
         id,
@@ -904,6 +1058,11 @@ export default function AnalyticsPage() {
     metricLabel,
     metricMeasureColumnId,
     metricSaving,
+    metricSignalOriginal,
+    metricSignalPreset,
+    metricSignalPresetTouched,
+    metricSignalScope,
+    metricSignalTypes,
     metricSource,
     metricTarget,
     metricTimeColumnId,
@@ -983,10 +1142,20 @@ export default function AnalyticsPage() {
             A column is a period and a cell is one metric's value with its
             change from the period before. Click an events cell to read or log
             that period's entries; a derived cell opens its source rows for that
-            period; a period header opens that review.
+            period; a Notebox cell is a reading of the chain; a period header
+            opens that review.
           </p>
         </div>
         <div className="analytics-page__actions">
+          <Button
+            variant="outline"
+            data-testid="analytics-notebox-metrics"
+            onClick={() => void onInstallNotebox()}
+            disabled={noteboxInstalling}
+            title="Add the six standard Notebox metrics — captures, text, pictures, files, links and still-open — to this area"
+          >
+            {noteboxInstalling ? "Adding…" : "Notebox stats"}
+          </Button>
           <Button
             variant="outline"
             data-testid="analytics-ask-companion"
@@ -1042,6 +1211,16 @@ export default function AnalyticsPage() {
         </p>
       ) : null}
 
+      {noteboxStatus ? (
+        <p
+          className="analytics-page__notice"
+          data-testid="analytics-notebox-status"
+          role="status"
+        >
+          {noteboxStatus}
+        </p>
+      ) : null}
+
       {proposalStatus ? (
         <p
           className="analytics-page__notice analytics-proposal-status"
@@ -1078,9 +1257,10 @@ export default function AnalyticsPage() {
             No metrics defined for {lensName} yet.
           </p>
           <p className="analytics-empty__hint">
-            Ask the companion to define one, or create an events metric or a
-            database-derived one with the New metric button — events are logged
-            from this page, derived values come from a database.
+            Ask the companion to define one, or create an events metric, a
+            database-derived one or a Notebox count with the New metric button —
+            events are logged from this page, derived values come from a
+            database, and Notebox counts read the captures themselves.
           </p>
         </section>
       ) : null}
@@ -1189,40 +1369,66 @@ export default function AnalyticsPage() {
                               noData ? " is-nodata" : ""
                             }`}
                           >
-                            <button
-                              type="button"
-                              className="analytics-cell"
-                              data-testid={`analytics-cell-${row.areaSlug}-${row.metricId}-${cell.period}`}
-                              data-value={cell.valueText ?? ""}
-                              data-delta={cell.deltaText ?? ""}
-                              data-nodata={noData ? "true" : "false"}
-                              onClick={() =>
-                                onCellClick(row, cell, period.label)
-                              }
-                              title={
-                                row.source === "derived"
-                                  ? row.timeColumnId
-                                    ? `${label}: open the source database filtered to this period`
-                                    : `${label}: open the source database`
-                                  : `${label}: show the logged events`
-                              }
-                              aria-label={
-                                row.source === "derived"
-                                  ? row.timeColumnId
-                                    ? `${label}: ${cell.valueText ?? "no data"}. Open the source database filtered to this period.`
-                                    : `${label}: ${cell.valueText ?? "no data"}. Open the source database.`
-                                  : `${label}: ${cell.valueText ?? "no data"}. Show the logged events.`
-                              }
-                            >
-                              <span className="analytics-cell__value">
-                                {noData ? "—" : cell.valueText}
-                              </span>
-                              {!noData && cell.deltaText !== null ? (
-                                <span className="analytics-cell__delta">
-                                  {cell.deltaText}
+                            {row.source === "signals" ? (
+                              // A Notebox cell is a reading, not a door: the
+                              // captures it counts are browsed in the Notebox,
+                              // which has no period filter to hand them to.
+                              <div
+                                className="analytics-cell is-static"
+                                data-testid={`analytics-cell-${row.areaSlug}-${row.metricId}-${cell.period}`}
+                                data-value={cell.valueText ?? ""}
+                                data-delta={cell.deltaText ?? ""}
+                                data-nodata={noData ? "true" : "false"}
+                                data-static="true"
+                                role="img"
+                                title={`${label}: ${cell.valueText ?? "no data"} — counted from the Notebox`}
+                                aria-label={`${label}: ${cell.valueText ?? "no data"}. Counted from the Notebox.`}
+                              >
+                                <span className="analytics-cell__value">
+                                  {noData ? "—" : cell.valueText}
                                 </span>
-                              ) : null}
-                            </button>
+                                {!noData && cell.deltaText !== null ? (
+                                  <span className="analytics-cell__delta">
+                                    {cell.deltaText}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="analytics-cell"
+                                data-testid={`analytics-cell-${row.areaSlug}-${row.metricId}-${cell.period}`}
+                                data-value={cell.valueText ?? ""}
+                                data-delta={cell.deltaText ?? ""}
+                                data-nodata={noData ? "true" : "false"}
+                                onClick={() =>
+                                  onCellClick(row, cell, period.label)
+                                }
+                                title={
+                                  row.source === "derived"
+                                    ? row.timeColumnId
+                                      ? `${label}: open the source database filtered to this period`
+                                      : `${label}: open the source database`
+                                    : `${label}: show the logged events`
+                                }
+                                aria-label={
+                                  row.source === "derived"
+                                    ? row.timeColumnId
+                                      ? `${label}: ${cell.valueText ?? "no data"}. Open the source database filtered to this period.`
+                                      : `${label}: ${cell.valueText ?? "no data"}. Open the source database.`
+                                    : `${label}: ${cell.valueText ?? "no data"}. Show the logged events.`
+                                }
+                              >
+                                <span className="analytics-cell__value">
+                                  {noData ? "—" : cell.valueText}
+                                </span>
+                                {!noData && cell.deltaText !== null ? (
+                                  <span className="analytics-cell__delta">
+                                    {cell.deltaText}
+                                  </span>
+                                ) : null}
+                              </button>
+                            )}
                           </td>
                         );
                       })}
@@ -1560,7 +1766,7 @@ export default function AnalyticsPage() {
             <p className="analytics-metric-form__hint">
               {editingMetric
                 ? "Saving sends this change to Decisions. The definition — and what this metric measures — changes only once you approve it."
-                : "An events metric stores one dated row per entry, logged from this page. A database-derived metric is computed from a database's rows: pick the database, the number to measure and the date column its periods use."}
+                : "An events metric stores one dated row per entry, logged from this page. A database-derived metric is computed from a database's rows: pick the database, the number to measure and the date column its periods use. A Notebox metric counts captures by their own day, so the review figures it feeds never need a manual entry."}
             </p>
           </header>
           <div className="analytics-metric-form__fields">
@@ -1588,13 +1794,23 @@ export default function AnalyticsPage() {
                 data-testid="analytics-metric-source"
                 value={metricSource}
                 onChange={(event) => {
-                  setMetricSource(event.target.value as MetricSource);
+                  const next = event.target.value as MetricSource;
+                  setMetricSource(next);
                   setMetricStatus(null);
+                  // A Notebox metric counts captures; the unit is the one word
+                  // that makes the figure read as a count, so offer it.
+                  if (next === "signals" && !metricUnit.trim()) {
+                    setMetricUnit("captures");
+                    setMetricAggregation("count");
+                  }
                 }}
               >
                 <option value="events">Events — logged from this page</option>
                 <option value="derived">
                   Database — computed from rows
+                </option>
+                <option value="signals">
+                  Notebox — counted from captures
                 </option>
               </select>
             </label>
@@ -1681,21 +1897,64 @@ export default function AnalyticsPage() {
                 </label>
               </>
             ) : null}
+            {metricSource === "signals" ? (
+              <>
+                <label className="analytics-toolbar__field">
+                  <span className="analytics-toolbar__label">Counts</span>
+                  <select
+                    className="input-field"
+                    data-testid="analytics-metric-signal-preset"
+                    value={metricSignalPreset}
+                    onChange={(event) => {
+                      setMetricSignalPreset(event.target.value as SignalPreset);
+                      setMetricSignalPresetTouched(true);
+                    }}
+                  >
+                    {SIGNAL_PRESETS.map((preset) => (
+                      <option key={preset.value} value={preset.value}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="analytics-toolbar__field">
+                  <span className="analytics-toolbar__label">Scope</span>
+                  <select
+                    className="input-field"
+                    data-testid="analytics-metric-signal-scope"
+                    value={metricSignalScope}
+                    onChange={(event) =>
+                      setMetricSignalScope(
+                        event.target.value as SignalMetricScope,
+                      )
+                    }
+                  >
+                    <option value="vault">Whole vault — every area</option>
+                    <option value="area">This area only</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
             <label className="analytics-toolbar__field">
               <span className="analytics-toolbar__label">Aggregation</span>
               <select
                 className="input-field"
                 data-testid="analytics-metric-aggregation"
-                value={metricAggregation}
+                value={metricSource === "signals" ? "count" : metricAggregation}
+                disabled={metricSource === "signals"}
                 onChange={(event) =>
                   setMetricAggregation(event.target.value as MetricAggregation)
                 }
               >
-                {AGGREGATION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
+                {metricSource === "signals" ? (
+                  <option value="count">Count</option>
+                ) : (
+                  AGGREGATION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))
+                )}
               </select>
             </label>
             <label className="analytics-toolbar__field">
@@ -1733,6 +1992,23 @@ export default function AnalyticsPage() {
               </button>
             ) : null}
           </div>
+          {metricSource === "signals" ? (
+            <p
+              className="analytics-metric-form__hint"
+              data-testid="analytics-metric-signal-hint"
+            >
+              Counts captures by the day they were captured, in the review
+              window. A capture's kind is the attachment it carries — text is
+              one with none — and <strong>Still open</strong> reads each
+              capture&apos;s current state, so it counts the notes from this
+              period that have not been triaged away yet.
+              {metricSignalTypes.length > 0
+                ? ` This definition also counts only ${metricSignalTypes.join(
+                    ", ",
+                  )} signals; the picker above keeps that filter untouched.`
+                : ""}
+            </p>
+          ) : null}
           {metricSource === "derived" && derivedHint ? (
             <p
               className="analytics-metric-form__hint"

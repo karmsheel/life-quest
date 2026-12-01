@@ -225,9 +225,12 @@ secrets. See [Agents](./25-agents.md).
 source, aggregation, optional target and display formatting, stored as one JSON
 per metric at `domains/<slug>/metrics/<id>.json`. A `derived` definition carries
 one view spec over the area's databases; an `events` definition names the
-`eventKey` its logged rows carry. Creating one applies at once; editing or
-deleting one is filed as a Decision and applies when you approve it. See
-[Data and databases](./19-data-and-databases.md).
+`eventKey` its logged rows carry; a `signals` definition counts Notebox captures
+by the day they were captured, scoped to the whole vault or one area, and folds
+with count only. Creating one applies at once; editing or deleting one is filed
+as a Decision and applies when you approve it. See
+[Data and databases](./19-data-and-databases.md) and
+[Notebox](./15-quick-notes.md#tracking-the-notebox).
 
 **Metric event** — one dated row in an area's **Metrics** database: `date`,
 `metric` (the definition's `eventKey`), `value` and an optional `note`. A

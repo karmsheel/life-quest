@@ -153,6 +153,9 @@ export function metricProvenanceText(summary: MetricSummary): string {
       ? `the metrics database (metric \`${key}\`)`
       : "the metrics database";
   }
+  if (summary.source === "signals") {
+    return `the Notebox (${summary.provenance.signalScope === "area" ? "this area" : "every area"})`;
+  }
   const database = summary.provenance.databaseId;
   return database ? `the ${database} database` : "the source database";
 }
