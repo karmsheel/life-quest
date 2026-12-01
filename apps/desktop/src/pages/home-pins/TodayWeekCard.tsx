@@ -468,10 +468,24 @@ export function TodayWeekCard() {
           page is the truth, so the row clears when the review is done there — but
           every row has a menu so an occurrence can be dismissed. */}
       <div className="home-recurring">
-        <h3 className="home-task-cols__head">
-          Recurring
-          <span className="home-task-cols__count">{recurring.length}</span>
-        </h3>
+        {/* The count rides the heading in square brackets and the manage link
+            sits at the far end of the same line: the block's own footer row said
+            the same thing one line lower, and the card is sized by its content. */}
+        <div className="home-recurring__head">
+          <h3 className="home-task-cols__head home-recurring__title">
+            Recurring
+            <span className="home-task-cols__count home-recurring__count">
+              {recurring.length}
+            </span>
+          </h3>
+          <Link
+            to="/act?manage=recurring"
+            className="home-recurring__manage"
+            data-testid="today-week-recurring-manage"
+          >
+            Manage recurring →
+          </Link>
+        </div>
         {recurring.length === 0 ? (
           <p className="muted home-card__empty">Nothing recurring due.</p>
         ) : (
@@ -524,13 +538,6 @@ export function TodayWeekCard() {
             })}
           </ul>
         )}
-        <Link
-          to="/act?manage=recurring"
-          className="home-card__more home-recurring__manage"
-          data-testid="today-week-recurring-manage"
-        >
-          Manage recurring →
-        </Link>
       </div>
 
       {/* Today and this week side by side, each a drop target for the other.

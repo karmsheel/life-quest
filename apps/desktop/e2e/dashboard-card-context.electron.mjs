@@ -71,6 +71,12 @@
  * 16. `an-area-lens-filters-the-task-lanes` — the board's area is the card's
  *     filter: Financial draws its own task and the unassigned one, Career draws
  *     its own and the unassigned one, and Life draws all three.
+ * 17. `the-recurring-heading-carries-its-link` — the Recurring heading reads
+ *     **Recurring [n]**, and **Manage recurring →** is inside that same heading
+ *     row, right-aligned with it; the old separate footer link is gone.
+ * 18. `the-card-menu-hides-until-hover` — every card's 3-dot has no frame and no
+ *     fill at rest, appears when its card is hovered, disappears when the
+ *     pointer leaves, and stays on screen while its menu is open.
  *
  * The pre-existing dashboard claims — the pin board behind the page menu, its
  * write, a locked board's missing add path and menu, the per-card menu's
@@ -414,6 +420,16 @@ const HOME_CARDS_SAMPLE = `(() => {
       })
     : [];
   const recurring = today ? rect(today.querySelector('.home-recurring')) : null;
+  const recurringHead = today ? today.querySelector('.home-recurring__head') : null;
+  const recurringHeading = recurringHead ? recurringHead.querySelector('h3') : null;
+  const recurringCount = recurringHead ? recurringHead.querySelector('.home-recurring__count') : null;
+  const manageLink = today ? today.querySelector('[data-testid="today-week-recurring-manage"]') : null;
+  const recurringHeadBox = rect(recurringHead);
+  const recurringHeadingBox = rect(recurringHeading);
+  const recurringCountBox = rect(recurringCount);
+  const manageBox = rect(manageLink);
+  const pseudo = (el, which) =>
+    el ? getComputedStyle(el, which).content : null;
   return {
     boardWidth: board ? rect(board).width : null,
     goals: {
@@ -443,6 +459,31 @@ const HOME_CARDS_SAMPLE = `(() => {
             bottom: Math.round(recurring.bottom),
           }
         : null,
+      recurringHead: recurringHead
+        ? {
+            present: true,
+            headingText: text(recurringHeading),
+            countText: text(recurringCount),
+            countBefore: pseudo(recurringCount, "::before"),
+            countAfter: pseudo(recurringCount, "::after"),
+            manageText: text(manageLink),
+            manageCount: today.querySelectorAll('[data-testid="today-week-recurring-manage"]').length,
+            manageInHead: Boolean(manageLink && recurringHead.contains(manageLink)),
+            manageRight: manageBox ? Math.round(manageBox.right) : null,
+            headRight: recurringHeadBox ? Math.round(recurringHeadBox.right) : null,
+            sameLine: Boolean(
+              manageBox &&
+                recurringHeadingBox &&
+                manageBox.top < recurringHeadingBox.bottom &&
+                manageBox.bottom > recurringHeadingBox.top,
+            ),
+            countBeforeHeading: Boolean(
+              recurringCountBox &&
+                recurringHeadingBox &&
+                recurringCountBox.left >= recurringHeadingBox.left,
+            ),
+          }
+        : { present: false },
       columns,
     },
   };
@@ -2118,6 +2159,25 @@ async function main() {
     `the cards read ${JSON.stringify(homeCards)}`,
   );
 
+  checks.recurringHead = homeCards.todayWeek.recurringHead;
+  check(
+    "the-recurring-heading-carries-its-link",
+    homeCards.todayWeek.recurringHead.present === true &&
+      /^Recurring\s*\d+$/.test(homeCards.todayWeek.recurringHead.headingText ?? "") &&
+      /^\d+$/.test(homeCards.todayWeek.recurringHead.countText ?? "") &&
+      String(homeCards.todayWeek.recurringHead.countBefore).includes("[") &&
+      String(homeCards.todayWeek.recurringHead.countAfter).includes("]") &&
+      homeCards.todayWeek.recurringHead.manageText === "Manage recurring →" &&
+      homeCards.todayWeek.recurringHead.manageCount === 1 &&
+      homeCards.todayWeek.recurringHead.manageInHead === true &&
+      homeCards.todayWeek.recurringHead.sameLine === true &&
+      Math.abs(
+        (homeCards.todayWeek.recurringHead.manageRight ?? 0) -
+          (homeCards.todayWeek.recurringHead.headRight ?? 1),
+      ) <= 1,
+    `the Recurring heading read ${JSON.stringify(homeCards.recurringHead)}`,
+  );
+
   step("area-filter");
   // ── 25. the area lens filters the card's task lanes ──────────────────────
   // The board's area picker is the card's filter too. Unassigned work shows in
@@ -2188,6 +2248,97 @@ async function main() {
       lifeLens.titles.length === 3,
     `the area filter read Financial=${JSON.stringify(financialLens)}, Career=${JSON.stringify(careerLens)}, ` +
       `Life=${JSON.stringify(lifeLens)}`,
+  );
+
+  step("card-chrome");
+  // ── 26. the card's 3-dot is quiet until the hand arrives ──────────────────
+  // The corner control is a reading card's one menu, not a button competing
+  // with the content: no frame, no fill, and no ink at rest. Hovering its card
+  // reveals it, leaving hides it, and an open menu keeps it while the pointer is
+  // elsewhere.
+  const chromeState = () =>
+    win.webContents.executeJavaScript(
+      `[...document.querySelectorAll('.home-pin[data-pin-id]')].map((card) => {
+         const button = card.querySelector(':scope > .home-pin__tools > .home-pin__chrome .home-pin__btn');
+         if (!button) return { id: card.dataset.pinId ?? null, present: false };
+         const style = getComputedStyle(button);
+         return {
+           id: card.dataset.pinId ?? null,
+           present: true,
+           opacity: style.opacity,
+           border: style.borderTopWidth,
+           background: style.backgroundColor,
+           expanded: button.getAttribute('aria-expanded'),
+         };
+       })`,
+    );
+  const awayPoint = await pointAt(win, '[data-testid="outside-the-dashboard"]');
+  mouse(win, "mouseMove", awayPoint.x, awayPoint.y);
+  await sleep(320);
+  const chromeRest = await chromeState();
+  const recentPoint = await cardBodyPoint(win, "sys:recent-log");
+  mouse(win, "mouseMove", recentPoint.x, recentPoint.y);
+  await sleep(320);
+  const chromeHover = await chromeState();
+  // The picture of the affordance: the hovered card shows its 3-dot, and every
+  // card next to it stays quiet.
+  fs.writeFileSync(
+    path.join(artifactsDir, "dashboard-card-context-card-hover.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+  mouse(win, "mouseMove", awayPoint.x, awayPoint.y);
+  await sleep(320);
+  const chromeAfter = await chromeState();
+  await click(
+    win,
+    '[data-pin-id="view:financial:v-summary"] [data-testid="pin-menu-toggle"]',
+  );
+  await waitFor(
+    win,
+    `Boolean(document.querySelector('[data-pin-id="view:financial:v-summary"] [data-testid="pin-menu"]'))`,
+    "the card menu to open from its quiet trigger",
+  );
+  await sleep(240);
+  const chromeOpen = await chromeState();
+  await click(
+    win,
+    '[data-pin-id="view:financial:v-summary"] [data-testid="pin-menu-toggle"]',
+  );
+  await sleep(120);
+  const chromeClosed = await chromeState();
+  const chromeCard = (sample, id) => sample.find((card) => card.id === id) ?? null;
+  const hiddenChrome = (card) =>
+    card !== null &&
+    card.present === true &&
+    card.opacity === "0" &&
+    card.border === "0px" &&
+    card.background === "rgba(0, 0, 0, 0)";
+  checks.cardChrome = {
+    rest: chromeRest,
+    hovered: chromeHover,
+    after: chromeAfter,
+    open: chromeOpen,
+    closed: chromeClosed,
+  };
+  check(
+    "the-card-menu-hides-until-hover",
+    chromeRest.length >= 5 &&
+      chromeRest.length === chromeHover.length &&
+      chromeRest.every(hiddenChrome) &&
+      hiddenChrome(chromeCard(chromeRest, "sys:goal-progress")) &&
+      chromeCard(chromeHover, "sys:recent-log")?.opacity === "1" &&
+      chromeCard(chromeHover, "sys:recent-log")?.border === "0px" &&
+      chromeCard(chromeHover, "sys:recent-log")?.background === "rgba(0, 0, 0, 0)" &&
+      chromeHover
+        .filter((card) => card.id !== "sys:recent-log")
+        .every(hiddenChrome) &&
+      chromeAfter.every(hiddenChrome) &&
+      chromeCard(chromeOpen, "view:financial:v-summary")?.expanded === "true" &&
+      chromeCard(chromeOpen, "view:financial:v-summary")?.opacity === "1" &&
+      chromeCard(chromeClosed, "view:financial:v-summary")?.expanded === "false" &&
+      hiddenChrome(chromeCard(chromeClosed, "view:financial:v-summary")),
+    `the card chrome read rest=${JSON.stringify(chromeRest)}, hover=${JSON.stringify(chromeHover)}, ` +
+      `open=${JSON.stringify(chromeOpen)}, closed=${JSON.stringify(chromeClosed)}`,
   );
 
   // The card the run is about, with work in both lanes: the two horizons side
