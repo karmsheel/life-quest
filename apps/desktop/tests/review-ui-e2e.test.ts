@@ -247,6 +247,30 @@ type Page = {
   layoutSingle: boolean | null;
   railPresent: boolean;
   railLabel: string | null;
+  /** The tab row's one-line claim: every tab shares one top. */
+  tabRow: { count: number; tops: number[]; height: number } | null;
+  /** The checklist above the tab row: its rows, statuses and Overall gate. */
+  checklist: {
+    rect: { left: number; right: number; width: number };
+    page: { left: number; right: number; width: number } | null;
+    rows: string[];
+    overallStatus: string | null;
+    healthStatus: string | null;
+    mindStatus: string | null;
+    financeStatus: string | null;
+    businessStatus: string | null;
+    relationshipsStatus: string | null;
+    overallAction: string | null;
+    healthAction: string | null;
+    mindAction: string | null;
+    financeAction: string | null;
+    businessAction: string | null;
+    relationshipsAction: string | null;
+    financeActionRect: { left: number; right: number } | null;
+    financeStatusRect: { left: number; right: number } | null;
+    overallDisabled: boolean | null;
+    overallTitle: string | null;
+  } | null;
   progress: string | null;
   hint: string | null;
   railButtons: string[];
@@ -469,6 +493,7 @@ type Report = {
     };
     unexpectedBridgeCalls: string[];
     consoleErrors: string[];
+    crowdedTabs: { count: number; oneLine: boolean; truncated: boolean } | null;
   };
 };
 
@@ -687,7 +712,105 @@ describe("review ui e2e", () => {
     assert.deepEqual(
       opened.railButtons,
       RAIL_ROWS,
-      "the checklist's rows are not the Life review then the live areas in vault order",
+      "the tab row is not the Overall page then the live areas in vault order",
+    );
+    // ── the checklist above the tabs, one line per review ────────────────────
+    assert.ok(opened.checklist, "the review has no checklist above the tabs");
+    // A complete page has no action at all, so Health contributes no button:
+    // the other rows, in tab order, are the ones a review can still be opened on.
+    assert.deepEqual(
+      opened.checklist.rows,
+      ["overall", "mind", "financial", "business", "relationships"].map(
+        (scope) => `review-checklist-start-${scope}`,
+      ),
+      "the checklist's action buttons are not the incomplete reviews in vault order",
+    );
+    assert.equal(
+      opened.checklist.healthStatus,
+      "Complete",
+      "the done area's checklist status is not Complete",
+    );
+    assert.equal(
+      opened.checklist.healthAction,
+      null,
+      "a complete area still offers a Start review button",
+    );
+    assert.equal(
+      opened.checklist.financeAction,
+      "Continue review",
+      "an in-progress area's action is not Continue review",
+    );
+    assert.equal(
+      opened.checklist.mindAction,
+      "Start review",
+      "a not-started area's action is not Start review",
+    );
+    assert.equal(
+      opened.checklist.overallAction,
+      "Start review",
+      "the gated Overall row's action is not Start review",
+    );
+    // The checklist is its own narrower block, centred on the report column.
+    assert.ok(opened.checklist.page, "the report column could not be measured");
+    assert.ok(
+      opened.checklist.rect.width <= 48 * 16 + 1,
+      `the checklist is ${opened.checklist.rect.width}px wide, past its 48rem block`,
+    );
+    assert.ok(
+      Math.abs(
+        (opened.checklist.rect.left + opened.checklist.rect.right) / 2 -
+          (opened.checklist.page.left + opened.checklist.page.right) / 2,
+      ) <= 2,
+      "the checklist block is not centred on the report column",
+    );
+    // The action sits directly left of the status, on the trailing edge.
+    assert.ok(
+      opened.checklist.financeActionRect && opened.checklist.financeStatusRect,
+      "the Finance action and status could not be measured",
+    );
+    assert.ok(
+      opened.checklist.financeActionRect.right <=
+        opened.checklist.financeStatusRect.left,
+      "the Finance action is not to the left of its status",
+    );
+    assert.equal(
+      opened.checklist.financeStatus,
+      "In progress",
+      "the started area's checklist status is not In progress",
+    );
+    assert.equal(
+      opened.checklist.mindStatus,
+      "Not started",
+      "an untouched area's checklist status is not Not started",
+    );
+    // The Overall button is greyed until every area is complete, and its tooltip
+    // names exactly what unlocks it.
+    assert.equal(
+      opened.checklist.overallStatus,
+      "Locked",
+      "the gated Overall row does not read Locked",
+    );
+    assert.equal(
+      opened.checklist.overallDisabled,
+      true,
+      "the Overall life review can be started before every area is complete",
+    );
+    assert.equal(
+      opened.checklist.overallTitle,
+      "Complete all the area reviews to unlock the overall review.",
+      "the gated Overall button's tooltip does not say what unlocks it",
+    );
+    // The tab row is ONE line, however many reviews the vault has.
+    assert.ok(opened.tabRow, "the tab row's boxes could not be read");
+    assert.equal(
+      opened.tabRow.count,
+      RAIL_ROWS.length,
+      "the tab row does not hold one tab per review",
+    );
+    assert.equal(
+      new Set(opened.tabRow.tops).size,
+      1,
+      `the tab row wrapped onto ${new Set(opened.tabRow.tops).size} lines`,
     );
     // The fixture also has a locked `spirit` area on disk: a rail built from every
     // domain file would offer a review for an area the operator cannot see.
@@ -775,18 +898,21 @@ describe("review ui e2e", () => {
       "the mark-done button is not the life review's form",
     );
 
-    // ── the page is one centred column: 48rem of prose, the same margin both sides
+    // ── the page is one centred column: 64rem of prose, the same margin both sides
     const centred = report.checks.centering;
     assert.ok(centred.pageLeft !== null, "the reading column's leading edge could not be read");
     assert.ok(centred.pageWidth !== null, "the reading column's width could not be read");
     assert.ok(centred.contentCentre !== null, "the sheet's centre could not be read");
+    const centredInner =
+      Number(centred.innerRight) - Number(centred.innerLeft);
+    const centredWanted = Math.min(64 * 16, centredInner);
     assert.ok(
-      Number(centred.pageWidth) <= 48 * 16 + 1,
-      `the reading column is ${centred.pageWidth}px wide, past its 48rem measure`,
+      Number(centred.pageWidth) <= centredWanted + 1,
+      `the reading column is ${centred.pageWidth}px wide, past its 64rem measure`,
     );
     assert.ok(
-      Number(centred.pageWidth) >= 48 * 16 - 1,
-      `the reading column narrowed to ${centred.pageWidth}px although the sheet had room for 48rem`,
+      Number(centred.pageWidth) >= centredWanted - 1,
+      `the reading column is ${centred.pageWidth}px wide where the sheet could give it ${centredWanted}px`,
     );
     assert.ok(
       Number(centred.layoutPadLeft) >= 8,
@@ -824,8 +950,8 @@ describe("review ui e2e", () => {
     assert.ok(wide.pageWidth !== null, "the wide page column's width could not be read");
     assert.ok(wide.contentCentre !== null, "the wide sheet's centre could not be read");
     assert.ok(
-      Number(wide.pageWidth) >= 48 * 16 - 1 && Number(wide.pageWidth) <= 48 * 16 + 1,
-      `in a wide window the reading column is ${wide.pageWidth}px wide, not its 48rem measure`,
+      Number(wide.pageWidth) >= 64 * 16 - 1 && Number(wide.pageWidth) <= 64 * 16 + 1,
+      `in a wide window the reading column is ${wide.pageWidth}px wide, not its 64rem measure`,
     );
     const wideBefore = Number(wide.pageLeft) - Number(wide.innerLeft);
     const wideAfter = Number(wide.innerRight) - Number(wide.pageRight);
@@ -845,7 +971,7 @@ describe("review ui e2e", () => {
         : null;
     assert.ok(crampedInner !== null, "with the dock open the page's padded box could not be read");
     assert.ok(
-      Number(cramped.pageWidth) >= Math.min(48 * 16, Number(crampedInner)) - 2,
+      Number(cramped.pageWidth) >= Math.min(64 * 16, Number(crampedInner)) - 2,
       `with the dock open the reading column is ${cramped.pageWidth}px wide, narrower than the sheet's ${crampedInner}px`,
     );
     const crampedBefore = Number(cramped.pageLeft) - Number(cramped.innerLeft);
@@ -865,7 +991,12 @@ describe("review ui e2e", () => {
     assert.equal(
       report.checks.narrow.railPresent,
       true,
-      "the narrow window lost the tab row instead of wrapping it",
+      "the narrow window lost the tab row",
+    );
+    assert.equal(
+      new Set(report.checks.narrow.tabRow?.tops ?? []).size,
+      1,
+      "the narrow window wrapped the tab row onto a second line",
     );
 
     // ── a blank line the operator typed reaches the file ────────────────────
@@ -909,6 +1040,8 @@ describe("review ui e2e", () => {
     );
 
     // ── a checklist row starts THAT row's review, even with the agent down ──
+    // The row was pressed while the page was on Overall, so this also proves an
+    // area review is not gated behind the Overall page being opened first.
     const agentDown = report.checks.agentDown;
     assert.match(
       String(agentDown.error),
@@ -1264,9 +1397,56 @@ describe("review ui e2e", () => {
     for (const area of AREAS) {
       assert.equal(railText(allDone, area.slug), "Done", `the ${area.name} row is not Done after completion`);
     }
+    // With every area complete the Overall row is unlocked: its status is the
+    // page's own (the fixture planted it as a draft) and its button is live.
+    assert.equal(
+      allDone.checklist?.overallStatus,
+      "In progress",
+      "the Overall checklist row does not show the planted page's status once unlocked",
+    );
+    assert.equal(
+      allDone.checklist?.overallDisabled,
+      false,
+      "the Overall life review is still greyed out although every area is complete",
+    );
+    assert.equal(
+      allDone.checklist?.overallTitle,
+      null,
+      "the unlocked Overall button still carries the gate tooltip",
+    );
+    // Every area is complete, so every area's action is gone; the Overall page
+    // is in progress, so its one action is Continue review.
+    assert.deepEqual(
+      allDone.checklist?.rows,
+      ["review-checklist-start-overall"],
+      "a complete area still offers an action after the whole review is done",
+    );
+    assert.equal(
+      allDone.checklist?.overallAction,
+      "Continue review",
+      "the in-progress Overall action is not Continue review",
+    );
+    for (const area of AREAS) {
+      const action =
+        area.slug === "financial"
+          ? allDone.checklist?.financeAction
+          : area.slug === "mind"
+            ? allDone.checklist?.mindAction
+            : area.slug === "business"
+              ? allDone.checklist?.businessAction
+              : area.slug === "relationships"
+                ? allDone.checklist?.relationshipsAction
+                : allDone.checklist?.healthAction;
+      assert.equal(
+        action,
+        null,
+        `the complete ${area.name} row still offers an action`,
+      );
+    }
 
     // ── the daily review is one general review, with no checklist ───────────
     const dailyOpen = report.checks.dailyOpen;
+    assert.equal(dailyOpen.checklist, null, "the daily review drew an area checklist");
     assert.equal(dailyOpen.railPresent, false, "the daily review drew an area checklist");
     assert.deepEqual(dailyOpen.railButtons, [], "the daily review drew area controls");
     assert.equal(dailyOpen.scopeLine, null, "the daily review drew a scope line");
@@ -1592,9 +1772,9 @@ describe("review ui e2e", () => {
       "the locked review does not offer every page tab",
     );
     assert.equal(
-      locked.actions.includes("Start interview"),
+      locked.actions.includes("Start review"),
       false,
-      "the locked review still offers Start interview",
+      "the locked review still offers Start review",
     );
     assert.equal(locked.unlockPresent, true, "the locked review offers no way to unlock it");
     // Reading survives the lock: the Finance tab still switches and shows the
@@ -1776,6 +1956,24 @@ describe("review ui e2e", () => {
     );
     assert.deepEqual(report.checks.unexpectedBridgeCalls, []);
     assert.deepEqual(report.checks.consoleErrors, []);
+    // More reviews than the column was drawn for: sixteen tabs still ride one
+    // line, their labels truncating instead of wrapping.
+    assert.ok(report.checks.crowdedTabs, "the crowded-tabs check did not run");
+    assert.equal(
+      report.checks.crowdedTabs.count,
+      16,
+      "the crowded-tabs check did not hold sixteen tabs",
+    );
+    assert.equal(
+      report.checks.crowdedTabs.oneLine,
+      true,
+      "more reviews than the column is drawn for wrapped the tab row instead of squeezing it",
+    );
+    assert.equal(
+      report.checks.crowdedTabs.truncated,
+      true,
+      "the crowded tab row did not truncate a label to stay on one line",
+    );
 
     // ── a second writer under the open page: the draft is kept ─────────────
     // The page's autosave and the companion both write the whole review body.
