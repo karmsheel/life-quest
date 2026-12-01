@@ -6141,6 +6141,20 @@ a.home-mini-list__link:hover {
   cursor: grab;
 }
 
+/* The card's way into the Kanban board, at the quiet end of the card: the same
+   muted ink as the Recurring heading's link, right-aligned with the card's own
+   edge, and taking the accent only when the hand arrives. */
+.home-task-card__more {
+  align-self: flex-end;
+  text-align: right;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+
+.home-task-card__more:hover {
+  color: var(--accent);
+}
+
 /* A column's own count: the number of tasks the head stands for, on the same
    line and in a smaller voice, so the heading still reads first. */
 .home-task-cols__count {

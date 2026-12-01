@@ -581,8 +581,8 @@ export function TodayWeekCard() {
         {drag.announce}
       </p>
 
-      <Link to="/act" className="home-card__more">
-        Open Act →
+      <Link to="/act" className="home-card__more home-task-card__more">
+        Manage Kanban →
       </Link>
 
       {openTask && openTaskRecord && snapshot?.map ? (

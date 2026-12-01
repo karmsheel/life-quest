@@ -77,6 +77,9 @@
  * 18. `the-card-menu-hides-until-hover` — every card's 3-dot has no frame and no
  *     fill at rest, appears when its card is hovered, disappears when the
  *     pointer leaves, and stays on screen while its menu is open.
+ * 19. `the-card-footer-names-the-kanban` — the card's foot reads **Manage
+ *     Kanban →**, opens `/act`, is right-aligned with the Recurring heading's
+ *     link, and wears the same muted ink.
  *
  * The pre-existing dashboard claims — the pin board behind the page menu, its
  * write, a locked board's missing add path and menu, the per-card menu's
@@ -424,10 +427,12 @@ const HOME_CARDS_SAMPLE = `(() => {
   const recurringHeading = recurringHead ? recurringHead.querySelector('h3') : null;
   const recurringCount = recurringHead ? recurringHead.querySelector('.home-recurring__count') : null;
   const manageLink = today ? today.querySelector('[data-testid="today-week-recurring-manage"]') : null;
+  const bottomLink = today ? today.querySelector('.home-task-card > .home-card__more') : null;
   const recurringHeadBox = rect(recurringHead);
   const recurringHeadingBox = rect(recurringHeading);
   const recurringCountBox = rect(recurringCount);
   const manageBox = rect(manageLink);
+  const bottomLinkBox = rect(bottomLink);
   const pseudo = (el, which) =>
     el ? getComputedStyle(el, which).content : null;
   return {
@@ -457,6 +462,16 @@ const HOME_CARDS_SAMPLE = `(() => {
             width: Math.round(recurring.width),
             top: Math.round(recurring.top),
             bottom: Math.round(recurring.bottom),
+          }
+        : null,
+      bottomLink: bottomLink
+        ? {
+            text: text(bottomLink),
+            href: bottomLink.getAttribute("href"),
+            color: getComputedStyle(bottomLink).color,
+            manageColor: manageLink ? getComputedStyle(manageLink).color : null,
+            right: bottomLinkBox ? Math.round(bottomLinkBox.right) : null,
+            manageRight: manageBox ? Math.round(manageBox.right) : null,
           }
         : null,
       recurringHead: recurringHead
@@ -2248,6 +2263,21 @@ async function main() {
       lifeLens.titles.length === 3,
     `the area filter read Financial=${JSON.stringify(financialLens)}, Career=${JSON.stringify(careerLens)}, ` +
       `Life=${JSON.stringify(lifeLens)}`,
+  );
+
+  checks.bottomLink = homeCards.todayWeek.bottomLink;
+  check(
+    "the-card-footer-names-the-kanban",
+    homeCards.todayWeek.bottomLink !== null &&
+      homeCards.todayWeek.bottomLink.text === "Manage Kanban →" &&
+      homeCards.todayWeek.bottomLink.href === "/act" &&
+      homeCards.todayWeek.bottomLink.color ===
+        homeCards.todayWeek.bottomLink.manageColor &&
+      Math.abs(
+        (homeCards.todayWeek.bottomLink.right ?? 0) -
+          (homeCards.todayWeek.bottomLink.manageRight ?? 1),
+      ) <= 1,
+    `the card's footer link read ${JSON.stringify(homeCards.todayWeek.bottomLink)}`,
   );
 
   step("card-chrome");

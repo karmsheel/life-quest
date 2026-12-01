@@ -178,6 +178,7 @@ describe("dashboard card context e2e", () => {
       "the-deadline-pin-keeps-its-controls-out-of-the-way",
       "the-cards-say-what-they-show",
       "the-recurring-heading-carries-its-link",
+      "the-card-footer-names-the-kanban",
       "an-area-lens-filters-the-task-lanes",
       "the-card-menu-hides-until-hover",
       "a-row-drags-into-this-week",
@@ -524,6 +525,14 @@ describe("dashboard card context e2e", () => {
           width: number;
         }[];
         recurring: { width: number; top: number; bottom: number } | null;
+        bottomLink: {
+          text: string;
+          href: string | null;
+          color: string;
+          manageColor: string | null;
+          right: number | null;
+          manageRight: number | null;
+        } | null;
         recurringHead: {
           present: boolean;
           headingText?: string;
@@ -685,6 +694,25 @@ describe("dashboard card context e2e", () => {
     assert.ok(
       Math.abs((recurringHead.manageRight ?? 0) - (recurringHead.headRight ?? 99)) <= 1,
       "the manage link is not right-aligned with the Recurring heading row",
+    );
+
+    // ── the card's footer names the Kanban and sits with the heading link ──
+    const bottomLink = homeCards.todayWeek.bottomLink;
+    assert.ok(bottomLink, "the card has no footer link to the Kanban board");
+    assert.equal(
+      bottomLink?.text,
+      "Manage Kanban →",
+      `the card's footer reads ${JSON.stringify(bottomLink?.text)}`,
+    );
+    assert.equal(bottomLink?.href, "/act", "the Kanban link points somewhere else");
+    assert.equal(
+      bottomLink?.color,
+      bottomLink?.manageColor,
+      "the Kanban link does not wear the Recurring link's ink",
+    );
+    assert.ok(
+      Math.abs((bottomLink?.right ?? 0) - (bottomLink?.manageRight ?? 99)) <= 1,
+      "the Kanban link is not right-aligned with the Recurring link",
     );
 
     // ── the card's 3-dot is invisible until its card is hovered ────────────
