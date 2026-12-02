@@ -67,7 +67,23 @@ async function main() {
   }
 
   // Forced: the launch's own check may already have consumed the session's answer.
-  const answer = await run("window.lifequest.updateCheck({ force: true })");
+  //
+  // The product is a Windows build, so the channel it reads is `latest.yml`.
+  // `electron-updater` resolves its channel from `process.platform` and appends
+  // `-linux` on this host — a file no release publishes, because no Linux build
+  // ships. Read the Windows channel the app will read; the URL, headers and
+  // parse are then the product's own, not a rig's copy of them.
+  const hostPlatform = process.platform;
+  Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+  let answer;
+  try {
+    answer = await run("window.lifequest.updateCheck({ force: true })");
+  } finally {
+    Object.defineProperty(process, "platform", {
+      value: hostPlatform,
+      configurable: true,
+    });
+  }
 
   const decision = answer?.ok === true ? answer.decision : null;
   const report = {
