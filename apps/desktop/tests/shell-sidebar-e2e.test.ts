@@ -1476,14 +1476,16 @@ describe("shell sidebar (docked rail)", () => {
       expanded.shellContent!.top,
       `the lens ends at ${lens.box.bottom}px, not at the page's top edge (${expanded.shellContent!.top}px)`,
     );
-    // The tab is centred on the strip, not pinned to the rail. Its own box is
-    // the claim: the lens's centre and the strip's centre must be the same line
-    // (a box has no integer centre, so one pixel of rounding is allowed).
-    const lensCentre = (lens.box.left + lens.box.right) / 2;
-    const stripCentre = (expanded.titlebar!.left + expanded.titlebar!.right) / 2;
+    // The tab balances between the rail and the controls: the strip is five
+    // tracks, so the two gaps are equal shares of what the rail, the tab and the
+    // cluster leave. Equal *tracks* would not do — the rail is 256px and the
+    // cluster 132px, so a window-centred tab leaves a smaller gap on the rail's
+    // side.
     assert.ok(
-      Math.abs(lensCentre - stripCentre) <= 1,
-      `the lens's centre is at ${lensCentre}px, not on the strip's ${stripCentre}px centre line`,
+      lens.fromRail !== null &&
+        lens.toTrailing !== null &&
+        Math.abs(lens.fromRail - lens.toTrailing) <= 1,
+      `the lens's rail gap ${lens.fromRail}px and trailing gap ${lens.toTrailing}px are not equal`,
     );
     // Centred, not merely overlapping: the tab keeps positive slack to the rail
     // beside it and to the trailing controls it must not bury.
@@ -1812,26 +1814,24 @@ describe("shell sidebar (docked rail)", () => {
       null,
       `a titlebar toggle re-appeared when the rail narrowed (${JSON.stringify(collapsed.titlebarToggle)})`,
     );
-    // The lens is centred on the strip, so narrowing the rail does not drag it
-    // along: the tab holds the window's centre line at both widths, still flush
-    // with the strip and the page's top edge.
+    // The lens balances between the rail and the controls, so thinning the rail
+    // hands half of the freed icon column to each gap and moves the tab left. It
+    // must not stay pinned to a window centre line.
     assert.equal(
       collapsed.titlebarNavCollapsed,
       "true",
       `the collapsed strip does not report data-nav-collapsed (${JSON.stringify(collapsed.titlebarNavCollapsed)})`,
     );
     assert.ok(collapsed.lens, "the thin strip rendered no domain lens");
-    const collapsedLensCentre =
-      (collapsed.lens!.box.left + collapsed.lens!.box.right) / 2;
-    const collapsedStripCentre =
-      (collapsed.titlebar!.left + collapsed.titlebar!.right) / 2;
     assert.ok(
-      Math.abs(collapsedLensCentre - collapsedStripCentre) <= 1,
-      `the collapsed lens's centre is at ${collapsedLensCentre}px, not on the strip's ${collapsedStripCentre}px centre line`,
+      collapsed.lens!.fromRail !== null &&
+        collapsed.lens!.toTrailing !== null &&
+        Math.abs(collapsed.lens!.fromRail - collapsed.lens!.toTrailing) <= 1,
+      `the thin-rail gaps are ${collapsed.lens!.fromRail}px / ${collapsed.lens!.toTrailing}px, not equal`,
     );
     assert.ok(
-      Math.abs(collapsed.lens!.box.left - lens.box.left) <= 1,
-      `the lens slid from ${lens.box.left}px to ${collapsed.lens!.box.left}px when the rail narrowed; a centred tab holds still`,
+      collapsed.lens!.box.left < lens.box.left - 1,
+      `the lens stayed at ${lens.box.left}px -> ${collapsed.lens!.box.left}px when the rail narrowed; it must follow the freed room`,
     );
     assert.ok(
       collapsed.lens!.fromRail !== null && collapsed.lens!.fromRail > 0,

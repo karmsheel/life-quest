@@ -20,6 +20,10 @@ const STRIP = path.join(desktopRoot, "e2e/artifacts/domain-lens-strip.png");
 const PAGE = path.join(desktopRoot, "e2e/artifacts/domain-lens.png");
 const DOCK = path.join(desktopRoot, "e2e/artifacts/domain-lens-dock.png");
 const FOCUS = path.join(desktopRoot, "e2e/artifacts/domain-lens-focus.png");
+const COLLAPSED = path.join(
+  desktopRoot,
+  "e2e/artifacts/domain-lens-rail-collapsed.png",
+);
 
 /** The lens rig needs the Vite dev server. With the server down it skips. */
 function devServerUp(): Promise<boolean> {
@@ -65,6 +69,7 @@ describe("area lens (titlebar)", () => {
     fs.rmSync(PAGE, { force: true });
     fs.rmSync(DOCK, { force: true });
     fs.rmSync(FOCUS, { force: true });
+    fs.rmSync(COLLAPSED, { force: true });
     const exitCode = await runDriver();
     assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
 
@@ -77,6 +82,7 @@ describe("area lens (titlebar)", () => {
       narrow: LensSample;
       narrowLeft: LensSample;
       focus: LensSample;
+      collapsed: LensSample;
       three: LensSample;
     };
 
@@ -232,6 +238,43 @@ describe("area lens (titlebar)", () => {
       true,
       "driver wrote no full-screen dock picture",
     );
+    assert.equal(
+      fs.existsSync(COLLAPSED),
+      true,
+      "driver wrote no thin-rail picture",
+    );
+
+    // The tab sits in the middle of the empty room, not on the window's centre
+    // line: the rail (256px) and the control cluster (132px) are different
+    // widths, so equal *tracks* would leave a smaller gap on the rail side. The
+    // five-track strip splits the free room equally instead.
+    const balanced = (label: string, sample: LensSample) => {
+      assert.ok(sample.gaps, `${label}: the rig read no gaps`);
+      assert.ok(
+        Math.abs(sample.gaps.left - sample.gaps.right) <= 1,
+        `${label}: left gap ${sample.gaps.left}px vs right gap ${sample.gaps.right}px`,
+      );
+    };
+    balanced("wide strip", report.many);
+    balanced("narrow strip", report.narrow);
+    balanced("swapped dock", report.narrowLeft);
+    balanced("full-screen", report.focus);
+    balanced("thin rail", report.collapsed);
+    // A shorter picker re-splits the same free room rather than leaving the tab
+    // pinned: the three-area lens is 293px wide and its gaps grow to ~300px.
+    balanced("fewer areas", report.three);
+    assert.notEqual(
+      report.three.gaps?.left,
+      report.many.gaps?.left,
+      "the tab did not follow the picker's shorter length",
+    );
+    // The thin rail frees the icon column and the tab re-centres in the wider
+    // room; the gap may not stay frozen at the wide rail's numbers.
+    assert.notEqual(
+      report.collapsed.gaps?.left,
+      report.many.gaps?.left,
+      "the tab did not move when the rail collapsed",
+    );
 
     // The narrow fallback: words may ellipsize, but the lens and its raised mark
     // stay inside the two floors.
@@ -338,6 +381,11 @@ type LensSample = {
     hitTag: string | null;
     hitClass: string;
     dockCoversPoint: boolean;
+  } | null;
+  gaps: {
+    place: string;
+    left: number;
+    right: number;
   } | null;
   options: Array<{
     text: string;

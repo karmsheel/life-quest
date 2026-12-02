@@ -189,6 +189,30 @@ const SAMPLE = `(() => {
         ),
       };
     })(),
+    /*
+     * The empty room either side of the tab, measured to the chrome that
+     * actually bounds it: the rail's trailing edge on a leading rail, the
+     * window's leading edge when the rail is not in the strip, and the trailing
+     * cluster on the other side. Equal numbers are the whole point of the
+     * five-track strip; a tab parked on the window's centre line reads lopsided
+     * because the rail is wider than the controls.
+     */
+    gaps: (() => {
+      const lensBox = box(lens);
+      const trailingBox = box(q(".window-titlebar__trailing"));
+      if (!lensBox || !trailingBox) return null;
+      const bar = q(".window-titlebar");
+      const place = bar?.getAttribute("data-nav-place") || "left";
+      const leftBoundary =
+        place === "left"
+          ? (q(".nav-rail")?.getBoundingClientRect().right ?? 0)
+          : 0;
+      return {
+        place,
+        left: Math.round(lensBox.left - leftBoundary),
+        right: Math.round(trailingBox.left - lensBox.right),
+      };
+    })(),
   };
 })()`;
 
@@ -443,6 +467,16 @@ async function main() {
         narrow.lens.right <= narrow.trailing.left,
       `lens ${JSON.stringify(narrow.lens)} rail ${JSON.stringify(narrow.rail)} trailing ${JSON.stringify(narrow.trailing)}`,
     );
+    for (const [label, sample] of [
+      ["wide strip", many],
+      ["narrow strip", narrow],
+    ]) {
+      check(
+        `${label}: the tab is balanced between the rail and the controls`,
+        sample.gaps && Math.abs(sample.gaps.left - sample.gaps.right) <= 1,
+        JSON.stringify(sample.gaps),
+      );
+    }
     check(
       "the narrow strip keeps the raised LIFE mark",
       narrow.life &&
@@ -470,6 +504,12 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 500));
     const narrowLeft = await sample();
     report.narrowLeft = narrowLeft;
+    check(
+      "swapped dock: the tab is balanced between the rail and the controls",
+      narrowLeft.gaps &&
+        Math.abs(narrowLeft.gaps.left - narrowLeft.gaps.right) <= 1,
+      JSON.stringify(narrowLeft.gaps),
+    );
     check(
       "the dock stands under the mark's overhang",
       narrowLeft.lifeBottomHit?.dockCoversPoint === true,
@@ -529,6 +569,11 @@ async function main() {
       focus.lifeBottomHit?.insideLife === true,
       JSON.stringify(focus.lifeBottomHit),
     );
+    check(
+      "full-screen: the tab is balanced between the edge and the controls",
+      focus.gaps && Math.abs(focus.gaps.left - focus.gaps.right) <= 1,
+      JSON.stringify(focus.gaps),
+    );
     const focusStrip = await win.webContents.capturePage({
       x: 0,
       y: 0,
@@ -538,6 +583,54 @@ async function main() {
     fs.writeFileSync(
       path.join(artifactsDir, "domain-lens-focus.png"),
       focusStrip.toPNG(),
+    );
+
+    // Leave full-screen, then thin the rail: the left boundary moves from the
+    // wide rail's edge to the icon column's, and the two gaps must re-split the
+    // freed room equally. The tab follows the rail, not a window line.
+    await run(`(() => {
+      const button = document.querySelector('[data-testid="chat-fullscreen"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const collapsedClicked = await run(`(() => {
+      const button = document.querySelector('[data-nav-toggle="chevron"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    check(
+      "the rig collapsed the rail",
+      collapsedClicked === true,
+      "no rail collapse control",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const collapsed = await sample();
+    report.collapsed = collapsed;
+    for (const option of collapsed.options) {
+      if (!option.name || option.isLife) continue;
+      check(
+        `the thin-rail lens shows "${option.text}" in full`,
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `scrollWidth ${option.name.scrollWidth} on clientWidth ${option.name.clientWidth}`,
+      );
+    }
+    check(
+      "thin rail: the tab is balanced between the rail and the controls",
+      collapsed.gaps && Math.abs(collapsed.gaps.left - collapsed.gaps.right) <= 1,
+      JSON.stringify(collapsed.gaps),
+    );
+    const collapsedStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: WIDTH,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-rail-collapsed.png"),
+      collapsedStrip.toPNG(),
     );
 
     const three = await load("all");
