@@ -55,6 +55,7 @@ const REPORT = path.join(desktopRoot, "e2e/artifacts/dock-chrome.json");
 /** The two pictures the rig writes beside the report. */
 const WIDE_SHOT = "dock-chrome-wide.png";
 const NARROW_SHOT = "dock-chrome-narrow.png";
+const CAPPED_SHOT = "dock-chrome-capped.png";
 
 function devServerUp(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -250,6 +251,30 @@ type DockChromeReport = {
     wideModeMinWidth: number;
   };
   widths: number[];
+  /**
+   * The readable column's ceiling: the composer box and the text column on a
+   * dock dragged past the full-screen band. Both must stop at the measure the
+   * full-screen mode gives them (56rem less the shipped dock's 1.35rem gutter
+   * on each side), centre on the dock, and not grow between the two capped
+   * rungs.
+   */
+  cap: {
+    widths: number[];
+    measurePx: number;
+    samples: {
+      width: number;
+      columnWidthPx: number | null;
+      panelWidthPx: number | null;
+      composerBox: Box | null;
+      textColumn: Box | null;
+      composerWidthPx: number | null;
+      textWidthPx: number | null;
+      composerCentreVsPanelCentrePx: number | null;
+      textCentreVsComposerCentrePx: number | null;
+      composerMarginLeftPx: number | null;
+      composerMarginRightPx: number | null;
+    }[];
+  };
   expectedGutters: { width: number; expectedPx: number }[];
   samples: Sample[];
   gutters: {
@@ -486,6 +511,7 @@ type DockChromeReport = {
   screenshots: {
     wide: { path: string; bytes: number };
     narrow: { path: string; bytes: number };
+    capped: { path: string; bytes: number };
   };
   marks: { ms: number; label: string }[];
 };
@@ -663,6 +689,80 @@ describe("dock chrome", () => {
           entry.messages!.rowsOutsideRightPx >= -2,
         `a message row escaped the column by ${entry.messages!.rowsOutsideLeftPx}px / ` +
           `${entry.messages!.rowsOutsideRightPx}px at ${entry.width}px`,
+      );
+    }
+
+    // ── 2b. the readable column's ceiling ───────────────────────────────────
+    // The operator's report: past the full-screen band, widening the dock kept
+    // growing the text and the composer well beyond the full-screen column.
+    // Both now stop at that column's measure and centre on the dock, and the
+    // width between the two capped rungs is the same, so the fix is a ceiling,
+    // not a per-width accident.
+    assert.deepEqual(
+      report.cap.samples.map((entry) => entry.width),
+      report.cap.widths,
+      "the capped column was not measured at every wide width",
+    );
+    assert.ok(
+      report.cap.measurePx > 0,
+      `the cap's measure is ${report.cap.measurePx}px`,
+    );
+    for (const entry of report.cap.samples) {
+      assert.ok(
+        entry.columnWidthPx !== null &&
+          Math.abs(entry.columnWidthPx - entry.width) <= 1,
+        `the dock did not reach ${entry.width}px (column ${entry.columnWidthPx}px)`,
+      );
+      assert.ok(
+        entry.composerBox !== null &&
+          Math.abs(entry.composerBox.width - report.cap.measurePx) <= 1.5,
+        `the composer box is ${entry.composerBox?.width}px wide at ${entry.width}px, ` +
+          `expected the ${report.cap.measurePx}px full-screen measure`,
+      );
+      assert.ok(
+        entry.textColumn !== null &&
+          Math.abs(entry.textColumn.width - report.cap.measurePx) <= 2,
+        `the text column is ${entry.textColumn?.width}px wide at ${entry.width}px, ` +
+          `expected the same measure as the composer (${report.cap.measurePx}px)`,
+      );
+      assert.ok(
+        entry.textWidthPx !== null &&
+          entry.composerWidthPx !== null &&
+          Math.abs(entry.textWidthPx - entry.composerWidthPx) <= 2,
+        `the text column (${entry.textWidthPx}px) and the composer box ` +
+          `(${entry.composerWidthPx}px) stopped at different measures at ${entry.width}px`,
+      );
+      assert.ok(
+        entry.composerCentreVsPanelCentrePx !== null &&
+          Math.abs(entry.composerCentreVsPanelCentrePx) <= 2,
+        `the capped composer is ${entry.composerCentreVsPanelCentrePx}px off the dock's centre ` +
+          `at ${entry.width}px`,
+      );
+      assert.ok(
+        entry.textCentreVsComposerCentrePx !== null &&
+          Math.abs(entry.textCentreVsComposerCentrePx) <= 2,
+        `the capped text is ${entry.textCentreVsComposerCentrePx}px off the composer's centre ` +
+          `at ${entry.width}px`,
+      );
+      assert.ok(
+        entry.composerMarginLeftPx !== null &&
+          entry.composerMarginRightPx !== null &&
+          entry.composerMarginLeftPx >= 40 &&
+          entry.composerMarginRightPx >= 40,
+        `the capped column has only ${entry.composerMarginLeftPx}px / ` +
+          `${entry.composerMarginRightPx}px of margin at ${entry.width}px, so the extra dock ` +
+          `width did not become margin`,
+      );
+    }
+    if (report.cap.samples.length >= 2) {
+      const widths = report.cap.samples.map((entry) => entry.composerWidthPx);
+      assert.ok(
+        widths.every(
+          (width) =>
+            width !== null &&
+            Math.abs(width - (widths[0] ?? 0)) <= 1,
+        ),
+        `the composer kept growing between capped rungs: ${JSON.stringify(widths)}`,
       );
     }
 
@@ -1060,12 +1160,16 @@ describe("dock chrome", () => {
       // The other half of the same claim: it is *just* above. Without this a
       // block anchored to the band again — 12px of band padding, plus whatever
       // card the band holds — would still be "above the composer" and pass.
+      // The anchor is the composer form, not the box: a page-context line can
+      // sit between the form's top and the box, so the form is the stable edge.
       assert.ok(
-        mode.bottomVsComposerBoxTopPx !== null &&
-          mode.bottomVsComposerBoxTopPx >=
-            -(report.tolerances.narrowComposerGapPx + report.tolerances.narrowGapTolerancePx),
-        `the switcher floats ${-(mode.bottomVsComposerBoxTopPx ?? 0)}px above the composer ` +
-          `box at ${mode.width}px, expected ≈ ${report.tolerances.narrowComposerGapPx}px ` +
+        mode.bottomVsComposerFormTopPx !== null &&
+          Math.abs(
+            mode.bottomVsComposerFormTopPx +
+              report.tolerances.narrowComposerGapPx,
+          ) <= report.tolerances.narrowGapTolerancePx,
+        `the switcher's bottom is ${mode.bottomVsComposerFormTopPx}px from the composer ` +
+          `form's top at ${mode.width}px, expected ≈ −${report.tolerances.narrowComposerGapPx}px ` +
           `(a band-anchored fallback sits ~${report.tolerances.narrowComposerGapPx + 12}px ` +
           `above and would clear the transcript instead of hugging the composer)`,
       );
@@ -1095,7 +1199,16 @@ describe("dock chrome", () => {
       true,
       `the narrow screenshot is ${report.screenshots.narrow.path}, expected ${NARROW_SHOT}`,
     );
-    for (const shot of [report.screenshots.wide, report.screenshots.narrow]) {
+    assert.equal(
+      report.screenshots.capped.path.endsWith(CAPPED_SHOT),
+      true,
+      `the capped screenshot is ${report.screenshots.capped.path}, expected ${CAPPED_SHOT}`,
+    );
+    for (const shot of [
+      report.screenshots.wide,
+      report.screenshots.narrow,
+      report.screenshots.capped,
+    ]) {
       assert.equal(fs.existsSync(shot.path), true, `screenshot missing: ${shot.path}`);
       assert.ok(shot.bytes > 0, `screenshot is empty: ${shot.path}`);
     }

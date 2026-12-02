@@ -8920,6 +8920,13 @@ a.home-mini-list__link:hover {
      the dock's chrome; on a narrow dock the composer box itself caps it, and
      either way the card is centred on the field. */
   --dock-actions-width: 20.55rem;
+  /* The readable column's ceiling: the width the full-screen mode's 56rem band
+     gives the text and the field once the shipped 22.5rem dock's 1.35rem gutter
+     is taken out of each side (56rem − 2 × 1.35rem). A dock dragged wider than
+     that band stops the transcript and the composer here and centres them, so
+     the extra width becomes margin rather than a longer line and a wider field.
+     The strip, header and dock chrome keep the dock's full width. */
+  --chat-read-measure: calc(56rem - 2 * 1.35rem);
   /* The app's scrollbar width (see the global `::-webkit-scrollbar` rule). */
   --dock-scrollbar: 0.5rem;
   /* The transcript's reading settings (Settings → Chat display, and the dock's
@@ -9371,6 +9378,18 @@ a.home-mini-list__link:hover {
   padding-inline: var(--transcript-gutter)
     calc(var(--transcript-gutter) - var(--dock-scrollbar));
   scrollbar-gutter: stable;
+}
+
+/* The transcript's ceiling: the dock may be wider than the full-screen band,
+   but the text in it may not. Once the column outgrows `--chat-read-measure`
+   every block in the scroller centres on that measure, so widening the dock
+   past the band grows the empty margins instead of the line length. The rule
+   takes each child rather than the scroller itself on purpose: the scroller
+   keeps its full width, so the scrollbar stays on the dock's own edge. */
+.chat-panel .chat-panel__body > * {
+  width: 100%;
+  max-width: var(--chat-read-measure);
+  margin-inline: auto;
 }
 
 .chat-panel__error {
@@ -10476,6 +10495,27 @@ button.chat-panel__activity-line:hover {
      is the layout the query names. */
   container-type: inline-size;
   container-name: composer-band;
+}
+
+/* The composer's ceiling, matching the transcript's: the band and its cards
+   centre on the same readable measure once the dock outgrows the full-screen
+   band. The form is capped at the measure plus its own gutter, not at the
+   measure itself, because the gutter is the form's padding — capping the form
+   at the measure would eat the composer box's width instead of giving the
+   extra room back as margin. The agent switcher's `right` offset is measured
+   from this form, so it keeps floating in the composer's own trailing gutter. */
+.chat-panel .chat-panel__footer > :not(.chat-panel__composer) {
+  width: 100%;
+  max-width: var(--chat-read-measure);
+  margin-inline: auto;
+}
+
+.chat-panel .chat-panel__footer > .chat-panel__composer {
+  width: 100%;
+  max-width: calc(
+    var(--chat-read-measure) + 2 * (var(--composer-gutter) - 0.75rem)
+  );
+  margin-inline: auto;
 }
 
 /* The dock's bottom chrome: the action bar, shared by every surface. It is a
