@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-02 · master `cb5ac6f`
+Last updated: 2026-12-02 · master `f86ae90`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,13 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **The app opens without the companion; an unavailable Hermes falls back to Pi.**
-  branch: `feat/companion-boot-fallback` · scope: the boot gate in `App.tsx`, the
-  setup screen and its rigs, `harness/registry.ts`'s automatic fallback, the rail's
-  fallback note, `LAWS/COMPANION.md`, the companion wiki pages · plan: the operator's
-  2026-12-02 decision (no gate; Pi always answers) · proof:
-  `apps/desktop/e2e/artifacts/companion-boot.json` with
-  `companion-boot-{unconfigured,fallback}.png`, run through `lifequest-e2e`.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -40,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-02 | The app opens without waiting for the companion: the studio boot gate and its setup screen are gone, the chat rail names an agent that cannot answer, and an automatically chosen Hermes that cannot start falls back to Pi at boot and vault open — keeping the Hermes agent bound so **Use Hermes** reconnects it; the law, PRD, vision and companion wiki pages follow | merge `f86ae90` · `apps/desktop/e2e/artifacts/companion-boot.json`, `companion-boot-unconfigured.png`, `companion-boot-fallback.png` |
 | 2026-12-02 | v0.4.2: one-click updates on an `electron-updater` feed — download in the background, verified against the feed's sha512, differential through the blockmap, one **Restart to update** band and a silent installer that reopens the app; the shelf's Daily Journal opens as a quick sheet over the current page; Notebox captures become review figures; Nous night is re-seated page-darkest; the dock's column stops at the full-screen reading measure; the area lens stays whole over the dock and balances between the rail and the controls; the rail folds a section you leave | tag `v0.4.2` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-02 | The shelf's **Daily Journal** is quick access, not a navigation: `/notes/focus` is a sheet path, so the row opens today's note in focus mode over the page the operator is on and closing the paper returns there; the page's own focus mode and the sheet write one draft (`useDailyNoteDraft`), and a write on either surface updates the other so the page behind never comes back stale | merge `7795e52` · `apps/desktop/e2e/artifacts/daily-note-focus.json`, `daily-note-quick-access.png`, `daily-note.json` |
 | 2026-12-02 | One-click updates: `electron-updater` on a `latest.yml` feed published with each release, background download verified against the feed's sha512 and differential through the blockmap, and one **Restart to update** band in place of the dialog's download/install/confirm/wizard chain; `quitAndInstall(true, true)` upgrades silently and reopens the app. The badge rig now derives its offer from `package.json` | merge `8737fd8` · `apps/desktop/e2e/artifacts/update-install.json`, `update-poll.json`, `update-badge.json`, `security-fort-knox.json`; `apps/desktop/release/latest.yml` from the Linux release build. **Owed:** the silent upgrade on a real Windows machine before the next release |
