@@ -289,9 +289,8 @@ the companion itself and the vault's own agent choice:
   CLI's own words, Hermes too old, key rejected, disconnected — with any model
   warning under it. When Hermes is ready, one-line facts name the **CLI**,
   **Profile** and **API**. **Recheck** re-runs the connection; **Open profile
-  folder** opens the profile (Hermes only). The profile picker that used to live
-  here is on the setup screen instead; a vault's Hermes agent is chosen in
-  **Agents in this vault**.
+  folder** opens the profile (Hermes only). The profile is part of the vault's
+  agent binding, so a vault's Hermes agent is chosen in **Agents in this vault**.
 - **Agents in this vault**: the vault's own agents. The **Pi** card is always
   there and says it is built in and available in every vault; **Use Pi** makes it
   the answering agent. The **Hermes** card says *This vault has no Hermes agent*

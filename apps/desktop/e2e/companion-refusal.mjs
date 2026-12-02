@@ -418,29 +418,29 @@ function judge(run) {
     JSON.stringify(gatewayCalls.map((c) => c.argv)),
   );
   add(
-    "the app reported gateway_exited",
-    res.kind === "gateway_exited",
-    JSON.stringify({ kind: res.kind ?? null, detail: detail.slice(0, 400) }),
+    "the app settled on Pi after Hermes refused, instead of stopping at a gate",
+    res.kind === "needs_setup" && res.fallback?.harness === "hermes",
+    JSON.stringify({ kind: res.kind ?? null, fallback: res.fallback ?? null }),
   );
   add(
-    "the reported detail carries the ensure refusal the app used to swallow",
+    "the fallback carries the ensure refusal the app used to swallow",
     detail.includes(ENSURE_SENTENCE),
     JSON.stringify(detail.slice(0, 600)),
   );
   add(
-    "the reported detail is not just an exit-code fallback",
+    "the fallback detail is not just an exit-code fallback",
     detail.trim().length > 0 && !/^hermes [^\n]* exited \d+$/.test(detail.trim()),
     JSON.stringify(detail.slice(0, 200)),
   );
   add(
-    "the setup screen is the companion screen, and its lead names the failure",
-    screen.heading === "LifeQuest companion" && screen.lead === "Hermes gateway exited",
+    "the app opened its welcome card, not the companion gate",
+    screen.heading === "LifeQuest" && screen.lead !== "Hermes gateway exited",
     JSON.stringify({ heading: screen.heading ?? null, lead: screen.lead ?? null }),
   );
   add(
-    "the setup screen body shows the CLI's own sentence",
-    typeof screen.body === "string" && screen.body.includes(ENSURE_SENTENCE),
-    JSON.stringify((screen.body ?? "").slice(0, 400)),
+    "the companion gate's Recheck control is gone from the app",
+    screen.recheck !== "Recheck",
+    JSON.stringify({ recheck: screen.recheck ?? null }),
   );
 
   run.pass = run.failures.length === 0;

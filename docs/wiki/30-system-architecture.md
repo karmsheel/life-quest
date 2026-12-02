@@ -212,9 +212,11 @@ One companion contract, two implementations, and the rest of the app calls it.
   vault in `recent.json`'s `vaultAgents`; before a vault is open, the boot choice
   comes from the app prefs). A vault's binding wins when it opens; a vault with no
   binding lands on Pi. `switchHarness` flips the choice at once and lets the new
-  agent's `ensure` land on the status bus — the studio is never thrown back to the
-  connect screen by a switch. `harnessSummaries` offers Pi always, and Hermes only
-  when the open vault has a Hermes profile bound.
+  agent's `ensure` land on the status bus — a switch never replaces the studio. An AUTOMATIC choice (boot, vault open) that cannot
+  start falls back to Pi, keeping the Hermes profile bound so reconnecting is a
+  switch; an explicit switch keeps its own failure on screen. `harnessSummaries`
+  offers Pi always, and Hermes only when the open vault has a Hermes profile
+  bound.
 - `harness/status-bus.ts` tags each status with its harness, so a late answer from
   the agent you left cannot overwrite the one you are on.
 
@@ -243,9 +245,9 @@ bearer, the gateway on `8642`, and `/p/<profile>`.
    it, hot-serves the profile if the host is up but not serving it, and starts a
    gateway only when there is none (`needs_install`, `profile_error`, `port_busy`,
    `gateway_exited`, `hermes_too_old`, `auth_error`, `disconnected` otherwise).
-4. **The boot gate.** Until a companion has answered `ready` once, anything else
-   replaces the studio with the setup surface; after that a switch is a status on
-   the surface, not a teardown.
+4. **No boot gate.** The studio opens on the vault's schedule; the agent in front
+   is a status on the surface, never a page that replaces it. An automatic Hermes
+   that cannot start is replaced by Pi, and the rail names both.
 5. **One turn.** The composer calls `companion:chatStream`; main builds the turn
    (instructions and page context, focused cards, attachments, the receipt, runtime
    model pick) and streams events on `companion:stream`. `steerRun` and queue hand
@@ -338,8 +340,9 @@ regaining focus (edits by another program, a sync client, or a second copy).
 
 `/domains` redirects to `/settings?tab=domains`. Settings and Decisions are not
 pages: the route stays mounted and the sheet paints above it, so closing one returns
-you to the page and state you left. The companion gate lives in `AppRoutes`; until a
-companion answers `ready` once, the setup surface renders instead of the studio.
+you to the page and state you left. `AppRoutes` does not gate on the companion: the
+studio (or the welcome screen, with no vault) opens on the vault's schedule, and an
+agent that cannot answer is a notice in the chat rail.
 
 ## Rules and behaviour
 

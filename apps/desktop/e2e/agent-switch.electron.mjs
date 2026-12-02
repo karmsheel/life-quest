@@ -7,10 +7,11 @@
  * is two clicks — the picker, then the agent. Choosing the other agent is a
  * change of *chat store*, not a new launch — but the reported
  * failure was that it looked like a reconnection: the whole studio flashed,
- * `CompanionSetupScreen` (the `.welcome` pane with the `.welcome-card` and
- * "Connecting to your LifeQuest companion…") took the page, the dashboard
- * reloaded, and the operator's chat tabs were gone. Switching back did not
- * bring the previous agent's tabs with it.
+ * the app's boot card (the `.welcome` pane with the `.welcome-card`) took the
+ * page, the dashboard reloaded, and the operator's chat tabs were gone.
+ * Switching back did not bring the previous agent's tabs with it. (The boot card
+ * is gone from the product now, but the probe still watches for it: a studio
+ * replaced by any boot surface is the same regression.)
  *
  * Desired behaviour: the dashboard never unmounts, the connect screen never
  * appears, only the chat rail and the tab strip swap, and switching back
@@ -33,8 +34,8 @@
  * installed over `#root`, the picker is opened, and Pi's row is clicked.
  *
  * The probe is the primary evidence, because the bug is a transient: a
- * MutationObserver records, after every batch, whether the `.welcome-card`
- * appeared, whether the marked `.home-dashboard` node was detached, whether the
+ * MutationObserver records, after every batch, whether the boot card
+ * (`.welcome-card`) appeared, whether the marked `.home-dashboard` node was detached, whether the
  * splash became visible again, and whether `.chat-panel` was present. Those
  * counters are zero on a pass and cannot be zero if the studio was replaced.
  * The click-to-paint latency, the rail swap, the active agent, and the restored

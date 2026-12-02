@@ -147,6 +147,12 @@ type CompanionStatus =
        * `onCompanionStatusChanged`, so the splash never waits for it.
        */
       modelWarning?: string;
+      /**
+       * Set when an automatically chosen agent could not start and this one
+       * took over — the failed agent's own sentence, shown in the chat rail so
+       * the fallback is never silent.
+       */
+      fallback?: { harness: HarnessId; message: string };
       // Hermes-only facts.
       port?: number;
       baseUrl?: string;
@@ -688,12 +694,19 @@ type LifequestApi = {
     Promise<Result<{ id: string; expiresAt: string }[]>>;
   connectedAgentsDropInvite: (id: string) =>
     Promise<Result<{ dropped: true }>>;
-  companionEnsure: () => Promise<CompanionStatus>;
+  /**
+   * Bring the active companion up. `fallBackToPi` is the boot read's: an
+   * automatic choice that cannot start is replaced by Pi instead of being left
+   * on screen. Settings' Recheck omits it so diagnosing a chosen agent never
+   * moves the operator off it.
+   */
+  companionEnsure: (options?: { fallBackToPi?: boolean }) => Promise<CompanionStatus>;
   companionStatus: () => Promise<CompanionStatus>;
   /**
-   * Every Hermes profile this install has, plus the one the companion runs on
-   * — the setup screen's way out of a stuck connect, and Settings' way to
-   * switch later.
+   * Every Hermes profile this install has, plus the one the companion runs on.
+   * The vault's own agent list is read through `vaultAgentsGet`; this is the
+   * machine-wide view, and what a diagnostics or harness page asks for when it
+   * needs the profiles without a vault binding.
    */
   companionProfilesList: () => Promise<CompanionProfilesResult>;
   /**
@@ -704,8 +717,9 @@ type LifequestApi = {
   companionUseProfile: (name: string) => Promise<CompanionStatus>;
   companionHarnesses: () => Promise<HarnessSummary[]>;
   /**
-   * The BOOT path: pick a companion and wait for it to come up, so the setup
-   * screen can report a failure in that agent's own words.
+   * Pick a companion and wait for it to come up, so a failure is reported in
+   * that agent's own words. The agent scoping rules use it; a switch from the
+   * open studio uses `companionSwitchHarness` instead.
    */
   companionUseHarness: (id: HarnessId) => Promise<CompanionStatus>;
   /**

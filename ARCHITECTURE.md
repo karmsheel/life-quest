@@ -97,7 +97,8 @@ context by default ([`LAWS/COMPANION.md`](LAWS/COMPANION.md)).
 electron/main.ts
   → single-instance / window chrome / userData
   → vault from recent.json (or the welcome flow)
-  → companion gate: the studio does not open without one
+  → companion in the background: no gate; an automatic Hermes that cannot
+    start falls back to the built-in Pi, and the rail names both
   → renderer loads (Vite dev server, or dist/ inside app.asar)
   → splash yields; update check runs at launch and hourly
 ```

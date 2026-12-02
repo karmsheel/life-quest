@@ -12,7 +12,13 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **The app opens without the companion; an unavailable Hermes falls back to Pi.**
+  branch: `feat/companion-boot-fallback` · scope: the boot gate in `App.tsx`, the
+  setup screen and its rigs, `harness/registry.ts`'s automatic fallback, the rail's
+  fallback note, `LAWS/COMPANION.md`, the companion wiki pages · plan: the operator's
+  2026-12-02 decision (no gate; Pi always answers) · proof:
+  `apps/desktop/e2e/artifacts/companion-boot.json` with
+  `companion-boot-{unconfigured,fallback}.png`, run through `lifequest-e2e`.
 
 ## Next
 

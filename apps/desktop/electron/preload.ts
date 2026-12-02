@@ -462,7 +462,8 @@ const lifequest = {
   connectedAgentsDropInvite: (id: string) =>
     ipcRenderer.invoke("connectedAgents:dropInvite", id) as Promise<Result<{ dropped: true }>>,
 
-  companionEnsure: () => ipcRenderer.invoke("companion:ensure"),
+  companionEnsure: (options?: { fallBackToPi?: boolean }) =>
+    ipcRenderer.invoke("companion:ensure", options),
   companionStatus: () => ipcRenderer.invoke("companion:status"),
   /**
    * The companion's status moved after it was first reported — today that is the

@@ -13,8 +13,19 @@
 // instead of painting it over the agent the operator is now on.
 import type { HarnessId, HarnessStatus } from "./types.ts";
 
-/** A status with the agent that produced it. `ready` already carries one. */
-export type TaggedHarnessStatus = HarnessStatus & { harness?: HarnessId };
+/**
+ * A status with the agent that produced it. `ready` already carries one.
+ *
+ * `fallback` is the sentence of an agent that could not start and was replaced
+ * by this one. It is kept here rather than only on the object that first carried
+ * it, because a later automatic ensure of the answering agent publishes a fresh
+ * status and would otherwise erase the only place the operator can read why the
+ * agent they chose is gone.
+ */
+export type TaggedHarnessStatus = HarnessStatus & {
+  harness?: HarnessId;
+  fallback?: { harness: HarnessId; message: string };
+};
 
 type Listener = (status: TaggedHarnessStatus) => void;
 
@@ -22,6 +33,25 @@ const listeners = new Set<Listener>();
 
 /** The last status each agent reported, for the fast switch to answer with. */
 const lastByHarness = new Map<HarnessId, TaggedHarnessStatus>();
+
+/**
+ * The fallback sentence each answering agent carries, if one is in force.
+ *
+ * Set when an automatic choice is replaced; cleared when an explicit choice is
+ * made. It is merged into every status the answering agent publishes, so a
+ * vault open's own ensure (which may land after the fallback) cannot silently
+ * drop the note.
+ */
+const fallbackNotes = new Map<HarnessId, { harness: HarnessId; message: string }>();
+
+/** Arm or clear the fallback sentence an answering agent publishes. */
+export function setHarnessFallbackNote(
+  answering: HarnessId,
+  note: { harness: HarnessId; message: string } | null,
+): void {
+  if (note) fallbackNotes.set(answering, note);
+  else fallbackNotes.delete(answering);
+}
 
 /**
  * Tell every listener which agent reported what.
@@ -34,7 +64,12 @@ export function publishHarnessStatus(
   harness: HarnessId,
   status: HarnessStatus,
 ): TaggedHarnessStatus {
-  const tagged: TaggedHarnessStatus = { ...status, harness };
+  const note = fallbackNotes.get(harness);
+  const tagged: TaggedHarnessStatus = {
+    ...status,
+    harness,
+    ...(note && !("fallback" in status) ? { fallback: note } : {}),
+  };
   lastByHarness.set(harness, tagged);
   for (const listener of [...listeners]) {
     try {
