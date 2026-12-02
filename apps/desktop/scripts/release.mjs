@@ -28,10 +28,20 @@ const pkg = JSON.parse(
 const productName = "LifeQuest";
 const version = pkg.version;
 
-/** The two files `gh release create` uploads, named as electron-builder names them. */
+/**
+ * The files `gh release create` uploads, named as electron-builder names them.
+ *
+ * `latest.yml` is the release feed `electron-updater` reads: without it there is
+ * no update, no matter how good the installer is. The `.blockmap` beside it is
+ * what makes an upgrade a few megabytes instead of the whole ~115 MB installer —
+ * it is optional to the updater, and mandatory here so a release cannot ship
+ * without one by accident.
+ */
 const assets = [
   `${productName}-${version}-setup.exe`,
+  `${productName}-${version}-setup.exe.blockmap`,
   `${productName}-${version}-win-x64.zip`,
+  "latest.yml",
 ];
 
 function sha256(file) {

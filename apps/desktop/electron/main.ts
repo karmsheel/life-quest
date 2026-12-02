@@ -52,12 +52,13 @@ import {
   checkForUpdate,
   installUpdate,
   MIN_UPDATE_POLL_MS,
+  setUpdateDecisionListener,
   setUpdateFeedUrl,
   setUpdateLauncher,
+  setUpdateProgressListener,
   setUpdateTrustPolicy,
   startUpdateWatch,
   type UpdateWatchNews,
-  validateInstallRequest,
 } from "./updater.js";
 import {
   setDeadlineDismissedOn,
@@ -1670,42 +1671,18 @@ function registerIpcHandlers() {
     (_e, options?: { force?: boolean }) =>
       checkForUpdate({ force: options?.force === true }),
   );
-  ipcMain.handle("update:install", async (event, asset: unknown) => {
+  ipcMain.handle("update:install", async (_event, asset: unknown) => {
     // `update:install` runs a downloaded executable, and its argument crosses the
     // IPC boundary from the renderer. Main therefore decides twice: first that
     // this is the install it already offered and would trust (`updater.ts`), and
-    // only then — with a URL no renderer chose — that a human confirmed it.
-    const checked = validateInstallRequest(asset);
-    if (!checked.ok) return checked;
-    const win = windowFromEvent(event);
-    if (!E2E_ACTIVE) {
-      const options: Electron.MessageBoxOptions = {
-        type: "question",
-        buttons: ["Install update", "Cancel"],
-        // Cancel is the default: Enter closes the dialog, not the vault.
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-        title: "LifeQuest",
-        message: "Install this LifeQuest update?",
-        detail:
-          `${checked.asset.name}\n\n` +
-          "LifeQuest downloaded it from its GitHub release and will close so the " +
-          "installer can replace its files. Only do this if you asked for it.",
-      };
-      const parent = win && !win.isDestroyed() ? win : null;
-      const { response } = parent
-        ? await dialog.showMessageBox(parent, options)
-        : await dialog.showMessageBox(options);
-      if (response !== 0) {
-        return { ok: false as const, error: "The update was not installed." };
-      }
-    }
-    return installUpdate(checked.asset, (progress) => {
-      if (win && !win.isDestroyed()) {
-        win.webContents.send("update:progress", progress);
-      }
-    });
+    // only then — with a URL no renderer chose — that the operator asked.
+    //
+    // There is no native confirmation any more. The one button the rail draws
+    // ("Restart to update") *is* the operator asking, and a second dialog on top
+    // of a button that already says what it does is the click the studio was
+    // asked to stop making. What the button cannot do is choose a URL: the asset
+    // it sends back is compared against the offer main already downloaded.
+    return installUpdate(asset);
   });
   ipcMain.handle("update:openReleasePage", async (_e, url: string) => {
     // The renderer chooses the url, so it is parsed here: this opens the
@@ -2565,6 +2542,22 @@ app.whenReady().then(() => {
   // the studio is open has to reach the operator without a click. Armed beside
   // the other loops, once, on the product's own cadence — the rig moves the
   // interval through the seam, and only the rig does.
+  //
+  // Two more pushes ride the same channels: the download's progress, and the
+  // decision that changes when the installer finishes downloading. Neither has a
+  // renderer call to answer — the operator did not ask for the download, so no
+  // promise is waiting to resolve — which is why they are pushed to every window
+  // rather than returned from an invoke.
+  setUpdateDecisionListener((decision) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send("update:decision", decision);
+    }
+  });
+  setUpdateProgressListener((progress) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send("update:progress", progress);
+    }
+  });
   startUpdateWatch(announceUpdateNews, { intervalMs: E2E.updatePollMs });
 });
 

@@ -1,56 +1,79 @@
 /**
- * Auto-update: read the newest GitHub release for this app, and — when the
- * operator asks — download its installer, hand it to Windows, and step aside.
+ * Auto-update, built on `electron-updater` and a release feed this repository
+ * publishes beside its installer.
  *
- * This system talks to the network and then *runs a downloaded executable*, so
- * the ways it can fail are written down before the code:
+ * The studio used to read the GitHub releases API itself, download the `.exe`
+ * with `fetch`, and hand it to Windows with `shell.openPath` — which starts the
+ * installer with no arguments, so a silent in-place upgrade became a wizard with
+ * an install-mode page, a directory page and a Finish button. The operator
+ * asked for Cloudroom's loop instead: the app notices, fetches, verifies and
+ * offers one button, and the installer replaces the app without a window.
  *
- *  1. The feed answers 404 — a repository with nothing published, or one that
- *     stopped being public. Must report "could not check", never "up to date",
- *     and never glow. A check that did not happen is not a check that found
+ * The mechanics now belong to `electron-updater`:
+ *
+ *  · `latest.yml`, published next to the installer in each release, names the
+ *    version, the file's size and its sha512, and carries the release's notes.
+ *    The updater reads that, not the GitHub API, so the version this app
+ *    compares against and the bytes it will run come from one signed-in-place
+ *    document instead of a JSON feed plus a hand-picked asset.
+ *  · The download is verified against the feed's sha512 and can be differential:
+ *    the `.blockmap` shipped with the installer lets `electron-updater` fetch
+ *    only the ranges that changed instead of all ~115 MB.
+ *  · `quitAndInstall(true, true)` runs the staged installer with `/S --updated
+ *    --force-run`, which is exactly the hand-off the NSIS template wants for an
+ *    in-place upgrade: no window, pages skipped, and the new build reopens by
+ *    itself when the install finishes.
+ *
+ * What stays ours is the part a library cannot decide:
+ *
+ *  1. The feed is read on a clock and the release is announced to the renderer
+ *     (`startUpdateWatch`), because a release published while the studio is open
+ *     has to arrive without a click.
+ *  2. The release is downloaded in the background as soon as it is offered, so
+ *     the band can say "restart to update" rather than "download and install".
+ *  3. `latest.yml` is data, and this file is the one that turns data into a
+ *     process launch. A file it names must be an asset of *this* repository's
+ *     release (`isReleaseAssetUrl`) on a trusted host, or nothing is downloaded
+ *     at all — `autoDownload` is off precisely so that check can run first.
+ *  4. A prerelease is never an upgrade over a release: `electron-updater` would
+ *     compare semver only, and `0.5.0-beta.1` is numerically newer than `0.4.1`.
+ *  5. A version tag that cannot be read fails closed — an unreadable version is
+ *     not a licence to run an installer.
+ *  6. A check that could not answer is reported as "could not check", never as
+ *     "up to date": a check that did not happen is not a check that found
  *     nothing.
- *  2. The feed answers 200 naming an older or equal version — no offer. A
- *     downgrade is not an upgrade.
- *  3. A tag that cannot be read (`nightly`, `release-2`, `2026-01-01`) — fail
- *     closed: no glow, no download. An unreadable tag is not a licence to run
- *     an installer.
- *  4. `0.10.0` against `0.9.0` compared as text — 0.10.0 is the newer one.
- *     Compared numerically.
- *  5. A prerelease (`0.2.0-beta.1`) offered over the release it precedes — the
- *     prerelease is the older one.
- *  6. The release carries no installer asset — still an available upgrade, but
- *     the offer is the release page and nothing is downloaded.
- *  7. The asset's url does not point at GitHub — refuse to download it. The one
- *     executable this app runs must come from the place it was told to look.
- *  8. The body is truncated or never ends — the partial file is deleted and the
- *     failure reported. A half-written exe is never launched.
- *  9. The bytes on disk do not match the size the feed declared — same.
- * 10. The operator triggers the install twice — one flight. The second call
- *     joins the first rather than downloading a second copy, and two installers
- *     are never launched.
- * 11. The launch itself fails (no handler, missing file) — the error is
- *     reported and the app does NOT quit, so a failed upgrade never leaves the
- *     operator with no app at all.
- * 12. The check is asked for again in the same session — the session's answer is
- *     kept, because the launch asks once and an unforced read replays it. `force`
- *     is a read the caller chose: the operator's own click on the rail's build
- *     number or Settings → Updates, and the watch's tick. A watch read that
- *     cannot answer leaves the session's answer alone.
- * 13. A release is published after the app is already running — the watch reads
- *     the feed on a clock and reports the new version to the renderer once, so
- *     the operator learns of it without clicking anything.
- * 14. An install request names an asset main did not just offer, a name that is
- *     not a `-setup.exe`, no declared size, or a URL on a trusted host that is
- *     not one of this repository's release assets — refused before a byte moves.
- *     A real install also asks the operator in a native dialog first.
+ *  7. The operator's own click (the rail's build number, Settings → Updates) is
+ *     a read they chose; the watch's read is not, and a failed watch read leaves
+ *     the offer on screen alone.
+ *  8. Two install requests in one tick are one flight — a double click cannot
+ *     start two installers.
+ *  9. The launch's own check answers the whole session unless `force` asks again.
+ * 10. `app.getVersion()` is not the number this build is. The renderer draws
+ *     `package.json`'s version, and the feed must be compared against the same
+ *     number, so in a checkout the adapter is pointed at `APP_VERSION` (in a
+ *     packaged app the two are the same document).
  */
-import { app, shell } from "electron";
-import fs from "node:fs/promises";
+import { app } from "electron";
+import fs from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createWriteStream } from "node:fs";
+import { NsisUpdater } from "electron-updater";
+import type { ProgressInfo, UpdateInfo } from "electron-updater";
 import pkg from "../package.json";
+import {
+  compareVersions,
+  DEFAULT_TRUST,
+  installerOf,
+  isGitHubPage,
+  isReleaseAssetUrl,
+  isTrustedAssetUrl,
+  OWNER_REPO,
+  parseVersion,
+  type TrustPolicy,
+  type UpdateAsset,
+} from "./update-trust.js";
+
+export { compareVersions, isGitHubPage, isReleaseAssetUrl, isTrustedAssetUrl, OWNER_REPO, parseVersion };
+export type { UpdateAsset };
 
 /**
  * The version this build *is*, baked where it is bundled.
@@ -59,49 +82,38 @@ import pkg from "../package.json";
  * from, rather than `app.getVersion()`: one source, bundled into both halves, so
  * the number on screen and the number the feed is compared against cannot
  * disagree. `app.getVersion()` answers with Electron's own version whenever the
- * entry point is a script rather than an app folder, which is exactly what a rig
- * that boots this bundle directly looks like — a difference between the product
- * and its own test that would have been invisible until it mattered.
+ * entry point is a script rather than an app folder — which is exactly what a rig
+ * that boots this bundle directly looks like — and `electron-updater` reads it
+ * when it is constructed.
  */
 export const APP_VERSION: string = pkg.version;
 
-/** The repository whose releases are the app's own releases. */
-export const OWNER_REPO = "karmsheel/life-quest";
-
-const DEFAULT_FEED_URL = `https://api.github.com/repos/${OWNER_REPO}/releases/latest`;
-
-const DEFAULT_TRUST_HOSTS = ["github.com", "githubusercontent.com"];
+/**
+ * Where the release feed lives: the newest release's own download page.
+ *
+ * `electron-updater`'s generic provider appends `latest.yml` to this base, and
+ * GitHub resolves `releases/latest/download/<asset>` to the newest published
+ * release — the same URL Cloudroom's feed uses. The trailing slash matters:
+ * without it the provider builds `…/latest/downloadlatest.yml`.
+ */
+const DEFAULT_FEED_URL = `https://github.com/${OWNER_REPO}/releases/latest/download/`;
 
 /**
  * Where an installer is allowed to come from.
  *
  * This is the one policy standing between the feed's answer and running an
- * executable, so it is a policy *object* rather than a constant: the
- * auto-update rig serves its own bytes over loopback (neither https nor GitHub)
- * and has to move the line, and it moves the line somewhere else again to prove
- * the refusal still fires. The product never calls the setter.
+ * executable, so it is a policy *object* rather than a constant: the auto-update
+ * rig serves its own bytes over loopback (neither https nor GitHub) and has to
+ * move the line, and it moves the line somewhere else again to prove the refusal
+ * still fires. The product never calls the setter.
  *
  * `strictAssetPath` is the product's second half of that policy: an installer a
  * real session may run has to be an asset of *this* repository's release
- * (`https://github.com/<OWNER_REPO>/releases/download/…`), not merely a file on
- * a trusted host — `githubusercontent.com` content is writable by any GitHub
- * account, so a host allowlist alone would let a compromised renderer download
- * an attacker's bytes and hand them to the OS. The e2e seam moves the line to
- * its own loopback feed and therefore relaxes this too (default false when the
- * override is installed; a rig may opt back in with `strictAssetPath: true`).
+ * (`https://github.com/<OWNER_REPO>/releases/download/…`), not merely a file on a
+ * trusted host — `githubusercontent.com` content is writable by any GitHub
+ * account, so a host allowlist alone would let a compromised feed hand the
+ * updater an attacker's bytes.
  */
-type TrustPolicy = {
-  hosts: string[];
-  allowHttp: boolean;
-  strictAssetPath: boolean;
-};
-
-const DEFAULT_TRUST: TrustPolicy = {
-  hosts: DEFAULT_TRUST_HOSTS,
-  allowHttp: false,
-  strictAssetPath: true,
-};
-
 let trust: TrustPolicy = DEFAULT_TRUST;
 
 /**
@@ -123,17 +135,6 @@ export function setUpdateTrustPolicy(
     : DEFAULT_TRUST;
 }
 
-const CHECK_TIMEOUT_MS = 15_000;
-const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
-
-export type UpdateAsset = {
-  name: string;
-  /** The `browser_download_url` the feed declared. */
-  url: string;
-  /** Declared size in bytes; 0 when the feed did not say. */
-  size: number;
-};
-
 export type UpdateDecision =
   | {
       state: "available";
@@ -145,8 +146,20 @@ export type UpdateDecision =
       notes: string;
       publishedAt: string | null;
       releaseUrl: string;
-      /** Null when the release has no `-setup.exe`; the offer is then the page. */
+      /** Null when the release names no installer; the offer is then the page. */
       installer: UpdateAsset | null;
+      /**
+       * True once the installer is on disk. The rail's "update ready" state and
+       * the popup's one button both hang off this: an offer that is still
+       * fetching bytes is not something to restart into yet.
+       */
+      downloaded: boolean;
+      /**
+       * Why the background download failed, when it did. Kept on the offer so a
+       * failed fetch is not a progress bar that never fills: the dialog says
+       * what went wrong and the next check starts the download again.
+       */
+      downloadError: string | null;
     }
   | {
       state: "current";
@@ -166,258 +179,81 @@ export type UpdateDecision =
   | { state: "no_release"; current: string; error: string }
   | { state: "error"; current: string; error: string };
 
-// —— versions ————————————————————————————————————————————————————————————————
-
-type ParsedVersion = {
-  core: [number, number, number];
-  /** Dot-separated prerelease identifiers, empty for a release. */
-  pre: string[];
-};
-
-/**
- * `v1.2.3`, `1.2.3`, `1.2`, `1.2.3-beta.1`, `1.2.3+build`. Anything else is
- * null — and null is what keeps an unreadable tag from being treated as newer.
- */
-export function parseVersion(input: string): ParsedVersion | null {
-  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
-    input.trim(),
-  );
-  if (!match) return null;
-  return {
-    core: [
-      Number(match[1]),
-      Number(match[2] ?? 0),
-      Number(match[3] ?? 0),
-    ],
-    pre: match[4] ? match[4].split(".") : [],
-  };
-}
-
-/** One prerelease identifier against another, per semver: numeric below text. */
-function compareIdentifier(a: string, b: string): number {
-  const an = /^\d+$/.test(a);
-  const bn = /^\d+$/.test(b);
-  if (an && bn) return Number(a) - Number(b);
-  if (an) return -1;
-  if (bn) return 1;
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/**
- * Negative when `a` is older than `b`, 0 when they are the same release, null
- * when either side cannot be read.
- */
-export function compareVersions(a: string, b: string): number | null {
-  const left = parseVersion(a);
-  const right = parseVersion(b);
-  if (!left || !right) return null;
-
-  for (let i = 0; i < 3; i += 1) {
-    const diff = left.core[i] - right.core[i];
-    if (diff !== 0) return diff < 0 ? -1 : 1;
-  }
-  // A release outranks any prerelease of itself.
-  if (left.pre.length === 0 && right.pre.length === 0) return 0;
-  if (left.pre.length === 0) return 1;
-  if (right.pre.length === 0) return -1;
-
-  const length = Math.max(left.pre.length, right.pre.length);
-  for (let i = 0; i < length; i += 1) {
-    const l = left.pre[i];
-    const r = right.pre[i];
-    if (l === undefined) return -1;
-    if (r === undefined) return 1;
-    const diff = compareIdentifier(l, r);
-    if (diff !== 0) return diff < 0 ? -1 : 1;
-  }
-  return 0;
-}
-
 // —— the release payload ————————————————————————————————————————————————————
-
-type GitHubAsset = {
-  name?: unknown;
-  browser_download_url?: unknown;
-  size?: unknown;
-};
-
-type GitHubRelease = {
-  tag_name?: unknown;
-  name?: unknown;
-  body?: unknown;
-  html_url?: unknown;
-  published_at?: unknown;
-  draft?: unknown;
-  prerelease?: unknown;
-  assets?: unknown;
-};
 
 function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
 /** A host the policy names, and not something that merely ends in its name. */
-export function isTrustedAssetUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
+function notesOf(info: UpdateInfo): string {
+  const raw = info.releaseNotes;
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) {
+    return raw
+      .map((entry) =>
+        typeof entry === "string" ? entry : asString(entry?.note) ?? "",
+      )
+      .filter(Boolean)
+      .join("\n\n");
   }
-  if (parsed.protocol !== "https:" && !(trust.allowHttp && parsed.protocol === "http:")) {
-    return false;
-  }
-  const host = parsed.hostname.toLowerCase();
-  return trust.hosts.some(
-    (allowed) => host === allowed || host.endsWith(`.${allowed}`),
-  );
+  return "";
 }
 
 /**
- * A GitHub page, for the one link this app opens in the operator's own browser.
+ * The release page this version's tag would live on.
  *
- * Deliberately *not* the installer's trust policy, which is about where an
- * executable may come from: the release page is a link, and it should be the
- * repository's page whether or not the machine's download policy has been moved.
+ * The feed does not carry a page url, and it does not need to: the tag is derived
+ * from the version, and this is the same url the release's own page has.
  */
-export function isGitHubPage(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.toLowerCase();
-    return host === "github.com" || host.endsWith(".github.com");
-  } catch {
-    return false;
-  }
+function releaseUrlOf(version: string): string {
+  return `https://github.com/${OWNER_REPO}/releases/tag/v${version}`;
 }
 
 /**
- * A release asset of *this* app: an https URL under
- * `https://github.com/<OWNER_REPO>/releases/download/`.
+ * The answer for a feed whose newest release is not newer than this build.
  *
- * The host allowlist on its own accepts any file any GitHub account can put on
- * `raw.githubusercontent.com` — so a renderer that called `update:install` with
- * bytes it chose would get them executed. This is the check that makes the
- * download the release the operator was actually offered.
+ * When the versions are equal the feed *is* this release, so its notes are the
+ * "what's new" copy for what the operator is using. When the feed is older (a
+ * development build, or a build ahead of its own release) the notes describe a
+ * different release and are not attached.
  */
-export function isReleaseAssetUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== "https:") return false;
-  if (parsed.hostname.toLowerCase() !== "github.com") return false;
-  if (parsed.username || parsed.password) return false;
-  return parsed.pathname.startsWith(`/${OWNER_REPO}/releases/download/`);
-}
-
-/**
- * The installer this app is willing to run: the first asset named for the
- * Windows setup, at a GitHub url. Null when the release carries none.
- */
-export function installerAssetOf(assets: unknown): UpdateAsset | null {
-  if (!Array.isArray(assets)) return null;
-  for (const raw of assets as GitHubAsset[]) {
-    const name = asString(raw?.name);
-    const url = asString(raw?.browser_download_url);
-    if (!name || !url) continue;
-    if (!/setup.*\.exe$/i.test(name)) continue;
-    if (!isTrustedAssetUrl(url)) continue;
-    if (trust.strictAssetPath && !isReleaseAssetUrl(url)) continue;
-    const size = typeof raw.size === "number" && raw.size > 0 ? raw.size : 0;
-    return { name, url, size };
-  }
-  return null;
-}
-
-/**
- * The release payload, and the version this build is running, as one answer the
- * renderer can render: is there something newer, and what is it.
- */
-export function decideUpdate(
-  current: string,
-  release: GitHubRelease | null,
-): UpdateDecision {
-  if (!parseVersion(current)) {
-    return {
-      state: "error",
-      current,
-      error: `This build's own version (${current}) could not be read.`,
-    };
-  }
-  if (!release) {
-    return {
-      state: "no_release",
-      current,
-      error: "The repository has no published release to compare against.",
-    };
-  }
-  if (release.draft === true) {
-    // A draft is not published; the feed should not have handed it over.
-    return {
-      state: "no_release",
-      current,
-      error: "The newest release is still a draft.",
-    };
-  }
-
-  const tag = asString(release.tag_name);
-  if (!tag || !parseVersion(tag)) {
-    return {
-      state: "error",
-      current,
-      error: `The release's tag (${tag ?? "missing"}) is not a version number.`,
-    };
-  }
-  const latest = tag.trim().replace(/^v/, "");
-
-  const diff = compareVersions(latest, current);
-  if (diff === null) {
-    return {
-      state: "error",
-      current,
-      error: `Cannot compare ${latest} with ${current}.`,
-    };
-  }
-  if (diff < 0) {
-    // The feed is older than this build (a development build, or a build ahead
-    // of its own release): its notes describe a different release, so they are
-    // not attached.
+function currentDecision(current: string, info: UpdateInfo): UpdateDecision {
+  const latest = info.version;
+  if (compareVersions(latest, current) !== 0) {
     return { state: "current", current, latest };
   }
-
-  const releaseUrl = asString(release.html_url);
-  if (diff === 0) {
-    // The running build is the newest release, so the feed's own body is the
-    // "what's new" copy for what the operator is using.
-    return {
-      state: "current",
-      current,
-      latest,
-      title: asString(release.name),
-      notes: asString(release.body) ?? "",
-      publishedAt: asString(release.published_at),
-      releaseUrl:
-        releaseUrl && isGitHubPage(releaseUrl)
-          ? releaseUrl
-          : `https://github.com/${OWNER_REPO}/releases`,
-    };
-  }
-
   return {
-    state: "available",
+    state: "current",
     current,
     latest,
-    title: asString(release.name),
-    notes: asString(release.body) ?? "",
-    publishedAt: asString(release.published_at),
-    releaseUrl:
-      releaseUrl && isGitHubPage(releaseUrl)
-        ? releaseUrl
-        : `https://github.com/${OWNER_REPO}/releases`,
-    installer: installerAssetOf(release.assets),
+    title: asString(info.releaseName),
+    notes: notesOf(info),
+    publishedAt: asString(info.releaseDate),
+    releaseUrl: releaseUrlOf(latest),
+  };
+}
+
+/**
+ * The extra copy the offer shows, read from the GitHub API when the real feed is
+ * in use.
+ *
+ * `latest.yml` can carry notes, but this repository's notes are written as the
+ * GitHub release's body — a document the build cannot know before it exists. So
+ * the feed stays the only source of versions and bytes, and the API is asked,
+ * best effort, for the prose and the exact page. A failed or mismatched read
+ * costs the notes, never the offer.
+ */
+async function decorate(decision: AvailableDecision): Promise<AvailableDecision> {
+  if (feedUrlOverride !== null) return decision;
+  const release = await fetchLatestRelease();
+  if (!release || release.tag !== decision.latest) return decision;
+  return {
+    ...decision,
+    title: release.title ?? decision.title,
+    notes: release.notes || decision.notes,
+    publishedAt: release.publishedAt ?? decision.publishedAt,
+    releaseUrl: release.url ?? decision.releaseUrl,
   };
 }
 
@@ -429,15 +265,18 @@ export type UpdateCheckResult =
 
 /**
  * Overridable only by the e2e seam (`LIFEQUEST_E2E.updateFeedUrl`), so a rig can
- * point the real fetcher at a server it owns. Absent in the product.
+ * point the real updater at a server it owns. Absent in the product.
  */
 let feedUrlOverride: string | null = null;
 
 export function setUpdateFeedUrl(url: string | null): void {
-  feedUrlOverride = url;
+  feedUrlOverride = url === null ? null : url.endsWith("/") ? url : `${url}/`;
+  // The adapter is built lazily, and an override can arrive before the first
+  // check; dropping the instance keeps a feed change from being ignored.
+  disposeUpdater();
 }
 
-/** Overridable only by the e2e seam; the product always uses `shell.openPath`. */
+/** Overridable only by the e2e seam; the product always runs the staged installer. */
 let launcherOverride: { exe: string; args?: string[] } | null = null;
 
 export function setUpdateLauncher(
@@ -451,68 +290,268 @@ function feedUrl(): string {
 }
 
 /**
- * The newest published release, read **unauthenticated**.
+ * The newest published release, read from the GitHub API for its prose only.
  *
- * The repository is public, so there is no token to hold and nothing to store in
- * OS secure storage: the check is one anonymous GET. That also keeps the app
- * honest about what it is — a read of a public feed, with no secret in it.
+ * Unauthenticated, because the repository is public: there is no token to hold
+ * and nothing to store in OS secure storage.
  */
-async function fetchLatestRelease(): Promise<
-  { ok: true; release: GitHubRelease } | { ok: false; error: string }
-> {
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": `LifeQuest/${APP_VERSION}`,
-  };
+type Decor = {
+  tag: string;
+  title: string | null;
+  notes: string;
+  publishedAt: string | null;
+  url: string | null;
+};
 
+let decorCache: { at: number; value: Decor | null } | null = null;
+
+async function fetchLatestRelease(): Promise<Decor | null> {
+  if (decorCache && Date.now() - decorCache.at < 60_000) return decorCache.value;
+
+  const url = `https://api.github.com/repos/${OWNER_REPO}/releases/latest`;
   let response: Response;
   try {
-    response = await fetch(feedUrl(), {
-      headers,
+    response = await fetch(url, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": `LifeQuest/${APP_VERSION}`,
+      },
       redirect: "follow",
-      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      signal: AbortSignal.timeout(5_000),
     });
-  } catch (error) {
-    return {
-      ok: false,
-      error: `Could not reach GitHub: ${error instanceof Error ? error.message : String(error)}`,
-    };
+  } catch {
+    decorCache = { at: Date.now(), value: null };
+    return null;
   }
-
   if (!response.ok) {
-    if (response.status === 404) {
-      return {
-        ok: false,
-        error: `GitHub has no release to compare against (HTTP 404) — nothing has been published for ${OWNER_REPO} yet.`,
-      };
-    }
-    return { ok: false, error: `GitHub answered HTTP ${response.status}.` };
+    decorCache = { at: Date.now(), value: null };
+    return null;
+  }
+  let release: {
+    tag_name?: unknown;
+    name?: unknown;
+    body?: unknown;
+    html_url?: unknown;
+    published_at?: unknown;
+  };
+  try {
+    release = (await response.json()) as typeof release;
+  } catch {
+    decorCache = { at: Date.now(), value: null };
+    return null;
+  }
+  const tag = asString(release.tag_name);
+  if (!tag) {
+    decorCache = { at: Date.now(), value: null };
+    return null;
+  }
+  const page = asString(release.html_url);
+  const value: Decor = {
+    tag: tag.trim().replace(/^v/, ""),
+    title: asString(release.name),
+    notes: asString(release.body) ?? "",
+    publishedAt: asString(release.published_at),
+    url: page && isGitHubPage(page) ? page : null,
+  };
+  decorCache = { at: Date.now(), value };
+  return value;
+}
+
+// —— the adapter ————————————————————————————————————————————————————————————
+
+let instance: NsisUpdater | null = null;
+
+/** Progress is pushed, not polled: a download reports itself as it arrives. */
+let progressListener: ((progress: { downloaded: number; total: number }) => void) | null =
+  null;
+
+/** A decision main has to put in front of the renderer without being asked. */
+let decisionListener: ((decision: UpdateDecision) => void) | null = null;
+
+export function setUpdateProgressListener(
+  listener: ((progress: { downloaded: number; total: number }) => void) | null,
+): void {
+  progressListener = listener;
+}
+
+export function setUpdateDecisionListener(
+  listener: ((decision: UpdateDecision) => void) | null,
+): void {
+  decisionListener = listener;
+}
+
+function disposeUpdater(): void {
+  if (!instance) return;
+  instance.removeAllListeners();
+  instance = null;
+  download = null;
+}
+
+/**
+ * The one adapter this process runs.
+ *
+ * `app.getVersion()` is what `electron-updater` compares against, and it answers
+ * with Electron's own version whenever the entry point is a script rather than
+ * an app folder. Point the app object at the bundled number in a checkout so a
+ * rig, the bench and the packaged build all compare the same version — the
+ * `package.json` the renderer's badge already draws.
+ */
+function updater(): NsisUpdater {
+  if (instance) return instance;
+
+  if (!app.isPackaged) {
+    Object.defineProperty(app, "getVersion", {
+      configurable: true,
+      value: () => APP_VERSION,
+    });
   }
 
-  try {
-    return { ok: true, release: (await response.json()) as GitHubRelease };
-  } catch (error) {
+  const adapter = new NsisUpdater({ provider: "generic", url: feedUrl() });
+  // `electron-updater` reads `app-update.yml` from the packaged resources for
+  // two things the feed file does not carry: the cache directory the download
+  // lands in, and whether a signature is required. A checkout has no such file,
+  // and its absence is fatal to the download, so a dev build writes the answer
+  // beside its own profile and points the adapter at it. The packaged build
+  // never takes this branch: `electron-builder` writes the real one.
+  if (!app.isPackaged) {
+    const configPath = path.join(app.getPath("userData"), "dev-app-update.yml");
+    const config = [
+      "provider: generic",
+      `url: ${feedUrl()}`,
+      "updaterCacheDirName: lifequest-updater",
+      "",
+    ].join("\n");
+    try {
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.writeFileSync(configPath, config, "utf8");
+      adapter.updateConfigPath = configPath;
+    } catch (error) {
+      console.warn("[update] could not write the dev update config:", error);
+    }
+  }
+  // The feed is data; this file decides what may be executed. Downloading is
+  // therefore ours to start, after the file url has been checked.
+  adapter.autoDownload = false;
+  // A downloaded update does not install itself on an ordinary quit: the
+  // operator restarts when the rail offers it, and an install that happened on
+  // some unrelated quit is exactly the surprise this product avoids.
+  adapter.autoInstallOnAppQuit = false;
+  // `electron-updater` refuses to run unpackaged unless dev mode is forced; a
+  // checkout and a rig boot the bundle directly and still have to talk to a feed.
+  adapter.forceDevUpdateConfig = !app.isPackaged;
+  adapter.logger = {
+    info: (message?: unknown) => console.info("[update]", message),
+    warn: (message?: unknown) => console.warn("[update]", message),
+    error: (message?: unknown) => console.error("[update]", message),
+    debug: (message: string) => console.debug("[update]", message),
+  };
+
+  adapter.on("download-progress", (progress: ProgressInfo) => {
+    progressListener?.({ downloaded: progress.transferred, total: progress.total });
+  });
+
+  adapter.on("update-downloaded", (event) => {
+    // Whatever was being tracked, the file that finished is the one on disk:
+    // a check for a second version can join the first version's download, so
+    // the event's own version — not what this module assumed — is the truth.
+    download = { version: event.version, state: "ready" };
+    void publishReady(event);
+  });
+
+  adapter.on("error", (error) => {
+    // `checkForUpdates()` answers its own failures; this listener exists so an
+    // error emitted by a download that nobody awaited is logged, not thrown.
+    console.warn("[update] updater error:", error?.message ?? error);
+  });
+
+  instance = adapter;
+  return adapter;
+}
+
+type DownloadState = { version: string; state: "downloading" | "ready" } | null;
+
+let download: DownloadState = null;
+
+/**
+ * The staged installer `electron-updater` would run.
+ *
+ * Read from the adapter's own helper rather than remembered here, because the
+ * helper is what `quitAndInstall` uses: a path this module thought was current
+ * but the adapter had discarded would be an install that silently did nothing.
+ */
+function stagedInstaller(): string | null {
+  // `file` is the downloaded installer; `packageFile` is for web installers and
+  // stays null for an NSIS release, which is what this app ships.
+  const helper = (instance as unknown as {
+    downloadedUpdateHelper?: { file?: string | null };
+  } | null)?.downloadedUpdateHelper;
+  return helper?.file ?? null;
+}
+
+/**
+ * Build the "available" answer from the feed's payload.
+ *
+ * A file the policy will not run is not offered as installable: the decision is
+ * an error rather than an offer with a dead button, so the rail never glows for
+ * something the app would refuse to download.
+ */
+type AvailableDecision = Extract<UpdateDecision, { state: "available" }>;
+
+function availableDecision(
+  current: string,
+  info: UpdateInfo,
+): { ok: true; decision: AvailableDecision } | { ok: false; error: string } {
+  const installer = installerOf(info, feedUrl(), trust);
+  const files = Array.isArray(info.files) ? info.files : [];
+  if (files.length > 0 && installer === null) {
+    const declared = asString(files[0]?.url) ?? "(unnamed)";
     return {
       ok: false,
-      error: `GitHub's answer was not JSON: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Refusing to download ${declared} — it is not a LifeQuest setup executable from this app's release.`,
     };
   }
+  return {
+    ok: true,
+    decision: {
+      state: "available",
+      current,
+      latest: info.version,
+      title: asString(info.releaseName),
+      notes: notesOf(info),
+      publishedAt: asString(info.releaseDate),
+      releaseUrl: releaseUrlOf(info.version),
+      installer,
+      downloaded: download?.version === info.version && download.state === "ready",
+      downloadError: null,
+    },
+  };
+}
+
+/** Keep the session's cached answer in step with a finished download. */
+async function publishReady(info: UpdateInfo): Promise<void> {
+  const result = availableDecision(APP_VERSION, info);
+  if (!result.ok) return;
+  const decision = await decorate(result.decision);
+  sessionAnswer = { ok: true, decision };
+  sessionCheck = Promise.resolve(sessionAnswer);
+  decisionListener?.(decision);
 }
 
 // —— the session's one answer ————————————————————————————————————————————————
 
 let sessionCheck: Promise<UpdateCheckResult> | null = null;
+let sessionAnswer: UpdateCheckResult | null = null;
 
 /**
  * The installer this session most recently *offered*, kept in main.
  *
  * `update:install` takes its argument across the IPC boundary, so the renderer
- * names the URL that will be downloaded and executed. Remembering the offer
- * here and accepting only a byte-for-byte equal asset (name, url, size) is what
- * makes the install a decision main already made rather than a URL the renderer
- * can invent. Cleared whenever a check answers anything but "available", so a
- * stale offer cannot be replayed after a later check says "current".
+ * names what will be executed. Remembering the offer here and accepting only a
+ * byte-for-byte equal asset (name, url, size) is what makes the install a
+ * decision main already made rather than something a renderer can invent.
+ * Cleared whenever a check answers anything but "available", so a stale offer
+ * cannot be replayed after a later check says "current".
  */
 let offeredInstaller: UpdateAsset | null = null;
 
@@ -533,7 +572,7 @@ export type UpdateCheckOptions = {
 };
 
 /**
- * Ask for the newest release.
+ * Ask the feed for the newest release.
  *
  * Without `force` the session keeps its first answer, which is the launch's
  * check. Settings → *Check now* and the rail's build number pass `force` because
@@ -544,15 +583,78 @@ export type UpdateCheckOptions = {
 export async function checkForUpdate(
   options: UpdateCheckOptions = {},
 ): Promise<UpdateCheckResult> {
-  if (!options.force && sessionCheck) return sessionCheck;
+  if (!options.force) {
+    // The session's settled answer outranks a read that is still on its way: a
+    // caller who did not ask for the network (the renderer mounting, a dialog
+    // opening) should not be handed a rejection from the watch's in-flight tick
+    // and lose the offer on screen.
+    if (sessionAnswer) return sessionAnswer;
+    if (sessionCheck) return sessionCheck;
+  }
 
   // The answer to fall back to if a background read cannot reach the feed.
   const previousCheck = sessionCheck;
+  const previousAnswer = sessionAnswer;
 
   const run = (async (): Promise<UpdateCheckResult> => {
-    const fetched = await fetchLatestRelease();
-    if (!fetched.ok) return { ok: false, error: fetched.error };
-    return { ok: true, decision: decideUpdate(APP_VERSION, fetched.release) };
+    const adapter = updater();
+    let check;
+    try {
+      check = await adapter.checkForUpdates();
+    } catch (error) {
+      return { ok: false, error: describeError(error) };
+    }
+    if (!check) {
+      return {
+        ok: false,
+        error: "This build cannot check for updates: the updater is not active.",
+      };
+    }
+
+    const info = check.updateInfo;
+    if (!parseVersion(info.version)) {
+      return {
+        ok: false,
+        error: `The feed's version (${info.version}) is not a version number.`,
+      };
+    }
+    if (!check.isUpdateAvailable) {
+      return { ok: true, decision: currentDecision(APP_VERSION, info) };
+    }
+    // A prerelease never outranks a release: semver would say it does.
+    const latest = parseVersion(info.version);
+    const running = parseVersion(APP_VERSION);
+    if (latest && latest.pre.length > 0 && running && running.pre.length === 0) {
+      return { ok: true, decision: { state: "current", current: APP_VERSION, latest: info.version } };
+    }
+
+    const built = availableDecision(APP_VERSION, info);
+    if (!built.ok) return built;
+
+    // A download already running or finished is not restarted: a manual check in
+    // the middle of the launch's download must not begin a second one, and a
+    // finished file must not be fetched again. `downloadUpdate()` joins a flight
+    // already in progress, so the state is only claimed while nothing is.
+    if (download?.version !== info.version || download.state !== "ready") {
+      download = { version: info.version, state: "downloading" };
+      void adapter
+        .downloadUpdate()
+        .catch((error) => {
+          download = null;
+          console.warn("[update] download failed:", error?.message ?? error);
+          const failed = availableDecision(APP_VERSION, info);
+          if (!failed.ok) return;
+          const decision = {
+            ...failed.decision,
+            downloadError: error instanceof Error ? error.message : String(error),
+          };
+          sessionAnswer = { ok: true, decision };
+          sessionCheck = Promise.resolve(sessionAnswer);
+          decisionListener?.(decision);
+        });
+    }
+
+    return { ok: true, decision: await decorate(built.decision) };
   })();
 
   sessionCheck = run;
@@ -561,34 +663,67 @@ export async function checkForUpdate(
   // while a watch read was in flight, or the other way round — must not write the
   // session's state when it lands: the newer answer already did.
   const isLatest = sessionCheck === run;
-  // A failed check is not an answer worth keeping: the operator's next attempt
-  // should reach the network again rather than replay a dead end. A background
-  // read is the exception — it is not the operator asking, and a failed read must
-  // leave the offer they can still install exactly where it was.
   if (!result.ok) {
+    // A failed check is not an answer worth keeping: the operator's next attempt
+    // should reach the network again rather than replay a dead end. A background
+    // read is the exception — it is not the operator asking, and a failed read
+    // must leave the offer they can still install exactly where it was.
     if (options.background) {
-      if (isLatest) sessionCheck = previousCheck;
+      if (isLatest) {
+        sessionCheck = previousCheck;
+        sessionAnswer = previousAnswer;
+      }
       return result;
     }
     if (isLatest) {
       sessionCheck = null;
+      sessionAnswer = null;
       offeredInstaller = null;
+      download = null;
     }
   } else if (isLatest) {
+    sessionAnswer = result;
     if (result.decision.state === "available" && result.decision.installer) {
       const { name, url, size } = result.decision.installer;
       offeredInstaller = { name, url, size };
     } else {
       offeredInstaller = null;
+      if (result.decision.state !== "available") download = null;
     }
   }
   return result;
 }
 
+/**
+ * The one sentence to show when the check could not answer.
+ *
+ * The 404 is the important one: a repository with nothing published, or a
+ * release that has not finished uploading, is not "up to date". `electron-updater`
+ * reports it as an `HttpError` on `latest.yml`.
+ */
+function describeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  if (status === 404 || /404/.test(message)) {
+    // A checkout names the url it tried: a rig whose feed has nothing published
+    // and a build pointed at the wrong feed are the same sentence to an operator
+    // and two different faults to whoever is reading the rig.
+    const detail = app.isPackaged ? "" : ` (${message})`;
+    return `GitHub has no update feed to read (HTTP 404) — nothing has been published for ${OWNER_REPO} yet.${detail}`;
+  }
+  if (/ERR_UPDATER_INVALID_VERSION/.test(message)) {
+    return `The feed's version tag is not a version number: ${message}`;
+  }
+  return `Could not check for updates: ${message}`;
+}
+
 /** Test seam only: forget the session's answer. */
 export function resetUpdateSession(): void {
   sessionCheck = null;
+  sessionAnswer = null;
   offeredInstaller = null;
+  download = null;
+  decorCache = null;
 }
 
 // —— the watch ———————————————————————————————————————————————————————————————
@@ -599,10 +734,9 @@ export function resetUpdateSession(): void {
  * The launch's check answers for the moment the operator arrives. A release
  * published while they are working used to stay invisible until they clicked the
  * build number — and they had no reason to click it, because nothing told them
- * there was news (that is the reported fault this cadence repairs). An hour puts
- * a fresh release in front of a running studio within an hour of it being
- * published, and the feed is one anonymous GET of a public document: one read an
- * hour, and no credential anywhere.
+ * there was news. An hour puts a fresh release in front of a running studio
+ * within an hour of it being published, and `latest.yml` is one anonymous GET of
+ * a public document: one read an hour, and no credential anywhere.
  */
 export const UPDATE_POLL_MS = 60 * 60_000;
 
@@ -710,19 +844,11 @@ export function startUpdateWatch(
   return watch.stop;
 }
 
-// —— download and hand over ——————————————————————————————————————————————————
-
-export type UpdateProgress = { downloaded: number; total: number };
-
-function updatesDir(): string {
-  return path.join(app.getPath("temp"), "LifeQuest-update");
-}
+// —— install ——————————————————————————————————————————————————————————————————
 
 export type InstallResult =
-  | { ok: true; launched: true; installer: string; bytes: number }
+  | { ok: true; launched: true; installer: string }
   | { ok: false; error: string };
-
-let installFlight: Promise<InstallResult> | null = null;
 
 /**
  * The asset the renderer asked for, read defensively.
@@ -730,8 +856,8 @@ let installFlight: Promise<InstallResult> | null = null;
  * `update:install` runs a downloaded executable, and the argument comes across
  * the IPC boundary from the renderer — so it is checked here rather than trusted.
  * A renderer bug that sent nothing would otherwise surface as a TypeError inside
- * the download, and a renderer that sent a name with a path separator would
- * choose where the file lands.
+ * the launch, and a renderer that sent a name with a path separator would choose
+ * where the file lands.
  */
 export function readAsset(input: unknown): UpdateAsset | null {
   if (!input || typeof input !== "object") return null;
@@ -757,50 +883,41 @@ export type InstallRequest =
 /**
  * The install this session may run, or the reason it may not.
  *
- * Every rule is checked here, before a byte moves and (in main) before the
- * operator is even asked to confirm:
+ * Every rule is checked here, before a process is started:
  *
  *  - the argument is a well-formed asset;
  *  - its url is on a trusted host under the current policy;
  *  - under the product policy it is an asset of this repository's release
  *    (`isReleaseAssetUrl`), not merely some trusted host;
  *  - its name is a LifeQuest setup executable;
- *  - it declares a size (a size-less asset cannot be verified, so it is not run);
- *  - and it is exactly the installer main itself last offered. The renderer
- *    cannot name a URL; it can only agree to the one main already chose.
+ *  - it is exactly the installer main itself last offered. The renderer cannot
+ *    name a URL; it can only agree to the one main already chose;
+ *  - and that installer is on disk and finished downloading.
  */
 export function validateInstallRequest(input: unknown): InstallRequest {
   const asset = readAsset(input);
   if (!asset) {
     return {
       ok: false,
-      error:
-        "The release did not describe a Windows installer, so nothing was downloaded.",
+      error: "The release did not describe a Windows installer, so nothing was downloaded.",
     };
   }
-  if (!isTrustedAssetUrl(asset.url)) {
+  if (!isTrustedAssetUrl(asset.url, trust)) {
     return {
       ok: false,
-      error: `Refusing to download an installer from ${asset.url} — it is not a trusted host.`,
+      error: `Refusing to install ${asset.name} — it is not a trusted host.`,
     };
   }
   if (trust.strictAssetPath && !isReleaseAssetUrl(asset.url)) {
     return {
       ok: false,
-      error: `Refusing to download ${asset.url} — it is not a release asset of this app.`,
+      error: `Refusing to install ${asset.name} — it is not a release asset of this app.`,
     };
   }
   if (!/-setup\.exe$/i.test(asset.name)) {
     return {
       ok: false,
       error: `Refusing to run ${asset.name} — it is not a LifeQuest setup executable.`,
-    };
-  }
-  if (asset.size <= 0) {
-    return {
-      ok: false,
-      error:
-        "The release did not declare the installer's size, so nothing was downloaded.",
     };
   }
   const offered = offeredInstaller;
@@ -815,197 +932,86 @@ export function validateInstallRequest(input: unknown): InstallRequest {
       error: "Refusing to install an update this session did not offer.",
     };
   }
+  const staged = stagedInstaller();
+  // The file on disk has to be *this* offer's file. A download left over from a
+  // different release would otherwise satisfy "something is ready" and install
+  // the wrong version.
+  if (
+    !download ||
+    download.state !== "ready" ||
+    !staged ||
+    path.basename(staged) !== offered.name
+  ) {
+    return {
+      ok: false,
+      error: "The update is still downloading — the installer is not on disk yet.",
+    };
+  }
   return { ok: true, asset };
 }
 
+let installFlight = false;
+
 /**
- * The one executable this app runs on the operator's behalf. Downloading and
- * launching are one flight: a second request joins the first, so a double click
- * cannot put two installers on the machine.
+ * The one process this app starts on the operator's behalf.
+ *
+ * `quitAndInstall(true, true)` is the whole hand-off: silent, and the new build
+ * reopens when the install finishes. A second request while the first is in
+ * flight is refused rather than queued — two installers on one machine is not a
+ * state to recover from, it is a state to never enter.
  */
-export function installUpdate(
-  input: unknown,
-  onProgress: (progress: UpdateProgress) => void,
-): Promise<InstallResult> {
+export async function installUpdate(input: unknown): Promise<InstallResult> {
   const checked = validateInstallRequest(input);
-  if (!checked.ok) return Promise.resolve(checked);
-  const asset = checked.asset;
-  if (installFlight) return installFlight;
-  const flight = runInstall(asset, onProgress).then((result) => {
-    // Only a success stays as the session's answer: an attempt that failed —
-    // no network, a truncated file, Windows refusing — must be able to try
-    // again rather than replay a dead end.
-    if (!result.ok) installFlight = null;
-    return result;
-  });
-  installFlight = flight;
-  return flight;
-}
-
-async function runInstall(
-  asset: UpdateAsset,
-  onProgress: (progress: UpdateProgress) => void,
-): Promise<InstallResult> {
-  if (!isTrustedAssetUrl(asset.url)) {
-    return {
-      ok: false,
-      error: `Refusing to download an installer from ${asset.url} — it is not a trusted host.`,
-    };
+  if (!checked.ok) return checked;
+  if (installFlight) {
+    return { ok: false, error: "An install is already under way." };
   }
+  installFlight = true;
 
-  const dir = updatesDir();
-  let file: string;
-  try {
-    await fs.mkdir(dir, { recursive: true });
-    // The name comes from the release, so it is sanitised to a basename before
-    // it is used as a path: a name carrying `..\` must not choose the location.
-    file = path.join(dir, path.basename(asset.name));
-  } catch (error) {
+  const staged = stagedInstaller();
+  if (!staged) {
+    installFlight = false;
     return {
       ok: false,
-      error: `Could not prepare ${dir}: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-
-  // A left-over file from a previous attempt would make the size check below
-  // pass for the wrong reason.
-  await fs.rm(file, { force: true });
-
-  const headers: Record<string, string> = {
-    Accept: "application/octet-stream",
-    "User-Agent": `LifeQuest/${APP_VERSION}`,
-  };
-
-  let response: Response;
-  try {
-    response = await fetch(asset.url, {
-      headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    });
-  } catch (error) {
-    return {
-      ok: false,
-      error: `Could not download the installer: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-
-  if (!response.ok || !response.body) {
-    return {
-      ok: false,
-      error: `The installer download answered HTTP ${response.status}.`,
-    };
-  }
-  // After the redirects, this is where the bytes really came from.
-  if (!isTrustedAssetUrl(response.url)) {
-    return {
-      ok: false,
-      error: `The installer redirected to ${response.url}, which is not a trusted host.`,
-    };
-  }
-
-  const declared = Number(response.headers.get("content-length") ?? 0);
-  const total = asset.size || (Number.isFinite(declared) ? declared : 0);
-
-  let downloaded = 0;
-  const counted = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const reader = (response.body as ReadableStream<Uint8Array>).getReader();
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            downloaded += value.byteLength;
-            onProgress({ downloaded, total });
-            controller.enqueue(value);
-          }
-        }
-        controller.close();
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-  });
-
-  try {
-    await pipeline(
-      Readable.fromWeb(counted as Parameters<typeof Readable.fromWeb>[0]),
-      createWriteStream(file),
-    );
-  } catch (error) {
-    await fs.rm(file, { force: true });
-    return {
-      ok: false,
-      error: `The download did not finish: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-
-  if (asset.size > 0 && downloaded !== asset.size) {
-    await fs.rm(file, { force: true });
-    return {
-      ok: false,
-      error: `The installer is ${downloaded} bytes but the release declares ${asset.size}; the file was discarded.`,
-    };
-  }
-
-  const launched = await launchInstaller(file);
-  if (!launched.ok) return launched;
-
-  return { ok: true, launched: true, installer: file, bytes: downloaded };
-}
-
-/**
- * Hand the installer to the OS and step aside, so it can replace the files this
- * process is holding open. Returns before the app goes away.
- */
-async function launchInstaller(file: string): Promise<
-  { ok: true } | { ok: false; error: string }
-> {
-  try {
-    const exists = await fs.stat(file);
-    if (!exists.isFile() || exists.size === 0) {
-      return { ok: false, error: `${file} is not a file with bytes in it.` };
-    }
-  } catch (error) {
-    return {
-      ok: false,
-      error: `The downloaded installer is gone: ${error instanceof Error ? error.message : String(error)}`,
+      error: "The downloaded installer is gone — check for the update again.",
     };
   }
 
   if (launcherOverride) {
+    // The rig's hand-off: the staged file goes to a launcher the rig owns, and
+    // the app still quits the way a real install would.
     const { spawn } = await import("node:child_process");
     try {
       const child = spawn(
         launcherOverride.exe,
-        [...(launcherOverride.args ?? []), file],
+        [...(launcherOverride.args ?? []), staged],
         { detached: true, stdio: "ignore" },
       );
       child.unref();
     } catch (error) {
+      installFlight = false;
       return {
         ok: false,
         error: `Could not start the installer: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
-  } else {
-    const problem = await shell.openPath(file);
-    // `openPath` answers with an empty string on success, and the reason on
-    // failure. A failure here must leave the app running: the operator still has
-    // a studio, and an upgrade that did not start is not an upgrade.
-    if (problem) {
-      return { ok: false, error: `Windows would not start the installer: ${problem}` };
-    }
+    setTimeout(() => {
+      app.quit();
+    }, 1000);
+    return { ok: true, launched: true, installer: staged };
   }
 
-  // Only now — the download is verified and the installer is up. The app quits
-  // so nothing holds the files the installer has to replace, with a beat first:
-  // the installer is a separate process that has to reach its own window, and a
-  // process that exits under it looks like a crash rather than a hand-over.
-  setTimeout(() => {
-    app.quit();
-  }, 1000);
-
-  return { ok: true };
+  try {
+    // Silent, and reopened when it is done. `electron-updater` spawns the staged
+    // installer detached and quits this process so nothing holds the files the
+    // installer has to replace.
+    updater().quitAndInstall(true, true);
+  } catch (error) {
+    installFlight = false;
+    return {
+      ok: false,
+      error: `Could not start the installer: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  return { ok: true, launched: true, installer: staged };
 }

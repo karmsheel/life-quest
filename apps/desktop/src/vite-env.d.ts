@@ -1048,8 +1048,8 @@ type LifequestApi = {
    * rail's build number and Settings do when the operator asks by hand. The
    * launch's own answer is no longer the only one the app gets: main also reads
    * the feed on a clock and pushes a fresh answer over `onUpdateDecision`.
-   * `updateInstall` downloads the release's installer, hands it to Windows, and
-   * quits the app so the installer can replace it.
+   * `updateInstall` runs the installer main already downloaded and verified,
+   * silently, and quits the app so it can replace its files.
    */
   updateCheck: (
     options?: { force?: boolean },
@@ -1059,7 +1059,7 @@ type LifequestApi = {
   updateInstall: (
     asset: UpdateAsset,
   ) => Promise<
-    | { ok: true; launched: true; installer: string; bytes: number }
+    | { ok: true; launched: true; installer: string }
     | { ok: false; error: string }
   >;
   updateOpenReleasePage: (url: string) => Promise<Result<true>>;

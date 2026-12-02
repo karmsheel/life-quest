@@ -299,23 +299,26 @@ backup, `domain.sqlite.bak` beside the database is the copy of what was there.
 ### The release check failed
 
 The build number at the top of the rail glows when a newer release exists;
-clicking it opens the dialog. Settings → Updates runs the same check by hand
-(**Check now**). A check that did not happen is reported as a failure, never as
-"up to date".
+clicking it opens the dialog, and once the installer has been downloaded a band at
+the top of the page offers **Restart to update**. Settings → Updates runs the same
+check by hand (**Check now**). A check that did not happen is reported as a
+failure, never as "up to date".
 
 | Message | Meaning | What to do |
 |---|---|---|
-| `Could not reach GitHub: …` | Offline, DNS, proxy, or GitHub is down | **Try again** when the network is back |
-| `GitHub has no release to compare against (HTTP 404) — nothing has been published for karmsheel/life-quest yet.` | The feed has no published release | Nothing to install; not an app fault |
-| `GitHub answered HTTP <code>.` | Rate limiting or an outage | **Try again** later |
-| `The release's tag (<tag>) is not a version number.` | The release is tagged something unreadable | Fail-closed: no offer, nothing downloaded |
-| `The installer is <n> bytes but the release declares <m>; the file was discarded.` | The download was truncated | **Download and install** again |
+| `Could not check for updates: …` | Offline, DNS, proxy, or GitHub is down | **Try again** when the network is back |
+| `GitHub has no update feed to read (HTTP 404) — nothing has been published for karmsheel/life-quest yet.` | The release has no `latest.yml`, or none is published | Nothing to install; not an app fault |
+| `Could not check for updates: … answered HTTP <code>.` | Rate limiting or an outage | **Try again** later |
+| `The feed's version (<tag>) is not a version number.` | The release is tagged or named something unreadable | Fail-closed: no offer, nothing downloaded |
+| `Refusing to download … — it is not a LifeQuest setup executable from this app's release.` | The feed names a file this app will not run | Fail-closed; report it |
+| `The update could not be downloaded: …` | The fetch failed or the bytes did not match the feed's sha512 | The next check tries again |
+| `The update is still downloading — the installer is not on disk yet.` | The restart was pressed before the download finished | Wait for **Restart to update** to appear |
 | `Refusing to install an update this session did not offer.` | The dialog's offer is older than the session's answer | Close it and **Check again** |
-| `The update was not installed.` | You pressed **Cancel** in the native confirmation | Nothing happened; the app is still running |
 
-The dialog's buttons are **Not now**, **Release page** and **Download and install**;
-without an installer it offers **Open release page**. On failure it offers **Close**
-and **Try again** (or **Check again** when you are up to date).
+The dialog's buttons are **Not now**, **Release page** and **Restart to update**
+(once the download is done); without an installer it offers **Open release page**.
+On failure it offers **Close** and **Try again** (or **Check again** when you are
+up to date).
 
 ### The build number starts glowing while you work
 
@@ -324,8 +327,8 @@ accent glow and, when the rail is wide enough, an **Update available** caption c
 There is no in-window pop-up — click the glowing number to see the offer — and a
 release the feed stops offering clears the glow. If the window is not focused you
 also get a native notification. A collapsed sidebar hides the build number with
-the lockup; expand the rail to read it. Nothing installs without your
-**Download and install** and the native confirmation.
+the lockup; expand the rail to read it. Nothing installs without your **Restart to
+update**: the app fetches the release in the background, but the install is yours.
 
 ## Images
 

@@ -126,7 +126,9 @@ export function UpdateDialog({
     view === "offer"
       ? previewing
         ? "Preview — not a real release"
-        : "Upgrade available"
+        : offer?.downloaded
+          ? "Update ready"
+          : "Upgrade available"
       : view === "checking"
         ? "Checking for updates"
         : view === "up-to-date"
@@ -176,12 +178,22 @@ export function UpdateDialog({
               </>
             ) : (
               <>
-                Version <strong>{latest}</strong> is ready to download.
-                {installer ? null : (
+                {installer === null ? (
                   <>
-                    {" "}
                     This release carries no Windows installer, so it has to be
                     taken from its own page.
+                  </>
+                ) : offer?.downloaded ? (
+                  <>
+                    Version <strong>{latest}</strong> is ready to install. LifeQuest
+                    closes for a moment while it replaces itself, then reopens on
+                    the new version.
+                  </>
+                ) : (
+                  <>
+                    Version <strong>{latest}</strong> is downloading in the
+                    background. The restart button appears here as soon as it is
+                    on disk.
                   </>
                 )}
               </>
@@ -240,7 +252,7 @@ export function UpdateDialog({
           </p>
         ) : null}
 
-        {installing ? (
+        {view === "offer" && installer && !offer?.downloaded ? (
           <div className="update-dialog__progress" role="status">
             <div
               className="update-dialog__bar"
@@ -260,10 +272,16 @@ export function UpdateDialog({
                 ? "Downloading the installer…"
                 : progress?.total
                   ? `Downloading ${done}% of ${human(progress.total)}…`
-                  : `Downloading ${done}%…`}{" "}
-              LifeQuest will close so the installer can replace it.
+                  : `Downloading ${done}%…`}
             </p>
           </div>
+        ) : null}
+
+        {offer?.downloadError ? (
+          <p className="update-dialog__error form-error" role="alert">
+            The update could not be downloaded: {offer.downloadError}. The next
+            check tries again.
+          </p>
         ) : null}
 
         {installError ? (
@@ -296,14 +314,16 @@ export function UpdateDialog({
                   >
                     Release page
                   </Button>
-                  <Button
-                    variant="primary"
-                    disabled={installing}
-                    aria-label="Download and install"
-                    onClick={() => void install()}
-                  >
-                    {installing ? "Installing…" : "Download and install"}
-                  </Button>
+                  {offer?.downloaded ? (
+                    <Button
+                      variant="primary"
+                      disabled={installing}
+                      aria-label="Restart to update"
+                      onClick={() => void install()}
+                    >
+                      {installing ? "Restarting…" : "Restart to update"}
+                    </Button>
+                  ) : null}
                 </>
               ) : (
                 // No installer to run — a release published without one, or the

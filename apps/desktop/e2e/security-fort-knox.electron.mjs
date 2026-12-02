@@ -57,6 +57,7 @@ const INSTALLER_BYTES = Buffer.from(
     "only hands this file to the fake launcher, which records its digest.\n",
   "utf8",
 );
+const INSTALLER_SHA512 = crypto.createHash("sha512").update(INSTALLER_BYTES).digest("base64");
 const INSTALLER_SHA = crypto
   .createHash("sha256")
   .update(INSTALLER_BYTES)
@@ -140,37 +141,32 @@ function freePort() {
 /** The update feed, the installer bytes, and the two foreign origins. */
 async function startServers(ports) {
   let base = "";
-  const counts = { feed: 0, asset: 0, forged: 0, nav: 0, popup: 0, click: 0 };
+  const counts = { feed: 0, asset: 0, forged: 0, nav: 0, popup: 0, click: 0, unknown: 0 };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", base);
-    if (url.pathname === "/releases/latest") {
+    if (url.pathname === "/latest.yml" || url.pathname === "/latest-linux.yml") {
       counts.feed += 1;
-      const body = JSON.stringify({
-        tag_name: "v0.9.0",
-        name: "LifeQuest v0.9.0",
-        body: "Security rig release",
-        html_url: "https://github.com/karmsheel/life-quest/releases/tag/v0.9.0",
-        published_at: "2026-10-28T08:00:00Z",
-        draft: false,
-        prerelease: false,
-        assets: [
-          {
-            name: "LifeQuest-0.9.0-win-x64.zip",
-            browser_download_url: `${base}/asset/zip`,
-            size: 10,
-          },
-          {
-            name: "LifeQuest-0.9.0-setup.exe",
-            browser_download_url: `${base}/asset/installer`,
-            size: INSTALLER_BYTES.length,
-          },
-        ],
-      });
-      res.writeHead(200, { "content-type": "application/json" });
+      // The release feed as `electron-builder` writes it: one file, its sha512
+      // and its size. The setup is the only file the updater will run.
+      const body = [
+        "version: 0.9.0",
+        "files:",
+        `  - url: ${base}/LifeQuest-0.9.0-setup.exe`,
+        `    sha512: ${INSTALLER_SHA512}`,
+        `    size: ${INSTALLER_BYTES.length}`,
+        "path: LifeQuest-0.9.0-setup.exe",
+        `sha512: ${INSTALLER_SHA512}`,
+        `size: ${INSTALLER_BYTES.length}`,
+        "releaseDate: '2026-10-28T08:00:00.000Z'",
+        "releaseName: LifeQuest v0.9.0",
+        "releaseNotes: Security rig release",
+        "",
+      ].join("\n");
+      res.writeHead(200, { "content-type": "text/yaml" });
       res.end(body);
       return;
     }
-    if (url.pathname === "/asset/installer") {
+    if (url.pathname === "/LifeQuest-0.9.0-setup.exe") {
       counts.asset += 1;
       res.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -191,6 +187,15 @@ async function startServers(ports) {
     }
     if (url.pathname === "/pwn" || url.pathname.startsWith("/pwn-click")) {
       counts.nav += 1;
+      (state.navRequests ??= []).push({
+        path: url.pathname,
+        method: req.method,
+        ua: req.headers["user-agent"] ?? null,
+        referer: req.headers.referer ?? null,
+        dest: req.headers["sec-fetch-dest"] ?? null,
+        mode: req.headers["sec-fetch-mode"] ?? null,
+        site: req.headers["sec-fetch-site"] ?? null,
+      });
       res.writeHead(200, { "content-type": "text/html" });
       res.end("<!doctype html><title>pwn</title><h1>pwn origin</h1>");
       return;
@@ -201,7 +206,17 @@ async function startServers(ports) {
       res.end("<!doctype html><title>popup</title><h1>popup origin</h1>");
       return;
     }
-    counts.nav += 1;
+    // The updater's own probes are not navigation. A differential download asks
+    // for the old and new `.blockmap` next to the installer; this rig serves no
+    // blockmap, so `electron-updater` falls back to a full download — but the
+    // ask must not be counted as the app reaching a foreign origin.
+    if (url.pathname.endsWith(".blockmap")) {
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end("no blockmap in this rig");
+      return;
+    }
+    // Anything else is a path this rig does not serve — never a navigation.
+    counts.unknown += 1;
     res.writeHead(404, { "content-type": "text/plain" });
     res.end("not found");
   });
@@ -325,11 +340,19 @@ async function main() {
     throw new Error("LIFEQUEST_E2E_NODE must name a node binary (the runner sets it)");
   }
 
+  // A verified download from an earlier run would be reused without a request,
+  // turning the "the asset was fetched once" check into a statement about the
+  // last run. The cache is the app's, not the operator's.
+  fs.rmSync(path.join(app.getPath("cache"), "lifequest-updater"), {
+    recursive: true,
+    force: true,
+  });
+
   process.env.LIFEQUEST_E2E = JSON.stringify({
     userData: profileDir,
     showWindow: false,
     mcpPorts: { local: localPort, invite: invitePort },
-    updateFeedUrl: `${servers.base}/releases/latest`,
+    updateFeedUrl: `${servers.base}/`,
     updateLauncher: { exe: nodeBin, args: [FAKE_INSTALLER] },
     updateTrust: { hosts: ["127.0.0.1"], allowHttp: true },
   });
@@ -428,7 +451,7 @@ async function main() {
   check(
     "ui01.clickDoesNotNavigate",
     win.webContents.getURL() === beforeClick && servers.counts.nav === 0,
-    `url=${win.webContents.getURL()} foreignRequests=${servers.counts.nav}`,
+    `before=${beforeClick} after=${win.webContents.getURL()} foreignRequests=${servers.counts.nav} requests=${JSON.stringify(state.navRequests ?? [])}`,
   );
 
   // —— 3. SHELL-01/04: navigation and window.open ————————————————————————————
@@ -438,7 +461,7 @@ async function main() {
   check(
     "shell01.inPlaceNavigationDenied",
     win.webContents.getURL() === beforeNav && servers.counts.nav === 0,
-    `url=${win.webContents.getURL()} foreignRequests=${servers.counts.nav}`,
+    `before=${beforeNav} after=${win.webContents.getURL()} foreignRequests=${servers.counts.nav} requests=${JSON.stringify(state.navRequests ?? [])}`,
   );
   const windowsBefore = BrowserWindow.getAllWindows().length;
   await run(`window.open("http://127.0.0.1:${new URL(servers.base).port}/pwn-popup")`).catch(() => {});
@@ -558,7 +581,17 @@ async function main() {
 
   // —— 6. Update install binding ——————————————————————————————————————————————
   const update = await run(`window.lifequest.updateCheck({ force: true })`);
-  state.update = { check: update };
+  // The download is main's now: it starts when the release is offered. The
+  // install below must still be the honest hand-off of the file that landed, so
+  // wait for the session's answer to say it is on disk.
+  let installable = update;
+  const downloadDeadline = Date.now() + 20_000;
+  while (Date.now() < downloadDeadline) {
+    installable = await run(`window.lifequest.updateCheck()`);
+    if (installable?.decision?.downloaded === true) break;
+    await sleep(100);
+  }
+  state.update = { check: update, installable };
   const decision = update?.decision;
   check(
     "update.offered",
@@ -580,9 +613,10 @@ async function main() {
   // The legitimate asset from main's own answer still installs, and this ends
   // with the app quitting itself (hence the exit-hook report).
   writeReport();
-  if (decision?.installer) {
+  const installableDecision = installable?.decision;
+  if (installableDecision?.installer && installableDecision.downloaded === true) {
     const install = await run(
-      `window.lifequest.updateInstall(${JSON.stringify(decision.installer)})`,
+      `window.lifequest.updateInstall(${JSON.stringify(installableDecision.installer)})`,
     );
     state.update.install = install;
     check("update.legitInstallLaunched", install?.ok === true && install?.launched === true, JSON.stringify(install));

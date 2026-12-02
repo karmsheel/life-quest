@@ -52,7 +52,15 @@ const APP_VERSION = JSON.parse(
 ).version;
 
 /** The release the harness's stub feed offers. It must stay newer than the app. */
-const OFFERED = "0.4.0";
+/**
+ * The fixture release: one patch past this build, derived rather than written
+ * down, so a version bump does not turn the offer into a downgrade and fail the
+ * guard below for a reason that has nothing to do with what this rig tests.
+ */
+const OFFERED = (() => {
+  const [major, minor, patch] = APP_VERSION.split(".").map((part) => parseInt(part, 10));
+  return `${major}.${minor}.${patch + 1}`;
+})();
 
 /** `0.4.0` and `0.1.1` as comparable numbers, for the fixture guard below. */
 function versionTuple(text) {
@@ -627,7 +635,14 @@ async function main() {
     // cannot inherit the last one's state and turn a later assertion green for the
     // wrong reason.
     const page = view === "badge" ? "update-badge.html" : "update-settings.html";
-    const params = new URLSearchParams({ scenario, preview: preview ? "1" : "0" });
+    const params = new URLSearchParams({
+      scenario,
+      preview: preview ? "1" : "0",
+      // The harness draws the offer from its own query string: the version it
+      // offers has to be newer than the build under test, and only this file
+      // knows what that build is.
+      offered: OFFERED,
+    });
     if (view !== "badge") {
       params.set("view", view === "developer" ? "developer" : "updates");
     }
@@ -1177,8 +1192,8 @@ async function main() {
     );
     const labels = (opened.dialog?.buttons ?? []).map((button) => button.label);
     check(
-      "the popup offers install, the release page, and a way out",
-      labels.includes("Download and install") &&
+      "the popup offers the restart, the release page, and a way out",
+      labels.includes("Restart to update") &&
         labels.includes("Open the release page") &&
         labels.includes("Not now"),
       `buttons ${JSON.stringify(labels)}`,
@@ -1211,8 +1226,28 @@ async function main() {
 
     screenshots.push(await shoot("update-badge-dialog.png"));
 
+    // The band the operator asked for: the same offer, said once, at the top of
+    // the page — one restart button, no dialog.
+    const band = await run(`(() => {
+      const el = document.querySelector(".update-banner");
+      return el
+        ? {
+            text: (el.textContent ?? "").trim(),
+            buttons: [...el.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim()),
+            version: el.getAttribute("data-update-banner"),
+          }
+        : null;
+    })()`);
+    check(
+      "a downloaded update draws the one-button band",
+      band?.version === OFFERED &&
+        band?.buttons?.includes("Restart to update") &&
+        (band?.text ?? "").includes("is ready"),
+      `band ${JSON.stringify(band)}`,
+    );
+
     // ── 3 — the install itself ──────────────────────────────────────────────
-    await click('.update-dialog button[aria-label="Download and install"]');
+    await click('.update-dialog button[aria-label="Restart to update"]');
     const installing = await settle();
     check(
       "the install reaches the bridge exactly once",
@@ -1225,9 +1260,9 @@ async function main() {
       `asset ${JSON.stringify(installing.calls?.installAsset)}`,
     );
     check(
-      "the popup reports the install as running",
+      "the popup reports the restart as running",
       (installing.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install" && button.disabled,
+        (button) => button.label === "Restart to update" && button.disabled,
       ) &&
         (installing.dialog?.buttons ?? []).some(
           (button) => button.label === "Not now" && button.disabled,
@@ -1235,6 +1270,16 @@ async function main() {
       `buttons ${JSON.stringify(installing.dialog?.buttons)}`,
     );
 
+    // ── 4 — an offer still downloading: progress, and no restart yet ────────
+    await loadScenario("downloading");
+    await click(".update-badge");
+    const arriving = await settle();
+    const arrivingLabels = (arriving.dialog?.buttons ?? []).map((button) => button.label);
+    check(
+      "an offer that is still downloading offers no restart",
+      !arrivingLabels.includes("Restart to update") && arrivingLabels.includes("Not now"),
+      `buttons ${JSON.stringify(arrivingLabels)}`,
+    );
     // A progress event through the bridge listener the provider installed.
     const pushed = await run(`window.updateHarness.push(1048576, 4194304)`);
     check("the bridge's progress listener is attached", pushed === true, "no listener");
@@ -1245,21 +1290,19 @@ async function main() {
         halfway.dialog?.progressNow === "25",
       `text ${JSON.stringify(halfway.dialog?.progressText)}, valuenow ${halfway.dialog?.progressNow}`,
     );
-
-    // Not dismissible mid-flight: the download reports itself here.
     await pressEscape();
     const stillOpen = await settle();
     check(
-      "the popup cannot be dismissed while the installer is arriving",
-      Boolean(stillOpen.dialog),
-      "Escape closed the popup mid-download",
+      "a download that is not installing can be dismissed",
+      stillOpen.dialog === null,
+      "Escape left the popup on screen over a plain download",
     );
 
-    // ── 4 — an install that fails is reported, and the popup reopens ────────
+    // ── 5 — an install that fails is reported, and the popup reopens ────────
     await loadScenario("install-fails");
     await click(".update-badge");
     await settle();
-    await click('.update-dialog button[aria-label="Download and install"]');
+    await click('.update-dialog button[aria-label="Restart to update"]');
     const failed = await settle(400);
     check(
       "a failed install is reported",
@@ -1269,7 +1312,7 @@ async function main() {
     check(
       "a failed install offers the action again",
       (failed.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install" && !button.disabled,
+        (button) => button.label === "Restart to update" && !button.disabled,
       ),
       `buttons ${JSON.stringify(failed.dialog?.buttons)}`,
     );
@@ -1334,7 +1377,7 @@ async function main() {
     check(
       "a running check offers no install and a way out",
       !(asking.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install",
+        (button) => button.label === "Restart to update",
       ) &&
         (asking.dialog?.buttons ?? []).some((button) => button.label === "Close"),
       `buttons ${JSON.stringify(asking.dialog?.buttons)}`,
@@ -1356,7 +1399,7 @@ async function main() {
     check(
       "the offer carries the usual install",
       (manual.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install" && !button.disabled,
+        (button) => button.label === "Restart to update" && !button.disabled,
       ),
       `buttons ${JSON.stringify(manual.dialog?.buttons)}`,
     );
@@ -1444,7 +1487,7 @@ async function main() {
     check(
       "an up-to-date answer offers no install, but a way to ask again",
       !(afterClick.dialog?.buttons ?? []).some(
-        (button) => button.label === "Download and install",
+        (button) => button.label === "Restart to update",
       ) &&
         (afterClick.dialog?.buttons ?? []).some(
           (button) => button.label === "Check for updates again",
@@ -1744,7 +1787,7 @@ async function main() {
       "the preview names a version that cannot be installed",
       previewDialog.dialog?.dataVersion === "9.9.9" &&
         !(previewDialog.dialog?.buttons ?? []).some(
-          (button) => button.label === "Download and install",
+          (button) => button.label === "Restart to update",
         ),
       `version ${previewDialog.dialog?.dataVersion}, buttons ${JSON.stringify(
         (previewDialog.dialog?.buttons ?? []).map((button) => button.label),
@@ -1782,7 +1825,7 @@ async function main() {
       shadowedDialog.dialog?.dataVersion === OFFERED &&
         shadowedDialog.dialog?.kickerKind === "release" &&
         (shadowedDialog.dialog?.buttons ?? []).some(
-          (button) => button.label === "Download and install",
+          (button) => button.label === "Restart to update",
         ),
       `version ${shadowedDialog.dialog?.dataVersion}, kicker ${shadowedDialog.dialog?.kickerKind}, buttons ${JSON.stringify(
         (shadowedDialog.dialog?.buttons ?? []).map((button) => button.label),

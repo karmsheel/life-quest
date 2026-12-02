@@ -16,6 +16,7 @@ import { WingProvider } from "./WingProvider";
 import { useChatColumn } from "./useChatColumn";
 import { MapYearProvider } from "@/state/MapYearProvider";
 import { ShortcutRunner } from "./ShortcutRunner";
+import { UpdateBanner } from "./UpdateBanner";
 import { WhatsNewGate } from "./WhatsNewGate";
 
 export function AppShell() {
@@ -122,6 +123,10 @@ export function AppShell() {
             <SceneBackdrop />
             <NavRail />
             <div className="shell__main">
+              {/* The update band sits above everything the page owns: it is not
+                  page furniture, it is the app saying it has already fetched the
+                  next version and only needs a restart. */}
+              <UpdateBanner />
               {/* The theme's composition widgets for the page's top band. They
                   are page furniture, not chrome: they stand inside the sheet,
                   above the routed content, and never take the way out. */}

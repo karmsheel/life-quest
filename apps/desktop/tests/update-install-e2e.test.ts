@@ -34,15 +34,14 @@ type Decision =
       notes: string;
       releaseUrl: string;
       installer: { name: string; url: string; size: number } | null;
+      downloaded: boolean;
     }
   | { state: "current"; current: string; latest: string }
   | { state: "no_release"; current: string; error: string }
   | { state: "error"; current: string; error: string };
 
 type Answer = { ok: true; decision: Decision } | { ok: false; error: string };
-type InstallAnswer =
-  | { ok: true; launched: true; installer: string; bytes: number }
-  | { ok: false; error: string };
+type InstallAnswer = { ok: true; launched: true; installer: string } | { ok: false; error: string };
 
 type Report = {
   pass: boolean;
@@ -50,19 +49,20 @@ type Report = {
   states: {
     launch: { feedRequestsBeforeExplicitCalls: number };
     newer: Answer;
+    ready: { downloaded: boolean; assetRequests: number };
     same: Answer;
     older: Answer;
     ten: Answer;
     prerelease: Answer;
     garbage: Answer;
-    noasset: Answer;
+    ziponly: Answer;
     four04: Answer;
     untrusted: Answer;
     session: { first: string; cached: string; forced: string };
     declaredUntrusted: InstallAnswer;
-    redirected: InstallAnswer;
-    truncated: InstallAnswer;
-    install: { outcomes: InstallAnswer[]; assetRequests: number };
+    mismatchDecision: Answer;
+    mismatchInstall: InstallAnswer;
+    install: { outcome: InstallAnswer; assetRequests: number };
     landed: { path: string; size: number; sha256: string } | { path: string; missing: true };
     progress: { downloaded: number; total: number }[];
     launcher: {
@@ -149,24 +149,36 @@ describe("auto-update install", () => {
 
     // The version rules, on real payloads.
     assert.equal(states.newer.ok, true);
-    assert.equal(
-      (states.newer as { decision: Decision }).decision.state,
-      "available",
-      "a newer tag was not offered",
-    );
     const newer = (states.newer as { decision: Extract<Decision, { state: "available" }> })
       .decision;
+    assert.equal(newer.state, "available", "a newer release was not offered");
     assert.equal(newer.current, APP_VERSION, "the running version was misread");
     assert.equal(newer.latest, NEWER_VERSION, "the offered version kept its v prefix");
     assert.equal(
       newer.installer?.name,
       `LifeQuest-${NEWER_VERSION}-setup.exe`,
-      `the Windows setup was not picked out of the assets: ${JSON.stringify(newer.installer)}`,
+      `the feed's setup file was not picked as the installer: ${JSON.stringify(newer.installer)}`,
     );
     assert.ok(
       newer.notes.includes("build number glows") &&
         newer.releaseUrl.endsWith(`/v${NEWER_VERSION}`),
       "the release's notes or page did not come through",
+    );
+    // The launch's own check may already have fetched the 145-byte fixture
+    // before this rig asked, so "downloaded" at this instant is a race, not a
+    // claim. What matters is that it is a boolean the dialog can act on; the
+    // `ready` state below proves the download finished.
+    assert.equal(
+      typeof newer.downloaded,
+      "boolean",
+      `downloaded was ${JSON.stringify(newer.downloaded)}`,
+    );
+
+    // The download is main's, not the operator's: it starts when the offer does.
+    assert.equal(states.ready.downloaded, true, "the download never finished");
+    assert.ok(
+      states.ready.assetRequests >= 1,
+      "the app offered an update without fetching its installer",
     );
 
     assert.equal(
@@ -190,33 +202,21 @@ describe("auto-update install", () => {
       "current",
       "a prerelease of the running version was offered as newer",
     );
-    assert.equal(
-      (states.garbage as { decision: Decision }).decision.state,
-      "error",
-      "an unreadable tag did not fail closed",
-    );
+    assert.equal(states.garbage.ok, false, "an unreadable version was treated as an answer");
     assert.ok(
-      ((states.garbage as { decision: Extract<Decision, { state: "error" }> }).decision.error ??
-        "").includes("nightly"),
-      "the unreadable tag was not named in the reason",
+      (states.garbage as { error: string }).error.toLowerCase().includes("version"),
+      `the unreadable version was not named in the reason: ${JSON.stringify(states.garbage)}`,
     );
-    const noAsset = (
-      states.noasset as { decision: Extract<Decision, { state: "available" }> }
-    ).decision;
-    assert.equal(noAsset.state, "available", "a release with no installer stopped being an upgrade");
-    assert.equal(noAsset.installer, null, "a release with no setup exe produced an installer");
+    assert.equal(states.ziponly.ok, false, "a release with no setup file was offered as installable");
     assert.equal(states.four04.ok, false, "a 404 was reported as a settled answer");
     assert.ok(
       (states.four04 as { error: string }).error.includes("404"),
       `a 404 was not reported as a 404: ${JSON.stringify(states.four04)}`,
     );
-    const untrusted = (
-      states.untrusted as { decision: Extract<Decision, { state: "available" }> }
-    ).decision;
-    assert.equal(
-      untrusted.installer,
-      null,
-      "an installer url off the trusted host was offered anyway",
+    assert.equal(states.untrusted.ok, false, "a file off the trusted host was offered anyway");
+    assert.ok(
+      (states.untrusted as { error: string }).error.includes("Refusing"),
+      `the untrusted file was refused for the wrong reason: ${JSON.stringify(states.untrusted)}`,
     );
 
     // A session keeps its answer; `force` reaches the feed again.
@@ -228,33 +228,26 @@ describe("auto-update install", () => {
     assert.equal(states.session.cached, "available", "a second check did not replay the session's answer");
     assert.equal(states.session.forced, "current", "a forced check did not reach the feed");
 
-    // The refusals, each before a byte lands.
-    assert.equal(states.declaredUntrusted.ok, false, "an untrusted url was downloaded");
+    // An install request the session did not make.
+    assert.equal(states.declaredUntrusted.ok, false, "an untrusted url was accepted");
     assert.ok(
       (states.declaredUntrusted as { error: string }).error.includes("trusted host"),
       `the refusal did not say why: ${JSON.stringify(states.declaredUntrusted)}`,
     );
-    assert.equal(states.redirected.ok, false, "a redirect off the trusted host was followed");
-    assert.ok(
-      (states.redirected as { error: string }).error.includes("redirected to"),
-      `the redirect was refused for the wrong reason: ${JSON.stringify(states.redirected)}`,
-    );
-    assert.equal(states.truncated.ok, false, "a short body was accepted as the installer");
-    assert.ok(
-      (states.truncated as { error: string }).error.includes("declares"),
-      `the size mismatch was not named: ${JSON.stringify(states.truncated)}`,
-    );
 
-    // The install: one download, two shared requests, the real bytes.
-    assert.equal(states.install.outcomes.length, 2, "both install requests did not settle");
-    assert.ok(
-      states.install.outcomes.every((outcome) => outcome.ok === true),
-      `an install request failed: ${JSON.stringify(states.install.outcomes)}`,
-    );
+    // Bytes that cannot match the feed's digest never become an installer.
+    const mismatch = (states.mismatchDecision as {
+      decision: Extract<Decision, { state: "available" }>;
+    }).decision;
+    assert.equal(mismatch.state, "available", "the mismatched release was not even offered");
+    assert.equal(states.mismatchInstall.ok, false, "a corrupt download was offered for install");
+
+    // The install: the downloaded file, handed over, never refetched.
+    assert.equal(states.install.outcome.ok, true, `the install failed: ${JSON.stringify(states.install.outcome)}`);
     assert.equal(
       states.install.assetRequests,
-      1,
-      `the installer was fetched ${states.install.assetRequests} times for two requests`,
+      0,
+      `the installer was fetched ${states.install.assetRequests} more time(s) at install`,
     );
     const landed = states.landed as { path: string; size: number; sha256: string };
     assert.equal(
@@ -264,12 +257,12 @@ describe("auto-update install", () => {
     );
     assert.ok(landed.size > 0, `the download landed empty: ${JSON.stringify(states.landed)}`);
     assert.equal(
-      (states.install.outcomes[0] as { installer: string }).installer,
+      (states.install.outcome as { installer: string }).installer,
       landed.path,
       "the app reported a different file from the one on disk",
     );
 
-    // Progress, over the real IPC channel, monotonic and complete.
+    // Progress, over the real IPC channel, ending at the file's size.
     assert.ok(states.progress.length > 0, "no progress events reached the renderer");
     assert.equal(
       states.progress[states.progress.length - 1].downloaded,

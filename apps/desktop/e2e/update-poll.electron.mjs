@@ -76,6 +76,7 @@
  * The report is the artifact: `e2e/artifacts/update-poll.json`, with two PNGs of
  * the shipped screen (the glowing badge in its bar, and the dialog it opens).
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -121,27 +122,63 @@ const check = (label, condition, detail) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * The watch's news, with the download's own "ready" push folded into the offer
+ * it belongs to.
+ *
+ * A release is announced once by the watch, and once more when its installer
+ * finishes downloading — same release, one more fact. Counting raw frames would
+ * call that "reported twice" on every tick; the surface the operator sees is one
+ * offer whose button appears. Two frames that agree on state, version and
+ * readiness are one answer.
+ */
+function distinctNews(news) {
+  const out = [];
+  for (const entry of news ?? []) {
+    const last = out[out.length - 1];
+    if (
+      last &&
+      last.state === entry.state &&
+      last.latest === entry.latest &&
+      Boolean(last.downloaded) === Boolean(entry.downloaded)
+    ) {
+      continue;
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
 /** Which step the run reached, so a failure names itself in the report. */
 let stage = "boot";
 
-/** The release the feed answers with, built off the live port. */
+/**
+ * The bytes this rig serves as the release's installer. Small on purpose: the
+ * offer's download starts on its own, and the rig only needs it to finish so the
+ * dialog can offer the restart.
+ */
+const INSTALLER_BYTES = Buffer.alloc(1024, 0x4d);
+const INSTALLER_SHA512 = crypto.createHash("sha512").update(INSTALLER_BYTES).digest("base64");
+
+/**
+ * The release feed, as `electron-builder` writes it: one `latest.yml` naming the
+ * version, the file, its sha512 and its size.
+ */
 function releaseFor(version, base) {
-  return {
-    tag_name: `v${version}`,
-    name: `LifeQuest ${version}`,
-    body: "- The app now tells you when a newer release is published",
-    html_url: `https://github.com/karmsheel/life-quest/releases/tag/v${version}`,
-    published_at: "2026-03-01T09:00:00Z",
-    draft: false,
-    prerelease: false,
-    assets: [
-      {
-        name: `LifeQuest-${version}-setup.exe`,
-        browser_download_url: `${base}/asset/installer`,
-        size: 1024,
-      },
-    ],
-  };
+  return [
+    `version: ${version}`,
+    "files:",
+    `  - url: ${base}/LifeQuest-${version}-setup.exe`,
+    `    sha512: ${INSTALLER_SHA512}`,
+    `    size: ${INSTALLER_BYTES.length}`,
+    `path: LifeQuest-${version}-setup.exe`,
+    `sha512: ${INSTALLER_SHA512}`,
+    `size: ${INSTALLER_BYTES.length}`,
+    "releaseDate: '2026-03-01T09:00:00.000Z'",
+    `releaseName: LifeQuest ${version}`,
+    "releaseNotes: '- The app now tells you when a newer release is published'",
+    "",
+  ].join("\n");
 }
 
 /**
@@ -154,7 +191,7 @@ function releaseFor(version, base) {
 function startFeed() {
   let scenario = "same";
   let base = "";
-  const counts = { feed: 0, errors: 0, models: 0 };
+  const counts = { feed: 0, errors: 0, models: 0, asset: 0 };
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", base);
@@ -169,7 +206,17 @@ function startFeed() {
       );
       return;
     }
-    if (url.pathname !== "/releases/latest") {
+    if (/^\/LifeQuest-[0-9][^/]*-setup\.exe$/.test(url.pathname)) {
+      counts.asset += 1;
+      res.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-length": String(INSTALLER_BYTES.length),
+      });
+      res.end(INSTALLER_BYTES);
+      return;
+    }
+    // `latest.yml` on Windows, `latest-linux.yml` on the rig's Linux host.
+    if (url.pathname !== "/latest.yml" && url.pathname !== "/latest-linux.yml") {
       res.writeHead(404, { "content-type": "application/json" });
       res.end(JSON.stringify({ message: "Not Found" }));
       return;
@@ -182,8 +229,8 @@ function startFeed() {
       return;
     }
     const version = scenario === "newer" ? NEWER_VERSION : APP_VERSION;
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(releaseFor(version, base)));
+    res.writeHead(200, { "content-type": "text/yaml" });
+    res.end(releaseFor(version, base));
   });
 
   return new Promise((resolve, reject) => {
@@ -453,7 +500,7 @@ async function main() {
     userData: profileDir,
     showWindow: false,
     mcpPorts: { local: mcpLocal, invite: mcpInvite },
-    updateFeedUrl: `${feed.base}/releases/latest`,
+    updateFeedUrl: `${feed.base}/`,
     updatePollMs: POLL_MS,
     // Loopback over http; the release's installer url is this rig's own. The
     // offer has to look complete in the dialog even though nothing is installed.
@@ -653,10 +700,16 @@ async function main() {
 
   const arrivedNews = await (async () => {
     const deadline = Date.now() + 20_000;
+    let last = null;
     for (;;) {
       const news = await run("Array.isArray(window.__updateNews) ? window.__updateNews.length : 0");
       if (news > 0) return news;
-      if (Date.now() > deadline) throw new Error("the watch never reported the new release");
+      last = await run("window.lifequest.updateCheck()");
+      if (Date.now() > deadline) {
+        throw new Error(
+          `the watch never reported the new release; the session says ${JSON.stringify(last)}`,
+        );
+      }
       await sleep(50);
     }
   })();
@@ -765,7 +818,7 @@ async function main() {
   );
   check(
     "the same release is reported once, not on every tick",
-    repeated.news?.length === 1,
+    distinctNews(repeated.news).length === 1,
     `news ${JSON.stringify(repeated.news)}`,
   );
   check(
@@ -801,7 +854,7 @@ async function main() {
   );
   check(
     "a watch read that fails reports nothing",
-    failedReads.news?.length === 1,
+    distinctNews(failedReads.news).length === 1,
     `news ${JSON.stringify(failedReads.news)}`,
   );
   check(
@@ -820,7 +873,18 @@ async function main() {
   );
   // The offer the operator can still install must survive those failures: the
   // session's cached answer is what `update:install` validates against.
-  const afterFailures = await run(`window.lifequest.updateCheck()`);
+  //
+  // A probe can land while a failing read is still in flight and get that read's
+  // rejection back, so wait for the session to settle rather than sampling once.
+  const afterFailures = await (async () => {
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      const answer = await run("window.lifequest.updateCheck()");
+      if (answer?.ok === true && answer.decision?.state === "available") return answer;
+      if (Date.now() > deadline) return answer;
+      await sleep(100);
+    }
+  })();
   states.afterFailures = afterFailures;
   check(
     "a failed watch read does not erase the session's answered offer",
@@ -852,7 +916,7 @@ async function main() {
   states.withdrawn = withdrawn;
   check(
     "a release that stops being offered is reported",
-    withdrawn.news?.[1]?.state === "current",
+    distinctNews(withdrawn.news)[1]?.state === "current",
     `news ${JSON.stringify(withdrawn.news)}`,
   );
   check(
@@ -894,9 +958,9 @@ async function main() {
   states.returned = returned;
   check(
     "a release that comes back is reported again",
-    (returned.news?.length ?? 0) >= 3 &&
-      returned.news?.[2]?.state === "available" &&
-      returned.news?.[2]?.latest === NEWER_VERSION,
+    distinctNews(returned.news).length >= 3 &&
+      distinctNews(returned.news)[2]?.state === "available" &&
+      distinctNews(returned.news)[2]?.latest === NEWER_VERSION,
     `news ${JSON.stringify(returned.news)}`,
   );
   check(
@@ -939,7 +1003,7 @@ async function main() {
   check(
     "the dialog is the same one the build number always opened: it offers the install",
     openedState.dialog?.buttons.some((button) =>
-      button.label.includes("Download and install"),
+      button.label.includes("Restart to update"),
     ) &&
       openedState.dialog?.buttons.some((button) => button.label.includes("Not now")),
     `buttons ${JSON.stringify(openedState.dialog?.buttons)}`,
@@ -1066,6 +1130,20 @@ app
     app.exit(report.pass ? 0 : 1);
   })
   .catch((error) => {
+    // A throw still writes what it knew: the exit hook would otherwise publish
+    // the empty report this file starts with, and a run that died would read as
+    // a run that passed.
     console.error(`update-poll: ${error instanceof Error ? error.stack : error}`);
+    report = {
+      ranAt: new Date().toISOString(),
+      stage,
+      states,
+      failures: [
+        ...failures,
+        `threw at ${stage}: ${error instanceof Error ? error.message : String(error)}`,
+      ],
+      pass: false,
+    };
+    writeReport();
     app.exit(1);
   });

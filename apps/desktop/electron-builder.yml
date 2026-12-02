@@ -54,8 +54,12 @@ win:
       arch:
         - x64
 nsis:
-  # An assisted installer rather than a one-click one, because the operator is
-  # choosing where a studio that owns files on disk gets installed.
+  # An assisted installer for the *first* install, because the operator is
+  # choosing where a studio that owns files on disk gets installed. Updates are
+  # a different path: `electron-updater` runs the same installer with
+  # `/S --updated --force-run`, and the NSIS template skips its pages and
+  # reopens the app when it was launched that way — so the choice on day one
+  # does not become a wizard on every upgrade.
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
@@ -67,4 +71,11 @@ nsis:
   # theirs.
   deleteAppDataOnUninstall: false
   artifactName: ${productName}-${version}-setup.${ext}
-publish: null
+# The release feed. `electron-builder` writes `latest.yml` beside the installer
+# (version, sha512, size and the blockmap), and `electron-updater` reads it from
+# the newest release's own download page — the same URL Cloudroom's feed uses.
+# The file is uploaded with the release; nothing is published by the build
+# itself, because `npm run release` passes `--publish never`.
+publish:
+  - provider: generic
+    url: https://github.com/karmsheel/life-quest/releases/latest/download/

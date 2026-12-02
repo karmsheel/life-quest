@@ -1,14 +1,16 @@
 # Updates
 
-LifeQuest tells you when a newer release exists, without installing anything you
-did not ask for. The build number lives at the top of the rail, under the
-**LifeQuest lockup**: quiet text while you are current, a glowing chip when
-GitHub names something newer — including a release that lands while you are
-working — with **Update available** centred under it while the rail is wide enough for
-the words. Clicking the chip opens the one dialog that offers to download the
-installer, hand it to Windows, and step aside so it can replace the app. After an
-update, a **Here's what's new** panel opens once to show what changed; it can be
-read again from **Settings → Updates**. See also [Wiki home](./index.md).
+LifeQuest tells you when a newer release exists, fetches it quietly, and then
+gives you one button. The build number lives at the top of the rail, under the
+**LifeQuest lockup**: quiet text while you are current, a glowing chip when the
+feed names something newer — including a release that lands while you are
+working. The download starts on its own; when it is on disk and verified, a slim
+band at the top of the page reads **LifeQuest 0.4.2 is ready. Restart to
+update**, with one accent button. Restarting closes the window for a moment: the
+installer replaces the app silently and the new build opens itself. There is no
+installer wizard, no second confirmation and nothing to unzip. After the update,
+a **Here's what's new** panel opens once to show what changed; it can be read
+again from **Settings → Updates**. See also [Wiki home](./index.md).
 
 ## Where it lives
 
@@ -21,9 +23,13 @@ read again from **Settings → Updates**. See also [Wiki home](./index.md).
   the words. The air below the number matches the air between it and the lockup,
   so the badge sits evenly in the stack. The thin rail retires the number with the
   words: expand the sidebar to read it and check.
-- There is no in-window notice, card or toast: the glowing chip is the app's own
-  surface for news, and a native notification covers the case where the window is
-  not focused.
+- Once the installer is on disk, one in-window band appears at the top of the page
+  column: **LifeQuest <version> is ready. Restart to update**, with **Restart to
+  update** and a dismiss cross. It is a band, not a modal: it does not cover the
+  page or take the focus. Dismissing it hides that version for eight hours; a
+  newer release, or the same one tomorrow, brings it back. Until the download
+  finishes there is no band — the glowing chip is the only news, and a native
+  notification covers the case where the window is not focused.
 - With the rail collapsed the number is not on screen. Its topband emblem
   reopens the rail so you can see the version and ask for a check.
 - The dialog is an in-window modal portalled over the app, not a page and not an
@@ -35,9 +41,12 @@ read again from **Settings → Updates**. See also [Wiki home](./index.md).
   action.
 - **Settings → Developer** has the one switch that fakes the affordance:
   **Preview the update badge**.
-- The feed is the public GitHub Releases API for `karmsheel/life-quest`
-  (`https://api.github.com/repos/karmsheel/life-quest/releases/latest`). The
-  check is one anonymous read: the app stores no token for it.
+- The feed is the `latest.yml` published with each release, read from
+  `https://github.com/karmsheel/life-quest/releases/latest/download/`. It carries
+  the version, the installer's name, size and sha512, and the release's notes —
+  one document that describes the release and the file it ships. The check is one
+  anonymous read: the app stores no token for it. The GitHub API is read only to
+  decorate the offer with the release's prose and its exact page.
 
 ## What it is for
 
@@ -104,16 +113,16 @@ that comes back glows again.
    rows — the same shape the **What's new** panel uses. An unreadable body falls
    back to the text exactly as written on GitHub. The installer's file name and
    size sit under the notes.
-3. Choose **Download and install**. A progress bar reports the download:
-   "Downloading 42% of 12.3 MB… LifeQuest will close so the installer can replace
-   it." The dialog cannot be dismissed while the download runs.
-4. A native confirmation asks once: "Install this LifeQuest update?" with
-   **Install update** and **Cancel**. Cancel is the default; read the detail,
-   which names the file and says LifeQuest will close so the installer can
-   replace its files.
-5. Confirm. The app launches the installer and quits about a second later, so
-   nothing holds the files the installer has to replace. The installer's own
-   wizard takes it from there.
+3. Nothing to start: the download begins as soon as the offer is known. The
+   dialog shows "Version 0.4.2 is downloading in the background…" and a progress
+   bar, and stays dismissible — it is reporting, not asking.
+4. When the installer is on disk, the dialog's action becomes **Restart to
+   update**, and the band appears at the top of the page with the same action.
+   Either one is the whole confirmation: the button says what it does, so there
+   is no second dialog.
+5. The app closes about a second later and the installer runs silently — no
+   window, no pages — then the new build opens itself. Nothing holds the files
+   the installer has to replace.
 
 **Not now** closes the dialog without touching anything. **Release page** opens
 the release's GitHub page in your browser instead — the same offer the dialog
@@ -162,8 +171,9 @@ makes when a release carries no Windows installer.
 | **New / Improved / Fixed** | The release's sections, each row a change with its own mark. |
 | **All releases / Got it** | The panel's two doors: the release page, or dismissal. |
 | File line | The installer's name and size, when the release carries one. |
+| Update band | **LifeQuest 0.4.2 is ready. Restart to update**, with the accent button and a dismiss cross; only while the installer is downloaded and waiting. |
 | Progress bar | Live download progress, labelled "Downloading the installer" for a screen reader. |
-| Actions | **Not now**, **Release page**, **Download and install** / **Installing…**; **Close**, **Check again**, **Try again**. Cancel takes the focus. |
+| Actions | **Not now**, **Release page**, **Restart to update** / **Restarting…**; **Close**, **Check again**, **Try again**. **Not now** takes the focus. |
 
 ## Rules and behaviour
 
@@ -199,21 +209,24 @@ makes when a release carries no Windows installer.
   reaches the network.
 - **The app runs one installer, and only the one it offered.** The renderer cannot
   name a URL: it can only agree to the installer main itself selected. Before a
-  byte moves, main re-checks that the name is a LifeQuest `-setup.exe`, that the
-  release declared a size, that the URL is on a GitHub host, and — under the
-  product's policy — that it is an asset of this repository's release
+  byte moves, main checks that the name is a LifeQuest `-setup.exe`, that the URL
+  is on a GitHub host, and — under the product's policy — that it is an asset of
+  this repository's release
   (`https://github.com/karmsheel/life-quest/releases/download/…`). A trusted host
   alone is not enough, because `raw.githubusercontent.com` is writable by any
-  account.
-- **Redirects are re-checked.** The bytes must still come from a trusted host
-  after the redirect chain; anything else is refused before writing.
-- **A partial file is never launched.** If the body is truncated or the downloaded
-  size does not match what the release declared, the file is deleted and the
-  failure reported. Two install requests share one flight, so a double click
-  cannot put two installers on the machine.
-- **A failed launch does not quit the app.** If Windows will not start the
-  installer, the error is shown in the dialog and LifeQuest keeps running — a
-  failed upgrade never leaves you with no app.
+  account. A file the policy refuses is reported as an error, not offered.
+- **The download is verified by digest.** `electron-updater` checks the file's
+  sha512 against the feed's, and a mismatch discards it: the corrupt file is
+  never offered for install, and **Restart to update** never appears for it.
+- **Updates are differential when they can be.** The `.blockmap` published beside
+  the installer lets the updater fetch only the changed ranges instead of the
+  whole ~115 MB file.
+- **Two install requests are one.** A second click while an install is under way
+  is refused rather than queued: two installers on one machine is not a state to
+  recover from.
+- **A failed hand-over does not quit the app.** If the installer will not start,
+  the error is shown and LifeQuest keeps running — a failed upgrade never leaves
+  you with no app.
 - **The feed is anonymous.** The repository is public, so the check holds no token
   and stores nothing for it. Nothing about your vault leaves the machine; the only
   request is the public release read.
@@ -228,7 +241,9 @@ the repository, not from the app:
 
 | Asset | What it is |
 |---|---|
-| `LifeQuest-<version>-setup.exe` | NSIS installer; assisted, per-user, asks where to install. This is the file the updater downloads and runs. |
+| `LifeQuest-<version>-setup.exe` | NSIS installer; assisted and per-user on a first install, so you choose where it goes. The updater runs the same file with `/S --updated --force-run`, which skips the pages and reopens the app. |
+| `LifeQuest-<version>-setup.exe.blockmap` | The changed-ranges map that makes an update a few megabytes instead of the whole installer. |
+| `latest.yml` | The update feed: version, file name, sha512 and size. Without it the updater has nothing to read and the release is not an update. |
 | `LifeQuest-<version>-win-x64.zip` | Portable build — extract and run `LifeQuest.exe`. Not used by the updater. |
 | `release/release-manifest.json` | Written by the build: the assets, their sizes and SHA-256 hashes. |
 

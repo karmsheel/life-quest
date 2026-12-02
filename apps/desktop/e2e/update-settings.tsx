@@ -45,19 +45,23 @@ const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
  * same file the view renders its own number from, so a version bump cannot make
  * the two disagree.
  */
+const OFFERED =
+  new URLSearchParams(window.location.search).get("offered") ?? "0.4.0";
+
 const AVAILABLE = {
   state: "available" as const,
   current: appVersion,
-  latest: "0.4.0",
-  title: "LifeQuest 0.4.0",
+  latest: OFFERED,
+  title: `LifeQuest ${OFFERED}`,
   notes: "## Added\n\n- The build number glows when a newer release exists",
   publishedAt: "2026-03-01T09:00:00Z",
-  releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.0",
+  releaseUrl: `https://github.com/karmsheel/life-quest/releases/tag/v${OFFERED}`,
   installer: {
-    name: "LifeQuest-0.4.0-setup.exe",
-    url: "https://github.com/karmsheel/life-quest/releases/download/v0.4.0/LifeQuest-0.4.0-setup.exe",
+    name: `LifeQuest-${OFFERED}-setup.exe`,
+    url: `https://github.com/karmsheel/life-quest/releases/download/v${OFFERED}/LifeQuest-${OFFERED}-setup.exe`,
     size: 4_194_304,
   },
+  downloaded: true,
 };
 
 /** The feed with nothing to offer — what "up to date" looks like. */
@@ -98,7 +102,7 @@ const bridge: Record<string, unknown> = {
     calls.openRoll.push(url);
     return ok(true);
   },
-  updateInstall: () => Promise.resolve({ ok: true as const, launched: true as const, installer: "", bytes: 0 }),
+  updateInstall: () => Promise.resolve({ ok: true as const, launched: true as const, installer: "" }),
   onUpdateProgress: () => () => {},
   // The theme provider subscribes to the theme folder's watcher and reads the
   // folder on mount. They are real bridge calls the shell makes; without stubs

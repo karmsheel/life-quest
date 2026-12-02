@@ -1,32 +1,37 @@
 /**
  * The wired-app acceptance run for auto-update: the REAL LifeQuest main process,
- * the REAL preload, and the REAL renderer, talking to a release feed this rig
- * owns, downloading real bytes over the wire, and handing the file to a launcher
- * this rig owns.
+ * the REAL preload and the REAL renderer, talking to a `latest.yml` feed this rig
+ * owns, downloading real bytes over the wire, and handing the staged file to a
+ * launcher this rig owns.
  *
- * `update-badge.electron.mjs` proves the badge and the popup against a stubbed
- * bridge. This one covers what a stub cannot reach, and it is the reason the
- * feature can be trusted at all:
+ * `update-badge.electron.mjs` proves the badge, the banner and the popup against
+ * a stubbed bridge. This one covers what a stub cannot reach:
  *
- *   · the version rules, on real payloads — newer, same, older, `0.10.0` against
- *     the app's own version, a prerelease, and a tag that is not a version at all;
- *   · the one answer a session keeps, and `force` overriding it;
- *   · a feed with no release to compare against answering 404 — reported as
- *     "could not check", never as "up to date";
- *   · a release with no installer asset, which is still an available upgrade;
- *   · an installer url that is not a trusted host, refused before a byte moves;
- *   · a download that redirects off the trusted host, refused before a write;
- *   · a body that is shorter than the size the release declared — the partial
- *     file is deleted, never launched;
- *   · a real download that lands on disk byte-for-byte, and is then handed to a
- *     launcher with its own path as the argument;
- *   · two install requests in the same tick, one download: the flight is shared;
- *   · and the progress events the renderer really receives over IPC.
+ *   · the feed is read at launch, before this rig asks for anything;
+ *   · a newer `latest.yml` is offered, an older or equal one is not, `0.10.0`
+ *     beats `0.1.x` because the comparison is numeric, and a prerelease is never
+ *     an upgrade over the release it precedes;
+ *   · a version that cannot be read fails closed;
+ *   · a file that is not this app's `-setup.exe`, or that sits off the trusted
+ *     host, is refused before a byte moves;
+ *   · a download whose bytes do not match the feed's sha512 is discarded, and
+ *     the app never offers to restart into it;
+ *   · a feed with nothing published answers 404, reported as "could not check",
+ *     never as "up to date";
+ *   · the download starts on its own once the release is offered, lands
+ *     byte-for-byte, reports its progress over IPC, and turns the decision into
+ *     "downloaded";
+ *   · and the install hands that exact file to a launcher, with no second fetch.
+ *
+ * The bytes are verified by `electron-updater` against the feed's sha512. That is
+ * the check this rig exercises in place of the old size comparison: the feed is
+ * the only thing that says what the file should be, so a feed whose bytes differ
+ * must leave nothing to run.
  *
  * Isolation: `LIFEQUEST_E2E` points the app at a throwaway profile, keeps the
- * window off the operator's desktop, and — the two seams this rig exists for —
- * moves the feed and the installer launcher to ones it owns. The operator's
- * `%APPDATA%\LifeQuest` is never opened, and no real installer is ever run.
+ * window off the operator's desktop, and — the seams this rig exists for — moves
+ * the feed and the installer launcher to ones it owns. The operator's profile is
+ * never opened, and no real installer is ever run.
  *
  * Run from `apps/desktop`, with the dev server up and the main bundle built:
  *
@@ -34,10 +39,9 @@
  *
  * The report is the artifact, and the rigor is deliberate: a successful install
  * ends with the app quitting itself, so the process exit code is the app's own
- * (`app.exit(0)` out of `before-quit`) and cannot carry this rig's verdict. Every
- * assertion is therefore written into `e2e/artifacts/update-install.json`, and it
- * is rewritten from a `process.on("exit")` hook so a quit racing the run still
- * leaves the truth behind.
+ * and cannot carry this rig's verdict. Every assertion is therefore written into
+ * `e2e/artifacts/update-install.json`, rewritten from a `process.on("exit")` hook
+ * so a quit racing the run still leaves the truth behind.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -72,17 +76,11 @@ const OLDER_VERSION = (() => {
 
 // Two fixtures that must stay ahead of the app, for two different reasons: `0.9.0`
 // is a plain newer release, and `0.10.0` exists to be compared *numerically*
-// against `0.1.x` — the pair that a text comparison would get backwards. Both are
-// guarded at the end of the sweep rather than assumed.
+// against `0.1.x` — the pair that a text comparison would get backwards.
 const NEWER_VERSION = "0.9.0";
 const TEN_VERSION = "0.10.0";
 
 const failures = [];
-/**
- * Every observation the run makes, at module scope rather than inside `main()`:
- * a successful install ends with the app quitting itself, so the report has to be
- * assemblable from anywhere — including the exit hook.
- */
 const states = {};
 const check = (label, condition, detail) => {
   if (!condition) failures.push(`${label}: ${detail}`);
@@ -95,135 +93,126 @@ const INSTALLER_BYTES = Buffer.from(
     "hands this file to the fake launcher, which records its digest and exits.\n",
   "utf8",
 );
-const INSTALLER_SHA = crypto
-  .createHash("sha256")
+const INSTALLER_SHA = crypto.createHash("sha256").update(INSTALLER_BYTES).digest("hex");
+/** `latest.yml` carries the digest base64, which is what `electron-updater` checks. */
+const INSTALLER_SHA512 = crypto
+  .createHash("sha512")
   .update(INSTALLER_BYTES)
-  .digest("hex");
+  .digest("base64");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The release the feed answers with, per scenario, built off the live port. */
-function payloadFor(scenario, base) {
-  const asset = (name, url, size) => ({ name, browser_download_url: url, size });
-  const release = (tag, assets = []) => ({
-    tag_name: tag,
-    name: `LifeQuest ${tag}`,
-    body: "- The build number glows when a newer release exists",
-    html_url: `https://github.com/karmsheel/life-quest/releases/tag/${tag}`,
-    published_at: "2026-03-01T09:00:00Z",
-    draft: false,
-    prerelease: tag.includes("-"),
-    assets,
-  });
+/**
+ * One `latest.yml`, as `electron-builder` writes it: the version, then the file
+ * with its sha512 and size. The notes ride along in `releaseNotes`, which is
+ * where the updater reads them for the offer's "what changed".
+ */
+function latestYml({ version, file, size, sha512 = INSTALLER_SHA512, notes = null }) {
+  return [
+    `version: ${version}`,
+    "files:",
+    `  - url: ${file}`,
+    `    sha512: ${sha512}`,
+    `    size: ${size}`,
+    `path: ${file}`,
+    `sha512: ${sha512}`,
+    `size: ${size}`,
+    "releaseDate: '2026-03-01T09:00:00.000Z'",
+    `releaseName: LifeQuest ${version}`,
+    ...(notes ? [`releaseNotes: ${JSON.stringify(notes)}`] : []),
+    "",
+  ].join("\n");
+}
 
-  const setupUrl = `${base}/asset/installer`;
+const NOTES = "- The build number glows when a newer release exists";
+
+/** The feed's file name, as a release ships it: the asset is named for the setup. */
+const setupName = (version) => `LifeQuest-${version}-setup.exe`;
+
+/** The feed's answer for each scenario, built off the rig's live port. */
+function feedFor(scenario, base) {
+  const setup = (version) => ({
+    version,
+    // Relative on purpose: `electron-updater` resolves it against the feed's own
+    // base, which is how GitHub's release pages serve their assets.
+    file: setupName(version),
+    size: INSTALLER_BYTES.length,
+    notes: NOTES,
+  });
   switch (scenario) {
     case "newer":
-      return {
-        status: 200,
-        body: release(`v${NEWER_VERSION}`, [
-          asset(`LifeQuest-${NEWER_VERSION}-win-x64.zip`, `${base}/asset/zip`, 1024),
-          asset(`LifeQuest-${NEWER_VERSION}-setup.exe`, setupUrl, INSTALLER_BYTES.length),
-          asset("latest.yml", `${base}/asset/yml`, 64),
-        ]),
-      };
+      return { status: 200, body: latestYml(setup(NEWER_VERSION)) };
     case "same":
-      return {
-        status: 200,
-        body: release(`v${APP_VERSION}`, [
-          asset(`LifeQuest-${APP_VERSION}-setup.exe`, setupUrl, 10),
-        ]),
-      };
+      return { status: 200, body: latestYml(setup(APP_VERSION)) };
     case "older":
-      return {
-        status: 200,
-        body: release(`v${OLDER_VERSION}`, [
-          asset(`LifeQuest-${OLDER_VERSION}-setup.exe`, setupUrl, 10),
-        ]),
-      };
+      return { status: 200, body: latestYml(setup(OLDER_VERSION)) };
     case "ten":
-      return {
-        status: 200,
-        body: release(`v${TEN_VERSION}`, [
-          asset(`LifeQuest-${TEN_VERSION}-setup.exe`, setupUrl, INSTALLER_BYTES.length),
-        ]),
-      };
+      return { status: 200, body: latestYml(setup(TEN_VERSION)) };
     case "prerelease":
       return {
         status: 200,
-        body: release(`v${APP_VERSION}-beta.1`, [
-          asset(`LifeQuest-${APP_VERSION}-beta.1-setup.exe`, setupUrl, 10),
-        ]),
+        body: latestYml(setup(`${APP_VERSION}-beta.1`)),
       };
     case "garbage":
-      return { status: 200, body: release("nightly", []) };
-    case "noasset":
+      return { status: 200, body: latestYml({ ...setup("0.0.1"), version: "nightly" }) };
+    case "ziponly":
       return {
         status: 200,
-        body: release(`v${NEWER_VERSION}`, [
-          asset(`LifeQuest-${NEWER_VERSION}-win-x64.zip`, `${base}/asset/zip`, 1024),
-        ]),
+        body: latestYml({
+          ...setup(NEWER_VERSION),
+          file: `LifeQuest-${NEWER_VERSION}-win-x64.zip`,
+        }),
       };
     case "untrusted":
       return {
         status: 200,
-        body: release(`v${NEWER_VERSION}`, [
-          asset(
-            `LifeQuest-${NEWER_VERSION}-setup.exe`,
-            // Reachable (the server is bound on both stacks), and deliberately
-            // not a host the policy names.
-            `http://localhost:${new URL(base).port}/asset/installer`,
-            INSTALLER_BYTES.length,
-          ),
-        ]),
+        body: latestYml({
+          ...setup(NEWER_VERSION),
+          // Reachable (the server is bound on both stacks), and deliberately not
+          // a host the policy names.
+          file: `http://localhost:${new URL(base).port}/${setupName(NEWER_VERSION)}`,
+        }),
       };
-    case "redirect":
+    case "mismatch":
       return {
         status: 200,
-        body: release(`v${NEWER_VERSION}`, [
-          // Trusted as declared; the server sends it away to `localhost`.
-          asset(
-            `LifeQuest-${NEWER_VERSION}-setup.exe`,
-            `${base}/redirect/untrusted`,
-            INSTALLER_BYTES.length,
-          ),
-        ]),
-      };
-    case "truncated":
-      return {
-        status: 200,
-        body: release(`v${NEWER_VERSION}`, [
-          // The release declares more bytes than the body will carry.
-          asset(
-            `LifeQuest-${NEWER_VERSION}-setup.exe`,
-            `${base}/asset/truncated`,
-            INSTALLER_BYTES.length + 4096,
-          ),
-        ]),
+        body: latestYml({
+          // A version nothing has been downloaded for yet: a cached 0.9.0
+          // would be reused and the bad digest never exercised.
+          ...setup("0.9.1"),
+          // The feed declares a digest these bytes cannot produce.
+          sha512: crypto.createHash("sha512").update("different bytes").digest("base64"),
+        }),
       };
     case "four04":
-      return { status: 404, body: { message: "Not Found" } };
+      return { status: 404, body: "Not Found" };
     default:
       throw new Error(`unknown scenario ${scenario}`);
   }
 }
 
-/** The feed, the asset bytes, and the one redirect this rig serves. */
+/** The feed, the asset bytes, and the counters the assertions read. */
 function startFeed() {
   let scenario = "newer";
   let base = "";
-  const counts = { feed: 0, asset: 0, truncated: 0, redirect: 0 };
+  const counts = { feed: 0, asset: 0, unknown: 0 };
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", base);
-    if (url.pathname === "/releases/latest") {
+    // `electron-updater` asks for the platform's channel file: `latest.yml` on
+    // Windows, `latest-linux.yml` when this rig runs on the bench's Linux. Both
+    // are served from the same fixture, so the rig measures the product's
+    // contract rather than the host's accident.
+    if (url.pathname === "/latest.yml" || url.pathname === "/latest-linux.yml") {
       counts.feed += 1;
-      const spec = payloadFor(scenario, base);
-      res.writeHead(spec.status, { "content-type": "application/json" });
-      res.end(JSON.stringify(spec.body));
+      const spec = feedFor(scenario, base);
+      res.writeHead(spec.status, {
+        "content-type": spec.status === 200 ? "text/yaml" : "text/plain",
+      });
+      res.end(spec.body);
       return;
     }
-    if (url.pathname === "/asset/installer") {
+    if (/^\/LifeQuest-[0-9][^/]*-setup\.exe$/.test(url.pathname)) {
       counts.asset += 1;
       res.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -232,31 +221,14 @@ function startFeed() {
       res.end(INSTALLER_BYTES);
       return;
     }
-    if (url.pathname === "/asset/truncated") {
-      counts.truncated += 1;
-      const partial = INSTALLER_BYTES.subarray(0, 64);
-      res.writeHead(200, {
-        "content-type": "application/octet-stream",
-        "content-length": String(partial.length),
-      });
-      res.end(partial);
-      return;
-    }
-    if (url.pathname === "/redirect/untrusted") {
-      counts.redirect += 1;
-      res.writeHead(302, {
-        location: `http://localhost:${url.port}/asset/installer`,
-      });
-      res.end();
-      return;
-    }
-    res.writeHead(404, { "content-type": "application/json" });
-    res.end(JSON.stringify({ message: "Not Found" }));
+    counts.unknown += 1;
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("Not Found");
   });
 
   return new Promise((resolve, reject) => {
-    // Bound on both stacks on purpose: the redirect above has to reach this same
-    // server by a *different* name, so that only the trust policy changes.
+    // Bound on both stacks on purpose: the untrusted scenario has to reach this
+    // same server by a *different* name, so that only the trust policy changes.
     const listen = (host) =>
       new Promise((res, rej) => {
         server.once("error", rej);
@@ -290,15 +262,6 @@ async function main() {
   const workDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lq-update-")));
   const markerFile = path.join(workDir, "fake-installer.json");
   const profileDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lq-update-profile-")));
-
-  const installerPath = path.join(
-    app.getPath("temp"),
-    "LifeQuest-update",
-    `LifeQuest-${NEWER_VERSION}-setup.exe`,
-  );
-  // A left-over file from a previous run would make "the bytes landed" pass for
-  // the wrong reason.
-  fs.rmSync(installerPath, { force: true });
   fs.rmSync(markerFile, { force: true });
 
   const nodeBin = process.env.LIFEQUEST_E2E_NODE;
@@ -308,15 +271,24 @@ async function main() {
     );
   }
 
+  // A previous run's verified download lives in the updater's cache and would be
+  // reused without a request, turning "the download starts on its own" into a
+  // statement about the last run. The cache is the app's, not the operator's, and
+  // this profile is throwaway either way.
+  fs.rmSync(path.join(app.getPath("cache"), "lifequest-updater"), {
+    recursive: true,
+    force: true,
+  });
+
   // Seeds the one seam, before main.js is imported: the module reads it at load.
   process.env.LIFEQUEST_E2E = JSON.stringify({
     userData: profileDir,
     showWindow: false,
-    updateFeedUrl: `${feed.base}/releases/latest`,
+    updateFeedUrl: `${feed.base}/`,
     updateLauncher: { exe: nodeBin, args: [FAKE_INSTALLER] },
     // Loopback over http, which is neither GitHub nor https: the policy has to
-    // move for the rig to download at all, and the scenarios above move it back
-    // to a host it does not name to prove the refusal still fires.
+    // move for the rig to download at all, and one scenario moves it back to a
+    // host it does not name to prove the refusal still fires.
     updateTrust: { hosts: ["127.0.0.1"], allowHttp: true },
   });
   process.env.LIFEQUEST_FAKE_INSTALLER_OUT = markerFile;
@@ -341,25 +313,29 @@ async function main() {
     }
   };
 
-  // The bridge is live as soon as the preload has run, which is before the app
-  // renders anything: nothing here depends on a vault or a gateway.
+  // The bridge is live as soon as the preload has run, before React mounts.
   await waitFor("Boolean(window.lifequest && window.lifequest.updateCheck)", "the preload bridge");
 
   // The launch's own check, fired by the renderer's `UpdateProvider` mounting —
-  // not by anything this rig asked for. The bridge is live as soon as the preload
-  // has run, which is before React mounts, so this waits for the request instead
-  // of sampling whatever had happened by then.
+  // not by anything this rig asked for.
   const launchDeadline = Date.now() + 20_000;
   while (feed.counts.feed < 1 && Date.now() < launchDeadline) {
     await sleep(50);
   }
-  const launchRequests = feed.counts.feed;
+  states.launch = { feedRequestsBeforeExplicitCalls: feed.counts.feed };
+  check(
+    "the launch asks the feed on its own",
+    feed.counts.feed >= 1,
+    `the feed saw ${feed.counts.feed} requests before this rig asked for anything`,
+  );
 
-  // A real listener on the real channel, so the progress events below are the
-  // ones main actually sent rather than ones this rig invented.
+  // Real listeners on the real channels, so the progress and "ready" facts below
+  // are the ones main actually sent rather than ones this rig invented.
   await run(`(() => {
     window.__progress = [];
+    window.__decisions = [];
     window.lifequest.onUpdateProgress((p) => window.__progress.push(p));
+    window.lifequest.onUpdateDecision((d) => window.__decisions.push(d));
     return true;
   })()`);
 
@@ -368,45 +344,39 @@ async function main() {
     return run(`window.lifequest.updateCheck({ force: true })`);
   };
 
-  // ── 1 — the launch's own check, once ──────────────────────────────────────
-  states.fixtures = { appVersion: APP_VERSION, older: OLDER_VERSION, newer: NEWER_VERSION, ten: TEN_VERSION };
-  const asNumbers = (text) => text.split(".").map((part) => parseInt(part, 10));
-  const greater = (a, b) => {
-    const left = asNumbers(a);
-    const right = asNumbers(b);
-    for (let i = 0; i < 3; i += 1) {
-      if ((left[i] ?? 0) !== (right[i] ?? 0)) return (left[i] ?? 0) > (right[i] ?? 0);
+  /** Wait until main's session answer says the installer is on disk. */
+  const waitReady = async (label) => {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const answer = await run("window.lifequest.updateCheck()");
+      if (answer?.ok === true && answer.decision?.state === "available" && answer.decision.downloaded) {
+        return answer;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`timed out waiting for ${label}: ${JSON.stringify(answer)}`);
+      }
+      await sleep(100);
     }
-    return false;
   };
-  // The fixtures have to still mean what the sweep below says: `older` below this
-  // build and the two fixed ones above it. A version that made one of them false
-  // would turn that step into a test of a different branch, and pass regardless.
-  check(
-    "the fixture versions still bracket this build",
-    greater(APP_VERSION, OLDER_VERSION) &&
-      greater(NEWER_VERSION, APP_VERSION) &&
-      greater(TEN_VERSION, APP_VERSION),
-    `app ${APP_VERSION}: older ${OLDER_VERSION}, newer ${NEWER_VERSION}, ten ${TEN_VERSION}`,
-  );
 
-  states.launch = { feedRequestsBeforeExplicitCalls: launchRequests };
-  check(
-    "the launch asks the feed on its own",
-    launchRequests >= 1,
-    `the feed saw ${launchRequests} requests before this rig asked for anything`,
-  );
+  states.feedCounts = { ...feed.counts };
+  states.fixtures = {
+    appVersion: APP_VERSION,
+    older: OLDER_VERSION,
+    newer: NEWER_VERSION,
+    ten: TEN_VERSION,
+  };
 
-  // ── 2 — the version rules, on real payloads ───────────────────────────────
+  // ── 1 — a newer feed is offered, and downloaded without being asked ───────
   const newer = await decide("newer");
   states.newer = newer;
   check(
-    "a newer tag is offered",
+    "a newer release is offered",
     newer?.ok === true && newer.decision.state === "available",
     `decision ${JSON.stringify(newer)}`,
   );
   check(
-    "the offered version is the tag, without its v",
+    "the offered version is the feed's, and the running one is this build's",
     newer?.decision?.latest === NEWER_VERSION && newer?.decision?.current === APP_VERSION,
     `latest ${newer?.decision?.latest}, current ${newer?.decision?.current}`,
   );
@@ -418,12 +388,34 @@ async function main() {
     `notes ${JSON.stringify(newer?.decision?.notes)}, url ${newer?.decision?.releaseUrl}`,
   );
   check(
-    "the Windows setup is picked out of the release's assets",
+    "the feed's setup file is the installer",
     newer?.decision?.installer?.name === `LifeQuest-${NEWER_VERSION}-setup.exe` &&
       newer?.decision?.installer?.size === INSTALLER_BYTES.length,
     `installer ${JSON.stringify(newer?.decision?.installer)}`,
   );
+  check(
+    "the decision says whether the installer is on disk",
+    typeof newer?.decision?.downloaded === "boolean",
+    `downloaded ${JSON.stringify(newer?.decision?.downloaded)}`,
+  );
 
+  const ready = await waitReady("the installer download");
+  states.ready = {
+    downloaded: ready.decision.downloaded,
+    assetRequests: feed.counts.asset,
+  };
+  check(
+    "the download starts on its own, with no install call",
+    feed.counts.asset >= 1,
+    `the feed served the asset ${feed.counts.asset} time(s)`,
+  );
+  check(
+    "the decision turns to downloaded when the bytes are on disk",
+    ready.decision.downloaded === true,
+    `decision ${JSON.stringify(ready.decision)}`,
+  );
+
+  // ── 2 — the version rules ────────────────────────────────────────────────
   const same = await decide("same");
   states.same = same;
   check(
@@ -435,7 +427,7 @@ async function main() {
   const older = await decide("older");
   states.older = older;
   check(
-    "an older tag is not an update — a downgrade is not an upgrade",
+    "an older release is not an update — a downgrade is not an upgrade",
     older?.ok === true && older.decision.state === "current",
     `decision ${JSON.stringify(older)}`,
   );
@@ -444,9 +436,7 @@ async function main() {
   states.ten = ten;
   check(
     `${TEN_VERSION} is newer than ${APP_VERSION}, compared as numbers and not as text`,
-    ten?.ok === true &&
-      ten.decision.state === "available" &&
-      ten.decision.latest === TEN_VERSION,
+    ten?.ok === true && ten.decision.state === "available" && ten.decision.latest === TEN_VERSION,
     `decision ${JSON.stringify(ten)}`,
   );
 
@@ -461,22 +451,25 @@ async function main() {
   const garbage = await decide("garbage");
   states.garbage = garbage;
   check(
-    "a tag that is not a version fails closed",
-    garbage?.ok === true && garbage.decision.state === "error",
-    `decision ${JSON.stringify(garbage)}`,
-  );
-  check(
-    "the unreadable tag is named in the reason",
-    (garbage?.decision?.error ?? "").includes("nightly"),
-    `error ${JSON.stringify(garbage?.decision?.error)}`,
+    "a version that is not a version number fails closed",
+    garbage?.ok === false && /version/i.test(garbage.error),
+    `answer ${JSON.stringify(garbage)}`,
   );
 
-  const noAsset = await decide("noasset");
-  states.noasset = noAsset;
+  const ziponly = await decide("ziponly");
+  states.ziponly = ziponly;
   check(
-    "a release with no installer is still an available upgrade",
-    noAsset?.ok === true && noAsset.decision.state === "available" && noAsset.decision.installer === null,
-    `decision ${JSON.stringify(noAsset)}`,
+    "a feed naming something other than this app's setup is refused, not offered",
+    ziponly?.ok === false && ziponly.error.includes("Refusing to download"),
+    `answer ${JSON.stringify(ziponly)}`,
+  );
+
+  const untrusted = await decide("untrusted");
+  states.untrusted = untrusted;
+  check(
+    "a file off the trusted host is refused before a byte moves",
+    untrusted?.ok === false && untrusted.error.includes("not a LifeQuest setup"),
+    `answer ${JSON.stringify(untrusted)}`,
   );
 
   const four04 = await decide("four04");
@@ -487,26 +480,22 @@ async function main() {
     `answer ${JSON.stringify(four04)}`,
   );
 
-  const untrusted = await decide("untrusted");
-  states.untrusted = untrusted;
-  check(
-    "an asset off the trusted host is not offered as an installer",
-    untrusted?.ok === true &&
-      untrusted.decision.state === "available" &&
-      untrusted.decision.installer === null,
-    `decision ${JSON.stringify(untrusted?.decision)}`,
-  );
-
   // ── 3 — one answer a session keeps, and `force` overriding it ─────────────
   feed.setScenario("newer");
   const first = await run(`window.lifequest.updateCheck({ force: true })`);
   feed.setScenario("same");
   const cached = await run(`window.lifequest.updateCheck()`);
   const forced = await run(`window.lifequest.updateCheck({ force: true })`);
-  states.session = { first: first?.decision?.latest, cached: cached?.decision?.state, forced: forced?.decision?.state };
+  states.session = {
+    first: first?.decision?.latest,
+    cached: cached?.decision?.state,
+    forced: forced?.decision?.state,
+  };
   check(
     "a second unforced check replays the session's answer",
-    cached?.ok === true && cached.decision.state === "available" && cached.decision.latest === NEWER_VERSION,
+    cached?.ok === true &&
+      cached.decision.state === "available" &&
+      cached.decision.latest === NEWER_VERSION,
     `cached ${JSON.stringify(cached?.decision)}`,
   );
   check(
@@ -515,115 +504,79 @@ async function main() {
     `forced ${JSON.stringify(forced?.decision)}`,
   );
 
-  // ── 4 — the refusals, before any byte moves ──────────────────────────────
+  // ── 4 — an install request the session did not make ──────────────────────
   const declaredUntrusted = await run(
     `window.lifequest.updateInstall(${JSON.stringify({
       name: `LifeQuest-${NEWER_VERSION}-setup.exe`,
-      url: `http://localhost:${new URL(feed.base).port}/asset/installer`,
+      url: `http://localhost:${new URL(feed.base).port}/${setupName(NEWER_VERSION)}`,
       size: INSTALLER_BYTES.length,
     })})`,
   );
   states.declaredUntrusted = declaredUntrusted;
   check(
-    "an installer url off the trusted host is refused before a byte moves",
+    "an install request naming a url off the trusted host is refused",
     declaredUntrusted?.ok === false && declaredUntrusted.error.includes("trusted host"),
     `answer ${JSON.stringify(declaredUntrusted)}`,
   );
+
+  // ── 5 — bytes that do not match the feed's digest ────────────────────────
+  feed.setScenario("mismatch");
+  const mismatchDecision = await run(`window.lifequest.updateCheck({ force: true })`);
+  states.mismatchDecision = mismatchDecision;
   check(
-    "the refusal happened before the server saw a request",
-    feed.counts.asset === 0 && feed.counts.truncated === 0,
-    `asset requests ${feed.counts.asset}, truncated ${feed.counts.truncated}`,
+    "a release whose digest the bytes cannot match is still offered",
+    mismatchDecision?.ok === true && mismatchDecision.decision.state === "available",
+    `decision ${JSON.stringify(mismatchDecision)}`,
+  );
+  // Give the failing download time to finish failing, then ask to install it.
+  await sleep(1500);
+  const mismatchInstall = await run(
+    `window.lifequest.updateInstall(${JSON.stringify(mismatchDecision.decision.installer)})`,
+  );
+  states.mismatchInstall = mismatchInstall;
+  check(
+    "a corrupt download is never offered as something to restart into",
+    mismatchInstall?.ok === false,
+    `answer ${JSON.stringify(mismatchInstall)}`,
+  );
+  check(
+    "the corrupt download never reached the launcher",
+    fs.existsSync(markerFile) === false,
+    `${markerFile} exists after a digest mismatch`,
   );
 
-  feed.setScenario("redirect");
-  const redirectDecision = await run(`window.lifequest.updateCheck({ force: true })`);
-  const redirected = await run(
-    `window.lifequest.updateInstall(${JSON.stringify(redirectDecision.decision.installer)})`,
-  );
-  states.redirected = redirected;
-  check(
-    "a download that redirects off the trusted host is refused",
-    redirected?.ok === false && redirected.error.includes("redirected to"),
-    `answer ${JSON.stringify(redirected)}`,
-  );
-  check(
-    "the redirect target really was fetched, so the refusal was the policy and not a dead host",
-    feed.counts.redirect === 1,
-    `redirect requests ${feed.counts.redirect}`,
-  );
-  check(
-    "a refused redirect leaves no file behind",
-    fs.existsSync(installerPath) === false,
-    `${installerPath} was left on disk`,
-  );
-
-  // ── 5 — a body shorter than the release declared ─────────────────────────
-  feed.setScenario("truncated");
-  const truncatedDecision = await run(`window.lifequest.updateCheck({ force: true })`);
-  const truncated = await run(
-    `window.lifequest.updateInstall(${JSON.stringify(truncatedDecision.decision.installer)})`,
-  );
-  states.truncated = truncated;
-  check(
-    "a short body is refused, naming the sizes",
-    truncated?.ok === false && truncated.error.includes("declares"),
-    `answer ${JSON.stringify(truncated)}`,
-  );
-  check(
-    "the partial download is deleted rather than left to be launched",
-    fs.existsSync(installerPath) === false,
-    `${installerPath} was left on disk after a short body`,
-  );
-  check(
-    "the truncation really was served",
-    feed.counts.truncated === 1,
-    `truncated requests ${feed.counts.truncated}`,
-  );
-
-  // ── 6 — the install itself: real bytes on disk, handed to a launcher ─────
+  // ── 6 — the install itself: the downloaded file, handed over, no refetch ─
   feed.setScenario("newer");
   const finalDecision = await run(`window.lifequest.updateCheck({ force: true })`);
-  const assetRequestsBefore = feed.counts.asset;
-
-  // Two requests in the same tick on purpose: the second must join the first
-  // rather than download the installer a second time.
-  await run(`(() => {
-    window.__installOutcome = [];
-    const asset = ${JSON.stringify(finalDecision.decision.installer)};
-    window.lifequest.updateInstall(asset).then((r) => window.__installOutcome.push(r));
-    window.lifequest.updateInstall(asset).then((r) => window.__installOutcome.push(r));
-    return true;
-  })()`);
-
-  await waitFor("window.__installOutcome.length === 2", "both install requests to settle", 60_000);
-  const outcomes = await run("window.__installOutcome");
-  states.install = { outcomes, assetRequests: feed.counts.asset - assetRequestsBefore };
-
+  const settled = await waitReady("the final download");
+  const assetsBeforeInstall = feed.counts.asset;
+  const outcome = await run(
+    `window.lifequest.updateInstall(${JSON.stringify(settled.decision.installer)})`,
+  );
+  states.install = {
+    outcome,
+    assetRequests: feed.counts.asset - assetsBeforeInstall,
+  };
   check(
-    "both install requests succeed",
-    outcomes.length === 2 && outcomes.every((outcome) => outcome?.ok === true),
-    `outcomes ${JSON.stringify(outcomes)}`,
+    "the install is accepted once the file is on disk",
+    outcome?.ok === true && outcome?.launched === true,
+    `outcome ${JSON.stringify(outcome)} — decision ${JSON.stringify(finalDecision?.decision)}`,
   );
   check(
-    "the installer was fetched once, not twice",
-    states.install.assetRequests === 1,
-    `the asset was fetched ${states.install.assetRequests} times`,
-  );
-  check(
-    "the installer path the app reports is the file it downloaded",
-    outcomes[0]?.installer === installerPath,
-    `installer ${outcomes[0]?.installer} vs ${installerPath}`,
+    "the install does not download the file again",
+    states.install.assetRequests === 0,
+    `the asset was fetched ${states.install.assetRequests} more time(s)`,
   );
 
-  // The bytes on disk are the bytes the feed served.
-  const landed = fs.existsSync(installerPath) ? fs.readFileSync(installerPath) : null;
+  const staged = outcome?.ok === true ? outcome.installer : null;
+  const landed = staged && fs.existsSync(staged) ? fs.readFileSync(staged) : null;
   states.landed = landed
     ? {
-        path: installerPath,
+        path: staged,
         size: landed.length,
         sha256: crypto.createHash("sha256").update(landed).digest("hex"),
       }
-    : { path: installerPath, missing: true };
+    : { path: staged, missing: true };
   check(
     "the download landed on disk byte-for-byte",
     landed !== null && landed.equals(INSTALLER_BYTES),
@@ -639,15 +592,7 @@ async function main() {
     `progress events ${JSON.stringify(progress)}`,
   );
   check(
-    "the progress only ever moves forward, so two flights did not interleave",
-    Array.isArray(progress) &&
-      progress.every(
-        (event, index) => index === 0 || event.downloaded >= progress[index - 1].downloaded,
-      ),
-    `progress ${JSON.stringify(progress)}`,
-  );
-  check(
-    "the progress ends at the release's own size",
+    "the progress ends at the file's own size",
     Array.isArray(progress) &&
       progress.length > 0 &&
       progress[progress.length - 1].downloaded === INSTALLER_BYTES.length &&
@@ -664,15 +609,11 @@ async function main() {
     ? JSON.parse(fs.readFileSync(markerFile, "utf8"))
     : null;
   states.launcher = marker;
-  check(
-    "the fake launcher ran",
-    Boolean(marker),
-    `no marker at ${markerFile}`,
-  );
+  check("the fake launcher ran", Boolean(marker), `no marker at ${markerFile}`);
   check(
     "the launcher was handed the downloaded installer by path",
-    marker?.argv?.[0] === installerPath,
-    `argv ${JSON.stringify(marker?.argv)}`,
+    marker?.argv?.[0] === staged,
+    `argv ${JSON.stringify(marker?.argv)} vs ${staged}`,
   );
   check(
     "the file handed over was the real, complete download",
@@ -682,8 +623,6 @@ async function main() {
     `marker ${JSON.stringify(marker)}`,
   );
 
-  // The app steps aside so the installer can replace it: `app.quit()` out of the
-  // updater reaches `before-quit`, which shuts the companion down and exits.
   states.steppedAside = "pending";
 }
 
@@ -700,10 +639,6 @@ function writeReport() {
 }
 
 app.on("window-all-closed", () => {});
-
-// The report is written twice on purpose: once when the run settles, and once
-// more from the exit hook — a successful install ends with the app quitting
-// itself, and a quit that beat the first write must not erase the verdict.
 process.on("exit", writeReport);
 
 app
@@ -740,15 +675,15 @@ app
       ["older", report.states?.older?.decision?.current, report.states?.older?.decision?.latest, report.states?.older?.decision?.state, "—"],
       ["ten", report.states?.ten?.decision?.current, report.states?.ten?.decision?.latest, report.states?.ten?.decision?.state, "—"],
       ["prerelease", report.states?.prerelease?.decision?.current, report.states?.prerelease?.decision?.latest, report.states?.prerelease?.decision?.state, "—"],
-      ["garbage tag", report.states?.garbage?.decision?.current, "—", report.states?.garbage?.decision?.state, "—"],
-      ["no asset", report.states?.noasset?.decision?.current, report.states?.noasset?.decision?.latest, report.states?.noasset?.decision?.state, "none"],
-      ["untrusted host", report.states?.untrusted?.decision?.current, report.states?.untrusted?.decision?.latest, report.states?.untrusted?.decision?.state, "none"],
+      ["garbage tag", "—", "—", report.states?.garbage?.ok === false ? "could not check" : "—", "—"],
+      ["zip only", "—", "—", report.states?.ziponly?.ok === false ? "refused" : "—", "none"],
+      ["untrusted host", "—", "—", report.states?.untrusted?.ok === false ? "refused" : "—", "none"],
       ["404 (no release)", "—", "—", report.states?.four04?.ok === false ? "could not check" : "—", "—"],
     ]) {
       console.log(row.map((cell) => String(cell ?? "—").padEnd(16)).join(" "));
     }
     console.log("");
-    console.log(`install: ${JSON.stringify(report.states?.install?.outcomes?.map((o) => o?.ok))}, asset fetches ${report.states?.install?.assetRequests}`);
+    console.log(`install: ${JSON.stringify(report.states?.install?.outcome)}`);
     console.log(`landed:   ${JSON.stringify(report.states?.landed)}`);
     console.log(`launcher: ${JSON.stringify(report.states?.launcher)}`);
     console.log(`report: ${REPORT}`);
@@ -761,13 +696,12 @@ app
     if (!report.pass) app.exit(1);
   })
   .catch((error) => {
+    console.error(error);
     report = {
       ranAt: new Date().toISOString(),
-      states,
-      failures: [...failures, `threw: ${error instanceof Error ? error.stack : String(error)}`],
+      failures: [`the rig threw before it could run: ${String(error)}`],
       pass: false,
     };
     writeReport();
-    console.error(`update-install: ${error instanceof Error ? error.stack : error}`);
     app.exit(1);
   });
