@@ -102,7 +102,10 @@ async function waitForStatus(win, timeoutMs) {
     const reply = await read(win, "window.lifequest.companionStatus()");
     if (reply.ok) {
       last = reply.value;
-      if (last && last.kind && last.kind !== "needs_install") return last;
+      // The settled answer is the fallback: the app moves to Pi after Hermes
+      // refuses, and the refusal rides Pi's status as `fallback.message`. A
+      // Hermes status read mid-fallback is not the answer the operator sees.
+      if (last && last.fallback) return last;
     } else {
       readFailures += 1;
       if (readFailures === 1) note(`companionStatus() is not answering yet: ${reply.error}`);
@@ -113,19 +116,26 @@ async function waitForStatus(win, timeoutMs) {
 }
 
 /**
- * The setup screen as the operator sees it. `p.muted` is read by position — the
- * screen renders the lead line then the body — so this works whether or not the
- * body paragraph carries a class of its own.
+ * What the operator sees. `p.muted` is read by position — the welcome card
+ * renders the lead line then the body — so this works whether or not the body
+ * paragraph carries a class of its own. The rail selectors are here because a
+ * vault-bound fallback shows its sentence there; this world opens no vault, so
+ * they are evidence of what is (not) on screen rather than a required surface.
  */
 const SCREEN = `(() => {
   const text = (el) => ((el && el.textContent) || "").trim();
   const muted = Array.from(document.querySelectorAll(".welcome-card > p.muted"));
+  const railNotes = Array.from(document.querySelectorAll(".chats-rail__error p"))
+    .map((el) => text(el))
+    .filter(Boolean);
   return {
     heading: text(document.querySelector(".welcome-card h1")),
     lead: text(document.querySelector(".welcome-lead")) || text(muted[0]),
     body: text(document.querySelector(".welcome-detail")) || text(muted[1]),
     bodyLines: (text(muted[1]) || "").split("\\n").filter(Boolean).length,
     recheck: text(document.querySelector(".welcome-actions .btn")),
+    railNotes,
+    railFallback: text(document.querySelector(".chats-rail__error--fallback p")) || null,
     splashHidden: Boolean(document.getElementById("splash")?.hasAttribute("hidden")),
   };
 })()`;
@@ -139,8 +149,14 @@ async function run() {
 
   const status = await waitForStatus(win, SPEC.timeoutMs ?? 90_000);
   const kind = status?.kind ?? null;
-  const detail = typeof status?.detail === "string" ? status.detail : "";
-  note(`companion status kind=${JSON.stringify(kind)}`);
+  const fallback =
+    status && status.fallback && typeof status.fallback.message === "string"
+      ? { harness: status.fallback.harness ?? null, message: status.fallback.message }
+      : null;
+  // The failed agent's own sentence now lives on the fallback, not on the
+  // answering agent's own `detail`.
+  const detail = fallback ? fallback.message : typeof status?.detail === "string" ? status.detail : "";
+  note(`companion status kind=${JSON.stringify(kind)} fallback=${JSON.stringify(fallback?.harness ?? null)}`);
 
   // The screen needs a render tick after the status lands, and then the
   // cold-start splash stands down (a 50ms poll, then a 200ms fade). Both are
@@ -151,7 +167,7 @@ async function run() {
     const reply = await read(win, SCREEN);
     if (reply.ok) {
       screen = reply.value ?? {};
-      if (screen.body && screen.splashHidden) break;
+      if (screen.splashHidden) break;
     } else {
       note(`screen read failed: ${reply.error}`);
     }
@@ -162,6 +178,7 @@ async function run() {
   const result = {
     ran: true,
     kind,
+    fallback,
     detail,
     cliPath: hermes.first,
     cliPathLines: hermes.lines,

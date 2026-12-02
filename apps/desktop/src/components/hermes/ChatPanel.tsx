@@ -223,8 +223,8 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   // Which key sends: the operator's choice on Settings → Composer, read here so
   // the field's own key handler answers to the same preference the page shows.
   const { sendKey } = useComposerSendKey();
-  // What this dock calls the agent that answers. The setup screen and Settings
-  // choose it; here it is only a name.
+  // What this dock calls the agent that answers. Settings chooses it; here it
+  // is only a name.
   const companionContext = useOptionalCompanion();
   const knownHarnesses = Array.isArray(companionContext?.harnesses)
     ? companionContext.harnesses
@@ -2628,9 +2628,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 <p className="chat-panel__empty-copy">
                   {companionContext?.harness === "pi"
                     ? `This is the built-in LifeQuest companion. Active area: ${domainName}.`
-                    : `This is your LifeQuest companion on the ${
-                        companionContext?.profile ?? "lifequest"
-                      } Hermes profile. Active area: ${domainName}.`}
+                    : `This is your LifeQuest companion on this vault's Hermes agent. Active area: ${domainName}.`}
                 </p>
                 {/*
                   The saved questions that fit this screen. One click sends the

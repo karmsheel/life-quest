@@ -10,7 +10,6 @@ import {
 } from "react";
 import type {
   CompanionHarnessChanged,
-  CompanionProfileInfo,
   CompanionStatus,
   HarnessId,
   HarnessSummary,
@@ -24,19 +23,10 @@ type CompanionContextValue = {
   /**
    * The agent a switch is moving to, or null. A switch is not a boot: the
    * studio stays on screen and only the chat column follows the new agent, so
-   * this is what the switcher uses to show a pending mark instead of taking
-   * the app down to the connect screen.
+   * this is what the switcher uses to show a pending mark instead of replacing
+   * the page.
    */
   switching: HarnessId | null;
-  /**
-   * A companion has answered `ready` at least once in this session.
-   *
-   * This is the studio's gate, not `status.kind`. The studio may only open with
-   * a companion (LAWS/COMPANION.md), but once it IS open, a switch or a late
-   * status must never take it away: that teardown is what made changing agents
-   * feel like a reconnection and reloaded the dashboard under the operator.
-   */
-  readyOnce: boolean;
   retry: () => Promise<void>;
   /**
    * Every companion the studio can talk to. Two entries: the external sidekick
@@ -46,8 +36,10 @@ type CompanionContextValue = {
   /** Which companion is answering now; null until the first read. */
   harness: HarnessId | null;
   /**
-   * Boot/setup pick: switch companion, persist it, and wait for it to come up.
-   * The setup screen uses this because a failure belongs on that screen.
+   * Switch companion, persist it, and wait for it to come up.
+   *
+   * The agent scoping rules use this when they move a domain to its default
+   * agent: the choice has to land before the next render reads it.
    */
   useHarness: (id: HarnessId) => Promise<void>;
   /**
@@ -57,7 +49,7 @@ type CompanionContextValue = {
    */
   switchHarness: (id: HarnessId) => Promise<void>;
   /**
-   * Re-read the agent list, the Hermes profiles and the current status.
+   * Re-read the agent list and the current status.
    *
    * Settings → Agents in this vault calls it after it adds or removes the
    * vault's Hermes agent: the vault's binding changed but the active harness
@@ -65,17 +57,6 @@ type CompanionContextValue = {
    * would stay stale.
    */
   refreshHarnesses: () => Promise<void>;
-  /**
-   * Every Hermes profile this install has, null until the first read. The
-   * setup screen and Settings both render the picker off this, so a stuck
-   * connect has a way out: pick an installed profile, or create the app's
-   * own `lifequest` one. Empty for a built-in companion, which has no profiles.
-   */
-  profiles: CompanionProfileInfo[] | null;
-  /** The profile the companion runs on; null until the first read. */
-  profile: string | null;
-  /** Move the companion onto one profile and bring it up. */
-  useProfile: (name: string) => Promise<void>;
 };
 
 const CompanionContext = createContext<CompanionContextValue | null>(null);
@@ -84,11 +65,8 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<CompanionStatus | null>(null);
   const [ensuring, setEnsuring] = useState(true);
   const [switching, setSwitching] = useState<HarnessId | null>(null);
-  const [readyOnce, setReadyOnce] = useState(false);
   const [harnesses, setHarnesses] = useState<HarnessSummary[] | null>(null);
   const [harness, setHarness] = useState<HarnessId | null>(null);
-  const [profiles, setProfiles] = useState<CompanionProfileInfo[] | null>(null);
-  const [profile, setProfile] = useState<string | null>(null);
 
   /** The agent the app is on, readable from effects that must not re-bind. */
   const harnessRef = useRef<HarnessId | null>(null);
@@ -115,7 +93,6 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     (next: CompanionStatus) => {
       if (!acceptStatus(next)) return;
       setStatus(next);
-      if (next.kind === "ready") setReadyOnce(true);
       // A `switching` status is the answer a switch gives while its ensure is
       // still running; the ensure's own verdict clears the pending mark.
       if (next.kind !== "switching") setSwitching(null);
@@ -149,7 +126,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
         setHarnesses(rows.length > 0 ? rows : null);
         setHarness(rows.find((entry) => entry.active)?.id ?? null);
       } catch {
-        // No bridge: the setup screen keeps its Recheck.
+        // No bridge: the picker keeps what it already shows.
       }
     })();
     return () => {
@@ -181,7 +158,52 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * Re-read the agent list, the profiles and the status.
+   * Adopt the agent a direct answer names.
+   *
+   * The boot read is a round trip, and main may have answered it after moving
+   * the app to Pi (an unavailable Hermes falls back). The invoke reply can win
+   * the race against the harness-changed push, and `applyStatus` would then drop
+   * Pi's own status as a stale answer from the agent it just left — leaving the
+   * app on a dead Hermes with Pi's status in hand. A status that NAMES its agent
+   * is authoritative about who is answering now.
+   */
+  const adoptAnswerHarness = useCallback(
+    (next: CompanionStatus) => {
+      const id = next.harness;
+      if (id !== "pi" && id !== "hermes") return;
+      if (harnessRef.current === id) return;
+      harnessRef.current = id;
+      setHarness(id);
+      markActive(id);
+    },
+    [markActive],
+  );
+
+  /**
+   * The BOOT read, and only the boot read.
+   *
+   * It asks main to fall back to Pi when an automatically chosen Hermes cannot
+   * start, and it adopts whichever agent the answer names. The studio no longer
+   * waits on this — it opens on the companion's own schedule — but the agent in
+   * front must end up on the one that can answer, not on the one that failed.
+   * Settings' `retry` deliberately does not ask for the fallback: Recheck is the
+   * operator diagnosing the agent they picked.
+   */
+  const bootRetry = useCallback(async () => {
+    setEnsuring(true);
+    try {
+      const next = await api().companionEnsure({ fallBackToPi: true });
+      adoptAnswerHarness(next);
+      applyStatus(next);
+    } catch {
+      applyStatus({ kind: "disconnected" });
+    } finally {
+      setEnsuring(false);
+    }
+  }, [adoptAnswerHarness, applyStatus]);
+
+  /**
+   * Re-read the agent list and the status.
    *
    * The list is main's synchronous answer to "which agents can this vault talk
    * to", so it is re-read whenever the vault's binding changes — a fresh Hermes
@@ -190,16 +212,13 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    */
   const refreshHarnesses = useCallback(async () => {
     try {
-      const [listed, profiles, status] = await Promise.all([
+      const [listed, status] = await Promise.all([
         api().companionHarnesses(),
-        api().companionProfilesList(),
         api().companionStatus(),
       ]);
       if (Array.isArray(listed)) {
         setHarnesses(listed.length > 0 ? listed : null);
       }
-      setProfiles(profiles.profiles);
-      setProfile(profiles.active);
       if (status) applyStatus(status);
     } catch {
       // No bridge, or a read that failed: the page keeps what it knows.
@@ -207,11 +226,11 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
   }, [applyStatus]);
 
   /**
-   * Switch companion — the BOOT/setup path, which waits.
+   * Switch companion, and wait for the answer.
    *
-   * Used by the setup screen's picker: there the operator is on a connect
-   * screen already, and the honest thing is to wait and report the new agent's
-   * own failure in its own words.
+   * The agent scoping rules use this when a domain names a default agent: the
+   * choice has to be the running one before the next render reads it, and a
+   * failure is the agent's own sentence on the rail.
    */
   const useHarness = useCallback(
     async (id: HarnessId) => {
@@ -227,14 +246,6 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
         setHarness(id);
         markActive(id);
         applyStatus(next);
-        // The Hermes profile list is empty for the built-in companion.
-        void api()
-          .companionProfilesList()
-          .then((listed) => {
-            setProfiles(listed.profiles);
-            setProfile(listed.active);
-          })
-          .catch(() => {});
       } catch {
         applyStatus({ kind: "disconnected", harness: id });
       } finally {
@@ -250,7 +261,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    * The choice flips in the same commit as the click: the switcher's ring, the
    * chat rail and the tab strip move to the new agent at once, and the agent's
    * own boot finishes in the main process. `ensuring` is deliberately NOT set:
-   * it is the boot flag, and the whole app's first-connect gate reads it.
+   * it is the boot flag, and the rail's "still coming up" copy reads it.
    */
   const switchHarness = useCallback(
     async (id: HarnessId) => {
@@ -283,14 +294,6 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
         // after the background ensure has settled would re-open the pending mark
         // with nothing left to clear it.
         if (next.kind !== "switching") applyStatus(next);
-        void api()
-          .companionProfilesList()
-          .then((listed) => {
-            if (switchSeq.current !== seq) return;
-            setProfiles(listed.profiles);
-            setProfile(listed.active);
-          })
-          .catch(() => {});
       } catch {
         if (switchSeq.current !== seq) return;
         applyStatus({ kind: "disconnected", harness: id });
@@ -299,47 +302,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     [applyStatus, markActive],
   );
 
-  /**
-   * The profile list, read once. A failure is silence, not a banner: the
-   * picker is a way out of a stuck connect, and an unreadable profiles
-   * directory leaves the operator with Recheck exactly as before.
-   */
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const listed = await api().companionProfilesList();
-        if (cancelled) return;
-        setProfiles(listed.profiles);
-        setProfile(listed.active);
-      } catch {
-        // No list, no picker: the screen keeps its Recheck and docs.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const useProfile = useCallback(
-    async (name: string) => {
-      setEnsuring(true);
-      try {
-        const next = await api().companionUseProfile(name);
-        applyStatus(next);
-        setProfile(name);
-      } catch {
-        applyStatus({ kind: "disconnected" });
-      } finally {
-        setEnsuring(false);
-      }
-    },
-    [applyStatus],
-  );
-
-  useEffect(() => {
-    void retry();
-  }, [retry]);
+    void bootRetry();
+  }, [bootRetry]);
 
   /**
    * The status can move after it was first reported: the model probe answers a
@@ -362,10 +327,10 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    * A vault switch can change which companion is in front without this provider
    * ever being asked to switch — the main process applied the vault's binding and
    * pushed the result. So the provider follows the push: the harness state, the
-   * picker's active mark, and a re-read of the harness list and the Hermes
-   * profiles (the profile list is per agent, so it moved too). It has to happen
-   * even when the harness id did not change: a Pi-to-Pi vault switch keeps the
-   * id but not necessarily the profile or the active flags.
+   * picker's active mark, and a re-read of the harness list and the status (the
+   * list and the binding are per vault, so both moved). It has to happen even
+   * when the harness id did not change: a Pi-to-Pi vault switch keeps the id but
+   * not necessarily the active flags.
    *
    * The push is part of the main-process contract; a harness page's partial
    * bridge may not have it, and then this provider behaves exactly as before.
@@ -415,31 +380,23 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       status,
       ensuring,
       switching,
-      readyOnce,
       retry,
       harnesses,
       harness,
       useHarness,
       switchHarness,
       refreshHarnesses,
-      profiles,
-      profile,
-      useProfile,
     }),
     [
       status,
       ensuring,
       switching,
-      readyOnce,
       retry,
       harnesses,
       harness,
       useHarness,
       switchHarness,
       refreshHarnesses,
-      profiles,
-      profile,
-      useProfile,
     ],
   );
 

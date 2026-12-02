@@ -29,9 +29,8 @@
  * The IPC bridge is stubbed (there is no Electron preload on the dev-server
  * page) and the vault is reported as none, so `WelcomePage` renders; everything
  * else — the real `WindowTitleBar`, the real pane markup, the real CSS and the
- * real layout engine — is shipping code. `CompanionSetupScreen` renders the same
- * `.welcome` box inside the same `.app-root__body`, so this rig's contract
- * covers both boot surfaces.
+ * real layout engine — is shipping code. The `.welcome` box is the same one the
+ * app-root body paints, so this rig's contract covers the shipped surface.
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

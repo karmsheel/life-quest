@@ -40,7 +40,6 @@ import SettingsPage from "@/pages/SettingsPage";
 import ReviewPage from "@/pages/ReviewPage";
 import WelcomePage from "@/pages/WelcomePage";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
-import { CompanionSetupScreen } from "@/components/hermes/CompanionSetupScreen";
 import { DecisionInboxAutoOpen } from "@/components/decisions/DecisionInboxAutoOpen";
 import { QuickJournalSheet } from "@/components/notes/QuickJournalSheet";
 import { useSheetBackground } from "@/components/shell/useSheetBackground";
@@ -51,7 +50,7 @@ import { AutomationScheduler } from "@/state/AutomationScheduler";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { ShortcutsProvider } from "@/state/ShortcutsProvider";
 import { ChatDisplayProvider } from "@/state/ChatDisplayProvider";
-import { CompanionProvider, useCompanion } from "@/state/CompanionProvider";
+import { CompanionProvider } from "@/state/CompanionProvider";
 import { LiveDataProvider } from "@/state/LiveDataProvider";
 import { UpdateProvider } from "@/state/UpdateProvider";
 import { VaultProvider, useVault } from "@/state/VaultProvider";
@@ -73,7 +72,6 @@ function RequireVault({ children }: { children: ReactNode }) {
 
 function AppRoutes() {
   const { snapshot, booting } = useVault();
-  const { status, ensuring, readyOnce } = useCompanion();
   /*
    * Settings and Decisions are sheets over the app, not pages of it (see
    * `SheetOverlay`), so the routes keep rendering the page the operator was on
@@ -82,21 +80,18 @@ function AppRoutes() {
   const { background, sheet, sheetOverBackground } = useSheetBackground();
 
   /*
-   * The connect screen is the BOOT surface, not a mode the app can be thrown
-   * back into.
+   * The app does not wait for a companion.
    *
-   * Once a companion has answered `ready`, the studio stays: switching agents,
-   * a late status, even an agent that is coming up must never replace the page
-   * the operator is looking at. That teardown — the dashboard unmounting and
-   * the "Connecting…" screen reappearing for a moment — was the jitter an
-   * operator read as every agent reconnecting. A first boot with no companion
-   * still lands here, because the studio may not open without one
-   * (LAWS/COMPANION.md).
+   * It used to hold the studio behind the connect screen until one answered
+   * `ready`, which meant a missing or broken external agent was a wall between
+   * the operator and their own data. The companion is a service the app hosts
+   * in the background now: the studio (or the welcome screen, when no vault is
+   * open) opens on the vault's schedule, and an agent that cannot answer is a
+   * sentence in the chat rail with a way to fix it — never a page the operator
+   * cannot leave. An unavailable Hermes falls back to the built-in Pi in the
+   * main process (see `harness/registry.ts`), so the common failure never
+   * reaches the screen at all. See LAWS/COMPANION.md.
    */
-  if (!readyOnce && (ensuring || !status || status.kind !== "ready")) {
-    return <CompanionSetupScreen />;
-  }
-
   if (booting) {
     return null;
   }

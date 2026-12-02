@@ -13,9 +13,9 @@ the install.
 - The **welcome screen** is its own route outside the studio shell: `#/welcome`.
   It has no rail, no lens tab and no chat dock — only the app's title bar above
   the card. The card holds **Create vault**, **Open vault** and **Recent vaults**.
-- The **companion setup screen** is shown before that, on the same welcome card,
-  whenever no companion can start. Its heading is **LifeQuest companion**; the
-  companion picker at the top of the card chooses **Pi** or **Hermes**.
+- The app never holds the studio behind a companion. If no agent can answer, the
+  **Chats** list in the studio says what is wrong and links to **Settings →
+  Hermes**, where the companion is configured.
 - The **studio** opens after a vault loads. Its settings are the **Settings**
   sheet, opened by the gear at the trailing end of the window title bar (a plain
   link to `/settings`). See [Settings](./28-settings.md).
@@ -25,9 +25,10 @@ the install.
 ## What it is for
 
 This page gets one vault open with a companion answering, names the two things
-that stop that happening — no usable companion configuration, and a folder that
-is not a vault — and then walks the first five minutes of a 0.4.2 vault. The
-feature pages teach the surfaces themselves.
+that delay that — no usable companion configuration, and a folder that is not a
+vault — and then walks the first five minutes of a 0.4.2 vault. Neither one
+holds the app: the studio opens and the rail names what is missing. The feature
+pages teach the surfaces themselves.
 
 ## Before you start
 
@@ -103,53 +104,53 @@ folder is yours.
 1. A splash screen draws the active LifeQuest lockup over a brief loading bar. It
    covers the app's own boot — the renderer bundle and the first vault read —
    with a floor of 1.5 seconds. It deliberately does not wait for the companion.
-2. If no companion can start, the **LifeQuest companion** screen appears (below).
-3. With a companion ready and no vault open, you land on the welcome screen:
+2. The app opens whatever the companion is doing. With no vault open you land on
+   the welcome screen:
    the heading **LifeQuest**, the line *Your local vault is your identity. Create
    a new vault or open an existing one to continue.*, then **Create vault** and
    **Open vault**, then **Recent vaults**.
-4. On later launches LifeQuest reopens the most recent vault automatically and
+3. On later launches LifeQuest reopens the most recent vault automatically and
    goes straight to the Dashboard. The welcome screen appears when there is no
    recent vault, or when the last one can no longer be opened.
 
-## The companion gate
+## The companion
 
-**Pi** is built into the app and is the companion on a fresh machine. It runs
+**Pi** is built into the app and is the companion every vault starts on. It runs
 inside the Electron main process, reaches the vault only through the app's MCP
-door, and needs no CLI on `PATH`, no gateway port and no profile directory. On a
-machine that has never been set up it asks for an OpenAI-compatible **Endpoint**,
-a **Model**, a provider **Name** and (optionally) an **API key**, then **Save and
-connect**. A local server needs no key. The key is sealed by the OS and never
-enters the vault; on a machine with no OS keyring the form says the key is kept
-for this session only.
+door, and needs no CLI on `PATH`, no gateway port and no profile directory. It
+needs an OpenAI-compatible **Endpoint**, a **Model**, a provider **Name** and
+(optionally) an **API key**. A local server needs no key. The key is sealed by the
+OS and never enters the vault; on a machine with no OS keyring the form says the
+key is kept for this session only. Configure it in **Settings → Hermes →
+Built-in endpoint**; until then the **Chats** list says the model is missing and
+links there. The studio is usable in the meantime.
 
-**Hermes** stays a first-class option, added per vault. The setup screen (before a
-vault is open) still offers the companion picker and the profile picker: every
-installed profile is listed, the one in use is marked **In use**, a **default** tag
-marks your main Hermes profile, and **Create profile** creates and wires the app's
-own `lifequest` profile. The picker is offered only while Hermes is selected. Once
-a vault is open, **Settings → Hermes → Agents in this vault** is where a Hermes
-agent is added to that vault — see [Companion](./24-companion.md).
+**Hermes** stays a first-class option, added per vault in **Settings → Hermes →
+Agents in this vault** — see [Companion](./24-companion.md). A machine without
+Hermes is never asked to install it before the app opens: a stored or bound
+Hermes that cannot start is replaced by **Pi** at boot and on vault open, and the
+Hermes agent stays bound so **Use Hermes** is the whole reconnection.
 
-What the screen can say, and what to do:
+What the **Chats** list can say about the agent in front, and what to do:
 
 | Status | Meaning and next step |
 |---|---|
-| *Connecting to your LifeQuest companion…* | It is bringing the companion up. Wait, or press **Recheck** |
-| **Set up the built-in companion** | Pi needs an endpoint and a model. Fill the form and press **Save and connect** |
-| **Install Hermes Agent** | Hermes is selected and its CLI is not on your `PATH`. Install Hermes, then **Recheck** — or switch to **Pi** |
+| *Starting the built-in companion…* | It is coming up; the studio stays open |
+| **Choose a model for the built-in companion** | Pi needs an endpoint and a model. Set them in **Settings → Hermes → Built-in endpoint** |
+| **Add the API key for this endpoint** | Pi's endpoint is not loopback and has no key |
+| **The endpoint rejected the key** | Pi's key was refused. Update the key and save |
+| **The agent needs the Hermes CLI on your PATH** | The agent in front is Hermes and its CLI is gone. Install it, or **Use Pi**; an automatic boot would already have fallen back to Pi |
 | **Companion port is busy** | Something else holds the Hermes gateway port. Free it, then **Recheck** |
-| **Hermes gateway exited** | Hermes refused to start; the screen shows the CLI's own message |
+| **Hermes gateway exited** | Hermes refused to start; the list shows the CLI's own message |
 | **Hermes is too old** | The build lacks the Sessions API. Update Hermes, then **Recheck** |
 | **Companion rejected the API key** | The profile's key was refused. Fix the profile `.env`, then **Recheck** |
-| **The endpoint rejected the key** | Pi's key was refused. Update the key in the form and save |
 | **Companion disconnected** | The endpoint or gateway did not answer. Check the URL/server, then **Recheck** |
 
-The companion choice is per vault: a new vault starts on **Pi** with no chats, and
-it gains Hermes only when you add a Hermes agent to that vault. The setup screen's
-pick is the boot choice for a machine with no vault open yet; opening a vault
-applies that vault's own binding. See [Companion](./24-companion.md) for the chat
-dock and [Troubleshooting](./32-troubleshooting.md) for deeper failures.
+When an automatic Hermes falls back, the list leads with **Pi is answering.** and
+repeats the CLI's sentence. The companion choice is per vault: a new vault starts
+on **Pi** with no chats, and it gains Hermes only when you add a Hermes agent to
+that vault. See [Companion](./24-companion.md) for the chat dock and
+[Troubleshooting](./32-troubleshooting.md) for deeper failures.
 
 ## How to use it
 
@@ -292,10 +293,10 @@ Nothing from Hermes is copied into the vault.
 
 - Opening a vault is identity. No account, sign-in or hosted database is required
   ([LAWS/IDENTITY.md](../../LAWS/IDENTITY.md)).
-- The studio does not open without a companion
+- The studio opens without waiting for a companion
   ([LAWS/COMPANION.md](../../LAWS/COMPANION.md)). Pi is built in; Hermes is
-  installed separately and a gateway LifeQuest did not start is not stopped by
-  it.
+  installed separately, an unavailable Hermes is replaced by Pi at boot and on
+  vault open, and a gateway LifeQuest did not start is not stopped by it.
 - API keys never enter the vault ([LAWS/SECRETS.md](../../LAWS/SECRETS.md)).
   Pi's key is sealed by the OS; Hermes' credential belongs to its profile.
 - A new vault seeds **Life** plus seven locked areas. A locked area is invisible

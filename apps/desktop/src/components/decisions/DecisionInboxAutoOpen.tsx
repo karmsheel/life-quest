@@ -63,6 +63,14 @@ export function DecisionInboxAutoOpen() {
   const location = useLocation();
 
   const vaultId = snapshot?.lifequest.id ?? null;
+  /*
+   * The welcome screen is not the studio. A recent vault may already be open in
+   * the main process while the operator is still choosing whether to use it, and
+   * there is no page behind the card for the inbox sheet to open over. Watching
+   * from there would also make the queue's first read everyone's boot cost
+   * instead of the dashboard's.
+   */
+  const onWelcome = location.pathname === "/welcome";
   const autoOpen =
     snapshot?.settings.decisionInbox?.autoOpen ??
     DEFAULT_DECISION_INBOX_SETTINGS.autoOpen;
@@ -89,8 +97,9 @@ export function DecisionInboxAutoOpen() {
   autoOpenRef.current = autoOpen;
 
   useEffect(() => {
-    if (!vaultId) {
-      // No vault: no queue to watch. Opening one later starts a fresh baseline.
+    if (!vaultId || onWelcome) {
+      // No vault, or not in the studio yet: no queue to watch. Opening one
+      // later starts a fresh baseline.
       knownRef.current = null;
       return;
     }
@@ -127,7 +136,7 @@ export function DecisionInboxAutoOpen() {
         // next announcement, which is what a transient failure deserves.
       }
     })();
-  }, [vaultId, live, navigate]);
+  }, [vaultId, onWelcome, live, navigate]);
 
   return null;
 }

@@ -34,8 +34,9 @@ vault, the tools that read and write it, the locks, and the
   then **Connection**, then **Agents in this vault**, then **Agents by area**,
   then the **Built-in endpoint** (Pi) or the Hermes connection facts, and last the
   **Chat behaviour** rows.
-- Before the app opens, a **LifeQuest companion** pane reports the boot: the
-  setup form for Pi, or the Hermes profile picker, with **Recheck**.
+- The studio never waits for the companion. It opens on the vault's schedule,
+  and an agent that cannot answer is a sentence in the **Chats** list with a
+  **Companion settings** link — never a page that holds the app.
 - There is no page route for chat. The dock is chrome, like the rail; its state
   (which chats are open, the pending attachments, the cards in context) belongs
   to the session, not to a file in the vault.
@@ -63,9 +64,13 @@ another vault is a separate, explicit choice.
 
 ### First run with the built-in companion
 
-1. On a fresh machine the **LifeQuest companion** pane is titled **Set up the
-   built-in companion** and says "Point it at an OpenAI-compatible endpoint and
-   name a model. A local server works without a key."
+The app opens before Pi is configured, so a fresh machine is never held behind a
+companion screen. With a vault open, the **Chats** list says **Choose a model for
+the built-in companion.** and offers **Companion settings**; that link is the
+setup form.
+
+1. Open **Settings → Hermes → Built-in endpoint**. (The same form is on the
+   companion page whenever Pi is the agent in front.)
 2. Fill in the form: **Endpoint** (default `https://api.openai.com/v1`), **Model**,
    **Name** (the provider label, default `OpenAI-compatible`) and **API key**.
    A local server (Ollama, LM Studio, llama.cpp) needs no key.
@@ -73,8 +78,9 @@ another vault is a separate, explicit choice.
 4. The endpoint and model are stored in `%APPDATA%\LifeQuest\pi-endpoint.json`; the
    key is sealed by the OS and never written into the vault. On a machine with no
    OS keyring the form says so and keeps the key for that session only.
-5. Once Pi answers, the studio opens on the vault. If a vault is not open yet you
-   land on the welcome page.
+5. Pi answers, and the **Chats** list drops its notice. If no vault is open yet
+   you are on the welcome page and can create or open one before this step —
+   nothing waits for the companion.
 
 ### Add a Hermes agent to this vault
 
@@ -106,9 +112,22 @@ vault, not to the app, so the next vault you open does not inherit it.
    The profile and its memory stay on disk, so you can add it back — to this
    vault or, explicitly, to another one.
 
-The **Companion profile** picker still exists on the setup screen, before a vault
-is open: that is the boot choice for the machine, and opening a vault applies the
-vault's own binding.
+### If the companion cannot start
+
+- The app still opens. The **Chats** list carries the agent's own sentence (the
+  model is unset, the endpoint refused the key, the gateway exited) and a
+  **Companion settings** link, so the failure is never a wall between the operator
+  and the vault.
+- An automatically chosen **Hermes** that cannot start is replaced by **Pi** at
+  boot and on vault open, without a screen in between. The rail says **Pi is
+  answering.** and repeats the CLI's sentence; the Hermes agent stays bound to
+  the vault, so **Use Hermes** in **Settings → Hermes → Agents in this vault** is
+  the whole reconnection.
+- A Hermes the operator picked deliberately inside the studio is never replaced
+  behind their back: that switch keeps its own failure on screen until they
+  choose Pi or fix it.
+- `Recheck` in **Settings → Hermes → Connection** re-runs the active agent's
+  probe. It does not move the app to another agent.
 
 ### Choose which agent answers where
 
@@ -438,12 +457,13 @@ the arrangement you left; leaving full-screen chat gives back the split.
 
 ## Rules and behaviour
 
-- **The studio does not open without a companion.**
-  [LAWS/COMPANION.md](../../LAWS/COMPANION.md) says so twice: the studio must not
-  open without it, and the companion must know what page the operator is looking
-  at. The app enforces the first by rendering the companion pane instead of the
-  studio shell until a companion is `ready` — Pi's endpoint configured, or Hermes's
-  gateway serving the profile. Every route, including Welcome, is inside that gate.
+- **The studio opens without waiting for a companion.**
+  [LAWS/COMPANION.md](../../LAWS/COMPANION.md) says the studio must open without
+  waiting, and that a companion which cannot start must be replaced by Pi. The app
+  enforces both: the shell mounts on the vault's schedule, the rail carries a
+  failed agent's own sentence, and an automatic Hermes that cannot start falls
+  back to Pi before the operator sees a page. The other companion law — the
+  companion must know what page the operator is looking at — is unchanged.
 - **The splash does not wait for it.** Cold start covers the app's own boot with a
   1.5 second floor. The companion's own pane reports the wait, so a slow endpoint or
   gateway never holds a painted app hostage.

@@ -210,6 +210,16 @@ export function ChatsSidebar() {
     agentStatus !== null &&
     agentStatus.kind !== "ready" &&
     agentStatus.kind !== "switching";
+  /**
+   * The sentence a fallback left behind.
+   *
+   * When an automatically chosen agent could not start, main moved the studio
+   * to Pi and attached the failed agent's own words to Pi's ready status. The
+   * operator should not have to discover the switch by noticing the picker; the
+   * same rail that names a broken agent names the agent that was replaced.
+   */
+  const fallbackNote =
+    agentStatus?.kind === "ready" ? agentStatus.fallback ?? null : null;
   const listLoading =
     !chat.sessionsLoaded && !chat.listError && !listEmpty && !agentTrouble;
 
@@ -820,6 +830,17 @@ export function ChatsSidebar() {
       {agentTrouble && agentStatus ? (
         <div className="chats-rail__error" role="status">
           <p>{companionStatusSummary(agentStatus, false)}</p>
+          <Link to="/settings?tab=hermes" className="chats-rail__text-btn">
+            Companion settings
+          </Link>
+        </div>
+      ) : null}
+
+      {fallbackNote ? (
+        <div className="chats-rail__error chats-rail__error--fallback" role="status">
+          <p>
+            <strong>Pi is answering.</strong> {fallbackNote.message}
+          </p>
           <Link to="/settings?tab=hermes" className="chats-rail__text-btn">
             Companion settings
           </Link>

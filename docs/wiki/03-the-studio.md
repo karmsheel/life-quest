@@ -11,12 +11,12 @@ this layout; they are sheets drawn over it. This page explains that layout;
 
 ## Where it lives
 
-Every page after the companion gate is inside the shell: Dashboard through
-Reviews, plus the governance pages. The shell is not a route — it wraps the
+Every page after the splash is inside the shell: Dashboard through Reviews, plus
+the governance pages. The shell is not a route — it wraps the
 routes:
 
 - The **window title bar** spans the top of the whole window, including the
-  welcome and companion screens. Inside the shell it carries the **area lens tab**
+  welcome screen. Inside the shell it carries the **area lens tab**
   centred in the room between the rail's column and the trailing controls, with
   the same empty space on either side; on the welcome and companion screens the
   tab is absent. The trailing cluster is

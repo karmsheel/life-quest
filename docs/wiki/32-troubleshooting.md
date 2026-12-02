@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Every failure in LifeQuest has a surface that names it: the companion setup screen
-carries the companion's own state, the welcome screen carries vault-open errors, a
+Every failure in LifeQuest has a surface that names it: the chat rail carries the
+companion's own state, the welcome screen carries vault-open errors, a
 banner carries external file changes, and Settings carries the door, update and
 restore results. This page maps what you see to what it means and what to do about
 it. It only describes controls and messages the app actually has. Start from
@@ -12,7 +12,8 @@ it. It only describes controls and messages the app actually has. Start from
 | Surface | When you see it | What it tells you |
 |---|---|---|
 | The splash (logo over the window) | For the first ~1.5–2 s of any launch | The app's own boot is still running |
-| The **LifeQuest companion** setup card | Whenever the companion is not `ready` | Which companion failure it is, **Recheck**, the boot companion picker, and the Pi endpoint form |
+| The **Chats** list's notice | Whenever the agent in front is not `ready` | The failure in the agent's own words, and **Companion settings** |
+| **Pi is answering.** in the **Chats** list | An automatic Hermes could not start at boot or vault open | The CLI's sentence, and the way to reconnect Hermes |
 | The welcome page | No vault open | **Create vault**, **Open vault**, **Recent vaults**, and the open error |
 | *Files changed on disk* notice | A tracked vault file's bytes changed outside the app | **Reload** and **Dismiss** |
 | The chat dock | A new vault, or the companion's answers | The **Welcome to LifeQuest** onboarding card |
@@ -25,37 +26,47 @@ it. It only describes controls and messages the app actually has. Start from
 
 - **The logo stays up.** The app is still booting its own renderer and first vault
   read. See [Stuck at the splash](#stuck-at-the-splash).
-- **A card headed "LifeQuest companion".** The studio is gated on the companion and
-  it is not ready. See [The companion will not connect](#the-companion-will-not-connect).
+- **The studio opens, but the Chats list carries a notice.** The agent in front is
+  not ready. See [The companion is not answering](#the-companion-is-not-answering).
+  The app is not stuck: every page and the vault are usable.
 - **The welcome page.** No vault is open. See [Vaults](#vaults).
 - **The studio, but something is missing.** A Decision is waiting, an area is still
   locked, a surface is locked, or the file on disk is newer than the screen.
 
-## The companion will not connect
+## The companion is not answering
 
-The studio does not open without a companion: until one has answered `ready` once,
-the app renders the setup card instead of the rail and pages. That is the product
-working as designed, not a hang. The card carries a picker at the top — **Pi**
-(built in) and **Hermes** (external) — so the first fix is to check which one you
-are on.
+The studio opens without the companion. That is the product working as designed:
+the vault, the pages and the rail do not wait for an agent. When the agent in front
+is not `ready`, the **Chats** list carries its sentence and a **Companion settings**
+link; that is the surface to read, not a hang.
 
-**Recheck** is the primary button, and its label becomes **Connecting…** while it
-runs. It re-runs the whole ensure for the selected companion; the app serialises
-these runs, so clicking twice does not race the first.
+The app never asks which companion to use at boot. A vault runs on its own bound
+agent, and an automatic choice that cannot start falls back to **Pi**. A **Hermes**
+you picked deliberately inside the studio keeps its own failure on screen until you
+switch or fix it.
+
+**Recheck** in **Settings → Hermes → Connection** re-runs the active agent's probe,
+and its label becomes **Checking…** while it runs. It does not move the app to
+another agent. The app serialises these runs, so clicking twice does not race the
+first.
+
+When an automatic Hermes falls back, the list leads with **Pi is answering.** and
+repeats the CLI's sentence. The Hermes agent is still bound to the vault: **Use
+Hermes** in **Settings → Hermes → Agents in this vault** is the reconnection.
 
 ### Pi's states
 
-| State | Title on the card | Body on the card |
-|---|---|---|
-| `needs_setup` | **Set up the built-in companion** | "Point it at an OpenAI-compatible endpoint and name a model. A local server works without a key." — or the specific reason, "Choose a model for the built-in companion." / "Add the API key for this endpoint." |
-| `auth_error` | **The endpoint rejected the key** | "Update the API key below, then save." |
-| `disconnected` | **Companion disconnected** | "The model endpoint did not answer. Check the URL and that the server is running, then Recheck." |
+| State | Sentence in the **Chats** list |
+|---|---|
+| `needs_setup` | "Choose a model for the built-in companion." or "Add the API key for this endpoint." |
+| `auth_error` | "The model endpoint rejected the API key. Update it in Settings › Companion." |
+| `disconnected` | "Could not reach the model endpoint. Check the URL and that the server is running." |
 
-On `needs_setup` the card shows the endpoint form: **Endpoint**, **Model**, **Name**
-and **API key**, then **Save and connect** (disabled until there is an endpoint and
-a model). A local server (Ollama, LM Studio, llama.cpp) needs no key. The form says
-the key is sealed by the OS and never written into the vault; on a machine with no
-OS keyring it adds that the key is kept for this session only.
+The fix lives in **Settings → Hermes → Built-in endpoint**: **Endpoint**, **Model**,
+**Name** and **API key**, then **Save and connect** (disabled until there is an
+endpoint and a model). A local server (Ollama, LM Studio, llama.cpp) needs no key.
+The form says the key is sealed by the OS and never written into the vault; on a
+machine with no OS keyring it adds that the key is kept for this session only.
 
 Check the endpoint's own model list: the app asks `GET /models`, so a URL that
 answers a chat but not a model list, or a model name the endpoint does not list,
@@ -63,19 +74,21 @@ fails here rather than mid-conversation.
 
 ### Hermes's states
 
-| State | Title on the card | Body on the card |
-|---|---|---|
-| `needs_install` | **Install Hermes Agent** | "The external sidekick needs the Hermes CLI on your PATH. Install Hermes, then Recheck — or switch to the built-in companion above." |
-| `profile_error` | **Could not write the `<profile>` profile** | The filesystem error and the path it happened on |
-| `port_busy` | **Companion port is busy** | "Something else is on port `<port>`. Recheck after freeing the Hermes host gateway port." |
-| `gateway_exited` | **Hermes gateway exited** | The Hermes CLI's own sentence about why |
-| `hermes_too_old` | **Hermes is too old** | "This Hermes build does not expose the Sessions API (session list + chat/stream). Update Hermes, then Recheck." |
-| `auth_error` | **Companion rejected the API key** | "The `<profile>` profile key was rejected. Recheck after fixing the profile .env." |
-| `disconnected` | **Companion disconnected** | "Could not reach the `<profile>` profile on the Hermes host gateway." |
+| State | Sentence in the **Chats** list |
+|---|---|
+| `needs_install` | "The agent needs the Hermes CLI on your PATH. Install Hermes, then press Recheck in Settings › Hermes." |
+| `profile_error` | The filesystem error and the path it happened on |
+| `port_busy` | "Port `<port>` is busy." |
+| `gateway_exited` | The Hermes CLI's own sentence about why |
+| `hermes_too_old` | "Hermes is too old for the Sessions API." |
+| `auth_error` | "Companion API key was rejected." |
+| `disconnected` | "Could not reach the `<profile>` profile on the Hermes host gateway." |
 
-The Hermes card also offers the profile picker — every profile this install has,
-the active one marked **In use**, and **Create the lifequest profile** when it does
-not exist yet — plus a **Hermes install docs** link on `needs_install`.
+The profile and the agent binding live in **Settings → Hermes → Agents in this
+vault**: the **Pi** card is always there, and the **Hermes** card either binds a
+profile or offers the two explicit ways to add one. A Hermes that cannot start is
+never a dead end: **Use Pi** is on the same card, and an automatic boot has already
+taken it.
 
 Common fixes: install Hermes and make sure `hermes` is on `PATH` (the app also looks
 in the installer's shim directory `<HERMES_HOME>/hermes-agent/.hermes/bin`); stop
@@ -85,11 +98,11 @@ a fresh one) on `auth_error`.
 
 ### The companion switched but the studio came back
 
-It should not. After the first `ready`, the studio stays put: switching agents (or
-vaults) is a status and data change on the surface, not a teardown. If you do see
-the connect card after switching, **Recheck** once — a switch deliberately does
-not wait for the new agent to boot, so its first status may be `switching` for a
-moment.
+It should not, and it cannot now: the studio is never gated on the companion, so a
+switch (or a vault open, or an anchor fallback to Pi) is a status and data change on
+the surface, not a teardown. If the rail looks like it is re-reading the chats for a
+moment, that is the target agent's own `switching` status while its ensure runs; the
+page stays put.
 
 ### A vault shows another vault's chats
 
@@ -116,7 +129,7 @@ The splash is the **LifeQuest lockup** overlay declared in `index.html` and
 removed by `SplashGate`. It covers the app's **own** boot — the renderer bundle and
 the first vault read — with a floor of `SPLASH_FLOOR_MS = 1500`. It deliberately
 does **not** wait on the companion: a slow or missing companion is reported on the
-setup card, never by holding the logo up.
+chat rail, never by holding the logo up.
 
 1. **Up to about two seconds is normal.**
 2. **If the logo is still there after that**, press `Ctrl+R` to reload the window. A
@@ -125,7 +138,7 @@ setup card, never by holding the logo up.
    read that cannot finish is the thing to suspect; change the folder from Settings →
    Vault → **Change folder…** on the next launch.
 4. **If the companion is the problem, you will not see the logo** — you will see the
-   setup card.
+   studio (or the welcome page) with the rail's notice.
 
 ## Onboarding
 
@@ -383,7 +396,7 @@ The app writes no log file of its own. Output goes to:
 | A page looks stale after an external edit | **Reload** in the *Files changed on disk* notice, or `Ctrl+R` |
 | A renderer change you made is not visible | HMR normally handles it; `Ctrl+R` if it missed one |
 | A main-process or preload change in dev | Nothing — `npm run dev` rebundles and relaunches |
-| The companion state is wrong but the app is alive | **Recheck** on the setup card or in Settings → Hermes |
+| The companion state is wrong but the app is alive | **Recheck** in Settings → Hermes → Connection |
 | The companion process itself is gone | **Recheck** starts it; relaunch the app only if it cannot |
 | An update was installed | The app quits itself after handing the installer over |
 | The window is blank, the splash never clears, reload does not help | Quit with `Ctrl+Q` and launch again |

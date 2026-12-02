@@ -18,7 +18,7 @@ import {
   publishHarnessChanged,
 } from "../vault-agents.ts";
 import { currentVaultScope } from "../vault-scope.ts";
-import { lastHarnessStatus, publishHarnessStatus } from "./status-bus.ts";
+import { lastHarnessStatus, publishHarnessStatus, setHarnessFallbackNote } from "./status-bus.ts";
 import type { HarnessId, HarnessStatus, HarnessSummary, HarnessTurnCapabilities } from "./types.ts";
 
 /**
@@ -60,6 +60,21 @@ export async function loadHarnessSelection(): Promise<HarnessId> {
   try {
     const stored = await getHarnessId();
     if (stored === "hermes" || stored === "pi") {
+      // A stored Hermes is only usable while its CLI is here. A machine that
+      // lost it — an uninstall, a profile copied from another computer — must
+      // not open onto a companion that cannot start: Pi answers, and Hermes
+      // stays bound to its vault so reconnecting is a switch, not a re-add.
+      if (stored === "hermes") {
+        try {
+          if (!(await resolveHermesCli(process.env, os.homedir()))) {
+            active = "pi";
+            return active;
+          }
+        } catch {
+          active = "pi";
+          return active;
+        }
+      }
       active = stored;
       return active;
     }
@@ -114,6 +129,9 @@ export async function useHarness(id: HarnessId): Promise<HarnessStatus> {
   if (id === "hermes" && !hermesAvailableHere()) return noHermesAgentStatus();
   active = id;
   hydrated = true;
+  // An explicit choice is not a fallback: the note about the agent that was
+  // replaced does not survive the operator asking for something else.
+  setHarnessFallbackNote("pi", null);
   await rememberChoice(id);
   publishHarnessChanged({
     harness: id,
@@ -153,6 +171,105 @@ function bringUpInBackground(id: HarnessId, answer: HarnessStatus): HarnessStatu
 }
 
 /**
+ * Pi answers when an automatic choice cannot start.
+ *
+ * The boot resolution and a vault open are automatic choices: the operator
+ * asked to use the app, not to wait on an external gateway. Moving the running
+ * choice to Pi leaves the selected agent BOUND to the vault — `persistHarnessChoice`
+ * rewrites only the `harness` field, never `hermesProfile` — so once
+ * Hermes is fixed it is one click away in Settings › Agents in this vault, not
+ * a re-add. The binding change is also what keeps the next launch from trying
+ * the same dead gateway all over again.
+ *
+ * The failed agent's own sentence is already on the status bus (its ensure
+ * published it while it was still the active agent), so this publishes the
+ * switch and Pi's verdict in that order and nothing else.
+ */
+async function fallBackToPi(failed: HarnessStatus): Promise<HarnessStatus> {
+  // The failed agent's own sentence is armed on the bus BEFORE Pi is asked to
+  // come up, so it rides every Pi status from here on — including an automatic
+  // ensure of Pi that a vault open fires a moment later and that would
+  // otherwise publish a plain `ready` over it. This is the only place the
+  // operator can read WHY the agent they chose is not the one answering, so the
+  // fallback must never be silent.
+  const message =
+    failed.kind === "disconnected"
+      ? "The Hermes agent did not answer."
+      : byId.hermes.statusMessage(failed);
+  setHarnessFallbackNote("pi", { harness: "hermes", message });
+  active = "pi";
+  await rememberChoice("pi");
+  publishHarnessChanged({
+    harness: "pi",
+    vaultId: currentVaultScope()?.id ?? null,
+  });
+  const status = await byId.pi
+    .ensure()
+    .catch(() => ({ kind: "disconnected" }) as HarnessStatus);
+  return publishHarnessStatus("pi", status);
+}
+
+/**
+ * Bring an automatically chosen agent up in the background, falling back to Pi.
+ *
+ * A switch never waits for its target: holding the studio still while a gateway
+ * restarted looked exactly like a reconnection. But when the target is Hermes
+ * and it does not reach `ready`, the app must not sit on an agent that cannot
+ * answer — Pi takes over as soon as that verdict lands.
+ */
+function bringUpAutomatically(id: HarnessId, answer: HarnessStatus): HarnessStatus {
+  publishHarnessStatus(id, answer);
+  void byId[id]
+    .ensure()
+    .then(async (status) => {
+      if (id === "hermes") {
+        if (status.kind !== "ready") {
+          await fallBackToPi(status);
+          return;
+        }
+        // Hermes answered on its own: the note about it is no longer true.
+        setHarnessFallbackNote("pi", null);
+      }
+      publishHarnessStatus(id, status);
+    })
+    .catch(async () => {
+      if (id === "hermes") {
+        await fallBackToPi({ kind: "disconnected" });
+        return;
+      }
+      publishHarnessStatus(id, { kind: "disconnected" });
+    });
+  return answer;
+}
+
+/**
+ * The boot ensure, for the renderer's first read.
+ *
+ * `fallBackToPi` is set only by that boot read. A vault open has its own
+ * automatic path (`bringUpAutomatically`), and a `Recheck` from Settings is the
+ * operator diagnosing the agent they chose — it gets the agent's own answer and
+ * never a silent switch.
+ */
+export async function ensureActiveHarness(options?: {
+  fallBackToPi?: boolean;
+}): Promise<HarnessStatus> {
+  if (active === "hermes" && options?.fallBackToPi) {
+    let status: HarnessStatus;
+    try {
+      status = await byId.hermes.ensure();
+    } catch {
+      status = { kind: "disconnected" };
+    }
+    if (status.kind === "ready") {
+      setHarnessFallbackNote("pi", null);
+      return status;
+    }
+    return fallBackToPi(status);
+  }
+  return activeHarness().ensure();
+}
+
+/**
  * Switch companion from the app that is already open.
  *
  * The choice flips at once, the answer is whatever the target last reported
@@ -165,6 +282,7 @@ export async function switchHarness(id: HarnessId): Promise<HarnessStatus> {
   if (active === id) return lastHarnessStatus(id) ?? byId[id].status();
   active = id;
   hydrated = true;
+  setHarnessFallbackNote("pi", null);
   await rememberChoice(id);
   publishHarnessChanged({
     harness: id,
@@ -184,6 +302,11 @@ export async function switchHarness(id: HarnessId): Promise<HarnessStatus> {
  * persisted here — and the answer is always `switching`: a status from the
  * previous vault's agent is not this one's answer, even when the harness id
  * happens to be the same.
+ *
+ * This is an AUTOMATIC choice, so a bound Hermes that cannot start falls back
+ * to Pi (`bringUpAutomatically`) instead of opening the studio on an agent that
+ * cannot answer. Opening a vault is the operator asking to use their data, not
+ * asking for a gateway.
  */
 export async function applyHarnessSelection(id: HarnessId): Promise<HarnessStatus> {
   active = id;
@@ -192,7 +315,7 @@ export async function applyHarnessSelection(id: HarnessId): Promise<HarnessStatu
     harness: id,
     vaultId: currentVaultScope()?.id ?? null,
   });
-  return bringUpInBackground(id, { kind: "switching", harness: id });
+  return bringUpAutomatically(id, { kind: "switching", harness: id });
 }
 
 /**

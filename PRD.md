@@ -104,8 +104,9 @@ Each requirement is testable and names what makes it binding.
 
 ### The companion
 
-- **P11 — The studio does not open without the companion.** The built-in companion is Pi; Hermes
-  is an optional external sidekick. The renderer never holds a raw key.
+- **P11 — The studio opens without waiting for a companion.** The built-in companion is Pi;
+  Hermes is an optional external sidekick, and an unavailable Hermes is replaced by Pi at boot and
+  on vault open. The renderer never holds a raw key.
   ([`LAWS/COMPANION.md`](LAWS/COMPANION.md))
 - **P12 — Agents act through the same door and the same rules.** An agent may advise or own a
   domain; agent writes to doctrine, library, reviews, projects, goal records, Blueprint

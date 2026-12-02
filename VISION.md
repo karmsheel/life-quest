@@ -97,13 +97,13 @@ A pin board of spend and net worth is welcome, including on Overview after kit i
 A Home that feels like a metrics terminal is not.
 It does not restyle toward BERD glass, dot-grid, or novelty-first AI visuals.
 
-## The companion is required for the studio, and is not the product
+## The companion serves the studio, and is not the product
 
-The studio does not open without the companion.
+The studio opens without waiting for the companion.
 Capture is not the studio.
 LifeQuest owns the vault, the MCP door, and the UI.
 The companion owns the agent loop, memory, skills, and transcripts, wherever it runs.
-The built-in companion is Pi; a Hermes gateway on the operator's machine is an optional external sidekick.
+The built-in companion is Pi, and it answers when the chosen companion cannot start; a Hermes gateway on the operator's machine is an optional external sidekick.
 The desktop attaches to that profile if it is up and starts it if it is not.
 It does not bundle Hermes, and it does not kill a gateway it did not start.
 The renderer never holds the raw API key.
@@ -124,4 +124,4 @@ Personal material stays in the operator's vault folder and in OS secure storage.
 Laws name observable product invariants; token naming is not a law.
 
 A change aligns when it deepens a local vault's hold on vision, goals, projects, timeline, daily doing, or operator-owned domain data, for this operator or another, with Hermes in the studio loop, Decisions on document and kit-install writes, in-chat naming of conversational capture and script-block writes, and the live ledger remaining inside the vault folder.
-A change should be resisted when it lets the studio open without the companion, requires a passphrase to create a vault, silently replaces the app binary, turns a foreign calendar event into a Map task, adds a LifeQuest-hosted copy of the vault, puts the live ledger outside the vault folder, opens an embedded bank-login screen as the product, shares a vault across people, splits life into work and personal vaults as the product, restores sequential room locks, ships another desktop OS as the product, puts streaks on Daily Schedule, lets Hermes post money when amount or account is still missing, lets the phone post money without companion confirmation, lets an agent install a kit without a Decision, restores JSON as a silent git hook, or turns the shell into a chatbot, scoreboard, or hosted service.
+A change should be resisted when it lets a companion block the app, requires a passphrase to create a vault, silently replaces the app binary, turns a foreign calendar event into a Map task, adds a LifeQuest-hosted copy of the vault, puts the live ledger outside the vault folder, opens an embedded bank-login screen as the product, shares a vault across people, splits life into work and personal vaults as the product, restores sequential room locks, ships another desktop OS as the product, puts streaks on Daily Schedule, lets Hermes post money when amount or account is still missing, lets the phone post money without companion confirmation, lets an agent install a kit without a Decision, restores JSON as a silent git hook, or turns the shell into a chatbot, scoreboard, or hosted service.

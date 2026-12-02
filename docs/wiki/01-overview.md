@@ -159,10 +159,11 @@ the side switch and **Collapse chat**. See
 
 - Opening a vault is identity. No account, sign-in or hosted database is required
   ([LAWS/IDENTITY.md](../../LAWS/IDENTITY.md)).
-- The studio does not open without a companion
+- The studio opens without waiting for a companion
   ([LAWS/COMPANION.md](../../LAWS/COMPANION.md)). Pi is built in, so a fresh
   machine has a companion without installing anything; Hermes is an optional
-  external one.
+  external one, and an unavailable Hermes is replaced by Pi at boot and on vault
+  open.
 - Wings filter the rail, never a page's data ([LAWS/WINGS.md](../../LAWS/WINGS.md)).
 - The area lens is the data filter for area-scoped lists
   ([LAWS/DOMAIN-FILTER.md](../../LAWS/DOMAIN-FILTER.md)). **Life** is the union

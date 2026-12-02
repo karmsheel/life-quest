@@ -15,9 +15,9 @@ boundary, and the enforcement is in the main process.
 
 | What you control | Where you see it | Enforced in |
 |---|---|---|
-| The built-in companion's endpoint and key | The companion setup screen, and Settings → Hermes → **Companion** | `apps/desktop/electron/harness/pi-settings.ts` |
-| The Hermes API key | The companion setup screen when it is rejected, and the Hermes profile | `apps/desktop/electron/secrets.ts` |
-| Which companion runs | The setup screen's picker and Settings → Hermes → **Companion** | `apps/desktop/electron/harness/registry.ts` |
+| The built-in companion's endpoint and key | Settings → Hermes → **Built-in endpoint** | `apps/desktop/electron/harness/pi-settings.ts` |
+| The Hermes API key | The chat rail when it is rejected, and the Hermes profile | `apps/desktop/electron/secrets.ts` |
+| Which companion runs | Settings → Hermes → **Agents in this vault** | `apps/desktop/electron/harness/registry.ts` |
 | MCP doors and their bind errors | Settings → Hermes → **MCP doors** (`Local`, `Invite`) | `apps/desktop/electron/mcp-server.ts`, `pairing-door.ts` |
 | Agent pairing and grants | Agents, and the pairing Decision in Decisions | `apps/desktop/electron/pairing-secrets.ts`, `packages/vault-core/src/pairing-grant.ts` |
 | Update download and install | The rail's build number, Settings → Updates, the update band | `apps/desktop/electron/updater.ts`, `main.ts` |

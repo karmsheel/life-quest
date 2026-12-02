@@ -1139,7 +1139,13 @@ function registerIpcHandlers() {
     vault.connectedAgentsDropInvite(typeof id === "string" ? id : ""),
   );
 
-  ipcMain.handle("companion:ensure", () => harness.harnessEnsure());
+  ipcMain.handle(
+    "companion:ensure",
+    (_e, options?: { fallBackToPi?: boolean }) =>
+      harness.harnessEnsure({
+        fallBackToPi: options?.fallBackToPi === true,
+      }),
+  );
   ipcMain.handle("companion:status", () => harness.harnessStatus());
   // Which companion the studio talks to. Two, not a plugin system: the picker
   // is a choice between the built-in companion and the external sidekick.

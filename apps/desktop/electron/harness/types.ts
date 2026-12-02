@@ -30,6 +30,14 @@ export type HarnessReady = {
   detail: string;
   /** The pinned model is not in the catalog any more; every chat will fail. */
   modelWarning?: string;
+  /**
+   * An automatically chosen agent could not start and this one took over.
+   *
+   * It carries the failed agent's own sentence so the fallback is never silent:
+   * the chat rail shows it with the way to reconnect, and the operator does not
+   * have to switch agents to discover why the one they chose is not answering.
+   */
+  fallback?: { harness: HarnessId; message: string };
   // Hermes-only facts. Present only when `harness` is "hermes", because only a
   // profile-on-a-gateway has a port, a base url, or a child process.
   port?: number;

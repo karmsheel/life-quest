@@ -55,11 +55,12 @@
  *      `createVault()` world, `HERMES_HOME` is a temp dir with a stub `hermes`
  *      first on PATH, and the MCP doors are moved to free ports.
  *
- * The renderer lands on CompanionSetupScreen because this world has no
- * companion (no gateway is served). That is expected: the bridge is installed by
- * the preload on every page, so the rig drives the real IPC surface from that
- * screen. No fake Hermes/OpenAI gateway is needed, and nothing on that screen
- * calls decision:list — which is what makes the first call a true cold read.
+ * The renderer lands on the welcome route (see `BOOT_URL`), because the studio
+ * would read the Decision queue itself before this rig could. The bridge is
+ * installed by the preload on every page, so the rig drives the real IPC surface
+ * from there. No fake Hermes/OpenAI gateway is needed, and nothing on the
+ * welcome page calls decision:list — which is what makes the first call a true
+ * cold read.
  *
  * Run by `tests/decisions-list-cache-e2e.test.ts`, which builds the world and
  * passes it as `LQ_DECISIONS_CACHE_WORLD`:
@@ -82,6 +83,17 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const artifactsDir = path.join(here, "artifacts");
 const REPORT_NAME = "decisions-list-cache.json";
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL ?? "http://127.0.0.1:5173";
+/**
+ * The address the app is booted at.
+ *
+ * The product opens a recent vault on the dashboard, whose Dashboard card and
+ * inbox watcher both read the Decision queue — a warm cache before this rig's
+ * "cold" leg ever runs. The rig lands on the welcome route instead: the app
+ * still opens the vault in the main process, but no studio reader mounts, so
+ * the bridge call below is genuinely the first read. `#/welcome` is the
+ * product's own route, not a test-only surface.
+ */
+const BOOT_URL = `${DEV_SERVER_URL}/#/welcome`;
 
 /** The warm read must be far under a disk read; 150 ms is the task's bar. */
 const WARM_MAX_MS = 150;
@@ -310,7 +322,7 @@ async function run() {
     Object.keys(process.env).find((key) => key.toLowerCase() === "path") ??
     "PATH";
   process.env[pathKey] = `${world.binDir}${path.delimiter}${process.env[pathKey] ?? ""}`;
-  process.env.VITE_DEV_SERVER_URL = DEV_SERVER_URL;
+  process.env.VITE_DEV_SERVER_URL = BOOT_URL;
   if (!process.env.LIFEQUEST_E2E) {
     process.env.LIFEQUEST_E2E = JSON.stringify({
       userData: world.userData,
@@ -409,31 +421,18 @@ async function run() {
       }
     })()`;
     let vaultOpenedBy = "renderer";
-    try {
-      await waitFor(
-        win,
-        vaultOpenExpression,
-        "the app to open the throwaway vault",
-        60_000,
-        400,
-      );
-    } catch (bootError) {
-      const bootDiagnosticsAfter = await win.webContents.executeJavaScript(
-        bootDiagnostics,
-      );
+    if (world.openVaultViaBridge) {
+      // This world deliberately carries no recent vault (see the test's seed):
+      // a dashboard would read the queue itself before this leg. Open the SAME
+      // throwaway vault through the SAME real `vault:open` handler the app uses,
+      // so the memo sees a real open and no studio reader has mounted.
       const opened = await win.webContents.executeJavaScript(
         `(async () => { try { return await window.lifequest.vaultOpen(${JSON.stringify(world.vaultDir)}); } catch (error) { return { threw: String(error) }; } })()`,
-      );
-      const openedSummary = opened && opened.ok === true
-        ? { ok: true, rootPath: opened.value ? opened.value.rootPath : null }
-        : opened;
-      notes.push(
-        `the renderer did not open the vault on its own within 60 s (${bootError instanceof Error ? bootError.message : String(bootError)}); the rig opened it through window.lifequest.vaultOpen. boot: ${JSON.stringify({ before: bootDiagnosticsBefore, after: bootDiagnosticsAfter, opened: openedSummary })}`,
       );
       check(
         "the throwaway vault could be opened through the real bridge",
         Boolean(opened && opened.ok === true),
-        `vaultOpen(${world.vaultDir}) answered ${JSON.stringify(openedSummary)}; boot: ${JSON.stringify({ before: bootDiagnosticsBefore, after: bootDiagnosticsAfter })}`,
+        `vaultOpen(${world.vaultDir}) answered ${JSON.stringify(opened)}`,
       );
       await waitFor(
         win,
@@ -443,6 +442,42 @@ async function run() {
         400,
       );
       vaultOpenedBy = "rig";
+    } else {
+      try {
+        await waitFor(
+          win,
+          vaultOpenExpression,
+          "the app to open the throwaway vault",
+          60_000,
+          400,
+        );
+      } catch (bootError) {
+        const bootDiagnosticsAfter = await win.webContents.executeJavaScript(
+          bootDiagnostics,
+        );
+        const opened = await win.webContents.executeJavaScript(
+          `(async () => { try { return await window.lifequest.vaultOpen(${JSON.stringify(world.vaultDir)}); } catch (error) { return { threw: String(error) }; } })()`,
+        );
+        const openedSummary = opened && opened.ok === true
+          ? { ok: true, rootPath: opened.value ? opened.value.rootPath : null }
+          : opened;
+        notes.push(
+          `the renderer did not open the vault on its own within 60 s (${bootError instanceof Error ? bootError.message : String(bootError)}); the rig opened it through window.lifequest.vaultOpen. boot: ${JSON.stringify({ before: bootDiagnosticsBefore, after: bootDiagnosticsAfter, opened: openedSummary })}`,
+        );
+        check(
+          "the throwaway vault could be opened through the real bridge",
+          Boolean(opened && opened.ok === true),
+          `vaultOpen(${world.vaultDir}) answered ${JSON.stringify(openedSummary)}; boot: ${JSON.stringify({ before: bootDiagnosticsBefore, after: bootDiagnosticsAfter })}`,
+        );
+        await waitFor(
+          win,
+          vaultOpenExpression,
+          "the bridge to see the vault the rig opened",
+          30_000,
+          400,
+        );
+        vaultOpenedBy = "rig";
+      }
     }
     await sleep(1_000);
 
@@ -827,7 +862,7 @@ async function run() {
         profile: world.profile,
         vaultDir: world.vaultDir,
         vaultId: world.vaultId,
-        devServerUrl: DEV_SERVER_URL,
+        devServerUrl: BOOT_URL,
         seed: {
           total: seed.total,
           expectedStatuses: seed.expectedStatuses,

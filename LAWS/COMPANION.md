@@ -1,4 +1,6 @@
-The studio MUST NOT open without the companion.
+The studio MUST open without waiting for the companion.
+
+When the selected companion cannot start, the studio MUST answer with the built-in Pi companion.
 
 The companion MUST know what the page the operator is looking at is showing.
 

@@ -15,8 +15,9 @@ import { describe, it } from "node:test";
  * stderr, exit 1), an app prefs file that puts the companion on a profile no host
  * on this machine serves — and runs `e2e/companion-refusal.electron.mjs` inside
  * Electron. This file only decides whether the artifact says what the fix
- * claims: that the operator reads the CLI's own sentence, not the exit code it
- * fell back to, and that no gateway was restarted to get there.
+ * claims: that the refusal survives into the fallback the app settles on, that
+ * the app still opens its welcome card rather than a gate, and that no gateway
+ * was restarted to get there.
  *
  * WHY THIS RIG EXISTS
  *
@@ -56,17 +57,16 @@ import { describe, it } from "node:test";
  *   3. THE APP ATTACHED INSTEAD OF STARTING: a host that answered the attach probe
  *      would take the app down a green-by-accident path. The profile this run
  *      aims at exists only under its temp home, so every `/p/<name>/health` on
- *      the machine is a 404 — and the assertion that the status is
- *      `gateway_exited` is what proves the refusal path is the one that ran. The
- *      profile is seeded in the app's own prefs file, so a reading of the profile
- *      choice that lost it would put the app back on `lifequest`, onto whatever
- *      host is up, and fail this run.
- *   4. THE MESSAGE REACHED THE STATUS AND NOT THE SCREEN: the operator reads the
- *      setup screen. The artifact's `screen.body` is read out of the real window,
- *      and it must carry the CLI's sentence too.
- *   5. THE FIX IS MEASURED BY ACCIDENT: the body must not be an exit-code
- *      fallback, which is the exact string the unfixed app produced. That
- *      assertion is what fails when this rig is run against the old bundle.
+ *      the machine is a 404 — and the fallback status is what proves the refusal
+ *      path is the one that ran. The profile is seeded in the app's own prefs
+ *      file, so a reading of the profile choice that lost it would put the app
+ *      back on `lifequest`, onto whatever host is up, and fail this run.
+ *   4. THE GATE CAME BACK: the app must open its welcome card. The artifact's
+ *      `screen.heading` is read out of the real window; a companion-gate heading
+ *      or its Recheck control fails the run.
+ *   5. THE FIX IS MEASURED BY ACCIDENT: the fallback detail must not be an
+ *      exit-code fallback, which is the exact string the unfixed app produced.
+ *      That assertion is what fails when this rig is run against the old bundle.
  *   6. THE HOST IS RESTARTED: the app may not reach for `gateway restart` or
  *      `gateway start` against a host it did not start. The artifact's CLI log
  *      must show exactly one `ensure` and neither of those verbs.
@@ -100,6 +100,8 @@ type Report = {
   result: {
     ran: boolean;
     kind: string | null;
+    /** The failed agent's sentence, carried by the agent that took over. */
+    fallback: { harness: string | null; message: string } | null;
     detail: string;
     cliPath: string | null;
     cliPathLines: string[];
@@ -109,6 +111,8 @@ type Report = {
       body?: string;
       bodyLines?: number;
       recheck?: string;
+      railNotes?: string[];
+      railFallback?: string | null;
       splashHidden?: boolean;
     };
     notes: string[];
@@ -222,53 +226,61 @@ describe("companion refusal e2e", () => {
       0,
       "the app started a gateway that was already running",
     );
+    // ── the app settled on Pi, not on the gate ───────────────────────────────
+    //
+    // This world has no vault and no Pi endpoint, so the settled answer is Pi's
+    // own `needs_setup` — but the refused Hermes rides it as a fallback. A run
+    // that still reports `gateway_exited` attached where it should have started
+    // a gateway; a run that reports a bare `needs_setup` never carried the
+    // refusal forward.
+    assert.equal(report.result.kind, "needs_setup", `the app settled on ${report.result.kind}`);
+    assert.ok(report.result.fallback, "the fallback that carried the refusal is missing");
     assert.equal(
-      report.result.kind,
-      "gateway_exited",
-      `the app reported ${report.result.kind} instead of the refusal; it attached where it should have started a gateway`,
+      report.result.fallback.harness,
+      "hermes",
+      `the fallback names ${report.result.fallback.harness}, not the agent that failed`,
     );
 
     // ── the operator gets the CLI's own words ────────────────────────────────
     //
     // The refusal is printed on stdout, which the app used to leave unread.
+    const refusal = report.result.fallback.message;
     assert.ok(
-      report.result.detail.includes(ENSURE_SENTENCE),
-      `the ensure refusal the app used to swallow is missing: ${JSON.stringify(report.result.detail)}`,
+      refusal.includes(ENSURE_SENTENCE),
+      `the ensure refusal the app used to swallow is missing: ${JSON.stringify(refusal)}`,
     );
     assert.doesNotMatch(
-      report.result.detail.trim(),
+      refusal.trim(),
       BARE_FALLBACK,
-      "the detail is still nothing but an exit-code fallback",
+      "the fallback detail is still nothing but an exit-code fallback",
     );
 
-    // ── and the SCREEN shows it, which is where the operator was reading ─────
+    // ── and the app went forward ─────────────────────────────────────────────
+    //
+    // The old behaviour was a blocking "LifeQuest companion" card with a
+    // Recheck button. The operator now reads their own welcome card and can
+    // create or open a vault whatever the companion is doing.
     assert.equal(
       report.result.screen.heading,
-      "LifeQuest companion",
-      `the setup screen did not render: ${JSON.stringify(report.result.screen)}`,
-    );
-    assert.equal(
-      report.result.screen.lead,
-      "Hermes gateway exited",
-      `the setup screen's lead line changed: ${JSON.stringify(report.result.screen.lead)}`,
-    );
-    assert.ok(
-      (report.result.screen.body ?? "").includes(ENSURE_SENTENCE),
-      `the setup screen did not show Hermes' ensure refusal: ${JSON.stringify(report.result.screen.body)}`,
+      "LifeQuest",
+      `the app did not open its welcome card: ${JSON.stringify(report.result.screen)}`,
     );
     assert.notEqual(
-      report.result.screen.body,
-      "hermes gateway start exited 1",
-      "the setup screen still shows the bare exit code the operator reported",
+      report.result.screen.lead,
+      "Hermes gateway exited",
+      "the refusal is still painted as a blocking companion card",
     );
-    // The screen keeps the operator's way out of a stuck connect.
-    assert.equal(report.result.screen.recheck, "Recheck", "the Recheck control is missing");
-    // A refusal is a blocking kind, so the cold-start splash stands down and this
-    // message is the thing on screen rather than something behind it.
+    assert.notEqual(
+      report.result.screen.recheck,
+      "Recheck",
+      "the companion gate's Recheck control is still on screen",
+    );
+    // The cold-start splash stands down, so the operator is looking at the app
+    // and not at a splash covering it.
     assert.equal(
       report.result.screen.splashHidden,
       true,
-      "the cold-start splash never stood down, so none of this text is on screen",
+      "the cold-start splash never stood down, so the app is not actually on screen",
     );
   });
 });

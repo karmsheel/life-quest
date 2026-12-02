@@ -356,8 +356,8 @@ a {
 }
 
 /* —— Welcome —— */
-/* The boot surfaces — the vault picker and the companion setup screen — wear the
-   same frame as the workspace sheet: no gap under the titlebar (the pane meets the
+/* The welcome surface — the vault picker — wears the same frame as the workspace
+   sheet: no gap under the titlebar (the pane meets the
    strip directly), and no mat at all on the other three sides, where the pane
    reaches the window's own edges. Square and unshadowed like the sheet: a corner
    radius on a box flush with the window's edge shows the canvas through the notch
@@ -9737,186 +9737,6 @@ a.home-mini-list__link:hover {
   text-transform: uppercase;
 }
 
-/* —— Companion profile picker (setup screen + Settings → Hermes) ——
-   One Hermes profile runs the companion. These cards are the whole surface for
-   choosing it: radio semantics, because the choice is remembered and re-seeds
-   the profile, and a disabled card while an ensure is in flight, because a
-   second switch would race the first.
-
-   Cards, not full-width rows: a stack of page-wide bars took the whole width of
-   the settings page for a four-item choice. These are short profile cards — an
-   avatar, the name, where the profile lives — as many to a row as fit. */
-.companion-profile-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  max-width: 54rem;
-}
-
-.companion-profile-picker__lead {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
-.companion-profile-picker__lead svg {
-  flex: 0 0 auto;
-  margin-top: 0.15rem;
-}
-
-.companion-profile-picker__lead span {
-  min-width: 0;
-}
-
-.companion-profile-picker__lead code {
-  font-size: 0.78rem;
-}
-
-.companion-profile-picker__empty {
-  margin: 0;
-  font-size: 0.8125rem;
-}
-
-.companion-profile-list,
-.companion-profile-create {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
-  gap: 0.5rem;
-}
-
-.companion-profile-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 0.55rem;
-  width: 100%;
-  padding: 0.5rem 0.6rem;
-  text-align: left;
-  background: var(--card);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-sm);
-  color: var(--fg);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-
-.companion-profile-row:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 6%, var(--card));
-  border-color: var(--border);
-}
-
-.companion-profile-row:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.companion-profile-row--active {
-  background: color-mix(in srgb, var(--accent) 7%, var(--card));
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-
-.companion-profile-row--create {
-  background: transparent;
-  border-style: dashed;
-}
-
-.companion-profile-row--create:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-}
-
-.companion-profile-row__avatar {
-  display: grid;
-  place-items: center;
-  width: 1.9rem;
-  height: 1.9rem;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.companion-profile-row--active .companion-profile-row__avatar {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
-.companion-profile-row__body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-}
-
-.companion-profile-row__name {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.companion-profile-row__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.companion-profile-row__tag {
-  flex: 0 0 auto;
-  padding: 0.05rem 0.35rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  font-size: 0.6rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.companion-profile-row__desc {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 0.7rem;
-  line-height: 1.4;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The card's radio: an empty ring on every card, a filled check on the chosen
-   one. The word "In use" stays in the card for a screen reader, where a ring
-   cannot say what it means; on screen the ring is the affordance and the
-   second column belongs to the name and its path. */
-.companion-profile-row__in-use,
-.companion-profile-row__pick {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 1.15rem;
-  height: 1.15rem;
-  border-radius: 50%;
-}
-
-.companion-profile-row__in-use {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
-.companion-profile-row__pick {
-  border: 1px solid var(--border);
-}
-
 /* A transcript reads like a chat: it rests on the composer and grows upward
    from it, so a short one — a previous session with three bubbles in it — does
    not hang under the thread header with the composer a screen away.
@@ -15031,6 +14851,18 @@ button.chat-panel__activity-line:hover {
 
 .chats-rail__error p {
   margin: 0 0 0.25rem;
+}
+
+/* Not a failure of the agent in front: the agent that took over is fine, and
+   this is the sentence of the one it replaced. Neutral ink, not danger. */
+.chats-rail__error--fallback {
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.chats-rail__error--fallback strong {
+  color: var(--text);
+  font-weight: 600;
 }
 
 /* —— The dock's tabs ————————————————————————————————————————————————

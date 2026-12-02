@@ -4,9 +4,10 @@
 // functions keep their old names in spirit — ensure, status, sessions, catalog,
 // chat, approve, stop — so the diff at every call site is one identifier, and
 // the renderer never learns which harness answered.
-import { activeHarness } from "./registry.ts";
+import { activeHarness, activeHarnessId, ensureActiveHarness } from "./registry.ts";
 import type { ChatStreamEvent, CompanionInstructionsInput, CompanionRuntimeOverride, TurnAttachment } from "../companion-client.ts";
 import type { HarnessStatus, SessionPatch } from "./types.ts";
+import { lastHarnessStatus } from "./status-bus.ts";
 
 export {
   activeHarnessId,
@@ -19,8 +20,27 @@ export {
 } from "./registry.ts";
 export { onHarnessStatusChanged } from "./status-bus.ts";
 
-export const harnessEnsure = () => activeHarness().ensure();
-export const harnessStatus = () => activeHarness().status();
+/**
+ * Bring the active companion up.
+ *
+ * The boot read sets `fallBackToPi`: an automatic choice that cannot start is
+ * replaced by Pi rather than left answering nothing. Settings' Recheck omits
+ * it, so diagnosing the agent the operator picked never moves them off it.
+ */
+export const harnessEnsure = (options?: { fallBackToPi?: boolean }) =>
+  ensureActiveHarness(options);
+/**
+ * The status the app answers a read with.
+ *
+ * The bus is the app's status ledger, so it is the right source for the ACTIVE
+ * agent: a status published with extra facts (the fallback sentence an
+ * automatic switch attaches to Pi) must survive a later `companion:status`
+ * read, and the harness's own `status()` only remembers the object its ensure
+ * built. Before the first answer the bus is empty and the harness's default is
+ * still the honest one.
+ */
+export const harnessStatus = () =>
+  lastHarnessStatus(activeHarnessId()) ?? activeHarness().status();
 export const harnessStatusMessage = (status: HarnessStatus) =>
   activeHarness().statusMessage(status);
 

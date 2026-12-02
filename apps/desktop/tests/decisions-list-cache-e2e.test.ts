@@ -74,8 +74,9 @@ import {
  *      leg runs the SAME read after a non-decision write and requires it to be
  *      slow again; that is the control.
  *   4. The cold read was already warm because some renderer path read the list
- *      first. The world boots onto CompanionSetupScreen (no companion), which
- *      has no Decision reader, and the cold leg asserts a real disk read
+ *      first. The world boots onto the welcome route (the studio would read the
+ *      queue itself), which has no Decision reader, and the cold leg asserts a
+ *      real disk read
  *      (>= 300 ms or >= 3x the warm read). A pre-warmed first read fails loudly.
  *   5. A resolve is only checked for status. The check also compares the listed
  *      `resolvedAt` to the value the write returned, and requires the patched
@@ -543,20 +544,19 @@ async function buildWorld(): Promise<World> {
 
   const seed = await seedVault(vaultDir);
 
-  // The same shape the other real-main rigs write, with one real vault entry so
-  // the app auto-opens it.
+  /*
+   * No recent vault, on purpose. The app opens a recent vault on the dashboard,
+   * whose card and inbox watcher both read the Decision queue — a warm memo
+   * before this rig's "cold" leg could run. The rig opens the SAME throwaway
+   * vault through the real `vault:open` bridge instead; the renderer stays on
+   * the welcome route (its own route, not a test-only surface) because it never
+   * asked for a snapshot, so no studio reader mounts.
+   */
   fs.writeFileSync(
     path.join(userData, "recent.json"),
     `${JSON.stringify(
       {
-        recent: [
-          {
-            id: vault.id,
-            name: vault.name,
-            path: vaultDir,
-            lastOpenedAt: new Date().toISOString(),
-          },
-        ],
+        recent: [],
         activeDomainByVaultId: {},
         deadlineDismissedOnByVaultId: {},
         deadlineNotifiedOnByVaultId: {},
@@ -584,6 +584,7 @@ async function buildWorld(): Promise<World> {
         profile: PROFILE,
         mcpPorts,
         seed,
+        openVaultViaBridge: true,
       },
       null,
       2,

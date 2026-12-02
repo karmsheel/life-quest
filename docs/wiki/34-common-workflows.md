@@ -8,11 +8,13 @@ Return to [Wiki home](./index.md).
 
 ## Set up LifeQuest from zero
 
-1. Launch LifeQuest. If no companion is configured, the **LifeQuest companion**
-   screen opens. Pick **Pi** (its blurb reads **Built in**) to use the built-in companion, or
-   **Hermes** (**External sidekick**), which needs the Hermes CLI on your PATH.
-2. For Pi, fill in **Endpoint**, **Model**, **Name** and, if the server needs one,
-   **API key**. A local server works without a key. Choose **Save and connect**.
+1. Launch LifeQuest. The app opens without waiting for a companion; a vault starts
+   on the built-in **Pi**, and a Hermes that cannot start is replaced by Pi at
+   boot and on vault open.
+2. For Pi, open **Settings → Hermes → Built-in endpoint** and fill in **Endpoint**,
+   **Model**, **Name** and, if the server needs one, **API key**. A local server
+   works without a key. Choose **Save and connect**. Until then the **Chats** list
+   says the model is missing and links to the same form.
 3. Choose **Create vault** and pick an empty folder. The vault seeds the base area
    **Life** and seven areas that exist on disk but stay locked: Health, Mind,
    Finance, Business, Relationships, Spiritual and Career.
@@ -23,7 +25,7 @@ Return to [Wiki home](./index.md).
 5. The card becomes a receipt — *"After analyzing our conversation, I've opened up
    the Health and Business areas for you."* — with one **Continue**. That is the
    acknowledgement; nothing else is asked.
-6. Read [Getting started](./02-getting-started.md) for the setup screen's failure
+6. Read [Getting started](./02-getting-started.md) for the companion's failure
    messages and where the vault and app data live.
 
 ## Unlock an area
@@ -274,10 +276,10 @@ Full detail: [Agents](./25-agents.md), [Decisions](./23-decisions.md).
    vault** or **Use an existing agent…** in the same section — see
    [Companion](./24-companion.md). Adding one to this vault does not add it to
    another.
-5. On a fresh machine the same setup is offered before the vault opens, under the
-   **LifeQuest companion** heading, with **Recheck** as the retry. The setup
-   screen's picker is the boot choice; opening a vault applies that vault's own
-   agent.
+5. On a fresh machine Pi's setup is offered in **Settings → Hermes → Built-in
+   endpoint**; the studio is already open. Opening a vault applies that vault's own
+   agent, and an automatic Hermes that cannot start falls back to Pi without a
+   screen in between.
 
 Full detail: [Companion](./24-companion.md), [Settings](./28-settings.md).
 
