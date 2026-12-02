@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-01 · master `2b91161`
+Last updated: 2026-12-02 · master `8737fd8`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,18 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **One-click updates, the way Cloudroom does them.**
-  branch: `feat/electron-updater` · scope: `apps/desktop/electron/{updater,main,preload}.ts`,
-  `src/components/shell/{UpdateBanner,UpdateDialog,UpdateBadge}.tsx`,
-  `src/state/UpdateProvider.tsx`, `electron-builder.yml`, `scripts/release.mjs`, the update
-  rigs · change: the updater is `electron-updater` on a `latest.yml` feed published with each
-  release; the download starts on its own and is verified against the feed's sha512; one band
-  with **Restart to update** replaces the dialog's download/install/confirm/wizard chain, and
-  `quitAndInstall(true, true)` installs silently and reopens the app · proof:
-  `apps/desktop/e2e/artifacts/update-install.json` plus the poll/badge reports, green; the
-  Windows release build now emits `latest.yml` and the blockmap (proved on the Linux builder),
-  but the silent upgrade itself — one click, no wizard, the app reopening — is still owed on a
-  real Windows machine before the next release.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -36,10 +25,6 @@ command and artifact that show it works), and the **plan** or spec it follows.
    branch: `audit/implicit-invariants` (0 commits ahead, 309 behind master) · it holds no work;
    either start the audit it was made for or remove the worktree so `git worktree list` is the
    real queue again.
-3. **Keep the update-badge fixtures ahead of the build.** Done inside the update branch: the
-   badge rig now derives its offer from `package.json`'s version, so the guard cannot fail on a
-   version bump again.
-
 ## Blocked
 
 - **None** with a stated blocker. The stale docs branch above is a *decision*, not blocked
@@ -49,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-02 | One-click updates: `electron-updater` on a `latest.yml` feed published with each release, background download verified against the feed's sha512 and differential through the blockmap, and one **Restart to update** band in place of the dialog's download/install/confirm/wizard chain; `quitAndInstall(true, true)` upgrades silently and reopens the app. The badge rig now derives its offer from `package.json` | merge `8737fd8` · `apps/desktop/e2e/artifacts/update-install.json`, `update-poll.json`, `update-badge.json`, `security-fort-knox.json`; `apps/desktop/release/latest.yml` from the Linux release build. **Owed:** the silent upgrade on a real Windows machine before the next release |
 | 2026-12-01 | v0.4.1: the post-update **What's new** sheet; the area lens as one square-top pill that spells every name; a page walk leaves full-screen chat; the Dashboard's Today & this week as two area-filterable lanes; the review checklist above one-line tabs; the journal as a page inside Documents, the shelf row opening the day in focus mode; a changed-on-disk notice that only reports an outside edit | tag `v0.4.1` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-01 | The journal is a page inside **Documents** (a section: the row opens the library, its chevron folds the pages inside it) and the shelf's **Daily Journal** row opens the day in focus mode; the act is back on the box's foot and the focus key wears no frame. Three rigs master was already red on came back green with it | merge `fc81c1a` · `apps/desktop/e2e/artifacts/daily-note.{json,png}`, `daily-note-focus.{json,png}`, `automation.{json,png}` |
 | 2026-11-30 | The area lens reads every area name in full, divides neighbouring areas with a hairline, lifts a 1.5× LIFE mark over the page edge, and becomes one filled pill with square top corners, rounded bottom corners and no page-ink connector | merge `a14bc3a` · `apps/desktop/e2e/artifacts/domain-lens.json`, `domain-lens-strip.png` |
