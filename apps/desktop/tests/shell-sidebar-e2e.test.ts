@@ -2606,9 +2606,10 @@ describe("shell sidebar (docked rail)", () => {
         `${name}: the dock's action band is not one step below the mat (${skin.surfaces.dockActions} vs mat ${skin.surfaces.chrome} / page ${skin.surfaces.page})`,
       );
       // A skin may declare that its night ladder runs inverted: a faithful copy
-      // of an upstream theme that puts its cards *below* its page. GitHub Dark
-      // Default does, and `nous` forks it, so the palette is kept and the
-      // direction declared rather than bent. See `darkLadder` on `ForgeSkin`.
+      // of an upstream theme that puts its cards *below* its page. The palette
+      // is then kept and the direction declared rather than bent. No shipped
+      // skin does today — `nous` keeps GitHub's inks but is re-seated on the
+      // standard ladder. See `darkLadder` on `ForgeSkin`.
       const inverted =
         BUILTIN_SKIN_LIST.find((candidate) => candidate.name === name)?.darkLadder ===
         "inverted";

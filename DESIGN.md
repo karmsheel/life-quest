@@ -2,7 +2,7 @@
 
 This is the normative design contract for the shipped studio. It says which names to use, what ships, and what not to do; the values themselves live in `apps/desktop/src/styles/tokens.css`. Every feature file, skin, theme file and agent adding UI follows it.
 
-Last verified: 2026-11-27 · LifeQuest 0.3.5 · screenshots captured 2026-11-21 to 2026-11-27 from rigs run on `master`.
+Last verified: 2026-12-01 · LifeQuest 0.4.1 · screenshots captured 2026-11-21 to 2026-12-01 from rigs run on `master`.
 
 **Scope and sources:** `apps/desktop/src/styles/tokens.css` (all token values and the day/night blocks), `apps/desktop/src/styles/global.css` (the component CSS the values dress), the operator wiki pages [The studio](docs/wiki/03-the-studio.md) and [Customizations](docs/wiki/37-customizations.md), [PRD.md](PRD.md) for product context and [VISION.md](VISION.md) for brand personality. The contract started as [BERD systems phase 1](docs/superpowers/specs/2026-09-02-berd-systems-phase-1-design.md) and [BERD visuals phase 2](docs/superpowers/specs/2026-09-03-berd-visuals-phase-2-design.md); **BERD** is block/berd's published design contract, used here as a systems reference (layered tokens, a closed primitive menu, enforcement) plus a selected subset of its visuals (canvas/sheet ladder, concentric radii, pill buttons) — never its gray workbench, glass chrome or dot-grid.
 
@@ -27,8 +27,8 @@ Last verified: 2026-11-27 · LifeQuest 0.3.5 · screenshots captured 2026-11-21 
 
 ![The same shell in the night ladder](docs/design/screens/studio-night.png)
 
-*The same shell at night in the `Nous` skin, whose declared ladder is inverted. Rig
-`shell-sidebar.electron.mjs`, captured 2026-11-24.*
+*The same shell at night in the `Nous` skin: the page canvas is the darkest surface. Rig
+`nous-night.electron.mjs`, captured 2026-12-01.*
 
 ![The Goals content page](docs/design/screens/goals-density.png)
 
@@ -92,7 +92,7 @@ captured 2026-11-30.*
 | State Color | Red/green/blue/amber mean state, not decoration. |
 | Theme Provider | Named skins fill the contract; the provider never synthesizes a palette from one hex. |
 | Raw Color | Hex only in primitives and palettes. |
-| Dark Ladder | At night the page is darkest: sheet and dock paint `--background`, cards/panels step up, mat wears `--muted-surface`; never paint a card or the mat below the page. **Named exemption:** a faithful copy of an upstream theme may declare `darkLadder: "inverted"` and keep that theme's elevation direction; `nous` does. The mat still lifts off the page either way, and both rigs assert the declared direction rather than skipping it. |
+| Dark Ladder | At night the page is darkest: sheet and dock paint `--background`, cards/panels step up, mat wears `--muted-surface`; never paint a card or the mat below the page. **Named exemption:** a faithful copy of an upstream theme may declare `darkLadder: "inverted"` and keep that theme's elevation direction; no shipped theme does — `nous` keeps GitHub's inks but is re-seated on the standard ladder. The mat still lifts off the page either way, and both rigs assert the declared direction rather than skipping it. |
 | Palette-Only Skin | A skin carries a palette and, optionally, font stacks only — no layout, radii, motion, imagery or `[data-skin]` CSS layer. The one exception ever granted (Nous's type, orbit art, mat texture) was retired when Nous became the Hermes Desktop preset. The theme-file rule is the one surface allowed past this, and only through declared enums. |
 | Scrollbar Is Chrome | Every native scroller wears the app's bar: `0.5rem`, transparent track, pill thumb quiet at rest and strengthened when its own region is hovered, then again under the pointer. Ink is `--scrollbar-thumb`; geometry is fixed at rest and on hover so strengthening cannot reflow content. A custom scrollbar follows its own region, never hover anywhere in the app. **Deliberate difference from Hermes:** Hermes hides the thumb until hover, which reads as "no scrollbar"; this app keeps the shape and keeps the bar findable. |
 
@@ -105,10 +105,10 @@ captured 2026-11-30.*
 | Hermes id | `nous` |
 | Idea | "GitHub chrome, Nous blue accent" |
 | Light | GitHub Light Default + `#0053fd` |
-| Dark | GitHub Dark Default + `#4a84fe` |
+| Dark | GitHub Dark Default + `#4a84fe`, re-seated on the page-darkest ladder |
 | Brand blue | the accent only (`presets.ts:31-32, 65-73, 93-104`) |
 
-Two deliberate mappings. **`background` and `card` are swapped in the light palette:** LifeQuest's mat is `background` and the sheet is `card`, while Hermes has no ladder; read straight across, Nous would paint a white rail around a grey sheet, so Hermes's page white goes in `card` and its grey sidebar in `background`. **`nous` declares `darkLadder: "inverted"`**, because GitHub Dark Default puts its cards (`#010409`) below its page (`#0d1117`); see the Dark Ladder exemption.
+Two deliberate mappings. **`background` and `card` are swapped in the light palette:** LifeQuest's mat is `background` and the sheet is `card`, while Hermes has no ladder; read straight across, Nous would paint a white rail around a grey sheet, so Hermes's page white goes in `card` and its grey sidebar in `background`. **Night is re-seated on the LifeQuest ladder:** GitHub Dark Default puts its cards (`#010409`) below its page (`#0d1117`), so Nous night takes GitHub's darkest ink (`#010409`) as the page and its canvas default (`#0d1117`) as the card step; the mat is the blend between them. The page is therefore the darkest surface in the window, as it is in Forge, and `nous` no longer declares `darkLadder: "inverted"`.
 
 ### Blending: OKLab, not sRGB
 

@@ -41,7 +41,11 @@ import { applyAppSkin } from "./apply-app-skin";
 import "@/styles/global.css";
 
 // The app's own skin first, so the canvas paints the palette the operator runs.
-const skinName = applyAppSkin("dark");
+// A driver may name the palette (`?skin=nous`) when the surface under review is
+// one operator's theme; the helper persists it so ThemeProvider's first render
+// agrees with what was painted here.
+const requestedSkin = new URLSearchParams(location.search).get("skin");
+const skinName = applyAppSkin("dark", requestedSkin);
 
 const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 
@@ -249,6 +253,13 @@ const bridge: Record<string, unknown> = {
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},
+  // The shipping `ThemeProvider` reads the profile's theme directory and
+  // subscribes for writes. A design surface has no profile: an empty list and
+  // no kept file are the honest answers, and `onThemesChanged` must hand back
+  // an unsubscribe or the provider's cleanup throws and unmounts the page.
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  onThemesChanged: () => () => {},
   domainGetActive: () => ok(null),
   decisionList: () => ok([]),
   logList: () => ok([]),
