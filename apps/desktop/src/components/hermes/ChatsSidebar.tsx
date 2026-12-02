@@ -27,6 +27,7 @@ import { companionStatusSummary } from "@/lib/companion-status-copy";
 import { SESSION_ICON } from "@/lib/session-icon";
 import { platformMarkFor } from "@/lib/platform-mark";
 import { useConfirm } from "@/components/ui/useConfirm";
+import { Button } from "@/components/ui/Button";
 import { Link } from "react-router-dom";
 import {
   formatSessionWhen,
@@ -800,8 +801,13 @@ export function ChatsSidebar() {
         )}
       </header>
 
-      <button
-        type="button"
+      {/* The one write that starts a chat wears the raised key's shape and
+          black lift, but keeps its own colour: a dark gray face rather than the
+          skin's accent, outlined in the live theme's accent. Opening a chat is
+          a permanent act, so the key should not be repainted by each palette
+          the operator tries. */}
+      <Button
+        variant="raised-neutral"
         className="chats-rail__new"
         aria-label="New chat"
         title="New chat"
@@ -809,7 +815,7 @@ export function ChatsSidebar() {
       >
         <SquarePen size={15} aria-hidden />
         <span>New chat</span>
-      </button>
+      </Button>
 
       {agentTrouble && agentStatus ? (
         <div className="chats-rail__error" role="status">

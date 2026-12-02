@@ -11,6 +11,7 @@ import { UpdateBadge } from "./UpdateBadge";
 import { VaultChip } from "./VaultChip";
 import { NAV_ITEMS, type NavItem } from "./nav-items";
 import { useWing } from "./WingProvider";
+import { isSheetPath } from "./useSheetBackground";
 import { useNavDock } from "@/state/NavDockProvider";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { WingTabs } from "./WingTabs";
@@ -39,11 +40,23 @@ function isWithin(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** The groups whose pages hold this route, so the rail can open around them. */
+/**
+ * The groups whose pages hold this route, so the rail can open around them.
+ *
+ * A section's own row is one of its pages — Documents opens the library, and the
+ * library is part of the section's space — so both the row's `href` and every
+ * child's are matched, not only the sub-pages. Without the row's own href the
+ * section would fold under the operator the moment they pressed its row, because
+ * the library's address names no child.
+ */
 function groupsForPath(pathname: string): string[] {
-  return NAV_ITEMS.filter(
-    (item) => item.children?.some((child) => isWithin(pathname, child.href)) ?? false,
-  ).map((item) => item.id);
+  return NAV_ITEMS.filter((item) => {
+    if (!item.children?.length) return false;
+    return (
+      isWithin(pathname, item.href) ||
+      item.children.some((child) => isWithin(pathname, child.href))
+    );
+  }).map((item) => item.id);
 }
 
 export function NavRail() {
@@ -126,22 +139,27 @@ export function NavRail() {
   /**
    * The rail's sections that are open, by row id.
    *
-   * A row with sub-pages is a section, and a section is closed until the
-   * operator opens it or walks into it: landing on one of its pages opens the
-   * group around it, so the row that is lit is always one the operator can see
-   * the name of. Folding is the operator's own act, and it stays folded until
-   * they walk into the group again (see `groupsForPath`).
+   * A row with sub-pages is a section, and a section is open only while the page
+   * belongs to it: landing on one of its pages opens the group around it, and
+   * walking to a page outside it folds the group again. That is what keeps the
+   * rail honest about where the operator is — Documents used to stay unfolded
+   * after they moved to another wing, leaving a section open beside a page it
+   * does not hold. The fold is still the operator's own act while they stay on
+   * the page: the chevron can hide a section without leaving it, and that choice
+   * survives until the next navigation (see `groupsForPath`).
    */
   const [openGroups, setOpenGroups] = useState<string[]>(() =>
     groupsForPath(location.pathname),
   );
   useEffect(() => {
-    const ids = groupsForPath(location.pathname);
-    if (ids.length === 0) return;
-    setOpenGroups((prev) => {
-      const missing = ids.filter((id) => !prev.includes(id));
-      return missing.length > 0 ? [...prev, ...missing] : prev;
-    });
+    // A sheet is a surface over the page, not a page: opening Settings,
+    // Decisions or the quick journal must not fold the section the operator is
+    // reading behind it. Only a real navigation moves the rail.
+    if (isSheetPath(location.pathname)) return;
+    // Exactly the groups the new page belongs to, not the union with the last
+    // page's: a section the operator has left is folded, and every other open
+    // section in the rail is folded with it.
+    setOpenGroups(groupsForPath(location.pathname));
   }, [location.pathname]);
 
   const setGroupOpen = (id: string, open: boolean) =>

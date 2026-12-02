@@ -13,7 +13,9 @@
  * (`daily-note-editing.png`), the writing line a save landed in without touching
  * it (`daily-note-midsentence.png`), the Review panel (`daily-note-panel.png`),
  * the journal index's own folder panel with a week opened
- * (`daily-note-history.png`), the wide page twice — the index and the box as one
+ * (`daily-note-history.png`), the rail after leaving Documents for the
+ * Dashboard with the section folded (`daily-note-rail-folded.png`), the wide
+ * page twice — the index and the box as one
  * centred block with the dock on its shipped side
  * (`daily-note-split-right.png`) and swapped (`daily-note-split-left.png`), and
  * the day's page with a soft-wrapped paragraph open as its writing line, the
@@ -148,6 +150,13 @@
  *     a loose table floating in the margin, a panel at the page's prose scale, or
  *     a row that escapes its frame all fail here. The artifact is the panel's own
  *     picture, cropped to its frame with a week opened.
+ *
+ * 26. The rail's sections follow the page. The Documents section opens around
+ *     the journal and stays open while the operator moves between the library
+ *     and the day; navigating to a page it does not hold — the Dashboard here —
+ *     folds it, and coming back opens it again. Read from the rail's own
+ *     `data-group-open` and its rendered sub-pages, so a section left unfolded
+ *     beside a page it does not hold is the failure this catches.
  *
  * NOT covered here: that the note reaches disk as `notes/daily/{date}.md`, that a
  * second write edits one file, and that a review's period pack reads the window
@@ -1704,6 +1713,111 @@ async function main() {
     );
   }
 
+  // Walking to another Home page folds the section: the rail must not keep the
+  // library open beside a page it does not hold. The walk is driven through the
+  // rail's own links — the operator's gesture, not a routed shortcut — and the
+  // destination stays in the same wing, so the Documents row is still on the
+  // rail to be read.
+  const navClick = async (href, label) => {
+    const clicked = await win.webContents.executeJavaScript(`(() => {
+      const link = Array.from(document.querySelectorAll(".nav-rail__link")).find(
+        (a) => (a.getAttribute("href") ?? "").endsWith(${JSON.stringify(href)}),
+      );
+      if (!link) return false;
+      link.click();
+      return true;
+    })()`);
+    if (!clicked) failure(`the rail has no ${label} link to click (${href})`);
+    return clicked;
+  };
+
+  await navClick("/home", "Dashboard");
+  await waitFor(
+    win,
+    `window.dailyNotePath === "/home" && Boolean(document.querySelector('[data-testid="away-page"]'))`,
+    "the away page",
+  );
+  await settle(win);
+  const away = await sample(win);
+  checks.documentsAway = {
+    route: away.route,
+    open: away.documents?.open ?? null,
+    pages: (away.documents?.pages ?? []).length,
+  };
+  if (checks.documentsAway.open !== "false" || checks.documentsAway.pages !== 0) {
+    failure(
+      `the Documents section stayed open=${JSON.stringify(checks.documentsAway.open)} with ${checks.documentsAway.pages} page(s) on ${JSON.stringify(checks.documentsAway.route)} — a section must fold when the operator leaves it`,
+    );
+  }
+  // The fold's own picture: the rail, cropped from the away state, so the
+  // artifact shows Documents closed beside a page it does not hold.
+  const foldedRailBox = await win.webContents.executeJavaScript(`(() => {
+    const r = document.querySelector(".nav-rail")?.getBoundingClientRect();
+    return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+  })()`);
+  if (!foldedRailBox) {
+    failure("the rail's box could not be measured for its folded picture");
+  } else {
+    const foldedRailShot = await win.webContents.capturePage({
+      x: Math.max(0, Math.round(foldedRailBox.x)),
+      y: Math.max(0, Math.round(foldedRailBox.y)),
+      width: Math.round(foldedRailBox.width),
+      height: Math.round(foldedRailBox.height),
+    });
+    fs.mkdirSync(artifactsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(artifactsDir, "daily-note-rail-folded.png"),
+      foldedRailShot.toPNG(),
+    );
+  }
+
+  // Pressing Documents opens the library and its section, and the Daily Journal
+  // under it stays open when the operator walks into the day: the two clicks
+  // that used to leave the fold dangling are the ones measured.
+  await navClick("/documents", "Documents");
+  await waitFor(
+    win,
+    `window.dailyNotePath === "/documents" && Boolean(document.querySelector('[data-testid="document-library"]'))`,
+    "the Documents library",
+  );
+  await settle(win);
+  const reopenedLibrary = await sample(win);
+  checks.documentsReopened = {
+    route: reopenedLibrary.route,
+    open: reopenedLibrary.documents?.open ?? null,
+    pages: (reopenedLibrary.documents?.pages ?? []).length,
+  };
+  if (checks.documentsReopened.open !== "true" || checks.documentsReopened.pages === 0) {
+    failure(
+      `pressing Documents left the section open=${JSON.stringify(checks.documentsReopened.open)} with ${checks.documentsReopened.pages} page(s) on ${JSON.stringify(checks.documentsReopened.route)}`,
+    );
+  }
+
+  await navClick("/documents/daily-journal", "Daily Journal");
+  await waitFor(
+    win,
+    `Boolean(document.querySelector(".note-live"))`,
+    "the journal to come back",
+  );
+  await settle(win);
+  const backInSection = await sample(win);
+  checks.documentsBack = {
+    route: backInSection.route,
+    open: backInSection.documents?.open ?? null,
+    pages: (backInSection.documents?.pages ?? []).length,
+    activePage:
+      (backInSection.documents?.pages ?? []).find((page) => page.active)?.label ?? null,
+  };
+  if (
+    checks.documentsBack.open !== "true" ||
+    checks.documentsBack.pages === 0 ||
+    checks.documentsBack.activePage !== "Daily Journal"
+  ) {
+    failure(
+      `the Documents section is open=${JSON.stringify(checks.documentsBack.open)} with ${checks.documentsBack.pages} page(s) and ${JSON.stringify(checks.documentsBack.activePage)} lit back on ${JSON.stringify(checks.documentsBack.route)} — the section holding the page must be open, with its page selected`,
+    );
+  }
+
   const decisionsLink = landing.links.find((entry) => entry.label === "Decisions");
   if (decisionsLink && !decisionsLink.icon) failure("the Decisions entry lost its icon");
   const automationsLink = landing.links.find((entry) => entry.label === "Automations");
@@ -3002,6 +3116,7 @@ async function main() {
     const titleRow = document.querySelector(".daily-note__title-row");
     const focus = document.querySelector(".daily-note__focus-mode");
     const button = document.querySelector('[data-testid="daily-note-analyze"]');
+    const noteBox = document.querySelector(".daily-note__editor .note-live");
     if (!row || !editor || !button) return { present: false };
     const rect = (el) => {
       const r = el.getBoundingClientRect();
@@ -3082,6 +3197,10 @@ async function main() {
         : null,
       buttonRadius: parseFloat(style.borderTopLeftRadius),
       step: parseFloat(root.getPropertyValue("--radius-xs")),
+      // The day is a document: its box is square, not a rounded card.
+      noteRadius: noteBox
+        ? parseFloat(getComputedStyle(noteBox).borderTopLeftRadius)
+        : null,
       backgroundImage: style.backgroundImage,
       boxShadow: style.boxShadow,
       color: style.color,

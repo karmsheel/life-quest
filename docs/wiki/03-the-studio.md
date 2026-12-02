@@ -72,7 +72,10 @@ settings sheet instead of a smaller menu.
    A row with pages inside it is a **section**: **Documents** opens the library and its
    chevron folds the pages in the library's space — the **Daily Journal** — in and out.
    Arriving on one of its pages opens the section, so the lit row is always one you can
-   see. The chevron folds without leaving the page you are on.
+   see. The chevron folds without leaving the page you are on. Leaving the section for a
+   page it does not hold folds it automatically, and walking back into it opens it again;
+   a page opened over the current one (Settings, Decisions, the quick **Daily Journal**
+   sheet) does not fold it, because the page behind is still the page you are on.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
    the title bar's lens tab. This is the data filter for area-scoped lists
    (Dashboard boards, Data, Pages, Notebox and others). **←** and **→** move
@@ -227,9 +230,12 @@ The rail:
 - A divider, then the **Chats** section. Its header carries the title **Chats**
   plus a search icon (**Search chats**) and a view-options icon
   (**View options** → **Hide archived**, **Show archived**, **Only archived**).
-  **New chat** sits under the search header, then pinned chats lead one flat
-  list, then recent ones. Each row starts with its chat's mark — the quiet status
-  mark, or the icon of what started the chat — before the name and time.
+  **New chat** sits under the search header, wearing the raised key's shape and
+  black lift but its own colour: a fixed dark gray face, outlined in the live
+  theme's accent, so the sidebar's permanent act is not repainted by every
+  palette you try. Then pinned chats lead one flat list, then recent ones. Each
+  row starts with its chat's mark — the quiet status mark, or the icon of what
+  started the chat — before the name and time.
   Archiving and pinning are row gestures as well as menu commands.
 - A divider, then the governance shelf: **Notebox**, **Decisions**, **Daily
   Journal**, **Automations**. **Decisions** wears a count of every pending

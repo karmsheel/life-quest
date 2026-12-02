@@ -150,6 +150,8 @@ const SAMPLE = `(() => {
     inputRect: input ? rect(input) : null,
     renderedRect: rendered[0] ? rect(rendered[0]) : null,
     boxRect: box ? rect(box) : null,
+    // A document is a sheet: the shared box is cut square on every corner.
+    boxRadius: box ? parseFloat(getComputedStyle(box).borderTopLeftRadius) : null,
     saveDisabled: save ? save.disabled : null,
     // The document's lock lives in the page's three-dot menu now: the trigger in
     // the header's top-right corner, the popover it opens, and the lock as that

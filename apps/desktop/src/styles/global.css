@@ -163,7 +163,9 @@ a {
    reads as a key rather than as another outline control. The face is the skin's
    accent sunk into the page canvas (tokens.css owns the two modes), the inset
    line is the top edge catching the light, and the hard step under the border is
-   the control's own thickness — the drop shadow only lifts it off the sheet.
+   the control's own thickness — the drop shadow only lifts it off the sheet, and
+   it is black (`--raised-shadow`) rather than the skin's ink so the key is not
+   haloed in its own accent.
    This is the one named exemption to Flat First beyond the inbox cards: the
    Daily Note's Analyze control is what commits the prose above it, and the
    operator asked for it to stand proud. It is a primitive variant rather than a
@@ -179,7 +181,7 @@ a {
   box-shadow:
     inset 0 1px 0 var(--raised-highlight),
     0 2px 0 var(--raised-lip),
-    var(--shadow-md);
+    var(--raised-shadow);
   transition:
     filter var(--dur-quick) var(--ease-out),
     transform var(--dur-quick) var(--ease-out),
@@ -196,7 +198,7 @@ a {
   box-shadow:
     inset 0 1px 0 var(--raised-highlight),
     0 1px 0 var(--raised-lip),
-    var(--shadow-sm);
+    var(--raised-shadow-pressed);
 }
 
 /* Disabled: no face, no bevel — a key that cannot be turned should not look
@@ -206,6 +208,36 @@ a {
   border-color: var(--border);
   color: var(--muted-foreground);
   box-shadow: none;
+}
+
+/* The neutral raised key: the same face, bevel, lip and black lift as
+   `.btn-raised`, but its colour is the operator's dark gray rather than the
+   skin's accent, and the skin's accent is kept as the 1px outline. The rail's
+   New chat is the surface that asks for it: opening a chat is a permanent act,
+   so its key should not be repainted by every palette the operator tries. It is
+   a primitive variant, not a feature override, so the look stays one rule. */
+.btn-raised-neutral {
+  --raised-highlight: var(--raised-neutral-highlight);
+  --raised-lip: var(--raised-neutral-lip);
+  color: var(--raised-neutral-fg);
+  background: linear-gradient(
+    to bottom,
+    var(--raised-neutral-fill-top),
+    var(--raised-neutral-fill-bottom)
+  );
+  border-color: var(--primary);
+}
+
+/* Disabled: the neutral key keeps its gray face, quieted — the accent face the
+   shared disabled rule paints belongs to the themed key, not this one. */
+.btn-raised-neutral:disabled {
+  background: color-mix(
+    in srgb,
+    var(--raised-neutral-fill-top) 55%,
+    var(--background)
+  );
+  border-color: var(--border);
+  color: var(--muted-foreground);
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -2806,7 +2838,13 @@ a {
    as prose, the paragraph under the caret is its own markdown, and there is no
    second pane. The prose rules exist because the renderer emits plain block
    elements — spacing here is the only thing that tells one paragraph from the
-   next, since the raw markdown's blank lines are meant, not shown. */
+   next, since the raw markdown's blank lines are meant, not shown.
+
+   The box is a document, so its corners are square: a page of prose is a sheet
+   laid on the surface, not a rounded card floating above it. The rule lives on
+   the shared box rather than on each page, which is what keeps every document
+   surface — the Daily Journal, Documents, Ideal State, projects, reviews, and
+   the focus sheet — cut the same way. */
 
 .note-live {
   width: 100%;
@@ -2816,7 +2854,7 @@ a {
   overflow: auto;
   padding: 1.15rem 1.35rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: var(--card);
   cursor: text;
   transition:
@@ -14584,27 +14622,27 @@ button.chat-panel__activity-line:hover {
 
 /* The one write that starts a chat, at the top of the list the way every chat
    client puts it: a full-width row, not another icon in the rail. Its icon and
-   label are centred as a pair — the row is a button, not a menu item. */
+   label are centred as a pair — the row is a button, not a menu item.
+
+   It is the neutral key (`.btn-raised-neutral`): the raised key's face, bevel,
+   black lift and shape, but painted in the operator's own dark gray rather than
+   the skin's accent, with the live theme's accent kept as the 1px outline. The
+   act is permanent, so its colour is not. This rule therefore owns only the
+   row's layout and its type step — the primitive owns the colour, the frame and
+   the shadow. The radius is the journal's `--radius-xs` step, so the key's
+   corners match the Analyze key rather than the primitive's pill. */
 .chats-rail__new {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   flex: 0 0 auto;
   margin: 0 0.15rem 0.15rem;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--fg);
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-xs);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   text-align: center;
-  cursor: pointer;
-}
-
-.chats-rail__new:hover {
-  background: var(--selected-soft);
 }
 
 .chats-rail__list {
@@ -16123,6 +16161,9 @@ button.chat-panel__activity-line:hover {
   --shadow-md: none;
   --shadow-card: 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent);
   --shadow-nous: none;
+  /* The raised key keeps its bevel and lip; only the lift leaves. */
+  --raised-shadow: none;
+  --raised-shadow-pressed: none;
 }
 
 [data-material-shadow="deep"] {
@@ -16140,6 +16181,9 @@ button.chat-panel__activity-line:hover {
     0 0.25rem 0.5rem -0.25rem color-mix(in srgb, var(--foreground) 12%, transparent),
     0 0.75rem 1.25rem -0.5rem color-mix(in srgb, var(--foreground) 10%, transparent),
     0 1.75rem 2.5rem -1rem color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* Black, like the shipped lift, only deeper. */
+  --raised-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2);
+  --raised-shadow-pressed: 0 4px 12px rgba(0, 0, 0, 0.28), 0 2px 5px rgba(0, 0, 0, 0.16);
 }
 
 /* Procedural canvas. Two bundled gradients and one hairline grid — no imagery,

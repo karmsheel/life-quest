@@ -202,6 +202,17 @@ type State = {
     liveCount: string;
     newChat: boolean;
     newChatCentered: boolean | null;
+    newChatStyle: {
+      raised: boolean;
+      neutral: boolean;
+      backgroundImage: string;
+      boxShadow: string;
+      borderColor: string;
+      primary: string;
+      faceChroma: number | null;
+      radius: number;
+      step: number;
+    } | null;
     paddingTop: number;
     paddingBottom: number;
     groups: string[];
@@ -416,6 +427,39 @@ describe("chat dock tabs and sidebar chats", () => {
       landing.rail?.newChatCentered,
       true,
       "the New chat button does not centre its icon and label",
+    );
+    // The sidebar's one act is the neutral raised key: the raised shape and black
+    // lift, a dark gray face that does not follow the palette, the live theme's
+    // accent as its outline, and the journal's radius step rather than a pill.
+    const newChatStyle = landing.rail?.newChatStyle;
+    assert.equal(newChatStyle?.raised, true, "New chat does not wear the raised key");
+    assert.equal(
+      newChatStyle?.neutral,
+      true,
+      "New chat does not wear the neutral key",
+    );
+    assert.match(
+      String(newChatStyle?.backgroundImage),
+      /linear-gradient/,
+      `New chat paints ${JSON.stringify(newChatStyle?.backgroundImage)} instead of a filled face`,
+    );
+    assert.ok(
+      (newChatStyle?.faceChroma ?? 99) <= 6,
+      `New chat's face is not the neutral dark gray (${JSON.stringify(newChatStyle?.backgroundImage)})`,
+    );
+    assert.equal(
+      newChatStyle?.borderColor,
+      newChatStyle?.primary,
+      `New chat's outline ${JSON.stringify(newChatStyle?.borderColor)} does not match the theme accent ${JSON.stringify(newChatStyle?.primary)}`,
+    );
+    assert.match(
+      String(newChatStyle?.boxShadow),
+      /rgba?\(\s*0,\s*0,\s*0/,
+      `New chat's lift is not black: ${JSON.stringify(newChatStyle?.boxShadow)}`,
+    );
+    assert.ok(
+      (newChatStyle?.radius ?? 99) <= (newChatStyle?.step ?? 0),
+      `New chat is rounded to ${newChatStyle?.radius}px, past the ${newChatStyle?.step}px step`,
     );
     assert.ok(
       (landing.rail?.paddingTop ?? 0) >= 10,
