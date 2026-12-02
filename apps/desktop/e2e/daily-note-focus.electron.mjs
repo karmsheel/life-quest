@@ -115,6 +115,12 @@ const DEFAULT_SIZE = { width: 1280, height: 900 };
 const PANEL_MEASURE = 56 * 16;
 /** The sentence typed in the modal: distinctive, and no markdown of its own. */
 const SENTENCE = "Focus mode: the note was written with the day on one surface.";
+/**
+ * What the shelf's paper writes over the journal's own page: a sentence no other
+ * step types, so the page behind it can be read for *this* write.
+ */
+const SHELF_SENTENCE =
+  "Shelf paper: the journal's page behind the scrim took this sentence back.";
 /** The sheet's exit motion outlives the close request; the unmount is after it. */
 const EXIT_MS = 140;
 /** The page's autosave is a timer; a rig that waits less would read it as lost. */
@@ -245,6 +251,14 @@ const SAMPLE = `(() => {
     bodyOverflowStyle: document.body.style.overflow,
     pageMounted: Boolean(page),
     railMounted: Boolean(rail),
+    // The page the app kept behind the sheet, and which page it is: the shelf's
+    // Daily Journal row is quick access, so opening it may change the address but
+    // must never change the page under the paper.
+    backgroundPath: window.dailyNoteBackgroundPath ?? null,
+    background: {
+      reviewMounted: Boolean(document.querySelector('[data-testid="review-layout"]')),
+      journalMounted: Boolean(page),
+    },
     pageEditorMounted: Boolean(pageEditor),
     pageEditorOpenLine: Boolean(pageEditor && pageEditor.querySelector("textarea")),
     pageEditorBody: pageEditor ? pageBody : null,
@@ -927,7 +941,7 @@ async function main() {
     url,
     ranAt: new Date().toISOString(),
     window: { ...DEFAULT_SIZE },
-    fixture: { sentence: SENTENCE },
+    fixture: { sentence: SENTENCE, shelfSentence: SHELF_SENTENCE },
     checks: {},
     states,
     steps,
@@ -948,15 +962,31 @@ async function main() {
     report.checks.today = today;
     if (!today) throw new Error("the harness named no today");
 
-    // 0 — the shelf's address: the rail's Daily Journal row is the day in focus
-    //     mode, so its route opens the paper on arrival, over the journal's own
-    //     page. Closing it is the journal's page, not an empty one: the focus
-    //     address has no page of its own to hand back.
-    await run(`window.dailyNoteGoto("/notes/focus")`);
+    // 0 — the shelf's Daily Journal row is quick access, not a navigation: from
+    //     the Review page, pressing it opens today's paper over that page, and
+    //     closing hands the Review page back where it was. The page behind the
+    //     sheet must stay the page the operator was reading — not the journal's
+    //     full page, which is where the row used to take them.
+    await run(`window.dailyNoteGoto("/review/daily")`);
+    await waitFor(
+      win,
+      `Boolean(document.querySelector('[data-testid="review-layout"]'))`,
+      "the Review page the shelf was pressed from",
+    );
+    const pressedRow = await run(
+      `(() => {
+        const row = document.querySelector('[data-nav-group="governance"] a[href$="/notes/focus"]');
+        if (!row) return false;
+        row.click();
+        return true;
+      })()`,
+      true,
+    );
+    claim("shelf-row-pressed", pressedRow === true, "the rail draws no Daily Journal row in the shelf");
     await waitFor(
       win,
       `Boolean(document.querySelector('[data-focus-overlay]'))`,
-      "the focus address to open the sheet",
+      "the shelf's focus sheet to open",
     );
     const onFocusAddress = record("focusAddress", await settle());
     claim(
@@ -975,27 +1005,48 @@ async function main() {
         (onFocusAddress.pageDate?.text ?? "").trim().length > 0,
       `date=${JSON.stringify(onFocusAddress.pageDate?.text)} inPanel=${onFocusAddress.pageDate?.inPanel}`,
     );
+    // The page underneath is the Review page the operator was on, still mounted.
+    claim(
+      "focus-address-keeps-background",
+      onFocusAddress.backgroundPath === "/review/daily" &&
+        onFocusAddress.background.reviewMounted === true &&
+        onFocusAddress.background.journalMounted === false,
+      `background=${JSON.stringify(onFocusAddress.backgroundPath)} review=${onFocusAddress.background.reviewMounted} journal=${onFocusAddress.background.journalMounted}`,
+    );
+    // The picture of the shipped quick access: the shelf's paper over the Review
+    // page the operator was reading, with that page still behind the scrim.
+    step("quickAccessShot", await shot("daily-note-quick-access.png"));
     // Escape is the third way out everywhere else; here it also has to land the
-    // operator on the journal's page.
+    // operator back on the page they pressed the row from.
     await pressEscape();
     await waitFor(
       win,
       `!document.querySelector('[data-focus-overlay]')`,
-      "the focus address to close",
+      "the shelf's focus sheet to close",
     );
     await waitFor(
       win,
-      `window.dailyNotePath === "/documents/daily-journal"`,
-      "the journal's page after the focus address closed",
+      `window.dailyNotePath === "/review/daily"`,
+      "the Review page after the sheet closed",
     );
     const afterFocusAddress = record("afterFocusAddress", await settle());
     claim(
-      "focus-address-closes-to-journal",
-      afterFocusAddress.route === "/documents/daily-journal" &&
+      "focus-address-closes-to-background",
+      afterFocusAddress.route === "/review/daily" &&
         afterFocusAddress.overlay === null &&
-        afterFocusAddress.pageEditorMounted === true &&
+        afterFocusAddress.background.reviewMounted === true &&
         afterFocusAddress.railMounted === true,
-      `route=${JSON.stringify(afterFocusAddress.route)} overlay=${Boolean(afterFocusAddress.overlay)} editor=${afterFocusAddress.pageEditorMounted} rail=${afterFocusAddress.railMounted}`,
+      `route=${JSON.stringify(afterFocusAddress.route)} overlay=${Boolean(afterFocusAddress.overlay)} review=${afterFocusAddress.background.reviewMounted} rail=${afterFocusAddress.railMounted}`,
+    );
+
+    // The rest of the run is the journal's own page, the surface the day's keys
+    // live on.
+    await run(`window.dailyNoteGoto("/documents/daily-journal")`);
+    await waitFor(
+      win,
+      `window.dailyNotePath === "/documents/daily-journal" &&
+       Boolean(document.querySelector('[data-testid="daily-note-editor"]'))`,
+      "the journal's full page to load",
     );
 
     // 1 — the page as it stands: the page's own keys on the title row, and the
@@ -1214,6 +1265,82 @@ async function main() {
 
     // The page the sheet was covering is back, with the same draft behind it.
     record("pageAfterFocus", await settle());
+
+    // 6 — the shelf's paper over the journal's own page: it writes one day, and
+    //     the page underneath takes that body back when the paper leaves. Two
+    //     surfaces, one file — the page must never come back holding the note it
+    //     loaded before the sheet wrote.
+    const shelfPressed = await run(
+      `(() => {
+        const row = document.querySelector('[data-nav-group="governance"] a[href$="/notes/focus"]');
+        if (!row) return false;
+        row.click();
+        return true;
+      })()`,
+      true,
+    );
+    claim(
+      "shelf-over-journal-pressed",
+      shelfPressed === true,
+      "the rail draws no Daily Journal row in the shelf",
+    );
+    await waitFor(
+      win,
+      `Boolean(document.querySelector('[data-focus-overlay]')) &&
+       (document.querySelector('[data-testid="focus-overlay-date"]')?.textContent ?? "").trim().length > 0`,
+      "the shelf's paper over the journal's own page",
+    );
+    step("shelfOverJournalOpened", await settle());
+    await ensureFocusLine();
+    const typedShelf = await run(
+      `(() => {
+        const el = document.querySelector('[data-testid="daily-note-focus-editor-input"]');
+        if (!el) return null;
+        el.focus();
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value"
+        ).set;
+        const next = el.value.trim()
+          ? el.value.trim() + " " + ${JSON.stringify(SHELF_SENTENCE)}
+          : ${JSON.stringify(SHELF_SENTENCE)};
+        setter.call(el, next);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        return next;
+      })()`,
+      true,
+    );
+    claim(
+      "shelf-over-journal-typed",
+      typeof typedShelf === "string" && typedShelf.includes(SHELF_SENTENCE),
+      `the shelf's writing line holds ${JSON.stringify(typedShelf)}`,
+    );
+    await waitFor(
+      win,
+      `(window.dailyNoteWrites ?? []).some((write) => String(write?.body ?? "").includes(${JSON.stringify(SHELF_SENTENCE)}))`,
+      "the shelf's write to land",
+      15_000,
+    );
+    await pressEscape();
+    await waitClosed("the shelf's paper to leave the journal page");
+    await waitFor(
+      win,
+      `window.dailyNotePath === "/documents/daily-journal" &&
+       (() => {
+         const editor = document.querySelector(".daily-note__editor .note-live");
+         return Boolean(editor && (editor.textContent ?? "").includes(${JSON.stringify(SHELF_SENTENCE)}));
+       })()`,
+      "the journal's page to take the shelf's body",
+      8_000,
+    );
+    const shelfOverJournal = record("shelfOverJournal", await settle());
+    claim(
+      "shelf-writes-the-page-behind",
+      shelfOverJournal.route === "/documents/daily-journal" &&
+        shelfOverJournal.overlay === null &&
+        String(shelfOverJournal.pageEditorBody ?? "").includes(SHELF_SENTENCE),
+      `route=${JSON.stringify(shelfOverJournal.route)} overlay=${Boolean(shelfOverJournal.overlay)} body=${JSON.stringify(String(shelfOverJournal.pageEditorBody ?? "").slice(-90))}`,
+    );
 
     report.unexpectedCalls = await run(
       "(window.dailyNoteUnexpectedCalls ?? []).slice()",

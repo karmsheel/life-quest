@@ -12,7 +12,18 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **The shelf's Daily Journal row is quick access, not a navigation.**
+  branch: `fix/journal-quick-access` · scope: `App.tsx`,
+  `components/shell/useSheetBackground.ts`, `components/notes/QuickJournalSheet.tsx`,
+  `components/notes/FocusModeOverlay.tsx`, `state/useDailyNoteDraft.ts`,
+  `lib/journal-date.ts`, `pages/DailyNotePage.tsx`, `components/shell/nav-items.ts`,
+  `lib/page-context.ts`, the daily-note rigs and this wiki page · change: `/notes/focus`
+  is a sheet path, so pressing the shelf row opens today's note over the page the
+  operator is on and closing returns there; the page's own focus mode and the sheet
+  share one draft through `useDailyNoteDraft`, and a write on either surface updates
+  the other · proof: `lifequest-e2e . tests/daily-note-focus-ui-e2e.test.ts
+  tests/daily-note-ui-e2e.test.ts` — `e2e/artifacts/daily-note-focus.json` plus
+  `daily-note-quick-access.png`, the paper over the Review page.
 
 ## Next
 

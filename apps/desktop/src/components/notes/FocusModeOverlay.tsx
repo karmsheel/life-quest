@@ -19,7 +19,13 @@ import { Button } from "@/components/ui/Button";
  *
  * The frame supplies the arrival, the exit, the blurred scrim, the focus trap
  * and the three ways out (`SheetOverlay`); this file supplies what the surface
- * *is*. The editor is the same one box every markdown surface in the studio
+ * *is*. Two surfaces wear it: the journal's own page, whose Focus mode key opens
+ * the day it is already showing, and the bottom shelf's Daily Journal row, which
+ * opens today's note over whatever page the operator is reading
+ * (`QuickJournalSheet`). Both write one file through one draft
+ * (`useDailyNoteDraft`), so the page of paper is the same page of paper.
+ *
+ * The editor is the same one box every markdown surface in the studio
  * uses, mounted with `autoEdit` because a box opened to write should arrive with
  * the caret in it.
  *

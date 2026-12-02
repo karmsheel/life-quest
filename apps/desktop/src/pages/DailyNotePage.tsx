@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   formatLocalIsoDate,
   formatLocalIsoDayMonth,
@@ -23,49 +23,14 @@ import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { DayPicker } from "@/components/notes/DayPicker";
 import { FocusModeOverlay } from "@/components/notes/FocusModeOverlay";
 import {
-  automationContextFor,
   dailyNoteAutomationTestId,
-  renderAutomationPrompt,
   type AutomationRecord,
 } from "@/lib/automations";
-import { asHeld, sameNote } from "@/lib/note-body";
+import { weekdayOf } from "@/lib/journal-date";
 import { api } from "@/lib/ipc";
-import { useChatDock } from "@/state/ChatDockProvider";
-import { useAutomations } from "@/state/useAutomations";
+import { useDailyNoteDraft } from "@/state/useDailyNoteDraft";
 import { useVault } from "@/state/VaultProvider";
 import type { DailyNoteIndexEntry } from "@lifequest/vault-core";
-
-const WEEKDAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
-
-/** How long the page waits after the last keystroke before it writes the day. */
-const AUTOSAVE_DELAY_MS = 700;
-
-/**
- * What a write came to.
- *
- * `refused` and `failed` are not the same thing, and the difference is whether
- * the operator may walk away from the day. The vault refusing a body is an
- * *answer* — it will never store this one, and the day's file is untouched — so
- * there is nothing left on screen worth holding the operator for. A write that
- * failed is not an answer: nobody knows what is on disk, so the day is held.
- */
-type WriteOutcome = "saved" | "refused" | "failed";
-
-/**
- * The weekday of a local ISO date, or null when the string is not a date. */
-function weekdayOf(date: string): string | null {
-  const parsed = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return WEEKDAYS[parsed.getDay()] ?? null;
-}
 
 /**
  * When a note was last written, for the strip's own column.
@@ -177,40 +142,29 @@ function weekTitle(week: IsoWeek): string {
  * wherever the operator left it.
  *
  * The page has two addresses, and they are two ways into one day rather than two
- * pages. `initialFocus` is the shelf's own row: the rail's Daily Journal opens
- * the day straight in focus mode, with this page behind the paper, so the
- * operator who wants to write lands on the sheet and the one who closes it lands
- * on the journal. Closing the sheet on that address hands the operator the
- * journal's own page, because a focus route with the paper gone has nothing left
- * to show — the day belongs at `/documents/daily-journal`, inside Documents.
+ * pages. The full page lives at `/documents/daily-journal`; `/notes/focus` is
+ * the focus sheet's own address, and while that address is in the bar the app
+ * keeps this page behind the paper (see `useSheetBackground`) and draws
+ * `QuickJournalSheet` over it, so the shelf's Daily Journal row can open the day
+ * from wherever the operator is without moving the page underneath. Arriving on
+ * that address with nothing behind it — a stored link, a cold start — lands
+ * here with `initialFocus`, the page opening the day's own focus mode, and
+ * closing it hands the operator the journal: a focus route with the paper gone
+ * would have nothing left to show, and the day belongs at
+ * `/documents/daily-journal`, inside Documents.
  */
 export default function DailyNotePage({
   initialFocus = false,
 }: {
   /**
-   * Open the day in focus mode on arrival: the rail's Daily Journal row is the
-   * day itself, and the sheet is how a day is written.
+   * Open the day in focus mode on arrival: the focus address on a cold start is
+   * the day itself, and the sheet is how a day is written.
    */
   initialFocus?: boolean;
 } = {}) {
   const { snapshot } = useVault();
-  const chatDock = useChatDock();
-  const { automations } = useAutomations();
   const today = periodTodayLocalIso();
 
-  const [date, setDate] = useState(today);
-  const [draft, setDraft] = useState("");
-  const [savedBody, setSavedBody] = useState("");
-  const [exists, setExists] = useState(false);
-  const [loading, setLoading] = useState(true);
-  /** The day whose body is in `draft`; null while a day is still on its way in. */
-  const [loadedDate, setLoadedDate] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  /** The manual automation whose chat is being opened. */
-  const [runningId, setRunningId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  /** The last body the vault refused, so the page stops asking by itself. */
-  const [refused, setRefused] = useState<{ date: string; body: string } | null>(null);
   const [history, setHistory] = useState<DailyNoteIndexEntry[]>([]);
   /** The earlier weeks whose days are on screen; every other week is folded. */
   const [openWeeks, setOpenWeeks] = useState<string[]>([]);
@@ -226,23 +180,15 @@ export default function DailyNotePage({
    * addresses render the same page, so walking from the full page to the focus
    * address reuses this component with a new prop rather than mounting it, and a
    * state seeded at mount would never hear the request. The prop is true only on
-   * the focus address, and closing the sheet there leaves for the journal's own
-   * address, so this can re-open the paper only when the operator has just asked
-   * for it — never in a loop after a close.
+   * the focus address — the one a stored link or a cold start can still name,
+   * because the shelf itself now opens the app-level sheet (see
+   * `QuickJournalSheet`) — and closing the sheet there leaves for the journal's
+   * own address, so this can re-open the paper only when the operator has just
+   * asked for it: never in a loop after a close.
    */
   useEffect(() => {
     if (initialFocus) setFocusMode(true);
   }, [initialFocus]);
-
-  // A load for a day the operator has already left must not land in the editor.
-  const loadToken = useRef(0);
-  // Writes go through here one at a time, in the order the page asked for them,
-  // so a day is never read before the write that belongs to it has landed.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  // The newest draft that still has to reach the vault, tagged with its day.
-  // Held in a ref rather than in state because a blur or an unmount flushes it
-  // outside any render.
-  const unsaved = useRef<{ date: string; body: string } | null>(null);
 
   const loadHistory = useCallback(async () => {
     try {
@@ -253,161 +199,44 @@ export default function DailyNotePage({
     }
   }, []);
 
-  const loadDay = useCallback(async (target: string) => {
-    const token = ++loadToken.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await api().dailyNoteGet(target);
-      if (token !== loadToken.current) return;
-      if (result.ok) {
-        const body = asHeld(result.value.bodyMarkdown);
-        setDraft(body);
-        setSavedBody(body);
-        setExists(true);
-      } else if (/not found/i.test(result.error)) {
-        setDraft("");
-        setSavedBody("");
-        setExists(false);
-      } else {
-        setError(result.error);
-      }
-      setLoadedDate(target);
-    } catch (err) {
-      if (token !== loadToken.current) return;
-      setError(err instanceof Error ? err.message : String(err));
-      setLoadedDate(target);
-    } finally {
-      if (token === loadToken.current) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadDay(date);
-  }, [date, loadDay]);
-
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
 
   /**
-   * Write one day. Answers `saved` when the vault holds the body, `refused` when
-   * the vault declined it, and `failed` when the write did not complete — the
-   * caller decides whether it may move on.
+   * The day this page is about: the draft, its autosave, its status line and
+   * the day's acts — the same state the shelf's focus sheet writes through (see
+   * `useDailyNoteDraft`). The page draws the journal around that day — the
+   * pager, the earlier notes, the paper — and never keeps a second copy of the
+   * note.
    */
-  const writeDay = useCallback(
-    async (target: string, body: string): Promise<WriteOutcome> => {
-      const run = async (): Promise<WriteOutcome> => {
-        setSaving(true);
-        try {
-          const result = await api().dailyNoteWrite(target, body);
-          if (!result.ok) {
-            setError(result.error);
-            setRefused({ date: target, body });
-            return "refused";
-          }
-          setError(null);
-          setRefused(null);
-          setExists(true);
-          // The file is the truth, and the box takes the body the vault actually
-          // holds back only when the two really are different notes. They are the
-          // same one after every ordinary write — the vault trims what `asHeld`
-          // has already dropped — and handing that answer back to the box is not a
-          // no-op: the box re-cuts a body it did not emit, so the paragraph under
-          // the caret re-renders as prose, the writing line closes, and the caret
-          // goes with it, mid-sentence, because the operator paused to think.
-          const written = asHeld(result.value.bodyMarkdown);
-          setSavedBody(written);
-          setDraft((current) => {
-            // A draft the operator has typed on since is theirs, not this write's
-            // to overwrite — this write never saw those keystrokes.
-            if (!sameNote(current, body)) return current;
-            return sameNote(current, written) ? current : written;
-          });
-          await loadHistory();
-          return "saved";
-        } catch (err) {
-          setError(err instanceof Error ? err.message : String(err));
-          setRefused({ date: target, body });
-          return "failed";
-        } finally {
-          setSaving(false);
-        }
-      };
-      const next = queue.current.then(run, run);
-      queue.current = next.then(
-        () => undefined,
-        () => undefined,
-      );
-      return next;
-    },
-    [loadHistory],
-  );
+  const note = useDailyNoteDraft({ onSaved: loadHistory });
+  const {
+    date,
+    label,
+    weekday,
+    draft,
+    onChange,
+    status,
+    error,
+    loading,
+    loaded,
+    flush,
+    goToDay,
+    manualAutomations,
+    canRunAutomation,
+    runningId,
+    runAutomation,
+  } = note;
 
-  /**
-   * Write whatever is pending right now. The debounce, the blur, Ctrl+S and a day
-   * change all land here, and a body the vault refused stays pending so the
-   * operator can ask again rather than lose it.
-   */
-  const flush = useCallback(async (): Promise<WriteOutcome> => {
-    // Whatever was asked for before is settled first, so this day's file is not
-    // read while a write to it is still in the air.
-    await queue.current;
-    const job = unsaved.current;
-    if (!job) return "saved";
-    unsaved.current = null;
-    const outcome = await writeDay(job.date, job.body);
-    if (outcome !== "saved") unsaved.current = job;
-    return outcome;
-  }, [writeDay]);
-
-  const onDraftChange = useCallback(
-    (next: string) => {
-      setDraft(next);
-      setError(null);
-      // Recorded here rather than in the effect below, so a blur that beats the
-      // next paint still finds the draft it has to save. The draft and the file
-      // are compared as notes rather than as strings: a keystroke the vault will
-      // trim out of the file — the space after a word — is not a change to it.
-      unsaved.current =
-        loadedDate === date && !sameNote(next, savedBody) ? { date, body: next } : null;
-    },
-    [date, loadedDate, savedBody],
-  );
-
-  /**
-   * The autosave itself: the day is written a beat after the operator stops
-   * typing. A body the vault has already refused is left pending but not
-   * rescheduled — the page does not hammer the vault with an answer it has.
-   */
-  useEffect(() => {
-    // Only the day whose body is on screen is written. While another day is
-    // loading, `draft` still holds the day before it.
-    if (loadedDate !== date) return;
-    // Read as notes, so the whitespace the vault trims at the end of a body is
-    // not a difference the page owes it back: a draft that differs from the file
-    // only there would otherwise be written again on every pause.
-    if (sameNote(draft, savedBody)) {
-      unsaved.current = null;
-      return;
-    }
-    unsaved.current = { date, body: draft };
-    if (refused && refused.date === date && refused.body === draft) return;
-    if (saving) return;
-    const timer = window.setTimeout(() => {
-      void flush();
-    }, AUTOSAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [date, draft, savedBody, loadedDate, refused, saving, flush]);
-
-  // The page itself can go away with a draft still pending: a closed window is
-  // the one exit that is not gated on the write.
-  useEffect(() => () => void flush(), [flush]);
+  const nextDate = useMemo(() => shiftLocalIsoDate(date, 1), [date]);
+  const prevDate = useMemo(() => shiftLocalIsoDate(date, -1), [date]);
+  const atToday = date >= today;
 
   /**
    * Leave focus mode.
    *
-   * The modal's box is the page's own draft, so closing it is not a save step —
+   * The sheet's box is the page's own draft, so closing it is not a save step —
    * but the last keystroke may still be inside the autosave debounce while the
    * surface that holds it is leaving, so the day is written on the way out, the
    * same way it is written when the pointer leaves the page's box.
@@ -429,119 +258,10 @@ export default function DailyNotePage({
     void flush();
   }, [flush, initialFocus, navigate]);
 
-  const goToDay = useCallback(
-    async (target: string) => {
-      if (target === date) return;
-      // The day being left is written first, so prose never lands on another
-      // date. A refusal does not hold the operator here — the vault has answered,
-      // and the day's file is what it was — but a write that *failed* does: the
-      // one thing an autosave must never do is drop a draft nobody can vouch for.
-      if ((await flush()) === "failed") return;
-      setDate(target);
-    },
-    [date, flush],
-  );
-
-  // Ctrl/Cmd+S writes the day, as it does in every other editor in the studio.
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void flush();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [flush]);
-
-  // Dirty as notes, not as strings: the status line and the autosave both hang off
-  // this, and the vault's own trim — a space typed between two words, not yet a
-  // change to the file — must not keep the day "Saving…" after it has been saved.
-  const dirty = !sameNote(draft, savedBody);
-  const nextDate = useMemo(() => shiftLocalIsoDate(date, 1), [date]);
-  const prevDate = useMemo(() => shiftLocalIsoDate(date, -1), [date]);
-  const atToday = date >= today;
-  const label = formatLocalIsoDate(date);
-  const weekday = weekdayOf(date);
-  const heldBack =
-    refused !== null && refused.date === date && refused.body === draft;
-
-  const status = saving
-    ? "Saving…"
-    : dirty
-      ? heldBack
-        ? "Not saved"
-        : "Saving…"
-      : exists
-        ? "Saved"
-        : "No note for this day yet";
-
-  /** The manual automations this page owns a button for. */
-  const manualAutomations = useMemo(
-    () =>
-      (automations ?? []).filter(
-        (automation) =>
-          automation.enabled &&
-          automation.trigger.type === "manual" &&
-          automation.host === "daily-note",
-      ),
-    [automations],
-  );
-
-  /**
-   * Run one of the day's automations.
-   *
-   * The note is written first: the chat's context is the note the vault holds,
-   * not a draft the operator may never save. A write that failed or was refused
-   * stops the run — the agent should never be asked to break down prose nobody
-   * can vouch for. The chat is new every time: the automation is a fresh read of
-   * the day, not a thread the operator has to keep clear.
-   */
-  const onRunAutomation = useCallback(
-    async (automation: AutomationRecord) => {
-      if (runningId) return;
-      setRunningId(automation.id);
-      setError(null);
-      try {
-        if ((await flush()) !== "saved") return;
-        const read = await api().dailyNoteGet(date);
-        const body = asHeld(read.ok ? read.value.bodyMarkdown : draft);
-        if (!body.trim()) {
-          setError("Write something in the note before running an automation.");
-          return;
-        }
-        const created = await api().companionSessionCreate(
-          `${automation.name} · ${label}`,
-        );
-        if (!created.ok) {
-          setError(created.error);
-          return;
-        }
-        chatDock.requestSession({
-          id: created.value.id,
-          kickoff: renderAutomationPrompt(automation.prompt, {
-            date,
-            dateLabel: label,
-          }),
-          automationContext: automationContextFor(automation, {
-            date,
-            dateLabel: label,
-            body,
-          }),
-          // The row Hermes just made: the dock names the new chat's tab and
-          // lists it in Chats from its first paint, rather than waiting for the
-          // next session-list read and showing "Chat" until then.
-          session: created.value,
-          icon: "automation",
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setRunningId(null);
-      }
-    },
-    [chatDock, date, draft, flush, label, runningId],
-  );
+  // Focus mode writes the day the page is showing, so it waits for that day to
+  // be in the box: opening a blank surface over a day still loading would look
+  // like an empty page and then rewrite itself under the operator's hands.
+  const canFocus = loaded;
 
   /**
    * Run one of the day's acts from the focus page.
@@ -560,21 +280,10 @@ export default function DailyNotePage({
   const runFocusAction = useCallback(
     (automation: AutomationRecord) => {
       closeFocusMode();
-      void onRunAutomation(automation);
+      void runAutomation(automation);
     },
-    [closeFocusMode, onRunAutomation],
+    [closeFocusMode, runAutomation],
   );
-
-  const canRunAutomation =
-    !loading &&
-    loadedDate === date &&
-    runningId === null &&
-    draft.trim().length > 0;
-
-  // Focus mode writes the day the page is showing, so it waits for that day to
-  // be in the box: opening a blank surface over a day still loading would look
-  // like an empty page and then rewrite itself under the operator's hands.
-  const canFocus = !loading && loadedDate === date;
 
   /**
    * The day's acts, as the focus page offers them.
@@ -866,7 +575,7 @@ export default function DailyNotePage({
                 <LiveMarkdownEditor
                   testId="daily-note-editor"
                   value={draft}
-                  onChange={onDraftChange}
+                  onChange={onChange}
                   slug={`daily-note-${date}`}
                   ariaLabel={`Daily note for ${label}`}
                   autoFocusEmpty
@@ -893,7 +602,7 @@ export default function DailyNotePage({
                         variant="raised"
                         className="daily-note__analyze"
                         data-testid={dailyNoteAutomationTestId(automation.id)}
-                        onClick={() => void onRunAutomation(automation)}
+                        onClick={() => void runAutomation(automation)}
                         disabled={!canRunAutomation}
                         title={
                           automation.description ||
@@ -1077,7 +786,7 @@ export default function DailyNotePage({
           dateLabel={label}
           weekday={weekday}
           value={draft}
-          onChange={onDraftChange}
+          onChange={onChange}
           status={status}
           error={error}
           actions={focusActions}

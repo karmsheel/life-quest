@@ -155,17 +155,18 @@ Full detail: [Notebox](./15-quick-notes.md).
 
 ## Write the day in focus mode
 
-1. Open **Daily Journal** on the shelf. The page is headed by the day, with the
-   day's acts on its title row: **Today** (only on a day that is not today), the
-   manual jobs such as **Analyze note**, and **Focus mode**.
+1. Press **Daily Journal** on the shelf from wherever you are. Today's note opens
+   in focus mode over the page you were reading — that page stays behind the
+   blurred scrim and is handed back when the paper closes, so quick access never
+   costs you your place. (To walk earlier days, open the journal's full page from
+   **Home → Documents → Daily Journal** instead.)
 2. Step a day at a time with the chevron keys, or open the calendar beside the
    date and choose a past day. Future days are closed.
-3. Choose **Focus mode** to open the day alone on a page of paper. Write; the
-   note saves itself, and the status band under the prose shows **Saving…** or
-   **Not saved** only while it has something to say.
+3. Write. The note saves itself, and the status band under the prose shows
+   **Saving…** or **Not saved** only while it has something to say.
 4. Press the day's act inside the sheet — **Analyze note** — to hand that chat to
    the dock when the sheet closes, or close the sheet with its cross, the scrim
-   or Escape to come back to the page where you left it.
+   or Escape to come back to the page you pressed the row from.
 5. To read the answer with the page out of the way, choose **Full screen chat**
    in the dock's bottom action bar, next to the **Notebox** (or press
    **Mod+Shift+F**): the main

@@ -34,6 +34,11 @@ const SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus.png");
 const FOOTER_SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-footer.png");
 /** The page and the act's chat, after the sheet was asked to leave. */
 const ANALYZE_SHOT = path.join(desktopRoot, "e2e/artifacts/daily-note-focus-analyze.png");
+/** The shelf's quick access: today's paper over the page the operator was on. */
+const QUICK_ACCESS_SHOT = path.join(
+  desktopRoot,
+  "e2e/artifacts/daily-note-quick-access.png",
+);
 /** The page of paper's own measure: 56rem at the app's 16px root. */
 const PANEL_MEASURE = 56 * 16;
 
@@ -377,6 +382,7 @@ describe("daily note focus mode", () => {
     fs.rmSync(SHOT, { force: true });
     fs.rmSync(FOOTER_SHOT, { force: true });
     fs.rmSync(ANALYZE_SHOT, { force: true });
+    fs.rmSync(QUICK_ACCESS_SHOT, { force: true });
     const exitCode = await runDriver();
     assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
 
@@ -386,6 +392,7 @@ describe("daily note focus mode", () => {
     assert.equal(report.pass, true);
 
     const sentence = report.fixture.sentence;
+    const shelfSentence = report.fixture.shelfSentence;
     const today = report.checks.today;
     assert.ok(today, "the harness named no today");
     assert.equal(report.window.width, 1280, "the report was measured in a window other than 1280px");
@@ -408,48 +415,64 @@ describe("daily note focus mode", () => {
       savedByFocus,
       analyzeFromFocus,
       pageAfterFocus,
+      shelfOverJournal,
     } = report.states;
 
-    // ── 0. the shelf's address: the day in focus mode, over the journal ──────
-    // The rail's Daily Journal row is the day, not the library: its address opens
-    // the paper on arrival, loaded, over the journal's own page — and closing it
-    // hands the operator the journal, because a focus route has no page of its
-    // own behind the sheet to land back on.
+    // ── 0. the shelf's Daily Journal row is quick access, not a navigation ────
+    // Pressed from the Review page, the row opens today's paper over it: the
+    // page behind the sheet is still the Review page — not the journal's full
+    // page — and closing the sheet hands that page back where it was. That is
+    // the fix: the row used to navigate the main page into the journal.
     assert.equal(
       focusAddress.route,
       "/notes/focus",
-      `the focus address opened on ${JSON.stringify(focusAddress.route)}`,
+      `the shelf's row opened on ${JSON.stringify(focusAddress.route)}`,
     );
-    assert.ok(focusAddress.overlay, "the focus address painted no sheet on arrival");
+    assert.ok(focusAddress.overlay, "the shelf's row painted no sheet on arrival");
     assert.equal(
       focusAddress.overlay?.dataFocusOverlay,
       true,
-      "the focus address's sheet is not the inspected focus overlay",
+      "the shelf's sheet is not the inspected focus overlay",
     );
     assert.ok(
       (focusAddress.pageDate?.text ?? "").trim().length > 0,
-      "the focus address opened the paper before the day was loaded",
+      "the shelf opened the paper before the day was loaded",
     );
     assert.equal(
       focusAddress.pageDate?.inPanel,
       true,
-      "the focus address's date is outside the page of paper",
+      "the shelf's date is outside the page of paper",
+    );
+    assert.equal(
+      focusAddress.backgroundPath,
+      "/review/daily",
+      `the page kept behind the sheet is ${JSON.stringify(focusAddress.backgroundPath)}, not the page the row was pressed from`,
+    );
+    assert.equal(
+      focusAddress.background.reviewMounted,
+      true,
+      "the Review page under the paper was unmounted by the shelf's row",
+    );
+    assert.equal(
+      focusAddress.background.journalMounted,
+      false,
+      "the shelf's row navigated the main page to the journal behind the sheet",
     );
     assert.equal(
       afterFocusAddress.route,
-      "/documents/daily-journal",
-      `closing the focus address landed on ${JSON.stringify(afterFocusAddress.route)}, not the journal`,
+      "/review/daily",
+      `closing the shelf's sheet landed on ${JSON.stringify(afterFocusAddress.route)}, not the page it was opened over`,
     );
-    assert.equal(afterFocusAddress.overlay, null, "closing the focus address left the sheet up");
+    assert.equal(afterFocusAddress.overlay, null, "closing the shelf's sheet left the sheet up");
     assert.equal(
-      afterFocusAddress.pageEditorMounted,
+      afterFocusAddress.background.reviewMounted,
       true,
-      "closing the focus address did not land on the journal's editor",
+      "closing the shelf's sheet did not hand the Review page back",
     );
     assert.equal(
       afterFocusAddress.railMounted,
       true,
-      "closing the focus address left no rail to navigate by",
+      "closing the shelf's sheet left no rail to navigate by",
     );
 
     // ── 1. the page's own keys: focus mode at the title row's trailing end ───
@@ -1169,6 +1192,21 @@ describe("daily note focus mode", () => {
     );
     assert.notEqual(pageAfterFocus.bodyOverflowStyle, "hidden", "the page stayed locked after closing");
 
+    // ── 6b. the shelf's paper over the journal's own page writes the page behind
+    // Pressed from the journal page itself, the shelf's paper is the same day in
+    // the same file: when it leaves, the page underneath must hold the body the
+    // paper just wrote, not the one it loaded before. Two surfaces, one note.
+    assert.equal(
+      shelfOverJournal.route,
+      "/documents/daily-journal",
+      `closing the shelf's paper left the router on ${JSON.stringify(shelfOverJournal.route)}`,
+    );
+    assert.equal(shelfOverJournal.overlay, null, "the shelf's paper stayed up when Escape was pressed");
+    assert.ok(
+      String(shelfOverJournal.pageEditorBody ?? "").includes(shelfSentence),
+      `the journal's page behind the paper did not take the sentence it wrote: ${JSON.stringify(String(shelfOverJournal.pageEditorBody ?? "").slice(-120))}`,
+    );
+
     // ── 7. nothing unmodelled, nothing on fire, and the pictures exist ────────
     assert.deepEqual(report.unexpectedCalls, [], "the page reached unmodelled bridge methods");
     assert.deepEqual(report.consoleErrors, [], "the run logged a console error");
@@ -1203,6 +1241,15 @@ describe("daily note focus mode", () => {
     assert.ok(
       footerPng.length > 10_000,
       `the foot's picture is only ${footerPng.length} bytes`,
+    );
+    assert.equal(
+      fs.existsSync(QUICK_ACCESS_SHOT),
+      true,
+      "driver captured no picture of the shelf's quick access over another page",
+    );
+    assert.ok(
+      fs.statSync(QUICK_ACCESS_SHOT).size > 10_000,
+      "the quick-access picture is empty",
     );
     assert.equal(fs.existsSync(ANALYZE_SHOT), true, "driver captured no act picture");
     assert.ok(fs.statSync(ANALYZE_SHOT).size > 10_000, "the act picture is empty");
