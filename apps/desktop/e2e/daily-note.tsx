@@ -15,8 +15,9 @@
  *     with the day's page under it, the sub-page is not the row that is lit on
  *     this route, or the shelf's own Daily Journal row no longer opens the focus
  *     address. The journal is a page inside Documents now, and the shelf's row
- *     is the day in focus mode — two ways into one day, not two addresses for
- *     one page.
+ *     is today's note in focus mode over the page the operator is on — two ways
+ *     into one day, and the shelf's way must not navigate the page behind it
+ *     (the rig mounts the app's sheet routing so that is what gets exercised).
  *  2. The page lands on the wrong day — not the local today — so the note is
  *     written under a date the operator did not mean.
  *  3. The editor opens dirty: a freshly loaded day must not claim unsaved
@@ -71,6 +72,9 @@ import type { HermesSession } from "@/vite-env";
 import { DEFAULT_ANALYZE_AUTOMATION } from "@lifequest/vault-core/pure";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
+import { PageCoverProvider } from "@/components/shell/PageCoverHold";
+import { useSheetBackground } from "@/components/shell/useSheetBackground";
+import { QuickJournalSheet } from "@/components/notes/QuickJournalSheet";
 import DailyNotePage from "@/pages/DailyNotePage";
 import ReviewPage from "@/pages/ReviewPage";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
@@ -144,6 +148,12 @@ type HarnessWindow = Window & {
   dailyNoteGoto?: (path: string) => void;
   /** The route the harness router is on, so a redirect can be read back. */
   dailyNotePath?: string;
+  /**
+   * The page the app is keeping behind a sheet — the operator's own place, as
+   * `useSheetBackground` remembers it. A sheet address changes `dailyNotePath`
+   * but must leave this untouched.
+   */
+  dailyNoteBackgroundPath?: string;
 };
 
 const harness = window as HarnessWindow;
@@ -492,6 +502,39 @@ function RouterControl() {
   return null;
 }
 
+/**
+ * The app's routing, as `App.tsx` arranges it: a sheet address leaves the page
+ * the operator was on behind the surface, so the shelf's Daily Journal row is
+ * quick access rather than a navigation. The rig models that arrangement rather
+ * than the old one, because the row's behaviour *is* the claim under test.
+ */
+function RigRoutes() {
+  const { background, sheet, sheetOverBackground } = useSheetBackground();
+  // What the app kept behind the sheet: the driver reads it to prove the page
+  // under the paper stayed the page the operator was reading.
+  harness.dailyNoteBackgroundPath = background.pathname;
+  return (
+    <PageCoverProvider covered={sheetOverBackground}>
+      <Routes location={background}>
+        <Route element={<AppShell />}>
+          {/* The journal's three addresses, exactly as App.tsx spells them:
+              the full page inside Documents, the shelf's focus address (a
+              sheet path, with this route as its cold-start fallback), and the
+              old route that only redirects. */}
+          <Route path="/documents/daily-journal" element={<DailyNotePage />} />
+          <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
+          <Route
+            path="/notes"
+            element={<Navigate to="/documents/daily-journal" replace />}
+          />
+          <Route path="/review/:cadence" element={<ReviewPage />} />
+        </Route>
+      </Routes>
+      {sheetOverBackground && sheet === "focus" ? <QuickJournalSheet /> : null}
+    </PageCoverProvider>
+  );
+}
+
 createRoot(root).render(
   <StrictMode>
     <MemoryRouter initialEntries={["/documents/daily-journal"]}>
@@ -503,21 +546,7 @@ createRoot(root).render(
               <div className="app-root">
                 <WindowTitleBar />
                 <div className="app-root__body">
-                  <Routes>
-                    <Route element={<AppShell />}>
-                      {/* The journal's three addresses, exactly as App.tsx
-                          spells them: the full page inside Documents, the
-                          shelf's focus address, and the old route that only
-                          redirects. */}
-                      <Route path="/documents/daily-journal" element={<DailyNotePage />} />
-                      <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
-                      <Route
-                        path="/notes"
-                        element={<Navigate to="/documents/daily-journal" replace />}
-                      />
-                      <Route path="/review/:cadence" element={<ReviewPage />} />
-                    </Route>
-                  </Routes>
+                  <RigRoutes />
                 </div>
               </div>
             </NavDockProvider>

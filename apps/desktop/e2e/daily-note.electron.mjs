@@ -26,7 +26,8 @@
  *     href of `#/documents/daily-journal`, and the sub-page is the row that is lit
  *     on this route. The governed shelf's own **Daily Journal** row still exists —
  *     Directly under **Decisions**, in the cordoned group at the foot of the rail —
- *     and it opens the day in focus mode (`#/notes/focus`). Reading the rail's own
+ *     and its address (`#/notes/focus`) is the quick sheet: it opens today's note
+ *     over the page the operator is on. Reading the rail's own
  *     DOM order and hrefs is what makes both facts rather than intentions: move a
  *     row in `NAV_ITEMS` and the arrays this rig reads change.
  *  2. The note is ONE box. The page draws exactly one editor, no split grid and

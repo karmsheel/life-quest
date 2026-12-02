@@ -139,8 +139,10 @@ question scopes stay `execute`, so saved links and prompts keep working.
 
 **Notebox**, **Decisions**, **Daily Journal** and **Automations** are pinned
 above the **Log** because they are governance, not a wing: they belong to no area
-and are reachable from everywhere. The shelf's **Daily Journal** row is the day in
-focus mode; the journal's full page lives inside **Documents**, in the Home wing. The version badge lives at the top of the
+and are reachable from everywhere. The shelf's **Daily Journal** row is quick
+access — today's note in focus mode over the page you are reading, with the page
+kept exactly where it was when the sheet closes; the journal's full page lives
+inside **Documents**, in the Home wing. The version badge lives at the top of the
 rail, under the **LifeQuest lockup**, not in the dock's chrome.
 
 The chat dock holds the companion. Its strip carries the open chats as tabs —

@@ -98,11 +98,14 @@ export const NAV_ITEMS: NavItem[] = [
     pin: "bottom",
   },
   {
-    // The shelf's Daily Journal row is the *day*, not the library: it opens the
-    // journal straight into focus mode, the one page of paper the day is written
-    // on. The full journal — the editor, the pager and the earlier notes — lives
-    // in the Documents group under Home now (see `documents` below), so the two
-    // rows are two ways into one day rather than two addresses for one page.
+    // The shelf's Daily Journal row is the *day*, not the library, and it is
+    // quick access rather than navigation: its address (`/notes/focus`) is a
+    // sheet path, so pressing it opens today's page of paper over whatever page
+    // the operator is already reading, and closing the sheet hands that page
+    // back untouched. The full journal — the editor, the pager and the earlier
+    // notes — lives in the Documents group under Home (see `documents` below),
+    // and remains reachable there; the shelf must never take the operator to it
+    // on the way to writing today.
     //
     // The `id` stays "note": stored rail preferences and pinned shelves resolve
     // rows by id, so renaming it would forget where every operator had put this
@@ -110,7 +113,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: "note",
     href: "/notes/focus",
     label: "Daily Journal",
-    title: "Daily Journal — focus mode",
+    title: "Daily Journal — today's note, as a quick sheet",
     icon: NotebookPen,
     section: "governance",
     pin: "bottom",

@@ -15,8 +15,9 @@ the left and one editor on the right.
   *and* unfolds the pages that live in its space; the chevron beside the row folds
   them away again without leaving the library. **Daily Journal** is the first of
   them, at `/documents/daily-journal` — the day's full page, with its editor, pager
-  and **Earlier notes**. The bottom shelf's own **Daily Journal** row is the day in
-  focus mode, not this page; see [The Daily Journal](./16-daily-journal.md).
+  and **Earlier notes**. The bottom shelf's own **Daily Journal** row is quick
+  access to today's note in focus mode over whatever page you are on, not this page;
+  see [The Daily Journal](./16-daily-journal.md).
 - The tree groups **Notes**, **Ideal State**, **Projects**, and **Doctrine**.
   Doctrine is nested by area, and each file keeps the kind name (Beliefs &
   Premise, Vision & Desire, Purpose, Strategy (How)).

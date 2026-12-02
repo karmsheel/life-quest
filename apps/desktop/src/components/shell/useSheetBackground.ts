@@ -23,7 +23,7 @@ import {
   type Location,
 } from "react-router-dom";
 
-export type SheetKind = "settings" | "decisions";
+export type SheetKind = "settings" | "decisions" | "focus";
 
 /**
  * Paths that are not pages of their own.
@@ -32,11 +32,18 @@ export type SheetKind = "settings" | "decisions";
  * sheet — remembering it as "the page behind the sheet" would blur an empty
  * pane. `/decisions` is the inbox sheet, opened over whatever page the operator
  * was reading so approving a proposal never costs them their place.
+ *
+ * `/notes/focus` is the bottom shelf's Daily Journal: quick access to the day,
+ * opened as a page of paper over the page the operator is on. It keeps its own
+ * address so a stored link still names it, but it is not a page: the journal's
+ * full page lives inside Documents, and the shelf's row must not take the
+ * operator there on its way to writing today.
  */
 const SHEET_PATHS = new Map<string, SheetKind>([
   ["/settings", "settings"],
   ["/domains", "settings"],
   ["/decisions", "decisions"],
+  ["/notes/focus", "focus"],
 ]);
 
 export function isSheetPath(pathname: string): boolean {

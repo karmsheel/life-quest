@@ -96,9 +96,10 @@ const OFF_RAIL_LABELS: Record<string, string> = {
   "/settings": "Settings",
   "/welcome": "Welcome",
   "/domains": "Settings",
-  // The shelf's own Daily Journal row: it opens the day in focus mode, and the
-  // rail still calls that day "Daily Journal" — the sheet is the day, not a
-  // screen of its own the pill should name.
+  // The shelf's own Daily Journal row: it opens today's note in focus mode as a
+  // sheet over the current page, and the rail still calls that day "Daily
+  // Journal" — the sheet is the day, not a screen of its own the pill should
+  // name.
   "/notes/focus": "Daily Journal",
 };
 

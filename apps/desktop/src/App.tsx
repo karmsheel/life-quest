@@ -42,6 +42,7 @@ import WelcomePage from "@/pages/WelcomePage";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { CompanionSetupScreen } from "@/components/hermes/CompanionSetupScreen";
 import { DecisionInboxAutoOpen } from "@/components/decisions/DecisionInboxAutoOpen";
+import { QuickJournalSheet } from "@/components/notes/QuickJournalSheet";
 import { useSheetBackground } from "@/components/shell/useSheetBackground";
 import { PageCoverProvider } from "@/components/shell/PageCoverHold";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
@@ -153,8 +154,12 @@ function AppRoutes() {
           <Route path="/act" element={<ActPage />} />
           {/* The journal's full page — the editor, the pager and the earlier
               notes — is a page inside Documents now, and its address says so.
-              The shelf's Daily Journal row opens the day in focus mode instead:
-              one day, one page of paper. */}
+              The shelf's Daily Journal row is quick access to the day: its
+              `/notes/focus` address is a sheet path, so the page the operator
+              was on stays behind the paper and closing returns to it. This
+              route is the cold-start fallback for that address — nothing is
+              remembered behind it, so the day's own focus mode opens over the
+              journal instead of a blank pane. */}
           <Route path="/documents/daily-journal" element={<DailyNotePage />} />
           <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
           {/* The journal's old address. Pins, chat context and stored page links
@@ -191,6 +196,11 @@ function AppRoutes() {
       </Routes>
       {sheetOverBackground && sheet === "settings" ? <SettingsPage /> : null}
       {sheetOverBackground && sheet === "decisions" ? <DecisionsPage /> : null}
+      {/* The shelf's Daily Journal: today's note as a page of paper over the
+          page the operator was on. It is drawn here, above the routes, so
+          opening it is quick access rather than a navigation — the background
+          stays exactly where it was, and closing hands it back. */}
+      {sheetOverBackground && sheet === "focus" ? <QuickJournalSheet /> : null}
       {/* Inside the router and the vault, outside every page: a filing has to be
           able to open the inbox from wherever the operator happens to be, and
           the sheet it opens must sit over the page they were already reading. */}
