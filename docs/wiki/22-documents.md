@@ -51,8 +51,11 @@ vault-wide material.
 2. Choose **+**. A note titled **Untitled** opens in the editor, tagged with the
    area lens when one is on.
 3. Edit the title and the body in the one editor. The markdown renders as you
-   leave a paragraph. There is no second preview and no **Save** button: the
-   file writes itself shortly after you stop typing. An empty title is not written.
+   leave a paragraph. The editor is cut square at every corner: a document is a
+   sheet laid on the page, not a rounded card, and the same box is what every
+   document surface in the app uses. There is no second preview and no **Save**
+   button: the file writes itself shortly after you stop typing. An empty title is
+   not written.
 4. Tick **Areas** under the title, or tick none to keep the note in **Life**
    only. If no area is unlocked the picker says **No live areas. Leave unassigned
    to keep this note in Life**.

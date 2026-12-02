@@ -356,6 +356,7 @@ type AutomationSample =
       heightBelowFocus: number | null;
       buttonRadius: number;
       step: number;
+      noteRadius: number | null;
       backgroundImage: string;
       boxShadow: string;
       color: string;
@@ -788,6 +789,16 @@ describe("daily note ui e2e", () => {
     assert.ok(
       automation.buttonRadius <= automation.step,
       `the Analyze note control is rounded to ${automation.buttonRadius}px, past the ${automation.step}px step`,
+    );
+    assert.equal(
+      automation.noteRadius,
+      0,
+      `the day's document box is rounded to ${automation.noteRadius}px — a document is square`,
+    );
+    assert.match(
+      automation.boxShadow,
+      /rgba?\(\s*0,\s*0,\s*0/,
+      `the Analyze note control's lift is not black: ${JSON.stringify(automation.boxShadow)}`,
     );
     assert.equal(
       automation.disabled,

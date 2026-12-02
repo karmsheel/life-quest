@@ -3002,6 +3002,7 @@ async function main() {
     const titleRow = document.querySelector(".daily-note__title-row");
     const focus = document.querySelector(".daily-note__focus-mode");
     const button = document.querySelector('[data-testid="daily-note-analyze"]');
+    const noteBox = document.querySelector(".daily-note__editor .note-live");
     if (!row || !editor || !button) return { present: false };
     const rect = (el) => {
       const r = el.getBoundingClientRect();
@@ -3082,6 +3083,10 @@ async function main() {
         : null,
       buttonRadius: parseFloat(style.borderTopLeftRadius),
       step: parseFloat(root.getPropertyValue("--radius-xs")),
+      // The day is a document: its box is square, not a rounded card.
+      noteRadius: noteBox
+        ? parseFloat(getComputedStyle(noteBox).borderTopLeftRadius)
+        : null,
       backgroundImage: style.backgroundImage,
       boxShadow: style.boxShadow,
       color: style.color,

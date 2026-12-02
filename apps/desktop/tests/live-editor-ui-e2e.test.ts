@@ -128,6 +128,7 @@ type Box = {
   imageSrc: string | null;
   inputRect: Rect | null;
   renderedRect: Rect | null;
+  boxRadius: number | null;
   headerRect: Rect | null;
   headingRect: Rect | null;
   lockBadge: string | null;
@@ -203,6 +204,11 @@ describe("live editor ui e2e", () => {
     const doc = report.checks.document;
     assert.equal(doc.heading, "Vision & Desire · Health");
     assert.equal(doc.boxes, 1, "the page does not draw exactly one editor box");
+    assert.equal(
+      doc.boxRadius,
+      0,
+      `the document box is rounded to ${doc.boxRadius}px — a document is square`,
+    );
     assert.equal(doc.splits, 0, "the split editor grid is still on the page");
     assert.equal(doc.previews, 0, "a preview pane is still on the page");
     assert.equal(doc.editing, false, "the document opened its writing line before it was clicked");

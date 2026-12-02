@@ -69,9 +69,11 @@ to remember, because the date is the filename.
      (accessible name **Focus mode**). See step 7.
    The day's own act sits on the box's foot, under the prose it commits, on its trailing
    edge and level with the autosave line — not up with the page's keys:
-   - **Analyze note** — the day's built-in manual job, wearing the raised key. It is
-     drawn one step smaller than the title row's keys so it reads as the box's own act
-     rather than as page chrome. While the chat opens it reads **Opening chat…**.
+   - **Analyze note** — the day's built-in manual job, wearing the raised key: the
+     accent sunk into the page, a lit top edge, a hard lip and a black lift (not the
+     skin's own accent glow), with the page's small radius step. It is drawn one step smaller than the
+     title row's keys so it reads as the box's own act rather than as page chrome. While
+     the chat opens it reads **Opening chat…**.
 7. Choose **Focus mode** to write the day on its own — or press the bottom shelf's
    **Daily Journal** row from any page. The shelf's row is quick access, not a
    navigation: today's note opens over the page you were reading (the address becomes
@@ -113,10 +115,10 @@ An empty day is an empty editor, not an error and not a page of instructions.
 | **Daily Journal** eyebrow | The page's name as the shell's one grey label; the day below is the page's heading. |
 | Day heading | The date and weekday, with "(Today)" on today — the page's one `h1`. |
 | Act row | **Today** (only off today) and **Focus mode**, at the trailing end of the title row; **Focus mode** wears no frame, so its glyph is the whole control. |
-| The day's act | The manual jobs hosted on the day (**Analyze note** by default), on the box's foot under the prose, right-aligned with the box's trailing edge and level with the autosave line; drawn one step smaller than the title row's keys. The acts wrap rather than squeeze when the column is narrow. |
+| The day's act | The manual jobs hosted on the day (**Analyze note** by default), on the box's foot under the prose, right-aligned with the box's trailing edge and level with the autosave line; drawn one step smaller than the title row's keys, as the raised key with a black lift. The acts wrap rather than squeeze when the column is narrow. |
 | Pager | Two chevron keys on the box's own edges: **Previous day** on the leading edge, **Next day** on the trailing edge, the latter drawn only when there is a day to go to. |
 | **Choose a day** | The calendar key beside the date; opens the month with the future disabled and the next-month arrow stopping at today's month. |
-| Editor | A live markdown box, focused on an empty day. |
+| Editor | A live markdown box with square corners, focused on an empty day. |
 | Status line | **Saving…**, **Saved**, **Not saved**, or **No note for this day yet**; it keeps the box's foot's leading edge, level with the day's act. |
 | **Earlier notes** | The journal index as a framed folder panel: **Date**, **Day**, **Last edited** columns; **This week** as the open folder, earlier weeks as folder toggles; unreadable files reported in their own group as "unreadable". Drawn one type step below the page's prose. |
 | **Focus mode** | A square-cut 56rem page of paper over the blurred page: **Daily Journal** in the shell's eyebrow at its top-left corner, on the close control's line; the date below it as the page's one heading; the editor filling the measure on a wide margin with no frame of its own and air under the heading; a reserved autosave band, and the day's acts at the foot, clearing the trailing edge and the bottom edge by the same air. The bottom shelf's **Daily Journal** row opens it directly, over the page you are on — closing it returns you there. |

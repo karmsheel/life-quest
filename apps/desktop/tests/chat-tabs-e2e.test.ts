@@ -202,6 +202,13 @@ type State = {
     liveCount: string;
     newChat: boolean;
     newChatCentered: boolean | null;
+    newChatStyle: {
+      raised: boolean;
+      backgroundImage: string;
+      boxShadow: string;
+      radius: number;
+      step: number;
+    } | null;
     paddingTop: number;
     paddingBottom: number;
     groups: string[];
@@ -416,6 +423,24 @@ describe("chat dock tabs and sidebar chats", () => {
       landing.rail?.newChatCentered,
       true,
       "the New chat button does not centre its icon and label",
+    );
+    // The sidebar's one act is the journal's raised key: the accent face, the
+    // black lift, and the journal's radius step rather than the primitive's pill.
+    const newChatStyle = landing.rail?.newChatStyle;
+    assert.equal(newChatStyle?.raised, true, "New chat does not wear the raised key");
+    assert.match(
+      String(newChatStyle?.backgroundImage),
+      /linear-gradient/,
+      `New chat paints ${JSON.stringify(newChatStyle?.backgroundImage)} instead of a filled face`,
+    );
+    assert.match(
+      String(newChatStyle?.boxShadow),
+      /rgba?\(\s*0,\s*0,\s*0/,
+      `New chat's lift is not black: ${JSON.stringify(newChatStyle?.boxShadow)}`,
+    );
+    assert.ok(
+      (newChatStyle?.radius ?? 99) <= (newChatStyle?.step ?? 0),
+      `New chat is rounded to ${newChatStyle?.radius}px, past the ${newChatStyle?.step}px step`,
     );
     assert.ok(
       (landing.rail?.paddingTop ?? 0) >= 10,

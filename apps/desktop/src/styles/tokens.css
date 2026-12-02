@@ -109,6 +109,14 @@
   --raised-lip: color-mix(in srgb, var(--primary) 74%, var(--background));
   --raised-fg: var(--foreground);
 
+  /* The raised key's lift is black, not the palette's ink. A skin tints
+     `--shadow-md` with its own accent — Forge's ember halo around the Analyze
+     key — but a shadow is the sheet darkening under a key, not a second glow of
+     the brand. Fixed black here is what keeps every raised key standing on the
+     page instead of floating in the accent's colour. */
+  --raised-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.12);
+  --raised-shadow-pressed: 0 2px 8px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.1);
+
   /* The ink of the app's own scrollbar thumb. A neutral, and deliberately the
      same mid ink a skin gives muted text rather than the accent: the bar is
      chrome, and the brand must not tint it. Because this aliases a token the
@@ -292,6 +300,11 @@
   --raised-lip: color-mix(in srgb, var(--primary) 22%, var(--background));
   --raised-fg: var(--foreground);
 
+  /* The same black lift at night: deeper, so it still reads against the near-
+     black sheet, and still the palette's absence rather than its ink. */
+  --raised-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --raised-shadow-pressed: 0 2px 8px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.25);
+
   --map-gold: #e0c36a;
   --map-red: #e06b65;
   --map-blue: #6b8fe8;
@@ -377,6 +390,9 @@
     --raised-highlight: rgba(255, 255, 255, 0.18);
     --raised-lip: color-mix(in srgb, var(--primary) 22%, var(--background));
     --raised-fg: var(--foreground);
+
+    --raised-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+    --raised-shadow-pressed: 0 2px 8px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.25);
 
     --map-gold: #e0c36a;
     --map-red: #e06b65;

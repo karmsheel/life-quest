@@ -280,6 +280,22 @@ const SAMPLE = `(() => {
           liveCount: text(rail.querySelector(".chats-rail__live-count")),
           newChat: Boolean(rail.querySelector(".chats-rail__new")),
           newChatBox: box(rail.querySelector(".chats-rail__new")),
+          // The sidebar's one act wears the journal's raised key: the same face
+          // gradient, the same black lift and the journal's radius step.
+          newChatStyle: (() => {
+            const button = rail.querySelector(".chats-rail__new");
+            if (!button) return null;
+            const style = getComputedStyle(button);
+            return {
+              raised: button.classList.contains("btn-raised"),
+              backgroundImage: style.backgroundImage,
+              boxShadow: style.boxShadow,
+              radius: Number.parseFloat(style.borderTopLeftRadius),
+              step: Number.parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue("--radius-xs")
+              ),
+            };
+          })(),
           groups: Array.from(document.querySelectorAll(".chats-rail__group")).map(text),
           empty: text(rail.querySelector(".chats-rail__empty")),
           // The New chat button is a button, not a menu row: its icon and label
