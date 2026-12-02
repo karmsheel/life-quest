@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-01 · master `0a093a3`
+Last updated: 2026-12-02 · master `e6be869`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,32 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.1**, tagged 2026-12-01 |
-| Released since | 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25), 0.3.3 (11-22) |
-| Master | `0a093a3` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
-| Next | decide the encrypted-context-layer branch, and settle the rigs master was already red on before the phone merge |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.1 |
+| Current release | **0.4.2**, tagged 2026-12-02 |
+| Released since | 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
+| Master | `e6be869` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
+| Next | prove the silent upgrade on a real Windows machine, then decide the encrypted-context-layer branch and settle the rigs master was already red on |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.2 |
 
 ## Release history
+
+### 0.4.2 — 2026-12-02
+
+Updates become one click and silent: the studio reads the `latest.yml` feed through `electron-
+updater`, starts the download on its own, verifies it against the feed's sha512 and can take it
+differentially through the published blockmap; when the file is on disk a slim band reads
+**LifeQuest <version> is ready. Restart to update**, and one press runs the installer without
+pages and reopens the new build. The offer dialog's download/install/confirm chain collapses into
+that one action. The shelf's **Daily Journal** stops navigating: `/notes/focus` is a sheet path,
+so the row opens today's note in focus mode over the page the operator is reading and closing the
+paper returns there, with both surfaces writing one draft. An area review can count **Notebox**
+captures through a new `signals` source (vault or area scope, optional kind/type/status filters),
+and Analytics installs the six standard definitions additively and idempotently. **Nous night** is
+re-seated on the page-darkest ladder, so the page is the darkest surface and the cards lift off
+it. Around the studio: the dock's chat column stops at the full-screen reading measure; the area
+lens stays whole over the dock and balances between the rail and the trailing controls with equal
+gaps; the rail's **New chat** key keeps the raised shape and black lift in a fixed dark gray face
+outlined by the live theme's accent; leaving a section folds it; Documents' boxes are square. The
+wiki and every version example describe 0.4.2, with 0.4.3 as the next-release example.
 
 ### 0.4.1 — 2026-12-01
 
@@ -129,6 +148,22 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.2.** No user-facing defect is recorded. `npm run release` built over green `typecheck`
+and `docs:check`; all four assets uploaded with the manifest's SHA-256 (installer
+`d99b7034…`, blockmap `f7a96a6c…`, zip `8d3e3865…`, feed `edb55563…`), verified against the
+release's asset digests on GitHub. The gates behaved as follows, recorded here because the
+reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.2-packaged-smoke-linux.json` | `pass: true`, 17 checks | The shipped Windows build's own `app.asar` and packaged `package.json` (version 0.4.2) loaded in a packaged Linux layout: the renderer came from inside the asar, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge, and the captured screen shows the rail's `v0.4.2`. The native `.exe` rig (`packaged-smoke.mjs`) cannot run here for the same reason as 0.4.1: Wine 9.0 starts the browser process but never paints a window (no Xwayland `:0`; the only display is the bench's Xvfb `:99`). The first probe run also failed its `recent.json` check while the bench app held `:8643` — the probe read a door the bench owned before its own vault opened; the recorded run is the re-run with the bench stopped. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.2 -> 0.4.2`, state `current`, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.2.json`: it read `0.4.1`'s release, which has no `latest.yml` (that asset first ships here), and failed closed with a 404 — the expected pre-publish state. The rig itself needed fixing first: `electron-updater` resolves its channel from `process.platform` and asked for `latest-linux.yml` on this host, a file no release publishes; it now reads the Windows channel the app will read. |
+
+Known red, unchanged by this release: the update-badge rigs offer a fixed `0.4.0` while
+requiring the offer to be newer than the running build, so their own fixture guard cannot pass
+on any build at or past `0.4.0`. The silent upgrade still has not been exercised on a real
+Windows machine; that is owed before the next release.
 
 **0.4.1.** No user-facing defect is recorded. `npm run release` built over green `typecheck`
 and `docs:check`; both assets uploaded with the manifest's SHA-256 (installer `5b6b680e…`, zip
