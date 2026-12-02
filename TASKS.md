@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-02 · master `8737fd8`
+Last updated: 2026-12-02 · master `7795e52`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,18 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **The shelf's Daily Journal row is quick access, not a navigation.**
-  branch: `fix/journal-quick-access` · scope: `App.tsx`,
-  `components/shell/useSheetBackground.ts`, `components/notes/QuickJournalSheet.tsx`,
-  `components/notes/FocusModeOverlay.tsx`, `state/useDailyNoteDraft.ts`,
-  `lib/journal-date.ts`, `pages/DailyNotePage.tsx`, `components/shell/nav-items.ts`,
-  `lib/page-context.ts`, the daily-note rigs and this wiki page · change: `/notes/focus`
-  is a sheet path, so pressing the shelf row opens today's note over the page the
-  operator is on and closing returns there; the page's own focus mode and the sheet
-  share one draft through `useDailyNoteDraft`, and a write on either surface updates
-  the other · proof: `lifequest-e2e . tests/daily-note-focus-ui-e2e.test.ts
-  tests/daily-note-ui-e2e.test.ts` — `e2e/artifacts/daily-note-focus.json` plus
-  `daily-note-quick-access.png`, the paper over the Review page.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -45,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-02 | The shelf's **Daily Journal** is quick access, not a navigation: `/notes/focus` is a sheet path, so the row opens today's note in focus mode over the page the operator is on and closing the paper returns there; the page's own focus mode and the sheet write one draft (`useDailyNoteDraft`), and a write on either surface updates the other so the page behind never comes back stale | merge `7795e52` · `apps/desktop/e2e/artifacts/daily-note-focus.json`, `daily-note-quick-access.png`, `daily-note.json` |
 | 2026-12-02 | One-click updates: `electron-updater` on a `latest.yml` feed published with each release, background download verified against the feed's sha512 and differential through the blockmap, and one **Restart to update** band in place of the dialog's download/install/confirm/wizard chain; `quitAndInstall(true, true)` upgrades silently and reopens the app. The badge rig now derives its offer from `package.json` | merge `8737fd8` · `apps/desktop/e2e/artifacts/update-install.json`, `update-poll.json`, `update-badge.json`, `security-fort-knox.json`; `apps/desktop/release/latest.yml` from the Linux release build. **Owed:** the silent upgrade on a real Windows machine before the next release |
 | 2026-12-01 | v0.4.1: the post-update **What's new** sheet; the area lens as one square-top pill that spells every name; a page walk leaves full-screen chat; the Dashboard's Today & this week as two area-filterable lanes; the review checklist above one-line tabs; the journal as a page inside Documents, the shelf row opening the day in focus mode; a changed-on-disk notice that only reports an outside edit | tag `v0.4.1` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-01 | The journal is a page inside **Documents** (a section: the row opens the library, its chevron folds the pages inside it) and the shelf's **Daily Journal** row opens the day in focus mode; the act is back on the box's foot and the focus key wears no frame. Three rigs master was already red on came back green with it | merge `fc81c1a` · `apps/desktop/e2e/artifacts/daily-note.{json,png}`, `daily-note-focus.{json,png}`, `automation.{json,png}` |
