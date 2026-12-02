@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-02 · master `7795e52`
+Last updated: 2026-12-02 · master `cb5ac6f`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -34,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-02 | v0.4.2: one-click updates on an `electron-updater` feed — download in the background, verified against the feed's sha512, differential through the blockmap, one **Restart to update** band and a silent installer that reopens the app; the shelf's Daily Journal opens as a quick sheet over the current page; Notebox captures become review figures; Nous night is re-seated page-darkest; the dock's column stops at the full-screen reading measure; the area lens stays whole over the dock and balances between the rail and the controls; the rail folds a section you leave | tag `v0.4.2` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-02 | The shelf's **Daily Journal** is quick access, not a navigation: `/notes/focus` is a sheet path, so the row opens today's note in focus mode over the page the operator is on and closing the paper returns there; the page's own focus mode and the sheet write one draft (`useDailyNoteDraft`), and a write on either surface updates the other so the page behind never comes back stale | merge `7795e52` · `apps/desktop/e2e/artifacts/daily-note-focus.json`, `daily-note-quick-access.png`, `daily-note.json` |
 | 2026-12-02 | One-click updates: `electron-updater` on a `latest.yml` feed published with each release, background download verified against the feed's sha512 and differential through the blockmap, and one **Restart to update** band in place of the dialog's download/install/confirm/wizard chain; `quitAndInstall(true, true)` upgrades silently and reopens the app. The badge rig now derives its offer from `package.json` | merge `8737fd8` · `apps/desktop/e2e/artifacts/update-install.json`, `update-poll.json`, `update-badge.json`, `security-fort-knox.json`; `apps/desktop/release/latest.yml` from the Linux release build. **Owed:** the silent upgrade on a real Windows machine before the next release |
 | 2026-12-01 | v0.4.1: the post-update **What's new** sheet; the area lens as one square-top pill that spells every name; a page walk leaves full-screen chat; the Dashboard's Today & this week as two area-filterable lanes; the review checklist above one-line tabs; the journal as a page inside Documents, the shelf row opening the day in focus mode; a changed-on-disk notice that only reports an outside edit | tag `v0.4.1` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
