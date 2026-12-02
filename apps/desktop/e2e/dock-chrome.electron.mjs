@@ -159,6 +159,18 @@
  *       `AgentsProvider` reads the vault, so it must sit inside `VaultProvider`),
  *       taking the dock down with it.
  *
+ *  Column ceiling
+ *   M1. The dock is dragged past the full-screen band and the text and composer
+ *       keep growing with it — the operator's report, unfixed.
+ *   M2. The composer is capped but the transcript is not (or the two cap at
+ *       different measures), so the column stops being one column.
+ *   M3. The capped column is not centred: it sticks to one edge, or the dock's
+ *       chrome no longer lines up on it.
+ *   M4. The ceiling binds on an ordinary dock below the full-screen band, so a
+ *       normal split shrinks its column before it ever reaches the cap.
+ *   M5. The ceiling is applied to the scroller itself, so the reserved scrollbar
+ *       leaves the dock's edge and moves inside the empty margin.
+ *
  *  Report / harness
  *   R1. The driver throws and leaves no artifact: caught, written to the report,
  *       and the process exits non-zero.
@@ -197,15 +209,30 @@ fs.mkdirSync(userDataDir, { recursive: true });
 app.setPath("userData", userDataDir);
 
 /**
- * The window is wide enough for the widest panel this rig asks for (1100px)
+ * The window is wide enough for the widest panel this rig asks for (1500px)
  * plus the 16rem rail, and tall enough for the composer band to be fully
  * visible. Fixed, so the panel height — and therefore the band and the chip —
  * is a known quantity rather than whatever the WM decided.
  */
-const WINDOW = { width: 1440, height: 900 };
+const WINDOW = { width: 1920, height: 900 };
 
 /** The widths the gutter ladder is sampled at, narrow to wide. */
 const WIDTHS = [300, 360, 480, 600, 760, 900, 1100];
+
+/**
+ * The widths the column ceiling is measured at: both well past the full-screen
+ * band (56rem = 896px), so the cap is certainly the thing in force.
+ */
+const CAP_AT = [1300, 1500];
+
+/**
+ * The column's measure in px: the full-screen band's 56rem less the shipped
+ * 22.5rem dock's 1.35rem gutter on each side (`--chat-read-measure`, resolved
+ * at the harness's 16px root). The band is the fixed 56rem the full-screen mode
+ * caps its own body and footer at; the gutter is the one the shipped dock
+ * token resolves `--composer-gutter` to.
+ */
+const CHAT_READ_MEASURE_PX = 56 * 16 - 2 * 1.35 * 16;
 
 /** The narrow dock's two sample widths (both below the 34rem band threshold). */
 const NARROW_AT = [360, 500];
@@ -220,12 +247,14 @@ const WIDE_MODE_MIN_WIDTH = 568;
 const NARROW_RIGHT_INSET_PX = 12;
 
 /**
- * The narrow fallback's float above the composer: the shipped rule is
- * `bottom: calc(100% + 0.35rem)`, i.e. 5.6px above the form's (and here the
- * composer box's) top edge. This is the number that catches a fallback anchored
- * to the band again: with the band's own 12px padding under it, a band-anchored
- * block ends 17.6px above the box even on a band with no cards, and far higher
- * once an interview card or the retired-model notice is in it.
+ * The narrow fallback's float above the composer form: the shipped rule is
+ * `bottom: calc(100% + 0.35rem)`, i.e. 5.6px above the form's top edge. The
+ * form is the anchor; the composer box sits below the context-pill line when a
+ * page context is on, so the box's own top is not the fallback's baseline. This
+ * is the number that catches a fallback anchored to the band again: with the
+ * band's own 12px padding under it, a band-anchored block ends 17.6px above the
+ * form even on a band with no cards, and far higher once an interview card or
+ * the retired-model notice is in it.
  */
 const NARROW_COMPOSER_GAP_PX = 5.6;
 const NARROW_GAP_TOLERANCE_PX = 1.5;
@@ -1666,10 +1695,12 @@ async function main() {
       );
       check(
         `switcher-narrow:${width}:just-above-composer`,
-        switcher.bottomVsComposerBoxTopPx !== null &&
-          switcher.bottomVsComposerBoxTopPx >= -(NARROW_COMPOSER_GAP_PX + NARROW_GAP_TOLERANCE_PX),
-        `switcher bottom is ${switcher.bottomVsComposerBoxTopPx}px above the composer ` +
-          `box's top (expected ≈ −${NARROW_COMPOSER_GAP_PX}px; a block anchored to the ` +
+        switcher.bottomVsComposerFormTopPx !== null &&
+          Math.abs(
+            switcher.bottomVsComposerFormTopPx + NARROW_COMPOSER_GAP_PX,
+          ) <= NARROW_GAP_TOLERANCE_PX,
+        `switcher bottom is ${switcher.bottomVsComposerFormTopPx}px from the composer ` +
+          `form's top (expected ≈ −${NARROW_COMPOSER_GAP_PX}px; a block anchored to the ` +
           `band floats ~${-(NARROW_COMPOSER_GAP_PX + 12)}px above an empty band and ` +
           `higher once the band holds a card)`,
       );
@@ -1707,7 +1738,134 @@ async function main() {
         `the composer box's bottom; narrow is ${narrowModeSample.switcher?.bottomVsComposerBoxBottomPx}px`,
     );
 
-    // ── the two pictures of the shipped screen ──────────────────────────────
+    // ── the readable column's ceiling on a dock past the full-screen band ───
+    // The operator drags the divider as far as it goes on a wide monitor. The
+    // dock is allowed to grow; the text and the field in it are not. Both stop
+    // at the full-screen mode's own measure and centre, and the extra width
+    // becomes margin. Measured at two capped widths so a "stopped growing"
+    // claim cannot pass by accident at one frame size.
+    const capSamples = [];
+    for (const width of CAP_AT) {
+      const sample = await readAt(width);
+      sample.mode = "capped";
+      mark(`cap-${width}`);
+      const box = sample.composerBox;
+      const text = sample.transcript?.messages?.rect ?? null;
+      const panel = sample.panel;
+      const centre = (r) => (r ? (r.left + r.right) / 2 : null);
+      const entry = {
+        width,
+        columnWidthPx: sample.columnWidthPx,
+        panelWidthPx: panel?.width ?? null,
+        composerBox: box,
+        textColumn: text,
+        composerWidthPx: box ? box.width : null,
+        textWidthPx: text ? text.width : null,
+        composerCentreVsPanelCentrePx:
+          box && panel
+            ? Math.round((centre(box) - centre(panel)) * 100) / 100
+            : null,
+        textCentreVsComposerCentrePx:
+          box && text
+            ? Math.round((centre(text) - centre(box)) * 100) / 100
+            : null,
+        composerMarginLeftPx:
+          box && panel ? Math.round((box.left - panel.left) * 100) / 100 : null,
+        composerMarginRightPx:
+          box && panel ? Math.round((panel.right - box.right) * 100) / 100 : null,
+      };
+      capSamples.push(entry);
+
+      check(
+        `cap:${width}:column`,
+        sample.columnWidthPx !== null &&
+          Math.abs(sample.columnWidthPx - width) <= 1,
+        `the dock's column measured ${sample.columnWidthPx}px for a ${width}px drive`,
+      );
+      // M1/M2 — both stop at the full-screen measure, and at the same measure.
+      check(
+        `cap:${width}:composer-measure`,
+        box !== null &&
+          Math.abs(box.width - CHAT_READ_MEASURE_PX) <= 1.5,
+        `composer box is ${box?.width}px wide (expected the ${CHAT_READ_MEASURE_PX}px ` +
+          `full-screen measure)`,
+      );
+      check(
+        `cap:${width}:text-measure`,
+        text !== null && Math.abs(text.width - box.width) <= 2,
+        `text column is ${text?.width}px wide vs composer box ${box?.width}px`,
+      );
+      check(
+        `cap:${width}:text-stops`,
+        text !== null &&
+          Math.abs(text.width - CHAT_READ_MEASURE_PX) <= 2,
+        `text column is ${text?.width}px wide (expected ≈ ${CHAT_READ_MEASURE_PX}px)`,
+      );
+      // M3 — the capped column is centred on the dock, so the extra width is
+      // margin on both sides rather than a column stuck to one edge.
+      check(
+        `cap:${width}:composer-centred`,
+        entry.composerCentreVsPanelCentrePx !== null &&
+          Math.abs(entry.composerCentreVsPanelCentrePx) <= 2,
+        `composer centre is ${entry.composerCentreVsPanelCentrePx}px from the panel centre`,
+      );
+      check(
+        `cap:${width}:text-on-composer`,
+        entry.textCentreVsComposerCentrePx !== null &&
+          Math.abs(entry.textCentreVsComposerCentrePx) <= 2,
+        `text centre is ${entry.textCentreVsComposerCentrePx}px from the composer centre`,
+      );
+      check(
+        `cap:${width}:margins`,
+        entry.composerMarginLeftPx !== null &&
+          entry.composerMarginRightPx !== null &&
+          entry.composerMarginLeftPx >= 40 &&
+          entry.composerMarginRightPx >= 40,
+        `composer margins are ${entry.composerMarginLeftPx}px / ` +
+          `${entry.composerMarginRightPx}px (expected both ≥ 40px)`,
+      );
+      // M5 — the scroller still spans the dock, so the bar keeps its edge. The
+      // body's content box is the scroller's own width; only the blocks inside
+      // it are capped.
+      check(
+        `cap:${width}:scroller-full-width`,
+        sample.transcript !== null &&
+          panel !== null &&
+          Math.abs(
+            (sample.transcript.body?.width ?? 0) - panel.width,
+          ) <= 1,
+        `transcript scroller is ${sample.transcript?.body?.width}px wide vs the ` +
+          `${panel?.width}px panel`,
+      );
+    }
+    const capStable =
+      capSamples.length >= 2 &&
+      capSamples.every(
+        (entry) =>
+          entry.composerWidthPx !== null &&
+          Math.abs(entry.composerWidthPx - capSamples[0].composerWidthPx) <= 1,
+      );
+    check(
+      "cap:stable",
+      capStable,
+      `composer widths across capped docks: ${JSON.stringify(
+        capSamples.map((entry) => entry.composerWidthPx),
+      )}`,
+    );
+    // M4 — the ceiling does not bind on an ordinary dock: at the widest ladder
+    // rung, still below the width where the growing field reaches the measure,
+    // the composer keeps the dock's growing width.
+    const lastLadder = samples[samples.length - 1];
+    check(
+      "cap:not-below-band",
+      lastLadder.composerBox !== null &&
+        lastLadder.composerBox.width > CHAT_READ_MEASURE_PX - 20 &&
+        lastLadder.composerBox.width < CHAT_READ_MEASURE_PX,
+      `the ${lastLadder.width}px dock's composer is ${lastLadder.composerBox?.width}px ` +
+        `wide (the measure is ${CHAT_READ_MEASURE_PX}px and should not bind here)`,
+    );
+
+    // ── the pictures of the shipped screen ──────────────────────────────────
     const capture = async (width, file) => {
       const sample = await readAt(width);
       mark(`capture-${width}`);
@@ -1724,6 +1882,12 @@ async function main() {
       360,
       path.join(artifactsDir, "dock-chrome-narrow.png"),
     );
+    // The wide monitor's drag: the dock past the full-screen band with the
+    // column stopped at its measure, so the picture shows the fix itself.
+    const cappedShot = await capture(
+      CAP_AT[CAP_AT.length - 1],
+      path.join(artifactsDir, "dock-chrome-capped.png"),
+    );
     check(
       "screenshot:wide",
       fs.existsSync(wideShot.file) && wideShot.bytes > 0,
@@ -1733,6 +1897,11 @@ async function main() {
       "screenshot:narrow",
       fs.existsSync(narrowShot.file) && narrowShot.bytes > 0,
       `dock-chrome-narrow.png missing or empty (${narrowShot.bytes} bytes)`,
+    );
+    check(
+      "screenshot:capped",
+      fs.existsSync(cappedShot.file) && cappedShot.bytes > 0,
+      `dock-chrome-capped.png missing or empty (${cappedShot.bytes} bytes)`,
     );
 
     // ── C10–C13: the name's rename path, through the bridge ─────────────────
@@ -2046,6 +2215,11 @@ async function main() {
         wideModeMinWidth: WIDE_MODE_MIN_WIDTH,
       },
       widths: WIDTHS,
+      cap: {
+        widths: CAP_AT,
+        measurePx: CHAT_READ_MEASURE_PX,
+        samples: capSamples,
+      },
       expectedGutters: samples.map((sample) => ({
         width: sample.width,
         columnWidthPx: sample.columnWidthPx,
@@ -2278,6 +2452,7 @@ async function main() {
       screenshots: {
         wide: { path: wideShot.file, bytes: wideShot.bytes },
         narrow: { path: narrowShot.file, bytes: narrowShot.bytes },
+        capped: { path: cappedShot.file, bytes: cappedShot.bytes },
       },
       marks,
       failures,

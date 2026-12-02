@@ -317,7 +317,10 @@ The chat dock:
   keeps a margin on each side of the dock, and that margin grows as the dock is
   dragged wider — at the dock's narrowest the composer fills it edge to edge, and
   on a wide dock each side is about an eighth of the width — so the composer
-  never stretches the whole bar.
+  never stretches the whole bar. Past the width of the full-screen column the
+  composer and the text stop growing at that same measure and centre, so a dock
+  dragged to its widest turns the extra room into margin rather than a longer
+  line and a wider field.
   The message text keeps the same margins: the transcript's content box is the
   composer box's width, with its scrollbar at the dock's own edge, so on a wide
   dock the conversation and the field read as one column.
@@ -348,7 +351,10 @@ The chat dock:
 - The dock's column is bounded: at least `300px`, at most the smaller of 70% of
   the frame and the width that leaves the page `400px`. A narrow window keeps the
   dock's floor and gives the page the squeeze. A dragged width is session state,
-  re-clamped whenever the window or the rail changes.
+  re-clamped whenever the window or the rail changes. Inside a wide column the
+  text and the composer stop at the full-screen measure (`56rem` less the shipped
+  dock's `1.35rem` gutter on each side) and centre; the strip, header and bottom
+  bar keep the dock's full width.
 - The composer grows with a long draft up to half the dock's height, then scrolls
   in place. The height comes out of the thread above it: the border between them
   moves up rather than the composer covering the chat. A thread read to its newest

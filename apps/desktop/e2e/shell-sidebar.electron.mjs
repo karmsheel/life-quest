@@ -3000,10 +3000,10 @@ async function main() {
           luminance.dockActions > luminance.page,
         `strip ${surfaces.titlebar} (${lum("titlebar")}) / bar ${surfaces.dockActions} (${lum("dockActions")}) between mat ${surfaces.chrome} (${lum("chrome")}) and page ${surfaces.page} (${lum("page")})`,
       );
-      // An imported theme can carry its own elevation direction. `nous` is a
-      // faithful copy of GitHub Dark Default, whose cards sit *below* its page.
-      // The inverted branch asserts that direction rather than skipping the
-      // claim, so a palette that drifts either way still fails.
+      // An imported theme can carry its own elevation direction: an inverted
+      // ladder puts the cards *below* the page. The inverted branch asserts that
+      // direction rather than skipping the claim, so a palette that drifts
+      // either way still fails.
       const inverted =
         (await run(
           `window.shellHarnessDarkLadder?.(${JSON.stringify(skinName)}) ?? "standard"`,
