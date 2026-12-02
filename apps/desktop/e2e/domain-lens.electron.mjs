@@ -491,6 +491,55 @@ async function main() {
       dockStrip.toPNG(),
     );
 
+    // At a normal width the lens spells every name. Full-screen chat puts the
+    // dock's column under the strip's centre there too, so the same overhang is
+    // in play without the narrow fallback's ellipsis. This is the picture the
+    // operator reads: whole names, and a circle that is whole over the dock.
+    win.setContentSize(WIDTH, HEIGHT);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const focused = await run(`(() => {
+      const button = document.querySelector('[data-testid="chat-fullscreen"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    check(
+      "the rig opened full-screen chat",
+      focused === true,
+      "no chat-fullscreen to press",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const focus = await sample();
+    report.focus = focus;
+    for (const option of focus.options) {
+      if (!option.name || option.isLife) continue;
+      check(
+        `the full-screen lens shows "${option.text}" in full`,
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `scrollWidth ${option.name.scrollWidth} on clientWidth ${option.name.clientWidth}`,
+      );
+    }
+    check(
+      "the full-screen dock stands under the mark's overhang",
+      focus.lifeBottomHit?.dockCoversPoint === true,
+      JSON.stringify(focus.lifeBottomHit),
+    );
+    check(
+      "the raised LIFE mark paints over the full-screen dock, whole circle",
+      focus.lifeBottomHit?.insideLife === true,
+      JSON.stringify(focus.lifeBottomHit),
+    );
+    const focusStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: WIDTH,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-focus.png"),
+      focusStrip.toPNG(),
+    );
+
     const three = await load("all");
     report.three = three;
     for (const option of three.options) {

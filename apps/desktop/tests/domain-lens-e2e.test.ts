@@ -19,6 +19,7 @@ const REPORT = path.join(desktopRoot, "e2e/artifacts/domain-lens.json");
 const STRIP = path.join(desktopRoot, "e2e/artifacts/domain-lens-strip.png");
 const PAGE = path.join(desktopRoot, "e2e/artifacts/domain-lens.png");
 const DOCK = path.join(desktopRoot, "e2e/artifacts/domain-lens-dock.png");
+const FOCUS = path.join(desktopRoot, "e2e/artifacts/domain-lens-focus.png");
 
 /** The lens rig needs the Vite dev server. With the server down it skips. */
 function devServerUp(): Promise<boolean> {
@@ -63,6 +64,7 @@ describe("area lens (titlebar)", () => {
     fs.rmSync(STRIP, { force: true });
     fs.rmSync(PAGE, { force: true });
     fs.rmSync(DOCK, { force: true });
+    fs.rmSync(FOCUS, { force: true });
     const exitCode = await runDriver();
     assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
 
@@ -74,6 +76,7 @@ describe("area lens (titlebar)", () => {
       selected: LensSample;
       narrow: LensSample;
       narrowLeft: LensSample;
+      focus: LensSample;
       three: LensSample;
     };
 
@@ -224,6 +227,11 @@ describe("area lens (titlebar)", () => {
       true,
       "driver wrote no dock-overhang picture",
     );
+    assert.equal(
+      fs.existsSync(FOCUS),
+      true,
+      "driver wrote no full-screen dock picture",
+    );
 
     // The narrow fallback: words may ellipsize, but the lens and its raised mark
     // stay inside the two floors.
@@ -251,6 +259,26 @@ describe("area lens (titlebar)", () => {
       report.narrowLeft.lifeBottomHit?.insideLife,
       true,
       `the dock paints over the LIFE mark: ${JSON.stringify(report.narrowLeft.lifeBottomHit)}`,
+    );
+
+    // Full-screen chat at a normal width is the same meeting with the ellipsis
+    // gone: every name whole, and the mark still owning its overhang.
+    for (const option of report.focus.options) {
+      if (!option.name || option.isLife) continue;
+      assert.ok(
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `"${option.text}" is clipped in the full-screen lens`,
+      );
+    }
+    assert.equal(
+      report.focus.lifeBottomHit?.dockCoversPoint,
+      true,
+      "the rig never put the full-screen dock under the mark's overhang",
+    );
+    assert.equal(
+      report.focus.lifeBottomHit?.insideLife,
+      true,
+      `the full-screen dock paints over the LIFE mark: ${JSON.stringify(report.focus.lifeBottomHit)}`,
     );
 
     // The mark is a control on every lens: selecting an area must not turn the
