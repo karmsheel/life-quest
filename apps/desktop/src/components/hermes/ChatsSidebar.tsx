@@ -801,12 +801,13 @@ export function ChatsSidebar() {
         )}
       </header>
 
-      {/* The one write that starts a chat wears the same raised key as the
-          journal's own act: one primitive, one face, one black lift, so the
-          sidebar's door into a new conversation and the day's Analyze key are
-          visibly the same kind of control. */}
+      {/* The one write that starts a chat wears the raised key's shape and
+          black lift, but keeps its own colour: a dark gray face rather than the
+          skin's accent, outlined in the live theme's accent. Opening a chat is
+          a permanent act, so the key should not be repainted by each palette
+          the operator tries. */}
       <Button
-        variant="raised"
+        variant="raised-neutral"
         className="chats-rail__new"
         aria-label="New chat"
         title="New chat"

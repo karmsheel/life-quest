@@ -280,16 +280,41 @@ const SAMPLE = `(() => {
           liveCount: text(rail.querySelector(".chats-rail__live-count")),
           newChat: Boolean(rail.querySelector(".chats-rail__new")),
           newChatBox: box(rail.querySelector(".chats-rail__new")),
-          // The sidebar's one act wears the journal's raised key: the same face
-          // gradient, the same black lift and the journal's radius step.
+          // The sidebar's one act wears the raised key's shape and black lift
+          // with its own colour: the operator's dark gray face, outlined in the
+          // live theme's accent, at the journal's radius step.
           newChatStyle: (() => {
             const button = rail.querySelector(".chats-rail__new");
             if (!button) return null;
             const style = getComputedStyle(button);
+            const channels = (value) => {
+              const mixed = String(value).match(
+                /color\\(srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)/
+              );
+              if (mixed) {
+                return mixed.slice(1, 4).map((part) => Math.round(Number(part) * 255));
+              }
+              return (String(value).match(/[\\d.]+/g) ?? []).slice(0, 3).map(Number);
+            };
+            const stops =
+              String(style.backgroundImage).match(
+                /(?:rgb|color\\(srgb)[^)]*\\)/g
+              ) ?? [];
+            const face = channels(stops[0] ?? "");
+            const probe = document.createElement("span");
+            probe.style.color = "var(--primary)";
+            document.body.appendChild(probe);
+            const primary = getComputedStyle(probe).color;
+            probe.remove();
             return {
               raised: button.classList.contains("btn-raised"),
+              neutral: button.classList.contains("btn-raised-neutral"),
               backgroundImage: style.backgroundImage,
               boxShadow: style.boxShadow,
+              borderColor: style.borderTopColor,
+              primary,
+              faceChroma:
+                face.length === 3 ? Math.max(...face) - Math.min(...face) : null,
               radius: Number.parseFloat(style.borderTopLeftRadius),
               step: Number.parseFloat(
                 getComputedStyle(document.documentElement).getPropertyValue("--radius-xs")

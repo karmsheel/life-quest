@@ -210,6 +210,36 @@ a {
   box-shadow: none;
 }
 
+/* The neutral raised key: the same face, bevel, lip and black lift as
+   `.btn-raised`, but its colour is the operator's dark gray rather than the
+   skin's accent, and the skin's accent is kept as the 1px outline. The rail's
+   New chat is the surface that asks for it: opening a chat is a permanent act,
+   so its key should not be repainted by every palette the operator tries. It is
+   a primitive variant, not a feature override, so the look stays one rule. */
+.btn-raised-neutral {
+  --raised-highlight: var(--raised-neutral-highlight);
+  --raised-lip: var(--raised-neutral-lip);
+  color: var(--raised-neutral-fg);
+  background: linear-gradient(
+    to bottom,
+    var(--raised-neutral-fill-top),
+    var(--raised-neutral-fill-bottom)
+  );
+  border-color: var(--primary);
+}
+
+/* Disabled: the neutral key keeps its gray face, quieted — the accent face the
+   shared disabled rule paints belongs to the themed key, not this one. */
+.btn-raised-neutral:disabled {
+  background: color-mix(
+    in srgb,
+    var(--raised-neutral-fill-top) 55%,
+    var(--background)
+  );
+  border-color: var(--border);
+  color: var(--muted-foreground);
+}
+
 .btn-secondary:hover:not(:disabled) {
   background: var(--selected-soft);
 }
@@ -14594,13 +14624,13 @@ button.chat-panel__activity-line:hover {
    client puts it: a full-width row, not another icon in the rail. Its icon and
    label are centred as a pair — the row is a button, not a menu item.
 
-   It is the `raised` key (`.btn-raised`), the same face, bevel and black lift the
-   journal's Analyze act wears: opening a chat is the sidebar's one act, and the
-   two doors into the companion should look like the same kind of key. This rule
-   therefore owns only the row's layout and its type step — the primitive owns the
-   colour, the frame and the shadow. The radius is the journal's `--radius-xs`
-   step, so the key's corners match the Analyze key rather than the primitive's
-   pill. */
+   It is the neutral key (`.btn-raised-neutral`): the raised key's face, bevel,
+   black lift and shape, but painted in the operator's own dark gray rather than
+   the skin's accent, with the live theme's accent kept as the 1px outline. The
+   act is permanent, so its colour is not. This rule therefore owns only the
+   row's layout and its type step — the primitive owns the colour, the frame and
+   the shadow. The radius is the journal's `--radius-xs` step, so the key's
+   corners match the Analyze key rather than the primitive's pill. */
 .chats-rail__new {
   display: flex;
   align-items: center;

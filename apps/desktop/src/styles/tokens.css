@@ -117,6 +117,17 @@
   --raised-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.12);
   --raised-shadow-pressed: 0 2px 8px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.1);
 
+  /* The neutral raised key: the rail's New chat. Its face is the operator's own
+     dark gray in every palette — a permanent act should not be repainted by each
+     skin the operator tries — while the skin's accent stays as its outline. The
+     values are mode-independent on purpose: the gray is one gray, and the
+     accent border is what moves with the theme. */
+  --raised-neutral-fill-top: #3b3b3b;
+  --raised-neutral-fill-bottom: #252525;
+  --raised-neutral-highlight: rgba(255, 255, 255, 0.16);
+  --raised-neutral-lip: #101010;
+  --raised-neutral-fg: #f4f2ee;
+
   /* The ink of the app's own scrollbar thumb. A neutral, and deliberately the
      same mid ink a skin gives muted text rather than the accent: the bar is
      chrome, and the brand must not tint it. Because this aliases a token the

@@ -230,10 +230,10 @@ The rail:
 - A divider, then the **Chats** section. Its header carries the title **Chats**
   plus a search icon (**Search chats**) and a view-options icon
   (**View options** → **Hide archived**, **Show archived**, **Only archived**).
-  **New chat** sits under the search header, wearing the same raised key as the
-  Daily Journal's **Analyze note** — the accent face, the lit top edge and the
-  black lift — so the sidebar's one act and the journal's act read as the same
-  kind of control. Then pinned chats lead one flat list, then recent ones. Each
+  **New chat** sits under the search header, wearing the raised key's shape and
+  black lift but its own colour: a fixed dark gray face, outlined in the live
+  theme's accent, so the sidebar's permanent act is not repainted by every
+  palette you try. Then pinned chats lead one flat list, then recent ones. Each
   row starts with its chat's mark — the quiet status mark, or the icon of what
   started the chat — before the name and time.
   Archiving and pinning are row gestures as well as menu commands.
