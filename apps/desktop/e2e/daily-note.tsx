@@ -522,10 +522,31 @@ function RigRoutes() {
               sheet path, with this route as its cold-start fallback), and the
               old route that only redirects. */}
           <Route path="/documents/daily-journal" element={<DailyNotePage />} />
+          {/* The library the Documents row opens. The rail's section, not the
+              library's content, is what the rail claim below measures. */}
+          <Route
+            path="/documents"
+            element={
+              <div className="stub-page" data-testid="document-library">
+                Documents
+              </div>
+            }
+          />
           <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
           <Route
             path="/notes"
             element={<Navigate to="/documents/daily-journal" replace />}
+          />
+          {/* A page outside Documents, in the same Home wing: the rail's own
+              landing place for the claim that a section folds when the operator
+              leaves it. Its content is not the subject — the rail is. */}
+          <Route
+            path="/home"
+            element={
+              <div className="stub-page" data-testid="away-page">
+                Dashboard
+              </div>
+            }
           />
           <Route path="/review/:cadence" element={<ReviewPage />} />
         </Route>

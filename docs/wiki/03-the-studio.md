@@ -72,7 +72,10 @@ settings sheet instead of a smaller menu.
    A row with pages inside it is a **section**: **Documents** opens the library and its
    chevron folds the pages in the library's space — the **Daily Journal** — in and out.
    Arriving on one of its pages opens the section, so the lit row is always one you can
-   see. The chevron folds without leaving the page you are on.
+   see. The chevron folds without leaving the page you are on. Leaving the section for a
+   page it does not hold folds it automatically, and walking back into it opens it again;
+   a page opened over the current one (Settings, Decisions, the quick **Daily Journal**
+   sheet) does not fold it, because the page behind is still the page you are on.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
    the title bar's lens tab. This is the data filter for area-scoped lists
    (Dashboard boards, Data, Pages, Notebox and others). **←** and **→** move
