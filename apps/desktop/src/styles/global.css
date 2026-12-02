@@ -477,21 +477,30 @@ a {
    reaches over the titlebar row and paints the mat there, so the sidebar runs to
    the window's top and the strip starts where the sheet does.
 
-   The strip is three tracks: the empty drag handle over the rail's column, the
-   domain tab, and the trailing cluster. The two outer tracks are flex tracks of
-   the same weight, so each takes the same share of the space the tab leaves and
-   the tab lands on the strip's centre line instead of at its leading edge. Each
-   outer track also holds a floor of the chrome it must clear — the rail on the
-   leading side, the trailing cluster's own width on the trailing side — which
-   only bites on a window too narrow for the share, where the tab shifts aside
-   rather than covering either. */
+   The strip is five tracks: the width the rail occupies in this row, the free
+   gap, the domain tab, the free gap, and the trailing cluster. The two gap
+   tracks are flex tracks of the same weight, so the tab's empty room is the
+   same on both sides — not merely the same *track* width, which the rail's
+   16rem on one side and the controls' own width on the other would silently
+   unbalance. The rail's track is the rail's real width in the current placement
+   (the icon column when it is thin, zero when it floats below the strip or
+   sits on the trailing edge, where it stops at the strip's bottom instead of
+   reaching over it), and the cluster's track is its natural width. Change the
+   areas, the rail's width or the window, and the two gaps re-split the
+   remainder equally; the tab is never parked on the window's centre line,
+   which is why the strip used to look lopsided. On a window too narrow for both
+   gaps they shrink to nothing, and the tab takes what is left rather than
+   covering either neighbour. */
 .window-titlebar {
+  --titlebar-leading: var(--shell-nav-width);
   flex: 0 0 auto;
   display: grid;
   grid-template-columns:
-    minmax(var(--shell-nav-width), 1fr)
+    var(--titlebar-leading)
+    minmax(0, 1fr)
     minmax(0, auto)
-    minmax(max-content, 1fr);
+    minmax(0, 1fr)
+    max-content;
   align-items: center;
   /* The strip is as tall as the theme asks, but never shorter than the caption
      area the platform draws: Windows and Linux hand the overlay a fixed height,
@@ -504,11 +513,14 @@ a {
   user-select: none;
   /* The central LIFE mark is taller than the strip by design, so the strip
      cannot clip its own contents: the button's extra height paints over the
-     page's top edge. The strip is raised as a layer of its own so the page,
-     which comes after it in the document, cannot paint over that overlap. */
+     page's top edge. The strip itself stays in normal paint order instead of
+     carrying a `z-index` of its own: the rail reaches up over this row and must
+     keep painting the window's leading corner, and the dock must keep its own
+     top border. The one layer raised out of the strip is the lens, because the
+     mark it carries hangs past the strip and over whichever pane stands under
+     the window's centre (see `.window-titlebar__lens`). */
   overflow: visible;
   position: relative;
-  z-index: 2;
   /* Windows and Linux draw the window's caption buttons over the strip; the
      `titlebar-area-*` env vars say how much of the trailing edge they own. It
      is reserved as padding so the trailing cluster clears them and the strip
@@ -519,21 +531,25 @@ a {
   );
 }
 
-/* Thin rail: the leading track's floor is the icon column, so the tab keeps the
-   same centre line as the strip it sits in. */
+/* Thin rail: the occupied leading track follows the icon column, and the two
+   gaps take the room that frees up. */
 .window-titlebar[data-nav-collapsed] {
-  grid-template-columns:
-    minmax(var(--shell-nav-width-collapsed), 1fr)
-    minmax(0, auto)
-    minmax(max-content, 1fr);
+  --titlebar-leading: var(--shell-nav-width-collapsed);
 }
 
-/* The leading track is the window's drag handle and nothing else: the vault that
+/* A floating rail rides below the strip, and a trailing rail stops at its bottom
+   edge, so neither occupies the strip's leading track. */
+.window-titlebar[data-nav-place="floating"],
+.window-titlebar[data-nav-place="right"] {
+  --titlebar-leading: 0px;
+}
+
+/* The leading room is the window's drag handle and nothing else: the vault that
    used to be named here lives at the foot of the sidebar now, so no control sits
-   in the strip's open room to be overlapped. The box stays because it is one
-   half of the pair whose equal share centres the tab. */
+   in the strip's open room to be overlapped. It spans the rail's track and the
+   first gap, so a press on either is a drag on the strip. */
 .window-titlebar__leading {
-  grid-column: 1;
+  grid-column: 1 / 3;
   grid-row: 1;
   box-sizing: border-box;
   display: flex;
@@ -563,18 +579,26 @@ a {
    the old silhouette because a lone word is not a control.
 
    Placement is the strip's middle track, flush with the window's top edge: the
-   tab sits on the window's centre line, with the rail's column on one side and
-   the trailing cluster on the other. The rail's floor keeps it off the sidebar
-   and the trailing floor keeps the controls clear, so it is never pushed against
-   either one; those floors only bite on a window too narrow to hold the centre.
-   Collapsing the rail widens the drag room beside the tab and leaves the tab where
-   it is. It is `no-drag` because a control inside the window's drag band must
-   still take a click; the open room on either side of it is the handle. */
+   two gap tracks around it are equal shares of the room the rail, the tab and
+   the trailing cluster leave, so its empty room is balanced whatever the rail's
+   width or the tab's own length — the rail's real width and the cluster's own
+   width are read from their boxes, not assumed. Collapsing the rail widens the
+   gap tracks and the tab keeps their centre, not a fixed window line. It is
+   `no-drag` because a control inside the window's drag band must still take a
+   click; the open room on either side of it is the handle. */
 .window-titlebar__lens {
   --lens-fillet: 8px;
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
   position: relative;
+  /* The mark is the strip's one raised thing and hangs past the strip's own
+     box. The lens that carries it therefore paints above the shell's panes
+     (they stand at 20): a dock swapped to the leading edge, or full-screen
+     chat, holds the strip's centre, and its top border must not slice the
+     circle. The lens stays under the floating rail (25), the seam handle (30),
+     the chrome a theme moves (40+), and every sheet (50+), so nothing that must
+     win over the strip is overtaken by the mark. */
+  z-index: 21;
   align-self: stretch;
   justify-self: center;
   display: flex;
@@ -750,7 +774,7 @@ a {
 }
 
 .window-titlebar__trailing {
-  grid-column: 3;
+  grid-column: 5;
   grid-row: 1;
   justify-self: end;
   -webkit-app-region: no-drag;
@@ -16768,22 +16792,10 @@ button.chat-panel__activity-line:hover {
   left: var(--chat-column);
 }
 
-/* The strip mirrors with the rail: the lens centres between the window's
-   leading edge and the rail's leading edge, and the trailing track reserves the
-   sidebar's column so the window controls never crowd the tab. */
-.window-titlebar[data-nav-place="right"] {
-  grid-template-columns:
-    minmax(max-content, 1fr)
-    minmax(0, auto)
-    minmax(var(--shell-nav-width), 1fr);
-}
-
-.window-titlebar[data-nav-place="right"][data-nav-collapsed] {
-  grid-template-columns:
-    minmax(max-content, 1fr)
-    minmax(0, auto)
-    minmax(var(--shell-nav-width-collapsed), 1fr);
-}
+/* The rail is on the trailing edge here, but it stops at the strip's bottom (the
+   caption buttons own that corner), so the strip's leading track is empty and
+   the lens balances against the trailing cluster alone: `--titlebar-leading:
+   0px` above is this placement's whole strip geometry. */
 
 /* The moved wing switcher anchors to the page's leading edge when the rail no
    longer owns it. */
@@ -16860,14 +16872,9 @@ button.chat-panel__activity-line:hover {
   margin: 0;
 }
 
-/* The strip, when the rail is not in it: the lens centres across the window
-   and the moved wing switcher anchors to the page's leading edge. */
-.window-titlebar[data-nav-place="floating"] {
-  grid-template-columns:
-    minmax(0, 1fr)
-    minmax(0, auto)
-    minmax(0, 1fr);
-}
+/* The strip, when the rail floats below it: the lens balances against the
+   trailing cluster across the window's full width (`--titlebar-leading: 0px`
+   above), and the moved wing switcher anchors to the page's leading edge. */
 
 :root[data-chrome-nav-place="floating"] .chrome-bar--titlebar-left {
   left: 0.6rem;

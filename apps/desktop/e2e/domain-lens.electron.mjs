@@ -164,6 +164,55 @@ const SAMPLE = `(() => {
       switcher: switcher ? getComputedStyle(switcher).overflow : null,
       tabs: tabs ? getComputedStyle(tabs).overflow : null,
     },
+    /*
+     * The one point where the raised mark and the pane under the strip can
+     * disagree: the mark's bottom overhang sits on the dock's top edge by
+     * design when the dock's column holds the strip's centre. The mark must own
+     * that point, or its circle reads as cut off by the dock.
+     */
+    lifeBottomHit: (() => {
+      if (!life) return null;
+      const b = life.getBoundingClientRect();
+      const x = Math.round(b.left + b.width / 2);
+      const y = Math.round(b.bottom - 2);
+      const hit = document.elementFromPoint(x, y);
+      const dock = q(".chat-panel");
+      const d = dock ? dock.getBoundingClientRect() : null;
+      return {
+        x,
+        y,
+        insideLife: Boolean(hit && life.contains(hit)),
+        hitTag: hit ? hit.tagName.toLowerCase() : null,
+        hitClass: hit && typeof hit.className === "string" ? hit.className : "",
+        dockCoversPoint: Boolean(
+          d && x >= d.left && x <= d.right && y >= d.top && y <= d.bottom,
+        ),
+      };
+    })(),
+    /*
+     * The empty room either side of the tab, measured to the chrome that
+     * actually bounds it: the rail's trailing edge on a leading rail, the
+     * window's leading edge when the rail is not in the strip, and the trailing
+     * cluster on the other side. Equal numbers are the whole point of the
+     * five-track strip; a tab parked on the window's centre line reads lopsided
+     * because the rail is wider than the controls.
+     */
+    gaps: (() => {
+      const lensBox = box(lens);
+      const trailingBox = box(q(".window-titlebar__trailing"));
+      if (!lensBox || !trailingBox) return null;
+      const bar = q(".window-titlebar");
+      const place = bar?.getAttribute("data-nav-place") || "left";
+      const leftBoundary =
+        place === "left"
+          ? (q(".nav-rail")?.getBoundingClientRect().right ?? 0)
+          : 0;
+      return {
+        place,
+        left: Math.round(lensBox.left - leftBoundary),
+        right: Math.round(trailingBox.left - lensBox.right),
+      };
+    })(),
   };
 })()`;
 
@@ -418,12 +467,170 @@ async function main() {
         narrow.lens.right <= narrow.trailing.left,
       `lens ${JSON.stringify(narrow.lens)} rail ${JSON.stringify(narrow.rail)} trailing ${JSON.stringify(narrow.trailing)}`,
     );
+    for (const [label, sample] of [
+      ["wide strip", many],
+      ["narrow strip", narrow],
+    ]) {
+      check(
+        `${label}: the tab is balanced between the rail and the controls`,
+        sample.gaps && Math.abs(sample.gaps.left - sample.gaps.right) <= 1,
+        JSON.stringify(sample.gaps),
+      );
+    }
     check(
       "the narrow strip keeps the raised LIFE mark",
       narrow.life &&
         narrow.life.box.width >= 38 &&
         narrow.life.box.bottom > narrow.lens.bottom + 4,
       `life ${JSON.stringify(narrow.life?.box)} lens ${JSON.stringify(narrow.lens)}`,
+    );
+
+    // The dock is the pane that can stand under the raised mark: swapped to the
+    // leading edge, its column holds the strip's centre, its top edge is the
+    // page's, and the mark hangs over that edge. The circle therefore meets the
+    // dock's top border at the point that decides whether the mark reads whole
+    // or sliced — and the mark must be the surface on top.
+    const swapped = await run(`(() => {
+      const button = document.querySelector('[data-testid="chat-side-switch"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    check(
+      "the rig moved the dock to the leading edge",
+      swapped === true,
+      "no chat-side-switch to press",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const narrowLeft = await sample();
+    report.narrowLeft = narrowLeft;
+    check(
+      "swapped dock: the tab is balanced between the rail and the controls",
+      narrowLeft.gaps &&
+        Math.abs(narrowLeft.gaps.left - narrowLeft.gaps.right) <= 1,
+      JSON.stringify(narrowLeft.gaps),
+    );
+    check(
+      "the dock stands under the mark's overhang",
+      narrowLeft.lifeBottomHit?.dockCoversPoint === true,
+      JSON.stringify(narrowLeft.lifeBottomHit),
+    );
+    check(
+      "the raised LIFE mark paints over the dock, whole circle",
+      narrowLeft.lifeBottomHit?.insideLife === true,
+      JSON.stringify(narrowLeft.lifeBottomHit),
+    );
+    const dockStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: NARROW,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-dock.png"),
+      dockStrip.toPNG(),
+    );
+
+    // At a normal width the lens spells every name. Full-screen chat puts the
+    // dock's column under the strip's centre there too, so the same overhang is
+    // in play without the narrow fallback's ellipsis. This is the picture the
+    // operator reads: whole names, and a circle that is whole over the dock.
+    win.setContentSize(WIDTH, HEIGHT);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const focused = await run(`(() => {
+      const button = document.querySelector('[data-testid="chat-fullscreen"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    check(
+      "the rig opened full-screen chat",
+      focused === true,
+      "no chat-fullscreen to press",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const focus = await sample();
+    report.focus = focus;
+    for (const option of focus.options) {
+      if (!option.name || option.isLife) continue;
+      check(
+        `the full-screen lens shows "${option.text}" in full`,
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `scrollWidth ${option.name.scrollWidth} on clientWidth ${option.name.clientWidth}`,
+      );
+    }
+    check(
+      "the full-screen dock stands under the mark's overhang",
+      focus.lifeBottomHit?.dockCoversPoint === true,
+      JSON.stringify(focus.lifeBottomHit),
+    );
+    check(
+      "the raised LIFE mark paints over the full-screen dock, whole circle",
+      focus.lifeBottomHit?.insideLife === true,
+      JSON.stringify(focus.lifeBottomHit),
+    );
+    check(
+      "full-screen: the tab is balanced between the edge and the controls",
+      focus.gaps && Math.abs(focus.gaps.left - focus.gaps.right) <= 1,
+      JSON.stringify(focus.gaps),
+    );
+    const focusStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: WIDTH,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-focus.png"),
+      focusStrip.toPNG(),
+    );
+
+    // Leave full-screen, then thin the rail: the left boundary moves from the
+    // wide rail's edge to the icon column's, and the two gaps must re-split the
+    // freed room equally. The tab follows the rail, not a window line.
+    await run(`(() => {
+      const button = document.querySelector('[data-testid="chat-fullscreen"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const collapsedClicked = await run(`(() => {
+      const button = document.querySelector('[data-nav-toggle="chevron"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    check(
+      "the rig collapsed the rail",
+      collapsedClicked === true,
+      "no rail collapse control",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const collapsed = await sample();
+    report.collapsed = collapsed;
+    for (const option of collapsed.options) {
+      if (!option.name || option.isLife) continue;
+      check(
+        `the thin-rail lens shows "${option.text}" in full`,
+        option.name.scrollWidth <= option.name.clientWidth + 1,
+        `scrollWidth ${option.name.scrollWidth} on clientWidth ${option.name.clientWidth}`,
+      );
+    }
+    check(
+      "thin rail: the tab is balanced between the rail and the controls",
+      collapsed.gaps && Math.abs(collapsed.gaps.left - collapsed.gaps.right) <= 1,
+      JSON.stringify(collapsed.gaps),
+    );
+    const collapsedStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: WIDTH,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-rail-collapsed.png"),
+      collapsedStrip.toPNG(),
     );
 
     const three = await load("all");

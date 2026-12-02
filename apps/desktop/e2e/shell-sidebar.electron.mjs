@@ -2041,13 +2041,12 @@ async function main() {
       `lens bottom ${expanded.lens?.box.bottom}px vs page top ${expanded.shellContent?.top}px`,
     );
     check(
-      "the lens is centred on the strip",
-      Boolean(expanded.lens && expanded.titlebar) &&
-        Math.abs(
-          (expanded.lens.box.left + expanded.lens.box.right) / 2 -
-            (expanded.titlebar.left + expanded.titlebar.right) / 2,
-        ) <= 1,
-      `lens centre ${((expanded.lens?.box.left ?? 0) + (expanded.lens?.box.right ?? 0)) / 2}px vs strip centre ${((expanded.titlebar?.left ?? 0) + (expanded.titlebar?.right ?? 0)) / 2}px`,
+      "the lens is balanced between the rail and the controls",
+      Boolean(expanded.lens) &&
+        expanded.lens.fromRail !== null &&
+        expanded.lens.toTrailing !== null &&
+        Math.abs(expanded.lens.fromRail - expanded.lens.toTrailing) <= 1,
+      `rail gap ${expanded.lens?.fromRail}px vs trailing gap ${expanded.lens?.toTrailing}px`,
     );
     check(
       "the lens stays clear of both neighbours",
@@ -2340,27 +2339,26 @@ async function main() {
       collapsed.titlebarToggle === null,
       `titlebar toggle present: ${JSON.stringify(collapsed.titlebarToggle)}`,
     );
-    // The lens is centred on the strip, so narrowing the rail does not drag it
-    // along: the tab holds the window's centre line at both rail widths — the
-    // 56px icon column only widens the drag handle beside it.
+    // The lens balances in the room between the rail and the trailing cluster,
+    // so thinning the rail hands half of the freed icon column to each gap and
+    // moves the tab left. It must not stay pinned to a window centre line.
     check(
       "the strip signals the collapsed rail",
       collapsed.titlebarNavCollapsed === "true",
       `data-nav-collapsed ${JSON.stringify(collapsed.titlebarNavCollapsed)}`,
     );
     check(
-      "the collapsed lens holds the strip's centre line",
-      Boolean(collapsed.lens && collapsed.titlebar) &&
-        Math.abs(
-          (collapsed.lens.box.left + collapsed.lens.box.right) / 2 -
-            (collapsed.titlebar.left + collapsed.titlebar.right) / 2,
-        ) <= 1,
-      `lens centre ${((collapsed.lens?.box.left ?? 0) + (collapsed.lens?.box.right ?? 0)) / 2}px vs strip centre ${((collapsed.titlebar?.left ?? 0) + (collapsed.titlebar?.right ?? 0)) / 2}px`,
+      "the collapsed lens is balanced between the thin rail and the controls",
+      Boolean(collapsed.lens) &&
+        collapsed.lens.fromRail !== null &&
+        collapsed.lens.toTrailing !== null &&
+        Math.abs(collapsed.lens.fromRail - collapsed.lens.toTrailing) <= 1,
+      `rail gap ${collapsed.lens?.fromRail}px vs trailing gap ${collapsed.lens?.toTrailing}px`,
     );
     check(
-      "the lens does not slide when the rail collapses",
+      "the lens follows the rail when it collapses",
       Boolean(expanded.lens && collapsed.lens) &&
-        Math.abs(expanded.lens.box.left - collapsed.lens.box.left) <= 1,
+        collapsed.lens.box.left < expanded.lens.box.left - 1,
       `lens left ${expanded.lens?.box.left}px wide rail vs ${collapsed.lens?.box.left}px thin rail`,
     );
     check(

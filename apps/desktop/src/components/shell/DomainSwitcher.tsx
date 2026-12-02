@@ -130,6 +130,13 @@ export function DomainSwitcher() {
      * How wide the control may grow inside the strip before it starts taking
      * room from the rail or the trailing cluster. Only the titlebar lens asks:
      * every other placement owns a fixed width and lets the flex row shrink.
+     *
+     * The strip is five tracks (rail · gap · lens · gap · cluster), and the two
+     * gaps are equal shares of what is left. The widest the lens may become is
+     * therefore the whole room between its two neighbours — not the symmetric
+     * `window - 2 × the wider neighbour` the old three-track strip implied.
+     * Reading the two occupied widths separately is what lets the gaps stay
+     * equal when the rail is wide and the controls are narrow.
      */
     const availableWidth = () => {
       const lens = switcherEl.closest<HTMLElement>(".window-titlebar__lens");
@@ -145,23 +152,24 @@ export function DomainSwitcher() {
         ".window-titlebar__trailing",
       );
       const trailingWidth = trailing?.getBoundingClientRect().width ?? 0;
-      // The two outer tracks share the slack equally and each has a floor: the
-      // rail on one side (left/right rail) or nothing on a floating rail, and
-      // the trailing cluster on the other.
+      // The rail reaches over the strip only when it is docked on the leading
+      // edge. Floating, it rides below the strip; on the trailing edge it stops
+      // at the strip's bottom, so neither reserves a leading track.
       const railWidth =
-        place === "floating"
+        place === "floating" || place === "right"
           ? 0
           : (document
               .querySelector<HTMLElement>(".nav-rail")
               ?.getBoundingClientRect().width ?? 0);
       // A theme can move the wing switcher into the strip's leading corner as a
       // fixed overlay; the leading floor must clear it even though it is not in
-      // the grid.
+      // the grid. It only narrows the control's allowance — the grid already
+      // reserves the rail's own width.
       const wing = bar.querySelector<HTMLElement>(
         ".chrome-bar--titlebar-left",
       );
       const wingFloor = wing ? wing.getBoundingClientRect().right + 8 : 0;
-      const floor = Math.max(trailingWidth, railWidth, wingFloor);
+      const leading = Math.max(railWidth, wingFloor);
       const lensStyle = getComputedStyle(lens);
       const margins =
         (Number.parseFloat(lensStyle.marginLeft) || 0) +
@@ -170,7 +178,8 @@ export function DomainSwitcher() {
         (Number.parseFloat(lensStyle.paddingLeft) || 0) +
         (Number.parseFloat(lensStyle.paddingRight) || 0);
       const declaredMax = Number.parseFloat(lensStyle.maxWidth);
-      let available = barWidth - 2 * floor - margins - lensPadding;
+      let available =
+        barWidth - leading - trailingWidth - margins - lensPadding;
       if (Number.isFinite(declaredMax)) {
         available = Math.min(available, declaredMax - lensPadding);
       }

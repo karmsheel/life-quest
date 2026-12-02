@@ -17,8 +17,9 @@ routes:
 
 - The **window title bar** spans the top of the whole window, including the
   welcome and companion screens. Inside the shell it carries the **area lens tab**
-  centred on the strip, between the rail's column and the trailing controls; on
-  the welcome and companion screens the tab is absent. The trailing cluster is
+  centred in the room between the rail's column and the trailing controls, with
+  the same empty space on either side; on the welcome and companion screens the
+  tab is absent. The trailing cluster is
   the **layouts** control, the day/night control and the **Settings** gear;
   full-screen chat's door is the dock's bottom action bar, beside the Notebox,
   not the strip, and the layouts picker offers the same mode as its **Full
@@ -51,7 +52,7 @@ in place without changing the page. Sheets let you change settings or clear
 Decisions without losing the page you were reading.
 
 The 0.2.8 shell moved three things for that reason: the wings band lives in the
-rail, the lens tab holds the title bar's centre line, and the gear opens the whole
+rail, the lens tab balances in the middle of the room between the rail and the controls, and the gear opens the whole
 settings sheet instead of a smaller menu.
 
 ## How to use it
@@ -75,8 +76,10 @@ settings sheet instead of a smaller menu.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
    the title bar's lens tab. This is the data filter for area-scoped lists
    (Dashboard boards, Data, Pages, Notebox and others). **←** and **→** move
-   between lens options. The tab is centred on the strip and holds that centre
-   when the rail collapses. With fewer than two unlocked areas it is a quiet
+   between lens options. The tab balances in the middle of the room between the
+   rail and the controls, so the two gaps around it are equal; when the rail
+   collapses, the freed room re-splits and the tab moves with it. With fewer
+   than two unlocked areas it is a quiet
    **LIFE** label, not a control — see [Areas](./05-areas.md).
 4. **Collapse and restore the rail.** Press the panel icon at the foot of the rail
    (**Collapse sidebar** / **Expand sidebar**), at the bottom trailing corner
@@ -147,7 +150,8 @@ settings sheet instead of a smaller menu.
 
 The window title bar:
 
-- The **lens tab**, centred on the strip. In the quiet state it is painted on the
+- The **lens tab**, centred in the room between the rail and the trailing
+  controls. In the quiet state it is painted on the
   page canvas, flush with the window's top edge and the full height of the strip;
   its top corners are rounded and its two bottom corners flare into the page with
   small concave fillets — the rounded ends make it read as the page's own tab
@@ -157,8 +161,10 @@ The window title bar:
   Inside it the **LIFE** label is quiet until a second area opens, then a
   segmented control with a round **LIFE** button in the centre. That shape is the
   **Life mark** mode; **Settings → Appearance** can wear another (see
-  [Customizations](./37-customizations.md)). The window title is
-  `LifeQuest — <vault name>`.
+  [Customizations](./37-customizations.md)). The round mark is taller than the
+  strip, so its lower edge hangs over the pane below; the lens is drawn above the
+  chat, so the circle stays whole when the dock is moved to the left and stands
+  under the tab's centre. The window title is `LifeQuest — <vault name>`.
 - The open room on either side of the tab is the window's drag handle — empty
   apart from the tab itself, which stays clickable — with the window controls on
   the trailing edge.
@@ -426,9 +432,9 @@ in [Settings](./28-settings.md).
   collapse control moves from the sidebar's bottom trailing corner up to the top
   of the column as the Q emblem — the way back is the first thing in the thin
   rail — and while the rail is wide the centred lockup collapses it too. The lens
-  tab
-  holds the strip's centre line, so the room beside it grows rather than the tab
-  sliding along with the rail.
+  tab balances between the rail's edge and the controls, so the two gaps around
+  it are equal; collapsing the rail re-splits the freed room and the tab moves
+  with it rather than staying on a fixed window line.
 - The chat's collapsed state keeps the component mounted: a streaming turn keeps
   streaming, and a draft survives a collapse. It is a hide, not a reset.
 - Dragging the divider towards the page widens a left-hand dock and narrows a
