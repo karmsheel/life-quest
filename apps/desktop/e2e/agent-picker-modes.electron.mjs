@@ -38,15 +38,21 @@
  *     `chrome.agentPicker.mode` in the error, the picker does not change, and the
  *     bad file is not kept.
  * 10. `the-old-address-redirects` — `#/extensions` lands on `#/customizations`.
- * 11. `page-card-opens-and-picks` — the Customizations page's own Components card
+ * 11. `one-mark-stands-in-the-gutter` — at a wide dock the bare trigger stands
+ *     wholly in the composer's trailing gutter, not over the field.
+ * 12. `named-chip-stands-in-the-gutter` — the same at the labelled breakpoint,
+ *     on both sides of it.
+ * 13. `page-card-opens-and-picks` — the Customizations page's own Components card
  *     starts closed naming the kept theme's mode, opens to the four axes, takes
  *     `quiet-stack` on its face (the dock behind wears it, marked "yours"), takes
  *     `size: large` behind the toggle, closes again, and leaves the kept theme
  *     file untouched — the card writes the operator's override, not the file.
- * 12. `trigger-mark-is-control-sized` — the composer's trigger is a control-sized
- *     mark (a disc of at least 36px and a chevron of at least 12px), wears no ring
- *     at rest (the picture is the control), floats above the composer instead of
- *     overlapping it, and grows with the size axis.
+ * 14. `trigger-mark-is-control-sized` — the composer's trigger is a control-sized
+ *     mark (a disc of at least 36px and a chevron of at least 12px), floats above
+ *     the composer instead of overlapping it, and grows with the size axis.
+ * 15. `the-roster-wears-no-ring` — neither the trigger nor any row of the open
+ *     roster draws a border or a glow: the marks are pictures, and the active row
+ *     is told apart by its selected fill.
  *
  * The world is hermetic and throwaway, copied from `agent-switch.electron.mjs`:
  * a throwaway Electron profile and vault (made with the real `createVault`), a
@@ -2496,6 +2502,52 @@ async function main() {
     },
   );
 
+  // The roster's rows wear no ring either. The active row is marked by its
+  // selected fill; a ring around a portrait is a border around a picture, not a
+  // state. Open the menu, read every disc's computed dressing, close it.
+  const rosterRings = await js(`(async () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const menu = () => document.querySelector('[data-testid="agent-picker-menu"]');
+    const trigger = () => document.querySelector('[data-testid="agent-picker-trigger"]');
+    const el = trigger();
+    if (!el) return { opened: false, closed: false, rings: [] };
+    el.click();
+    const deadline = performance.now() + 3000;
+    while (performance.now() < deadline && !menu()) await sleep(20);
+    const rings = [...document.querySelectorAll(".agent-switcher__disc")].map((disc) => {
+      const cs = getComputedStyle(disc);
+      return {
+        border: cs.borderTopColor,
+        borderWidth: cs.borderTopWidth,
+        shadow: cs.boxShadow,
+        inMenu: Boolean(disc.closest('[data-testid="agent-picker-menu"]')),
+        checked: Boolean(disc.closest('[aria-checked="true"]')),
+      };
+    });
+    const opened = Boolean(menu());
+    (document.activeElement || document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await sleep(40);
+    return { opened, closed: !menu(), rings };
+  })()`);
+  const ringed = rosterRings.rings.filter(
+    (ring) => ring.shadow !== "none" || !/rgba\(0, 0, 0, 0\)|transparent/.test(ring.border),
+  );
+  check(
+    "the-roster-wears-no-ring",
+    rosterRings.opened === true &&
+      rosterRings.closed === true &&
+      rosterRings.rings.filter((ring) => ring.inMenu).length >= 2 &&
+      ringed.length === 0,
+    {
+      opened: rosterRings.opened,
+      closed: rosterRings.closed,
+      rings: rosterRings.rings,
+      rule: "the trigger and every open-roster row draw a bare disc — no border, no shadow — with the active row marked by its selected fill",
+    },
+  );
+
   const cardOpened = await js(
     `(() => { const toggle = document.querySelector('[data-testid="customizations-component-agent-picker-toggle"]'); if (!toggle) return false; toggle.click(); return true; })()`,
   );
@@ -2599,7 +2651,7 @@ async function main() {
 
   // ── The report ───────────────────────────────────────────────────────────
   const consoleErrorsFiltered = consoleErrors.filter((row) => !KNOWN_NOISE.test(row.message));
-  const ok = failures.length === 0 && checks.length === 14;
+  const ok = failures.length === 0 && checks.length === 15;
   const report = {
     ranAt: new Date().toISOString(),
     pass: ok,

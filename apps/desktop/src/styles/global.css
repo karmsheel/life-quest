@@ -15554,9 +15554,13 @@ button.chat-panel__activity-line:hover {
     opacity var(--dur-quick) var(--ease-out);
 }
 
-/* The ring axis marks the active option in an inline roster: the brand's ring
-   and the shell's soft fill, the same pair the old capsule's active pill used. */
-.agent-switcher[data-ring="accent"] [aria-checked="true"] > .agent-switcher__disc {
+/* The ring axis marks the active option in an **inline roster** — the one
+   place several marks stand in the open and the active one has to be told
+   apart. It dresses no menu: the trigger is the answering agent, the only mark
+   on screen, and a menu row's active state is its selected fill, so a ring
+   around either is a border around a picture rather than a state. (A switch
+   still shows itself: the pending rule below animates the glow from bare.) */
+.agent-switcher[data-roster="inline"][data-ring="accent"] [aria-checked="true"] > .agent-switcher__disc {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-fill);
 }
@@ -15565,23 +15569,12 @@ button.chat-panel__activity-line:hover {
    per mark and no glow, so `quiet-stack` reads as marks on the row rather than
    two small cards. The active one still lifts — that is the only signal it
    gets — and it lifts to the accent ink rather than a fill. */
-.agent-switcher[data-ring="hairline"] .agent-switcher__disc {
+.agent-switcher[data-roster="inline"][data-ring="hairline"] .agent-switcher__disc {
   border-color: var(--border);
 }
 
-.agent-switcher[data-ring="hairline"] [aria-checked="true"] > .agent-switcher__disc {
+.agent-switcher[data-roster="inline"][data-ring="hairline"] [aria-checked="true"] > .agent-switcher__disc {
   border-color: var(--accent);
-}
-
-/* The menu trigger wears no ring of its own. It is the answering agent and the
-   only mark on screen, so a border around it is decoration rather than a state
-   — the picture is the control. This outranks the axis rules above (which now
-   dress options, not the trigger) and leaves the `ring` axis to the inline
-   roster, where several marks compete for the eye. A switch still shows: the
-   pending rule below animates the glow from nothing. */
-.agent-switcher[data-roster="menu"] .agent-switcher__trigger > .agent-switcher__disc {
-  border-color: transparent;
-  box-shadow: none;
 }
 
 /* In the inline roster the idle marks are present but not competing: the

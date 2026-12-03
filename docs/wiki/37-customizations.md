@@ -342,7 +342,7 @@ value:
 |---|---|---|
 | **Roster** | `Menu` / `Inline` | Whether the agents are folded into one floating trigger or laid out in the open on a row under the composer. The only axis that changes behaviour, not just pixels. |
 | **Labels** | `None` / `Agent` / `All` | How much of the agent is named: a mark, the answering agent, or every row. |
-| **Ring** | `Accent` / `Hairline` | How the active option is marked in an **inline roster** — the brand ring, or a hairline that defers to the composer's own outline. A menu trigger wears none: it is the only mark on screen, so a ring there is decoration, not state. |
+| **Ring** | `Accent` / `Hairline` | How the active option is marked in an **inline roster** — the brand ring, or a hairline that defers to the composer's own outline. The menu wears no ring: neither its trigger (the answering agent, the only mark on screen) nor its rows, where the active one is told apart by the selected fill. |
 | **Size** | `Compact` / `Default` / `Large` | The mark's optical size, for a dense or an airy dock. |
 
 A custom mode is **data in the theme file, never code**: it is written as

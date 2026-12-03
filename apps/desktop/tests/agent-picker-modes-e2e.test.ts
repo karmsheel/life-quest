@@ -21,7 +21,7 @@ import { describe, it } from "node:test";
  * `chrome.agentPicker.mode` value that names the field, and the old
  * `/extensions` address redirecting to `/customizations`.
  *
- * The assertions below restate the report's fourteen named checks, so a regression
+ * The assertions below restate the report's fifteen named checks, so a regression
  * fails here by name instead of as a generic non-zero exit. The report also
  * carries the measurements (invokes counted, switch latency, pending sightings,
  * keep method per theme) and the report's own artifact list; every picture must
@@ -54,7 +54,7 @@ const SHOTS = {
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
 };
-/** The fourteen checks, in the order the rig runs them. */
+/** The fifteen checks, in the order the rig runs them. */
 const CHECKS = [
   "default-is-one-mark",
   "menu-lists-the-roster",
@@ -69,6 +69,7 @@ const CHECKS = [
   "one-mark-stands-in-the-gutter",
   "named-chip-stands-in-the-gutter",
   "trigger-mark-is-control-sized",
+  "the-roster-wears-no-ring",
   "page-card-opens-and-picks",
 ];
 const DEV_SERVER = { host: "127.0.0.1", port: 5173 };
@@ -208,7 +209,7 @@ describe("agent picker modes", () => {
     const { code, signal, report } = await runRig();
     assert.ok(report, `the rig wrote no report${signal ? ` (killed by ${signal})` : ""}`);
 
-    // The fourteen checks, by name, in order — a missing or renamed check is a
+    // The fifteen checks, by name, in order — a missing or renamed check is a
     // change to the feature's evidence, not a detail.
     assert.deepEqual(
       report.checks.map((check) => check.label),
