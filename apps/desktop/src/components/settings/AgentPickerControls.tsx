@@ -13,14 +13,21 @@ import {
 } from "@/lib/themes/theme-file";
 
 /**
- * The agent picker's recipe, as one control.
+ * The agent picker's recipe, as one control — and the two halves it is made of,
+ * which other surfaces reuse.
  *
  * Settings → Appearance and the Theme Studio's Components section edit the same
- * `AgentPickerChoice` through this component, with the D9 contract
+ * `AgentPickerChoice` through `AgentPickerControls`, with the D9 contract
  * `LayoutControls` already implements: uncontrolled it reads the worn chrome and
  * writes the operator's `chromeOverride.agentPicker`; controlled it paints the
  * draft theme passed as `value` and hands each patch to `onChange` instead. The
  * wrapper decides where that patch lands, so neither surface owns its own rows.
+ *
+ * The Customizations page's quick card is the third surface: a subset of this
+ * panel (the mode row on the card's face, the four axes behind a toggle) built
+ * from the same `AgentPickerModeRow` and `AgentPickerAxisRows` — so the modes,
+ * the words, the "custom carries its recipe" rule and the test ids cannot drift
+ * between the full panel and the card.
  *
  * The mode row names the three shipped modes — presets over the four axes — and
  * `custom`, the author's own point in the same space. A mode is *data, never
@@ -54,17 +61,167 @@ import {
  * own `data-testid` and the mode row carries the "yours" marker.
  */
 
-type Axis = keyof AgentPickerRecipe;
+export type AgentPickerAxis = keyof AgentPickerRecipe;
 
 /** The axes in the order the file comment names them; words are the row labels. */
-const AXES: readonly Axis[] = ["roster", "labels", "ring", "size"];
+export const AGENT_PICKER_AXES: readonly AgentPickerAxis[] = [
+  "roster",
+  "labels",
+  "ring",
+  "size",
+];
 
-const AXIS_LABELS: Readonly<Record<Axis, string>> = {
+const AXIS_LABELS: Readonly<Record<AgentPickerAxis, string>> = {
   roster: "Roster",
   labels: "Labels",
   ring: "Ring",
   size: "Size",
 };
+
+/**
+ * The patch one mode pick writes.
+ *
+ * `custom` is the one mode that is not a preset: it means "these axes are
+ * mine", so its pick carries the recipe the operator is looking at. Writing
+ * bare `{ mode: "custom" }` would resolve from `AGENT_PICKER_CUSTOM_BASE`
+ * (one-mark) and visibly reset labels and ring the moment they left a shipped
+ * mode. A shipped mode pick names only the mode, so the axes the choice
+ * already has survive it — the model layers recipes, and the rows show the
+ * result.
+ */
+export function agentPickerModePatch(
+  mode: AgentPickerChoiceMode,
+  recipe: AgentPickerRecipe,
+): ThemeChromeOverride {
+  return { agentPicker: mode === "custom" ? { mode, recipe } : { mode } };
+}
+
+/** The patch one axis pick writes: that axis only, never a flattened recipe. */
+export function agentPickerAxisPatch(
+  axis: AgentPickerAxis,
+  value: string,
+): ThemeChromeOverride {
+  return {
+    agentPicker: { recipe: { [axis]: value } as Partial<AgentPickerRecipe> },
+  };
+}
+
+/**
+ * The mode row: the four mode names and, beside the label, the operator's
+ * "yours" marker. Used by the full panel and by the Customizations card's face.
+ */
+export function AgentPickerModeRow({
+  choice,
+  onPick,
+  yours,
+  testIdPrefix,
+}: {
+  choice: AgentPickerChoice;
+  onPick: (mode: AgentPickerChoiceMode) => void;
+  yours: boolean;
+  testIdPrefix: string;
+}) {
+  const labelPrefix = useId();
+  return (
+    <div className="settings-card__row theme-layout__row">
+      <div className="settings-card__copy">
+        <div className="settings-card__label theme-layout__label">
+          <span id={`${labelPrefix}-mode`}>Mode</span>
+          {yours ? (
+            <span
+              className="theme-layout__yours"
+              data-testid={`${testIdPrefix}agent-picker-yours`}
+              title="You picked the picker's shape; it overrides the theme's"
+            >
+              <span className="theme-layout__yours-dot" aria-hidden="true" />
+              yours
+            </span>
+          ) : null}
+        </div>
+      </div>
+      <div
+        className="ui-segmented ui-segmented--sm theme-layout__control"
+        role="radiogroup"
+        aria-labelledby={`${labelPrefix}-mode`}
+      >
+        {AGENT_PICKER_CHOICES.map((mode) => {
+          const active = choice.mode === mode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={`Mode: ${AGENT_PICKER_MODE_LABELS[mode]}`}
+              className={`ui-segmented__option${active ? " is-active" : ""}`}
+              data-testid={`${testIdPrefix}agent-picker-mode-${mode}`}
+              onClick={() => onPick(mode)}
+            >
+              {AGENT_PICKER_MODE_LABELS[mode]}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The four axis rows, as one block. The caller owns the surrounding section
+ * (the full panel's `.theme-layout`, the card's details) and the note under it.
+ */
+export function AgentPickerAxisRows({
+  recipe,
+  onPick,
+  testIdPrefix,
+}: {
+  recipe: AgentPickerRecipe;
+  onPick: (axis: AgentPickerAxis, value: string) => void;
+  testIdPrefix: string;
+}) {
+  const labelPrefix = useId();
+  return (
+    <div className="theme-layout__rows">
+      {AGENT_PICKER_AXES.map((axis) => {
+        const labelId = `${labelPrefix}-${axis}`;
+        return (
+          <div key={axis} className="settings-card__row theme-layout__row">
+            <div className="settings-card__copy">
+              <div className="settings-card__label theme-layout__label">
+                <span id={labelId}>{AXIS_LABELS[axis]}</span>
+              </div>
+            </div>
+            <div
+              className="ui-segmented ui-segmented--sm theme-layout__control"
+              role="radiogroup"
+              aria-labelledby={labelId}
+            >
+              {Object.entries(AGENT_PICKER_AXIS_LABELS[axis]).map(
+                ([axisValue, axisLabel]) => {
+                  const active = recipe[axis] === axisValue;
+                  return (
+                    <button
+                      key={axisValue}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={`${AXIS_LABELS[axis]}: ${axisLabel}`}
+                      className={`ui-segmented__option${active ? " is-active" : ""}`}
+                      data-testid={`${testIdPrefix}agent-picker-${axis}-${axisValue}`}
+                      onClick={() => onPick(axis, axisValue)}
+                    >
+                      {axisLabel}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export interface AgentPickerControlsProps {
   /** Controlled mode: the choice to render (the draft's resolved picker). */
@@ -87,7 +244,6 @@ export function AgentPickerControls({
   // values, so the rows annotate the result rather than an absent field.
   const recipe = resolveAgentPicker(choice);
   const headingId = useId();
-  const labelPrefix = useId();
   const yours = !controlled && chromeOverride.agentPicker !== undefined;
 
   const pick = (patch: ThemeChromeOverride) => {
@@ -97,23 +253,6 @@ export function AgentPickerControls({
     }
     setChromeOverride(patch);
   };
-
-  /*
-   * `custom` is the one mode that is not a preset: it means "these axes are
-   * mine", so its pick carries the recipe the operator is looking at. Writing
-   * bare `{ mode: "custom" }` would resolve from `AGENT_PICKER_CUSTOM_BASE`
-   * (one-mark) and visibly reset labels and ring the moment they left a shipped
-   * mode. A shipped mode pick names only the mode, so the axes the choice
-   * already has survive it — the model layers recipes, and the rows above show
-   * the result.
-   */
-  const pickMode = (mode: AgentPickerChoiceMode) =>
-    pick({ agentPicker: mode === "custom" ? { mode, recipe } : { mode } });
-
-  const pickAxis = (axis: Axis, value: string) =>
-    pick({
-      agentPicker: { recipe: { [axis]: value } as Partial<AgentPickerRecipe> },
-    });
 
   return (
     <section
@@ -149,86 +288,18 @@ export function AgentPickerControls({
         </div>
       </div>
 
-      <div className="theme-layout__rows">
-        <div className="settings-card__row theme-layout__row">
-          <div className="settings-card__copy">
-            <div className="settings-card__label theme-layout__label">
-              <span id={`${labelPrefix}-mode`}>Mode</span>
-              {yours ? (
-                <span
-                  className="theme-layout__yours"
-                  data-testid={`${testIdPrefix}agent-picker-yours`}
-                  title="You picked the picker's shape; it overrides the theme's"
-                >
-                  <span className="theme-layout__yours-dot" aria-hidden="true" />
-                  yours
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div
-            className="ui-segmented ui-segmented--sm theme-layout__control"
-            role="radiogroup"
-            aria-labelledby={`${labelPrefix}-mode`}
-          >
-            {AGENT_PICKER_CHOICES.map((mode) => {
-              const active = choice.mode === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={`Mode: ${AGENT_PICKER_MODE_LABELS[mode]}`}
-                  className={`ui-segmented__option${active ? " is-active" : ""}`}
-                  data-testid={`${testIdPrefix}agent-picker-mode-${mode}`}
-                  onClick={() => pickMode(mode)}
-                >
-                  {AGENT_PICKER_MODE_LABELS[mode]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <AgentPickerModeRow
+        choice={choice}
+        onPick={(mode) => pick(agentPickerModePatch(mode, recipe))}
+        yours={yours}
+        testIdPrefix={testIdPrefix}
+      />
 
-        {AXES.map((axis) => {
-          const labelId = `${labelPrefix}-${axis}`;
-          return (
-            <div key={axis} className="settings-card__row theme-layout__row">
-              <div className="settings-card__copy">
-                <div className="settings-card__label theme-layout__label">
-                  <span id={labelId}>{AXIS_LABELS[axis]}</span>
-                </div>
-              </div>
-              <div
-                className="ui-segmented ui-segmented--sm theme-layout__control"
-                role="radiogroup"
-                aria-labelledby={labelId}
-              >
-                {Object.entries(AGENT_PICKER_AXIS_LABELS[axis]).map(
-                  ([axisValue, axisLabel]) => {
-                    const active = recipe[axis] === axisValue;
-                    return (
-                      <button
-                        key={axisValue}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-label={`${AXIS_LABELS[axis]}: ${axisLabel}`}
-                        className={`ui-segmented__option${active ? " is-active" : ""}`}
-                        data-testid={`${testIdPrefix}agent-picker-${axis}-${axisValue}`}
-                        onClick={() => pickAxis(axis, axisValue)}
-                      >
-                        {axisLabel}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <AgentPickerAxisRows
+        recipe={recipe}
+        onPick={(axis, value) => pick(agentPickerAxisPatch(axis, value))}
+        testIdPrefix={testIdPrefix}
+      />
 
       <p className="theme-layout__note">
         {AGENT_PICKER_MODE_BLURBS[choice.mode]}{" "}

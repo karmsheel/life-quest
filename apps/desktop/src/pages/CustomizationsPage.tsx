@@ -12,6 +12,7 @@ import {
   type ThemeHistoryVersion,
 } from "@/components/theme/ThemeProvider";
 import { StudioFields } from "@/components/theme/studio/StudioFields";
+import { AgentPickerCard } from "@/components/customizations/AgentPickerCard";
 import { SHOWCASE_THEMES } from "@/lib/themes/showcase-themes";
 import {
   parseThemeFile,
@@ -1003,6 +1004,34 @@ export default function CustomizationsPage() {
         </ul>
       )}
       </section>
+
+      {/*
+        The Components card writes the operator's override, so it steps aside
+        while the studio is painting a draft: the window is the draft's, the
+        studio's own Components section is the surface for it, and a second
+        control that looked live but was not would be a lie. A file the parser
+        refuses has no draft (JSON only), so the card stays for it.
+      */}
+      {draft ? null : (
+        <section
+          className="studio-panel"
+          aria-labelledby="customizations-components-heading"
+          data-testid="customizations-components"
+        >
+          <div className="studio-panel__head">
+            <h2 id="customizations-components-heading">Components</h2>
+            <span className="studio-panel__count">1</span>
+          </div>
+          <p className="customizations-page__components-intro">
+            The parts of the shell a theme can shape, as quick cards. The card
+            shows what the component is wearing and takes a mode on its face;
+            open it for the finer axes. Picks here are yours — they change the
+            window at once, outrank the kept theme, and live beside Settings →
+            Appearance, which keeps the full panel.
+          </p>
+          <AgentPickerCard />
+        </section>
+      )}
     </div>
   );
 }

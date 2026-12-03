@@ -21,7 +21,7 @@ import { describe, it } from "node:test";
  * `chrome.agentPicker.mode` value that names the field, and the old
  * `/extensions` address redirecting to `/customizations`.
  *
- * The assertions below restate the report's ten named checks, so a regression
+ * The assertions below restate the report's fourteen named checks, so a regression
  * fails here by name instead of as a generic non-zero exit. The report also
  * carries the measurements (invokes counted, switch latency, pending sightings,
  * keep method per theme) and the report's own artifact list; every picture must
@@ -50,10 +50,11 @@ const SHOTS = {
   namedChip: "agent-picker-named-chip.png",
   quietStack: "agent-picker-quiet-stack.png",
   studio: "agent-picker-studio-components.png",
+  card: "agent-picker-page-card.png",
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
 };
-/** The twelve checks, in the order the rig runs them. */
+/** The fourteen checks, in the order the rig runs them. */
 const CHECKS = [
   "default-is-one-mark",
   "menu-lists-the-roster",
@@ -67,6 +68,8 @@ const CHECKS = [
   "the-old-address-redirects",
   "one-mark-stands-in-the-gutter",
   "named-chip-stands-in-the-gutter",
+  "trigger-mark-is-control-sized",
+  "page-card-opens-and-picks",
 ];
 const DEV_SERVER = { host: "127.0.0.1", port: 5173 };
 
@@ -120,6 +123,7 @@ type Report = {
     namedChip: string;
     quietStack: string;
     studio: string;
+    card: string;
     gutter: string;
     namedChipGutter: string;
   };
@@ -204,7 +208,7 @@ describe("agent picker modes", () => {
     const { code, signal, report } = await runRig();
     assert.ok(report, `the rig wrote no report${signal ? ` (killed by ${signal})` : ""}`);
 
-    // The ten checks, by name, in order — a missing or renamed check is a
+    // The fourteen checks, by name, in order — a missing or renamed check is a
     // change to the feature's evidence, not a detail.
     assert.deepEqual(
       report.checks.map((check) => check.label),
@@ -300,7 +304,7 @@ describe("agent picker modes", () => {
     );
     assert.ok(
       (oneMarkWide.bandWidth ?? 0) > report.wideDock.thresholds.oneMarkBreakpointPx,
-      `the one-mark dock band is ${oneMarkWide.bandWidth}px — the 34rem fallback is still in force`,
+      `the one-mark dock band is ${oneMarkWide.bandWidth}px — the 39rem fallback is still in force`,
     );
     assert.equal(oneMarkWide.geometry.ok, true, "the one-mark trigger is not in the gutter");
     assert.ok(oneMarkWide.geometry.clearOfBox >= 0, "the one-mark trigger overlaps the composer box");
@@ -310,7 +314,7 @@ describe("agent picker modes", () => {
     for (const [index, width] of report.wideDock.namedChip.widths.entries()) {
       assert.ok(
         (width.bandWidth ?? 0) > report.wideDock.thresholds.namedChipBreakpointPx,
-        `the named-chip band #${index + 1} is ${width.bandWidth}px — the 52rem fallback is still in force`,
+        `the named-chip band #${index + 1} is ${width.bandWidth}px — the 60rem fallback is still in force`,
       );
       assert.equal(width.geometry.ok, true, `the named-chip trigger is not in the gutter at band #${index + 1}`);
       assert.ok(width.geometry.clearOfBox >= 0, `the named-chip trigger overlaps the composer box at band #${index + 1}`);
@@ -333,7 +337,7 @@ describe("agent picker modes", () => {
     // A picture that exists but is a uniform fill is not evidence: capturePage
     // can return a blank surface before the window's first paint, so the rig
     // retries and records the byte count. Hold it to that bar here too.
-    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, gutter: 20_000, namedChipGutter: 20_000 })) {
+    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000 })) {
       const capture = report.captures?.[key];
       assert.ok(capture, `the report has no capture entry for ${key}`);
       assert.ok(

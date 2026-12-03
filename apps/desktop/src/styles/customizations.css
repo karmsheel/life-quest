@@ -454,6 +454,117 @@
   outline-offset: 2px;
 }
 
+/* Components — the shell's data-shaped parts as quick cards.
+   The agent picker is the first: a card whose face says what the dock's picker
+   is wearing and takes a mode, with the four finer axes behind one press. The
+   card is a real disclosure (`aria-expanded` + `aria-controls` on the head
+   button), so the open/closed state the chevron shows is also the state a
+   screen reader and a keyboard get. */
+.customizations-page__components-intro {
+  margin: 0 0 0.75rem;
+  max-width: 46rem;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.component-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--card);
+}
+
+.component-card + .component-card {
+  margin-top: 0.6rem;
+}
+
+.component-card__toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.component-card__toggle:hover {
+  background: var(--muted-surface);
+}
+
+.component-card__toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.component-card__icon {
+  margin-top: 0.1rem;
+  color: var(--muted-foreground);
+}
+
+.component-card__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.component-card__title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.component-card__summary {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.component-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+}
+
+/* The chevron is the card's one motion: it turns when the card does. */
+.component-card__chevron {
+  margin-top: 0.1rem;
+  color: var(--muted-foreground);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.component-card[data-open="true"] .component-card__chevron {
+  transform: rotate(180deg);
+}
+
+/* The face: the mode row, always visible — the card exists to let one pick be
+   made without opening anything. */
+.component-card__face {
+  padding: 0 0.8rem 0.75rem;
+}
+
+/* The finer details: the same four axis rows the Settings panel and the studio
+   draw, ruled off from the face so opening the card reads as a second layer
+   rather than more of the same line. */
+.component-card__details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+}
+
 @container (max-width: 40rem) {
   .customizations-page__header {
     grid-template-columns: minmax(0, 1fr);

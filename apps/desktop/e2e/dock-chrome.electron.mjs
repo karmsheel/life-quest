@@ -234,14 +234,19 @@ const CAP_AT = [1300, 1500];
  */
 const CHAT_READ_MEASURE_PX = 56 * 16 - 2 * 1.35 * 16;
 
-/** The narrow dock's two sample widths (both below the 34rem band threshold). */
+/** The narrow dock's two sample widths (both below the 39rem band threshold). */
 const NARROW_AT = [360, 500];
 
-/** The wide dock's two sample widths (both well above the band's 34rem switch). */
-const WIDE_AT = [620, 900];
+/**
+ * The wide dock's two sample widths (both well above the band's 39rem switch).
+ * The first sits barely past it on purpose: it is the width where the bigger
+ * mark (2.4rem) and its chevron have the least gutter to stand in, so a trigger
+ * that no longer fits the empty column fails here before the roomier sample.
+ */
+const WIDE_AT = [660, 900];
 
 /** The panel width at which the switcher's container query changes sides. */
-const WIDE_MODE_MIN_WIDTH = 568;
+const WIDE_MODE_MIN_WIDTH = 650;
 
 /** The dock's own 0.75rem inset: its trailing edge in the narrow layout. */
 const NARROW_RIGHT_INSET_PX = 12;

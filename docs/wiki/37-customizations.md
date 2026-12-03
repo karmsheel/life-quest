@@ -30,10 +30,12 @@ the profile's `backgrounds/`), `validate_theme`, `write_theme` and `store_backgr
 - Route: `/customizations`; the page's former address `/extensions` redirects here, so old
   bookmarks and pins keep working.
 - Surface: a full sheet in the centre pane — grey eyebrow, 1.5rem title and a one-line lead,
-  an **Import from file** action at the head's right edge, and a **Files** panel with a count
-  holding the file rows. An inline create panel and an inline editor open over the list; the
-  editor has a visual **Fields** tab (whose **Components** section picks the agent picker's
-  mode, below) and a **JSON** tab, whose panel also keeps the file's saved versions.
+  an **Import from file** action at the head's right edge, a **Files** panel with a count
+  holding the file rows, and below it a **Components** panel of quick cards (the agent
+  picker's mode on the card's face, its finer axes behind a toggle). An inline create panel
+  and an inline editor open over the list; the editor has a visual **Fields** tab (whose
+  **Components** section picks the agent picker's mode, below) and a **JSON** tab, whose panel
+  also keeps the file's saved versions.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -215,6 +217,34 @@ pick made there outranks the theme, is marked as yours, and survives the file be
 swapped or removed. The studio writes the file itself. The two stack — build a baseline in
 the studio, tune it in Settings — and they are deliberately not unified.
 
+## The Components panel
+
+Below **Files**, the page ends with **Components**: the parts of the shell whose look is data,
+as quick cards. The panel is the workshop's own door to the same choices Settings → Appearance
+owns — deliberately a *subset*, not a second copy of that panel, and it says so on every card:
+**Settings keeps the full panel**.
+
+- **What a card shows** — the component's name, one line saying what the shell is wearing right
+  now (the mode, and what that mode means), and the resolved shape as the same chips a file row
+  carries (`roster menu`, `labels none`, `ring accent`, `size default`), so the card is readable
+  without opening it.
+- **The face takes the mode** — the four mode choices (**One mark**, **Named chip**, **Quiet
+  stack**, **Custom**) sit on the card's face. The common pick — "this looks too loud/too
+  quiet" — therefore costs no expansion.
+- **The card is a toggle** — pressing its head opens the finer details underneath: the four
+  closed axes (**Roster**, **Labels**, **Ring**, **Size**), each one a named step, with the
+  **yours** marker and the reminder that a mode is a preset an axis rides on rather than a
+  lock. Pressing the head again closes it; the chevron turns, and the head's `aria-expanded`
+  says the same thing to a keyboard and a screen reader.
+- **Where a pick lands** — the operator's override (`chromeOverride.agentPicker`), the same
+  store Settings writes. The window changes at once — the dock beside the page is the preview
+  — and the pick outranks the kept theme, is marked **yours**, and is handed back by **Reset to
+  theme** in Settings → Appearance. The card never rewrites the theme file behind the
+  operator's back; a theme's own copy is the studio's **Components** section, one press deeper
+  inside **Edit**.
+- **What is on it today** — one card, the **agent picker** (below). The panel is where the next
+  component card lands without a new page.
+
 ## The area lens as a component
 
 The title bar's area lens is a component too, and the operator is allowed to disagree with its
@@ -292,7 +322,11 @@ Three modes ship:
 - **One mark** — the default. Only the answering agent's mark, in the composer's trailing
   gutter on a wide dock (and just above the composer when the dock is too narrow to hold a
   gutter), with a chevron; the roster (every visible agent, with its name and blurb) opens from
-  a menu. A menu costs one click, which is why this is the quiet default.
+  a menu. A menu costs one click, which is why this is the quiet default. The trigger is a
+  **control-sized** mark, not a token: the disc is 2.4rem (2rem at **Compact**, 2.85rem at
+  **Large**) with a 13px chevron, so it stands beside the composer the way the composer's own
+  controls do. The gutter it stands in grows with the dock, and the narrow placements step the
+  trigger above the composer early enough that a wide mark never overlaps the field.
 - **Named chip** — the same menu trigger, with the answering agent's name beside the mark: the
   picker says who answers instead of making you recognise the mark.
 - **Quiet stack** — both marks on their own row under the composer, no capsule: one hairline
@@ -319,17 +353,20 @@ quiet-stack, custom`; `chrome.agentPicker.recipe.size must be one of compact, de
 large`), so a bad theme is a named error in the editor rather than a dock that silently wears
 something else — and a broken third-party theme can never make the dock unopenable.
 
-There are two places to change it, and they stack the way the rest of the look does:
+There are three places to change it, and they stack the way the rest of the look does:
 
+- **Customizations → Components** — the page's quick card (above): the mode on its face, the
+  four axes behind the toggle. It writes *your* override, the same one Settings writes, and
+  the dock beside the page shows the change at once.
 - **Customizations studio → Components** — open a theme's **Edit** panel and pick the mode (or
   the four axes) in **Components**. It writes the draft theme's `chrome.agentPicker`, and
   because the studio paints the draft, the dock behind the page shows the change live.
   **Save** writes it through the same parser gate as any other field, then previews for ten
   seconds with **Keep** and **Revert**.
-- **Settings → Appearance** — the same control as *your* override. A pick made there outranks
-  the theme, is marked as yours, and survives the file being kept, swapped or removed;
-  **Reset to theme** hands the picker back to the theme's choice, exactly like the other rows
-  in that section.
+- **Settings → Appearance** — the same control as *your* override, in its full form (mode and
+  all four axes at once). A pick made there outranks the theme, is marked as yours, and
+  survives the file being kept, swapped or removed; **Reset to theme** hands the picker back to
+  the theme's choice, exactly like the other rows in that section.
 
 Both edit the same choice, and a theme's mode and your axis can layer: a theme that ships
 **Named chip** still lets you set just **Size → Large** without flattening the mode into four

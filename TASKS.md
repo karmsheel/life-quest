@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-02 · master `f86ae90`
+Last updated: 2026-12-03 · master `e300295`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,7 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Customizations → Components: a quick card for the agent picker, and a
+  control-sized picker trigger.**
+  branch: `feat/customizations-components` · scope: `pages/CustomizationsPage.tsx`,
+  `components/customizations/AgentPickerCard.tsx`, `components/settings/AgentPickerControls.tsx`
+  (mode row and axis rows extracted), `styles/customizations.css`, the `agent-switcher` block in
+  `styles/global.css` (2.4rem ladder, 39/43/60rem gutter thresholds), `e2e/agent-picker-modes.electron.mjs`
+  and `tests/agent-picker-modes-e2e.test.ts` · proof: `apps/desktop/e2e/artifacts/agent-picker-modes.json`
+  + `agent-picker-page-card.png` + `agent-picker-default.png` · docs: wiki 28 and 37, `npm run docs:check`.
 
 ## Next
 
