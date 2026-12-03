@@ -15300,15 +15300,15 @@ button.chat-panel__activity-line:hover {
   /* The mark's optical size. The recipe's size axis is a word, so the ladder is
      one custom property and the disc, the trigger and the menu rows all follow
      it; nothing else in the block hard-codes a mark dimension. */
-  --agent-mark-size: 1.9rem;
+  --agent-mark-size: 2.4rem;
 }
 
 .agent-switcher[data-size="compact"] {
-  --agent-mark-size: 1.55rem;
+  --agent-mark-size: 2rem;
 }
 
 .agent-switcher[data-size="large"] {
-  --agent-mark-size: 2.3rem;
+  --agent-mark-size: 2.85rem;
 }
 
 /* ── the menu roster: the floating trigger ───────────────────────────────── */
@@ -15344,7 +15344,7 @@ button.chat-panel__activity-line:hover {
    composer, over the transcript's bottom-right corner, and keeps the dock's
    trailing 0.75rem inset (the form is already that far inside the band). It
    floats over the chat rather than covering the composer's own controls. */
-@container composer-band (max-width: 34rem) {
+@container composer-band (max-width: 39rem) {
   .agent-switcher[data-roster="menu"] {
     right: 0;
     bottom: calc(100% + 0.35rem);
@@ -15355,10 +15355,13 @@ button.chat-panel__activity-line:hover {
 /* The trigger is wider than a bare mark when it names the agent, and a marked
    trigger is wider still at `large`. Those widths belong to the name and the
    size, not to the default, so each holds a wider dock before it can stand in
-   the gutter — the same fallback geometry as the 34rem rule, just later. 35rem
-   covers `large` with no label; 52rem covers the labelled trigger, because the
-   gutter does not reach a name's width until the dock is about 820px. */
-@container composer-band (max-width: 35rem) {
+   the gutter — the same fallback geometry as the 39rem rule, just later. 43rem
+   covers `large` with no label; 60rem covers the labelled trigger, because the
+   gutter does not reach a name's width until the dock is about 960px. A larger
+   mark now, so each threshold sits one step later than the 1.9rem ladder did:
+   the gutter is the column the trigger must fit inside, not a decorative
+   inset. */
+@container composer-band (max-width: 43rem) {
   .agent-switcher[data-roster="menu"][data-size="large"] {
     right: 0;
     bottom: calc(100% + 0.35rem);
@@ -15366,7 +15369,7 @@ button.chat-panel__activity-line:hover {
   }
 }
 
-@container composer-band (max-width: 52rem) {
+@container composer-band (max-width: 60rem) {
   .agent-switcher[data-roster="menu"]:not([data-labels="none"]) {
     right: 0;
     bottom: calc(100% + 0.35rem);
@@ -15377,8 +15380,8 @@ button.chat-panel__activity-line:hover {
 .agent-switcher__trigger {
   display: inline-flex;
   align-items: center;
-  gap: 0.18rem;
-  padding: 0.1rem 0.2rem 0.1rem 0.1rem;
+  gap: 0.22rem;
+  padding: 0.14rem 0.3rem 0.14rem 0.14rem;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -15418,9 +15421,9 @@ button.chat-panel__activity-line:hover {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
-  width: 15rem;
+  width: 17rem;
   max-width: calc(100vw - 1.5rem);
-  padding: 0.3rem;
+  padding: 0.35rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card);
@@ -15551,11 +15554,13 @@ button.chat-panel__activity-line:hover {
     opacity var(--dur-quick) var(--ease-out);
 }
 
-/* The accent ring: the answering mark wears the brand's own ring and the shell's
-   soft fill, the same pair the old capsule's active pill used. The trigger
-   always shows the answering agent, so it always wears it. */
-.agent-switcher[data-ring="accent"] [aria-checked="true"] > .agent-switcher__disc,
-.agent-switcher[data-ring="accent"] .agent-switcher__trigger > .agent-switcher__disc {
+/* The ring axis marks the active option in an **inline roster** — the one
+   place several marks stand in the open and the active one has to be told
+   apart. It dresses no menu: the trigger is the answering agent, the only mark
+   on screen, and a menu row's active state is its selected fill, so a ring
+   around either is a border around a picture rather than a state. (A switch
+   still shows itself: the pending rule below animates the glow from bare.) */
+.agent-switcher[data-roster="inline"][data-ring="accent"] [aria-checked="true"] > .agent-switcher__disc {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-fill);
 }
@@ -15564,12 +15569,11 @@ button.chat-panel__activity-line:hover {
    per mark and no glow, so `quiet-stack` reads as marks on the row rather than
    two small cards. The active one still lifts — that is the only signal it
    gets — and it lifts to the accent ink rather than a fill. */
-.agent-switcher[data-ring="hairline"] .agent-switcher__disc {
+.agent-switcher[data-roster="inline"][data-ring="hairline"] .agent-switcher__disc {
   border-color: var(--border);
 }
 
-.agent-switcher[data-ring="hairline"] [aria-checked="true"] > .agent-switcher__disc,
-.agent-switcher[data-ring="hairline"] .agent-switcher__trigger > .agent-switcher__disc {
+.agent-switcher[data-roster="inline"][data-ring="hairline"] [aria-checked="true"] > .agent-switcher__disc {
   border-color: var(--accent);
 }
 

@@ -229,7 +229,7 @@ export function AgentSwitcher() {
         {recipe.labels !== "none" ? (
           <span className="agent-switcher__name">{activeAgent.name}</span>
         ) : null}
-        <ChevronDown className="agent-switcher__chevron" size={11} aria-hidden />
+        <ChevronDown className="agent-switcher__chevron" size={13} aria-hidden />
       </button>
 
       {menuOpen ? (

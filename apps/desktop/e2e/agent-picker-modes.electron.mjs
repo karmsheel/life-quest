@@ -38,6 +38,21 @@
  *     `chrome.agentPicker.mode` in the error, the picker does not change, and the
  *     bad file is not kept.
  * 10. `the-old-address-redirects` — `#/extensions` lands on `#/customizations`.
+ * 11. `one-mark-stands-in-the-gutter` — at a wide dock the bare trigger stands
+ *     wholly in the composer's trailing gutter, not over the field.
+ * 12. `named-chip-stands-in-the-gutter` — the same at the labelled breakpoint,
+ *     on both sides of it.
+ * 13. `page-card-opens-and-picks` — the Customizations page's own Components card
+ *     starts closed naming the kept theme's mode, opens to the four axes, takes
+ *     `quiet-stack` on its face (the dock behind wears it, marked "yours"), takes
+ *     `size: large` behind the toggle, closes again, and leaves the kept theme
+ *     file untouched — the card writes the operator's override, not the file.
+ * 14. `trigger-mark-is-control-sized` — the composer's trigger is a control-sized
+ *     mark (a disc of at least 36px and a chevron of at least 12px), floats above
+ *     the composer instead of overlapping it, and grows with the size axis.
+ * 15. `the-roster-wears-no-ring` — neither the trigger nor any row of the open
+ *     roster draws a border or a glow: the marks are pictures, and the active row
+ *     is told apart by its selected fill.
  *
  * The world is hermetic and throwaway, copied from `agent-switch.electron.mjs`:
  * a throwaway Electron profile and vault (made with the real `createVault`), a
@@ -67,6 +82,7 @@
  *   e2e/artifacts/agent-picker-named-chip.png          named-chip trigger (cropped)
  *   e2e/artifacts/agent-picker-quiet-stack.png         inline pair under the composer box (cropped)
  *   e2e/artifacts/agent-picker-studio-components.png   studio → Components (cropped)
+ *   e2e/artifacts/agent-picker-page-card.png           the page's Components card, open (cropped)
  *
  * Run by `tests/agent-picker-modes-e2e.test.ts`, through the shared bench wrapper
  * (the rig loads the renderer that wrapper puts on 127.0.0.1:5173):
@@ -113,6 +129,7 @@ const SHOT = {
   namedChip: "agent-picker-named-chip.png",
   quietStack: "agent-picker-quiet-stack.png",
   studio: "agent-picker-studio-components.png",
+  card: "agent-picker-page-card.png",
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
 };
@@ -121,7 +138,7 @@ const SHOT = {
  * The wide dock the operator actually drags, drawn wider than the bench display.
  *
  * The divider's own clamp is 70% of the frame (or frame minus nav minus 400px,
- * whichever bites), so the 52rem composer band the labelled chip needs cannot
+ * whichever bites), so the 60rem composer band the labelled chip needs cannot
  * exist in the default 1280px window. The bench display is 1600x1000, so the
  * window is drawn 1760 wide with its leading 160px off the screen: the
  * composer's trailing gutter — everything the wide photographs keep — stays on
@@ -130,13 +147,13 @@ const SHOT = {
 const WIDE_WINDOW = { width: 1760, height: 940, x: -160, y: 0 };
 /** Composer-band targets for the wide leg, in CSS px. */
 const WIDE_ONE_MARK_BAND = 900;
-const WIDE_NAMED_CHIP_BAND = 850;
-const WIDE_NAMED_CHIP_WIDE_BAND = 1000;
-/** The task's floor for "a wide dock": clear of the 34rem fallback query. */
+const WIDE_NAMED_CHIP_BAND = 1000;
+const WIDE_NAMED_CHIP_WIDE_BAND = 1060;
+/** The task's floor for "a wide dock": clear of the 39rem fallback query. */
 const WIDE_BAND_MIN = 640;
 /** The CSS box-sizing thresholds the two modes are drawn against. */
-const ONE_MARK_BREAKPOINT_PX = 34 * 16;
-const NAMED_CHIP_BREAKPOINT_PX = 52 * 16;
+const ONE_MARK_BREAKPOINT_PX = 39 * 16;
+const NAMED_CHIP_BREAKPOINT_PX = 60 * 16;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -551,6 +568,83 @@ const READ_PICKER = `(() => {
     dockRect: box(document.querySelector(".chat-panel")),
     viewport: { width: window.innerWidth, height: window.innerHeight },
     hash: window.location.hash,
+  };
+})()`;
+
+/**
+ * The Customizations page's Components card, as it reads from the page: the
+ * section, the card's open/closed contract, the mode row on its face, the axis
+ * rows behind the toggle, and the dock's picker behind the page.
+ */
+const READ_PAGE_CARD = `(() => {
+  const text = (el) => (el && el.textContent ? el.textContent.trim() : "");
+  const box = (el) => {
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return {
+      x: Math.round(b.x),
+      y: Math.round(b.y),
+      left: Math.round(b.left),
+      top: Math.round(b.top),
+      right: Math.round(b.right),
+      bottom: Math.round(b.bottom),
+      width: Math.round(b.width),
+      height: Math.round(b.height),
+    };
+  };
+  const section = document.querySelector('[data-testid="customizations-components"]');
+  const card = document.querySelector('[data-testid="customizations-component-agent-picker"]');
+  const toggle = document.querySelector('[data-testid="customizations-component-agent-picker-toggle"]');
+  const details = document.querySelector('[data-testid="customizations-component-agent-picker-details"]');
+  const checkedMode = [...document.querySelectorAll('[data-testid^="customizations-agent-picker-mode-"]')].find(
+    (el) => el.getAttribute("aria-checked") === "true",
+  );
+  const checkedAxis = (axis) => {
+    const prefix = "customizations-agent-picker-" + axis + "-";
+    const el = [...document.querySelectorAll('[data-testid^="' + prefix + '"]')].find(
+      (node) => node.getAttribute("aria-checked") === "true",
+    );
+    return el ? el.getAttribute("data-testid").slice(prefix.length) : null;
+  };
+  const picker = document.querySelector('[data-testid="agent-picker"]');
+  return {
+    section: Boolean(section),
+    sectionTitle: section ? text(section.querySelector("h2")) : null,
+    card: Boolean(card),
+    open: card ? card.getAttribute("data-open") : null,
+    toggleExpanded: toggle ? toggle.getAttribute("aria-expanded") : null,
+    details: Boolean(details),
+    detailRows: details ? details.querySelectorAll(".theme-layout__row").length : 0,
+    mode: checkedMode
+      ? checkedMode.getAttribute("data-testid").replace("customizations-agent-picker-mode-", "")
+      : null,
+    yours: Boolean(document.querySelector('[data-testid="customizations-agent-picker-yours"]')),
+    axes: {
+      roster: checkedAxis("roster"),
+      labels: checkedAxis("labels"),
+      ring: checkedAxis("ring"),
+      size: checkedAxis("size"),
+    },
+    pickerMode: picker ? picker.getAttribute("data-mode") : null,
+    pickerRoster: picker ? picker.getAttribute("data-roster") : null,
+    pickerSize: picker ? picker.getAttribute("data-size") : null,
+    disc: box(document.querySelector('[data-testid="agent-picker"] .agent-switcher__disc')),
+    discStyle: (() => {
+      const disc = document.querySelector('[data-testid="agent-picker"] .agent-switcher__disc');
+      if (!disc) return null;
+      const cs = getComputedStyle(disc);
+      return {
+        borderColor: cs.borderTopColor,
+        borderWidth: cs.borderTopWidth,
+        boxShadow: cs.boxShadow,
+      };
+    })(),
+    chevron: box(document.querySelector('[data-testid="agent-picker"] .agent-switcher__chevron')),
+    sectionRect: box(section),
+    cardRect: box(card),
+    pickerRect: box(picker),
+    composerBoxRect: box(document.querySelector(".chat-panel__composer-box")),
+    viewport: { width: window.innerWidth, height: window.innerHeight },
   };
 })()`;
 
@@ -1963,7 +2057,7 @@ async function main() {
 
   // ── 11–12. the wide dock: the placement the operator's own column shows ───
   // Everything above ran at the dock's default width. There the CSS container
-  // query on the composer band — `@container composer-band (max-width: 34rem)`
+  // query on the composer band — `@container composer-band (max-width: 39rem)`
   // — steps the menu trigger ABOVE the composer. That is the fallback. The
   // operator drags the dock wider (the width is a gesture, not a persisted
   // setting), and at that width the shipped one-mark trigger stands in the
@@ -2328,15 +2422,236 @@ async function main() {
     {
       kept: namedChipWideKeep,
       breakpointPx: NAMED_CHIP_BREAKPOINT_PX,
-      rule: "the 52rem labelled rule: both widths are over the breakpoint and in the gutter",
+      rule: "the 60rem labelled rule: both widths are over the breakpoint and in the gutter",
       widths: namedChipWidths,
       secondBandWider: (namedChipWideTwo.bandWidth ?? 0) > (namedChipWideOne.bandWidth ?? 0),
     },
   );
 
+  // ── 11–12. the Customizations page's own Components card ─────────────────
+  // The page's subset of the appearance controls: one card per component, its
+  // mode on the face, the finer axes behind a toggle. It writes the operator's
+  // override — the same store Settings writes — so this leg also proves the card
+  // never rewrites the kept theme file behind the operator's back.
+  //
+  // The wide-dock leg left the window drawn wide and the dock dragged. Shrink to
+  // the shipped window and reload: the column returns to its token width, so the
+  // picture is the screen the operator sees.
+  win.setContentSize(1280, 800);
+  await poll(
+    "({ width: window.innerWidth, height: window.innerHeight })",
+    (size) => Boolean(size) && size.width >= 1240,
+    10_000,
+    100,
+  );
+  await reloadDocument();
+  await waitForDockPicker("the picker before the page card", "named-chip");
+  await js(`(() => { location.hash = "#/customizations"; return window.location.hash; })()`);
+  await requireGate(
+    "window.location.hash",
+    (hash) => hash === "#/customizations",
+    "the Customizations page before the card leg",
+    20_000,
+  );
+
+  const readPageCard = () => js(READ_PAGE_CARD);
+  const cardClosed = await requireGate(
+    READ_PAGE_CARD,
+    (state) =>
+      Boolean(state) &&
+      state.section === true &&
+      state.sectionTitle === "Components" &&
+      state.card === true &&
+      state.toggleExpanded === "false" &&
+      state.details === false &&
+      state.mode === "named-chip",
+    "the page's Components card, closed and naming the kept theme's mode",
+    20_000,
+  );
+
+  // The trigger's size is the operator's complaint: a 30px token became a
+  // control. Measure the same mark the screenshot shows, at the size the shipped
+  // recipe draws, and prove it floats above the composer rather than over it.
+  // The menu trigger is bare: the picture is the control, so no ring and no
+  // glow at rest. (The pending glow is a state and is not measured here.)
+  const discStyle = cardClosed.discStyle;
+  const triggerBare =
+    discStyle !== null &&
+    discStyle.boxShadow === "none" &&
+    /rgba\(0, 0, 0, 0\)|transparent/.test(discStyle.borderColor);
+  const triggerSized =
+    cardClosed.disc !== null &&
+    cardClosed.chevron !== null &&
+    cardClosed.disc.width >= 36 &&
+    cardClosed.chevron.width >= 12 &&
+    triggerBare &&
+    cardClosed.pickerRect !== null &&
+    cardClosed.composerBoxRect !== null &&
+    cardClosed.pickerRect.bottom <= cardClosed.composerBoxRect.top;
+  check(
+    "trigger-mark-is-control-sized",
+    triggerSized,
+    {
+      disc: cardClosed.disc,
+      discStyle,
+      bare: triggerBare,
+      chevron: cardClosed.chevron,
+      picker: cardClosed.pickerRect,
+      composerBox: cardClosed.composerBoxRect,
+      rule: "the mark is at least 36px with a 12px chevron, wears no ring at rest (transparent border, no shadow), and the trigger sits above the composer box at the shipped dock width",
+    },
+  );
+
+  // The roster's rows wear no ring either. The active row is marked by its
+  // selected fill; a ring around a portrait is a border around a picture, not a
+  // state. Open the menu, read every disc's computed dressing, close it.
+  const rosterRings = await js(`(async () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const menu = () => document.querySelector('[data-testid="agent-picker-menu"]');
+    const trigger = () => document.querySelector('[data-testid="agent-picker-trigger"]');
+    const el = trigger();
+    if (!el) return { opened: false, closed: false, rings: [] };
+    el.click();
+    const deadline = performance.now() + 3000;
+    while (performance.now() < deadline && !menu()) await sleep(20);
+    const rings = [...document.querySelectorAll(".agent-switcher__disc")].map((disc) => {
+      const cs = getComputedStyle(disc);
+      return {
+        border: cs.borderTopColor,
+        borderWidth: cs.borderTopWidth,
+        shadow: cs.boxShadow,
+        inMenu: Boolean(disc.closest('[data-testid="agent-picker-menu"]')),
+        checked: Boolean(disc.closest('[aria-checked="true"]')),
+      };
+    });
+    const opened = Boolean(menu());
+    (document.activeElement || document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await sleep(40);
+    return { opened, closed: !menu(), rings };
+  })()`);
+  const ringed = rosterRings.rings.filter(
+    (ring) => ring.shadow !== "none" || !/rgba\(0, 0, 0, 0\)|transparent/.test(ring.border),
+  );
+  check(
+    "the-roster-wears-no-ring",
+    rosterRings.opened === true &&
+      rosterRings.closed === true &&
+      rosterRings.rings.filter((ring) => ring.inMenu).length >= 2 &&
+      ringed.length === 0,
+    {
+      opened: rosterRings.opened,
+      closed: rosterRings.closed,
+      rings: rosterRings.rings,
+      rule: "the trigger and every open-roster row draw a bare disc — no border, no shadow — with the active row marked by its selected fill",
+    },
+  );
+
+  const cardOpened = await js(
+    `(() => { const toggle = document.querySelector('[data-testid="customizations-component-agent-picker-toggle"]'); if (!toggle) return false; toggle.click(); return true; })()`,
+  );
+  const cardOpen = await requireGate(
+    READ_PAGE_CARD,
+    (state) =>
+      Boolean(state) &&
+      state.open === "true" &&
+      state.toggleExpanded === "true" &&
+      state.details === true &&
+      state.detailRows === 4,
+    "the open card with its four axis rows",
+    10_000,
+  );
+
+  // The picture: the card open, scrolled to the top of the page's column. The
+  // refusal leg above left the floating "theme refused" bar on screen; dismiss
+  // it first, because the picture is of the page's own Components section and
+  // the bar is about a file the rig wrote, not about this card.
+  await js(
+    `(() => { const dismiss = document.querySelector('[data-testid="theme-dismiss"]'); if (!dismiss) return false; dismiss.click(); return true; })()`,
+  );
+  await js(
+    `(() => { const el = document.querySelector('[data-testid="customizations-components"]'); if (!el) return false; el.scrollIntoView({ block: "start" }); return true; })()`,
+  );
+  await settlePaint();
+  const cardShotState = await readPageCard();
+  captures.card = await shot(
+    SHOT.card,
+    cropAround([cardShotState.sectionRect], cardShotState.viewport, 14),
+  );
+
+  const quietPicked = await js(
+    `(() => { const button = document.querySelector('[data-testid="customizations-agent-picker-mode-quiet-stack"]'); if (!button) return false; button.click(); return true; })()`,
+  );
+  const cardQuiet = await requireGate(
+    READ_PAGE_CARD,
+    (state) =>
+      Boolean(state) &&
+      state.mode === "quiet-stack" &&
+      state.pickerMode === "quiet-stack" &&
+      state.pickerRoster === "inline" &&
+      state.yours === true,
+    "the card's quiet-stack pick to reach the dock",
+    15_000,
+  );
+
+  const largePicked = await js(
+    `(() => { const button = document.querySelector('[data-testid="customizations-agent-picker-size-large"]'); if (!button) return false; button.click(); return true; })()`,
+  );
+  const cardLarge = await requireGate(
+    READ_PAGE_CARD,
+    (state) =>
+      Boolean(state) &&
+      state.axes.size === "large" &&
+      state.pickerSize === "large" &&
+      state.disc !== null &&
+      state.disc.width >= 44,
+    "the card's size axis to reach the dock",
+    15_000,
+  );
+
+  const cardClosedAgain = await js(
+    `(() => { const toggle = document.querySelector('[data-testid="customizations-component-agent-picker-toggle"]'); if (!toggle) return false; toggle.click(); return true; })()`,
+  );
+  const cardShut = await requireGate(
+    READ_PAGE_CARD,
+    (state) => Boolean(state) && state.open === "false" && state.details === false,
+    "the card to close again",
+    10_000,
+  );
+  const keptAfterCard = await readKept();
+
+  check(
+    "page-card-opens-and-picks",
+    cardClosed.section === true &&
+      cardClosed.sectionTitle === "Components" &&
+      cardOpened === true &&
+      cardOpen.open === "true" &&
+      cardOpen.detailRows === 4 &&
+      quietPicked === true &&
+      cardQuiet.mode === "quiet-stack" &&
+      cardQuiet.pickerRoster === "inline" &&
+      cardQuiet.yours === true &&
+      largePicked === true &&
+      cardLarge.axes.size === "large" &&
+      cardLarge.pickerSize === "large" &&
+      cardClosedAgain === true &&
+      cardShut.open === "false" &&
+      keptAfterCard === namedChipWideFile,
+    {
+      closed: { mode: cardClosed.mode, open: cardClosed.open, details: cardClosed.details },
+      open: { open: cardOpen.open, detailRows: cardOpen.detailRows, axes: cardOpen.axes },
+      picked: { mode: cardQuiet.mode, dockMode: cardQuiet.pickerMode, roster: cardQuiet.pickerRoster, yours: cardQuiet.yours },
+      sized: { axis: cardLarge.axes.size, dockSize: cardLarge.pickerSize, disc: cardLarge.disc },
+      closedAgain: { open: cardShut.open, details: cardShut.details },
+      keptTheme: keptAfterCard,
+      keptUnchanged: keptAfterCard === namedChipWideFile,
+    },
+  );
+
   // ── The report ───────────────────────────────────────────────────────────
   const consoleErrorsFiltered = consoleErrors.filter((row) => !KNOWN_NOISE.test(row.message));
-  const ok = failures.length === 0 && checks.length === 12;
+  const ok = failures.length === 0 && checks.length === 15;
   const report = {
     ranAt: new Date().toISOString(),
     pass: ok,
@@ -2348,6 +2663,7 @@ async function main() {
       namedChip: path.relative(desktopRoot, path.join(artifactsDir, SHOT.namedChip)),
       quietStack: path.relative(desktopRoot, path.join(artifactsDir, SHOT.quietStack)),
       studio: path.relative(desktopRoot, path.join(artifactsDir, SHOT.studio)),
+      card: path.relative(desktopRoot, path.join(artifactsDir, SHOT.card)),
       gutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.gutter)),
       namedChipGutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.namedChipGutter)),
     },
