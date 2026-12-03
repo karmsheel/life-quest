@@ -151,7 +151,9 @@ memory is shared. The dock's agent switcher shows only the agents that vault has
   deleting and adding a column still file a Decision.
 - **The capture thread additionally needs Financial assigned**, because
   `capture_transaction`, `undo_capture` and `correct_capture` name no area of their
-  own and write the finance ledger.
+  own and write the finance ledger. An agent's thread is its own: its undo and
+  correction reach the capture that agent last made, never the operator's last
+  capture in their own chat.
 - **Some tools stay with the companion.** `create_year`, `delete_year`,
   `set_month_day`, `set_month_objectives`, `set_month_notes`, `set_about_me`,
   `get_companion_brief`, `set_companion_brief` and `propose_onboarding_unlock`
