@@ -38,6 +38,10 @@ export { isCalendarDate, todayLocalIso } from "./calendar-date.ts";
 // the engine and the tools use. Browser-safe: imports only dates, review
 // windows and the map's pure cadence helpers.
 export * from "./recurrence.ts";
+// The Dashboard's practices card draws the operator's active habits and reads
+// their tick from the dated log. Browser-safe: imports only the calendar-date
+// rule, so the renderer can recognise the two databases and derive the rows.
+export * from "./practices.ts";
 // The Analytics matrix's response shapes (Phase 6), so the renderer can type its
 // bridge and its table without importing the engine: `analytics.ts` reads the
 // vault from disk, and only these types belong in the browser-safe surface.

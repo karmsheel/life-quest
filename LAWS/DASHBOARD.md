@@ -47,3 +47,13 @@ A brief item MUST stop being active when it expires, and its lapse MUST be recor
 The companion brief card MUST be offered first on every Dashboard, and a brief the operator removes MUST stay removed until they pin it again.
 
 A locked Dashboard MUST NOT stop the companion writing the companion brief: the lock governs the cards, and the brief is a record a card draws.
+
+The Today's practices card MUST draw one row per ACTIVE habit and MUST draw no row for a paused one.
+
+A tick on the Today's practices card MUST append exactly one dated row to the Daily practices database for the operator's local day, carrying the habit's name, and an untick MUST remove only that day's row.
+
+A tick on the Today's practices card MUST be idempotent: a second tick on the same local day MUST NOT produce a second dated row.
+
+A locked Dashboard MUST draw the Today's practices card with no tick, because a tick is a write.
+
+The Today's practices card MUST NOT be a saved view: a view is a read-only projection and carries no row identity for a tick to write back to.

@@ -1962,6 +1962,14 @@ export type PageListEntry = {
  * down. Where a card is SEEDED is a different question, answered in `pins.ts`:
  * the companion brief is first on a new board even though it is last here,
  * because it is the card the operator is meant to read before the others.
+ *
+ * `today-practices` is the one card here that takes a write from the operator's
+ * own hand: a tick appends a dated row to the Daily practices database. It is a
+ * built-in card and NOT a saved view on purpose — a view is a read-only
+ * projection with no row identity to write back to. The full reasoning is in
+ * `apps/desktop/src/pages/home-pins/TodayPracticesCard.tsx`; read it before
+ * trying to express a tick as a view. The pin carries no payload: the card
+ * finds its two databases from the board's own area.
  */
 export const SYSTEM_PIN_KINDS = [
   "goal-progress",
@@ -1970,6 +1978,7 @@ export const SYSTEM_PIN_KINDS = [
   "pending-decisions",
   "recent-log",
   "companion-brief",
+  "today-practices",
 ] as const;
 export type SystemPinKind = (typeof SYSTEM_PIN_KINDS)[number];
 
