@@ -3,9 +3,9 @@
 The Dashboard is the home pin board: a page of live cards for one lens. There is
 one board for **Life** and one for each unlocked area. It is the surface you
 land on and the surface you arrange: the companion brief, goals, deadline
-pressure, the week, pending Decisions, recent activity, saved database views and
-your own pages, all as cards you can move, resize, lock and hand to the
-companion.
+pressure, the week, today's practices, pending Decisions, recent activity, saved
+database views and your own pages, all as cards you can move, resize, lock and
+hand to the companion.
 
 The board is a control the operator can open and close, not a fixed layout. A
 new board starts with the built-in cards, and everything on it is meant to be
@@ -28,9 +28,9 @@ Return to [Wiki home](./index.md).
 A life has more moving parts than a list can hold. The Dashboard is where the
 parts that matter *now* stay visible without opening each feature: what the
 companion is telling you (the brief), what you are reaching for (goals,
-deadline), what is queued (today and this week), what needs your judgement
-(pending Decisions), what just happened (recent activity), and whatever live
-view or page you built for this area.
+deadline), what is queued (today and this week), what you are practising (habits),
+what needs your judgement (pending Decisions), what just happened (recent
+activity), and whatever live view or page you built for this area.
 
 It is a pin board, not a metrics terminal. Cards are the things you chose to
 watch; the board does not grade you.
@@ -130,6 +130,39 @@ With nothing due the block says **Nothing recurring due.** and still offers the
 manage link in its heading line. A paused recurring task is not due, so the card does not draw it
 while it stays in the manager's list.
 
+### Tick today's practices
+
+The **Today's practices** card lists your active habits for today, one row each
+with a tick. A habit is a definition in the **Habits** database — its name, a
+frequency, a target and unit, an **active** flag, and a **last_done** date. A
+tick does not edit the definition: it writes a dated row into the **Daily
+practices** log, so a week of mornings stays countable afterwards.
+
+1. Read the rows. They are in attention order: **daily** habits first, then
+   **weekly**, then any other cadence, alphabetical inside each group. A habit
+   with its **active** flag off is paused and is not drawn, though it keeps the
+   history in the log.
+2. Tick a row to record that practice for today. The app writes one row in
+   **Daily practices** with today's date, the habit's name and a kind the
+   database already offers, and refreshes the habit's **last_done** beside it.
+   The box stays checked and the row stays on the card: a habit is a standing
+   intention, not a card that leaves when it is done.
+3. Tick the same row again to undo it. Unticking removes only today's row — a
+   row you logged on an earlier day is left alone. Ticking twice on the same day
+   still leaves one row: the card ignores a second press while the first write is
+   in flight, and it writes nothing when the log already says today is done.
+4. A row dated tomorrow (written ahead, or by another copy of the app) does not
+   tick today's box. A row counts on its own date and not before.
+5. With no tick to press — a locked board — the card draws the habit names and
+   their cadence with no checkbox at all.
+
+The card finds its two databases by their columns, not by a stored id: a
+database with a `habit` text column and a `frequency` select is the definitions
+table, and one with a `practice` text column and a `date` date column is the log.
+An area without them, or an area whose habits are all paused, draws one quiet
+line instead of an empty card. The tick is your own hand, like editing a cell in
+the data table, so it files no Decision.
+
 ### Work the task rows
 
 The card's **Today** and **This week** columns sit side by side and list the Act
@@ -167,8 +200,8 @@ and carries no area of its own.
 3. The **Add pin** row opens. Press a built-in card name, a page title, or a
    saved view title to pin it. Built-in cards appear under their internal names
    — `goal-progress`, `deadline`, `today-week`, `pending-decisions`,
-   `recent-log`, `companion-brief` — because they are app furniture, not
-   records.
+   `recent-log`, `companion-brief`, `today-practices` — because they are app
+   furniture, not records.
 4. The card appears on the board. Choose **Hide pin board** in the same menu to
    close the row.
 
@@ -268,6 +301,7 @@ same menu.
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** banner when an open goal in the lens is due within seven days or already overdue: the first goal's name (or that name and "N others") and **Dismiss**, which hides it until tomorrow |
 | Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count; each task has a tick that marks it done, a title that opens its details, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
+| Today's practices (`today-practices`) | The active habits from the **Habits** database, one row each with a tick, in attention order (daily, weekly, then alphabetical). A tick appends a dated row to the **Daily practices** log with today's date and the habit's name, and an untick removes only that row; a locked board draws the names with no tick. A missing database, or no active habit, is one quiet line |
 | Pending decisions (`pending-decisions`) | A count, then up to four pending Decisions visible in this lens, linked to the inbox |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
 
@@ -309,6 +343,20 @@ there is no migration write.
   `domains/<slug>/pins.json` for an area. It stores the pins, their order and
   sizes, and the board's lock state; the board's Decision headline names it,
   e.g. **Life dashboard pins**.
+- **Today's practices** is a built-in card, not a saved view, and cannot be made
+  one: a view is a read-only projection whose rows carry no identity, so its
+  spec could describe a habit's name but never the dated row a tick has to write
+  or delete. The pin carries no payload — the card resolves its two databases
+  from the board's own area on every read, so no table id is stored anywhere.
+- A tick on **Today's practices** is a log write, not a definition edit: it
+  appends one row to the **Daily practices** database dated the local day, with
+  the habit's name and a `kind` the select already offers, and refreshes
+  `last_done` on the habit as a convenience. An untick deletes exactly the row
+  the card read for today. Both are idempotent: a second tick on the same local
+  day yields one row, and an untick removes only today's.
+- A locked board draws **Today's practices** with no checkbox: the lock governs
+  the cards, and a tick is a write. The card is read-only there, like a view
+  card with `editable` false.
 - The **Recurring** block on **Today & this week** is the card's one schedule:
   its rows are read from the recurring records and the review index every time
   the card draws, so a row is due because its due date is today or earlier — a
@@ -371,6 +419,13 @@ the review index — are in [`LAWS/RECURRING.md`](../../LAWS/RECURRING.md).
 - The **Today & this week** task lanes follow the board's area lens: an area
   board shows that area's tasks and unassigned ones; the **Life** board shows
   every task. The Recurring block is not filtered.
+- **Today's practices** arrives on new boards by default. A board written before
+  the card existed keeps its pins until you add it from **Pin board** — the
+  Habits database stays where it was, and any Habits view card already pinned is
+  unchanged.
+- The practices card reads the habits from the area board it stands on: the
+  **Life** board aggregates every unlocked area and picks up the Habits database
+  wherever it lives, while an area board only sees its own databases.
 - A task row on **Today & this week** can be dragged between the card's two
   lanes. The drop writes the same `move_task` the board's drag does — the
   task's column, and its place in that column — and the card redraws from the

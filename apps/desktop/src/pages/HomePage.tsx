@@ -30,6 +30,7 @@ import { PendingDecisionsCard } from "@/pages/home-pins/PendingDecisionsCard";
 import { TodayWeekCard } from "@/pages/home-pins/TodayWeekCard";
 import { RecentLogCard } from "@/pages/home-pins/RecentLogCard";
 import { CompanionBriefCard } from "@/pages/home-pins/CompanionBriefCard";
+import { TodayPracticesCard } from "@/pages/home-pins/TodayPracticesCard";
 import { PinChrome } from "@/components/home/PinChrome";
 import { cardNameIn } from "@/components/home/card-name";
 import {
@@ -213,6 +214,8 @@ export default function HomePage() {
         return "Recent activity";
       case "companion-brief":
         return "Companion brief";
+      case "today-practices":
+        return "Today's practices";
       default:
         return "This card";
     }
@@ -797,6 +800,17 @@ export default function HomePage() {
           return <PendingDecisionsCard key={pin.id} decisions={decisions} />;
         case "today-week":
           return <TodayWeekCard key={pin.id} />;
+        case "today-practices":
+          // The card's tables are resolved from the board's own area, and the
+          // page lock reaches it exactly as it reaches `ViewCard`: a locked
+          // board draws the list with no tick, because a tick is a write.
+          return (
+            <TodayPracticesCard
+              key={pin.id}
+              areaSlug={boardSlug}
+              editable={!locked}
+            />
+          );
         case "recent-log":
           return <RecentLogCard key={pin.id} events={events} />;
         case "companion-brief":

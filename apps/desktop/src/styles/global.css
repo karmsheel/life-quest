@@ -17864,6 +17864,35 @@ button.chat-panel__activity-line:hover {
   color: var(--accent);
 }
 
+/* —— Today's practices —— */
+/* The card is a list of the operator's active habits, one tick each. It wears
+   the task row's own frame (`.home-task-row` + `.home-task-row__check`), so a
+   practice and a task are the same gesture to read and to press, and the two
+   cards cannot drift apart. The list bleeds to the card's own padding, exactly
+   as the Recurring block's does, so a hovered row runs the card's full width. */
+.home-practices-card .home-task-list {
+  margin: 0 -0.95rem;
+}
+
+/* The name takes the line and the meta sits at its far end, right-aligned down
+   the card like the recurring rows' state word. */
+.home-practice-row__name {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-practice-row__meta {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
 /* —— The Task Manager's recurring tasks —— */
 .recurring-section__heading {
   display: flex;

@@ -82,6 +82,7 @@ export {
 } from "./map/public.ts";
 export { applyMapCommand, ensureMapOnOpen, loadMapState } from "./map/persist.ts";
 export * from "./recurrence.ts";
+export * from "./practices.ts";
 export {
   commandForGoalTool,
   commandForTool,
