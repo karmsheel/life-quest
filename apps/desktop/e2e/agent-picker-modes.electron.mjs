@@ -44,8 +44,9 @@
  *     `size: large` behind the toggle, closes again, and leaves the kept theme
  *     file untouched — the card writes the operator's override, not the file.
  * 12. `trigger-mark-is-control-sized` — the composer's trigger is a control-sized
- *     mark (a disc of at least 36px and a chevron of at least 12px), floats above
- *     the composer instead of overlapping it, and grows with the size axis.
+ *     mark (a disc of at least 36px and a chevron of at least 12px), wears no ring
+ *     at rest (the picture is the control), floats above the composer instead of
+ *     overlapping it, and grows with the size axis.
  *
  * The world is hermetic and throwaway, copied from `agent-switch.electron.mjs`:
  * a throwaway Electron profile and vault (made with the real `createVault`), a
@@ -622,6 +623,16 @@ const READ_PAGE_CARD = `(() => {
     pickerRoster: picker ? picker.getAttribute("data-roster") : null,
     pickerSize: picker ? picker.getAttribute("data-size") : null,
     disc: box(document.querySelector('[data-testid="agent-picker"] .agent-switcher__disc')),
+    discStyle: (() => {
+      const disc = document.querySelector('[data-testid="agent-picker"] .agent-switcher__disc');
+      if (!disc) return null;
+      const cs = getComputedStyle(disc);
+      return {
+        borderColor: cs.borderTopColor,
+        borderWidth: cs.borderTopWidth,
+        boxShadow: cs.boxShadow,
+      };
+    })(),
     chevron: box(document.querySelector('[data-testid="agent-picker"] .agent-switcher__chevron')),
     sectionRect: box(section),
     cardRect: box(card),
@@ -2455,11 +2466,19 @@ async function main() {
   // The trigger's size is the operator's complaint: a 30px token became a
   // control. Measure the same mark the screenshot shows, at the size the shipped
   // recipe draws, and prove it floats above the composer rather than over it.
+  // The menu trigger is bare: the picture is the control, so no ring and no
+  // glow at rest. (The pending glow is a state and is not measured here.)
+  const discStyle = cardClosed.discStyle;
+  const triggerBare =
+    discStyle !== null &&
+    discStyle.boxShadow === "none" &&
+    /rgba\(0, 0, 0, 0\)|transparent/.test(discStyle.borderColor);
   const triggerSized =
     cardClosed.disc !== null &&
     cardClosed.chevron !== null &&
     cardClosed.disc.width >= 36 &&
     cardClosed.chevron.width >= 12 &&
+    triggerBare &&
     cardClosed.pickerRect !== null &&
     cardClosed.composerBoxRect !== null &&
     cardClosed.pickerRect.bottom <= cardClosed.composerBoxRect.top;
@@ -2468,10 +2487,12 @@ async function main() {
     triggerSized,
     {
       disc: cardClosed.disc,
+      discStyle,
+      bare: triggerBare,
       chevron: cardClosed.chevron,
       picker: cardClosed.pickerRect,
       composerBox: cardClosed.composerBoxRect,
-      rule: "the mark is at least 36px with a 12px chevron, and the trigger sits above the composer box at the shipped dock width",
+      rule: "the mark is at least 36px with a 12px chevron, wears no ring at rest (transparent border, no shadow), and the trigger sits above the composer box at the shipped dock width",
     },
   );
 

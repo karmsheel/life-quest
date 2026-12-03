@@ -325,7 +325,9 @@ Three modes ship:
   a menu. A menu costs one click, which is why this is the quiet default. The trigger is a
   **control-sized** mark, not a token: the disc is 2.4rem (2rem at **Compact**, 2.85rem at
   **Large**) with a 13px chevron, so it stands beside the composer the way the composer's own
-  controls do. The gutter it stands in grows with the dock, and the narrow placements step the
+  controls do. The disc wears **no ring of its own** — the picture is the control, and the
+  ring belongs to the inline roster, where several marks compete and the active one has to be
+  marked. The gutter it stands in grows with the dock, and the narrow placements step the
   trigger above the composer early enough that a wide mark never overlaps the field.
 - **Named chip** — the same menu trigger, with the answering agent's name beside the mark: the
   picker says who answers instead of making you recognise the mark.
@@ -340,7 +342,7 @@ value:
 |---|---|---|
 | **Roster** | `Menu` / `Inline` | Whether the agents are folded into one floating trigger or laid out in the open on a row under the composer. The only axis that changes behaviour, not just pixels. |
 | **Labels** | `None` / `Agent` / `All` | How much of the agent is named: a mark, the answering agent, or every row. |
-| **Ring** | `Accent` / `Hairline` | How the active choice is marked — the brand ring, or a hairline that defers to the composer's own outline. |
+| **Ring** | `Accent` / `Hairline` | How the active option is marked in an **inline roster** — the brand ring, or a hairline that defers to the composer's own outline. A menu trigger wears none: it is the only mark on screen, so a ring there is decoration, not state. |
 | **Size** | `Compact` / `Default` / `Large` | The mark's optical size, for a dense or an airy dock. |
 
 A custom mode is **data in the theme file, never code**: it is written as
