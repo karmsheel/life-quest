@@ -20,5 +20,9 @@
     "dev:landing": "node apps/landing/scripts/serve.mjs",
     "test:landing": "node apps/landing/scripts/e2e.mjs",
     "shot:landing": "node apps/landing/scripts/shot.mjs"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "ws": "^8.23.1"
   }
 }
