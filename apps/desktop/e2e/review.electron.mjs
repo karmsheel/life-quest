@@ -11,8 +11,8 @@
  *
  *   review-document.png   the weekly review as the page opens: one 48rem reading
  *                         column, the Overall tab selected, its page in the box
- *   review-tabs.png       the same moment, framed on the tab row: Overall first,
- *                         then the live areas, mixed statuses, the progress line
+ *   review-deck.png       the same moment: the deck's parent card — ring, segment
+ *                         bar, Locked — with the area cards inside it
  *   review-started.png    after the Finance page started its interview: the
  *                         metric figures the app wrote are in that page's file
  *   review-chat-sidebar.png  the moment the Finance interview starts: the new
@@ -20,13 +20,13 @@
  *                         chat and as a live turn, while the agent is working
  *   review-calendar.png   the period's calendar open on the month before: the
  *                         grid the operator chooses another week from
- *   review-life-ready.png after the last area was completed: every area tab Done,
+ *   review-life-ready.png after the last area was completed: every area card Complete,
  *                         the Progress line says every area is reviewed
  *   review-daily.png      the daily review: one general review, no tabs
  *   review-rules.png      the cadence's rules panel, read and written from the page
  *   review-wide.png       a wide window: the column keeps its measure and centres
  *   review-live-tabs.png  a page the AGENT marked done, on a page already open:
- *                         the tab and progress line moved without a navigation
+ *                         the card and progress line moved without a navigation
  *   review-daily-complete.png  the daily review the AGENT wrote and completed on
  *                         the open page: the report is in the box, the badge is
  *                         Locked, and the Mark-review-complete button is gone
@@ -66,7 +66,7 @@
  *     authoring controls are gone, every tab still switches for reading, the file
  *     reports locked, and a write attempted through the bridge afterwards is
  *     refused and leaves the body untouched.
- *  8. The daily review is ONE GENERAL REVIEW: no tabs and no `review-tab-*`
+ *  8. The daily review is ONE GENERAL REVIEW: no deck and no `review-tab-*`
  *     controls, no scope line, one `Start the interview`, and the session it
  *     starts is scope `overall` with a kickoff that says there are no area
  *     sections. The file it creates has no `###` area headings either.
@@ -389,14 +389,27 @@ const SAMPLE = `(() => {
     })(),
     railPresent: Boolean(tabsEl),
     railLabel: tabsEl ? tabsEl.getAttribute("aria-label") : null,
-    // The tab row is ONE line: every tab's top is the same y. A row that wrapped
-    // to a second line is the defect this surface exists to keep out.
+    // The pages are CARDS in a grid: the parent, then its areas. What must hold
+    // is that every card owns its cell — no two overlap — and that the count is
+    // one card per review. The rows themselves are the sheet's business.
     tabRow: (() => {
       if (!tabsEl) return null;
       const items = Array.from(tabsEl.querySelectorAll('[role="tab"]'));
+      const boxes = items.map((el) => el.getBoundingClientRect());
+      const overlaps = boxes.filter((a, i) =>
+        boxes.some(
+          (b, j) =>
+            i !== j &&
+            a.left < b.right - 0.5 &&
+            b.left < a.right - 0.5 &&
+            a.top < b.bottom - 0.5 &&
+            b.top < a.bottom - 0.5,
+        ),
+      ).length;
       return {
         count: items.length,
-        tops: items.map((el) => Math.round(el.getBoundingClientRect().top)),
+        rows: new Set(boxes.map((b) => Math.round(b.top))).size,
+        overlaps,
         height: Math.round(tabsEl.getBoundingClientRect().height),
       };
     })(),
@@ -511,16 +524,26 @@ const SAMPLE = `(() => {
     unlockPresent: Boolean(document.querySelector('[data-testid="review-unlock"]')),
     emptyPresent: Boolean(document.querySelector('[data-testid="review-empty"]')),
     placeholder: text(document.querySelector('[data-testid="review-placeholder"]')),
-    // How far the tab row sits from the sheet under it. 0 means the row's
-    // bottom edge and the sheet's top edge are the same line; a page with no
-    // tabs (Daily) has nothing to seat.
+    // Where the deck sits against the document it maps. Narrow: directly above
+    // it, one column gap away. Wide: beside it, one column gap to its left. A
+    // page with no deck (Daily) has nothing to seat.
     tabSeat: (() => {
-      const tabs = document.querySelector('[data-testid="review-tabs"]');
-      const sheet = document.querySelector('[data-testid="review-placeholder"]');
-      if (!tabs || !sheet) return null;
-      const tabBox = tabs.getBoundingClientRect();
+      const deck = document.querySelector('[data-testid="review-checklist"]');
+      const sheet =
+        document.querySelector('[data-testid="review-placeholder"]') ??
+        document.querySelector('[data-testid="review-editor"]');
+      if (!deck || !sheet) return null;
+      const deckBox = deck.getBoundingClientRect();
       const sheetBox = sheet.getBoundingClientRect();
-      return { gap: Math.round((sheetBox.top - (tabBox.top + tabBox.height)) * 1000) / 1000 };
+      return {
+        gap: Math.round((sheetBox.top - (deckBox.top + deckBox.height)) * 100) / 100,
+        beside: Math.round((sheetBox.left - (deckBox.left + deckBox.width)) * 100) / 100,
+        overlap:
+          deckBox.left < sheetBox.right - 1 &&
+          sheetBox.left < deckBox.right - 1 &&
+          deckBox.top < sheetBox.bottom - 1 &&
+          sheetBox.top < deckBox.bottom - 1,
+      };
     })(),
     // How the page is standing, read off the boxes rather than computed styles:
     // the sheet's own content box, the reading column, the checklist beside it,
@@ -532,7 +555,7 @@ const SAMPLE = `(() => {
       const shell = document.querySelector(".shell");
       const layoutEl = document.querySelector('[data-testid="review-layout"]');
       const page = document.querySelector(".review-page");
-      const rail = null;
+      const rail = document.querySelector(".review-deck");
       return {
         shellClass: shell ? shell.className : null,
         content: content
@@ -556,6 +579,10 @@ const SAMPLE = `(() => {
           };
         })(),
         page: rect(page),
+        // The document's own column and the deck: wide draws them side by side,
+        // narrow stacks them. Both are read as boxes, never as styles.
+        work: rect(document.querySelector(".review-page__work")),
+        deck: rect(document.querySelector(".review-deck")),
         pageMaxWidth: page ? getComputedStyle(page).maxWidth : null,
         rail: rect(rail),
         railPosition: rail ? getComputedStyle(rail).position : null,
@@ -607,7 +634,8 @@ function waitFor(win, expression, label, timeoutMs = 10_000) {
         return;
       }
       if (Date.now() > deadline) {
-        reject(new Error(`timed out waiting for ${label}`));
+        // Say what it last read: a bare timeout in a rig this size is a puzzle.
+        reject(new Error(`timed out waiting for ${label} (last value: ${JSON.stringify(value)})`));
         return;
       }
       setTimeout(poll, 50);
@@ -1120,6 +1148,48 @@ function assertColumn(layout, when) {
   return report;
 }
 
+/**
+ * Claim the wide arrangement: the deck is a rail to the RIGHT of the document,
+ * the document keeps a reading measure, and the pair is centred in the sheet.
+ *
+ * This is the same deck the narrow page stacks above the document — only the
+ * container query's verdict differs, so a wide sheet that still stacks, or a
+ * rail that sits on top of the prose, is the defect this claim keeps out.
+ */
+function assertDeckRail(layout, when) {
+  const work = layout?.work ?? null;
+  const deck = layout?.deck ?? null;
+  const content = layout?.content ?? null;
+  if (!work || !deck) {
+    failure(`${when}: the document column or the review deck could not be read`);
+    return null;
+  }
+  if (work.width > READING_MEASURE + 1) {
+    failure(
+      `${when}: the document is ${work.width}px wide, past its ${READING_MEASURE}px measure beside the deck`,
+    );
+  }
+  if (deck.width < 300 || deck.width > 380) {
+    failure(`${when}: the deck is ${deck.width}px wide — not the ~21rem rail the wide page is drawn for`);
+  }
+  const gap = Math.round(deck.left - (work.left + work.width));
+  if (gap < 15) {
+    failure(
+      `${when}: the deck starts ${gap}px after the document's edge — it is not a rail beside it`,
+    );
+  }
+  if (content) {
+    const before = work.left - content.left;
+    const after = content.left + content.clientWidth - (deck.left + deck.width);
+    if (Math.abs(before - after) > 2) {
+      failure(
+        `${when}: the document-and-deck pair is off centre — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
+      );
+    }
+  }
+  return { workWidth: work.width, deckWidth: deck.width, gap };
+}
+
 function assertStacked(layout, when) {
   const report = layoutReport(layout);
   if (report.pageTop === null || report.railTop === null) {
@@ -1244,9 +1314,9 @@ function assertRail(page, when, { statuses, progress, lifeStatus, lifeDisabled, 
   if (page.railButtons.includes(LOCKED_ROW)) {
     failure(`${when}: the tabs offer a review for the locked spirit area`);
   }
-  if (page.tabRow && new Set(page.tabRow.tops).size > 1) {
+  if (page.tabRow && page.tabRow.overlaps > 0) {
     failure(
-      `${when}: the tab row wraps onto ${new Set(page.tabRow.tops).size} lines (tops ${JSON.stringify(page.tabRow.tops)})`,
+      `${when}: ${page.tabRow.overlaps} review cards overlap instead of sitting in their own cells`,
     );
   }
   if (progress !== undefined && !String(page.progress ?? "").includes(progress)) {
@@ -1569,7 +1639,7 @@ async function main() {
   // enough room for the column's full measure and no spare page.
   checks.centering = assertColumn(opened.layout, "at the default window");
   await shot(win, "review-document.png");
-  await shot(win, "review-tabs.png");
+  await shot(win, "review-deck.png");
 
   // ── 2. a wide window: the column keeps its measure and centres ────────────
   // The operator's report is about wide monitors: a page run from the leading
@@ -1586,7 +1656,7 @@ async function main() {
   await frames(win);
   const wide = await sample(win);
   checks.wide = wide;
-  checks.wideCentering = assertColumn(wide.layout, "in a wide window");
+  checks.wideCentering = assertDeckRail(wide.layout, "in a wide window");
   await shot(win, "review-wide.png");
 
   // ── 3. a narrow window: the one column takes the room it has ──────────────
@@ -2109,9 +2179,9 @@ async function main() {
     if (unstarted.layout?.editor) {
       failure(`the unwritten ${area.name} page drew an editor`);
     }
-    if (unstarted.tabSeat == null || unstarted.tabSeat.gap < 0 || unstarted.tabSeat.gap > 1) {
+    if (unstarted.tabSeat == null || unstarted.tabSeat.overlap) {
       failure(
-        `the ${area.name} tab sits ${JSON.stringify(unstarted.tabSeat?.gap)}px off its page`,
+        `the ${area.name} deck does not sit beside or above its page (gap ${JSON.stringify(unstarted.tabSeat?.gap)}, beside ${JSON.stringify(unstarted.tabSeat?.beside)})`,
       );
     }
     await click(win, '[data-testid="review-start"]');
@@ -3326,48 +3396,68 @@ async function main() {
   checks.consoleErrors = consoleErrors;
   if (consoleErrors.length > 0) failure(`console errors: ${consoleErrors.join(" | ")}`);
 
-  // ── 16. more reviews than the column was drawn for stay on ONE line ───────
-  // The fixture has six reviews. A vault can have more, so ten long extra tabs
-  // are added to the live row: every tab must stay on the same line, and the
-  // labels must truncate rather than wrap. The extras are removed before the
-  // page is sampled again.
+  // ── 16. more reviews than the deck was drawn for still lay out ────────────
+  // The fixture has five areas. A vault can have fifteen, so ten long extra
+  // cards are added to the deck: every card must take its own cell, the grid
+  // must wrap rather than overflow, and a long name must ellipsize inside its
+  // card instead of pushing the card past its column. The extras are removed
+  // before the page is sampled again.
   const crowdedTabs = await win.webContents.executeJavaScript(`(() => {
-    const tabs = document.querySelector('[data-testid="review-tabs"]');
-    if (!tabs) return null;
+    const tiles = document.querySelector(".review-deck__tiles");
+    if (!tiles) return null;
     const extras = Array.from({ length: 10 }, (_, i) => {
-      const tab = document.createElement("button");
-      tab.type = "button";
-      tab.setAttribute("role", "tab");
-      tab.className = "review-page__tab";
-      tab.innerHTML =
-        '<span class="review-page__tab-status" aria-hidden></span>' +
-        '<span class="review-page__tab-label">Extraordinarily long area review name ' + i + '</span>';
-      tabs.append(tab);
-      return tab;
+      const card = document.createElement("div");
+      card.className = "review-deck__tile";
+      card.innerHTML =
+        '<button type="button" role="tab" class="review-deck__tile-main">' +
+        '<span class="review-deck__mark" aria-hidden></span>' +
+        '<span class="review-deck__tile-name">Extraordinarily long area review name ' + i + '</span>' +
+        "</button>";
+      tiles.append(card);
+      return card;
     });
-    const items = Array.from(tabs.querySelectorAll('[role="tab"]'));
-    const tops = items.map((el) => Math.round(el.getBoundingClientRect().top));
+    const items = Array.from(tiles.querySelectorAll('[role="tab"]'));
+    const boxes = items.map((el) => el.getBoundingClientRect());
+    const overlaps = boxes.filter((a, i) =>
+      boxes.some(
+        (b, j) =>
+          i !== j &&
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5,
+      ),
+    ).length;
+    const drowned = boxes.some((b) => b.right > tiles.getBoundingClientRect().right + 1);
     const truncated = items.some((el) => {
-      const label = el.querySelector(".review-page__tab-label");
+      const label = el.querySelector(".review-deck__tile-name");
       return label && label.scrollWidth > label.clientWidth + 1;
     });
     const result = {
       count: items.length,
-      oneLine: new Set(tops).size === 1,
+      rows: new Set(boxes.map((b) => Math.round(b.top))).size,
+      overlaps,
+      drowned,
       truncated,
     };
-    for (const tab of extras) tab.remove();
+    for (const card of extras) card.remove();
     return result;
   })()`);
   checks.crowdedTabs = crowdedTabs;
   if (!crowdedTabs) {
-    failure("the tab row was not on the page for the crowded-tabs check");
+    failure("the review deck was not on the page for the crowded-cards check");
   } else {
-    if (!crowdedTabs.oneLine) {
-      failure(`sixteen tabs wrapped onto more than one line instead of squeezing`);
+    if (crowdedTabs.count !== RAIL_ROWS.length + 10) {
+      failure(`the crowded deck held ${crowdedTabs.count} cards, not ${RAIL_ROWS.length + 10}`);
+    }
+    if (crowdedTabs.overlaps > 0) {
+      failure(`sixteen review cards overlapped in ${crowdedTabs.overlaps} places`);
+    }
+    if (crowdedTabs.drowned) {
+      failure("a review card ran past the deck's own right edge");
     }
     if (!crowdedTabs.truncated) {
-      failure("sixteen tabs did not truncate any label to stay on one line");
+      failure("a long area name did not truncate inside its card");
     }
   }
 
