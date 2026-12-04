@@ -44,6 +44,7 @@ import {
   readPiSettings,
   type PiEndpointSettings,
 } from "./pi-settings.ts";
+import { endpointRefusal } from "../../shared/pi-endpoint.ts";
 import {
   createPiSession,
   deletePiSession,
@@ -100,6 +101,10 @@ async function probeModels(
   key: string | null,
   timeoutMs = 8_000,
 ): Promise<ModelProbe> {
+  // This is the first outbound request, and it carries the key. A URL the key
+  // may not travel to answers here rather than at the socket.
+  const refusal = endpointRefusal(settings.baseUrl);
+  if (refusal) return { ok: false, auth: false, error: refusal };
   const url = `${settings.baseUrl.replace(/\/+$/, "")}/models`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -132,6 +137,13 @@ async function probeModels(
 export async function piEnsure(): Promise<HarnessStatus> {
   const settings = await readPiSettings();
   const key = await readPiKey();
+  // The endpoint carries the credential, so an endpoint that may not receive it
+  // is a setup problem, not a connection failure: nothing is sent anywhere until
+  // the operator fixes the URL.
+  const refusal = endpointRefusal(settings.baseUrl);
+  if (refusal) {
+    return publish({ kind: "needs_setup", message: refusal });
+  }
   if (!settings.model) {
     return publish({
       kind: "needs_setup",
@@ -734,6 +746,10 @@ async function chatStream(
   // that vault even if the operator switches away before the answer settles.
   const bucket = currentVaultBucket();
   const settings = await readPiSettings();
+  // The turn's own guard: a chat that skipped the ensure would carry the key to
+  // an endpoint that must never receive it.
+  const refusal = endpointRefusal(settings.baseUrl);
+  if (refusal) return { ok: false, error: refusal };
   const modelId = request.runtime?.model?.trim() || settings.model;
   if (!modelId) {
     return { ok: false, error: statusMessage(await piEnsure()) };

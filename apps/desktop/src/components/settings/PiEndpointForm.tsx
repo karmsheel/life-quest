@@ -8,10 +8,13 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useCompanion } from "@/state/CompanionProvider";
 import { api } from "@/lib/ipc";
+import { endpointMoved } from "../../../shared/pi-endpoint.ts";
 
 export function PiEndpointForm({ disabled = false }: { disabled?: boolean }) {
   const { retry } = useCompanion();
   const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
+  /** The endpoint the stored key belongs to; a moved field means the key is not it. */
+  const [keyedBaseUrl, setKeyedBaseUrl] = useState("");
   const [model, setModel] = useState("");
   const [providerName, setProviderName] = useState("OpenAI-compatible");
   const [apiKey, setApiKey] = useState("");
@@ -27,6 +30,7 @@ export function PiEndpointForm({ disabled = false }: { disabled?: boolean }) {
       .then((settings) => {
         if (cancelled) return;
         setBaseUrl(settings.baseUrl);
+        setKeyedBaseUrl(settings.baseUrl);
         setModel(settings.model);
         setProviderName(settings.providerName);
         setHasKey(settings.hasKey);
@@ -52,9 +56,10 @@ export function PiEndpointForm({ disabled = false }: { disabled?: boolean }) {
         ...(typedKey ? { apiKey: typedKey } : {}),
       });
       setApiKey("");
-      if (typedKey) setHasKey(true);
       const settings = await api().companionPiSettings();
       setKeyPersisted(settings.keyPersisted);
+      setHasKey(settings.hasKey);
+      setKeyedBaseUrl(settings.baseUrl);
       setNote(
         status.kind === "ready"
           ? "Connected."
@@ -69,6 +74,10 @@ export function PiEndpointForm({ disabled = false }: { disabled?: boolean }) {
       setBusy(false);
     }
   }
+
+  // A key belongs to the endpoint it was typed for: moving the field means the
+  // stored one will be cleared, so the field asks for the new endpoint's key.
+  const endpointFieldMoved = endpointMoved(keyedBaseUrl, baseUrl);
 
   return (
     <div className="pi-setup">
@@ -113,14 +122,22 @@ export function PiEndpointForm({ disabled = false }: { disabled?: boolean }) {
           type="password"
           value={apiKey}
           autoComplete="off"
-          placeholder={hasKey ? "stored — leave blank to keep" : "optional for a local server"}
+          placeholder={
+            !hasKey
+              ? "optional for a local server"
+              : endpointFieldMoved
+                ? "changed endpoint — enter its key"
+                : "stored — leave blank to keep"
+          }
           onChange={(e) => setApiKey(e.target.value)}
           disabled={disabled || busy}
         />
       </div>
       <p className="muted welcome-detail">
-        A local server (Ollama, LM Studio, llama.cpp) needs no key. The key is
-        sealed by the OS, never written into the vault.
+        A local server (Ollama, LM Studio, llama.cpp) needs no key, and a remote
+        endpoint must be https. The key is sealed by the OS, never written into
+        the vault, and it belongs to the endpoint it was entered for — changing
+        the endpoint clears it.
         {keyPersisted
           ? ""
           : " This machine has no OS keyring, so the key is kept for this session only."}

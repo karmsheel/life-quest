@@ -308,7 +308,8 @@ the companion itself and the vault's own agent choice:
 - **Built-in endpoint** (Pi only): **Endpoint**, **Model**, **Name** and **API
   key**, then **Save and connect**. A local server needs no key; the key is sealed
   by the OS, never written into the vault, and kept for the session only on a
-  machine with no keyring.
+  machine with no keyring. The key belongs to the endpoint it was entered for, so
+  changing **Endpoint** clears it, and a remote endpoint must be `https`.
 - **Chat behaviour**: **File implied changes** — *When a chat proposes a doctrine,
   library, goal, or day-template change, file one pending Decision. The vault
   changes only when you approve it.* On by default. **Database writes** is a

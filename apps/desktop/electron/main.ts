@@ -27,7 +27,15 @@ import {
 import { invalidateDecisionList } from "./decision-list-cache.js";
 import * as companion from "./companion.js";
 import * as harness from "./harness/facade.js";
-import { readPiSettings, writePiSettings, writePiKey, hasPiKey, piKeyIsPersisted } from "./harness/pi-settings.js";
+import {
+  clearPiKey,
+  hasPiKey,
+  piKeyIsPersisted,
+  readPiSettings,
+  writePiKey,
+  writePiSettings,
+} from "./harness/pi-settings.js";
+import { endpointMoved, endpointRefusal } from "../shared/pi-endpoint.ts";
 import { getFileUnsolicited, setFileUnsolicited } from "./companion-filing.js";
 import { parseThemeFile } from "../shared/theme-file.ts";
 import { SHOWCASE_THEMES } from "../shared/showcase-themes.ts";
@@ -1215,7 +1223,7 @@ function registerIpcHandlers() {
       },
     ) => {
       const currentSettings = await readPiSettings();
-      await writePiSettings({
+      const next = {
         baseUrl:
           typeof input?.baseUrl === "string" ? input.baseUrl : currentSettings.baseUrl,
         model: typeof input?.model === "string" ? input.model : currentSettings.model,
@@ -1223,9 +1231,27 @@ function registerIpcHandlers() {
           typeof input?.providerName === "string"
             ? input.providerName
             : currentSettings.providerName,
-      });
+      };
+      // A remote endpoint over plain http would publish the key on every hop,
+      // and a value that is not a URL is not an endpoint at all. Refused before
+      // anything is written, so a refused save leaves the working one in place.
+      const refusal = endpointRefusal(next.baseUrl);
+      if (refusal) return { kind: "needs_setup" as const, message: refusal };
+      // The key belongs to the endpoint it was entered for. A save that moves
+      // the endpoint without a new key would otherwise carry the old one to the
+      // new host — a typo in the field enough to hand it to a stranger — so the
+      // key goes with the endpoint it was typed for and the form asks again.
+      const movedEndpoint = endpointMoved(currentSettings.baseUrl, next.baseUrl);
+      await writePiSettings(next);
       if (typeof input?.apiKey === "string") await writePiKey(input.apiKey);
-      return harness.harnessEnsure();
+      else if (movedEndpoint) await clearPiKey();
+      const status = await harness.harnessEnsure();
+      return movedEndpoint && status.kind !== "ready"
+        ? {
+            ...status,
+            message: "The endpoint changed, so the saved key was cleared. Enter the key for this endpoint.",
+          }
+        : status;
     },
   );
   // The profile picker: every installed Hermes profile, and the switch that
