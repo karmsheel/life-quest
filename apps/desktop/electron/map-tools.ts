@@ -949,6 +949,20 @@ async function connectedWriteRefusal(
       // A miss is left to the tool, which answers in its own words: the gate has
       // no domain to judge and must not turn a miss into a grant-shaped answer.
       if (!lib.ok) return null;
+      // Re-tagging is a move, and a move touches the area the note leaves as well
+      // as the one it enters — the rule `update_event` and `update_goal` already
+      // apply below. Checked only when the call names tags at all: without this,
+      // an agent assigned one area could add a second area to a note it can see
+      // (or strip the tags to none) and have that note's content land in an area
+      // it was never assigned. `update_document` sets `domainSlugs` only when the
+      // set actually changes, so an omitted argument never reaches this branch.
+      // `create_library_document` judges the tags it names the same way.
+      if (Array.isArray(rec.domainSlugs)) {
+        return connectedLibraryVisible(lib.value.domainSlugs, grant) &&
+          connectedWriteDomainsAllowed(rec.domainSlugs as string[], grant)
+          ? null
+          : grantRefusal("FORBIDDEN");
+      }
       return connectedLibraryVisible(lib.value.domainSlugs, grant)
         ? null
         : grantRefusal("FORBIDDEN");
