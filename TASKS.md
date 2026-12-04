@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-03 · master `08e51cf`
+Last updated: 2026-12-04 · master `e0bfc250`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -34,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-04 | v0.4.3: the review deck — one parent card holding the seven area reviews as its own tabs, a `<done>/<total>` ring and a container-query layout that turns the deck into a rail beside the document; Customizations gains a **Components** card and the agent picker a control-sized trigger; the Dashboard's **Today's practices** card ticks the **Daily practices** log by appending one dated row per local day; the studio opens without a companion gate and an unstartable Hermes falls back to Pi; a connected agent's review inventory is cut to its grant; `ws` and `cross-spawn` move past their December advisories | tag `v0.4.3` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-03 | The Customizations page ends with a **Components** panel: a quick card for the agent picker — the mode on its face, the four finer axes behind a toggle — that writes the operator's override (Settings → Appearance keeps the full panel) and never the theme file, and steps aside while a theme draft paints. The dock's picker becomes a control-sized mark (2.4rem disc, 13px chevron) in a gutter that grows with it (39/43/60rem band thresholds), and the ring axis is left to the inline roster: neither the trigger nor a menu row wears a border | merge `08e51cf` · `apps/desktop/e2e/artifacts/agent-picker-modes.json`, `agent-picker-page-card.png`, `agent-picker-default.png`, `agent-picker-menu.png` |
 | 2026-12-02 | The app opens without waiting for the companion: the studio boot gate and its setup screen are gone, the chat rail names an agent that cannot answer, and an automatically chosen Hermes that cannot start falls back to Pi at boot and vault open — keeping the Hermes agent bound so **Use Hermes** reconnects it; the law, PRD, vision and companion wiki pages follow | merge `f86ae90` · `apps/desktop/e2e/artifacts/companion-boot.json`, `companion-boot-unconfigured.png`, `companion-boot-fallback.png` |
 | 2026-12-02 | v0.4.2: one-click updates on an `electron-updater` feed — download in the background, verified against the feed's sha512, differential through the blockmap, one **Restart to update** band and a silent installer that reopens the app; the shelf's Daily Journal opens as a quick sheet over the current page; Notebox captures become review figures; Nous night is re-seated page-darkest; the dock's column stops at the full-screen reading measure; the area lens stays whole over the dock and balances between the rail and the controls; the rail folds a section you leave | tag `v0.4.2` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
