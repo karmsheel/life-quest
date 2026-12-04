@@ -555,6 +555,11 @@ function currentWeek(state: MapStoreState): ResolvedWeek | null {
  * sees the same journal") — so a grant cannot contain it, exactly as the
  * daily-note tools are refused by name to a connected agent. Leaving the field
  * in this spread handed the operator's journal to a one-domain read grant.
+ *
+ * `reviewPages` is the notebook's inventory for the whole period, `overall`
+ * included, so it is cut to the assigned areas for the same reason
+ * `projectConnectedReview` cuts `pages`: a page an agent cannot read must not be
+ * named to it.
  */
 export function projectConnectedPack(pack: PeriodPack, grant: ConnectedGrant): PeriodPack {
   return {
@@ -564,6 +569,9 @@ export function projectConnectedPack(pack: PeriodPack, grant: ConnectedGrant): P
     dailyNotes: [],
     previousReview: null,
     domainSections: [],
+    reviewPages: pack.reviewPages?.filter((page) =>
+      grant.domainSlugs.includes(page.scope),
+    ),
   };
 }
 
@@ -634,6 +642,12 @@ export function projectConnectedReview(
     ...review,
     scopes,
     bodyMarkdown: projectConnectedReviewBody(review.bodyMarkdown, grant, headingSlugs),
+    // The compatibility read also carries every page summary of the notebook
+    // (`pages`). The scopes and the body are cut down to the assignment, so the
+    // inventory has to be cut the same way: left whole it names every other
+    // area's page, its status, its size and the chat bound to it — the existence
+    // the NOT_FOUND answers above exist to hide.
+    pages: review.pages?.filter((page) => grant.domainSlugs.includes(page.scope)),
   };
 }
 
