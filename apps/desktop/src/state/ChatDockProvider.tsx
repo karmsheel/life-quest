@@ -32,6 +32,16 @@ import type { SessionIcon } from "@/state/session-icons";
 export type ChatSessionRequest = {
   id: string;
   kickoff?: string;
+  /**
+   * Text the chat opens with in its composer, **not** sent.
+   *
+   * A handover that preloads the context and waits for the operator is this
+   * field rather than `kickoff`: the chat is made, the dock opens on it, and the
+   * composer holds the brief with the caret in it, so the operator can add a
+   * line of their own or just press Enter to send it. `kickoff` is the other
+   * door — the app speaking as the operator without waiting.
+   */
+  draft?: string;
   automationContext?: string;
   session?: HermesSession;
   /**
@@ -161,6 +171,12 @@ type ChatDockContextValue = {
   setWidth: (px: number) => void;
   requestedSessionId: string | null;
   requestedKickoff: string | null;
+  /**
+   * The composer text this chat opens with, when the page handed the operator a
+   * brief to send rather than a first turn already spoken. Null when the request
+   * had none.
+   */
+  requestedDraft: string | null;
   /**
    * The chat's own row when the page created it for this request. The dock
    * adopts it into the chat store, so the new conversation has a name, a tab
@@ -302,6 +318,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
     null,
   );
   const [requestedKickoff, setRequestedKickoff] = useState<string | null>(null);
+  const [requestedDraft, setRequestedDraft] = useState<string | null>(null);
   const [requestedSession, setRequestedSession] =
     useState<HermesSession | null>(null);
   const [requestedAutomationContext, setRequestedAutomationContext] = useState<
@@ -404,6 +421,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   const requestSession = useCallback((request: ChatSessionRequest) => {
     setRequestedSessionId(request.id);
     setRequestedKickoff(request.kickoff?.trim() ? request.kickoff : null);
+    setRequestedDraft(request.draft?.trim() ? request.draft : null);
     setRequestedSession(request.session ?? null);
     setRequestedAutomationContext(
       request.automationContext?.trim() ? request.automationContext : null,
@@ -414,6 +432,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   const clearRequestedSession = useCallback(() => {
     setRequestedSessionId(null);
     setRequestedKickoff(null);
+    setRequestedDraft(null);
     setRequestedSession(null);
     setRequestedAutomationContext(null);
     setRequestedSessionIcon(null);
@@ -554,6 +573,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
       setWidth,
       requestedSessionId,
       requestedKickoff,
+      requestedDraft,
       requestedSession,
       requestedAutomationContext,
       requestedSessionIcon,
@@ -584,6 +604,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
       width,
       requestedSessionId,
       requestedKickoff,
+      requestedDraft,
       requestedSession,
       requestedAutomationContext,
       requestedSessionIcon,

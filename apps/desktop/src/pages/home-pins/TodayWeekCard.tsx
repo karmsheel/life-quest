@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
+import { Bot, EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
 import {
   todayLocalIso,
   type MapCommand,
@@ -17,7 +17,13 @@ import {
 } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
 import { dueStateLabel } from "@/lib/recurring-copy";
+import {
+  sendToAgentContext,
+  sendToAgentKickoff,
+  sendToAgentTitle,
+} from "@/lib/task-send";
 import { useVault } from "@/state/VaultProvider";
+import { useChatDock } from "@/state/ChatDockProvider";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { BuiltInBadge } from "@/components/home/BuiltInBadge";
 import {
@@ -59,8 +65,10 @@ function localDayOf(timestamp: string): string | undefined {
  */
 export function TodayWeekCard() {
   const { snapshot, refresh, reloadGeneration } = useVault();
+  const chatDock = useChatDock();
   const lens = useDomainLens();
   const [doneBusyId, setDoneBusyId] = useState<string | null>(null);
+  const [handoverBusyId, setHandoverBusyId] = useState<string | null>(null);
   const [recurringBusyId, setRecurringBusyId] = useState<string | null>(null);
   const [areaBusyId, setAreaBusyId] = useState<string | null>(null);
   const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null);
@@ -202,6 +210,58 @@ export function TodayWeekCard() {
       setError(err instanceof Error ? err.message : "Failed to complete task");
     } finally {
       setDoneBusyId(null);
+    }
+  }
+
+  /**
+   * Hand one card to the agent — loaded, not sent.
+   *
+   * The Act board's control speaks for the operator: it starts a chat and the
+   * brief is the first turn. This one hands the operator the briefing instead.
+   * The chat is created the same way (so the tab and the sidebar carry its own
+   * name from the first paint), the dock opens on it, and the brief sits in the
+   * composer with the caret in it: add a line of your own, or press Enter to
+   * send the words already there. Nothing is spent on a turn, and the card stays
+   * where it is until the agent moves it.
+   *
+   * The brief is the same builder the board uses, plus the project record the
+   * row points at: a task filed under a project is a step in that project, and
+   * the agent needs the project's own summary and next action to work the step
+   * rather than the sentence.
+   */
+  async function handOverToAgent(task: Task) {
+    if (handoverBusyId || !snapshot?.map) return;
+    setHandoverBusyId(task.id);
+    setError(null);
+    try {
+      const created = await api().companionSessionCreate(sendToAgentTitle(task));
+      if (!created.ok) {
+        setError(created.error);
+        return;
+      }
+      chatDock.requestSession({
+        id: created.value.id,
+        draft: sendToAgentKickoff(
+          task,
+          sendToAgentContext(
+            snapshot.map,
+            task,
+            snapshot.goals,
+            projects,
+            areas,
+          ),
+        ),
+        session: created.value,
+        // The tab wears the task mark, exactly as a board handover's does: this
+        // chat is a task's work, whoever pressed the control.
+        icon: "task",
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to hand the task over",
+      );
+    } finally {
+      setHandoverBusyId(null);
     }
   }
 
@@ -438,6 +498,23 @@ export function TodayWeekCard() {
                       </option>
                     ))}
                   </select>
+                  {/* The card's hand-over: a chat with this task and its
+                      project loaded into the composer, nothing sent until the
+                      operator presses Enter. The label names the task as well
+                      as the action, so speech input says which card it acts on
+                      — the Act board's own control already does this. */}
+                  <button
+                    type="button"
+                    className="home-task-row__handover"
+                    disabled={handoverBusyId !== null}
+                    aria-busy={handoverBusyId === task.id || undefined}
+                    aria-label={`Hand to agent: ${task.title}`}
+                    title="Hand to agent"
+                    data-testid={`task-handover-${task.id}`}
+                    onClick={() => void handOverToAgent(task)}
+                  >
+                    <Bot size={13} aria-hidden />
+                  </button>
                 </li>
               );
             })}

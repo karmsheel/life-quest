@@ -190,6 +190,26 @@ and carries no area of its own.
    to file the task under it, or the dash to clear it. The same choice is available in the
    detail card's **Area** field and on the Act card's metadata chip.
 
+### Hand a task to the agent
+
+Each row ends in a small bot key. It is the Act board's hand-over with a different delivery:
+nothing is sent for you.
+
+1. Press the bot key on a row. A chat titled `Task · <title>` opens in the dock and the
+   card's row stays exactly where it was — the task is the agent's work, not a claim that
+   it is finished.
+2. The brief is already in the composer, and it is the same brief the board's **Send to
+   agent** sends: the task's id, title, notes, column and area, then the project's paragraph
+   — status and priority, summary, where it stands, next action, target date — when the row
+   is filed under a project.
+3. Add a line of your own, or press Enter to send the words already there. Nothing is spent
+   on a turn until you do, and the card moves only when the agent calls `move_task` on
+   genuine completion.
+
+The row's key wears **Hand to agent** and names the task to a screen reader. A pressed key
+is disabled while its chat is being created; a refusal prints on the card and starts no
+chat.
+
 ### Add a card
 
 1. Choose the area whose board you want to change; **Life** is the board that
@@ -302,7 +322,7 @@ same menu.
 | Companion brief (`companion-brief`) | The companion's typed items — watch, prompt, ahead, commitment, pattern — in priority order with the reason beneath; items expire and you dismiss them. Seeded first on the board; an empty brief says so |
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** banner when an open goal in the lens is due within seven days or already overdue: the first goal's name (or that name and "N others") and **Dismiss**, which hides it until tomorrow |
-| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count; each task has a tick that marks it done, a title that opens its details, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
+| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count; each task has a tick that marks it done, a title that opens its details, a compact **Area** selector, a bot key that opens a chat with the task's brief already in the composer, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
 | Today's practices (`today-practices`) | The active habits from the **Habits** database, one row each with a tick, in attention order (daily, weekly, then alphabetical). A tick appends a dated row to the **Daily practices** log with today's date and the habit's name, and an untick removes only that row; a locked board draws the names with no tick. A missing database, or no active habit, is one quiet line |
 | Pending decisions (`pending-decisions`) | A count, then up to four pending Decisions visible in this lens, linked to the inbox |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
@@ -433,6 +453,10 @@ the review index — are in [`LAWS/RECURRING.md`](../../LAWS/RECURRING.md).
   task's column, and its place in that column — and the card redraws from the
   store. The Dashboard's own whole-card arrange gesture does not arm while a
   task row is pressed.
+- A row's bot key opens a chat with the task's brief preloaded and unsent — the
+  same brief the Task Manager board's **Send to agent** sends, including the
+  project's paragraph. It costs nothing until you send it, and it does not move
+  the card: only the agent's own `move_task` on genuine completion does that.
 - A task's detail card — opened from its title — carries **Delete task** at its
   foot. Like the Act card menu, deleting is immediate and writes `delete_task`.
 - A tick on a **Recurring** row is a completion, not a task move: it records the
