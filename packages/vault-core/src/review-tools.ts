@@ -103,7 +103,7 @@ export const REVIEW_TOOL_DEFS: MapToolDef[] = [
   {
     name: "write_review_skill",
     description:
-      "Replace a cadence's standing review rules. Add a rule here when the operator asks for something every review of that cadence should do. A ```lifequest-snapshot fence holding one JSON directive makes the app itself fill that figure in before the session starts: {id, domain, section, title, window: \"period\"|\"all\", spec: <view spec>}. Keep every fence you are not replacing.",
+      "Replace a cadence's standing review rules. Add a rule here when the operator asks for something every review of that cadence should do. A ```lifequest-snapshot fence holding one JSON directive makes the app itself fill that figure in before the session starts: {id, domain, section, title, window: \"period\"|\"all\", spec: <view spec>}. Keep every fence you are not replacing. A companion's write is filed as a pending Decision for the operator to approve; the rules are not changed until they do.",
     parameters: {
       type: "object",
       properties: {
@@ -412,6 +412,35 @@ export async function executeReviewTool(
       const markdown = args.markdown;
       if (typeof markdown !== "string" || !markdown.trim()) {
         return { error: { code: "MALFORMED", message: "markdown is required" } };
+      }
+      // AGENT-15: these rules are injected verbatim into every later review
+      // session of this cadence and their fences are executed by the app at
+      // Start, which makes them the most authoritative text an agent can write.
+      // An agent therefore proposes; only the operator's own write lands, the
+      // same rule doctrine follows even when it is unlocked.
+      if (actor.type === "agent") {
+        const current = await getReviewSkill(root, cadence);
+        if (!current.ok) return vaultError(current.error);
+        const decision = await createDecision(root, {
+          target: {
+            type: "review-skill",
+            cadence,
+            baseMarkdown: current.value.exists ? current.value.markdown : null,
+          },
+          proposedBodyMarkdown: markdown,
+          previousBodyMarkdown: current.value.exists ? current.value.markdown : null,
+          rationale:
+            `Proposed the ${cadence} review's standing rules. They are read at the start of ` +
+            "every review of this cadence, so they take effect when you approve them.",
+          actor,
+        });
+        if (!decision.ok) return vaultError(decision.error);
+        return {
+          decision: true,
+          id: decision.value.id,
+          decisionId: decision.value.id,
+          status: decision.value.status,
+        };
       }
       const written = await writeReviewSkill(root, cadence, markdown, actor);
       if (!written.ok) return vaultError(written.error);

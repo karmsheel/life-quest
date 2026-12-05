@@ -70,6 +70,15 @@ Week start is a vault setting and cannot change while weekly review or planning 
   default (0.3.4 and Phase 4); an operator-edited file MUST NOT be matched or
   touched. The shipped default MUST NOT carry finance fences — figures come from
   the metric definitions.
+- An agent's write to a cadence's rules MUST be filed as a Decision targeting
+  `{ type: "review-skill", cadence, baseMarkdown }` and MUST NOT reach the file
+  until the operator approves it, because the rules are handed verbatim to every
+  later session of that cadence and their fences are run by the app. An apply
+  whose `baseMarkdown` no longer matches the file MUST refuse and stay pending.
+  The operator's own write applies at once.
+- A cadence's rules MUST hold at most 16,000 characters and 12 snapshot fences;
+  a write over either cap MUST be refused, and a hand-edited file over either
+  cap MUST be reported on read rather than dropped or ignored.
 
 ## Page contract
 

@@ -70,6 +70,7 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
       isLibraryExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isReviewExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isReviewPageExplicitTarget(explicitTarget as Record<string, unknown>) ||
+      isReviewSkillExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isMetricDefinitionExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isPageExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isPinsExplicitTarget(explicitTarget as Record<string, unknown>) ||
@@ -194,6 +195,15 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
       target = { type: "library", id: String(t.id) };
     } else if (t.type === "agent-pairing") {
       target = { type: "agent-pairing", agentId: String(t.agentId) };
+    } else if (t.type === "review-skill") {
+      // `baseMarkdown` is the rules the proposal was filed against; `null` (and a
+      // record written before the field existed) means there was no file, so the
+      // apply refuses STALE if one has appeared since.
+      target = {
+        type: "review-skill",
+        cadence: String(t.cadence) as ReviewCadence,
+        baseMarkdown: typeof t.baseMarkdown === "string" ? t.baseMarkdown : null,
+      };
     } else {
       // KAR-70: an explicit target that got past the guard but has no branch
       // here is a target type this build does not know. Mapping it to a library
@@ -233,6 +243,9 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
     // A page Decision reads under the area lens its page belongs to; the overall
     // page is the whole life, so it carries no domain.
     domainSlugs = target.scope === "overall" ? [] : [target.scope];
+  } else if (target.type === "review-skill") {
+    // A cadence's rules speak to every area, so they belong to no one lens.
+    domainSlugs = [];
   } else if (target.type === "metric-definition") {
     // A definition belongs to its area, so its Decision is shown under that lens.
     domainSlugs = [target.domainSlug];
@@ -358,6 +371,20 @@ function isReviewPageExplicitTarget(raw: Record<string, unknown>): boolean {
     raw.period.length > 0 &&
     typeof raw.scope === "string" &&
     raw.scope.length > 0
+  );
+}
+
+/**
+ * A cadence's standing review rules. The only field is the cadence and the file
+ * content the proposal was filed against; a record without `baseMarkdown` reads
+ * as "there was no file", which is what a first write proposes.
+ */
+function isReviewSkillExplicitTarget(raw: Record<string, unknown>): boolean {
+  return (
+    raw.type === "review-skill" &&
+    typeof raw.cadence === "string" &&
+    isReviewCadence(raw.cadence) &&
+    (raw.baseMarkdown === null || typeof raw.baseMarkdown === "string")
   );
 }
 
@@ -680,6 +707,13 @@ export async function createDecision(
       if (!input.target.scope.trim()) {
         return { ok: false, error: "scope is required" };
       }
+    } else if (input.target.type === "review-skill") {
+      // The rules are not lockable: filing the Decision is the governed act, and
+      // the apply re-reads the file so a proposal the operator has since edited
+      // past refuses STALE instead of replacing their rules.
+      if (!isReviewCadence(input.target.cadence)) {
+        return { ok: false, error: `Invalid review cadence: ${String(input.target.cadence)}` };
+      }
     } else if (input.target.type === "metric-definition") {
       // A metric definition is not a lockable document; the store write is what
       // the approval performs, so the shape is all this door checks. The area's
@@ -848,6 +882,12 @@ export async function createDecision(
           error: "Review must be locked before proposing a change",
         };
       }
+    } else if (input.target.type === "review-skill") {
+      // The rules are not lockable — writing them through a Decision is already
+      // the governed act, and the gate is the operator's approval. There is no
+      // domain for the log: a cadence's rules cover every area.
+      docLocked = false;
+      domainSlugForLog = null;
     } else if (input.target.type === "metric-definition") {
       // A definition is not lockable — changing it is already the governed act.
       // The area must be live (an archived area must not gain a pending card);
@@ -1006,6 +1046,8 @@ export async function createDecision(
                       ? input.target.scope === "overall"
                         ? []
                         : [input.target.scope]
+                      : input.target.type === "review-skill"
+                        ? []
                       : input.target.type === "metric-definition"
                         ? [input.target.domainSlug]
                       : input.target.type === "goal"
@@ -1102,7 +1144,10 @@ function isProseTarget(target: DocumentTarget): boolean {
     target.type === "doctrine" ||
     target.type === "library" ||
     target.type === "review" ||
-    target.type === "review-page"
+    target.type === "review-page" ||
+    // A cadence's rules are the proposal's markdown, written as-is on approval;
+    // amending them is prose too, and parsing that as JSON would refuse the save.
+    target.type === "review-skill"
   );
 }
 
@@ -1618,6 +1663,29 @@ async function applyApprovedBody(
         }
         return { ok: false, error: applied.error, terminal: false };
       }
+      return { ok: true, value: undefined };
+    }
+    if (decision.target.type === "review-skill") {
+      // The rules are prose, so the write lives in review-skills.ts exactly as a
+      // page write lives in reviews.ts. A file that moved since the proposal was
+      // filed leaves the Decision pending with the notice: the operator asked for
+      // a change that is still wanted, against rules that have since changed.
+      const { getReviewSkill, writeReviewSkill } = await import("./review-skills.ts");
+      const cadence = decision.target.cadence;
+      const current = await getReviewSkill(rootPath, cadence);
+      if (!current.ok) return { ok: false, error: current.error, terminal: false };
+      const currentMarkdown = current.value.exists ? current.value.markdown : null;
+      if (currentMarkdown !== decision.target.baseMarkdown) {
+        return {
+          ok: false,
+          error:
+            "The review rules changed after this proposal was filed, so the proposal is stale; " +
+            "it is still pending.",
+          terminal: false,
+        };
+      }
+      const written = await writeReviewSkill(rootPath, cadence, decision.proposedBodyMarkdown);
+      if (!written.ok) return { ok: false, error: written.error, terminal: false };
       return { ok: true, value: undefined };
     }
     if (decision.target.type === "metric-definition") {

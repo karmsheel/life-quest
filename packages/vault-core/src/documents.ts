@@ -38,6 +38,11 @@ export function documentTargetLabel(
     const period = periodTitle(target.cadence, target.period, "monday");
     return fallbackTitle ? `${period} · ${fallbackTitle}` : `${period} · ${target.scope}`;
   }
+  if (target.type === "review-skill") {
+    // The card's subject is the rule set, not a period: the title says which
+    // cadence's standing instructions the operator is being asked to accept.
+    return `the ${target.cadence} review's standing rules`;
+  }
   if (target.type === "page") return fallbackTitle || "Page";
   if (target.type === "pins") {
     return target.domainSlug ? `${target.domainSlug} dashboard` : "Life dashboard";

@@ -11,6 +11,9 @@ import {
   getReview,
   getReviewNotebook,
   getReviewPageBody,
+  getReviewSkill,
+  REVIEW_SKILL_MAX_CHARS,
+  REVIEW_SKILL_MAX_SNAPSHOTS,
   installFinanceKit,
   insertRows,
   getReviewAreaChecklist,
@@ -578,6 +581,111 @@ describe("review notebook guards e2e", () => {
           2,
         )}\n`,
       );
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("files a companion's rewrite of the standing review rules as a Decision", async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "lq-review-skill-"));
+    const vaultRoot = path.join(workDir, "vault");
+    const AGENT = { type: "agent", id: "companion", name: "Companion" } as const;
+    const skillPath = path.join(vaultRoot, ".lifequest", "reviews", "weekly.md");
+    const onDisk = (): string => (fs.existsSync(skillPath) ? fs.readFileSync(skillPath, "utf8") : "");
+
+    try {
+      check(await createVault(vaultRoot, "Review Skill Rig"), "createVault failed");
+
+      const proposed = "# Weekly review\n\nAsk about sleep before the numbers.";
+      const filed = (await executeReviewTool(vaultRoot, AGENT, "write_review_skill", {
+        cadence: "weekly",
+        markdown: proposed,
+      })) as { decision?: boolean; id?: string; status?: string; error?: unknown };
+      assert.equal(filed.error, undefined, `the companion's write failed: ${String(filed.error)}`);
+      assert.equal(filed.decision, true, "an agent's rules write did not file a Decision");
+      assert.ok(filed.id, "the filed Decision has no id");
+      assert.equal(
+        onDisk().includes("Ask about sleep"),
+        false,
+        "an agent's rules write landed on disk without the operator's approval",
+      );
+
+      // ── approval is what writes the rules ─────────────────────────────────
+      check(await resolveDecision(vaultRoot, filed.id!, "approved"), "the rules Decision did not apply");
+      assert.match(onDisk(), /Ask about sleep before the numbers\./, "the approved rules are not on disk");
+      const applied = await getReviewSkill(vaultRoot, "weekly");
+      assert.equal(applied.ok && applied.value.exists, true, "the rules file does not exist after approval");
+      assert.equal(applied.ok ? applied.value.problems.length : -1, 0, "the approved rules report problems");
+
+      // ── the operator's own write lands at once ────────────────────────────
+      const base = onDisk();
+      const operatorEdit = "# Weekly review\n\nAsk about sleep, then the numbers, then the week ahead.";
+      const direct = await executeReviewTool(vaultRoot, ACTOR, "write_review_skill", {
+        cadence: "weekly",
+        markdown: operatorEdit,
+      });
+      assert.equal((direct as { error?: unknown }).error, undefined, "the operator's rules write was refused");
+      assert.match(onDisk(), /then the week ahead\./, "the operator's rules write did not land");
+
+      // ── a proposal overtaken by the operator's edit stays pending ─────────
+      const staleFiled = (await executeReviewTool(vaultRoot, AGENT, "write_review_skill", {
+        cadence: "weekly",
+        markdown: "# Weekly review\n\nAsk nothing.",
+      })) as { decision?: boolean; id?: string };
+      assert.equal(staleFiled.decision, true, "the second proposal was not filed");
+      // The operator edits the rules after the proposal was filed.
+      const edited = `${base}\n\nAlso: one page, no essay.`;
+      const editWrite = await executeReviewTool(vaultRoot, ACTOR, "write_review_skill", {
+        cadence: "weekly",
+        markdown: edited,
+      });
+      assert.equal((editWrite as { error?: unknown }).error, undefined, "the second operator edit was refused");
+      const staleApproval = await resolveDecision(vaultRoot, staleFiled.id!, "approved");
+      assert.equal(staleApproval.ok, false, "a proposal filed against older rules was applied");
+      assert.equal(
+        onDisk().includes("Also: one page, no essay."),
+        true,
+        "the stale proposal replaced the operator's rules",
+      );
+      assert.equal(onDisk().includes("Ask nothing."), false, "the stale proposal's text reached disk");
+
+      // ── the caps the rules are held to ────────────────────────────────────
+      const tooLong = await executeReviewTool(vaultRoot, ACTOR, "write_review_skill", {
+        cadence: "weekly",
+        markdown: "x".repeat(REVIEW_SKILL_MAX_CHARS + 1),
+      });
+      assert.notEqual(
+        (tooLong as { error?: unknown }).error,
+        undefined,
+        "rules longer than the cap were written",
+      );
+
+      const fence = (id: string): string =>
+        [
+          "```lifequest-snapshot",
+          JSON.stringify({
+            id,
+            domain: "health",
+            section: "Look-back",
+            title: "Count",
+            window: "period",
+            spec: { databaseId: "health:log", measure: "count", timeColumnId: "date" },
+          }),
+          "```",
+        ].join("\n");
+      const tooMany = Array.from({ length: REVIEW_SKILL_MAX_SNAPSHOTS + 1 }, (_, i) => fence(`f${i}`)).join("\n\n");
+      const overCaps = await executeReviewTool(vaultRoot, ACTOR, "write_review_skill", {
+        cadence: "weekly",
+        markdown: `# Weekly review\n\n${tooMany}`,
+      });
+      const overError = (overCaps as { error?: { message?: string } }).error;
+      assert.ok(overError, "more snapshots than the cap allows were written");
+      assert.match(
+        String(overError?.message),
+        /the most is 12/,
+        "the refusal does not say what the most is",
+      );
+      assert.equal(onDisk().includes("Ask nothing."), false, "a refused write still changed the rules");
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }

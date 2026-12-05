@@ -87,6 +87,14 @@ export type DocumentTarget =
   // the operator never saw. Legacy `{type:"review"}` Decisions read as the
   // overall page (one release).
   | { type: "review-page"; cadence: ReviewCadence; period: string; scope: string; rev?: number }
+  // A cadence's standing review rules (`.lifequest/reviews/<cadence>.md`). Prose,
+  // like a doctrine body: the proposal's markdown is the whole file. `baseMarkdown`
+  // is the file's content when the proposal was filed (`null` when there was none),
+  // so an apply that finds the operator edited the rules since refuses STALE
+  // instead of replacing them. Nothing locks it: the Decision IS the gate, because
+  // these rules are injected into every later review session and their snapshot
+  // fences are run by the app.
+  | { type: "review-skill"; cadence: ReviewCadence; baseMarkdown: string | null }
   // A metric definition CHANGE. Creating a definition applies immediately, but
   // editing or deleting one changes what a review measures, so it is filed as a
   // Decision (spec §10.6) and applied only on approval. `definition` is the
