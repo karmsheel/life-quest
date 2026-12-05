@@ -9,6 +9,7 @@ import {
   ALL_TOOL_DEFS,
   createVault,
   effectiveGrant,
+  libraryCreate,
   listConnectedAgents,
   listDecisions,
   markConnectedAgent,
@@ -20,6 +21,7 @@ import {
   type ConnectedGrant,
 } from "@lifequest/vault-core";
 import { PENDING_PAIRING_CAP, startPairingDoors } from "../electron/pairing-door.ts";
+import { THEME_TOOL_DEFS } from "../electron/theme-tools.ts";
 import {
   ensureCompanionToken,
   listUnusedInvites,
@@ -199,6 +201,9 @@ function secretsInTree(root: string, secrets: string[]): string[] {
 const bearerFor = (label: string): string =>
   `rig-${label}-${"b".repeat(11)}-${label.length}`.padEnd(40, "x");
 
+/** What the companion is advertised: the vault's tools plus the theme tools. */
+const COMPANION_TOOL_COUNT = ALL_TOOL_DEFS.length + THEME_TOOL_DEFS.length;
+
 describe("MCP agent pairing and permission gate e2e", () => {
   it("walks both doors from first contact to revoke, and leaves the vault clean", async () => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "lq-pairing-"));
@@ -283,7 +288,7 @@ describe("MCP agent pairing and permission gate e2e", () => {
       for (const [label, port] of [["local", LOCAL_PORT], ["invite", INVITE_PORT]] as const) {
         const names = await toolsList(port, { bearer: companion });
         checks[`companionTools_${label}`] = names.length;
-        assert.equal(names.length, ALL_TOOL_DEFS.length, `the companion saw ${names.length} tools on the ${label} door`);
+        assert.equal(names.length, COMPANION_TOOL_COUNT, `the companion saw ${names.length} tools on the ${label} door`);
         assert.ok(names.includes("get_state"), `the companion's list on the ${label} door has no get_state`);
       }
       const companionState = await callTool(LOCAL_PORT, { bearer: companion }, "get_state");
@@ -320,7 +325,7 @@ describe("MCP agent pairing and permission gate e2e", () => {
       assert.deepEqual(await roster(), [], "a near-miss companion credential filed a roster row");
       assert.deepEqual(await pendingIds(), [], "a near-miss companion credential filed a Decision");
       // The real credential is untouched by that rule.
-      assert.equal((await toolsList(LOCAL_PORT, { bearer: companion })).length, ALL_TOOL_DEFS.length);
+      assert.equal((await toolsList(LOCAL_PORT, { bearer: companion })).length, COMPANION_TOOL_COUNT);
 
       // ── 3. a stranger with no name files nothing ──────────────────────────
       const unknown = bearerFor("nobody");
@@ -463,6 +468,48 @@ describe("MCP agent pairing and permission gate e2e", () => {
       checks.inDomainEventApplied = events.some((e) => e.title === "Groceries" && e.domainSlug === "financial");
       assert.ok(checks.inDomainEventApplied, `an in-domain event did not apply: ${JSON.stringify(applied.value).slice(0, 160)}`);
 
+      // Re-tagging a library note is a move between areas, so the gate has to
+      // judge the areas the call NAMES, not only the ones the note already
+      // carries. Without that, this agent (Financial, Write) could add Health to
+      // a financial note it can see and hand its content to an agent assigned
+      // only Health — or strip the tags and park the note outside every grant.
+      // Both are refused at the gate and file no Decision; a plain edit of the
+      // same note still reaches the operator as a Decision.
+      const unlockHealth = await unlockDomain(vaultRoot, "health");
+      assert.equal(unlockHealth.ok, true, `unlockDomain(health) failed: ${unlockHealth.ok ? "" : unlockHealth.error}`);
+      const note = await libraryCreate(vaultRoot, {
+        title: "Salary review",
+        bodyMarkdown: "2026 figures",
+        domainSlugs: ["financial"],
+      });
+      assert.equal(note.ok, true, `libraryCreate failed: ${note.ok ? "" : note.error}`);
+      const noteId = (note as { ok: true; value: { id: string } }).value.id;
+
+      const pendingBeforeRetag = await pendingIds();
+      const retag = await callTool(LOCAL_PORT, { bearer: financialBearer }, "update_document", {
+        id: noteId,
+        domainSlugs: ["financial", "health"],
+      });
+      checks.outOfGrantRetag = errorCode(retag.value);
+      assert.equal(errorCode(retag.value), "FORBIDDEN", "an agent re-tagged a note into an area it is not assigned");
+      assert.deepEqual(await pendingIds(), pendingBeforeRetag, "a refused re-tag filed a Decision");
+
+      const stripTags = await callTool(LOCAL_PORT, { bearer: financialBearer }, "update_document", {
+        id: noteId,
+        domainSlugs: [],
+      });
+      checks.strippedTags = errorCode(stripTags.value);
+      assert.equal(errorCode(stripTags.value), "FORBIDDEN", "an agent stripped a note's areas");
+      assert.deepEqual(await pendingIds(), pendingBeforeRetag, "a refused tag strip filed a Decision");
+
+      const inGrantEdit = await callTool(LOCAL_PORT, { bearer: financialBearer }, "update_document", {
+        id: noteId,
+        title: "Salary review 2026",
+      });
+      checks.inGrantNoteEdit = errorCode(inGrantEdit.value);
+      assert.equal(errorCode(inGrantEdit.value), null, `an in-grant note edit was refused: ${JSON.stringify(inGrantEdit.value).slice(0, 160)}`);
+      assert.equal((await pendingIds()).length, pendingBeforeRetag.length + 1, "an in-grant note edit filed no Decision");
+
       // The life log records the roster row, not a name the agent chose.
       const logLines = fs
         .readFileSync(path.join(vaultRoot, ".lifequest", "log.jsonl"), "utf8")
@@ -561,9 +608,9 @@ describe("MCP agent pairing and permission gate e2e", () => {
       checks.doorsStateAfterRebind = reboundState;
       assert.equal(reboundState.companionSeenAt, null, "a rebind kept the previous vault's companion sighting");
       assert.ok(reboundState.boundAt >= beforeRebindState.boundAt, "a rebind did not re-stamp the bind time");
-      assert.equal((await toolsList(LOCAL_PORT, { bearer: otherCompanion })).length, ALL_TOOL_DEFS.length, "the rebound door lost the new vault's companion");
+      assert.equal((await toolsList(LOCAL_PORT, { bearer: otherCompanion })).length, COMPANION_TOOL_COUNT, "the rebound door lost the new vault's companion");
       const staleCompanion = await mcp(LOCAL_PORT, { bearer: companion }, "tools/list");
-      checks.afterRebind = { newVaultTools: ALL_TOOL_DEFS.length, staleToken: errorCode(staleCompanion.json) };
+      checks.afterRebind = { newVaultTools: COMPANION_TOOL_COUNT, staleToken: errorCode(staleCompanion.json) };
       assert.equal(staleCompanion.status, 401, "the previous vault's companion token still reached the new vault");
       const otherPending = ((await listDecisions(otherRoot)) as unknown as { value: { status: string }[] }).value.filter(
         (d) => d.status === "pending",
