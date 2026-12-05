@@ -2377,6 +2377,17 @@ export type MappingWriteResult =
   | { applied: true; mapping: IngestMapping }
   | { applied: false; decision: DecisionRecord };
 
+/**
+ * How many of a period's daily notes a review's pack carries.
+ *
+ * The pack keeps the most recent days, because a yearly review that dumped a
+ * whole year of prose into every turn would crowd out the period's own signals.
+ * The number is shared rather than private to the pack: the composer names how
+ * many journal days are in context, and a second answer there would let the
+ * chip promise days the model never received.
+ */
+export const REVIEW_PACK_DAILY_NOTE_CAP = 92;
+
 export type PeriodPack = {
   cadence: ReviewCadence;
   period: string;

@@ -647,7 +647,9 @@ drafted. An area scope filters log, tasks, goals and events to that area;
 daily notes stay unscoped because a note belongs to no area. Doctrine is not
 in the pack, and the pack carries no table rows — the only database figures are
 the ones the metric definitions and your own custom fences name. Lists are capped
-and a `truncated` flag says so.
+and a `truncated` flag says so. The composer's journal chip counts the same
+capped list, so the chip's **N journal days** is what the turn actually carries
+rather than what the period happens to hold.
 
 Planning stubs. `planning/{cadence}/{period}.md` holds frontmatter only —
 `cadence`, `period`, `updatedAt`, `scopes` with companion session ids — and no
@@ -670,6 +672,16 @@ one general review of the day, an area review opens on that area's section of
 this period's life review, and the life review opens once the areas are done and
 asks for the summary across them. The chat opens on the session — the review
 page itself never pastes the pack into the transcript.
+
+Riding the interview. A Review cadence page starts with its page pill **off**:
+the screen is the report being written, and quoting it back at the model would
+add the report's own chrome to a pack that already holds the period. The pill
+can be turned on for a turn that really is about the screen. Beside it, a
+journal chip names how many of the period's daily notes the interview carries —
+**7 journal days** on a weekly with seven notes, **1 journal day** on a daily —
+and pressing it lists the days and the period. The chip follows the chat, not
+the page: the same interview opened on the Dashboard still shows it, and an
+ordinary chat on the Review page never does.
 
 Every write is logged. Starting a review, writing one, marking a scope done,
 unlocking, and applying an approved locked-review change each append a life-log

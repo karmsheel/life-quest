@@ -11106,6 +11106,125 @@ button.chat-panel__activity-line:hover {
   color: var(--muted);
 }
 
+/* The review interview's journal, beside the page pill. It wears the context
+   row's pill shape but not the page pill's accent: it is a statement about what
+   the chat already carries, not a switch the operator changes. It shrinks
+   before it pushes the page pill off the line — the label ellipsizes within its
+   own max-width — and its popover opens upward over the transcript because the
+   composer is the bottom of the panel. */
+.chat-panel__journal {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.chat-panel__journal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  max-width: 12rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  background: var(--bg-muted);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__journal-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--fg);
+}
+
+.chat-panel__journal-pill:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__journal-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.chat-panel__journal-caret {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__journal-pill[data-state="open"] .chat-panel__journal-caret {
+  transform: rotate(180deg);
+}
+
+/* The days themselves, named only when asked for. A period can hold a year of
+   them, so the list scrolls inside the card rather than growing the dock's
+   control row. */
+.chat-panel__journal-pop {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: min(16rem, 70vw);
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-panel__journal-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.chat-panel__journal-sub {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.chat-panel__journal-days {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: 9rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.chat-panel__journal-day {
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.chat-panel__journal-note {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .chat-panel__receipt {
   display: inline-flex;
   align-items: center;

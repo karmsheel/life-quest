@@ -49,6 +49,7 @@ import { copyText } from "@/lib/clipboard";
 import { useComposerSendKey } from "@/lib/composer-send";
 import { api } from "@/lib/ipc";
 import { pageLabelFor } from "@/lib/page-context";
+import { isReviewCadenceRoute } from "@/lib/review-context";
 import { WING_LABELS, wingForPath } from "@/components/shell/wing";
 import {
   linkHost,
@@ -63,6 +64,7 @@ import {
   shortModelLabel,
 } from "@/components/hermes/ComposerModelControls";
 import { OnboardingCards } from "@/components/hermes/OnboardingCards";
+import { ReviewJournalPill } from "@/components/hermes/ReviewJournalPill";
 import { PhoneDraftStrip } from "@/components/hermes/PhoneDraftStrip";
 import { ChatShortcutsPage } from "@/components/hermes/ChatShortcutsPage";
 import { ChatDisplayPage } from "@/components/hermes/ChatDisplayPage";
@@ -1158,6 +1160,8 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    */
   const contextCount = contextCards.length;
   const lastContextCount = useRef(0);
+  /** The page pill starts out of context on the five Review cadence pages. */
+  const reviewPage = isReviewCadenceRoute(pageContext.route);
 
   /**
    * When the composer is handed the caret: the panel opens, a surface swaps in,
@@ -2971,11 +2975,27 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       ))
                     : null}
                   {/*
+                    The interview's own material, when this chat is bound to a
+                    review: the period's daily notes, which the review pack
+                    carries on every turn. It is not a card and has no remove —
+                    the engine binds it to the period, not the composer — so it
+                    is a disclosure of what the chat already knows, not a
+                    control. A continued chat never carries the pack, so its
+                    chip is absent rather than promising a context the turn
+                    would not honour.
+                  */}
+                  {!continuable ? (
+                    <ReviewJournalPill sessionId={sessionId} />
+                  ) : null}
+                  {/*
                     The screen the next turn will quote, beside the card pills.
                     It defaults to on and re-arms on every navigation, because
                     the failure it answers is an agent that offered to build a
-                    card the screen was already showing. The operator can turn
-                    it off — sometimes the question is about something else —
+                    card the screen was already showing. The five Review cadence
+                    pages are the one exception: an interview is about the
+                    period, so those pages start out of context and the pill
+                    says why in its off state. The operator can turn it off
+                    anywhere — sometimes the question is about something else —
                     and the pill stays on the line in its off state, because a
                     control that vanished when used could not be turned back
                     on. A continued chat never carries the screen: the pill is
@@ -2995,14 +3015,18 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                         ? continuedPageReason
                         : pageContext.on
                           ? `Page context on: the ${pageContext.label} screen rides your next message`
-                          : `Page context off: the ${pageContext.label} screen will not be sent`
+                          : reviewPage
+                            ? `Page context off: the ${pageContext.label} screen will not be sent. Review pages start out of context.`
+                            : `Page context off: the ${pageContext.label} screen will not be sent`
                     }
                     title={
                       continuable
                         ? continuedPageReason
                         : pageContext.on
                           ? `The ${pageContext.label} screen is sent with your message — click to stop sending it`
-                          : `The ${pageContext.label} screen is not sent — click to send it again`
+                          : reviewPage
+                            ? `The ${pageContext.label} screen is not sent — review pages start out of context. Click to send this one.`
+                            : `The ${pageContext.label} screen is not sent — click to send it again`
                     }
                     onClick={() => setPageContextOn(!pageContext.on)}
                   >
