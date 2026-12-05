@@ -308,7 +308,8 @@ the companion itself and the vault's own agent choice:
 - **Built-in endpoint** (Pi only): **Endpoint**, **Model**, **Name** and **API
   key**, then **Save and connect**. A local server needs no key; the key is sealed
   by the OS, never written into the vault, and kept for the session only on a
-  machine with no keyring.
+  machine with no keyring. The key belongs to the endpoint it was entered for, so
+  changing **Endpoint** clears it, and a remote endpoint must be `https`.
 - **Chat behaviour**: **File implied changes** — *When a chat proposes a doctrine,
   library, goal, or day-template change, file one pending Decision. The vault
   changes only when you approve it.* On by default. **Database writes** is a
@@ -435,7 +436,7 @@ folder rather than one window. See [Decisions](./23-decisions.md).
 
 ## Updates
 
-**Updates** — *LifeQuest v0.4.2 · checked from GitHub Releases*. It reports what
+**Updates** — *LifeQuest v0.4.3 · checked from GitHub Releases*. It reports what
 the release feed last said: *Checking GitHub for a newer release…* while a check
 runs; *LifeQuest X is available (you are on vY).* when a newer release exists,
 plus a **Release page** button; *Up to date — vY is the newest release.*; or the

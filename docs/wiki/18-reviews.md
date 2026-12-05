@@ -52,43 +52,41 @@ and the area lens does not narrow it: a day is reviewed as a day, because a day
 is too short to be cut into six interviews. It is a single page, as it always
 was.
 
-### The notebook's checklist and tabs
+### The review deck: a parent and its areas
 
-A weekly, monthly, quarterly or yearly review opens a **review checklist** under
-the period heading, and a **tab row** directly under the checklist:
+A weekly, monthly, quarterly or yearly review opens a **review deck** under the
+period heading. The deck is one card, and the area reviews sit inside it:
 
-- The checklist lists the reviews this period owes: **Overall life review**
-  first, then one line per live area — **Health**, **Mind**, **Finance**,
+- The deck's own card is the **Overall life review**. Its head carries a ring
+  reading `<done>/<total>`, and a seven-part bar beneath it counts the same thing
+  a second way — the ring is the shape at a glance, the bar is the tally. It says
+  *Completes once every area review below is complete.*, its status reads
+  **Locked**, and its action is greyed out until every live area is **Complete**,
+  with the same reason in its tooltip. Once unlocked it is **Start review** or
+  **Continue review** like any other page.
+- Inside it sits one **card per live area** — **Health**, **Mind**, **Finance**,
   **Business**, **Relationships** for a vault with those areas open. A locked or
-  archived area is not listed.
-- Every line carries a status — **Not started**, **In progress** or **Complete**
-  — and the one action that page allows, sitting directly left of the status. A
-  page nobody started offers **Start review**; one in progress offers **Continue
-  review**, which opens the chat that page already has; a complete page offers no
-  button at all. Starting an area creates the period's notebook if it has none
-  (with the overall page and that area's page), fills the area's figures, and
-  opens that area's interview. An area review never waits for the Overall page to
-  be opened first.
-- The **Overall life review** line is the one the areas gate: its status reads
-  **Locked** and its action is greyed out until every live area is **Complete**.
-  Hovering it says *Complete all the area reviews to unlock the overall review.*
-  Once unlocked it is **Start review** or **Continue review** like any other page.
-- The checklist is its own narrower block, 48rem wide and centred on the report,
-  so its statuses sit close to the names rather than at the far edge of the page.
-- The checklist's own line counts the work: `2 of 5 areas done · Life review
-  unlocks when every area is done`, then `Every area is reviewed — the life
-  review is ready` when the last area is done, and `Review complete — read-only.`
-  once the overall page is marked complete.
-- The tab row then picks the page: **Overall** first, then one tab per live area.
-  Each tab is a page of its own: pressing it swaps the editor to that page's
-  Markdown file, and the tab reads that page's own status. The active tab is
-  highlighted, and the tab row is a proper `tablist` labelled **Review pages**:
-  Left/Right arrows and Home/End move between tabs, and the focused tab is the
-  usual single tab stop.
-- The row is **one line**. The report's column is wide enough for the eight
-  reviews the page is drawn for, and when a vault has more tabs the labels share
-  the line and truncate with their full names in the tooltips. Tabs never wrap
-  onto a second line, and the selected tab opens into the document below it.
+  archived area is not listed. Each card carries its status — **Not started**,
+  **In progress** or **Complete** — and the one action that page allows: **Start
+  review** for a page nobody started, **Continue review** for one in progress,
+  which opens the chat that page already has, and **Open** for a complete page,
+  with nothing to start. Starting an area creates the period's notebook if it has
+  none, fills that area's figures, and opens its interview. An area review never
+  waits for the Overall page to be opened first.
+- **The cards are the pages.** Pressing a card opens that page in the document
+  below it; there is no second row of tabs. The deck is a proper `tablist`
+  labelled **Review pages**: Left/Right arrows and Home/End move between cards,
+  and the selected card is the usual single tab stop.
+- The deck's own line counts the work: `2 of 5 areas done · Life review unlocks
+  when every area is done`, then `Every area is reviewed — the life review is
+  ready` when the last area is done, and `Review complete — read-only.` once the
+  overall page is marked complete.
+- **Wide or narrow is the sheet's decision, not a setting.** Where the page has
+  room the deck stands as a rail to the right of the document and the document
+  keeps its reading measure; where it does not — a chat dock open beside the
+  page, a small window — the deck stacks above the document at the same width.
+  The cards reflow from a rail of rows into three columns of cards, and a long
+  area name truncates inside its card rather than pushing the card out of line.
 
 A page that has not been started is still a page. The active tab sits on the
 same square sheet the editor uses. Inside it are the four headings the review
@@ -117,13 +115,13 @@ the file's text. The companion's writes to the page you have open appear in it
 without a navigation; a write to a page you are not looking at updates that tab's
 status.
 
-The page is one centred column, 64rem wide where the sheet has the room: the
-eyebrow, the period pager, the checklist and the tab row sit across the top in
-that measure, the tab row's hairline is the document's own top edge, and the
-editor and its actions come under them, the same margin on both sides. If the
-sheet is cramped — an open chat dock beside the page, or a narrow window — the
-column simply takes the room the sheet has, with equal margins; the tabs stay on
-one line and truncate their labels rather than wrapping.
+The page is one centred block: the eyebrow and the period pager sit across the
+top at 64rem, and under them the deck and the document share the sheet with the
+same margin on both sides. Where the sheet has room the block opens to 80rem and
+the document keeps its 64rem reading measure with the deck as a 21rem rail on
+its right; where it does not, the deck sits above the document and the column
+simply takes the room the sheet has. On Daily, which has no deck, the column is
+the 64rem measure alone.
 
 ### Starting, completing and unlocking a page
 
@@ -146,7 +144,7 @@ on the scope they name:
 
 A review's overall page locks the whole notebook when it is marked complete: the
 file becomes read-only, the editing surfaces and authoring controls are hidden,
-and **Unlock** is the way back. The tabs keep working on a locked review —
+and **Unlock** is the way back. The cards keep working on a locked review —
 reading every page is still the point — but nothing can be written until it is
 unlocked.
 
@@ -408,8 +406,8 @@ cannot be quietly rewritten.
    creates the file, fills the figures the metric definitions produce, and opens
    the companion chat. **Write it myself** creates the file and opens the editor
    without a session.
-4. On **Weekly** and longer, the checklist above the tabs is the way in. Press
-   **Start review** on an area row — say **Health**; a page already in progress
+4. On **Weekly** and longer, the review deck is the way in. Press
+   **Start review** on an area card — say **Health**; a page already in progress
    says **Continue review** and reopens its chat — and:
    - the period's notebook is created if it has none, with the overall page and
      a Health page;
@@ -417,7 +415,7 @@ cannot be quietly rewritten.
    - the Health interview opens in the chat pane, bound to this period's Health
      scope — in a tab of its own, and listed in **Chats** under its name from
      its first paint, even while the agent is still writing;
-   - the Health tab becomes the page's selected tab.
+   - the Health card becomes the page's selected page.
    Any area can be started in any order; nothing waits for the Overall page.
 5. Write in the editor. It takes the whole page, renders markdown as you go, and
    saves itself after a short pause, when the pointer leaves the editor, and on
@@ -455,7 +453,7 @@ notes in this period.** and offers **Write today's note**.
 | Part | What it does |
 |---|---|
 | Eyebrow, period heading and pager | The grey eyebrow naming the wing and cadence (for example **Review / Weekly**); the period as the page's one heading (for example `21-27 Sep '26 (W39)`), centred with a **calendar** key beside it; wordless arrow keys on the column's edges; a **Locked** badge when locked. |
-| **Review checklist** | Weekly and longer only; a 48rem, centred multi-line list between the heading and the tab row. **Overall life review** first, then one line per live area with **Not started** / **In progress** / **Complete**, a `<done> of <total> areas done` count, and one action directly left of the status: **Start review** when not started, **Continue review** when in progress, nothing when complete. The Overall line reads **Locked** and its action is greyed until every area is **Complete**, with the reason in its tooltip. |
+| **Review deck** | Weekly and longer only: one card holding the whole period. Its head is the **Overall life review** — a `<done>/<total>` ring, a seven-part bar, the sentence *Completes once every area review below is complete.*, a **Locked** status and a greyed action until every area is **Complete** (the reason is in its tooltip). Inside it, one card per live area with **Not started** / **In progress** / **Complete** and one action: **Start review**, **Continue review**, or **Open**. Nothing is truncated away: a long area name ellipsizes inside its own card. Where the sheet has room the deck is a 21rem rail to the right of the document; otherwise it stacks above it. |
 | Status text | Under the document: **Saved**, **Saving…**, **Not saved**, **Locked**, or **Not started** while the page has not been opened. |
 | Editor | The Daily Journal's live markdown box at the journal's height, with square corners and its own review title as the first line — `W46 Review: 9-15 Nov '26` — placeholder **Write this review.**, read-only while locked. Before the file exists, the same box shows the four headings and their prompts. |
 | Action buttons | **Start review** or **Continue review** (resumes the active scope's session; absent once the page is complete), a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. On the Overall page the start action and **Mark life review complete** are disabled until every area is done. |
@@ -468,11 +466,11 @@ row. The lock is set by **Mark life review complete** on the overall scope, not
 by a separate control.
 
 All five cadences open the same page, and the column is the page's own: the
-title and pager, the checklist, the tabs, the body, the actions and the
-daily-notes strip share one 64rem column, inset from the sheet's edges by the
-page's own side padding. The checklist sits above the tab row on every
-weekly-or-longer page, the tab row stays on one line, and a narrow window only
-shrinks the column to fit.
+title and pager, the deck, the body, the actions and the daily-notes strip share
+one block, inset from the sheet's edges by the page's own side padding. On
+weekly-or-longer pages the deck takes whatever the document does not need — a
+rail beside it when the sheet is wide, a stack above it when it is not — and the
+document never narrows past its reading measure to make room for it.
 
 The review page has no list of past reviews. You reach a period with the pager;
 the vault index of all review files exists for the companion and the review pass,

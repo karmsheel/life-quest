@@ -77,7 +77,10 @@ setup form.
 3. Choose **Save and connect**. The button reads **Saving…** while it works.
 4. The endpoint and model are stored in `%APPDATA%\LifeQuest\pi-endpoint.json`; the
    key is sealed by the OS and never written into the vault. On a machine with no
-   OS keyring the form says so and keeps the key for that session only.
+   OS keyring the form says so and keeps the key for that session only. The key
+   belongs to the endpoint it was entered for: changing **Endpoint** clears it, so
+   type the new endpoint's key, and a remote endpoint must be `https` — plain
+   `http` is accepted only for this machine or a local network address.
 5. Pi answers, and the **Chats** list drops its notice. If no vault is open yet
    you are on the welcome page and can create or open one before this step —
    nothing waits for the companion.
@@ -516,7 +519,9 @@ the arrangement you left; leaving full-screen chat gives back the split.
   forks, copies or ends the conversation.
 - **Secrets stay out of the renderer.** Pi's endpoint key and Hermes's profile key
   are read in the main process. The vault's own secrets live in OS secure storage,
-  never in the vault file — see [Security](./29-security.md).
+  never in the vault file — see [Security](./29-security.md). Pi's key is also
+  bound to its endpoint: changing the endpoint clears it, and a remote endpoint
+  must be `https`.
 - **Refusals have names.** The pane distinguishes a missing Hermes CLI
   (**Install Hermes Agent**), a Pi that needs an endpoint (**Set up the built-in
   companion**), an unwritable profile, a busy port, a gateway that exited (the CLI's

@@ -45,7 +45,7 @@ const SHOTS = [
   "review-calendar.png",
   "review-rules.png",
   "review-wide.png",
-  "review-tabs.png",
+  "review-deck.png",
   "review-life-ready.png",
   "review-daily.png",
   "review-live-tabs.png",
@@ -247,8 +247,8 @@ type Page = {
   layoutSingle: boolean | null;
   railPresent: boolean;
   railLabel: string | null;
-  /** The tab row's one-line claim: every tab shares one top. */
-  tabRow: { count: number; tops: number[]; height: number } | null;
+  /** The deck's card grid: one tab per review, no two cards in one cell. */
+  tabRow: { count: number; rows: number; overlaps: number; height: number } | null;
   /** The checklist above the tab row: its rows, statuses and Overall gate. */
   checklist: {
     rect: { left: number; right: number; width: number };
@@ -296,8 +296,8 @@ type Page = {
   emptyPresent: boolean;
   /** The unwritten sheet's headings and prompts, or null once the editor is up. */
   placeholder: string | null;
-  /** Pixels between the open tab's bottom and the sheet's top. Null on Daily. */
-  tabSeat: { gap: number } | null;
+  /** Where the deck sits against its page: above (gap) or beside (gap-negated). */
+  tabSeat: { gap: number; beside: number; overlap: boolean } | null;
   layout: Layout;
 };
 
@@ -346,7 +346,7 @@ type Report = {
     openedRail: RailState;
     centering: Column;
     wide: Page;
-    wideCentering: Column;
+    wideCentering: { workWidth: number; deckWidth: number; gap: number } | null;
     cramped: Page;
     crampedColumns: Column;
     narrow: Page;
@@ -493,7 +493,13 @@ type Report = {
     };
     unexpectedBridgeCalls: string[];
     consoleErrors: string[];
-    crowdedTabs: { count: number; oneLine: boolean; truncated: boolean } | null;
+    crowdedTabs: {
+      count: number;
+      rows: number;
+      overlaps: number;
+      drowned: boolean;
+      truncated: boolean;
+    } | null;
   };
 };
 
@@ -800,17 +806,17 @@ describe("review ui e2e", () => {
       "Complete all the area reviews to unlock the overall review.",
       "the gated Overall button's tooltip does not say what unlocks it",
     );
-    // The tab row is ONE line, however many reviews the vault has.
-    assert.ok(opened.tabRow, "the tab row's boxes could not be read");
+    // The pages are cards, one per review, none sharing a cell.
+    assert.ok(opened.tabRow, "the deck's card boxes could not be read");
     assert.equal(
       opened.tabRow.count,
       RAIL_ROWS.length,
-      "the tab row does not hold one tab per review",
+      "the deck does not hold one card per review",
     );
     assert.equal(
-      new Set(opened.tabRow.tops).size,
-      1,
-      `the tab row wrapped onto ${new Set(opened.tabRow.tops).size} lines`,
+      opened.tabRow.overlaps,
+      0,
+      `${opened.tabRow.overlaps} review cards overlap instead of sitting in their own cells`,
     );
     // The fixture also has a locked `spirit` area on disk: a rail built from every
     // domain file would offer a review for an area the operator cannot see.
@@ -944,20 +950,20 @@ describe("review ui e2e", () => {
       );
     }
 
-    // ── a wide window: the same measure, still centred with room ────────────
+    // ── a wide window: the deck becomes a rail beside the document ──────────
     const wide = report.checks.wideCentering;
-    assert.ok(wide.pageLeft !== null, "the wide page column's leading edge could not be read");
-    assert.ok(wide.pageWidth !== null, "the wide page column's width could not be read");
-    assert.ok(wide.contentCentre !== null, "the wide sheet's centre could not be read");
+    assert.ok(wide, "in a wide window the deck's rail could not be read");
     assert.ok(
-      Number(wide.pageWidth) >= 64 * 16 - 1 && Number(wide.pageWidth) <= 64 * 16 + 1,
-      `in a wide window the reading column is ${wide.pageWidth}px wide, not its 64rem measure`,
+      Number(wide.deckWidth) >= 300 && Number(wide.deckWidth) <= 380,
+      `in a wide window the deck is ${wide.deckWidth}px wide, not its ~21rem rail`,
     );
-    const wideBefore = Number(wide.pageLeft) - Number(wide.innerLeft);
-    const wideAfter = Number(wide.innerRight) - Number(wide.pageRight);
     assert.ok(
-      Math.abs(wideBefore - wideAfter) <= 2,
-      `in a wide window the column's margins are lopsided — ${wideBefore}px before it, ${wideAfter}px after it`,
+      Number(wide.workWidth) <= 64 * 16 + 1,
+      `in a wide window the document is ${wide.workWidth}px wide, past its measure beside the deck`,
+    );
+    assert.ok(
+      Number(wide.gap) >= 15,
+      `in a wide window the deck starts ${wide.gap}px after the document — it is not a rail beside it`,
     );
 
     // ── the dock open: the sheet is cramped, so the column narrows ──────────
@@ -994,9 +1000,9 @@ describe("review ui e2e", () => {
       "the narrow window lost the tab row",
     );
     assert.equal(
-      new Set(report.checks.narrow.tabRow?.tops ?? []).size,
-      1,
-      "the narrow window wrapped the tab row onto a second line",
+      report.checks.narrow.tabRow?.overlaps,
+      0,
+      "the narrow window let the review cards overlap",
     );
 
     // ── a blank line the operator typed reaches the file ────────────────────
@@ -1317,8 +1323,8 @@ describe("review ui e2e", () => {
       );
       assert.equal(unstarted.layout.editor, null, `the unwritten ${area.name} page drew an editor`);
       assert.ok(
-        unstarted.tabSeat != null && unstarted.tabSeat.gap >= 0 && unstarted.tabSeat.gap <= 1,
-        `the ${area.name} tab sits ${unstarted.tabSeat?.gap}px off its page`,
+        unstarted.tabSeat != null && unstarted.tabSeat.overlap === false,
+        `the ${area.name} deck does not sit beside or above its page`,
       );
       const startedArea = report.checks[`started${area.name}`];
       const completed = report.checks[`completed${area.name}`];
@@ -1956,18 +1962,24 @@ describe("review ui e2e", () => {
     );
     assert.deepEqual(report.checks.unexpectedBridgeCalls, []);
     assert.deepEqual(report.checks.consoleErrors, []);
-    // More reviews than the column was drawn for: sixteen tabs still ride one
-    // line, their labels truncating instead of wrapping.
-    assert.ok(report.checks.crowdedTabs, "the crowded-tabs check did not run");
+    // More reviews than the deck was drawn for: sixteen cards still take their
+    // own cells, wrapping into rows instead of overflowing, and their labels
+    // truncate inside the card rather than pushing it past its column.
+    assert.ok(report.checks.crowdedTabs, "the crowded-cards check did not run");
     assert.equal(
       report.checks.crowdedTabs.count,
       16,
-      "the crowded-tabs check did not hold sixteen tabs",
+      "the crowded-cards check did not hold sixteen cards",
     );
     assert.equal(
-      report.checks.crowdedTabs.oneLine,
-      true,
-      "more reviews than the column is drawn for wrapped the tab row instead of squeezing it",
+      report.checks.crowdedTabs.overlaps,
+      0,
+      "sixteen review cards overlapped instead of taking their own cells",
+    );
+    assert.equal(
+      report.checks.crowdedTabs.drowned,
+      false,
+      "a review card ran past the deck's right edge instead of wrapping",
     );
     assert.equal(
       report.checks.crowdedTabs.truncated,

@@ -1169,6 +1169,14 @@ function ReviewPageFor() {
     setError(null);
   }, [activeScope, period]);
 
+  const registerTab = useCallback(
+    (scope: string, element: HTMLButtonElement | null) => {
+      if (element) tabRefs.current.set(scope, element);
+      else tabRefs.current.delete(scope);
+    },
+    [],
+  );
+
   const onTabKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
       let nextIndex: number | null = null;
@@ -1294,70 +1302,26 @@ function ReviewPageFor() {
         </header>
 
         <div className="review-page">
+          {/* The deck is the page's map AND its page selector: the parent card
+              with its seven area cards inside it, one card per page. It sits
+              above the document when the sheet is narrow and beside it when the
+              sheet is wide — the arrangement is CSS on `.review-page`, so the
+              page draws the same deck either way. */}
           {isDaily ? null : (
-            <div className="review-page__pages-nav">
-              {/* The checklist is the page's map: every review this period owes,
-                  one line each, with its status and its own Start review. It is
-                  above the tab row and below the heading, and an area review can
-                  be started from it without the Overall page being opened first. */}
-              <ReviewChecklist
-                rows={tabs}
-                activeScope={activeScope}
-                allAreasDone={allAreasDone}
-                locked={locked}
-                busy={busy}
-                onStart={(scope) => void startFromChecklist(scope)}
-              />
-              {/* The tab row is the scope selection. Roving tabIndex and the
-                  Arrow/Home/End keys match the studio's field strip; Ctrl+Tab is
-                  the chat dock's and is never claimed here. The row stays on one
-                  line: the column is wide enough for the eight reviews it is drawn
-                  for, and a label that would still not fit truncates with its full
-                  name in the tooltip rather than wrapping onto a second line. */}
-              <div
-                className="review-page__tabs"
-                role="tablist"
-                aria-label="Review pages"
-                data-testid="review-tabs"
-              >
-                {tabs.map((tab, index) => {
-                  const active = tab.scope === activeScope;
-                  return (
-                    <button
-                      key={tab.scope}
-                      ref={(element) => {
-                        if (element) tabRefs.current.set(tab.scope, element);
-                        else tabRefs.current.delete(tab.scope);
-                      }}
-                      type="button"
-                      role="tab"
-                      id={`review-tab-${tab.scope}`}
-                      aria-selected={active}
-                      aria-controls="review-page-panel"
-                      tabIndex={active ? 0 : -1}
-                      data-testid={`review-tab-${tab.scope}`}
-                      data-status={tab.status}
-                      data-scope={tab.scope}
-                      title={`${tab.label} — ${statusLabel(tab.status)}`}
-                      className={`review-page__tab${active ? " is-active" : ""}`}
-                      onClick={() => void selectTab(tab.scope)}
-                      onKeyDown={(event) => onTabKeyDown(event, index)}
-                    >
-                      <span
-                        className="review-page__tab-status"
-                        aria-hidden
-                        data-status={tab.status}
-                      >
-                        {tab.status === "done" ? "✓" : ""}
-                      </span>
-                      <span className="review-page__tab-label">{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <ReviewChecklist
+              rows={tabs}
+              activeScope={activeScope}
+              allAreasDone={allAreasDone}
+              locked={locked}
+              busy={busy}
+              onStart={(scope) => void startFromChecklist(scope)}
+              onSelect={(scope) => void selectTab(scope)}
+              onTabKeyDown={onTabKeyDown}
+              registerTab={registerTab}
+            />
           )}
 
+          <div className="review-page__work">
           <div
             id="review-page-panel"
             role={isDaily ? undefined : "tabpanel"}
@@ -1566,7 +1530,7 @@ function ReviewPageFor() {
           </div>
 
           {/* The days the operator wrote: once, on the overall page — a note
-              belongs to no area, so it is not repeated per tab. */}
+              belongs to no area, so it is not repeated per area. */}
           {isDaily || activeScope === "overall" ? (
             <DailyNotesPanel
               cadence={cadence}
@@ -1574,6 +1538,7 @@ function ReviewPageFor() {
               weekStartDay={weekStartDay}
             />
           ) : null}
+          </div>
         </div>
       </div>
     </div>

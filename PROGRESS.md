@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-02 · master `e6be869`
+Last updated: 2026-12-04 · master `2ab2487c`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,43 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.2**, tagged 2026-12-02 |
-| Released since | 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `e6be869` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.3**, tagged 2026-12-04 |
+| Released since | 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
+| Master | `2ab2487c` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then decide the encrypted-context-layer branch and settle the rigs master was already red on |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.2 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.3 |
 
 ## Release history
+
+### 0.4.3 — 2026-12-04
+
+Reviews becomes one deck. The checklist and the tab row were the same eight reviews in two
+lists, and a single card holds them now: the overall life review's head carries a
+`<done>/<total>` ring, a seven-part bar that shows the shape at a glance, the sentence that says
+when it completes and a **Locked** chip until every area is done, and the seven area reviews are
+cards inside it — each card its own tab, so pressing it opens that page and pressing **Start
+review** begins the interview. Wide or narrow is a container query on the page, not a window
+measurement: past ~72rem the deck is a 21rem rail beside a document that keeps its reading
+measure, below it the cards stack above the document in three columns, and the grid drops to two
+and then one before a card goes under 12rem, in a 0.5rem gutter so a short last row leaves no
+seam. **Customizations** ends with a **Components** panel whose first card is the agent picker —
+the mode on its face, the resolved axes as chips, the four finer axes behind a toggle — and a
+pick lands in the operator's override, never the kept theme file; the picker's trigger becomes a
+control-sized mark (2.4rem disc, 13px chevron) in a gutter that grows with it (39/43/60rem band
+thresholds), and neither the trigger nor a roster row wears a ring. The Dashboard's **Today's
+practices** card is a working card: a tick appends one dated row to the **Daily practices** log
+— one per local day, a second press in flight ignored, `last_done` refreshed beside the log as a
+convenience rather than the evidence — and an untick deletes exactly the row the card read for
+today, while a locked board draws the names with no tick. The studio opens without its companion
+gate: the setup screen and its boot pickers are gone, an agent that cannot answer is a sentence
+in the chat rail with a **Companion settings** link, and an automatically chosen Hermes that
+cannot start is replaced by Pi at boot and at vault open — the failed CLI's sentence riding Pi's
+ready status — while the vault keeps its `hermesProfile`, so **Use Hermes** is the whole
+reconnection. A connected agent's review inventory is cut to its grant: the compatibility
+record's `pages`, the period pack's `reviewPages`, and the index's `pageCount`/`doneCount` no
+longer name a page the grant cannot read. `ws` moves to 8.23.1 and `cross-spawn` to 7.1.2 past
+their December advisories. The wiki and every version example describe 0.4.3, with 0.4.4 as the
+next-release example.
 
 ### 0.4.2 — 2026-12-02
 
@@ -148,6 +178,22 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.3.** No user-facing defect is recorded. `npm run release` built over green `typecheck` and
+`docs:check`; all four assets uploaded with the manifest's SHA-256 (installer `357d915c…`,
+blockmap `a98f812a…`, zip `05898b28…`, feed `f3d3748d…`), each matching the digest GitHub
+reports for the published asset. The gates behaved as follows, recorded here because the
+reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.3-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.3) loaded in a packaged Linux layout: the local Electron binary renamed `LifeQuest` — the stock `electron` name makes `app.isPackaged` false, and a false there sends the window to the dev server instead of the asar's own `dist/index.html` — with the shipped asar in its `resources/`. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge, and the captured screen shows the rail's `v0.4.3` after the splash lifted. The rig is `.scratch/release-packaged-smoke-linux.mjs` (gitignored): the tracked `packaged-smoke.mjs` runs the `.exe`, and this host has no wine binfmt, so Wine cannot start it at all; the 0.4.1/0.4.2 note that Wine paints no window still stands. The first probe run was discarded — it kept the stock binary name and so rendered the bench's dev server, which is exactly the failure this reading names. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.3 -> 0.4.3`, state `current`, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.3.json`: it read `0.4.2` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Known red, unchanged by this release: the update-badge rigs offer a fixed `0.4.0` while
+requiring the offer to be newer than the running build, so their own fixture guard cannot pass
+on any build at or past `0.4.0`. The silent upgrade still has not been exercised on a real
+Windows machine; that is owed before the next release.
 
 **0.4.2.** No user-facing defect is recorded. `npm run release` built over green `typecheck`
 and `docs:check`; all four assets uploaded with the manifest's SHA-256 (installer

@@ -583,7 +583,20 @@ async function executeConnectedTool(
       // an entry is the fact that a period was reviewed at all.
       reviews: reviews
         .filter((entry) => connectedReviewVisible(entry.scopes, grant))
-        .map((entry) => ({ ...entry, scopes: pickGrantedScopes(entry.scopes, grant) })),
+        .map((entry) => {
+          const scopes = pickGrantedScopes(entry.scopes, grant);
+          // `pageCount` and `doneCount` count the whole notebook, `overall`
+          // included. Recomputed from the picked scopes so the counts describe
+          // the same pages the agent is shown instead of tallying the pages it
+          // may not read.
+          return {
+            ...entry,
+            scopes,
+            pageCount: Object.keys(scopes).length,
+            doneCount: Object.values(scopes).filter((state) => state.status === "done")
+              .length,
+          };
+        }),
     };
   }
 
