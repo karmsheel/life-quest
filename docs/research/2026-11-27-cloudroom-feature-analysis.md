@@ -1,6 +1,6 @@
 # Cloudroom × LifeQuest — feature analysis
 
-Last verified: 2026-11-27.
+Last verified: 2026-12-05, re-read against master `b0f1123f` (written 2026-11-27 at `c22831f6`; 191 commits landed between).
 
 This is the labeled list of what LifeQuest should take from Cloudroom, split into UI, UX, and infrastructure. It is a research note, not a requirement. [DESIGN.md](../../DESIGN.md) names the six products the studio learns from. [VISION.md](../../VISION.md) still decides what a change is allowed to become.
 
@@ -11,6 +11,15 @@ Read on 2026-11-27.
 - Cloudroom source: [davidondrej/cloudroom](https://github.com/davidondrej/cloudroom), Apache 2.0. `gui/` is the desktop (built on BB), `core/` is the Rust service that runs a cloud agent, `skills/` is what every agent ships with. Layout and contracts: `gui/docs/system-overview.md`, `gui/apps/`, `gui/packages/`. Session rules: `core/docs/session-lifecycle.md`, `core/docs/harnesses.md`, `core/src/session/`.
 - Cloudroom product behavior: the public docs for [local threads](https://www.cloudroom.dev/docs/local-threads), [cloud threads](https://www.cloudroom.dev/docs/cloud-threads), [harnesses](https://www.cloudroom.dev/docs/harnesses), and [automations](https://www.cloudroom.dev/docs/automations). The installed Windows app updates from that repo's releases.
 - LifeQuest: [ARCHITECTURE.md](../../ARCHITECTURE.md), [LAWS/COMPANION.md](../../LAWS/COMPANION.md), `apps/desktop/src/lib/turn-timeline.ts`, `apps/desktop/src/components/hermes/turn/TurnProcess.tsx`, `apps/desktop/src/state/ChatSessionsProvider.tsx`, [docs/wiki/17-automations.md](../wiki/17-automations.md).
+
+## What master changed under this note
+
+Four findings from the 2026-12-05 re-read, because they move a status or kill an assumption:
+
+- **Mid-turn steering now ships.** `ChatSessionsProvider.steerMessage` folds text into the live run and a steered message wears a `steered` bubble (`ChatPanel.tsx`, `TurnTimeline.tsx`). LQ-UX-01 said queue-for-next should be the only behavior; master took Cloudroom's default instead. That is a product decision to make, not a gap to fill.
+- **The companion gate is gone.** `LAWS/COMPANION.md` now says the studio MUST open without waiting for the companion, and an unstartable Hermes falls back to Pi (`v0.4.3`). LQ-INF-09 was written on the opposite premise and has been rewritten.
+- **The phone client shipped** (`v0.3.6`, `LAWS/PHONE.md`, `electron/phone-{door,chat,service,pairing}.ts`): a draft queue that survives the studio being quit, a pinned metric, pending Decisions it may answer, and a chat that goes `through the studio door`. LQ-UX-08 moved from `missing` to `deepen` — and it reads its one chat's messages from the gateway too, so LQ-INF-01 now has two readers waiting on it.
+- **A Decision renders inside its turn.** `TurnTimeline` splits a `lifequest-decision` fence and draws a summary/body disclosure under the reply. Approve and Reject are still only in the Decisions sheet. LQ-UI-05 moved from `missing` to `deepen`.
 
 ## The two products
 
@@ -54,22 +63,22 @@ The studio should keep reading as paper on a desk. These change what the dock an
 
 - **Status:** deepen. **Order:** Now.
 - **Cloudroom:** every thread has a lifecycle (running, sleeping, failed, closed) and child threads nest under the parent. The list is the product, not a recents menu.
-- **LifeQuest:** the dock has a chat list, tabs, and a running dot tied to `sending`. A failed resume and a queued follow-up do not read as different states.
+- **LifeQuest:** `ChatsSidebar` is now a real chats rail: one row per chat, a header that folds, and a live dot driven by `runOf(id).sending`, plus the agent's own status sentence when it cannot answer (`lib/companion-status-copy.ts`). A queued follow-up, a pending Decision, and an unresumable chat still read as nothing.
 - **Do this:** four states on the row, in the existing type: working, queued, needs you (a pending Decision from this chat), cannot resume. Nest nothing until LQ-INF-04 exists.
 
 ### LQ-UI-04 — Dock status line
 
 - **Status:** deepen. **Order:** Now.
 - **Cloudroom:** the thread header tells you the harness, the machine, and whether the turn is alive. Operational truth is chrome, not a toast.
-- **LifeQuest:** PRD asks for plain connection failures. The dock header names the chat. The companion gate is a separate screen.
-- **Do this:** one line under the chat name: harness (Pi or Hermes), and one of working / queued / waiting / offline / cannot resume. Use the muted style already on the chat name. No new color.
+- **LifeQuest:** PRD asks for plain connection failures, and `lib/companion-status-copy.ts` now owns one sentence for every failure the harness seam can report (`needs_install`, `profile_error`, `port_busy`, `gateway_exited`, `hermes_too_old`). That sentence names the *agent*, not the chat. The dock header still names the chat and nothing else, and the companion gate screen this item referenced is gone (`v0.4.3`).
+- **Do this:** one line under the chat name: harness (Pi or Hermes), and one of working / queued / waiting / offline / cannot resume. Use the muted style already on the chat name and the existing status vocabulary — no new color, no second wording of the same failure.
 
 ### LQ-UI-05 — Decision in the turn
 
-- **Status:** missing. **Order:** Now.
+- **Status:** deepen (was `missing`; the card landed). **Order:** Now.
 - **Cloudroom:** an approval card sits in the thread, on the action that raised it (computer use is the current example). You answer where the work happened.
-- **LifeQuest:** Decisions are a sheet over the studio (`/decisions`). The chat names some writes. The card that asks for approval is not in the turn that filed it.
-- **Do this:** when a turn files a Decision, render that card under the turn, with Approve and Reject. The sheet stays the inbox for everything still open. One record, two doors.
+- **LifeQuest:** the Decision fence already renders in the turn — `TurnTimeline` splits `lifequest-decision` and draws a summary/body disclosure under the reply. It is read-only. Approve and Reject live only in the Decisions sheet, and the phone may now also answer a Decision (`LAWS/PHONE.md`), so the record is already answered from three places while the turn that filed it offers none.
+- **Do this:** put Approve and Reject on the fence card, under the turn, writing through the same path the sheet uses. The sheet stays the inbox for everything still open. One record, several doors.
 - **Leave:** approving from the model, and any path that writes doctrine before the operator answers.
 
 ### LQ-UI-06 — Command palette
@@ -105,21 +114,22 @@ The studio should keep reading as paper on a desk. These change what the dock an
 
 - **Status:** missing. **Order:** Later.
 - **Cloudroom:** a short checklist on the home of the app (start a thread, connect a harness, enable a skill) that completes and gets out of the way.
-- **LifeQuest:** the interview card already opens areas. After that, Home is the pin board.
-- **Do this:** one Home card for a new vault: interview, first goal, first day on the schedule, first note. It leaves when those exist, and it never returns for an old vault.
+- **LifeQuest:** the interview card already opens areas — `components/hermes/OnboardingCards.tsx` draws Welcome / Continue the interview in the dock and completes. Nothing after it. Home is the pin board.
+- **Do this:** one Home card for a new vault: interview, first goal, first day on the schedule, first note. It leaves when those exist, and it never returns for an old vault. Read the four from the vault, not from a stored checklist flag.
 - **Leave:** a gamified streak, points, or a quest. VISION already refuses that on the daily surface.
 
 ## UX
 
 These change what a session means. The screen can look the same on day one.
 
-### LQ-UX-01 — Queue the next turn, do not steer mid-thought
+### LQ-UX-01 — Queue the next turn, and make steering a choice
 
-- **Status:** shipped, and the Cloudroom default is the wrong one to copy. **Order:** keep, then deepen with LQ-INF-02.
+- **Status:** shipped twice over, and the two gestures are now tangled. **Order:** Next — this is a defect, not a feature.
 - **Cloudroom:** on a local thread, a follow-up steers the running turn. A separate queue mode exists for cloud relay.
-- **LifeQuest:** while `sending` is set, a new message is stored on the chat and runs after this turn. The composer is not a second voice inside the same thought.
-- **Do this:** keep queue-for-next as the only behavior. A life companion that rewrites its answer halfway through a doctrine proposal is worse than one that finishes. Show the queued lines (LQ-UI-03), and let the operator delete one before it runs. That delete already exists as `removeQueued`; it needs to be obvious.
-- **Leave:** mid-turn steering.
+- **LifeQuest:** both paths ship. The send key during a live turn calls `steerMessage`, which folds the words into the run and marks the message `steered`; a *continued* chat (opened from the phone or another surface) can't steer over the gateway WebSocket, so it queues instead (`ChatPanel.tsx` `onKeyDown`). `queueMessage` and `removeQueued` exist and the queued lines render, but a local chat has no gesture to queue while a turn runs.
+- **The original advice was wrong.** This note said queue-for-next should be the only behavior; the operator asked for steering and master shipped it. Don't undo it. What's left is that the same key does two different things depending on which surface opened the chat, and only one of them is visible.
+- **Do this:** make the choice explicit and per-gesture — send steers (the default, as shipped), and a second, named action on the composer queues ("Queue for next turn"). The queued line shows in the dock, and deleting one stays `removeQueued`. Nothing changes about what the gateway receives.
+- **Leave:** a mode switch that changes the send key globally, and any path that quietly turns a steer into a queue.
 
 ### LQ-UX-02 — One job, one chat
 
@@ -149,8 +159,8 @@ These change what a session means. The screen can look the same on day one.
 
 - **Status:** missing. **Order:** Later.
 - **Cloudroom:** `skills/` is a set of instruction folders the agent loads when the task matches. The room does not put the whole manual in every prompt.
-- **LifeQuest:** the companion sees the current page. Area doctrine is in the vault. There is no skill pack that attaches because the lens is Finance or Health.
-- **Do this:** a vault folder, `skills/<area-or-global>/SKILL.md`, loaded into the turn only when the lens or the page matches. The operator can read and edit the file. The companion cannot install a skill that is not already a file in the vault.
+- **LifeQuest:** the companion sees the current page, and page context is now a law (`LAWS/COMPANION.md`). Area doctrine is in the vault. There is no skill pack that attaches because the lens is Finance or Health. Note the name is taken: `/skills` ships as the operator's own career skill ledger (`SkillsPage.tsx`, `career-kit.ts`), so an agent skill folder must not be called "skills" in the UI.
+- **Do this:** a vault folder, `.lifequest/agent-skills/<area-or-global>/SKILL.md`, loaded into the turn only when the lens or the page matches. The operator can read and edit the file. The companion cannot install a skill that is not already a file in the vault. Call it **playbooks** in the UI so it cannot be confused with the career ledger.
 - **Leave:** downloading skills from the internet, and Cloudroom's own skill set. Those skills operate a coding room.
 
 ### LQ-UX-06 — Plan, then act
@@ -170,11 +180,12 @@ These change what a session means. The screen can look the same on day one.
 
 ### LQ-UX-08 — The phone appends; it does not become the studio
 
-- **Status:** missing. **Order:** Later.
+- **Status:** shipped as far as the law allows, and now blocked on LQ-INF-01. **Order:** keep; deepen with the journal.
 - **Cloudroom:** a phone can keep talking to a cloud thread while the laptop is off. Teleport moves the same history between machines.
-- **LifeQuest:** VISION allows the phone to queue a draft transaction and show a pinned metric. It does not carry the Finance kit, edit doctrine, talk to Hermes, or open Blueprints.
-- **Do this:** if a phone client ever talks, it appends to a vault journal thread and shows the reply. It does not open the studio, and it does not get a hosted copy of the vault.
-- **Law:** VISION, "no LifeQuest-hosted copy of the vault." A phone sync is a folder sync the operator owns, or it does not ship.
+- **LifeQuest:** the phone client shipped (`v0.3.6`, `LAWS/PHONE.md`, `electron/phone-{door,chat,service,pairing}.ts`): a draft queue that survives the studio being quit and reaches the vault when it is reachable, one pinned metric with its read time, pending Decisions it may answer, and a chat that goes through the studio door. It refuses the ledger, the document editor, and Blueprints.
+- **The gap is the same one:** `phone-chat.ts` keeps one `sessionId` and reads that chat's messages from the gateway (`companionSessionMessages`). With the studio quit, or the gateway's session lost, the phone has no history either — so the phone is a second reader waiting on the journal, not a second product.
+- **Do this:** after LQ-INF-01, the phone's chat writes into the same session journal. No hosted copy, no sync service. The queue and the draft strip stay as they are.
+- **Law:** `LAWS/PHONE.md` already carries the rule; the journal is the change that makes its "reach the vault" clause cover the *transcript*, not only the drafts.
 
 ### LQ-UX-09 — Hand a job to a hired agent
 
@@ -198,7 +209,7 @@ The host owns the room. The harness owns the loop. LifeQuest already says that i
 
 - **Status:** missing. **Order:** Now. This is the one to do first.
 - **Cloudroom:** Core fsyncs each accepted record before listeners are told, keeps a per-session sequence, and rebuilds state by replay (`core/docs/session-lifecycle.md`). The harness's native history is a cache of that journal, not the only copy.
-- **LifeQuest:** `ChatSessionsProvider` reads the transcript from the gateway on every open and keeps no copy. Pi and Hermes can each lose a session without the vault noticing.
+- **LifeQuest:** unchanged by 191 commits — `ChatSessionsProvider.loadMessages` still says the gateway is the store of record and keeps no copy (`ChatSessionsProvider.tsx:899`). There are now **two** readers of that single copy: the studio's dock and the phone (`electron/phone-chat.ts`). Pi and Hermes can each lose a session without the vault noticing, and the phone then shows an empty chat too.
 - **Do this:** append turns, tool rows, and the ids of Decisions and vault writes to `.lifequest/sessions/<id>.jsonl` as the turn settles. The file is the copy LifeQuest can reload. The gateway remains the live stream. A reload prefers the journal and uses the gateway to fill a hole, never the other way around.
 - **Leave:** putting the journal in a hosted database, and recording chain-of-thought the harness did not already show the operator. The life log stays a separate file. Three records, on purpose: the life log (who changed the vault), Decisions (what is waiting), the session journal (what the chat did).
 
@@ -233,18 +244,18 @@ The host owns the room. The harness owns the loop. LifeQuest already says that i
 
 ### LQ-INF-06 — One CLI, the same doors as the app
 
-- **Status:** partial. **Order:** Later.
+- **Status:** partial, and closer than it was. **Order:** Next.
 - **Cloudroom:** `room-cli` is a first-class client of the same server the app uses. Agents and humans call the same commands. The GUI is not a secret second API.
-- **LifeQuest:** the preload bridge and the MCP door already share `vault-service`. `bin/agent-cli` answers repo questions for agents who are editing LifeQuest. It does not drive a vault.
-- **Do this:** a small `lifequest` CLI over the existing MCP door: list chats, show a transcript from the journal, send a prompt, list pending Decisions, approve one by id. No new protocol.
+- **LifeQuest:** the preload bridge and the MCP door already share `vault-service`, and the door now serves every `*-tools.ts` module — 13 of them, nearly a hundred tools, including Decisions, phone drafts, and the companion brief. `bin/agent-cli` answers repo questions for agents who are editing LifeQuest; it does not drive a vault.
+- **Do this:** a small `lifequest` CLI over the existing MCP door: list chats, show a transcript from the journal, send a prompt, list pending Decisions, approve one by id. No new protocol. The tool set is already there; only a client is missing.
 - **Leave:** renaming it room-cli, and exposing the door off loopback.
 
 ### LQ-INF-07 — Plugins that add kits, not runtimes
 
-- **Status:** partial. **Order:** Later.
+- **Status:** partial — a second kit landed. **Order:** Later.
 - **Cloudroom:** a plugin SDK can add a provider, a CLI command, and UI. That power fits a host for arbitrary coding agents. It is too much for a life vault.
-- **LifeQuest:** kits (Finance first), theme files, and the extensions page are the plugin system you actually want. They are data, parsed by main, and refused by name when they break the rules.
-- **Do this:** the next extension kind is a kit folder (schema, a starter page, a skill file) installed by a Decision. A kit cannot open a port, ship code, or write outside its area.
+- **LifeQuest:** kits (Finance first, then **Career** — `career-kit.ts`, the career domain and its `/skills` ledger), theme files, and the extensions page are the plugin system you actually want. They are data, parsed by main, and refused by name when they break the rules. Both kits are still TypeScript modules compiled into `vault-core`, which is why the second one needed a release.
+- **Do this:** make the next kit a folder (schema, a starter page, a skill file) installed by a Decision, and move Finance and Career onto that shape. A kit cannot open a port, ship code, or write outside its area.
 - **Leave:** a marketplace, arbitrary npm, and a plugin that registers its own harness.
 
 ### LQ-INF-08 — A write scope, not a worktree
@@ -257,11 +268,11 @@ The host owns the room. The harness owns the loop. LifeQuest already says that i
 
 ### LQ-INF-09 — Sleep the process, keep the session
 
-- **Status:** missing. **Order:** Later. Law-sensitive.
+- **Status:** premise dead; rewrite before it is built. **Order:** Later, after the journal.
 - **Cloudroom:** after 30 minutes idle, Core stops the harness process, marks the session sleeping, and the next prompt resumes the same native conversation. A reboot does not relaunch every session.
-- **LifeQuest:** the studio does not open without the companion (`LAWS/COMPANION.md`). The companion process stays up because the gate requires it.
-- **Do this:** only as a reading of that law, not a weakening. "The companion is present" can mean "a resumable session is attached," while the process is allowed to sleep after idle and wake on the next send. The studio still does not open with no harness configured and no journal.
-- **Do not:** let the studio open with zero companion, and do not kill a Hermes gateway the app did not start.
+- **LifeQuest, as written 2026-11-27:** "the studio does not open without the companion, so the companion stays up" — that was true when this note was written and is **no longer true**. `LAWS/COMPANION.md` now opens with *the studio MUST open without waiting for the companion*, and an unstartable Hermes falls back to Pi at boot (`v0.4.3`, `f86ae90`). The gate this item wanted to reinterpret is gone; there is nothing left to reinterpret.
+- **Do this:** the journal (LQ-INF-01) already gives the honest version. Keep the harness process owned by the app — start it on the first send that needs it, stop it after idle, and leave the session resumable from the journal. The studio opening without a companion is law, not a trade.
+- **Do not:** kill a Hermes gateway the app did not start, start a harness at boot just because a chat was restored, or let idle sleep become "the chat silently became a new one" — that is LQ-UX-10's refusal.
 
 ### LQ-INF-10 — Keep the three records apart
 
@@ -283,11 +294,50 @@ The host owns the room. The harness owns the loop. LifeQuest already says that i
 | Ten harnesses on day one | Two, behind the registry, until the journal exists. |
 | Glass, a dot-grid, a gray workbench | The studio is paper on a mat. Those looks are already on the do-not-do list in DESIGN.md. |
 
+## Status at a glance
+
+Re-read 2026-12-05 against master `b0f1123f`.
+
+| ID | Status now | Was | Order |
+|---|---|---|---|
+| LQ-UI-01 Turn timeline | shipped | shipped | keep |
+| LQ-UI-02 Work inspector | missing | missing | Next |
+| LQ-UI-03 Four states in the chat list | deepen (chats rail + live dot landed) | deepen | Now |
+| LQ-UI-04 Dock status line | deepen (one status vocabulary landed) | deepen | Now |
+| LQ-UI-05 Decision in the turn | **deepen** (card renders, no Approve) | missing | Now |
+| LQ-UI-06 Command palette | missing | missing | Next |
+| LQ-UI-07 Pages stay blocks | shipped | shipped | keep |
+| LQ-UI-08 Link graph | missing | missing | Later |
+| LQ-UI-09 Folded reasoning | shipped | shipped | keep |
+| LQ-UI-10 First-week checklist | missing | missing | Later |
+| LQ-UX-01 Queue vs steer | **shipped, and the gesture is now ambiguous** | shipped | Next (fix) |
+| LQ-UX-02 One job, one chat | deepen (no naming, no archive) | deepen | Next |
+| LQ-UX-03 Side chat | missing | missing | Later |
+| LQ-UX-04 Loops that stay quiet | deepen (every due run still opens a chat) | deepen | Next |
+| LQ-UX-05 Area skills | missing (`/skills` name is taken) | missing | Later |
+| LQ-UX-06 Plan, then act | missing ("Plan" is a wing, not a mode) | missing | Next |
+| LQ-UX-07 Import a transcript | missing | missing | Later |
+| LQ-UX-08 Phone appends | **shipped, blocked on the journal** | missing | keep |
+| LQ-UX-09 Hand a job to a hire | deepen (no completion notice) | deepen | Later |
+| LQ-UX-10 Say the chat cannot resume | missing | missing | Now |
+| LQ-INF-01 Session journal | **missing — the headline gap** | missing | Now |
+| LQ-INF-02 Accept a prompt before running it | missing | missing | Now |
+| LQ-INF-03 Harness registry | shipped for two | shipped | Later |
+| LQ-INF-04 Child jobs | missing | missing | Later |
+| LQ-INF-05 Recovery preflight | missing | missing | Now |
+| LQ-INF-06 One CLI | partial (door widened, no client) | partial | Next |
+| LQ-INF-07 Kits, not runtimes | partial (Career is kit two) | partial | Later |
+| LQ-INF-08 Write scope | missing as an object (document lock exists) | missing | Later |
+| LQ-INF-09 Idle sleep | **premise dead** | missing | Later |
+| LQ-INF-10 Three records apart | shipped | shipped | keep |
+
+Nothing in the `Now` tier shipped in those 191 commits except the Decision card. The journal is still the item everything else waits on — and it now has two readers (studio and phone) instead of one.
+
 ## Order
 
 1. **Now.** LQ-INF-01 and LQ-INF-02, with LQ-INF-05, LQ-UX-10, LQ-UI-03, LQ-UI-04, and LQ-UI-05. One change: the vault remembers the chat, the queue survives a reload, a lost chat is labeled, and a Decision is answered in the turn.
-2. **Next.** LQ-UI-02, LQ-UX-06, LQ-UX-04, LQ-UI-06. Inspect the proposed write, add a Plan switch, let a quiet week stay quiet, and jump to a record by name.
-3. **Later.** Area skills, child jobs, the CLI, kit plugins, side chat, a phone that only appends, the link graph, a third harness, and idle sleep. Each one depends on the journal. None of them depend on a cloud.
+2. **Next.** LQ-UI-02, LQ-UX-06, LQ-UX-04, LQ-UI-06, LQ-UX-02, LQ-INF-06, and the LQ-UX-01 gesture fix. Inspect the proposed write, add a Plan switch, let a quiet week stay quiet, jump to a record by name, name a chat by its job, give agents a CLI client, and split steer from queue.
+3. **Later.** Area skills, child jobs, kit folders, side chat, the link graph, a third harness, idle sleep. Each one depends on the journal. None of them depend on a cloud.
 
 ## What this does not decide
 
