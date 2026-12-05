@@ -50,7 +50,7 @@ import {
 } from "react-router-dom";
 import type { VaultSnapshot } from "@lifequest/vault-core";
 import { ChatPanel } from "@/components/hermes/ChatPanel";
-import { ChatDockProvider } from "@/state/ChatDockProvider";
+import { ChatDockProvider, useChatDock } from "@/state/ChatDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import {
   buildInstructions,
@@ -178,6 +178,8 @@ type HarnessWindow = Window & {
   reviewContextSkin?: string;
   reviewContextGo?: (to: string) => void;
   reviewContextPath?: string;
+  /** Puts a card in the open chat, so the tray's card row can be judged. */
+  reviewTrayAddCard?: () => void;
 };
 
 const harness = window as unknown as HarnessWindow;
@@ -299,6 +301,32 @@ function HomeScreen() {
   );
 }
 
+/**
+ * The Dashboard normally puts cards in context by pressing a card. This rig
+ * mounts no board (it is about the composer), so the one card a review chat
+ * might carry is added through the dock's own door. The call is the same one
+ * `HomePage` makes; only the gesture is missing.
+ */
+function TrayProbe() {
+  const dock = useChatDock();
+  useEffect(() => {
+    harness.reviewTrayAddCard = () => {
+      dock.toggleCardContext({
+        pin: {
+          id: "view:financial:weekly-expenses",
+          kind: "view",
+          domainSlug: "financial",
+          viewId: "weekly-expenses",
+          span: 1,
+        },
+        label: "Weekly expenses",
+        boardSlug: "financial",
+      });
+    };
+  }, [dock]);
+  return null;
+}
+
 /** The seam the driver walks the app through. */
 function RouterProbe() {
   const navigate = useNavigate();
@@ -322,6 +350,7 @@ createRoot(root).render(
       <VaultProvider>
         <ChatDockProvider>
           <RouterProbe />
+          <TrayProbe />
           {/* The app's own three panes, so the join is judged where it lives. */}
           <div className="shell shell--chat-open">
             <div className="nav-rail">RAIL-CHROME-MARKER</div>

@@ -12,10 +12,11 @@
  * WHAT THIS RIG IS ABOUT
  *
  * A review interview is about the period the operator lived; the page in front
- * of them is the report being written. So the five Review cadence pages start
- * with the screen out of context, and the composer says how many of the
- * period's journal days the interview already carries. The claims below are the
- * two halves of that sentence and the seam between them.
+ * of them is the report being written. So the composer carries one tray whose
+ * trigger says how many of the period's journal days the interview has and
+ * whether the page is going out, and whose inventory names the review, the
+ * days, the cards and the page control. The claims below are the two halves of
+ * that sentence and the seam between them.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -36,55 +37,60 @@ const OFF_TURN = "What did I read this week?";
 const ON_TURN = "What does this page say?";
 
 /**
- * The composer's context line, in one pass. `pill` is the page control; `chip`
- * is the review's journal. Both are read by their own test ids so a class
- * rename cannot quietly make the claim pass.
+ * The composer's context row, in one pass. The tray is the row's one control on
+ * a review chat, and the page pill must be absent there; the sample reads both
+ * so a rig that quietly left the old pill behind fails.
  */
 const SAMPLE = `(() => {
-  const pill = document.querySelector('[data-testid="chat-page-context"]');
-  const label = pill ? pill.querySelector('[data-testid="chat-page-context-label"]') : null;
-  const kind = pill ? pill.querySelector('.chat-panel__page-kind') : null;
-  const chip = document.querySelector('[data-testid="chat-journal-context"]');
-  const chipLabel = chip ? chip.querySelector('.chat-panel__journal-label') : null;
-  const pop = document.querySelector('.chat-panel__journal-pop');
+  const tray = document.querySelector('[data-testid="chat-context-tray"]');
+  const trayLabel = tray ? tray.querySelector('.chat-panel__tray-pill-label') : null;
+  const trayKind = tray ? tray.querySelector('.chat-panel__tray-pill-kind') : null;
+  const pop = document.querySelector('.chat-panel__tray-pop');
+  const pagePill = document.querySelector('[data-testid="chat-page-context"]');
+  const pageLabel = pagePill ? pagePill.querySelector('[data-testid="chat-page-context-label"]') : null;
+  const pageKind = pagePill ? pagePill.querySelector('.chat-panel__page-kind') : null;
+  const cardPills = [...document.querySelectorAll('[data-testid="chat-context-pill"]')];
+  const action = pop ? pop.querySelector('.chat-panel__tray-action') : null;
+  const link = pop ? pop.querySelector('.chat-panel__tray-link') : null;
   const line = document.querySelector('.chat-panel__contexts');
-  const composerBox = document.querySelector('.chat-panel__composer-box');
   const field = document.querySelector('.chat-panel__composer-input');
   const root = document.querySelector('[data-page-context-root]');
   const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
-  const pillBox = box(pill);
+  const trayBox = box(tray);
   const fieldRect = box(field);
   const heading = root ? root.querySelector('h1, h2') : null;
   return {
     path: window.reviewContextPath ?? null,
-    pill: pill ? {
-      text: (pill.textContent || '').trim(),
-      label: label ? (label.textContent || '').trim() : null,
-      kind: kind ? (kind.textContent || '').trim() : null,
-      state: pill.dataset.state ?? null,
-      pressed: pill.getAttribute('aria-pressed'),
-      aria: pill.getAttribute('aria-label'),
-      title: pill.getAttribute('title'),
-    } : null,
-    chip: chip ? {
-      text: (chip.textContent || '').trim(),
-      label: chipLabel ? (chipLabel.textContent || '').trim() : null,
-      // The count must be fully drawn, not ellipsized to "7 journal …" when the
-      // page pill shares the line.
-      labelFits: chipLabel ? chipLabel.scrollWidth <= chipLabel.clientWidth + 1 : false,
-      aria: chip.getAttribute('aria-label'),
-      expanded: chip.getAttribute('aria-expanded'),
-      title: chip.getAttribute('title'),
-      truncated: chip.dataset.truncated ?? null,
+    tray: tray ? {
+      text: (tray.textContent || '').trim(),
+      label: trayLabel ? (trayLabel.textContent || '').trim() : null,
+      labelFits: trayLabel ? trayLabel.scrollWidth <= trayLabel.clientWidth + 1 : false,
+      kind: trayKind ? (trayKind.textContent || '').trim() : null,
+      page: tray.dataset.page ?? null,
+      expanded: tray.getAttribute('aria-expanded'),
+      aria: tray.getAttribute('aria-label'),
+      title: tray.getAttribute('title'),
     } : null,
     pop: pop ? {
       text: (pop.textContent || '').trim(),
-      days: [...pop.querySelectorAll('.chat-panel__journal-day')].map((el) => (el.textContent || '').trim()),
-      note: (pop.querySelector('.chat-panel__journal-note') || {}).textContent ?? null,
+      eyebrow: (pop.querySelector('.chat-panel__tray-eyebrow') || {}).textContent ?? null,
+      title: (pop.querySelector('.chat-panel__tray-title') || {}).textContent ?? null,
+      sub: (pop.querySelector('.chat-panel__tray-sub') || {}).textContent ?? null,
+      rows: [...pop.querySelectorAll('.chat-panel__tray-row')].map((row) => (row.textContent || '').trim()),
+      days: [...pop.querySelectorAll('.chat-panel__tray-day')].map((el) => (el.textContent || '').trim()),
+      cards: [...pop.querySelectorAll('.chat-panel__tray-card-label')].map((el) => (el.textContent || '').trim()),
+      action: action ? (action.textContent || '').trim() : null,
+      link: link ? (link.textContent || '').trim() : null,
     } : null,
-    inLine: Boolean(pill && line && pill.parentElement === line),
-    chipInLine: Boolean(chip && line && chip.parentElement?.parentElement === line),
-    pillAboveField: Boolean(pillBox && fieldRect && pillBox.bottom <= fieldRect.top + 1),
+    pagePill: pagePill ? {
+      label: pageLabel ? (pageLabel.textContent || '').trim() : null,
+      kind: pageKind ? (pageKind.textContent || '').trim() : null,
+      state: pagePill.dataset.state ?? null,
+      pressed: pagePill.getAttribute('aria-pressed'),
+    } : null,
+    cardPillCount: cardPills.length,
+    inLine: Boolean(tray && line && tray.parentElement?.parentElement === line),
+    trayAboveField: Boolean(trayBox && fieldRect && trayBox.bottom <= fieldRect.top + 1),
     pageHeading: heading ? (heading.textContent || '').trim() : null,
     calls: (window.__reviewContextCalls ?? []).length,
   };
@@ -184,14 +190,14 @@ async function send(win, text) {
   return (await calls(win))[before];
 }
 
-async function closePopover(win) {
+async function closeTray(win) {
   await win.webContents.executeJavaScript(
     `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`,
   );
   await waitFor(
     win,
-    "!document.querySelector('.chat-panel__journal-pop')",
-    "the journal popover to close",
+    "!document.querySelector('.chat-panel__tray-pop')",
+    "the tray to close",
   );
 }
 
@@ -235,12 +241,10 @@ async function main() {
     `(() => { const el = document.querySelector('.chat-panel__composer-input'); return Boolean(el) && !el.disabled; })()`,
     "the composer to be usable",
   );
-  // The chip reads the journal index after the vault lands; wait for the
-  // binding rather than a fixed pause.
   await waitFor(
     win,
-    `Boolean(document.querySelector('[data-testid="chat-journal-context"]'))`,
-    "the journal chip",
+    `Boolean(document.querySelector('[data-testid="chat-context-tray"]'))`,
+    "the context tray",
     15_000,
   );
 
@@ -253,45 +257,89 @@ async function main() {
     failure(`the harness did not paint in the app's skin: ${JSON.stringify(checks.skin)}`);
   }
 
-  // ── 1. the review page starts out of context, and says so ────────────────
+  // ── 1. the review page starts out of context, at a glance ────────────────
   const landing = await sample(win);
   checks.landing = landing;
   check(
     "the-review-page-starts-out-of-context",
     landing.path === "/review/weekly" &&
-      landing.pill !== null &&
-      landing.pill.state === "off" &&
-      landing.pill.pressed === "false" &&
-      landing.pill.label === "Weekly" &&
-      /^off$/i.test(landing.pill.kind ?? "") &&
-      /review pages start out of context/i.test(landing.pill.aria ?? "") &&
-      /review pages start out of context/i.test(landing.pill.title ?? "") &&
+      landing.tray !== null &&
+      landing.tray.label === "7 journal days" &&
+      landing.tray.labelFits === true &&
+      landing.tray.kind === "page off" &&
+      landing.tray.page === "off" &&
+      landing.tray.expanded === "false" &&
+      /page off/i.test(landing.tray.aria ?? "") &&
+      landing.pagePill === null &&
+      landing.cardPillCount === 0 &&
       landing.inLine === true &&
-      landing.pillAboveField === true,
-    `on ${landing.path} the pill read ${JSON.stringify(landing.pill)} ` +
-      `(inLine=${landing.inLine}, aboveField=${landing.pillAboveField})`,
+      landing.trayAboveField === true,
+    `on ${landing.path} the row read tray=${JSON.stringify(landing.tray)} ` +
+      `pagePill=${JSON.stringify(landing.pagePill)} cards=${landing.cardPillCount} ` +
+      `(inLine=${landing.inLine}, aboveField=${landing.trayAboveField})`,
   );
 
-  // ── 2. the interview's journal is named, with the period's days ──────────
+  // ── 2. the tray opens into the interview's sources ───────────────────────
+  await click(win, '[data-testid="chat-context-tray"]');
+  await waitFor(
+    win,
+    "Boolean(document.querySelector('.chat-panel__tray-pop'))",
+    "the context tray",
+  );
+  const opened = await sample(win);
+  checks.opened = opened;
+  const openedText = opened.pop?.text ?? "";
   check(
-    "the-interview-names-its-journal",
-    landing.chip !== null &&
-      landing.chip.label === "7 journal days" &&
-      landing.chip.labelFits === true &&
-      /in context/i.test(landing.chip.title ?? "") &&
-      landing.chip.expanded === "false" &&
-      landing.chipInLine === true,
-    `the journal chip read ${JSON.stringify(landing.chip)} ` +
-      `(inLine=${landing.chipInLine})`,
+    "the-tray-opens-into-the-interviews-sources",
+    opened.tray?.expanded === "true" &&
+      opened.pop !== null &&
+      opened.pop.eyebrow === "In context" &&
+      opened.pop.title === "Weekly review" &&
+      /2-8 Nov '26 \(W45\)/.test(opened.pop.sub ?? "") &&
+      /the whole life/.test(opened.pop.sub ?? "") &&
+      (opened.pop.rows ?? []).some((row) => /Journal/.test(row) && /7 days/.test(row)) &&
+      (opened.pop.rows ?? []).some((row) => /Page/.test(row) && /Weekly/.test(row) && /off/.test(row)) &&
+      opened.pop.action === "Send this page" &&
+      opened.pop.link === "Show days" &&
+      !/Signals \d/.test(openedText),
+    `the tray read ${JSON.stringify(opened.pop)}`,
   );
 
-  // ── 3. off means the turn quotes nothing ──────────────────────────────────
+  // ── 3. the journal disclosure names the period's days ────────────────────
+  await click(win, ".chat-panel__tray-link");
+  await waitFor(
+    win,
+    "document.querySelectorAll('.chat-panel__tray-day').length > 0",
+    "the journal days",
+  );
+  const days = await sample(win);
+  checks.journal = days;
+  check(
+    "the-journal-disclosure-names-the-periods-days",
+    days.pop?.days.length === 7 &&
+      days.pop.days[0] === "8 Nov 2026" &&
+      days.pop.days[6] === "2 Nov 2026" &&
+      !days.pop.days.some((day) => day.includes("30 Oct")) &&
+      days.pop.link === "Hide days",
+    `the days read ${JSON.stringify(days.pop)}`,
+  );
+  const trayShot = await win.webContents.capturePage();
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(artifactsDir, "review-context-tray.png"),
+    trayShot.toPNG(),
+  );
+  await closeTray(win);
+
+  // ── 4. off means the turn quotes nothing ──────────────────────────────────
   const whileOff = await send(win, OFF_TURN);
   const offContext = whileOff?.instructionsContext ?? {};
   const offTurn = {
     hasKey: Object.prototype.hasOwnProperty.call(offContext, "pageContext"),
     quotes: /PAGE CONTEXT/.test(whileOff?.instructions ?? ""),
-    quotedWeekly: (whileOff?.instructions ?? "").includes("This page is the report being written."),
+    quotedWeekly: (whileOff?.instructions ?? "").includes(
+      "This page is the report being written.",
+    ),
   };
   checks.offTurn = offTurn;
   check(
@@ -301,45 +349,31 @@ async function main() {
       `${offTurn.quotes ? "still quoted the page" : "quoted nothing"}`,
   );
 
-  // ── 4. the journal disclosure is readable, and only this period's days ───
-  await click(win, '[data-testid="chat-journal-context"]');
+  // ── 5. the page can still be sent on purpose, from the tray ──────────────
+  await click(win, '[data-testid="chat-context-tray"]');
   await waitFor(
     win,
-    "Boolean(document.querySelector('.chat-panel__journal-pop'))",
-    "the journal popover",
+    "Boolean(document.querySelector('.chat-panel__tray-action'))",
+    "the tray's page action",
   );
-  const open = await sample(win);
-  checks.journal = open;
-  check(
-    "the-journal-disclosure-names-the-periods-days",
-    open.chip?.expanded === "true" &&
-      open.pop !== null &&
-      open.pop.days.length === 7 &&
-      open.pop.days[0] === "8 Nov 2026" &&
-      open.pop.days[6] === "2 Nov 2026" &&
-      !open.pop.days.some((day) => day.includes("30 Oct")) &&
-      /weekly|week/i.test(open.pop.text) &&
-      /ride every turn|most recent/i.test(open.pop.note ?? ""),
-    `the popover read ${JSON.stringify(open.pop)}`,
+  await click(win, ".chat-panel__tray-action");
+  await waitFor(
+    win,
+    `document.querySelector('.chat-panel__tray-action')?.textContent === 'Stop sending'`,
+    "the page to turn on",
   );
-  const journalShot = await win.webContents.capturePage();
-  fs.mkdirSync(artifactsDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(artifactsDir, "review-context-journal.png"),
-    journalShot.toPNG(),
-  );
-  await closePopover(win);
-
-  // ── 5. the operator can still send the page on purpose ───────────────────
-  await click(win, '[data-testid="chat-page-context"]');
   const turnedOn = await sample(win);
   check(
     "the-page-can-be-turned-back-on",
-    turnedOn.pill?.state === "on" &&
-      turnedOn.pill?.pressed === "true" &&
-      turnedOn.pill?.label === "Weekly",
-    `the pill read ${JSON.stringify(turnedOn.pill)}`,
+    turnedOn.tray?.kind === "page on" &&
+      turnedOn.tray?.page === "on" &&
+      (turnedOn.pop?.rows ?? []).some(
+        (row) => /Page/.test(row) && /Weekly/.test(row) && /in context/.test(row),
+      ) &&
+      turnedOn.pop?.action === "Stop sending",
+    `after the press the tray read ${JSON.stringify(turnedOn.tray)} and ${JSON.stringify(turnedOn.pop?.rows)}`,
   );
+  await closeTray(win);
   const pageTurn = await send(win, ON_TURN);
   const pageContext = pageTurn?.instructionsContext?.pageContext ?? null;
   checks.pageTurn = {
@@ -359,13 +393,14 @@ async function main() {
     `the turn carried ${JSON.stringify(pageContext)}; markers=${checks.pageTurn.hasBlock}, ` +
       `quoted=${checks.pageTurn.quotedWeekly}`,
   );
-  const onShot = await win.webContents.capturePage();
-  fs.writeFileSync(
-    path.join(artifactsDir, "review-context-on.png"),
-    onShot.toPNG(),
-  );
 
-  // ── 6. walking away uses the next page's own default ─────────────────────
+  // ── 6. an ordinary chat keeps the pill, and the route defaults hold ──────
+  await openTab(win, "session-other");
+  await waitFor(
+    win,
+    "!document.querySelector('[data-testid=\"chat-context-tray\"]') && Boolean(document.querySelector('[data-testid=\"chat-page-context\"]'))",
+    "the ordinary chat's page pill",
+  );
   await go(win, "/home");
   const home = await sample(win);
   await go(win, "/review/analytics");
@@ -373,69 +408,132 @@ async function main() {
   await go(win, "/review/weekly");
   const back = await sample(win);
   checks.defaults = {
-    home: home.pill,
-    analytics: analytics.pill,
-    back: back.pill,
+    home: home.pagePill,
+    analytics: analytics.pagePill,
+    back: back.pagePill,
   };
   check(
     "only-the-cadence-pages-start-out-of-context",
-    home.pill?.state === "on" &&
-      home.pill?.label === "Dashboard" &&
-      analytics.pill?.state === "on" &&
-      analytics.pill?.label === "Analytics" &&
-      back.pill?.state === "off" &&
-      back.pill?.label === "Weekly",
-    `home=${JSON.stringify(home.pill)} analytics=${JSON.stringify(analytics.pill)} ` +
-      `back=${JSON.stringify(back.pill)}`,
+    home.pagePill?.state === "on" &&
+      home.pagePill?.label === "Dashboard" &&
+      analytics.pagePill?.state === "on" &&
+      analytics.pagePill?.label === "Analytics" &&
+      back.pagePill?.state === "off" &&
+      back.pagePill?.label === "Weekly" &&
+      back.tray === null,
+    `home=${JSON.stringify(home.pagePill)} analytics=${JSON.stringify(analytics.pagePill)} ` +
+      `back=${JSON.stringify(back.pagePill)} tray=${JSON.stringify(back.tray)}`,
   );
 
-  // ── 7. the chip follows the CHAT, not the route ──────────────────────────
+  // ── 7. the tray follows the chat, not the route ──────────────────────────
+  await openTab(win, "session-weekly");
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="chat-context-tray"] .chat-panel__tray-pill-label')?.textContent === '7 journal days'`,
+    "the weekly interview's tray",
+  );
+  const weekly = await sample(win);
   await openTab(win, "session-daily");
   await waitFor(
     win,
-    `document.querySelector('[data-testid="chat-journal-context"] .chat-panel__journal-label')?.textContent === '1 journal day'`,
-    "the daily interview's single journal day",
+    `document.querySelector('[data-testid="chat-context-tray"] .chat-panel__tray-pill-label')?.textContent === '1 journal day'`,
+    "the daily interview's tray",
   );
   const daily = await sample(win);
+  await click(win, '[data-testid="chat-context-tray"]');
+  await waitFor(
+    win,
+    "Boolean(document.querySelector('.chat-panel__tray-pop'))",
+    "the daily tray",
+  );
+  const dailyOpen = await sample(win);
+  await closeTray(win);
   await openTab(win, "session-other");
   await waitFor(
     win,
-    `!document.querySelector('[data-testid="chat-journal-context"]')`,
-    "the chip to leave the normal chat",
+    "!document.querySelector('[data-testid=\"chat-context-tray\"]') && Boolean(document.querySelector('[data-testid=\"chat-page-context\"]'))",
+    "the tray to leave the ordinary chat",
   );
   const other = await sample(win);
   await openTab(win, "session-weekly");
   await waitFor(
     win,
-    `document.querySelector('[data-testid="chat-journal-context"] .chat-panel__journal-label')?.textContent === '7 journal days'`,
-    "the weekly interview's journal to come back",
+    `document.querySelector('[data-testid="chat-context-tray"] .chat-panel__tray-pill-label')?.textContent === '7 journal days'`,
+    "the weekly tray to come back",
   );
   const weeklyAgain = await sample(win);
   checks.chatBinding = {
-    daily: daily.chip,
-    other: other.chip,
-    weeklyAgain: weeklyAgain.chip,
-    otherPill: other.pill,
+    weekly: weekly.tray,
+    daily: daily.tray,
+    dailyOpen: dailyOpen.pop,
+    other: other.tray,
+    otherPill: other.pagePill,
+    weeklyAgain: weeklyAgain.tray,
   };
   check(
-    "the-journal-chip-follows-the-interview-and-no-other-chat",
-    daily.chip?.label === "1 journal day" &&
-      other.chip === null &&
-      other.pill?.state === "off" &&
-      weeklyAgain.chip?.label === "7 journal days",
-    `daily=${JSON.stringify(daily.chip)} other=${JSON.stringify(other.chip)} ` +
-      `weekly=${JSON.stringify(weeklyAgain.chip)} otherPill=${JSON.stringify(other.pill)}`,
+    "the-tray-follows-the-interview-and-no-other-chat",
+    weekly.tray?.label === "7 journal days" &&
+      daily.tray?.label === "1 journal day" &&
+      dailyOpen.pop?.title === "Daily review" &&
+      /4 Nov 2026/.test(dailyOpen.pop?.sub ?? "") &&
+      /the day as a whole/.test(dailyOpen.pop?.sub ?? "") &&
+      (dailyOpen.pop?.rows ?? []).some((row) => /Journal/.test(row) && /1 day/.test(row)) &&
+      other.tray === null &&
+      other.pagePill?.state === "off" &&
+      weeklyAgain.tray?.label === "7 journal days",
+    `weekly=${JSON.stringify(weekly.tray)} daily=${JSON.stringify(daily.tray)} ` +
+      `dailyOpen=${JSON.stringify(dailyOpen.pop)} other=${JSON.stringify(other.tray)} ` +
+      `otherPill=${JSON.stringify(other.pagePill)}`,
   );
 
-  // ── 8. nothing unexpected, nothing on fire ───────────────────────────────
+  // ── 8. the cards have a home in the tray, and no pill beside it ──────────
+  await click(win, '[data-testid="chat-context-tray"]');
+  await waitFor(
+    win,
+    "Boolean(document.querySelector('.chat-panel__tray-pop'))",
+    "the tray",
+  );
+  await win.webContents.executeJavaScript("window.reviewTrayAddCard?.()");
+  await waitFor(
+    win,
+    "document.querySelectorAll('.chat-panel__tray-card-label').length === 1",
+    "the card in the tray",
+  );
+  const withCard = await sample(win);
+  await click(win, ".chat-panel__tray-card-remove");
+  await waitFor(
+    win,
+    "!document.querySelector('.chat-panel__tray-card-label')",
+    "the card to leave the tray",
+  );
+  const withoutCard = await sample(win);
+  checks.cards = {
+    withCard: withCard.pop,
+    cardPillsWhileTray: withCard.cardPillCount,
+    afterRemove: withoutCard.pop,
+    cardPillsAfter: withoutCard.cardPillCount,
+  };
+  check(
+    "the-trays-cards-are-removable-here",
+    withCard.pop?.cards?.[0] === "Weekly expenses" &&
+      withCard.cardPillCount === 0 &&
+      (withCard.pop?.rows ?? []).some((row) => /Cards/.test(row) && /1 card/.test(row)) &&
+      withoutCard.pop?.cards?.length === 0 &&
+      withoutCard.cardPillCount === 0,
+    `with card: ${JSON.stringify(withCard.pop)} pills=${withCard.cardPillCount}; ` +
+      `after: ${JSON.stringify(withoutCard.pop)} pills=${withoutCard.cardPillCount}`,
+  );
+  await closeTray(win);
+
+  // ── 9. nothing unexpected, nothing on fire ───────────────────────────────
   checks.consoleErrors = consoleErrors;
   if (consoleErrors.length > 0) failure(`console errors: ${consoleErrors.join(" | ")}`);
 
-  // ── the artifact: the landing state, both controls in one frame ──────────
+  // ── the artifact: the row at rest, the page off, the journal at a glance ─
   await go(win, "/review/weekly");
   await win.webContents.executeJavaScript(`(() => {
-    const pill = document.querySelector('[data-testid="chat-page-context"]');
-    if (pill && pill.dataset.state === 'on') pill.click();
+    const pop = document.querySelector('.chat-panel__tray-pop');
+    if (pop) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     return true;
   })()`);
   await sleep(120);
@@ -456,8 +554,8 @@ async function main() {
   );
 
   console.log(
-    `landing: path=${checks.landing.path} pill=${checks.landing.pill?.state} ` +
-      `journal=${JSON.stringify(checks.landing.chip?.label)}`,
+    `landing: path=${checks.landing.path} tray=${JSON.stringify(checks.landing.tray?.label)} ` +
+      `state=${checks.landing.tray?.kind} pagePill=${checks.landing.pagePill}`,
   );
   console.log(
     `turns: off-carried-page=${checks.offTurn.hasKey} on-carried-page=${checks.pageTurn.pageContext?.route ?? "none"} ` +

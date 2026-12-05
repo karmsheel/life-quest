@@ -16,7 +16,7 @@
  * page or from the local session icon.
  *
  * Everything here is pure. The visible half — the page pill's default, the
- * journal chip, and the turn that is actually sent — is the `review-context`
+ * context tray, and the turn that is actually sent — is the `review-context`
  * E2E rig's job.
  */
 import type { ReviewCadence, VaultSnapshot } from "@lifequest/vault-core";
@@ -29,6 +29,15 @@ export const REVIEW_CADENCE_ROUTES = [
   "/review/quarterly",
   "/review/yearly",
 ] as const;
+
+/** The cadence's name as the rail and the review page write it. */
+export const REVIEW_CADENCE_LABEL: Record<ReviewCadence, string> = {
+  daily: "Daily",
+  weekly: "Weekly",
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+  yearly: "Yearly",
+};
 
 /** A route as it is compared: one leading slash, no trailing slash, no query. */
 function normalizeRoute(pathname: string): string {
