@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-04 · master `e0bfc250`
+Last updated: 2026-12-05 · master `dedc3ad`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -34,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-05 | A review interview keeps the page out of context: the five Review cadence pages start with the screen unsent, and one context tray names the period's journal days, carries the cards and holds **Send this page**; ordinary chats keep their page and card pills, and the companion law records the cadence-page exception | merge `dedc3ad` · `apps/desktop/e2e/artifacts/review-context.json`, `review-context-tray.png`, `review-context-off.png` |
 | 2026-12-04 | v0.4.3: the review deck — one parent card holding the seven area reviews as its own tabs, a `<done>/<total>` ring and a container-query layout that turns the deck into a rail beside the document; Customizations gains a **Components** card and the agent picker a control-sized trigger; the Dashboard's **Today's practices** card ticks the **Daily practices** log by appending one dated row per local day; the studio opens without a companion gate and an unstartable Hermes falls back to Pi; a connected agent's review inventory is cut to its grant; `ws` and `cross-spawn` move past their December advisories | tag `v0.4.3` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-03 | The Customizations page ends with a **Components** panel: a quick card for the agent picker — the mode on its face, the four finer axes behind a toggle — that writes the operator's override (Settings → Appearance keeps the full panel) and never the theme file, and steps aside while a theme draft paints. The dock's picker becomes a control-sized mark (2.4rem disc, 13px chevron) in a gutter that grows with it (39/43/60rem band thresholds), and the ring axis is left to the inline roster: neither the trigger nor a menu row wears a border | merge `08e51cf` · `apps/desktop/e2e/artifacts/agent-picker-modes.json`, `agent-picker-page-card.png`, `agent-picker-default.png`, `agent-picker-menu.png` |
 | 2026-12-02 | The app opens without waiting for the companion: the studio boot gate and its setup screen are gone, the chat rail names an agent that cannot answer, and an automatically chosen Hermes that cannot start falls back to Pi at boot and vault open — keeping the Hermes agent bound so **Use Hermes** reconnects it; the law, PRD, vision and companion wiki pages follow | merge `f86ae90` · `apps/desktop/e2e/artifacts/companion-boot.json`, `companion-boot-unconfigured.png`, `companion-boot-fallback.png` |
