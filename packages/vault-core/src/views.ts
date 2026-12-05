@@ -5,7 +5,7 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { mondayOnOrBefore, todayLocalIso } from "./map/dates.ts";
 import { isoWeekOf } from "./period.ts";
-import { vaultPaths } from "./paths.ts";
+import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
 import { isDomainLive, getDatabase, rowDisplayLabel, readRegistry } from "./domain-databases.ts";
 import {
   FINANCE_DB_IDS,
@@ -1242,6 +1242,19 @@ function parseCells(raw: string): Record<string, unknown> | null {
 }
 
 /**
+ * A read-only connection to a domain's book, opened through the same gate the
+ * row API uses: a `domain.sqlite` symlinked at an outside database must not be
+ * read through a card either. Read-only keeps SQLite from creating anything,
+ * but it still opens, locks and queries whatever file the path names.
+ */
+async function openBookReadOnly(root: string, slug: string): Promise<DatabaseSync> {
+  const sqlitePath = vaultPaths(root).domainSqlite(slug);
+  await assertPhysicalContainment(root, sqlitePath, "read");
+  await assertNoSymlinkLeaf(sqlitePath);
+  return new DatabaseSync(sqlitePath, { readOnly: true });
+}
+
+/**
  * Relation groupBy: one pass over each relation target builds id -> label for
  * the whole run, instead of a row lookup per group.
  */
@@ -1265,7 +1278,7 @@ async function buildRelationLabels(
   } catch {
     return labels;
   }
-  const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
+  const sqlite = await openBookReadOnly(root, slug);
   try {
     for (const targetId of targetIds) {
       const target = registry.databases.find((d) => d.id === targetId);
@@ -1312,7 +1325,7 @@ async function readAccountCurrenciesMap(
   } catch {
     return out;
   }
-  const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
+  const sqlite = await openBookReadOnly(root, slug);
   try {
     for (const acctId of accountRowIds) {
       const r = sqlite
@@ -1611,7 +1624,7 @@ async function runBlock(
     warnings.push("No database for this domain yet.");
   } else {
     const { sql, params } = buildReadSql(spec, timeColId, start, end);
-    const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
+    const sqlite = await openBookReadOnly(root, slug);
     try {
       rawRows = sqlite.prepare(sql).all(...params) as Array<{ id: string; cells: string }>;
     } finally {

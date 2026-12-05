@@ -16,6 +16,7 @@ import {
   type Result,
 } from "./types.ts";
 import {
+  countRows,
   isDomainLive,
   listRows,
   readRegistry,
@@ -245,6 +246,35 @@ export async function restoreDomainBooks(
         } as DatabaseMeta);
       }
     }
+
+    // A restore replaces the WHOLE book, not just the databases the file names.
+    // A database that is live and holds rows but is missing from this file would
+    // keep its registry entry and come back empty, so refuse while the vault is
+    // still untouched: a fresh export writes every database, and restoring that
+    // is the only round trip this path supports.
+    const exportedIds = new Set(exported.map((entry) => entry.id));
+    const emptied: string[] = [];
+    for (const live of registry.databases) {
+      if (exportedIds.has(live.id)) continue;
+      const liveRows = await countRows(root, slug, live.id);
+      if (!liveRows.ok) return { ok: false, error: liveRows.error };
+      if (liveRows.value > 0) {
+        emptied.push(
+          `"${live.name}" (${liveRows.value} ${liveRows.value === 1 ? "row" : "rows"})`,
+        );
+      }
+    }
+    if (emptied.length > 0) {
+      return {
+        ok: false,
+        error:
+          `This books.json does not cover ${emptied.length === 1 ? "a database" : "databases"} ` +
+          `that holds rows here: ${emptied.join(", ")}. Restoring it would leave ` +
+          `${emptied.length === 1 ? "that database" : "those databases"} empty. ` +
+          "Export this domain first, then restore that file.",
+      };
+    }
+
     let totalRows = 0;
     for (const exportedDb of exported) {
       for (const row of exportedDb.rows) {
