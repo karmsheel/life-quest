@@ -43,6 +43,8 @@ import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
   assertSafeSegment,
+  activeContentRefusal,
+  isActiveContentName,
   type Result,
 } from "@lifequest/vault-core";
 
@@ -249,6 +251,11 @@ export async function storeAttachment(
       return { ok: false, error: `Files of type ${mime} are not stored in the vault.` };
     }
     const safeName = sanitizeAttachmentName(input.name);
+    // The MIME above is a claim the renderer makes; the extension is what the
+    // file keeps, and what the OS will use to open it later.
+    if (isActiveContentName(safeName)) {
+      return { ok: false, error: activeContentRefusal(safeName) };
+    }
     const fileId = randomUUID();
     const relPath = attachmentRelPath(fileId, safeName);
 

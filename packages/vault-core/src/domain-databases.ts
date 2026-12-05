@@ -10,6 +10,7 @@ import {
   assertSafeSegment,
   vaultPaths,
 } from "./paths.ts";
+import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
 import {
   DATABASE_COLUMN_TYPES,
   DATABASE_SOT_MODES,
@@ -1424,6 +1425,11 @@ export async function saveDatabaseFile(
       return { ok: false, error: "Invalid file name" };
     }
     const safeName = sanitizeStoredFileName(rawName);
+    // The declared MIME above is the caller's claim; this is the extension the
+    // file actually keeps, which is what decides how the OS opens it later.
+    if (isActiveContentName(safeName)) {
+      return { ok: false, error: activeContentRefusal(safeName) };
+    }
 
     const fileId = randomUUID();
     const paths = vaultPaths(root);
