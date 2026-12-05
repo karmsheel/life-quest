@@ -144,7 +144,10 @@ memory is shared. The dock's agent switcher shows only the agents that vault has
   is live. A record outside the assignment answers `NOT_FOUND`, so an agent cannot
   tell "you may not see this" from "this does not exist".
 - **Writes need Write, and the areas they name must be assigned.** With **Write**
-  off, every write tool answers `FORBIDDEN`.
+  off, every write tool answers `FORBIDDEN`. A write is judged on the areas it
+  names, not only the areas the record already sits in: re-tagging a library note
+  onto an area outside the grant, or stripping its tags to none, answers
+  `FORBIDDEN` and files no Decision.
 - **Adding data applies at once**, for a connected agent exactly as for the
   companion: `create_database` and `insert_rows` write after the chat confirmation,
   and `upsert_row` without an id creates a row. Updating (`upsert_row` with an id),
