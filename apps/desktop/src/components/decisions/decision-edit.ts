@@ -163,7 +163,9 @@ export function isProseTarget(target: DocumentTarget): boolean {
     target.type === "doctrine" ||
     target.type === "library" ||
     target.type === "review" ||
-    target.type === "review-page"
+    target.type === "review-page" ||
+    // A cadence's rules are markdown too, and the apply writes them as-is.
+    target.type === "review-skill"
   );
 }
 

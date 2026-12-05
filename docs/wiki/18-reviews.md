@@ -625,6 +625,16 @@ create the file. A session's rules are written on first start. A
 rather than silently dropped, so a typo shows as a line under the editor.
 Custom figure blocks are refreshed in place on every Start.
 
+The rules are the one text an agent may not change on its own. They are handed
+to every later review session of that cadence and their fences are run by the
+app, so a companion's `write_review_skill` files a pending
+[Decision](./23-decisions.md) — "Proposed change to the weekly review's standing
+rules" — and the file changes only when you approve it. Your own edit in the
+**Review rules** panel applies at once. A proposal is refused as stale if you
+edited the rules after it was filed. The rules are capped at 16,000 characters
+and 12 snapshot fences, so a rule set stays a page of prose; the panel reports a
+hand-edited file that is over either cap.
+
 Lock, unlock and Decisions. A locked review refuses writes: the editor is
 read-only and the engine answers `LOCKED`. Only the operator can unlock a review
 — an agent's unlock call is refused. An agent edit to an unlocked review applies

@@ -76,6 +76,18 @@ import {
 const SNAPSHOT_FENCE_OPEN = /^```lifequest-snapshot\s*$/;
 const FENCE_CLOSE = /^```\s*$/;
 
+/**
+ * What one cadence's rules may hold.
+ *
+ * The file is injected verbatim into every review session and each of its fences
+ * is executed by the app at every Start, so it is bounded the way a page template
+ * is (12 extra headings): an agent-written rule set is a page of prose, not a
+ * document. The shipped defaults are ~2.2 kB with no fences, so these caps leave
+ * an operator seven times the room the product itself uses.
+ */
+export const REVIEW_SKILL_MAX_CHARS = 16_000;
+export const REVIEW_SKILL_MAX_SNAPSHOTS = 12;
+
 /** Machine markers in the review body: what a written block is found by. */
 export function snapshotOpenMarker(id: string): string {
   return `<!-- lifequest:snapshot:${id} -->`;
@@ -603,6 +615,19 @@ export function parseSnapshotDirectives(markdown: string): {
 
 function skillFrom(cadence: ReviewCadence, markdown: string, exists: boolean): ReviewSkill {
   const { directives, problems } = parseSnapshotDirectives(markdown);
+  // A hand-edited file can exceed the caps the write path refuses. Report it on
+  // read rather than throwing (the page would become unreadable) or accepting it
+  // silently (the tool says the most is 12).
+  if (markdown.length > REVIEW_SKILL_MAX_CHARS) {
+    problems.push(
+      `the rules are ${markdown.length} characters; the most is ${REVIEW_SKILL_MAX_CHARS}`,
+    );
+  }
+  if (directives.length > REVIEW_SKILL_MAX_SNAPSHOTS) {
+    problems.push(
+      `the rules carry ${directives.length} snapshots; the most is ${REVIEW_SKILL_MAX_SNAPSHOTS}`,
+    );
+  }
   return { cadence, markdown, snapshots: directives, problems, exists };
 }
 
@@ -707,6 +732,23 @@ export async function writeReviewSkill(
   actor: Actor = USER_ACTOR,
 ): Promise<Result<ReviewSkill>> {
   try {
+    if (markdown.length > REVIEW_SKILL_MAX_CHARS) {
+      return {
+        ok: false,
+        error:
+          `The rules are ${markdown.length} characters; the most is ${REVIEW_SKILL_MAX_CHARS}. ` +
+          "Keep the standing rules short: they are read at the start of every review.",
+      };
+    }
+    const { directives } = parseSnapshotDirectives(markdown);
+    if (directives.length > REVIEW_SKILL_MAX_SNAPSHOTS) {
+      return {
+        ok: false,
+        error:
+          `The rules carry ${directives.length} snapshots; the most is ` +
+          `${REVIEW_SKILL_MAX_SNAPSHOTS}. Every fence is run at every Start, so keep the set small.`,
+      };
+    }
     // The builder validates its segment (VAULT-06) and throws on a traversing
     // cadence; inside the try so this write keeps its Result contract for every
     // caller (the tool, the renderer IPC, the review session).

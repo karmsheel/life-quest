@@ -127,6 +127,8 @@ function kindLabel(target: DecisionRecord["target"]): string {
       return "Review";
     case "review-page":
       return "Review page";
+    case "review-skill":
+      return "Review rules";
     case "page":
       return "Page";
     case "pins":

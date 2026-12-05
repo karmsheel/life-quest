@@ -170,6 +170,8 @@ export {
 export type { ReviewPageTemplate } from "./review-templates.ts";
 export {
   REVIEW_SECTIONS,
+  REVIEW_SKILL_MAX_CHARS,
+  REVIEW_SKILL_MAX_SNAPSHOTS,
   defaultReviewSkill,
   ensureReviewSkill,
   formatSnapshotNumber,
