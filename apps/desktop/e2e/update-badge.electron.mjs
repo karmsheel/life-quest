@@ -1245,6 +1245,7 @@ async function main() {
         (band?.text ?? "").includes("is ready"),
       `band ${JSON.stringify(band)}`,
     );
+    screenshots.push(await shoot("update-badge-band.png"));
 
     // ── 3 — the install itself ──────────────────────────────────────────────
     await click('.update-dialog button[aria-label="Restart to update"]');
