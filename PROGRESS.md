@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-04 · master `2ab2487c`
+Last updated: 2026-12-05 · master `667fe7cc`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,42 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.3**, tagged 2026-12-04 |
-| Released since | 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `2ab2487c` (the release commit) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.4**, tagged 2026-12-05 |
+| Released since | 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
+| Master | `667fe7cc` (the release merge) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then decide the encrypted-context-layer branch and settle the rigs master was already red on |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.3 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.4 |
 
 ## Release history
+
+### 0.4.4 — 2026-12-05
+
+A review interview stops shipping the screen. The five Review cadence pages start with the page
+unsent — starting a weekly, monthly or quarterly review no longer sends the live screen to the
+companion by accident — and one context tray names the period's journal days, carries the cards
+and holds **Send this page**. Ordinary chats keep their page and card pills, and the companion
+law records the cadence-page exception.
+
+The vault's file policy moves from the declared type to the name. Windows maps `.js`, `.bat`,
+`.cmd`, `.ps1`, `.vbs`, `.hta`, `.lnk`, `.reg`, `.sh`, installers and executables to
+`text/plain`, so an attachment or a database `file` cell that keeps one of those extensions is
+refused at both writers. Beside it, a books restore can no longer empty a database it omits and
+a domain book opens through the row API's path gate rather than around it.
+
+Forge is rebuilt around one ember highlight — neutral warm-grey structure, a deeper page → band →
+card → popover ladder, the ember on the primary, the icons and the selected row instead of every
+border — and Nous day comes down to Forge's luminance band (`#eaedf2` mat, `#edf0f4` quiet fill,
+`#c9d1d9` hairline) while its white sheet and blue inks stay.
+
+Fixed: a companion's rewrite of the standing review rules waits in **Decisions** instead of
+applying itself; a task card hands the same brief to the agent unsent; an agent's database write
+names its writer and a synced row updates rather than duplicating; a note re-tag names the areas
+it enters and is judged by them, so a library note cannot be re-tagged into an area the agent is
+not assigned; an agent's undo reaches its own capture and a stale delete is refused; a stored
+companion key stays with the endpoint it was entered for.
+
+The tree is licensed **AGPL-3.0-or-later**, and the landing page moved to its own repository, so
+the wiki describes the studio and nothing else.
 
 ### 0.4.3 — 2026-12-04
 
@@ -178,6 +207,23 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.4.** No user-facing defect is recorded. `npm run release` built at `2026-12-05T16:46Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `3ed2e214…`, blockmap `2a9944ab…`, zip `e59de34d…`, feed `fd817c04…`), each matching
+the digest GitHub reports for the published asset, and `releases/latest/download/latest.yml`
+served `version: 0.4.4` after publishing. The gates behaved as follows, recorded here because the
+reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.4-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.4) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge, and the captured screen shows the rail's `v0.4.4` after the splash lifted. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.4 -> 0.4.4`, state `current`, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.4.json`: it read `0.4.3` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Known red, unchanged by this release: the update-badge rigs offer a fixed `0.4.0` while
+requiring the offer to be newer than the running build, so their own fixture guard cannot pass
+on any build at or past `0.4.0`. The silent upgrade still has not been exercised on a real
+Windows machine; that is owed before the next release.
 
 **0.4.3.** No user-facing defect is recorded. `npm run release` built over green `typecheck` and
 `docs:check`; all four assets uploaded with the manifest's SHA-256 (installer `357d915c…`,
