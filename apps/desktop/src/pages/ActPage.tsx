@@ -89,11 +89,17 @@ function ActContent() {
     [snapshot],
   );
 
+  /** The board's area options, in one place: the board draws them and the
+   *  handover brief names the task's area the same way. */
+  const areas = useMemo(
+    () => liveDomains.map((d) => ({ slug: d.slug, name: d.meta.name })),
+    [liveDomains],
+  );
+
   const activeAgents = useMemo(
     () => (snapshot?.agents ?? []).filter((a) => a.status === "active"),
     [snapshot],
   );
-
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [promptDraft, setPromptDraft] = useState("");
   const [runs, setRuns] = useState<AgentRun[]>([]);
@@ -235,7 +241,7 @@ function ActContent() {
           id: created.value.id,
           kickoff: sendToAgentKickoff(
             task,
-            sendToAgentContext(snapshot.map, task, snapshot.goals, projects),
+            sendToAgentContext(snapshot.map, task, snapshot.goals, projects, areas),
           ),
           session: created.value,
           // The tab wears the Act board's mark: this chat is a task's work.
@@ -250,7 +256,7 @@ function ActContent() {
         };
       }
     },
-    [chatDock, projects, snapshot],
+    [areas, chatDock, projects, snapshot],
   );
 
   return (
@@ -270,7 +276,7 @@ function ActContent() {
           state={snapshot.map}
           goals={snapshot.goals}
           projects={projects}
-          areas={liveDomains.map((d) => ({ slug: d.slug, name: d.meta.name }))}
+          areas={areas}
           onCommand={(c) => void onMapCommand(c)}
           onSendToAgent={onSendToAgent}
           initialOpenId={taskParam}

@@ -6666,6 +6666,45 @@ a.home-mini-list__link:hover {
   cursor: pointer;
 }
 
+/* The card's hand-over control: quiet until the row is looked at, because it is
+   the card's second action after the tick and must not out-shout the title. It
+   sits on the row's trailing edge beside the area picker, so the eye finds both
+   "where this work belongs" controls in one place. */
+.home-task-row__handover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0.02rem 0 0;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--text-dim, var(--muted));
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.home-task-row__handover:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.home-task-row__handover:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.home-task-row__handover:disabled {
+  cursor: progress;
+  opacity: 0.45;
+}
+
 .home-recurring-row__actions {
   margin: -0.2rem -0.2rem 0 0;
 }

@@ -202,6 +202,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const {
     requestedSessionId,
     requestedKickoff,
+    requestedDraft,
     requestedSession,
     requestedAutomationContext,
     requestedSessionIcon,
@@ -1363,6 +1364,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     let cancelled = false;
     const targetId = requestedSessionId;
     const kickoff = requestedKickoff;
+    const draft = requestedDraft;
     (async () => {
       onOpenChange(true);
       await chatRef.current.openChatInNewTab(
@@ -1378,6 +1380,14 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
       }
       if (kickoff?.trim()) {
         await chatRef.current.sendMessage(targetId, kickoff);
+      }
+      // A handover that preloads rather than speaks: the brief lands in the
+      // chat's own composer and waits. The caret goes into the field on the
+      // frame it can hold it — the composer's value comes from the store, so
+      // the field is still empty at this point in the same tick.
+      if (draft?.trim()) {
+        chatRef.current.setDraftFor(targetId, draft);
+        requestAnimationFrame(() => focusComposer());
       }
       if (cancelled) return;
       clearRequestedSession();

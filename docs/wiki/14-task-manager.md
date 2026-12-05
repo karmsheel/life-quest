@@ -217,10 +217,17 @@ card's context is handed to the agent, and the task stays on the board until the
 it to **Done**. Only **Send to agent** in the question does anything.
 
 A confirmed send creates a chat titled `Task · <title>`, opens the dock on that chat, and
-sends a kickoff as its first message carrying the task's id, title, notes, column, and its
-goal, project and week-item names. The agent is told to call `move_task` with `done` only on
+sends a kickoff as its first message carrying the task's id, title, notes, column, area, and
+its goal, project and week-item names. When the card is filed under a project, the brief also
+carries that project's own paragraph: its status and priority, its summary, where it stands,
+its next action and its target date — the work is a step in the project, and the agent is told
+what the step is for. The agent is told to call `move_task` with `done` only on
 genuine completion, and otherwise to leave the card and say what blocked it. A failed send
 prints on the board and writes no map command; the card does not move by itself.
+
+The Dashboard's **Today & this week** card hands a task over through the same brief and the
+same chat title; the only difference is delivery — see
+[Dashboard](./06-dashboard.md#hand-a-task-to-the-agent).
 
 ### Run an agent
 

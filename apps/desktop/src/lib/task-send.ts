@@ -6,6 +6,14 @@ import {
   type TaskLinks,
 } from "@lifequest/vault-core/map";
 import { COLUMN_LABELS } from "@/components/tasks/TaskBoard";
+import {
+  formatProjectDay,
+  PROJECT_PRIORITY_LABELS,
+  PROJECT_STATUS_LABELS,
+} from "@/lib/projects";
+
+/** An area (a life domain) as the row's picker offers it: the slug, and its name. */
+export type TaskAreaName = { slug: string; name: string };
 
 /**
  * What the Act board knows about a task that the companion does not.
@@ -19,7 +27,16 @@ import { COLUMN_LABELS } from "@/components/tasks/TaskBoard";
 export type SendToAgentContext = {
   columnLabel: string;
   goalName: string | null;
+  /** The project's title, as printed on the card. */
   projectName: string | null;
+  /**
+   * The project record itself, when the task points at one that still exists.
+   * The handover brief is the one place a project is described to the agent
+   * besides the project's own page, so it carries the operator's own words
+   * rather than the title alone.
+   */
+  project: Project | null;
+  areaName: string | null;
   weekItemLabel: string | null;
 };
 
@@ -67,12 +84,17 @@ export function sendToAgentContext(
   task: Task,
   goals: Goal[],
   projects: Project[],
+  areas: TaskAreaName[] = [],
 ): SendToAgentContext {
   const goalId = task.links.goalId;
   const goal = goalId ? goals.find((g) => g.id === goalId) : undefined;
   const projectId = task.links.projectId;
   const project = projectId
     ? projects.find((p) => p.id === projectId)
+    : undefined;
+  const domainSlug = task.links.domainSlug;
+  const area = domainSlug
+    ? areas.find((option) => option.slug === domainSlug)
     : undefined;
 
   return {
@@ -82,6 +104,11 @@ export function sendToAgentContext(
     columnLabel: COLUMN_LABELS[task.column] ?? task.column,
     goalName: goalId ? (goal?.name ?? `${goalId} (missing)`) : null,
     projectName: projectId ? (project?.title ?? projectId) : null,
+    project: project ?? null,
+    // The area's name needs the vault's domains, which the board holds as
+    // options rather than in the map state; a caller that did not hand them
+    // over gets the slug, which is still the thing the agent's tools match on.
+    areaName: area?.name ?? domainSlug ?? null,
     weekItemLabel: task.links.weekItem
       ? weekItemLabel(state, task.links.weekItem)
       : null,
@@ -89,32 +116,77 @@ export function sendToAgentContext(
 }
 
 /**
- * The prompt the new chat opens with.
+ * The project a handover brief describes, in the operator's own words.
+ *
+ * Only the fields that say something are printed: an empty summary or a project
+ * with no next action adds nothing the agent can use, and a wall of "none" lines
+ * buries the ones that matter.
+ */
+function projectLines(project: Project): string[] {
+  const summary = project.summary.trim();
+  const state = project.stateNote.trim();
+  const next = (project.nextAction ?? "").trim();
+  // A project may hold no priority; the status is always there.
+  const standing = [
+    PROJECT_STATUS_LABELS[project.status],
+    project.priority ? PROJECT_PRIORITY_LABELS[project.priority] : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(", ");
+  const lines = [
+    "",
+    `Project: ${project.title} — ${standing}`,
+    summary ? `Project summary: ${summary}` : null,
+    state ? `Where it stands: ${state}` : null,
+    next ? `Project next action: ${next}` : null,
+    project.targetDate
+      ? `Project target: ${formatProjectDay(project.targetDate)}`
+      : null,
+  ];
+  return lines.filter((line): line is string => line !== null);
+}
+
+/**
+ * The brief a task handover carries: the card, its links, and the project it
+ * belongs to.
+ *
+ * One builder for both doors. The Act board *sends* it as the chat's first turn;
+ * the Dashboard card *prefills* the composer with the same words and lets the
+ * operator add to it or press Enter. The text has to be the same either way —
+ * the agent's picture of the task should not depend on which control handed it
+ * over — so this function owns the shape and the delivery is the caller's.
  *
  * It carries the four things the agent cannot read off the board from its own
  * side — the id its tool calls need, the title, the notes and the column — then
  * the identity of the links, so the card it moves is the one the operator
- * pressed. The last paragraph is the completion gate: the board is the
- * operator's picture of what is actually finished, so `move_task` is written as
- * a reward for genuine completion rather than a step in the workflow, and a
- * blocked agent is told to leave the card where it is.
+ * pressed. A task filed under a project also brings that project's own summary,
+ * standing and next action: the work is a step in the project, and the brief is
+ * where the agent learns what the step is for. The last paragraph is the
+ * completion gate: the board is the operator's picture of what is actually
+ * finished, so `move_task` is written as a reward for genuine completion rather
+ * than a step in the workflow, and a blocked agent is told to leave the card
+ * where it is.
  */
 export function sendToAgentKickoff(task: Task, ctx: SendToAgentContext): string {
   const notes = task.notes.trim();
   const linkLines = [
+    ctx.areaName ? `Area: ${ctx.areaName}` : null,
     ctx.goalName ? `Goal: ${ctx.goalName}` : null,
-    ctx.projectName ? `Project: ${ctx.projectName}` : null,
+    // The project is named once: either here, when its record is gone and the id
+    // is all the board has, or by the brief's own project paragraph below.
+    ctx.projectName && !ctx.project ? `Project: ${ctx.projectName}` : null,
     ctx.weekItemLabel ? `Week item: ${ctx.weekItemLabel}` : null,
   ].filter((line): line is string => line !== null);
 
   const lines = [
-    "The operator sent this task to you from the Act board. Work it as your own.",
+    "The operator handed this task to you. Work it as your own.",
     "",
     `Task id: ${task.id}`,
     `Title: ${task.title}`,
     `Notes: ${notes || "(none)"}`,
     `Column: ${ctx.columnLabel}`,
     ...linkLines,
+    ...(ctx.project ? projectLines(ctx.project) : []),
     "",
     "Do the work the task describes, in the vault as well as in your reply. If the task is vague, make the smallest sensible version of it real rather than asking what it means.",
     "",

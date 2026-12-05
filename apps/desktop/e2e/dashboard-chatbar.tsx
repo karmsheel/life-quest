@@ -27,9 +27,11 @@ import type {
   DomainRecord,
   PageListEntry,
   Pin,
+  Project,
   SavedView,
   VaultSnapshot,
 } from "@lifequest/vault-core";
+import type { Task } from "@lifequest/vault-core/map";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import HomePage from "@/pages/HomePage";
@@ -50,6 +52,54 @@ const skinName = applyAppSkin("dark", requestedSkin);
 const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 
 const NOW = "2026-10-08T00:00:00.000Z";
+
+/** The two board cards the Dashboard's Today & this week card draws. */
+const TASKS: Task[] = [
+  {
+    id: "t-handover",
+    title: "Draft the Q1 budget review",
+    notes: "Pull last quarter's actuals and write the two-page read.",
+    column: "today",
+    links: { domainSlug: "financial", projectId: "prj-lifequest" },
+  },
+  {
+    id: "t-week",
+    title: "Book the dentist",
+    notes: "",
+    column: "this-week",
+    links: {},
+  },
+];
+
+/**
+ * The project the first card is filed under, with every field the hand-over
+ * brief prints filled in: a brief that only names the project would pass while
+ * the project paragraph is missing.
+ */
+const PROJECTS: Project[] = [
+  {
+    id: "prj-lifequest",
+    title: "LifeQuest",
+    summary: "Local-first life studio for the operator's own vault.",
+    projectType: "Desktop/web",
+    source: null,
+    sourceUrl: null,
+    repoUrls: [],
+    bodyMarkdown: "",
+    stateNote: "0.4.3 shipped; the Dashboard card is the surface being worked.",
+    goalId: null,
+    domainSlug: "financial",
+    status: "active",
+    priority: "high",
+    startDate: null,
+    targetDate: "2026-12-20",
+    progress: 40,
+    nextAction: "Wire the agent hand-over into the Today & this week card.",
+    updates: [],
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+];
 
 const SNAPSHOT: VaultSnapshot = {
   rootPath: "C:\\harness\\vault",
@@ -83,7 +133,20 @@ const SNAPSHOT: VaultSnapshot = {
   agents: [],
   decisions: [],
   log: [],
-  map: null,
+  // Two board cards, so the Dashboard's Today & this week card draws real rows:
+  // one filed under a project (the handover's project brief) and one bare.
+  map: {
+    dayTypes: [],
+    defaultWeek: {
+      dayTypeByWeekday: [null, null, null, null, null, null, null],
+      weeklyItems: [],
+    },
+    years: [],
+    tasks: structuredClone(TASKS),
+    recurring: [],
+    liveDays: {},
+    aboutMe: "",
+  },
   mapError: null,
   goals: [],
   goalsError: null,
@@ -220,6 +283,18 @@ const SESSION = {
   lastActive: 1_700_000_000,
 };
 
+/**
+ * The chat a hand-over lands on. It is a *different* row from the conversation
+ * already open, so the dock has to open a new tab for it — a harness that reused
+ * `SESSION` would let a broken hand-over look right by simply staying put.
+ */
+const HANDOVER_SESSION = {
+  id: "harness-handover",
+  title: "Task · Draft the Q1 budget review",
+  preview: "",
+  lastActive: 1_700_000_000,
+};
+
 const TRANSCRIPT = [
   { role: "user" as const, content: "How is the quarter tracking?" },
   {
@@ -284,8 +359,15 @@ const bridge: Record<string, unknown> = {
     ok({ pins: SEED, locked: locked === true }),
   pinsSet: (_boardSlug: unknown, pins: unknown) => ok({ applied: true, pins: pins as Pin[], locked: false }),
   companionSessionsList: () => ok([SESSION]),
-  companionSessionCreate: () => ok(SESSION),
-  companionSessionMessages: () => ok(TRANSCRIPT),
+  companionSessionCreate: (title: unknown) =>
+    ok({ ...HANDOVER_SESSION, title: typeof title === "string" ? title : HANDOVER_SESSION.title }),
+  companionSessionMessages: (id: unknown) =>
+    ok(id === HANDOVER_SESSION.id ? [] : TRANSCRIPT),
+  // The card's project picker and the hand-over brief both read the register.
+  projectsList: () => ok({ records: PROJECTS }),
+  // A tick or a move is a board write; this harness has no engine, so the
+  // snapshot it answers with is the one it drew (nothing moves, nothing lies).
+  mapApply: () => ok(SNAPSHOT),
   companionModelOptions: () => ok(MODEL_CATALOG),
   companionChatStream: () => ok(true),
   companionRunStop: () => ok(true),
