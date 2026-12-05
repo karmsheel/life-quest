@@ -182,6 +182,12 @@ never read.
   it immediately; every tool call is checked against the grant first.
 - Every unknown tool is default-denied; a read grant cannot write; an agent never
   controls the recorded actor and cannot approve Decisions or edit its own grant.
+- The database tools bound what one call may write: a text cell holds at most 32 KiB
+  and a database, column or option name 200 characters, so a table cannot be filled
+  with content that then rides in every `list_rows` page and every Decision card. A
+  transaction written through the door is stamped `provenance: agent`, so the ledger
+  distinguishes the agent's rows from the operator's; capture keeps `chat:<thread>`.
+  Both limits are the tool's — the Data page itself is not capped.
 
 The doors also bound their own resources: a 1 MiB streamed body cap (`413`), at
 most 32 JSON-RPC batch items, a 10 s body-read timeout, 30 s request timeout, 15 s

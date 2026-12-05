@@ -607,7 +607,8 @@ export async function checkDatabaseCells(
     if (typeof amount !== "number" || !Number.isFinite(amount) || amount === 0) {
       return { ok: false, error: "A posted transaction needs a finite non-zero amount" };
     }
-    // provenance defaults to "agent" when absent; validateCells already types it.
+    // provenance's value is not judged here: validateCells types it, and the
+    // tool door stamps `agent` on everything it writes (stampAgentProvenance).
     if (provenanceColId) {
       const prov = cells[provenanceColId];
       if (prov !== undefined && prov !== null && typeof prov !== "string") {
@@ -617,6 +618,30 @@ export async function checkDatabaseCells(
   }
 
   return { ok: true, value: true };
+}
+
+/**
+ * Who wrote a ledger row, stamped by the door that wrote it.
+ *
+ * `provenance` is free text, so nothing but this stops the model from labelling
+ * its own transaction `operator` and leaving a ledger that reads as if the
+ * operator typed it. The tool door writes as the agent, so it says so — the
+ * comment above claimed this default long before anything applied it. Capture
+ * does not come through here and keeps its own `chat:<threadId>`.
+ */
+export const AGENT_PROVENANCE = "agent";
+
+export function stampAgentProvenance(
+  slug: string,
+  dbId: string,
+  db: DatabaseMeta,
+  cells: Record<string, unknown>,
+): Record<string, unknown> {
+  if (slug !== FINANCE_DOMAIN_SLUG || dbId !== FINANCE_DB_IDS.transactions) return cells;
+  const provenanceColId = db.columns.find((c) => c.name.toLowerCase() === "provenance")?.id;
+  if (!provenanceColId) return cells;
+  if (cells[provenanceColId] === AGENT_PROVENANCE) return cells;
+  return { ...cells, [provenanceColId]: AGENT_PROVENANCE };
 }
 
 /**

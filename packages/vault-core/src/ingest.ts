@@ -241,6 +241,12 @@ export async function lookupExternalId(
   slug: string,
   dbId: string,
   externalId: string,
+  /**
+   * The row being updated, when there is one. An update carries the row's whole
+   * cell set, so its own external_id comes back with it; without this the
+   * dedupe finds the row itself and refuses every update to a synced row.
+   */
+  excludeRowId?: string,
 ): Promise<boolean> {
   if (!externalId) return false;
   const res = await listRows(root, slug, dbId);
@@ -252,6 +258,7 @@ export async function lookupExternalId(
     (c) => c.name.toLowerCase() === "external_id" || c.id === "external_id",
   )?.id;
   return res.value.some((r) => {
+    if (excludeRowId && r.id === excludeRowId) return false;
     const cells = r.cells as Record<string, unknown>;
     // Check the external_id column specifically
     if (externalIdColId && cells[externalIdColId] === externalId) return true;

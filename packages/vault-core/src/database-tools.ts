@@ -26,6 +26,7 @@ import {
   describePayeeIssues,
   listRows,
   normaliseFinancePayeeCells,
+  stampAgentProvenance,
   upsertRow,
   validateRowCells,
 } from "./domain-databases.ts";
@@ -45,6 +46,45 @@ import { lookupExternalId } from "./ingest.ts";
 import { vaultPaths } from "./paths.ts";
 
 const INSERT_ROWS_MAX = 200;
+
+/**
+ * What the model may write into one cell, one name, one option.
+ *
+ * Nothing else bounds these: the connected door caps one request at 1 MiB, but
+ * a cell is unbounded and a database can be written again and again, so one
+ * oversized cell rides in every `list_rows` reply (500 rows a page), in every
+ * `list_databases` schema, and in every Decision card the operator has to read.
+ * 32 KiB of text is several pages of prose, far past any note the vault holds;
+ * names and options are labels. The operator's own Data page is untouched —
+ * this is the tool path only.
+ */
+const TOOL_TEXT_CELL_MAX_CHARS = 32 * 1024;
+const TOOL_LABEL_MAX_CHARS = 200;
+
+/** The first text cell past the cap, named as the model knows it. */
+function oversizedCell(
+  db: DatabaseMeta,
+  cells: Record<string, unknown>,
+): string | null {
+  for (const col of db.columns) {
+    if (col.type !== "text") continue;
+    const value = cells[col.id];
+    if (typeof value === "string" && value.length > TOOL_TEXT_CELL_MAX_CHARS) {
+      return (
+        `Column ${col.name} holds ${value.length} characters; one cell may hold ` +
+        `${TOOL_TEXT_CELL_MAX_CHARS}. Shorten it, or keep the long text in a page.`
+      );
+    }
+  }
+  return null;
+}
+
+/** The same cap for a name or a select option. */
+function oversizedLabel(what: string, value: string): string | null {
+  return value.length > TOOL_LABEL_MAX_CHARS
+    ? `${what} is ${value.length} characters; the limit is ${TOOL_LABEL_MAX_CHARS}`
+    : null;
+}
 
 /**
  * A table that arrives with more columns than this was almost certainly built
@@ -518,6 +558,8 @@ async function validateNewDatabaseColumns(
       return { ok: false, result: fail("VALIDATION", `Column ${columnNumber}: name is required`) };
     }
     const name = spec.name.trim();
+    const longName = oversizedLabel(`Column ${columnNumber}: the name`, name);
+    if (longName) return { ok: false, result: fail("VALIDATION", longName) };
     if (seenNames.has(name.toLowerCase())) {
       return {
         ok: false,
@@ -552,6 +594,16 @@ async function validateNewDatabaseColumns(
         };
       }
       options = spec.options.map(String);
+    }
+    const longOption = options?.find((option) => option.length > TOOL_LABEL_MAX_CHARS);
+    if (longOption !== undefined) {
+      return {
+        ok: false,
+        result: fail(
+          "VALIDATION",
+          `Column ${columnNumber}: an option is ${longOption.length} characters; the limit is ${TOOL_LABEL_MAX_CHARS}`,
+        ),
+      };
     }
     if (type === "select" && (!options || options.length < 1)) {
       return {
@@ -952,7 +1004,6 @@ export async function executeDatabaseTool(
         String(args.databaseId),
         rawCellMap,
       );
-      const cellMap = normalisedPayee.cells;
       const payeeWarnings = describePayeeIssues(normalisedPayee.issues);
       const databaseId = String(args.databaseId);
       const rowId = isNonEmptyString(args.id) ? String(args.id) : null;
@@ -961,18 +1012,31 @@ export async function executeDatabaseTool(
       if (!db.ok) return engineError(db.error);
       const dbMeta = db.value;
 
+      // A ledger row says who wrote it, and this door writes as the agent.
+      const cellMap = stampAgentProvenance(
+        domainSlug,
+        databaseId,
+        dbMeta,
+        normalisedPayee.cells,
+      );
+      const oversized = oversizedCell(dbMeta, cellMap);
+      if (oversized) return fail("VALIDATION", oversized);
+
       const conflict = await checkConflicts(root, domainSlug, dbMeta, rowId, cellMap);
       if (conflict) return conflict;
 
       // Dedup reuses the ingest predicate, keyed on external_id alone, so the
       // agent's rule cannot drift from the path it mirrors. A chat-posted row
-      // carries external_id: null and is correctly not rejected by this.
+      // carries external_id: null and is correctly not rejected by this. The
+      // row being updated is excluded: an update carries the row's whole cell
+      // set, so its own external_id comes back with it and would otherwise
+      // make every synced row uneditable.
       const externalIdColId = dbMeta.columns.find(
         (c) => c.name.toLowerCase() === "external_id" || c.id === "external_id",
       )?.id;
       const externalId = externalIdColId ? cellMap[externalIdColId] : undefined;
       if (typeof externalId === "string" && externalId) {
-        if (await lookupExternalId(root, domainSlug, databaseId, externalId)) {
+        if (await lookupExternalId(root, domainSlug, databaseId, externalId, rowId ?? undefined)) {
           return fail("VALIDATION", `An external_id of ${externalId} already exists in this database`);
         }
       }
@@ -1090,6 +1154,8 @@ export async function executeDatabaseTool(
       }
       const { slug: domainSlug } = live;
       const name = String(args.name).trim();
+      const longName = oversizedLabel("The database name", name);
+      if (longName) return fail("VALIDATION", longName);
 
       // Prevention belongs with the tool, not only with the prompt. The
       // companion minted four "Supplement log" tables because "call
@@ -1200,6 +1266,15 @@ export async function executeDatabaseTool(
       // mints the column id itself, so the Decision cannot name a column. The
       // column spec lives in the body, which is what the operator approves.
       const name = String(args.name).trim();
+      const longName = oversizedLabel("The column name", name);
+      if (longName) return fail("VALIDATION", longName);
+      const longOption = options?.find((option) => option.length > TOOL_LABEL_MAX_CHARS);
+      if (longOption !== undefined) {
+        return fail(
+          "VALIDATION",
+          `An option is ${longOption.length} characters; the limit is ${TOOL_LABEL_MAX_CHARS}`,
+        );
+      }
       const body: DatabaseDecisionBody = {
         op: "add-column",
         name,
@@ -1455,10 +1530,18 @@ export async function executeDatabaseTool(
           databaseId,
           draftCellMap,
         );
-        const cellMap = normalisedPayee.cells;
+        const cellMap = stampAgentProvenance(
+          domainSlug,
+          databaseId,
+          dbMeta,
+          normalisedPayee.cells,
+        );
         for (const warning of describePayeeIssues(normalisedPayee.issues)) {
           batchPayeeWarnings.add(warning);
         }
+
+        const oversized = oversizedCell(dbMeta, cellMap);
+        if (oversized) return prefixRowError(rowNumber, oversized);
 
         const typed = await validateRowCells(root, domainSlug, databaseId, cellMap);
         if (!typed.ok) return prefixRowError(rowNumber, typed.error);
