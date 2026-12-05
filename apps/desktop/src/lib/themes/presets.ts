@@ -2,11 +2,13 @@ import { isDarkBackground, mix } from "./color.ts";
 import type { ForgeSkin, SkinColors } from "./types.ts";
 
 /**
- * The Nous theme, taken verbatim from Hermes Desktop's bundled presets
- * (`apps/shared/src/theme-presets.ts` + `apps/desktop/src/themes/presets.ts`).
- * Hermes ships it as its product identity — `nous` is its `DEFAULT_SKIN_NAME` —
- * so LifeQuest carries the same name and the same palette rather than a
- * re-derivation, and a user moving between the two apps sees one look.
+ * The Nous theme, from Hermes Desktop's bundled presets
+ * (`apps/shared/src/theme-presets.ts` + `apps/desktop/src/themes/presets.ts`),
+ * where it is the product identity `DEFAULT_SKIN_NAME`. LifeQuest carries the
+ * name and the blue inks, and the night palette is Hermes's verbatim. The day
+ * neutrals are deliberately re-seated: beside Forge's day mat, Hermes's
+ * near-white grey read as pale, so the day ladder sinks to Forge's luminance
+ * band while keeping Nous's cool hue (see the day palette below).
  *
  * It ships no font opinion: Hermes's theme model keeps layout, sizing, radius
  * and typography out of the palette (`types.ts`: "Everything else ...
@@ -16,7 +18,10 @@ import type { ForgeSkin, SkinColors } from "./types.ts";
 
 /* ── Nous ────────────────────────────────────────────────────────────────────
  * "GitHub chrome, Nous blue accent." A fork of the GitHub VS Code theme with
- * only the accent family re-seeded; every neutral is upstream GitHub's.
+ * only the accent family re-seeded. Night keeps every upstream neutral; day
+ * drops its near-white greys into Forge's day band (`#eaedf2` mat, `#eceff3`
+ * rail, `#edf0f4` quiet fill, `#c9d1d9` hairline) so the two light themes sit
+ * at the same depth. The sheet, the inks and the blue family stay Nous's.
  *
  * Two seeds, one hue. `#0053fd` is the brand colour and reads 5.4:1 on the
  * light sidebar, but only 3.6:1 on the near-black dark one, so dark carries
@@ -62,21 +67,30 @@ export const nousSkin: ForgeSkin = {
    * `background`, which renders the layout GitHub actually has.
    */
   colors: {
-    background: "#f6f8fa", // Hermes `sidebarBackground` — the mat/rail tone
+    /**
+     * Hermes's day page white is the sheet; its grey sidebar is the mat. The
+     * greys here are **not** upstream literals any more: the operator's Forge
+     * day mat is a real step off white, and beside it Nous's `#f6f8fa` read as
+     * almost white. The day neutrals therefore sink to Forge's luminance band
+     * (`#eaedf2` mat, `#edf0f4` quiet fill, `#c9d1d9` hairline) while staying
+     * cool and on Nous's hue. The white sheet and the blue inks are unchanged,
+     * so it still reads as Nous — just no longer paler than the app beside it.
+     */
+    background: "#eaedf2", // the mat/rail tone, re-seated to Forge's day band
     foreground: "#1f2328",
-    card: "#ffffff", // Hermes `background` — the sheet
+    card: "#ffffff", // Hermes `background` — the sheet stays white
     cardForeground: "#1f2328",
-    muted: "#f6f6f6",
-    mutedForeground: "#656d76",
+    muted: "#edf0f4",
+    mutedForeground: "#5f6771",
     popover: "#ffffff",
     popoverForeground: "#1f2328",
     primary: NOUS_BLUE,
     primaryForeground: "#ffffff",
     secondary: "#deeaff",
     secondaryForeground: "#1f2328",
-    accent: "#e3edff",
+    accent: "#d3e1f7",
     accentForeground: "#1f2328",
-    border: "#d0d7de",
+    border: "#c9d1d9",
     input: "#ffffff",
     ring: NOUS_BLUE,
     midground: NOUS_BLUE,
@@ -84,10 +98,10 @@ export const nousSkin: ForgeSkin = {
     composerRing: NOUS_BLUE,
     destructive: "#cf222e",
     destructiveForeground: "#ffffff",
-    sidebarBackground: "#f6f8fa",
-    sidebarBorder: "#d0d7de",
+    sidebarBackground: "#eceff3",
+    sidebarBorder: "#c9d1d9",
     userBubble: "#dae7fd",
-    userBubbleBorder: "#d0d7de",
+    userBubbleBorder: "#c9d1d9",
   },
   darkColors: {
     background: NOUS_NIGHT_PAGE,
@@ -185,143 +199,176 @@ export const graphiteSkin: ForgeSkin = {
   },
 };
 
-/** Forge — cooling forge: steel, ash, and low embers. */
+/* ── Forge ──────────────────────────────────────────────────────────────────
+ * "Cooling steel and ash, one ember burning through." Forge always had the right
+ * ingredients — near-black steel, a single ember — but it mixed the ember into
+ * every structural line and tinted fill, so the whole window sat in the same
+ * muddy brown. This is the Nous recipe applied to Forge's palette: deep neutral
+ * greys do the structure, the ladder does the depth, and the ember is spent on
+ * one thing — the highlight.
+ *
+ * The ladder is the shipped one. At night the page is the deepest ink, cards and
+ * popovers step up off it, and the rail wears the quiet band between them. By
+ * day the mat sinks below the paper. The neutral greys carry a trace of warmth
+ * (the forge is cooling, not cold), but they are greys: every border, seam and
+ * quiet fill is a neutral step, never a brown wash.
+ *
+ * Two ember seeds, one hue, exactly as Nous has two blues. `#B4471F` is the day
+ * brand: dark enough for white text and for links on paper. Dark takes the same
+ * hue to `#FFA45C` — the shipped Forge *highlight* pushed one step toward its
+ * saturated seed so the raised key's 14px label clears AA when the primary is
+ * mixed 56% into the page. The highlight itself (`#FFB56B`) stays on the
+ * surfaces it was tuned for: the Q emblem, accent text and the tinted fills.
+ * `primaryForeground` is then a near-black ember ink, not white: the glow is the
+ * surface, and the text is the coal.
+ *
+ * The tinted surfaces are the one place the ember is allowed to mix into the
+ * greys. They are declared here as literals, the way Nous declares its blue
+ * surfaces, so the selected row and the composer stay ember-tinted without the
+ * border, the rail, the page or the cards picking the tint up.
+ */
+const FORGE_HIGHLIGHT = "#FFB56B";
+const FORGE_EMBER = "#FFA45C";
+const FORGE_EMBER_DEEP = "#B4471F";
+const FORGE_EMBER_INK = "#241307";
+const FORGE_EMBER_TEXT = "#FFC78E";
+
 const FORGE_LIGHT = {
-  background: "#F0EEEA",
-  card: "#F8F7F5",
-  primary: "#B4532A",
-  accent: "#E86A33",
-  highlight: "#9A4A24",
-  text: "#1E1E22",
-  muted: "#6E6C68",
+  /** The mat: warm grey paper, one step under the sheet. */
+  background: "#F0EDE7",
+  /** The sheet and cards: the lit surface. */
+  card: "#FBFAF8",
+  foreground: "#1B1917",
+  muted: "#F2F0EC",
+  mutedForeground: "#6B6660",
+  popover: "#FFFFFF",
+  primary: FORGE_EMBER_DEEP,
+  primaryForeground: "#FFFFFF",
+  /** The ember mixed into paper, never a brown border. */
+  secondary: "#FBE7D9",
+  secondaryForeground: "#7A3415",
+  accent: "#F6DBC8",
+  accentForeground: "#6F2F12",
+  border: "#D8D0C6",
+  input: "#CDBBAE",
+  ring: "#C2531F",
+  destructive: "#B3261E",
+  sidebarBackground: "#F2EFE9",
+  sidebarBorder: "#D8D0C6",
+  userBubble: "#FFFFFF",
+  userBubbleBorder: "#1B1917",
+  success: "#2F7A4A",
+  info: "#3D6F94",
 } as const;
 
-/**
- * Night on the cooling floor: the page canvas is the deepest ink (`background`),
- * and `card` is the one step above it that the cards and the panels wear. The day
- * palette runs the other way — there the mat sinks below the paper — because night
- * inverts the ladder in every skin.
- */
 const FORGE_DARK = {
-  background: "#111214",
-  card: "#1A1D22",
-  primary: "#A8552D",
-  accent: "#E86A33",
-  highlight: "#FFB56B",
-  text: "#F3F3F3",
-  muted: "#8B8B8B",
+  /** The page: the deepest ink in the window. */
+  background: "#0A0A0B",
+  /** Cards and panels: one clear step up, still nearly black. */
+  card: "#141416",
+  foreground: "#F4F2EF",
+  /** The quiet band between the page and the cards; the rail wears it. */
+  muted: "#101012",
+  mutedForeground: "#918D88",
+  popover: "#1B1B1E",
+  primary: FORGE_EMBER,
+  primaryForeground: FORGE_EMBER_INK,
+  /** The ember in the dark: a deep coal-brown fill, ember text. */
+  secondary: "#33200F",
+  secondaryForeground: FORGE_EMBER_TEXT,
+  accent: "#402713",
+  accentForeground: FORGE_HIGHLIGHT,
+  border: "#36353A",
+  input: "#3E3D43",
+  ring: FORGE_EMBER,
+  destructive: "#D93A3F",
+  sidebarBackground: "#0A0A0B",
+  sidebarBorder: "#36353A",
+  userBubble: "#2A160A",
+  userBubbleBorder: "#4A2A16",
+  success: "#74C69D",
+  info: "#8AB4F8",
 } as const;
-
-/**
- * The quiet ink between the page and the cards: the dock's own bottom action band
- * (`.chat-panel__actions`), the hover fills, and — because night hangs the mat on
- * this band — the rail and the titlebar too. Both read as one material rather than
- * two greys that nearly match, and moving the band moves the frame with it.
- */
-const FORGE_DARK_BAND = mix(
-  FORGE_DARK.background,
-  FORGE_DARK.card,
-  0.36,
-);
-
-function forgeLine(
-  tokens: typeof FORGE_LIGHT | typeof FORGE_DARK,
-  pct: number,
-): string {
-  return mix(tokens.primary, tokens.background, (100 - pct) / 100);
-}
-
-/**
- * Dark structural lines need more luminance than primary-on-black alone
- * provides — blend a warmer ember ink so sidebars/cards stay readable.
- */
-function forgeDarkLine(pct: number): string {
-  const ink = mix(FORGE_DARK.primary, FORGE_DARK.highlight, 0.42);
-  return mix(ink, FORGE_DARK.background, (100 - pct) / 100);
-}
-
-function forgeSurface(
-  tokens: typeof FORGE_LIGHT | typeof FORGE_DARK,
-  pct: number,
-): string {
-  return mix(tokens.accent, tokens.card, (100 - pct) / 100);
-}
 
 export const forgeSkin: ForgeSkin = {
   name: "forge",
   label: "Forge",
-  description: "Cooling steel and ash with low ember glow — modern industrial warmth",
+  description: "Cooling steel and ash around one ember highlight",
   colors: {
     background: FORGE_LIGHT.background,
-    foreground: FORGE_LIGHT.text,
+    foreground: FORGE_LIGHT.foreground,
     card: FORGE_LIGHT.card,
-    cardForeground: FORGE_LIGHT.text,
-    muted: mix(FORGE_LIGHT.background, FORGE_LIGHT.card, 0.42),
-    mutedForeground: FORGE_LIGHT.muted,
-    popover: "#FFFFFF",
-    popoverForeground: FORGE_LIGHT.text,
+    cardForeground: FORGE_LIGHT.foreground,
+    muted: FORGE_LIGHT.muted,
+    mutedForeground: FORGE_LIGHT.mutedForeground,
+    popover: FORGE_LIGHT.popover,
+    popoverForeground: FORGE_LIGHT.foreground,
     primary: FORGE_LIGHT.primary,
-    primaryForeground: "#FFFFFF",
-    secondary: forgeSurface(FORGE_LIGHT, 14),
-    secondaryForeground: FORGE_LIGHT.highlight,
-    accent: forgeSurface(FORGE_LIGHT, 26),
-    accentForeground: FORGE_LIGHT.highlight,
-    border: forgeLine(FORGE_LIGHT, 14),
-    input: forgeLine(FORGE_LIGHT, 20),
-    ring: FORGE_LIGHT.accent,
-    midground: FORGE_LIGHT.accent,
-    composerRing: FORGE_LIGHT.accent,
-    destructive: "#C43010",
+    primaryForeground: FORGE_LIGHT.primaryForeground,
+    secondary: FORGE_LIGHT.secondary,
+    secondaryForeground: FORGE_LIGHT.secondaryForeground,
+    accent: FORGE_LIGHT.accent,
+    accentForeground: FORGE_LIGHT.accentForeground,
+    border: FORGE_LIGHT.border,
+    input: FORGE_LIGHT.input,
+    ring: FORGE_LIGHT.ring,
+    midground: FORGE_LIGHT.ring,
+    composerRing: FORGE_LIGHT.ring,
+    destructive: FORGE_LIGHT.destructive,
     destructiveForeground: "#FFFFFF",
-    sidebarBackground: "#EBE8E4",
-    sidebarBorder: forgeLine(FORGE_LIGHT, 10),
+    sidebarBackground: FORGE_LIGHT.sidebarBackground,
+    sidebarBorder: FORGE_LIGHT.sidebarBorder,
     // Day composer / user bubble: paper white with a firm dark outline
-    userBubble: "#FFFFFF",
-    userBubbleBorder: FORGE_LIGHT.text,
-    composerForeground: FORGE_LIGHT.text,
-    composerPlaceholder: mix(FORGE_LIGHT.muted, "#FFFFFF", 0.22),
-    success: "#2F7A4A",
-    info: "#3D6F94",
+    userBubble: FORGE_LIGHT.userBubble,
+    userBubbleBorder: FORGE_LIGHT.userBubbleBorder,
+    composerForeground: FORGE_LIGHT.foreground,
+    composerPlaceholder: "#8A8279",
+    success: FORGE_LIGHT.success,
+    info: FORGE_LIGHT.info,
   },
   darkColors: {
     background: FORGE_DARK.background,
-    foreground: FORGE_DARK.text,
+    foreground: FORGE_DARK.foreground,
     card: FORGE_DARK.card,
-    cardForeground: FORGE_DARK.text,
+    cardForeground: FORGE_DARK.foreground,
     // The quiet band the mat reads: the rail and the titlebar wear the dock's own
     // bottom action row's ink, a step under the cards and clear of the page.
-    muted: FORGE_DARK_BAND,
-    mutedForeground: FORGE_DARK.muted,
-    popover: "#1E2229",
-    popoverForeground: FORGE_DARK.text,
+    muted: FORGE_DARK.muted,
+    mutedForeground: FORGE_DARK.mutedForeground,
+    popover: FORGE_DARK.popover,
+    popoverForeground: FORGE_DARK.foreground,
     primary: FORGE_DARK.primary,
-    primaryForeground: FORGE_DARK.text,
-    secondary: forgeSurface(FORGE_DARK, 16),
-    secondaryForeground: FORGE_DARK.highlight,
-    accent: forgeSurface(FORGE_DARK, 28),
-    accentForeground: FORGE_DARK.highlight,
-    border: forgeDarkLine(28),
-    input: forgeDarkLine(34),
-    ring: FORGE_DARK.accent,
-    midground: FORGE_DARK.accent,
-    composerRing: FORGE_DARK.accent,
-    destructive: "#D64545",
-    destructiveForeground: FORGE_DARK.text,
-    sidebarBorder: forgeDarkLine(30),
-    userBubble: FORGE_DARK.card,
-    userBubbleBorder: forgeDarkLine(42),
-    success: "#5A9E6F",
-    info: "#6B8FA8",
+    primaryForeground: FORGE_DARK.primaryForeground,
+    secondary: FORGE_DARK.secondary,
+    secondaryForeground: FORGE_DARK.secondaryForeground,
+    accent: FORGE_DARK.accent,
+    accentForeground: FORGE_DARK.accentForeground,
+    border: FORGE_DARK.border,
+    input: FORGE_DARK.input,
+    ring: FORGE_DARK.ring,
+    midground: FORGE_EMBER_TEXT,
+    // The line/shadows use the mid ember rather than the highlight: the focus
+    // ring can glow, but a hairline at full `#FFB56B` would draw every seam.
+    composerRing: "#E86A33",
+    destructive: FORGE_DARK.destructive,
+    destructiveForeground: "#FFFFFF",
+    sidebarBackground: FORGE_DARK.sidebarBackground,
+    sidebarBorder: FORGE_DARK.sidebarBorder,
+    userBubble: FORGE_DARK.userBubble,
+    userBubbleBorder: FORGE_DARK.userBubbleBorder,
+    success: FORGE_DARK.success,
+    info: FORGE_DARK.info,
     /**
      * The brand's own lockup inks, and the one palette that overrides the
-     * derived trio: both words in the same light cream, the Q emblem in ember.
-     * They are the colours the operator settled the mark on, and they are what
-     * the night studio draws; the day palette derives (dark ink for both words,
-     * brand primary for the emblem) so it never paints cream on paper. Every
-     * other skin derives from its own palette.
+     * derived trio: both words in the same light cream, the Q emblem in the
+     * highlight. They are the colours the operator settled the mark on, lifted
+     * to the theme's own ember so the emblem is the same light as the accent.
+     * The day palette derives (dark ink for both words, brand primary for the
+     * emblem) so it never paints cream on paper. Every other skin derives from
+     * its own palette.
      */
     logoLife: "#F8E5C8",
-    logoIcon: "#C66A3D",
+    logoIcon: FORGE_HIGHLIGHT,
     logoUest: "#F8E5C8",
   },
 };

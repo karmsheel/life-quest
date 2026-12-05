@@ -12,7 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Forge refresh and Nous day re-seat.**
+  branch: `feat/forge-theme-refresh` · scope: `apps/desktop/src/lib/themes/presets.ts`,
+  `apps/desktop/e2e/daily-note.tsx` (mode query), the new `theme-palette` rig, `DESIGN.md` and
+  the Settings wiki page · proof: `lifequest-e2e <worktree> tests/theme-palette-e2e.test.ts` +
+  `apps/desktop/e2e/artifacts/theme-palette.json` and `theme-palette-{forge-night,forge-day,nous-day}.png`
+  · plan: the color contract in [`DESIGN.md`](DESIGN.md) §Forge/§Nous.
+
+The ordered queue is under **Next**.
 
 ## Next
 

@@ -88,8 +88,17 @@ import "@/styles/global.css";
 // to paint in the palette they run rather than in the base tokens. The driver may
 // name that palette (`?skin=nous`) when the feature under review is one operator's
 // theme; the helper persists it so ThemeProvider's first render agrees.
-const requestedSkin = new URLSearchParams(location.search).get("skin");
-const skinName = applyAppSkin("dark", requestedSkin);
+const query = new URLSearchParams(location.search);
+const requestedSkin = query.get("skin");
+const requestedMode = query.get("mode") === "light" ? "light" : "dark";
+// ThemeProvider reads this key on its first render; without it the mode set by
+// `applyAppSkin` below is immediately overwritten by the stored default.
+try {
+  localStorage.setItem("lifequest-theme", requestedMode);
+} catch {
+  /* ignore */
+}
+const skinName = applyAppSkin(requestedMode, requestedSkin);
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
