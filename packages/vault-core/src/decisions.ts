@@ -1890,6 +1890,28 @@ async function applyApprovedBody(
         if (!rowId) {
           return { ok: false, error: "A delete Decision needs a rowId", terminal: false };
         }
+        // Staleness guard, the same rule the upsert branch applies below: a
+        // Decision proposed against a row that has moved on must not delete the
+        // newer state the operator never saw on the card.
+        if (typeof body.expectedUpdatedAt === "string" && body.expectedUpdatedAt) {
+          const current = await getRow(rootPath, domainSlug, databaseId, rowId);
+          if (!current.ok) {
+            return {
+              ok: false,
+              error: `Row changed: the row this Decision proposed against is gone (${rowId})`,
+              terminal: true,
+            };
+          }
+          if (current.value.updatedAt !== body.expectedUpdatedAt) {
+            return {
+              ok: false,
+              error:
+                `Row changed since this was proposed (expected ${body.expectedUpdatedAt}, ` +
+                `found ${current.value.updatedAt}). Re-read the row and propose again.`,
+              terminal: true,
+            };
+          }
+        }
         const deleted = await deleteRow(rootPath, domainSlug, databaseId, rowId);
         if (!deleted.ok) {
           // The row is gone for good: a retry cannot find it either.
