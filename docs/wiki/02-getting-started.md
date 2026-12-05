@@ -26,7 +26,7 @@ the install.
 
 This page gets one vault open with a companion answering, names the two things
 that delay that — no usable companion configuration, and a folder that is not a
-vault — and then walks the first five minutes of a 0.4.3 vault. Neither one
+vault — and then walks the first five minutes of a 0.4.4 vault. Neither one
 holds the app: the studio opens and the rail names what is missing. The feature
 pages teach the surfaces themselves.
 
@@ -85,10 +85,10 @@ npm run release
 
 | Asset | What it is |
 |---|---|
-| `LifeQuest-0.4.3-setup.exe` | NSIS installer. Per-user, assisted, and it asks where to install; it creates desktop and Start menu shortcuts |
-| `LifeQuest-0.4.3-win-x64.zip` | Portable build: extract it and run `LifeQuest.exe` |
+| `LifeQuest-0.4.4-setup.exe` | NSIS installer. Per-user, assisted, and it asks where to install; it creates desktop and Start menu shortcuts |
+| `LifeQuest-0.4.4-win-x64.zip` | Portable build: extract it and run `LifeQuest.exe` |
 
-The version comes from `apps/desktop/package.json` (`0.4.3`). The build prints
+The version comes from `apps/desktop/package.json` (`0.4.4`). The build prints
 each file's size and SHA-256, and writes `release/release-manifest.json`.
 
 On a private unsigned build, Windows SmartScreen may warn on first launch.
