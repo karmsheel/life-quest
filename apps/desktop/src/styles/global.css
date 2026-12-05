@@ -2082,10 +2082,13 @@ a {
    be used, so it does not cover the page or take the focus — it sits in the
    page's own column, above the masthead, and leaves the rail's build number as
    the quiet way to ask about updates at any other moment. The accent fill is the
-   same "there is something for you to do" ink the rail's glowing chip wears. */
+   same "there is something for you to do" ink the rail's glowing chip wears.
+   Dot, sentence, button and cross are one centred group: the band spans the whole
+   page column, so left-aligning them strands the offer at the far edge. */
 .update-banner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.65rem;
   flex: 0 0 auto;
   min-height: 2.4rem;
