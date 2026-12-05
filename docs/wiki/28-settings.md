@@ -82,10 +82,14 @@ the values inside a vault.
 The shipped themes are **Forge** (the startup default), **Nous**, and
 **Graphite**. Each ships a day and a night palette; Nous Classic, Midnight, Ember,
 Cyberpunk and Mono are retired (their stored names fold onto Forge, Nous or
-Graphite on read, and stars survive the rename). Nous keeps GitHub's chrome and
-bright-blue accent, but its night palette is seated on the page-darkest ladder:
-the page takes GitHub's darkest ink, the cards step up, and the rail sits between
-them, so it reads as deep as Forge's night. A theme with only one palette —
+Graphite on read, and stars survive the rename). Forge is cooling steel and ash
+around one ember highlight: neutral warm greys under a near-black page at night,
+warm paper by day, with the ember spent on the primary, icons and the selected
+row rather than on every border. Nous keeps GitHub's chrome and bright-blue
+accent; its night palette is seated on the page-darkest ladder, so the page takes
+GitHub's darkest ink, the cards step up, and the rail sits between them. Its day
+neutrals are re-seated to Forge's depth, so the two light themes read level
+instead of Nous looking washed out beside Forge. A theme with only one palette —
 an installed theme, since every shipped one has both — is wearable in the palette
 it has; when the switch asks for the palette it does not have, the window hands
 itself to the fallback theme, **Nous**, in the requested mode. The day/night
