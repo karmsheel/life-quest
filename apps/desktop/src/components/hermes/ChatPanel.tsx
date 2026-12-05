@@ -49,6 +49,7 @@ import { copyText } from "@/lib/clipboard";
 import { useComposerSendKey } from "@/lib/composer-send";
 import { api } from "@/lib/ipc";
 import { pageLabelFor } from "@/lib/page-context";
+import { isReviewCadenceRoute } from "@/lib/review-context";
 import { WING_LABELS, wingForPath } from "@/components/shell/wing";
 import {
   linkHost,
@@ -63,6 +64,8 @@ import {
   shortModelLabel,
 } from "@/components/hermes/ComposerModelControls";
 import { OnboardingCards } from "@/components/hermes/OnboardingCards";
+import { ReviewSourcesTray } from "@/components/hermes/ReviewSourcesTray";
+import { useBoundReviewJournal } from "@/components/hermes/useBoundReviewJournal";
 import { PhoneDraftStrip } from "@/components/hermes/PhoneDraftStrip";
 import { ChatShortcutsPage } from "@/components/hermes/ChatShortcutsPage";
 import { ChatDisplayPage } from "@/components/hermes/ChatDisplayPage";
@@ -1158,6 +1161,15 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    */
   const contextCount = contextCards.length;
   const lastContextCount = useRef(0);
+  /** The page pill starts out of context on the five Review cadence pages. */
+  const reviewPage = isReviewCadenceRoute(pageContext.route);
+  /**
+   * The review this chat is bound to, if it is an interview, and the period's
+   * journal days. One read feeds the whole context row: the tray's label, its
+   * journal disclosure and its review header. Absent for an ordinary chat.
+   */
+  const boundReviewJournal = useBoundReviewJournal(sessionId);
+  const reviewTray = !continuable && boundReviewJournal.binding !== null;
 
   /**
    * When the composer is handed the caret: the panel opens, a surface swaps in,
@@ -2929,21 +2941,23 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               >
                 {/*
                   Everything the next turn can be given, above the field, on
-                  one line: the cards this chat is about and the page pill.
-                  Neither is something either side said, and both stay until
-                  the operator takes them off. The page pill used to sit in the
-                  composer's bottom-left corner; the model and thinking picks
-                  took that spot, so the two context pills now share the row
-                  above the box.
+                  one line. Three arrangements share it:
 
-                  A continued chat drops only the cards: the WebSocket door
-                  carries the prompt only, so a card that looked "in context"
-                  there would be a promise the turn cannot keep. The page pill
-                  stays on the row in its "not sent" state, and the composer's
-                  one-line note says why.
+                  - A review interview gets one tray. Its label is the period's
+                    journal count (what the interview already carries) and its
+                    state word is the page's, because the page starts out of
+                    context there. The tray holds the review, the journal, the
+                    cards and the page control, so a review chat never has to
+                    explain an exception in a lone pill.
+                  - An ordinary chat keeps the card pills and the page pill it
+                    always had.
+                  - A continued chat drops the cards and the tray: the
+                    WebSocket door carries the prompt only. The page pill stays
+                    in its "not sent" state, and the composer's one-line note
+                    says why.
                 */}
                 <div className="chat-panel__contexts" data-testid="chat-context-pills">
-                  {contextCards.length > 0 && !continuable
+                  {contextCards.length > 0 && !continuable && !reviewTray
                     ? contextCards.map((card) => (
                         <div
                           key={card.pin.id}
@@ -2971,60 +2985,88 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       ))
                     : null}
                   {/*
+                    The review interview's tray: the period it is bound to, the
+                    journal days it carries, the cards this chat is about, and
+                    the page's own on/off control. It replaces the loose card
+                    and page pills for this chat, so the page's review-page
+                    default is explained where it is toggled rather than in a
+                    lone pill. A continued chat never carries the pack, so the
+                    tray is absent rather than promising a context the turn
+                    would not honour.
+                  */}
+                  {reviewTray ? (
+                    <ReviewSourcesTray
+                      journal={boundReviewJournal}
+                      pageContext={pageContext}
+                      setPageContextOn={setPageContextOn}
+                      cards={contextCards}
+                      removeCardContext={removeCardContext}
+                    />
+                  ) : null}
+                  {/*
                     The screen the next turn will quote, beside the card pills.
                     It defaults to on and re-arms on every navigation, because
                     the failure it answers is an agent that offered to build a
-                    card the screen was already showing. The operator can turn
-                    it off — sometimes the question is about something else —
+                    card the screen was already showing. The five Review cadence
+                    pages are the one exception: an interview is about the
+                    period, so those pages start out of context and the pill
+                    says why in its off state. The operator can turn it off
+                    anywhere — sometimes the question is about something else —
                     and the pill stays on the line in its off state, because a
                     control that vanished when used could not be turned back
                     on. A continued chat never carries the screen: the pill is
                     disabled and reads "not sent" rather than promising state
                     the turn would not honour.
                   */}
-                  <button
-                    type="button"
-                    className="chat-panel__page"
-                    data-state={pageContext.on && !continuable ? "on" : "off"}
-                    data-testid="chat-page-context"
-                    data-continued-disabled={continuable ? "true" : undefined}
-                    disabled={continuable}
-                    aria-pressed={pageContext.on && !continuable}
-                    aria-label={
-                      continuable
-                        ? continuedPageReason
-                        : pageContext.on
-                          ? `Page context on: the ${pageContext.label} screen rides your next message`
-                          : `Page context off: the ${pageContext.label} screen will not be sent`
-                    }
-                    title={
-                      continuable
-                        ? continuedPageReason
-                        : pageContext.on
-                          ? `The ${pageContext.label} screen is sent with your message — click to stop sending it`
-                          : `The ${pageContext.label} screen is not sent — click to send it again`
-                    }
-                    onClick={() => setPageContextOn(!pageContext.on)}
-                  >
-                    {pageContext.on && !continuable ? (
-                      <Eye size={12} aria-hidden />
-                    ) : (
-                      <EyeOff size={12} aria-hidden />
-                    )}
-                    <span
-                      className="chat-panel__page-label"
-                      data-testid="chat-page-context-label"
+                  {!reviewTray ? (
+                    <button
+                      type="button"
+                      className="chat-panel__page"
+                      data-state={pageContext.on && !continuable ? "on" : "off"}
+                      data-testid="chat-page-context"
+                      data-continued-disabled={continuable ? "true" : undefined}
+                      disabled={continuable}
+                      aria-pressed={pageContext.on && !continuable}
+                      aria-label={
+                        continuable
+                          ? continuedPageReason
+                          : pageContext.on
+                            ? `Page context on: the ${pageContext.label} screen rides your next message`
+                            : reviewPage
+                              ? `Page context off: the ${pageContext.label} screen will not be sent. Review pages start out of context.`
+                              : `Page context off: the ${pageContext.label} screen will not be sent`
+                      }
+                      title={
+                        continuable
+                          ? continuedPageReason
+                          : pageContext.on
+                            ? `The ${pageContext.label} screen is sent with your message — click to stop sending it`
+                            : reviewPage
+                              ? `The ${pageContext.label} screen is not sent — review pages start out of context. Click to send this one.`
+                              : `The ${pageContext.label} screen is not sent — click to send it again`
+                      }
+                      onClick={() => setPageContextOn(!pageContext.on)}
                     >
-                      {pageContext.label}
-                    </span>
-                    <span className="chat-panel__page-kind">
-                      {continuable
-                        ? "not sent"
-                        : pageContext.on
-                          ? "in context"
-                          : "off"}
-                    </span>
-                  </button>
+                      {pageContext.on && !continuable ? (
+                        <Eye size={12} aria-hidden />
+                      ) : (
+                        <EyeOff size={12} aria-hidden />
+                      )}
+                      <span
+                        className="chat-panel__page-label"
+                        data-testid="chat-page-context-label"
+                      >
+                        {pageContext.label}
+                      </span>
+                      <span className="chat-panel__page-kind">
+                        {continuable
+                          ? "not sent"
+                          : pageContext.on
+                            ? "in context"
+                            : "off"}
+                      </span>
+                    </button>
+                  ) : null}
                 </div>
                 {/*
                   The attachments waiting to ride this chat's next turn, above the

@@ -11106,6 +11106,266 @@ button.chat-panel__activity-line:hover {
   color: var(--muted);
 }
 
+/* The review interview's context, as one tray on the context row. Its trigger
+   says what the interview already carries (the period's journal count) and
+   whether the page is going out with it; pressing it opens the inventory. The
+   tray is the only pill on a review chat's row, so it may take a little more
+   width than the page pill, but it still shrinks and ellipsizes on a narrow
+   dock. */
+.chat-panel__tray {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.chat-panel__tray-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  max-width: 14rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: var(--bg-muted);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__tray-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.chat-panel__tray-pill:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__tray-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.chat-panel__tray-pill-kind {
+  flex: none;
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* The page is on: the one word that is a state rather than a count wears the
+   accent, so the row answers "is the screen going out?" without opening. */
+.chat-panel__tray-pill[data-page="on"] .chat-panel__tray-pill-kind {
+  color: var(--accent);
+}
+
+.chat-panel__tray-caret {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__tray-pill[data-state="open"] .chat-panel__tray-caret {
+  transform: rotate(180deg);
+}
+
+/* The inventory. It opens upward over the transcript because the composer is
+   the bottom of the panel; a year of journal days scrolls inside it rather than
+   growing the dock's control row. */
+.chat-panel__tray-pop {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: min(19rem, 80vw);
+  max-height: min(24rem, 60vh);
+  padding: 0.6rem 0.65rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-panel__tray-eyebrow {
+  margin: 0;
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.chat-panel__tray-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.chat-panel__tray-sub {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.chat-panel__tray-note {
+  margin: 0;
+  font-size: 0.66rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.chat-panel__tray-divider {
+  height: 1px;
+  margin: 0.1rem 0;
+  background: var(--border);
+}
+
+.chat-panel__tray-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.chat-panel__tray-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.chat-panel__tray-label {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.chat-panel__tray-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.chat-panel__tray-link,
+.chat-panel__tray-action {
+  flex: none;
+  padding: 0.1rem 0.2rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.chat-panel__tray-link:hover,
+.chat-panel__tray-action:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.chat-panel__tray-action {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  border-radius: var(--radius-pill);
+  color: var(--fg);
+}
+
+.chat-panel__tray-action[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chat-panel__tray-link:focus-visible,
+.chat-panel__tray-action:focus-visible,
+.chat-panel__tray-card-remove:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__tray-days {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  max-height: 8rem;
+  margin: 0;
+  padding: 0 0 0 1.3rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.chat-panel__tray-day {
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
+.chat-panel__tray-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-panel__tray-card {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.chat-panel__tray-card-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
+.chat-panel__tray-card-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chat-panel__tray-card-remove:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
 .chat-panel__receipt {
   display: inline-flex;
   align-items: center;

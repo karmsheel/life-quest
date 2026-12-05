@@ -15,19 +15,20 @@ import {
 } from "./review-availability.ts";
 import { getReview, getReviewNotebook } from "./reviews.ts";
 import { vaultPaths } from "./paths.ts";
-import type {
-  DailyNote,
-  Goal,
-  LifeEvent,
-  LiveDay,
-  MapEvent,
-  PeriodPack,
-  Result,
-  ReviewAvailability,
-  ReviewCadence,
-  ReviewRecord,
-  Task,
-  WeekStartDay,
+import {
+  REVIEW_PACK_DAILY_NOTE_CAP,
+  type DailyNote,
+  type Goal,
+  type LifeEvent,
+  type LiveDay,
+  type MapEvent,
+  type PeriodPack,
+  type Result,
+  type ReviewAvailability,
+  type ReviewCadence,
+  type ReviewRecord,
+  type Task,
+  type WeekStartDay,
 } from "./types.ts";
 
 type PeriodPackSettings = {
@@ -294,8 +295,10 @@ export async function getPeriodPack(
   const CAP_EVENTS = 80;
   const CAP_LIVE_DAYS = 62;
   // A quarter's worth of notes: full bodies, and enough of them to cover a
-  // quarterly review without dumping a whole year of prose into the turn.
-  const CAP_DAILY_NOTES = 92;
+  // quarterly review without dumping a whole year of prose into the turn. The
+  // number is shared with the composer's journal chip, which says how many
+  // days the turn really carries.
+  const capDailyNotes = REVIEW_PACK_DAILY_NOTE_CAP;
 
   if (log.length > CAP_LOG) {
     log = log.slice(0, CAP_LOG);
@@ -313,10 +316,10 @@ export async function getPeriodPack(
     liveDays = liveDays.slice(0, CAP_LIVE_DAYS);
     truncated = true;
   }
-  if (dailyNotes.length > CAP_DAILY_NOTES) {
+  if (dailyNotes.length > capDailyNotes) {
     // Keep the most recent days: a capped yearly review wants the end of the
     // year it is looking back on, not January.
-    dailyNotes = dailyNotes.slice(-CAP_DAILY_NOTES);
+    dailyNotes = dailyNotes.slice(-capDailyNotes);
     truncated = true;
   }
 

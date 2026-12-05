@@ -246,8 +246,10 @@ and carries no area of its own.
    another card to add it; the chat holds up to **three** cards at once.
 3. Each held card keeps its ring and gets its own pill above the composer,
    carrying the card's name and the words **in context**, in the order you
-   picked it. Click a fourth card and nothing is added: a status line says
-   **Three cards are already in the chat context — take one out first.**
+   picked it. In a review interview the cards live inside the context tray
+   instead — the tray's **Cards** row names each one and its `×` takes it out.
+   Click a fourth card and nothing is added: a status line says **Three cards are
+   already in the chat context — take one out first.**
 4. Click empty board space — the board's background, its header text, the gap
    between cards — and every card leaves the context at once. Pressing another
    surface (the chat dock, the rail, another page) leaves the context alone.

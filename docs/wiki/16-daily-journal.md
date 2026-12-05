@@ -198,6 +198,9 @@ These rules are the Daily Notes law:
   not happened.
 - The Review page shows the same notes in its **Daily notes in this period** panel, read
   directly from the window. See [Reviews](./18-reviews.md).
+- An open review interview names the count in its context tray — **7 journal days** —
+  and the tray lists the days. The page starts **off** there, because the interview is
+  about the period rather than the report being written.
 
 ### Analyze note
 

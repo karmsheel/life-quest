@@ -12,6 +12,7 @@ import { useLocation } from "react-router-dom";
 import type { Pin } from "@lifequest/vault-core";
 import { isSheetPath } from "@/components/shell/useSheetBackground";
 import { pageLabelFor } from "@/lib/page-context";
+import { defaultPageContextOn } from "@/lib/review-context";
 import { useVault } from "@/state/VaultProvider";
 import type { HermesSession } from "@/vite-env";
 import type { SessionIcon } from "@/state/session-icons";
@@ -227,6 +228,11 @@ type ChatDockContextValue = {
    * saying "this is what I am looking at now", and the page they just arrived
    * on is the one they will ask about. Turning the pill off is about the screen
    * in front of them, so it does not survive the walk to the next one.
+   *
+   * The five Review cadence pages are the one exception: an interview is about
+   * the period, not the report being written, so those pages start out of
+   * context and the operator sends one deliberately if they want it. Analytics
+   * and every other page keep the ordinary default.
    */
   pageContext: { route: string; label: string; on: boolean };
   setPageContextOn: (on: boolean) => void;
@@ -316,7 +322,9 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   const contextCardsRef = useRef<ChatCardContext[]>([]);
   const [livePinIds, setLivePinIds] = useState<string[]>([]);
   const { pathname } = useLocation();
-  const [pageContextOn, setPageContextOn] = useState(true);
+  const [pageContextOn, setPageContextOn] = useState(() =>
+    defaultPageContextOn(pathname),
+  );
 
   /**
    * The page the operator was last on, with sheets taken out.
@@ -331,6 +339,10 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
 
   // The page changed, so the page in context changed with it: the operator is
   // looking at something new, and the pill says so from the moment it draws.
+  // The default is the page's own — the five Review cadence pages start out
+  // of context, everything else starts in it — and a sheet asks the page
+  // underneath, because a sheet is a surface over that page rather than a new
+  // one.
   //
   // A walk to a different page also ends full-screen chat. The mode trades the
   // page away for the dock, so a press that lands on another page is the
@@ -339,9 +351,11 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   // rather than an address-bar rule: opening or closing a sheet leaves the page
   // where it was, and the mode with it.
   useEffect(() => {
-    setPageContextOn(true);
-    const before = lastPagePath.current;
     const sheet = isSheetPath(pathname);
+    setPageContextOn(
+      defaultPageContextOn(sheet ? lastPagePath.current : pathname),
+    );
+    const before = lastPagePath.current;
     if (!sheet) lastPagePath.current = pathname;
     if (sheet || isSheetPath(before)) return;
     if (before !== pathname) setFocusState(false);

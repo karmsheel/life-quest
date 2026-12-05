@@ -249,9 +249,11 @@ See [Getting started](./02-getting-started.md).
 blocks and shown on the Pages page. See [Pages](./21-pages.md).
 
 **Page context** — the fact that the companion is told what the page in front of
-the operator is showing. Every page is in context by default; the operator can
-take the current page out of context, and it comes back on the next page opened.
-See [Companion](./24-companion.md).
+the operator is showing. Every page is in context by default, except the five
+Review cadence pages, which start out of context because the review's period
+pack is the subject; the operator can take the current page out of context, and
+it follows the next page's own default when that page opens. See
+[Companion](./24-companion.md).
 
 **Page menu** — the three-dot menu in the top-right corner of a lockable page. Its
 first item is the lock; the page's own actions follow (for example **Pin board**,

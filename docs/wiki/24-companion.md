@@ -388,8 +388,9 @@ The thread draws pictures in both directions.
 | **Steer** / **Queue** | Appear while a turn is running and the field has text: put the words into the live turn, or line them up to run next. |
 | **Attach a file** | The plus at the bottom left. Attaches any media or file as a general attachment, several per pick; chips wait above the field, each removable with **Remove "<name>"**. With the Finance kit installed and the Financial area live, a JPEG or PNG chip also carries **Use as receipt**: the picture's original is stored for the ledger, the turn cites that stored file, and the picture moves into the receipt chip in the control row. |
 | Receipt chip (**Remove receipt**) | The picture the next turn will carry as a receipt, in the control row beside the plus: its thumbnail, file name and size, and **Remove receipt**. One receipt rides one turn; **Use as receipt** on a second picture replaces it, and a refused promotion leaves the waiting receipt where it was. |
-| Page pill (**in context** / **off**) | Whether the screen in front of you rides the next turn. Sits on the context line above the field, beside the card pills. On by default; click to take the page out of context. |
-| Card pills (**in context**) | One pill per dashboard card in context, in the order added, up to three, on the same line as the page pill above the field. The `x` is **Remove "<card name>" from context**. |
+| Page pill (**in context** / **off**) | Whether the screen in front of you rides the next turn. Sits on the context line above the field, beside the card pills. On by default everywhere except the five Review cadence pages, where a review interview replaces it with the tray below. Click to take the page out of context or put it back. |
+| Review context tray (**N journal days** / **page off**) | A review interview's one context control. Its label is the period's daily-note count and its state word is the page's; press it for the review and scope, the journal days, the cards this chat is about, and **Send this page** / **Stop sending**. It follows the chat, not the page, and is absent from an ordinary chat. |
+| Card pills (**in context**) | One pill per dashboard card in context, in the order added, up to three, on the same line as the page pill above the field. The `x` is **Remove "<card name>" from context**. A review interview keeps its cards inside the context tray instead. |
 | Model pill / thinking pill | Two borderless chips at the bottom left, beside **Attach a file** and separated by a hairline: the chat's model and how hard it thinks. Choosing a model saves it on the chat's Hermes session, so it governs every later turn; with no pick the pill names the model the chat already runs on. Hermes serves a catalog; Pi's menu follows its endpoint. Absent when the companion offers no catalog. |
 
 The model and thinking pills, **Attach a file**, the page
@@ -402,6 +403,14 @@ The page context is quoted as the operator's own data, fenced as untrusted, with
 budget of 4,000 characters and table/list caps. The card context is made on the
 Dashboard: click a card to put it in the chat's context, click it again to take it
 out, up to three — see [Dashboard](./06-dashboard.md).
+
+A review cadence page — **Daily** through **Yearly** — starts out of context:
+the interview is about the period, and the rendered page is the report being
+written. In a review interview the page and card pills give way to one context
+tray: the journal count and the page's state at a glance, the review, days,
+cards and page control inside. The page is not sent until **Send this page**;
+the tray is absent on a continued chat, where the pack does not ride either. See
+[Reviews](./18-reviews.md).
 
 The receipt bytes never come back to the renderer: main stores the original for
 the vault, builds a smaller copy for the model, and the turn cites the stored

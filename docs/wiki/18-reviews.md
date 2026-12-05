@@ -645,7 +645,9 @@ drafted. An area scope filters log, tasks, goals and events to that area;
 daily notes stay unscoped because a note belongs to no area. Doctrine is not
 in the pack, and the pack carries no table rows — the only database figures are
 the ones the metric definitions and your own custom fences name. Lists are capped
-and a `truncated` flag says so.
+and a `truncated` flag says so. The composer's context tray counts the same
+capped list, so its **N journal days** is what the turn actually carries rather
+than what the period happens to hold.
 
 Planning stubs. `planning/{cadence}/{period}.md` holds frontmatter only —
 `cadence`, `period`, `updatedAt`, `scopes` with companion session ids — and no
@@ -668,6 +670,17 @@ one general review of the day, an area review opens on that area's section of
 this period's life review, and the life review opens once the areas are done and
 asks for the summary across them. The chat opens on the session — the review
 page itself never pastes the pack into the transcript.
+
+Riding the interview. A Review cadence page starts out of context: the screen is
+the report being written, and quoting it back at the model would add the
+report's own chrome to a pack that already holds the period. The interview's
+context line is one tray: its label is how many of the period's daily notes the
+chat carries — **7 journal days** on a weekly with seven notes, **1 journal
+day** on a daily — and its state word is the page's, **off** until the operator
+presses **Send this page**. The tray names the review and scope, lists the days,
+holds any cards and carries the page control. It follows the chat, not the
+page: the same interview opened on the Dashboard still shows it, and an ordinary
+chat on the Review page never does (it keeps the page pill).
 
 Every write is logged. Starting a review, writing one, marking a scope done,
 unlocking, and applying an approved locked-review change each append a life-log
