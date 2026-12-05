@@ -199,4 +199,19 @@ The earlier multi-user **Next.js + Prisma + SQLite** host lives under [`archive/
 
 ## License
 
-Private / unpublished unless otherwise noted.
+LifeQuest is free software under the **GNU Affero General Public License, version 3 or
+later** (`AGPL-3.0-or-later`). Copyright (C) 2026 Karmsheel Ramsugit.
+
+You may run it, read it, change it, and share it. If you hand it to someone else — as a
+binary, or as a service they reach over a network — you must hand them the source too, under
+the same terms. That is the point: a life-management tool that people trust with their
+private life should never be turned into a closed product.
+
+See [`LICENSE`](LICENSE) for the full text. It is the license, not a summary.
+
+Two things the license does not cover, and both are deliberate:
+
+- **The name.** [`TRADEMARK.md`](TRADEMARK.md) — the mark is excluded from the grant, so a
+  modified build has to ship under its own name.
+- **Contributions.** [`CONTRIBUTING.md`](CONTRIBUTING.md) — DCO sign-off, inbound equals
+  outbound. No CLA, so the project cannot be relicensed away from the AGPL.
