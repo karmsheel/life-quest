@@ -140,7 +140,7 @@ taken: the welcome screen for an open, the editor's error line for a save.
 
 | Store | Path | Rules |
 |---|---|---|
-| General chat attachments | `attachments/files/<uuid>/<name>` | 25 MB; one safe segment; active content (HTML, XHTML, SVG, JS, shell scripts, executables, portables) refused; containment and symlink checks |
+| General chat attachments | `attachments/files/<uuid>/<name>` | 25 MB; one safe segment; active content (HTML, XHTML, SVG, JS, shell scripts, executables, portables) refused by its declared type and by the extension the name keeps; containment and symlink checks |
 | Images library | `images/files/<uuid>.<ext>`, indexed by `images/library.json` | PNG, JPEG, GIF or WebP sniffed from the bytes; 8 MB; the display name is a label, never a path |
 | Vision board | `images/board.json` | Typed blocks; 1,000 blocks, 2 MB document cap |
 | Notebox attachments | `.lifequest/signal-chain/files/<uuid>.<ext>` | One image per capture, same sniff-and-bound rules |
@@ -302,8 +302,11 @@ when the operator runs it from the page. The URL is the operator's.
 - **No key in the vault.** Both companion keys live in OS-sealed storage under
   `%APPDATA%\LifeQuest`; a key typed into a form goes to main, not the renderer.
 - **No executable content in the vault through the chat.** An attachment of an
-  active-content type (HTML, XHTML, SVG, JavaScript, shell scripts, executables,
-  portables) is refused, not renamed or stripped.
+  active-content type (HTML, XHTML, SVG, JavaScript, shell scripts, `.bat`,
+  `.cmd`, `.ps1`, `.vbs`, `.lnk`, `.reg`, executables, installers, portables) is
+  refused, not renamed or stripped — and the check reads the extension the file
+  keeps, not only the type the renderer declares, because the OS maps `.js`,
+  `.bat` and `.ps1` to `text/plain`. The same rule guards a database `file` cell.
 - **No silent restore.** Restoring from `books.json` is Settings → Vault →
   **Books**: arm **Allow restore** for that area and press the destructive
   **Restore books**; the row disarms itself after a restore. The engine validates

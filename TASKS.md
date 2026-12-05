@@ -12,7 +12,15 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **The vault refuses active content by the extension a file keeps, not only by
+  its declared type.**
+  branch: `room/security-sweep-k8pa` · scope: `packages/vault-core/src/file-policy.ts`,
+  `packages/vault-core/src/domain-databases.ts`,
+  `apps/desktop/electron/attachment-store.ts`,
+  `apps/desktop/tests/vault-file-policy.test.ts`, `docs/wiki/29-security.md` · proof:
+  `node --experimental-strip-types --test tests/vault-file-policy.test.ts` writes
+  `apps/desktop/e2e/artifacts/vault-file-policy.json` · plan: the security sweep's
+  "unsafe input handling" pass.
 
 ## Next
 
