@@ -37,8 +37,9 @@ before 2026-11-27 cite `PRODUCT.md`, which is now [`PRD.md`](PRD.md).
 
 | Doc | Description |
 |-----|-------------|
-| [BERD systems phase 1](docs/superpowers/specs/2026-09-02-berd-systems-phase-1-design.md) | CSS-native design contract |
-| [BERD visuals phase 2](docs/superpowers/specs/2026-09-03-berd-visuals-phase-2-design.md) | Canvas/sheet, concentric radii, pill buttons |
+| [Design contract, phase 1](docs/superpowers/specs/2026-09-02-berd-systems-phase-1-design.md) | Historical. Layered tokens and a closed primitive menu. The living contract is DESIGN.md |
+| [Studio visuals, phase 2](docs/superpowers/specs/2026-09-03-berd-visuals-phase-2-design.md) | Historical. Canvas and sheet, concentric radii, pill buttons |
+| [Cloudroom feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md) | Labeled UI, UX, and infrastructure ideas taken from Cloudroom |
 | [Three-pane studio](docs/superpowers/specs/2026-09-04-three-pane-studio-design.md) | Rail, main, and chat as separate 12px cards |
 | [Glass chrome](docs/superpowers/specs/2026-09-12-glass-chrome-design.md) | Quiet frost on rail and chat; main stays paper |
 | [Local vault (Electron) design](docs/superpowers/specs/2026-07-19-local-vault-electron-design.md) | Current product host & vault layout |

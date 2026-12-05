@@ -8,7 +8,7 @@
 **Does not supersede:** MCP tool bus, map command `actor: "agent"`, agent lock, Personnel hire roster (left as a stub)  
 **Follow-up (out of this spec):** hire/import of the user’s other Hermes gateways
 
-**Reference:** [Hermes programmatic integration](https://hermes-agent.nousresearch.com/docs/developer-guide/programmatic-integration), [API server](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server), [Profiles](https://hermes-agent.nousresearch.com/docs/user-guide/profiles); Berd’s host/harness split ([block/berd](https://github.com/block/berd)) as product analogy, not a runtime.
+**Reference:** [Hermes programmatic integration](https://hermes-agent.nousresearch.com/docs/developer-guide/programmatic-integration), [API server](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server), [Profiles](https://hermes-agent.nousresearch.com/docs/user-guide/profiles). The host/harness split (LifeQuest owns the room, the companion owns the loop) is the product analogy, not a runtime. See [DESIGN.md](../../../DESIGN.md).
 
 ---
 

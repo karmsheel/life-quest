@@ -4,11 +4,24 @@ This is the normative design contract for the shipped studio. It says which name
 
 Last verified: 2026-12-01 · LifeQuest 0.4.1 · screenshots captured 2026-11-21 to 2026-12-01 from rigs run on `master`.
 
-**Scope and sources:** `apps/desktop/src/styles/tokens.css` (all token values and the day/night blocks), `apps/desktop/src/styles/global.css` (the component CSS the values dress), the operator wiki pages [The studio](docs/wiki/03-the-studio.md) and [Customizations](docs/wiki/37-customizations.md), [PRD.md](PRD.md) for product context and [VISION.md](VISION.md) for brand personality. The contract started as [BERD systems phase 1](docs/superpowers/specs/2026-09-02-berd-systems-phase-1-design.md) and [BERD visuals phase 2](docs/superpowers/specs/2026-09-03-berd-visuals-phase-2-design.md); **BERD** is block/berd's published design contract, used here as a systems reference (layered tokens, a closed primitive menu, enforcement) plus a selected subset of its visuals (canvas/sheet ladder, concentric radii, pill buttons) — never its gray workbench, glass chrome or dot-grid.
+**Scope:** `apps/desktop/src/styles/tokens.css` (all token values and the day/night blocks), `apps/desktop/src/styles/global.css` (the component CSS the values dress), the operator wiki pages [The studio](docs/wiki/03-the-studio.md) and [Customizations](docs/wiki/37-customizations.md), [PRD.md](PRD.md) for product context and [VISION.md](VISION.md) for brand personality. Token layers, a closed primitive menu, and the canvas/sheet ladder are LifeQuest's contract. They are not a license to import another product's chrome.
+
+## Where the studio learns
+
+LifeQuest is not a clone of any of these. Each one contributes a behavior. The look stays the paper studio in this file.
+
+| Source | Take | Leave |
+|---|---|---|
+| **Obsidian** | The vault is a folder of files the operator owns. Markdown, wiki links, and a way to jump to a record by name. | A plugin marketplace, the graph as the home, and a freeform layout with no prescribed files. |
+| **Notion** | Pages and databases live beside the prose. A page is blocks. The operator's own tables are part of the same space. | A hosted workspace, multiplayer, and Notion's chrome. |
+| **DeepSeek** | The chat is quiet. Reasoning is a disclosure. The answer is what the page shows. | A chatbot as the product, and a second column of chain-of-thought. |
+| **Harness** | The agent runtime stays a harness. Pi and Hermes keep the loop, the tools, and the login. LifeQuest is the host: the vault, the doors, and the studio. | A coding-agent IDE, and any agent that writes the vault without the Decision rules. |
+| **Cloudroom** | A chat is a thread with its own history, a visible queue, a place to inspect what the agent is changing, and loops that can stay quiet. The labeled list is [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md). | Cloud sandboxes, teleport, credits, a git branch per chat, and a second runtime. |
+| **Hermes Desktop** | The `nous` palette, so the two apps share a look, and palette-only skins. The companion is a profile you can also open beside the studio. | Hermes as the product. A theme does not carry layout, radius, or type. |
 
 ## The vibe
 
-**North Star: grounded life studio.** One warm paper sheet sitting on a mat, with the rail, the page and the companion's dock reading as parts of the same desk. It is quiet and dense but never cramped — the chrome is useful, the copy is plain, and the work surface stays calm enough to use every day. It is not a chatbot wrapper, a dark terminal, a metrics dashboard, a habit-tracker scoreboard, a game HUD, a marketing page in product chrome, or BERD's gray workbench.
+**North Star: grounded life studio.** One warm paper sheet sitting on a mat, with the rail, the page and the companion's dock reading as parts of the same desk. It is quiet and dense but never cramped — the chrome is useful, the copy is plain, and the work surface stays calm enough to use every day. It is not a chatbot wrapper, a dark terminal, a metrics dashboard, a habit-tracker scoreboard, a game HUD, a marketing page in product chrome, a gray workbench, or glass and a dot-grid laid over the page.
 
 | Do | Don't |
 | --- | --- |
@@ -268,7 +281,7 @@ The shared primitives live in `apps/desktop/src/components/ui/`; features use th
 - Do not paint the sidebar divider with `--border`, as a background fill, or from a skin.
 - Do not let a theme file ship code, CSS, scripts, arbitrary layout, markup, imagery, a shader or a stylesheet; it names declared enums only, and at most references a picture already in the profile's `backgrounds/`.
 - Do not hide the way out: window controls, the Settings entry and the preview bar are outside every theme.
-- Do not make LifeQuest feel like a chatbot wrapper, dark terminal, metrics dashboard, marketing site, habit-tracker scoreboard, game HUD, or BERD's gray workbench.
+- Do not make LifeQuest feel like a chatbot wrapper, dark terminal, metrics dashboard, marketing site, habit-tracker scoreboard, game HUD, gray workbench, or glass and a dot-grid laid over the page.
 
 ## Appendix: Theme File v2, R4 composition, history
 

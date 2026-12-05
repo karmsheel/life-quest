@@ -91,6 +91,12 @@ gateway it did not start. The two doors bind loopback only; ports are overridabl
 `LIFEQUEST_E2E`. A page can be taken out of the companion's context, but every page is in
 context by default ([`LAWS/COMPANION.md`](LAWS/COMPANION.md)).
 
+The split is the harness idea, shared with Cloudroom and Hermes Desktop: the harness owns the
+loop, LifeQuest owns the room. The room is the vault, the doors, and the studio. Transcripts
+are the exception. `ChatSessionsProvider` reads them from the gateway and keeps no copy. Owning
+that journal is the open gap; the labeled list is
+[`docs/research/2026-11-27-cloudroom-feature-analysis.md`](docs/research/2026-11-27-cloudroom-feature-analysis.md).
+
 ### 3. Boot
 
 ```

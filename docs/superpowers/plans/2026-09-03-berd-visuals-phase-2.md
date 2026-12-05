@@ -1,5 +1,7 @@
 # BERD Visuals Phase 2 Implementation Plan
 
+> Superseded as a source. The living design contract is [DESIGN.md](../../../DESIGN.md). This plan is history. Do not treat the external system it cites as current.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Restyle LifeQuest onto a warm canvas/sheet ladder, concentric 6/12/18/24 radii, and pill buttons, using the existing shell DOM.

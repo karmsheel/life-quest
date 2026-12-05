@@ -3,7 +3,7 @@
 **Date:** 2026-09-04  
 **Status:** Approved — implementation plan at docs/superpowers/plans/2026-09-04-three-pane-studio.md  
 **Product:** LifeQuest — local-first life-management studio  
-**Depends on:** [BERD Visuals Phase 2](./2026-09-03-berd-visuals-phase-2-design.md)
+**Depends on:** [Studio visuals phase 2](./2026-09-03-berd-visuals-phase-2-design.md)
 
 Phase 2 put nav, main, and chat on **one** 24px paper sheet with a 20px mat. That reads as a large inner rectangle and wastes edge space. This spec splits the studio into three cards on a tighter desk.
 
@@ -11,7 +11,7 @@ Phase 2 put nav, main, and chat on **one** 24px paper sheet with a 20px mat. Tha
 
 ## 1. Purpose
 
-The vault-open chrome should look like three paper cards on the canvas: rail, main app, Hermes chat. Corners are tighter. The mat is thinner. Identity stays Grounded life studio — not BERD glass panes.
+The vault-open chrome should look like three paper cards on the canvas: rail, main app, Hermes chat. Corners are tighter. The mat is thinner. Identity stays Grounded life studio — not glass panes.
 
 ### Success criteria
 

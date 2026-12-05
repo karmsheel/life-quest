@@ -88,6 +88,8 @@ The studio is not a sequential unlock quest.
 ## The studio is the work surface
 
 The daily surface is three paper panes on a canvas: rail, main, and chat.
+The studio learns from Obsidian, Notion, DeepSeek, the harness split, Cloudroom, and Hermes Desktop.
+It copies none of them. What each one contributes is in [DESIGN.md](DESIGN.md).
 Wings filter the rail, not page data.
 The domain switcher is the data filter for domain-scoped lists.
 Overview is a virtual lens, not a vault folder.
@@ -95,7 +97,7 @@ Chrome is useful, dense, and calm, except for the deadline pressure the operator
 LifeQuest does not look like a generic chatbot wrapper, a dark terminal, a habit-tracker scoreboard on Daily Schedule, or a game HUD.
 A pin board of spend and net worth is welcome, including on Overview after kit install.
 A Home that feels like a metrics terminal is not.
-It does not restyle toward BERD glass, dot-grid, or novelty-first AI visuals.
+It does not restyle toward glass chrome, a dot-grid, or novelty-first AI visuals.
 
 ## The companion serves the studio, and is not the product
 

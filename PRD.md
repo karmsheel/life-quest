@@ -51,6 +51,8 @@ AI visuals, oversized decorative cards, and vague assistant-magic copy.
 
 How those principles become tokens, components and motion is [`DESIGN.md`](DESIGN.md).
 
+**Design sources.** Obsidian, Notion, DeepSeek, the harness split, Cloudroom, and Hermes Desktop. DESIGN.md says what each one contributes and what it must not become. The labeled UI, UX, and infrastructure list against Cloudroom is [`docs/research/2026-11-27-cloudroom-feature-analysis.md`](docs/research/2026-11-27-cloudroom-feature-analysis.md).
+
 ## Jobs to be done
 
 1. Decide what the life is for (doctrine), then turn it into goals, projects, and today.

@@ -3,7 +3,7 @@
 **Date:** 2026-09-12  
 **Status:** Approved — implemented on master  
 **Product:** LifeQuest — local-first life-management studio  
-**Depends on:** [Three-pane studio](./2026-09-04-three-pane-studio-design.md), [BERD Visuals Phase 2](./2026-09-03-berd-visuals-phase-2-design.md)
+**Depends on:** [Three-pane studio](./2026-09-04-three-pane-studio-design.md), [Studio visuals phase 2](./2026-09-03-berd-visuals-phase-2-design.md)
 
 Three-pane studio paints rail, main, and chat as opaque `--card` panes. This spec frosts **floating chrome only** (nav rail and chat panel) with quiet `card-glass` over the warm mat. Main, Welcome, and the titlebar stay paper / canvas.
 
@@ -11,7 +11,7 @@ Three-pane studio paints rail, main, and chat as opaque `--card` panes. This spe
 
 ## 1. Purpose
 
-Rail and chat should read as frosted paper over the desk, not solid cards. Content stays opaque. Identity stays Grounded life studio — not BERD’s gray workbench or dot-grid.
+Rail and chat should read as frosted paper over the desk, not solid cards. Content stays opaque. Identity stays Grounded life studio — not a gray workbench or a dot-grid.
 
 ### Success criteria
 
