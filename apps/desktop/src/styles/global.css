@@ -10113,6 +10113,44 @@ a.home-mini-list__link:hover {
   word-break: break-word;
 }
 
+/* Answering the proposal from the card that raised it. The buttons sit under the
+   body, at the card's own scale, and the verdict replaces them once answered — a
+   Decision that has been resolved must not look answerable twice. */
+.chat-panel__decision-actions {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.45rem 0.5rem 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.chat-panel__decision-actions button {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.chat-panel__decision-actions button:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.chat-panel__decision-actions button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__decision-verdict {
+  margin: 0;
+  padding: 0.45rem 0.5rem 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
 /* The stamp and its copy control, under its message. Both are quiet: the copy
    icon is always present so the shortcut is discoverable, and it comes up to
    full ink on hover or focus rather than appearing from nowhere. */

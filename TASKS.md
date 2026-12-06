@@ -12,22 +12,18 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **The session journal — engine landed, dock wiring next.**
+- **The session journal — code complete, the dock rig is owed.**
   branch: `room/this-project-takes-a-strong-design-and-f-uzq3` · spec:
   [2026-12-05-session-journal](docs/superpowers/specs/2026-12-05-session-journal-design.md) ·
-  **done:** `packages/vault-core/src/session-journal.ts` (append with header + fsync, per-file
-  writer chain, four-state `readJournal`, torn-tail vs corrupt-middle, 64 KiB cap,
-  `queueJournalPrompt` receipt, terminal queue states) and its engine rig
-  `apps/desktop/tests/session-journal-e2e.test.ts` — green, artifact
-  `apps/desktop/e2e/artifacts/session-journal.json` · **left:** the IPC surface
-  (`sessionJournalRead` / `sessionJournalAppend` in `vite-env.d.ts`, preload, `main.ts`,
-  `electron/session-journal.ts`), `turnJournalRecord(turn)` in `lib/turn-timeline.ts` and the
-  settle append, `loadMessages` reading the journal first with the gateway as a hole-filler,
-  then LQ-UX-10's status line and refusal, LQ-UI-03's four rail states, and LQ-UI-05's
-  Approve/Reject on the Decision fence · **owed:** the dock rig
-  (`e2e/artifacts/session-journal.{json,png}`) and the law sentence *a chat's transcript MUST
-  outlive the harness that produced it* — that law lands with the first write, not with the
-  engine.
+  **done:** the engine and its rig (`tests/session-journal-e2e.test.ts`, artifact
+  `apps/desktop/e2e/artifacts/session-journal.json`), the IPC surface with `repair`, the dock's
+  write-on-settle and journal-first read, the status line and rail tags, the cannot-resume
+  refusal with Resume / New chat, Approve/Reject on the Decision fence, the law sentence, and the
+  wiki pages · **left:** the dock rig that opens (a) a chat whose gateway read fails but whose
+  journal has turns, (b) the cannot-resume refusal, (c) an approved Decision card — artifact
+  `e2e/artifacts/session-journal.{json,png}` — then the handover · **owed later:** reading the
+  gateway to recover turns another surface wrote (the journal hole-filler, deliberately behind
+  an explicit action), and `needs you` on the status line, which needs the pending count per chat.
 
 ## Next
 

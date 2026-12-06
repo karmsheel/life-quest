@@ -2799,6 +2799,17 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   onToggleFold={(turnId, open) => {
                     if (sessionId) chat.setTurnFoldOpen(sessionId, turnId, open);
                   }}
+                  onDecision={(decisionId, resolution) => {
+                    // One record, several doors: the card in the turn resolves
+                    // through the same call the Decisions sheet makes.
+                    void api()
+                      .decisionResolve(decisionId, resolution)
+                      .then((result) => {
+                        if (result.ok) return;
+                        chat.reportError(result.error);
+                      })
+                      .catch(() => undefined);
+                  }}
                 />
               </div>
             )}

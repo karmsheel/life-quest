@@ -39,6 +39,7 @@ export function TurnTimeline({
   copied,
   onCopy,
   onToggleFold,
+  onDecision,
 }: {
   turns: readonly TurnRecord[];
   capabilities: HarnessTurnCapabilities;
@@ -48,6 +49,14 @@ export function TurnTimeline({
   copied: TurnCopyState;
   onCopy: (bubbleId: string, content: string, label: string) => void;
   onToggleFold: (turnId: string, open: boolean) => void;
+  /**
+   * Answer a Decision from the card in the turn that filed it.
+   *
+   * The card is the surface where the work happened, so it is where the answer
+   * belongs — but it is not a second record: it calls the same resolve path the
+   * Decisions sheet and the phone call.
+   */
+  onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
 }) {
   return (
     <>
@@ -106,6 +115,8 @@ export function TurnTimeline({
                 companionName={companionName}
                 copied={copied}
                 onCopy={onCopy}
+                decisionIds={turn.decisionIds}
+                onDecision={onDecision}
               />
             ) : null}
             <TurnFooter turn={turn} capabilities={capabilities} latest={latest} />
@@ -136,6 +147,8 @@ function TurnBubble({
   companionName,
   copied,
   onCopy,
+  decisionIds,
+  onDecision,
 }: {
   id: string;
   role: "user" | "assistant";
@@ -147,6 +160,9 @@ function TurnBubble({
   companionName: string;
   copied: TurnCopyState;
   onCopy: (bubbleId: string, content: string, label: string) => void;
+  /** The Decisions this turn filed, in the order the fences appear. */
+  decisionIds?: string[];
+  onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
 }) {
   const copyOk = copied?.id === id && copied.ok;
   const copyFailed = copied?.id === id && !copied.ok;
@@ -166,6 +182,10 @@ function TurnBubble({
   // it, so a message with no pictures reads exactly as it always did.
   const segments = parseChatImages(prose);
   const [openFence, setOpenFence] = useState<number | null>(null);
+  // The verdicts this bubble has answered, by fence index. Local on purpose: the
+  // Decision is answered once, and the card must not offer the buttons again after
+  // the click — while the record itself lives in the Decisions file, not here.
+  const [decided, setDecided] = useState<Record<number, "approved" | "rejected">>({});
   return (
     <div
       className={`chat-panel__message chat-panel__message--${role}`}
@@ -252,12 +272,56 @@ function TurnBubble({
                     </span>
                   </button>
                   {open ? (
-                    <pre
-                      className="chat-panel__decision-body"
-                      data-testid="chat-decision-body"
-                    >
-                      {fence.body}
-                    </pre>
+                    <>
+                      <pre
+                        className="chat-panel__decision-body"
+                        data-testid="chat-decision-body"
+                      >
+                        {fence.body}
+                      </pre>
+                      {/* The answer lives where the work happened. The card is
+                          still one card on one record: these two buttons call the
+                          same resolve path the Decisions sheet does, and the
+                          verdict they show is local because the Decision is no
+                          longer this turn's business once it is answered. */}
+                      {decisionIds?.[index] && onDecision ? (
+                        decided[index] ? (
+                          <p
+                            className="chat-panel__decision-verdict"
+                            data-testid="chat-decision-verdict"
+                          >
+                            {decided[index] === "approved" ? "Approved" : "Rejected"}
+                          </p>
+                        ) : (
+                          <div className="chat-panel__decision-actions">
+                            <button
+                              type="button"
+                              data-testid="chat-decision-approve"
+                              onClick={() => {
+                                const decisionId = decisionIds[index];
+                                if (!decisionId) return;
+                                setDecided((prev) => ({ ...prev, [index]: "approved" }));
+                                onDecision(decisionId, "approved");
+                              }}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="chat-decision-reject"
+                              onClick={() => {
+                                const decisionId = decisionIds[index];
+                                if (!decisionId) return;
+                                setDecided((prev) => ({ ...prev, [index]: "rejected" }));
+                                onDecision(decisionId, "rejected");
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
               );
