@@ -86,8 +86,10 @@ import { ChatDockProvider, useChatDock } from "@/state/ChatDockProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import ActPage from "@/pages/ActPage";
+import AutomationsPage from "@/pages/AutomationsPage";
 import BlueprintsPage from "@/pages/BlueprintsPage";
 import ChartPage from "@/pages/ChartPage";
+import CustomizationsPage from "@/pages/CustomizationsPage";
 import DailySchedulePage from "@/pages/DailySchedulePage";
 import DataPage from "@/pages/DataPage";
 import DocumentsPage from "@/pages/DocumentsPage";
@@ -100,6 +102,7 @@ import PagesPage from "@/pages/PagesPage";
 import PersonnelPage from "@/pages/PersonnelPage";
 import ProjectsPage from "@/pages/ProjectsPage";
 import VisionPage from "@/pages/VisionPage";
+import { SHOWCASE_THEMES } from "@/lib/themes/showcase-themes";
 import { applyAppSkin } from "./apply-app-skin";
 import "@/styles/global.css";
 
@@ -1180,7 +1183,18 @@ const bridge: Record<string, unknown> = {
   // `ThemeProvider` iterates the list and registers a change subscription, so a
   // bare Proxy answer (`ok(null)` / a promise) would either throw on spread or
   // crash the tree when the "unsubscribe" is called. These are the real shapes.
-  themesList: () => ok([]),
+  // The workshop's real list: three of the bundled gallery files, as main seeds
+  // them into a profile, so `/customizations` draws its shipped rows instead of
+  // the empty state and the measure is judged on a page with real content in it.
+  // The kept file stays null, so the shell still wears the app's own skin.
+  themesList: () =>
+    ok(
+      SHOWCASE_THEMES.slice(0, 3).map((theme) => ({
+        file: `${theme.name}.json`,
+        raw: JSON.stringify(theme),
+        mtime: 1_760_000_000_000,
+      })),
+    ),
   themeGetState: () => ok({ keptFile: null }),
   themeSetKept: () => ok({ keptFile: null }),
   themeDelete: () => ok({ deleted: true }),
@@ -1274,6 +1288,16 @@ const ROUTES: { path: string; element: ReactNode }[] = [
   { path: "/projects", element: <ProjectsPage /> },
   { path: "/daily", element: <DailySchedulePage /> },
   { path: "/act", element: <ActPage /> },
+  /*
+   * The two workshops. They are not part of the fifteen-board sweep — that
+   * sweep's card and gap targets are the boards' — but the page measure is
+   * judged on them at an ultra-wide sheet, because they are the surfaces the
+   * operator named when asking for one: a list of files and a list of
+   * automations are read down, not across, and are exactly what a 2400px row
+   * ruins.
+   */
+  { path: "/customizations", element: <CustomizationsPage /> },
+  { path: "/automations", element: <AutomationsPage /> },
 ];
 
 /**

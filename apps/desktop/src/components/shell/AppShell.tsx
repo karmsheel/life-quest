@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { ChatPanel } from "@/components/hermes/ChatPanel";
 import { ChatSessionsProvider } from "@/state/ChatSessionsProvider";
 import { useChatDock } from "@/state/ChatDockProvider";
@@ -12,6 +12,7 @@ import { NavRail } from "./NavRail";
 import { SceneBackdrop } from "./SceneBackdrop";
 import { CompositionSlot } from "@/components/composition/CompositionSlot";
 import { PageCoverHold } from "./PageCoverHold";
+import { pageMeasureFor } from "./page-measure";
 import { WingProvider } from "./WingProvider";
 import { useChatColumn } from "./useChatColumn";
 import { MapYearProvider } from "@/state/MapYearProvider";
@@ -32,6 +33,13 @@ export function AppShell() {
   } = useChatDock();
   const { chrome } = useTheme();
   const { collapsed: navCollapsed, setPresent: setNavPresent } = useNavDock();
+  /*
+   * How much room this page may take. A board keeps the sheet; a page stops at
+   * `--page-measure` and centres (see `page-measure.ts` for which is which, and
+   * `global.css` for the rule). Read from the router, so the answer is the page
+   * actually drawing — while a sheet is up, that is still the page behind it.
+   */
+  const pageMeasure = pageMeasureFor(useLocation().pathname);
   // The tray itself: the frame the dock's column is solved in, and the element a
   // dragged width is written to.
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -140,6 +148,7 @@ export function AppShell() {
                   bar, or the chat panel sitting beside it.
                 */
                 data-page-context-root=""
+                data-page-measure={pageMeasure}
               >
                 {/* The page's own live view. While a sheet is over this page the
                     subtree keeps the revision and snapshot it last showed, so a
