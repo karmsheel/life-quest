@@ -437,6 +437,11 @@ type ChatSessionsContextValue = {
   openChatInNewTab: (id: string, session?: HermesSession, icon?: SessionIcon) => Promise<void>;
   resumeLast: () => Promise<void>;
   newChat: () => Promise<string | null>;
+  /**
+   * Rebuild a chat the vault's journal cannot vouch for: the damaged file is moved
+   * aside and the gateway is asked for whatever it still has.
+   */
+  resumeChat: (id: string) => Promise<void>;
   closeTab: (id: string) => void;
   patchSession: (id: string, patch: CompanionSessionPatch) => Promise<boolean>;
   deleteChat: (id: string) => Promise<void>;
@@ -1127,6 +1132,71 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       }
     },
     [applyJournal, runs, updateRun],
+  );
+
+  /**
+   * Resume a chat the journal cannot vouch for.
+   *
+   * The damaged file is moved aside — kept, never deleted — the gateway is asked
+   * for whatever it still has, and that answer is drawn. The adopted turns get
+   * written into a fresh journal by the settle effect, so the next open is a vault
+   * read again.
+   *
+   * If the gateway has nothing either, the chat stays refused: that is the honest
+   * answer, and the operator's other exit is a new chat.
+   */
+  const resumeChat = useCallback(
+    async (id: string) => {
+      const vault = vaultEpoch.current;
+      updateRun(id, (current) => (current.error === null ? current : { ...current, error: null }));
+      await Promise.resolve()
+        .then(() => api().sessionJournalRepair(id))
+        .catch(() => null);
+      if (vault !== vaultEpoch.current) return;
+
+      const result = await api().companionSessionMessages(id);
+      if (vault !== vaultEpoch.current) return;
+      if (!result.ok) {
+        updateRun(id, (current) => ({ ...current, error: result.error, journal: "unavailable" }));
+        return;
+      }
+
+      // The repaired file is empty, so this chat's turns have to be written again.
+      for (const key of [...journaled.current.keys()]) {
+        if (key.startsWith(`${id}\u0000`)) journaled.current.delete(key);
+      }
+
+      const transcript = result.value;
+      updateRun(id, (current) => {
+        if (current.sending) return current;
+        const messages: ChatMessage[] = transcript.flatMap((entry) =>
+          entry.role === "tool"
+            ? []
+            : [
+                {
+                  id: nextId(),
+                  role: entry.role as "user" | "assistant",
+                  content: entry.content,
+                  ...(entry.at === undefined ? {} : { at: entry.at }),
+                },
+              ],
+        );
+        return {
+          ...current,
+          messagesLoaded: true,
+          messages,
+          turns: buildTurnTimeline(transcript, {
+            sessionId: id,
+            ...(harnessRef.current ? { harness: harnessRef.current } : {}),
+          }),
+          liveTurnId: null,
+          journal: "missing",
+          journalReason: undefined,
+          error: null,
+        };
+      });
+    },
+    [updateRun],
   );
 
   /**
@@ -2684,6 +2754,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       openChat,
       openChatInNewTab,
       resumeLast,
+      resumeChat,
       newChat,
       closeTab,
       patchSession,
@@ -2729,6 +2800,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       patchSession,
       receiptOf,
       resumeLast,
+      resumeChat,
       runOf,
       runtimePins,
       sendMessage,

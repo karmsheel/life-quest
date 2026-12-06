@@ -672,3 +672,41 @@ export async function journalStatus(
       : { status: read.value.status },
   };
 }
+
+/**
+ * Move a damaged journal aside so the chat can be rebuilt.
+ *
+ * A file the reader refuses cannot be repaired by appending to it: the bad line
+ * stays where it is and every later read refuses again. So the operator's
+ * **Resume** renames it to `<id>.jsonl.damaged-<stamp>` — kept, never deleted,
+ * because it is the only record of turns the gateway may have already lost — and
+ * the next append writes a fresh file beside it.
+ *
+ * Returns null when there is nothing to archive, so a caller can call this
+ * without asking first.
+ */
+export async function archiveDamagedJournal(
+  root: string,
+  sessionId: string,
+  now: () => number = Date.now,
+): Promise<Result<{ archivedTo: string } | null>> {
+  let filePath: string;
+  try {
+    filePath = vaultPaths(root).sessionJournalJsonl(sessionId);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  return serialized(filePath, async () => {
+    const read = await readJournal(root, sessionId);
+    if (!read.ok) return read;
+    if (read.value.status !== "unavailable") return { ok: true as const, value: null };
+    const archivedTo = `${filePath}.damaged-${now()}`;
+    try {
+      await fs.rename(filePath, archivedTo);
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+    return { ok: true as const, value: { archivedTo } };
+  });
+}

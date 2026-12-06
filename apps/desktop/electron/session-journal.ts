@@ -24,6 +24,7 @@ import type {
 } from "@lifequest/vault-core";
 import {
   appendJournalRecord,
+  archiveDamagedJournal,
   journalStatus as engineJournalStatus,
   queueJournalPrompt,
   readJournal as engineReadJournal,
@@ -97,6 +98,21 @@ export function sessionJournalStatus(id: unknown): Promise<Result<{ status: Jour
   if (!sessionId) return Promise.resolve(badRequest("A chat id is required."));
   if (!root) return Promise.resolve(noVault());
   return engineJournalStatus(root, sessionId);
+}
+
+/**
+ * Move a damaged journal aside so the chat can be built again.
+ *
+ * The operator's **Resume** calls this, then re-reads the gateway: the damaged
+ * file keeps its turns under `.damaged-<stamp>`, and the adoption that follows
+ * writes a fresh one. Nothing is deleted.
+ */
+export function sessionJournalRepair(id: unknown): Promise<Result<{ archivedTo: string } | null>> {
+  const sessionId = requireId(id);
+  const root = getCurrentRoot();
+  if (!sessionId) return Promise.resolve(badRequest("A chat id is required."));
+  if (!root) return Promise.resolve(noVault());
+  return archiveDamagedJournal(root, sessionId);
 }
 
 const TURN_OUTCOMES: readonly JournalTurnOutcome[] = ["done", "stopped", "failed"];

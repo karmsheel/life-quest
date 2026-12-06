@@ -1305,6 +1305,9 @@ function registerIpcHandlers() {
   // outlives the harness that produced it.
   ipcMain.handle("session-journal:read", (_e, id: string) => journal.sessionJournalRead(id));
   ipcMain.handle("session-journal:status", (_e, id: string) => journal.sessionJournalStatus(id));
+  // Resume: a damaged journal is moved aside, never deleted, so the chat can be
+  // rebuilt from the gateway and written fresh.
+  ipcMain.handle("session-journal:repair", (_e, id: string) => journal.sessionJournalRepair(id));
   ipcMain.handle("session-journal:append", (_e, id: string, body: unknown, options?: { title?: unknown }) =>
     journal.sessionJournalAppend(id, body, options),
   );

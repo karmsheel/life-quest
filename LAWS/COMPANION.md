@@ -1,5 +1,10 @@
 The studio MUST open without waiting for the companion.
 
+A chat's transcript MUST outlive the harness that produced it: the vault keeps its own copy
+under `.lifequest/sessions/`, written as each turn settles, and a reload reads it before it
+asks the agent. A chat whose saved history cannot be read MUST refuse to send rather than
+continue on top of it.
+
 When the selected companion cannot start, the studio MUST answer with the built-in Pi companion.
 
 The companion MUST know what the page the operator is looking at is showing.

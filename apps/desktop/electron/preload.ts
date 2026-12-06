@@ -573,6 +573,8 @@ const lifequest = {
   // missing chat is never painted as an empty one.
   sessionJournalRead: (id: string) => ipcRenderer.invoke("session-journal:read", id),
   sessionJournalStatus: (id: string) => ipcRenderer.invoke("session-journal:status", id),
+  /** Move a damaged journal aside so the chat can be rebuilt from the gateway. */
+  sessionJournalRepair: (id: string) => ipcRenderer.invoke("session-journal:repair", id),
   sessionJournalAppend: (id: string, body: SessionJournalAppend, options?: { title?: string | null }) =>
     ipcRenderer.invoke("session-journal:append", id, body, options),
   sessionJournalQueue: (id: string, prompt: { id: string; text: string }) =>

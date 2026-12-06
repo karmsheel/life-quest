@@ -119,10 +119,12 @@ the record from drifting.
 `loadMessages` gains a first read and keeps the second as a hole-filler:
 
 1. `api().sessionJournalRead(id)` → `{ header, turns, queue, status }`.
-2. **`status: "ready"`** — build the timeline from the journal
-   (`buildTurnTimelineFromJournal`), then *only if the journal's last turn is older than the
-   gateway's* read the gateway and append what it has that the journal lacks. The gateway is
-   now a repair source, never the source of truth.
+2. **`status: "ready"`** — build the timeline from the journal (`turnsFromJournal`).
+   **Shipped that way, and the hole-filler is owed:** the first release draws the journal and
+   nothing else, because the live stream already carries new turns. Reading the gateway to
+   recover turns another surface wrote is a follow-up, and it belongs behind an explicit
+   action rather than on every open — a chat continued on Telegram would otherwise fight the
+   journal on each visit.
 3. **`status: "empty"`** — a header with no turns. Draw the chat with no turns and let the
    gateway fill it if it answers.
 4. **`status: "missing"`** — no file. Read the gateway as today; if it answers, append its

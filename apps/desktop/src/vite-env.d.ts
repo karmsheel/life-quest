@@ -796,6 +796,8 @@ type LifequestApi = {
    */
   sessionJournalRead: (id: string) => Promise<Result<SessionJournalRead>>;
   sessionJournalStatus: (id: string) => Promise<Result<{ status: SessionJournalStatus; reason?: string }>>;
+  /** Move a damaged journal aside so the chat can be rebuilt from the gateway. */
+  sessionJournalRepair: (id: string) => Promise<Result<{ archivedTo: string } | null>>;
   sessionJournalAppend: (
     id: string,
     body: SessionJournalAppend,
