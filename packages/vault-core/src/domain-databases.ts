@@ -369,6 +369,24 @@ export async function addDatabaseColumn(
       const db = registry.databases.find((d) => d.id === dbId);
       if (!db) return { ok: false as const, error: `Database not found: ${dbId}` };
 
+      // One name, one column, and case-insensitive for the same reason
+      // `create_database` is: the schema reads as a header row, and two headers
+      // differing only in case read as one column repeated. A duplicate is not
+      // merely untidy — everything that resolves a column BY NAME (relation
+      // labels, row titles, the finance amount and payee lookups) takes the
+      // first match, `merge_databases` refuses a table that has two, and there
+      // is no rename or delete column, so the duplicate would never be fixable.
+      const trimmedName = input.name.trim();
+      const clash = db.columns.find(
+        (column) => column.name.trim().toLowerCase() === trimmedName.toLowerCase(),
+      );
+      if (clash) {
+        return {
+          ok: false as const,
+          error: `A column named "${clash.name}" already exists in "${db.name}"`,
+        };
+      }
+
       if (input.type === "relation") {
         const targetExists = registry.databases.some(
           (d) => d.id === input.relationDatabaseId,
@@ -383,7 +401,7 @@ export async function addDatabaseColumn(
 
       const col: DatabaseColumn = {
         id: randomUUID(),
-        name: input.name.trim(),
+        name: trimmedName,
         type: input.type,
       };
       if (input.options) col.options = input.options;

@@ -2163,9 +2163,10 @@ async function applyApprovedBody(
             typeof body.relationDatabaseId === "string" ? body.relationDatabaseId : undefined,
         });
         if (!added.ok) {
-          // A bad type, a select with no options, a missing relation target, or a
-          // missing name: re-approving re-validates identically.
-          const terminal = /Unknown column type|select requires|relation requires|Target database not found|Column name is required/.test(
+          // A bad type, a select with no options, a missing relation target, a
+          // missing name, or a name the table already carries (someone added it
+          // while the card waited): re-approving re-validates identically.
+          const terminal = /Unknown column type|select requires|relation requires|Target database not found|Column name is required|already exists/.test(
             added.error,
           );
           return { ok: false, error: added.error, terminal };
