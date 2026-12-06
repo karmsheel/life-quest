@@ -43,10 +43,11 @@ again from **Settings → Updates**. See also [Wiki home](./index.md).
   **Preview the update badge**.
 - The feed is the `latest.yml` published with each release, read from
   `https://github.com/karmsheel/life-quest/releases/latest/download/`. It carries
-  the version, the installer's name, size and sha512, and the release's notes —
-  one document that describes the release and the file it ships. The check is one
-  anonymous read: the app stores no token for it. The GitHub API is read only to
-  decorate the offer with the release's prose and its exact page.
+  the version, the installer's name, size and sha512 — one document that
+  describes the release and the file it ships. The check is one anonymous read:
+  the app stores no token for it. The GitHub API is read to add the release's
+  prose and its exact page, both for a release on offer and for the release you
+  are already running, because `latest.yml` does not carry the body.
 
 ## What it is for
 
@@ -134,7 +135,12 @@ makes when a release carries no Windows installer.
    v0.4.4**, the kicker is **Up to date**, and the body reads "That is the newest
    release — there is nothing to download." **Check again** repeats the read
    (forcing the network); **Close** dismisses.
-2. If the check could not answer, the kicker reads **Update check failed**, the
+2. A **What's new in v0.4.4** dropdown sits under that body. Open it to read the
+   notes for the build you are running — the same sections and rows as the
+   post-update panel — without leaving the dialog. The chevron turns over while
+   the notes are open; close it again with a second click. The fold starts
+   closed each time the dialog opens.
+3. If the check could not answer, the kicker reads **Update check failed**, the
    title **Could not check for updates**, and the body names the reason.
    **Try again** retries. The rail stays quiet — it never glows on a failed
    check.
@@ -165,7 +171,8 @@ makes when a release carries no Windows installer.
 | Native notification | Title **LifeQuest 0.4.5 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
 | Dialog kicker | **Upgrade available**, **Preview — not a real release**, **Checking for updates**, **Up to date**, or **Update check failed**. |
 | Dialog title | The offered version, this build's version, or "Could not check for updates". |
-| **What changed** / **Hide what changed** | Folds the release notes open and closed, as sections and rows. An unreadable body is shown as plain text. |
+| **What changed** / **Hide what changed** | Folds the offer's release notes open and closed, as sections and rows. An unreadable body is shown as plain text. |
+| **What's new in v0.4.4** | The up-to-date dialog's own dropdown: folds the notes for the build you are running open and closed in place. |
 | **Here's what's new** | The panel's title, over the released version and date. |
 | **Updated to v0.4.4** | The panel's kicker: the build now running. Settings opens it as **LifeQuest v0.4.4**, or **What's new in LifeQuest 0.4.5** while an offer is waiting. |
 | **New / Improved / Fixed** | The release's sections, each row a change with its own mark. |
@@ -200,9 +207,10 @@ makes when a release carries no Windows installer.
   read are silent. The panel is shown once for a build; **Settings → Updates** is
   always the way back.
 - **The panel reads the release, never the installer.** It shows the release's
-  notes — the app's short curated copy where one exists, the feed's own Markdown
-  otherwise — and installs nothing. The offering dialog remains the only surface
-  that can download and run an installer.
+  notes — the app's short curated copy where one exists, the GitHub release body
+  otherwise (the body is fetched for the running release as well as an offer,
+  because `latest.yml` does not carry it) — and installs nothing. The offering
+  dialog remains the only surface that can download and run an installer.
 - **A check that did not answer is not an answer.** A missing release, a draft, an
   HTTP failure or an unreadable payload is reported as "could not check", and the
   rail never glows. A failed manual check is not cached, so the next attempt

@@ -52,7 +52,7 @@
  *     remembers to press something.
  * 16. The page's chrome is the engine's: the earlier-notes rows paint the
  *     platform's own button fill and keep the list's bullets, or the page's
- *     buttons are pills around a page of prose.
+ *     buttons are rounded keys around a page of prose.
  *
  * The driver waits on `dailyNoteReady`, set after the rail and the editor have
  * painted, so it never samples a half-rendered page.

@@ -29,7 +29,7 @@
 }
 
 .daily-note .btn {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-control);
 }
 
 /* The header, the box and the strip all centre on the page rather than hug its
@@ -939,7 +939,7 @@
    Two classes because the primitive is declared later in `global.css`; the
    override is the journal's own page, restated where the page is mounted. */
 .focus-overlay .btn {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-control);
 }
 
 .focus-overlay__action {
@@ -1302,7 +1302,7 @@
 }
 
 .review-page-layout .btn {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-control);
 }
 
 .review-page__header {

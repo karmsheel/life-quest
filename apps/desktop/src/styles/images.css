@@ -71,7 +71,7 @@
 }
 
 .images-studio .btn {
-  border-radius: var(--images-radius);
+  border-radius: var(--radius-control);
 }
 
 /* ── the library ─────────────────────────────────────────────────────────── */

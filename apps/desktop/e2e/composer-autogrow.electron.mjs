@@ -339,8 +339,11 @@ async function main() {
     check("send appears with text", withText.sendPresent === true, "no send control with text in the field");
     check("send is icon-only", withText.sendIconOnly === true, `button carried text: ${withText.sendLabel}`);
     check(
-      "send is a round 26px control",
-      withText.sendSize === 26 && withText.sendSquare === true && withText.sendRadius >= 12.5,
+      "send is a rounded 26px square control",
+      withText.sendSize === 26 &&
+        withText.sendSquare === true &&
+        withText.sendRadius > 0 &&
+        withText.sendRadius <= 12,
       `size ${withText.sendSize}px / square ${withText.sendSquare} / radius ${withText.sendRadius}px`,
     );
     check(

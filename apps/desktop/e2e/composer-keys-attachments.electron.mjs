@@ -191,13 +191,14 @@ async function main() {
           plusBox.top >= fieldBox.bottom - 0.5 &&
           Boolean(boxBox) &&
           plusBox.left <= boxBox.left + boxBox.width / 2,
-        // A circular muted surface: painted rather than transparent, square,
-        // and rounded by at least half its own height.
-        plusCircular:
+        // A muted surface: painted rather than transparent, square, and a
+        // rounded rectangle — a corner, not a circle.
+        plusRounded:
           Boolean(plusBox && plusStyle) &&
           plusBox.width === plusBox.height &&
           alphaOf(plusStyle.backgroundColor) > 0 &&
-          radiusOf(plusStyle, plusBox.height) >= plusBox.height / 2,
+          radiusOf(plusStyle, plusBox.height) > 0 &&
+          radiusOf(plusStyle, plusBox.height) < plusBox.height / 2,
         // The one file control: any media or file, with no accept filter and
         // several files at a time. The receipt has no picker of its own — it is
         // chosen afterwards on a picture's chip.
@@ -226,8 +227,8 @@ async function main() {
       `plus ${JSON.stringify(initial.plusBox)} dock ${JSON.stringify(initial.dockBox)}`,
     );
     check(
-      "the add control wears a circular surface",
-      initial.plusCircular,
+      "the add control wears a rounded square surface",
+      initial.plusRounded,
       `background ${initial.plusBackground}, ${initial.plusBox?.width}x${initial.plusBox?.height}px, ` +
         `radius ${initial.plusRadiusPx}px`,
     );
@@ -964,7 +965,7 @@ async function main() {
   if (report.initial) {
     console.log(
       `plus: bottom-left ${report.initial.plusBottomLeft}, on the dock ` +
-        `${report.initial.plusInsideDock}, circular ${report.initial.plusCircular} ` +
+        `${report.initial.plusInsideDock}, rounded ${report.initial.plusRounded} ` +
         `(${JSON.stringify(report.initial.plusBox)})`,
     );
     console.log(

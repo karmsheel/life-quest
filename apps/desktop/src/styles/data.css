@@ -214,7 +214,7 @@
 }
 
 .data-studio .btn {
-  border-radius: var(--data-radius);
+  border-radius: var(--radius-control);
 }
 
 .data-studio__submit {

@@ -218,7 +218,10 @@ function releaseUrlOf(version: string): string {
  * development build, or a build ahead of its own release) the notes describe a
  * different release and are not attached.
  */
-function currentDecision(current: string, info: UpdateInfo): UpdateDecision {
+function currentDecision(
+  current: string,
+  info: UpdateInfo,
+): Extract<UpdateDecision, { state: "current" }> {
   const latest = info.version;
   if (compareVersions(latest, current) !== 0) {
     return { state: "current", current, latest };
@@ -253,6 +256,35 @@ async function decorate(decision: AvailableDecision): Promise<AvailableDecision>
     title: release.title ?? decision.title,
     notes: release.notes || decision.notes,
     publishedAt: release.publishedAt ?? decision.publishedAt,
+    releaseUrl: release.url ?? decision.releaseUrl,
+  };
+}
+
+/**
+ * Give the *running* release its own prose.
+ *
+ * `latest.yml` names the version, the file and its digest, and nothing else —
+ * electron-builder does not put the release body in the feed. So a "you are up
+ * to date" answer used to carry an empty `notes`, and the two surfaces that read
+ * them (the up-to-date dialog's fold and the What's new panel that opens after
+ * an update) had nothing to draw for a release with no curated entry. The
+ * GitHub API is the body's home; asking it when the feed's newest release *is*
+ * this build is what gives those surfaces the copy, and a failed read still
+ * leaves the version answer untouched.
+ */
+async function decorateCurrent(
+  decision: Extract<UpdateDecision, { state: "current" }>,
+): Promise<Extract<UpdateDecision, { state: "current" }>> {
+  if (feedUrlOverride !== null) return decision;
+  if (decision.latest !== APP_VERSION) return decision;
+  if (decision.notes?.trim()) return decision;
+  const release = await fetchLatestRelease();
+  if (!release || release.tag !== decision.latest) return decision;
+  return {
+    ...decision,
+    title: release.title ?? decision.title ?? null,
+    notes: release.notes || decision.notes || "",
+    publishedAt: release.publishedAt ?? decision.publishedAt ?? null,
     releaseUrl: release.url ?? decision.releaseUrl,
   };
 }
@@ -619,7 +651,7 @@ export async function checkForUpdate(
       };
     }
     if (!check.isUpdateAvailable) {
-      return { ok: true, decision: currentDecision(APP_VERSION, info) };
+      return { ok: true, decision: await decorateCurrent(currentDecision(APP_VERSION, info)) };
     }
     // A prerelease never outranks a release: semver would say it does.
     const latest = parseVersion(info.version);

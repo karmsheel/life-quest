@@ -154,7 +154,7 @@
 }
 
 .pages-studio .btn {
-  border-radius: var(--pages-radius);
+  border-radius: var(--radius-control);
 }
 
 .pages-studio__submit {

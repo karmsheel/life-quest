@@ -135,7 +135,7 @@ a {
 .btn {
   appearance: none;
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   padding: 0.55rem 1rem;
   cursor: pointer;
   background: var(--bg);
@@ -1999,7 +1999,7 @@ a {
   width: fit-content;
   margin: 0;
   padding: 0.2rem 0.35rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -2132,7 +2132,7 @@ a {
 .update-banner__action {
   flex: 0 0 auto;
   padding: 0.28rem 0.75rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   font-size: 0.72rem;
 }
 
@@ -3538,18 +3538,47 @@ a {
   margin-bottom: 0.9rem;
 }
 
-/* A link-styled disclosure, not a Button: it opens a panel in place, and the
-   popup's two real actions are the buttons at the foot. */
+/* A disclosure row, not a link and not a Button: it opens a panel in place, and
+   the popup's two real actions are the buttons at the foot. It reads as a
+   dropdown — the label leading, one chevron trailing, the surface's own
+   hairline — so "what changed" is visibly a fold, not a jump. The chevron turns
+   over when the notes open. */
 .update-dialog__notes-toggle {
   appearance: none;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-elevated);
+  color: var(--fg);
   cursor: pointer;
   font: inherit;
   font-size: 0.8rem;
-  text-decoration: underline;
+  font-weight: 600;
+  text-align: left;
+}
+
+.update-dialog__notes-toggle:hover {
+  background: var(--selected-soft);
+}
+
+.update-dialog__notes-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.update-dialog__notes-toggle[aria-expanded="true"] .update-dialog__notes-chevron {
+  transform: rotate(180deg);
+}
+
+.update-dialog__notes-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* The folded notes are read in place, in the same shape the What's new sheet
@@ -4378,7 +4407,7 @@ a {
   gap: 0.15rem;
   padding: 0.2rem;
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--bg-subtle);
 }
 
@@ -4414,7 +4443,7 @@ a {
 
 .decisions-inbox__tab {
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   padding: 0.38rem 0.95rem;
   background: transparent;
   cursor: pointer;
@@ -4828,7 +4857,7 @@ a {
 .decision-card__actions .btn {
   min-width: 7.5rem;
   padding: 0.68rem 1.35rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-control);
   font-size: 0.95rem;
   font-weight: 600;
   line-height: 1.1;
@@ -4992,13 +5021,13 @@ a {
   gap: 0.15rem;
   padding: 0.15rem;
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--bg-subtle);
 }
 
 .decisions-inbox__filter {
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   padding: 0.24rem 0.7rem;
   background: transparent;
   cursor: pointer;
@@ -5511,7 +5540,7 @@ a {
 }
 
 .home-dashboard .btn {
-  border-radius: var(--home-radius);
+  border-radius: var(--radius-control);
 }
 
 .home-dashboard__submit {
@@ -7575,7 +7604,7 @@ a.home-mini-list__link:hover {
    away from the row. Worn at `--radius-sm`, the card's own step, so the control
    and the card it sits in share a corner. */
 .settings-card__control .btn {
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   padding: 0.45rem 0.85rem;
   font-size: 0.8125rem;
 }
@@ -9830,7 +9859,7 @@ a.home-mini-list__link:hover {
 .chat-panel__message-steer {
   margin-left: 0.35rem;
   padding: 0 0.25rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
   color: var(--accent);
   letter-spacing: 0.04em;
@@ -9981,7 +10010,7 @@ a.home-mini-list__link:hover {
   height: 1.05rem;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   opacity: 0.65;
@@ -11091,7 +11120,7 @@ button.chat-panel__activity-line:hover {
   max-width: 12rem;
   height: 1.5rem;
   padding: 0 0.5rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
   background: var(--bg-muted);
   color: var(--accent);
@@ -11169,7 +11198,7 @@ button.chat-panel__activity-line:hover {
   max-width: 14rem;
   height: 1.5rem;
   padding: 0 0.5rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
   background: var(--bg-muted);
   color: var(--muted);
@@ -11330,7 +11359,7 @@ button.chat-panel__activity-line:hover {
 .chat-panel__tray-action {
   padding: 0.1rem 0.45rem;
   border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   color: var(--fg);
 }
 
@@ -11667,7 +11696,7 @@ button.chat-panel__activity-line:hover {
   width: 1.5rem;
   height: 1.5rem;
   padding: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid transparent;
   background: var(--muted-surface);
   color: var(--muted);
@@ -11812,7 +11841,7 @@ button.chat-panel__activity-line:hover {
 .chat-panel__composer-live-action {
   height: 1.375rem;
   padding: 0 0.5rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
   background: var(--bg-muted);
   color: var(--accent);
@@ -11934,7 +11963,7 @@ button.chat-panel__activity-line:hover {
   width: 1.625rem;
   height: 1.625rem;
   padding: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
   background: var(--accent);
   color: var(--accent-fg);
@@ -14761,7 +14790,7 @@ button.chat-panel__activity-line:hover {
   flex: 0 0 auto;
   margin: 0 0.15rem 0.15rem;
   padding: 0.5rem 0.6rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-control);
   font: inherit;
   font-size: 0.875rem;
   text-align: center;
@@ -15502,7 +15531,7 @@ button.chat-panel__activity-line:hover {
   align-items: center;
   gap: 0.25rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-control);
   background: var(--card);
   color: var(--fg);
   font: inherit;
@@ -15685,7 +15714,7 @@ button.chat-panel__activity-line:hover {
   gap: 0.22rem;
   padding: 0.14rem 0.3rem 0.14rem 0.14rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -15773,7 +15802,7 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
   padding: 0.12rem;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font: inherit;

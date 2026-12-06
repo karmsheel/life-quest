@@ -1498,6 +1498,25 @@ async function main() {
     );
     screenshots.push(await shoot("update-badge-current.png"));
 
+    // The up-to-date panel also answers "what did I get?": the same release
+    // notes the post-update sheet draws, folded under the body. The running
+    // build's curated copy is what makes this work without waiting for a feed
+    // that carries no body.
+    await click(".update-dialog__notes-toggle");
+    const currentNotes = await settle();
+    check(
+      "the up-to-date panel folds this build's notes open",
+      (currentNotes.dialog?.notesBody ?? "").includes("A review that starts unsent"),
+      `notes ${JSON.stringify(currentNotes.dialog?.notesBody)}`,
+    );
+    check(
+      "the up-to-date dialog draws the notes toggle as a dropdown",
+      currentNotes.dialog?.notesToggle === true,
+      `toggle ${currentNotes.dialog?.notesToggle}`,
+    );
+    screenshots.push(await shoot("update-badge-current-notes.png"));
+    await click(".update-dialog__notes-toggle");
+
     await click('.update-dialog button[aria-label="Check for updates again"]');
     const checkedAgain = await settle(360);
     check(
