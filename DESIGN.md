@@ -168,13 +168,14 @@ Stacks come from `tokens.css:4-7`: `--font-sans: ui-sans-serif, system-ui, -appl
 
 | Token | Step | Use |
 | --- | --- | --- |
-| `--radius-xs` | `6px` | Chips, dense keys, the named control exceptions |
+| `--radius-xs` | `6px` | Chips, dense keys |
+| `--radius-control` | `8px` | Every button: `.btn` and the shell's own pill-shaped controls |
 | `--radius-sm` / `--radius` | `12px` | Settings cards, inputs, panels |
 | `--radius-md` | `18px` | Larger cards |
 | `--radius-lg` | `24px` | Rare large surfaces |
-| `--radius-pill` | `999px` | Buttons, toggles, scrollbar thumb |
+| `--radius-pill` | `999px` | Toggles, chips, badges, scrollbar thumb |
 
-`material.radius` chooses one declared scale, never an arbitrary radius: `sharp` 2/4/4/6/8, `soft` 6/12/12/18/24, `round` 12/16/16/22/28, written through the `--radius-*` variables (`theme-file.ts:15-18`). The Calm Scale's base is `6 / 12 / 18 / 24 / pill`; do not change the type scale here.
+`material.radius` chooses one declared scale, never an arbitrary radius: `sharp` 2/4/4/6/8, `soft` 6/12/12/18/24, `round` 12/16/16/22/28, written through the `--radius-*` variables (`theme-file.ts:15-18`). The Calm Scale's base is `6 / 12 / 18 / 24 / pill`; do not change the type scale here. `--radius-control` is deliberately outside that ladder: buttons are one shape in every theme and on every page.
 
 | Shadow | Use |
 | --- | --- |
@@ -214,8 +215,7 @@ Stacks come from `tokens.css:4-7`: `--font-sans: ui-sans-serif, system-ui, -appl
 
 The shared primitives live in `apps/desktop/src/components/ui/`; features use them and do not restyle them. No raw hex in that folder or in feature CSS.
 
-**Button** (`.btn`) — variants `primary`, `outline`, `ghost`, `raised`, `raised-neutral`, plus `destructive` (maps to `.btn-danger`). Pills via `.btn`, links via `to` (renders `Link`), no Radix. Four named radius exceptions exist and only these: the **journal's page** (`.daily-note` wears `.btn` at `--radius-xs`; a row of pills around prose reads as chips — the override lives in `notes.css`, and `.data-studio`, `.pages-studio` and the shared `.studio-sheet`
-  of the Act, shelf and footer pages square their own controls the same way), a **settings row's control** (`.settings-card__control .btn`, `--radius-sm`, scoped in `global.css`), the **Decisions card's answers** (`--radius-xs`, larger padding than default), and the **rail's New chat** (`.chats-rail__new`, `--radius-xs`, so it wears the raised key rather than the primitive's pill). The **`raised`** exception is the journal's own act, its manual automations (`Analyze note` first among them): the accent sunk into the page, lit top edge, hard lip, a black `--raised-shadow`, `--radius-xs`, label `0.875rem`, a shorter block padding so it sits under the title row's keys, at the box's foot on its trailing edge level with the autosave line, one step under page chrome; the look lives in the primitive and the token file, so a feature file still restyles no button, and any surface that later asks for the same act wears the same key. The rail's **New chat** is the second surface that asks, through the **`raised-neutral`** variant: the same face, bevel, black lift and `--radius-xs` corners, but its colour is fixed dark gray (`--raised-neutral-*`) rather than the skin's accent, and the live theme's accent is kept as its 1px outline (`--primary`). Opening a chat is a permanent act, so its key should not be repainted by every palette the operator tries.
+**Button** (`.btn`) — variants `primary`, `outline`, `ghost`, `raised`, `raised-neutral`, plus `destructive` (maps to `.btn-danger`). Rounded rectangles at `--radius-control` (8px) via `.btn`, links via `to` (renders `Link`), no Radix. The primitive is the one shape for every surface: the studios, the journal, a settings row, a Decisions answer and the rail's New chat all inherit the same corner — the old per-surface radii and the four named exceptions are gone, so a key never changes shape between pages. The **`raised`** exception is the journal's own act, its manual automations (`Analyze note` first among them): the accent sunk into the page, lit top edge, hard lip, a black `--raised-shadow`, `--radius-control` corners, label `0.875rem`, a shorter block padding so it sits under the title row's keys, at the box's foot on its trailing edge level with the autosave line, one step under page chrome; the look lives in the primitive and the token file, so a feature file still restyles no button, and any surface that later asks for the same act wears the same key. The rail's **New chat** is the second surface that asks, through the **`raised-neutral`** variant: the same face, bevel, black lift and `--radius-control` corners, but its colour is fixed dark gray (`--raised-neutral-*`) rather than the skin's accent, and the live theme's accent is kept as its 1px outline (`--primary`). Opening a chat is a permanent act, so its key should not be repainted by every palette the operator tries.
 
 **Toggle** (`.ui-toggle`) — the on/off bit whose change takes effect the moment it flips (arming a destructive restore). It is a `role="switch"` button, not a checkbox: a checkbox says "include this in the set" and is read on submit. No caption by default because the row's label names it; pass one where the switch stands beside a name that does not describe it (the Books rows' `Allow restore`). Track stays `--radius-pill`; the Books rows wear the larger `--toggle-*` step.
 

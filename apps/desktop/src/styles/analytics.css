@@ -137,7 +137,7 @@
 }
 
 .analytics-page .btn {
-  border-radius: var(--analytics-radius);
+  border-radius: var(--radius-control);
 }
 
 /* —— The matrix ———————————————————————————————————————————————————————————— */

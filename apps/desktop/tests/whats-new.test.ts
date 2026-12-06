@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   compareVersions,
@@ -126,9 +127,15 @@ Install \`LifeQuest-0.4.0-setup.exe\` (assisted, per-user).
   });
 
   it("ships a curated entry for the build it is released in", () => {
-    const release = curatedRelease("v0.4.0");
-    assert.ok(release);
-    assert.equal(release.version, "0.4.0");
+    // The release the app is packaged as is the one the post-update panel opens
+    // for, so this entry is not optional: without it, and with no release body
+    // in `latest.yml`, an update would restart into silence.
+    const { version } = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { version: string };
+    const release = curatedRelease(version);
+    assert.ok(release, `no curated entry for ${version}`);
+    assert.equal(release.version, version);
     assert.equal(release.source, "curated");
     assert.ok(release.sections.length >= 2);
     for (const section of release.sections) {

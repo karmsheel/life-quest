@@ -85,6 +85,75 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.4": {
+    version: "0.4.4",
+    date: "2026-12-05T16:46:31.309Z",
+    deck: "Review starts with the page out of context, the vault refuses active files by name, and Forge is rebuilt around one ember.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.4",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "notebook",
+            title: "A review that starts unsent",
+            detail:
+              "The five cadence pages open with no page in context, and one tray holds the period's journal days, the cards and Send this page.",
+          },
+          {
+            icon: "shield",
+            title: "The vault reads the file's name",
+            detail:
+              "An attachment or database file cell that keeps a script or installer extension is refused at both writers, whatever type Windows declares.",
+          },
+          {
+            icon: "palette",
+            title: "Forge, rebuilt around one ember",
+            detail:
+              "Neutral warm-grey structure and a deeper surface ladder, with the ember spent on the primary, the icons and the selected row.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "wrench",
+            title: "A restore keeps what it omits",
+            detail:
+              "A books restore can no longer empty a database it does not name, and a domain book opens through the row API's own path gate.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "check",
+            title: "A brief you read before it goes",
+            detail:
+              "A task card hands the agent the same brief unsent, so you read it before the turn starts.",
+          },
+          {
+            icon: "wrench",
+            title: "A write names its writer",
+            detail:
+              "An agent's database write is attributed, and a synced row updates instead of duplicating itself.",
+          },
+          {
+            icon: "shield",
+            title: "Re-tags are judged by area",
+            detail:
+              "A note re-tag names the areas it enters, so a library note cannot be moved into an area the agent is not assigned.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.0": {
     version: "0.4.0",
     date: "2026-11-30T10:18:59Z",

@@ -1500,7 +1500,7 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
       plusBelowField: boolean;
       plusOnLeftHalf: boolean;
       plusBottomLeft: boolean;
-      plusCircular: boolean;
+      plusRounded: boolean;
       attachmentInputPresent: boolean;
       attachmentAccept: string | null;
       attachmentMultiple: boolean;
@@ -1574,7 +1574,7 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
       assert.equal(report.pass, true);
 
       // The add control: inside the composer box's own control row, at the
-      // box's bottom left, wearing a circular muted surface.
+      // box's bottom left, wearing a rounded muted surface.
       assert.equal(report.initial.fieldPresent, true, "the composer box never rendered");
       assert.equal(report.initial.plusPresent, true, "the add control never rendered");
       assert.equal(report.initial.plusInsideBox, true, "the add control sat outside the composer box");
@@ -1583,17 +1583,18 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
       assert.equal(report.initial.plusOnLeftHalf, true, "the add control is not on the box's left half");
       assert.equal(report.initial.plusBottomLeft, true, "the add control is not at the box's bottom left");
       assert.equal(
-        report.initial.plusCircular,
+        report.initial.plusRounded,
         true,
-        `the add control is not circular: ${JSON.stringify(report.initial.plusBox)} radius ${report.initial.plusRadiusPx}px`,
+        `the add control is not a rounded square: ${JSON.stringify(report.initial.plusBox)} radius ${report.initial.plusRadiusPx}px`,
       );
       assert.ok(
         alphaOf(report.initial.plusBackground) > 0,
         `the add control's surface is transparent: ${report.initial.plusBackground}`,
       );
       assert.ok(
-        (report.initial.plusRadiusPx ?? 0) >= (report.initial.plusBox?.height ?? Infinity) / 2,
-        `the add control's radius ${report.initial.plusRadiusPx}px is under half its ` +
+        (report.initial.plusRadiusPx ?? 0) > 0 &&
+          (report.initial.plusRadiusPx ?? 0) < (report.initial.plusBox?.height ?? 0) / 2,
+        `the add control's radius ${report.initial.plusRadiusPx}px is not a corner on its ` +
           `${report.initial.plusBox?.height}px height`,
       );
       assert.match(report.initial.plusLabel ?? "", /attach/i, "the add control names itself");

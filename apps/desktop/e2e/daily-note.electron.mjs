@@ -49,7 +49,7 @@
  *     box's centre.
  *  5. The day's chrome is the page's own, not the engine's: the earlier-notes
  *     rows paint no fill at rest, carry no bullets, and every button on the page
- *     wears the design's `--radius-xs` step rather than a pill. Reading the
+ *     wears the design's `--radius-control` step rather than a pill. Reading the
  *     *computed* radius and background of those nodes is what makes it
  *     falsifiable — the platform's default button fill is what the operator saw
  *     before this rule existed.
@@ -376,7 +376,7 @@ const SAMPLE = `(() => {
       saveControls: document.querySelectorAll('[data-testid="daily-note-save"]').length,
       statusLine: Boolean(status),
       step: px(
-        getComputedStyle(document.documentElement).getPropertyValue("--radius-xs"),
+        getComputedStyle(document.documentElement).getPropertyValue("--radius-control"),
       ),
       pager: Array.from(document.querySelectorAll(".daily-note__pager .btn")).map(corners),
       history: Array.from(document.querySelectorAll(".daily-note__history-day")).map(corners),
@@ -1137,7 +1137,7 @@ function assertChrome(chrome, when) {
   }
   if (!chrome.statusLine) failure(`${when}: the page draws no autosave status line`);
   if (!chrome.step) {
-    failure(`${when}: the design's --radius-xs step could not be read`);
+    failure(`${when}: the design's --radius-control step could not be read`);
     return;
   }
   const buttons = [...chrome.pager, ...chrome.history, ...(chrome.weekToggles ?? [])];
@@ -3196,7 +3196,7 @@ async function main() {
         ? Math.round((focusBox.height - buttonBox.height) * 100) / 100
         : null,
       buttonRadius: parseFloat(style.borderTopLeftRadius),
-      step: parseFloat(root.getPropertyValue("--radius-xs")),
+      step: parseFloat(root.getPropertyValue("--radius-control")),
       // The day is a document: its box is square, not a rounded card.
       noteRadius: noteBox
         ? parseFloat(getComputedStyle(noteBox).borderTopLeftRadius)

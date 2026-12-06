@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { releaseForVersion } from "@/lib/whats-new";
 import { useUpdate } from "@/state/UpdateProvider";
@@ -122,6 +123,43 @@ export function UpdateDialog({
     : null;
   const done = percent(progress?.downloaded ?? 0, progress?.total ?? 0);
 
+  // The running release's own notes, for the up-to-date panel. The feed's body
+  // is used when this build's release is the one it read; otherwise the app's
+  // short curated copy describes the build the operator is on. This is what lets
+  // "You are up to date" also answer "and what did I just get?" without sending
+  // them to GitHub for it.
+  const currentNotes =
+    view === "up-to-date"
+      ? releaseForVersion(
+          current,
+          decision?.state === "current"
+            ? {
+                notes: decision.notes ?? "",
+                publishedAt: decision.publishedAt ?? null,
+                releaseUrl: decision.releaseUrl,
+                title: decision.title ?? null,
+              }
+            : undefined,
+        )
+      : null;
+  const rawCurrentNotes =
+    view === "up-to-date" && decision?.state === "current"
+      ? (decision.notes ?? "")
+      : "";
+  const notesRelease = view === "offer" ? offerNotes : currentNotes;
+  const rawNotes = view === "offer" ? notes : rawCurrentNotes;
+  const hasNotes =
+    (view === "offer" || view === "up-to-date") &&
+    Boolean(notesRelease || rawNotes.trim());
+  const notesToggleLabel =
+    view === "up-to-date"
+      ? notesOpen
+        ? "Hide what's new"
+        : `What's new in v${current}`
+      : notesOpen
+        ? "Hide what changed"
+        : "What changed";
+
   const kicker =
     view === "offer"
       ? previewing
@@ -219,26 +257,36 @@ export function UpdateDialog({
           </p>
         )}
 
-        {view === "offer" && notes ? (
+        {hasNotes ? (
           <div className="update-dialog__notes">
             <button
               type="button"
               className="update-dialog__notes-toggle"
+              data-update-notes-toggle={view}
               aria-expanded={notesOpen}
+              aria-controls={`${bodyId}-notes`}
               onClick={() => setNotesOpen((value) => !value)}
             >
-              {notesOpen ? "Hide what changed" : "What changed"}
+              <span>{notesToggleLabel}</span>
+              <ChevronDown
+                className="update-dialog__notes-chevron"
+                size={14}
+                aria-hidden="true"
+              />
             </button>
             {notesOpen ? (
               // The release body is Markdown on GitHub. It is read into the same
-              // sections and items the What's new sheet draws, so an offer and a
-              // past release describe themselves the same way; an unreadable body
-              // falls back to the text as written.
-              <div className="update-dialog__notes-body">
-                {offerNotes ? (
-                  <ReleaseNotes release={offerNotes} compact />
+              // sections and items the What's new sheet draws, so an offer, a
+              // current build and a past release describe themselves the same
+              // way; an unreadable body falls back to the text as written.
+              <div
+                className="update-dialog__notes-body"
+                id={`${bodyId}-notes`}
+              >
+                {notesRelease ? (
+                  <ReleaseNotes release={notesRelease} compact />
                 ) : (
-                  <pre className="update-dialog__notes-raw">{notes}</pre>
+                  <pre className="update-dialog__notes-raw">{rawNotes}</pre>
                 )}
               </div>
             ) : null}

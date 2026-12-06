@@ -198,6 +198,12 @@
   --radius-md: 18px;
   --radius-lg: 24px;
   --radius-pill: 999px;
+  /* Every clickable control — the `.btn` primitive and the shell's own pill
+     controls — wears this one corner. It is a rounded rectangle, not a pill:
+     the studio's buttons should read as keys on the sheet, and one step keeps
+     the dialog, the rail and the composer agreeing. Toggles, chips, badges and
+     the scrollbar keep the pill step. */
+  --radius-control: 8px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --dur-quick: 120ms;

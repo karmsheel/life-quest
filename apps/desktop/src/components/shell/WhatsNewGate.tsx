@@ -76,19 +76,27 @@ export function WhatsNewGate() {
     // The launch's check may still be in flight. Until it answers, the panel
     // has no copy; once it has, this effect runs again with the feed's answer.
     if (phase === "checking") return;
-    decided.current = true;
-    write(LAST_VERSION_KEY, current);
     if (decision?.state === "current") {
       const parsed = releaseFromNotes(current, decision.notes ?? "", {
         title: decision.title ?? null,
         publishedAt: decision.publishedAt ?? null,
         releaseUrl: decision.releaseUrl,
       });
-      if (parsed) {
-        setRelease(parsed);
-        setOpen(true);
+      if (!parsed) {
+        // The release carried no readable notes and the app ships no curated
+        // copy. Do not claim the launch: a later launch (or a later check in
+        // this one) can still open the panel once there is something to read,
+        // rather than marking this version silently read.
+        return;
       }
+      decided.current = true;
+      write(LAST_VERSION_KEY, current);
+      setRelease(parsed);
+      setOpen(true);
+      return;
     }
+    // A failed or unusable check leaves the launch unclaimed for the same
+    // reason: the next launch deserves another try at showing the notes.
   }, [current, phase, decision]);
 
   const close = useCallback(() => {

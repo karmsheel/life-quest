@@ -229,6 +229,12 @@ const bridge: Record<string, unknown> = {
   },
   // The theme provider talks to the window's own chrome, which a dev-server
   // page has no bridge for: the app always mounts it, so the rig does too.
+  // The theme-file channel is answered with an empty list and a real
+  // unsubscribe: the catch-all Proxy below would otherwise hand the provider a
+  // promise where it expects an array and a cleanup function.
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  onThemesChanged: () => () => {},
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),
     setTitleBarOverlay: () => Promise.resolve(),

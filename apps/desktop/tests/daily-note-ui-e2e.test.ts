@@ -690,7 +690,7 @@ describe("daily note ui e2e", () => {
     const chrome = report.checks.landing.chrome;
     assert.equal(chrome.saveControls, 0, "the page draws a save control");
     assert.equal(chrome.statusLine, true, "the page draws no autosave status line");
-    assert.ok(chrome.step > 0, "the design's --radius-xs step could not be read");
+    assert.ok(chrome.step > 0, "the design's --radius-control step could not be read");
     assert.ok(chrome.pager.length > 0, "the day pager drew no buttons to measure");
     assert.ok(
       chrome.history.length > 0 || chrome.weekToggles.length > 0,

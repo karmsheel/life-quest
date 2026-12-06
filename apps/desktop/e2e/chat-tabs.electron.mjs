@@ -317,7 +317,7 @@ const SAMPLE = `(() => {
                 face.length === 3 ? Math.max(...face) - Math.min(...face) : null,
               radius: Number.parseFloat(style.borderTopLeftRadius),
               step: Number.parseFloat(
-                getComputedStyle(document.documentElement).getPropertyValue("--radius-xs")
+                getComputedStyle(document.documentElement).getPropertyValue("--radius-control")
               ),
             };
           })(),
