@@ -9,6 +9,7 @@ import { listDecisions } from "./decisions.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
 import { projectList } from "./projects.ts";
+import { PHONE_DECISION_BODY_MAX } from "./phone.ts";
 import type { PhoneStudioSnapshot } from "./phone.ts";
 import type { DecisionRecord, Task } from "./types.ts";
 
@@ -18,6 +19,23 @@ function excerptOf(decision: DecisionRecord): string {
   const body = decision.proposedBodyMarkdown.replace(/\s+/g, " ").trim();
   const text = body || decision.proposedTitle || decision.rationale || "";
   return text.length > 180 ? `${text.slice(0, 177)}…` : text;
+}
+
+/**
+ * What the phone may put on screen for one decision.
+ *
+ * The row shows the excerpt; opening it shows this. A body past the cap is
+ * cut and flagged, and the door refuses to approve it — approving a decision
+ * that writes a document the operator never saw is the one mistake this
+ * surface must not make available.
+ */
+function bodyOf(decision: DecisionRecord): { body: string; bodyTruncated: boolean } {
+  const raw = decision.proposedBodyMarkdown.trim();
+  if (raw.length > PHONE_DECISION_BODY_MAX) {
+    return { body: `${raw.slice(0, PHONE_DECISION_BODY_MAX)}…`, bodyTruncated: true };
+  }
+  const display = raw || decision.proposedTitle || decision.rationale || "";
+  return { body: display, bodyTruncated: false };
 }
 
 function taskRank(column: string): number {
@@ -44,6 +62,7 @@ export async function readPhoneStudio(
           id: row.id,
           title: row.title || row.proposedTitle || "Decision",
           excerpt: excerptOf(row),
+          ...bodyOf(row),
           createdAt: row.createdAt,
         }));
     }

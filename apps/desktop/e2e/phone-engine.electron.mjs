@@ -31,7 +31,7 @@ import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, nativeTheme } from "electron";
 import { build } from "esbuild";
@@ -86,6 +86,7 @@ async function loadModules() {
         `export * from ${JSON.stringify(path.join(repoRoot, "packages/vault-core/src/index.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-door.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-service.ts"))};`,
+        `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-machine.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/companion-client.ts"))};`,
       ].join("\n"),
       resolveDir: repoRoot,
@@ -610,6 +611,9 @@ async function doorLeg(mod) {
   const staticDir = makeStaticDir();
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
+  const machine = mod.createPhoneMachineDevices(
+    path.join(userDataDir, `phone-machine-${stamp}.json`),
+  );
   const created = await mod.createPhoneDoor({
     root,
     vaultName: "Phone door",
@@ -617,6 +621,7 @@ async function doorLeg(mod) {
     port,
     publicOrigin: origin,
     pairingTtlMs: 60_000,
+    machine,
   });
   if (!created.ok) throw new Error(`createPhoneDoor: ${created.error}`);
   const door = created.value;
@@ -695,6 +700,7 @@ async function doorLeg(mod) {
       port: expiredPort,
       publicOrigin: expiredOrigin,
       pairingTtlMs: 10,
+      machine,
     });
     if (!expiredDoorRes.ok) throw new Error(`expired door: ${expiredDoorRes.error}`);
     const expiredDoor = expiredDoorRes.value;
@@ -748,6 +754,44 @@ async function doorLeg(mod) {
       "auth is required",
       noCookie.status === 401 && badCookie.status === 401 && stateRes.status === 200,
       `none ${noCookie.status} / tampered ${badCookie.status} / cookie ${stateRes.status}`,
+    );
+
+    // 5b — a row planted in the vault is a list entry, not a phone. Anything
+    // that can write one file in the vault could add a device whose tokenHash
+    // is the hash of a secret it chose; the machine record the pairing wrote is
+    // the half it cannot write, so the cookie buys nothing.
+    const plantedId = randomUUID();
+    const plantedSecret = "planted-secret-chosen-by-its-author";
+    await must(
+      "plant a device",
+      mod.addPhoneDevice(root, {
+        id: plantedId,
+        name: "Planted",
+        tokenHash: createHash("sha256").update(plantedSecret).digest("hex"),
+      }),
+    );
+    const plantedHeaders = { Cookie: `${plantedId}.${plantedSecret}` };
+    const plantedState = await fetch(`${door.url}/api/phone/state`, {
+      headers: plantedHeaders,
+    });
+    const plantedStudio = await fetch(`${door.url}/api/phone/studio`, {
+      headers: plantedHeaders,
+    });
+    const plantedApprove = await fetch(
+      `${door.url}/api/phone/decisions/${randomUUID()}/resolve`,
+      {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json", ...plantedHeaders },
+        body: JSON.stringify({ resolution: "approved" }),
+      },
+    );
+    await must("unplant the device", mod.removePhoneDevice(root, plantedId));
+    check(
+      "a planted vault row is not a phone",
+      plantedState.status === 401 &&
+        plantedStudio.status === 401 &&
+        plantedApprove.status === 401,
+      `state ${plantedState.status} / studio ${plantedStudio.status} / approve ${plantedApprove.status}`,
     );
 
     // 6 — a draft arrives as a file, not a transaction; a retry is the same one.

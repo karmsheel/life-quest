@@ -31,11 +31,13 @@ import {
   PHONE_PENDING_CAP,
   PHONE_PORT,
   addPhoneDevice,
+  decisionTooLongToApprove,
   isClientId,
   isIsoDate,
   listPhoneDrafts,
   phoneMetric,
   queuePhoneDraft,
+  readDecision,
   readPhoneDevices,
   readPhoneSettings,
   readPhoneStudio,
@@ -57,8 +59,25 @@ import {
   deviceCookie,
   newDeviceToken,
 } from "./phone-pairing.ts";
+import type { PhoneMachineDevices } from "./phone-machine.ts";
 
 const MAX_BODY_BYTES = 64 * 1024;
+
+/**
+ * The door's own bounds, the same shape the MCP doors carry.
+ *
+ * The timeouts and the connection cap keep a stalled body or a socket herd on
+ * the operator's tunnel from pinning this process. The request window is a
+ * runaway-loop guard, sized well above a bulk import through the door.
+ */
+const HEADERS_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+const KEEP_ALIVE_TIMEOUT_MS = 5_000;
+const MAX_REQUESTS_PER_SOCKET = 1_000;
+const MAX_CONNECTIONS = 64;
+/** API calls per peer per minute. A phone uses a few; 100 queued drafts fit. */
+const API_WINDOW_MS = 60_000;
+const API_MAX_PER_WINDOW = 600;
 
 export type PhoneChatSendResult =
   | { ok: true; reply: string }
@@ -99,6 +118,12 @@ export type PhoneDoorOptions = {
   /** The https origin the operator will reach this door on; CSRF compares it. */
   publicOrigin: string;
   pairingTtlMs?: number;
+  /**
+   * This machine's half of every device credential. A cookie authorises a
+   * request only when it matches a vault row AND a record here, so a vault
+   * written by something else cannot mint itself a phone.
+   */
+  machine: PhoneMachineDevices;
   /** Called when a draft arrives or is withdrawn, so the desktop can refresh. */
   onQueueChanged?: () => void;
   /**
@@ -207,6 +232,26 @@ export async function createPhoneDoor(
     typeof req.headers["content-type"] === "string" &&
     req.headers["content-type"].split(";")[0]!.trim().toLowerCase() === "application/json";
 
+  // Per-peer windows for the API. Static assets are exempt: a first visit to
+  // the shell is a dozen files and would otherwise spend the budget.
+  const windows = new Map<string, { startedAt: number; count: number }>();
+  const apiAllowed = (req: IncomingMessage): boolean => {
+    const key = req.socket.remoteAddress ?? "local";
+    const now = Date.now();
+    const window = windows.get(key);
+    if (!window || now - window.startedAt >= API_WINDOW_MS) {
+      if (windows.size > 64) {
+        for (const [peer, entry] of windows) {
+          if (now - entry.startedAt >= API_WINDOW_MS) windows.delete(peer);
+        }
+      }
+      windows.set(key, { startedAt: now, count: 1 });
+      return true;
+    }
+    window.count += 1;
+    return window.count <= API_MAX_PER_WINDOW;
+  };
+
   async function authenticate(
     req: IncomingMessage,
     res: ServerResponse,
@@ -222,7 +267,10 @@ export async function createPhoneDoor(
       return null;
     }
     const device = devices.value.find((row) => cookieMatches(value, row));
-    if (!device) {
+    // The vault row says which phones exist; this machine's record says which
+    // of them are actually phones. A row written by anything other than a
+    // pairing on this machine presents a hash its author chose, and stops here.
+    if (!device || !(await options.machine.holds(device.id, device.tokenHash))) {
       sendJson(res, 401, { error: "unauthorized" });
       return null;
     }
@@ -267,6 +315,16 @@ export async function createPhoneDoor(
       sendJson(res, added.error.startsWith("too_many_devices") ? 409 : 500, {
         error: added.error.startsWith("too_many_devices") ? "too_many_devices" : "internal",
       });
+      return;
+    }
+    // Without the machine record the vault row is a list entry and nothing
+    // more, so a failed write here must undo the pairing rather than hand out
+    // a cookie that will never work.
+    try {
+      await options.machine.remember(added.value.id, token.tokenHash);
+    } catch {
+      await removePhoneDevice(options.root, added.value.id);
+      sendJson(res, 500, { error: "internal" });
       return;
     }
     sendJson(
@@ -430,6 +488,19 @@ export async function createPhoneDoor(
       sendJson(res, 400, { error: "malformed" });
       return;
     }
+    // The phone shows a decision's body in full or not at all. Approving a
+    // body longer than the phone can display would write content the operator
+    // never saw, so that answer belongs in the studio.
+    if (resolution === "approved") {
+      const row = await readDecision(options.root, id);
+      if (row.ok && decisionTooLongToApprove(row.value.proposedBodyMarkdown)) {
+        sendJson(res, 409, {
+          error: "decision_too_long",
+          message: "This decision is longer than the phone shows. Answer it in the studio.",
+        });
+        return;
+      }
+    }
     const answered = options.onDecision
       ? await options.onDecision(id, resolution)
       : await resolveDecision(options.root, id, resolution);
@@ -498,6 +569,7 @@ export async function createPhoneDoor(
   }
 
   async function unpair(res: ServerResponse, device: PhoneDevice): Promise<void> {
+    await options.machine.forget(device.id).catch(() => undefined);
     await removePhoneDevice(options.root, device.id);
     sendJson(
       res,
@@ -513,6 +585,10 @@ export async function createPhoneDoor(
     pathname: string,
   ): Promise<void> {
     const method = req.method ?? "GET";
+    if (!apiAllowed(req)) {
+      sendJson(res, 429, { error: "rate_limited" }, { "Retry-After": "60" });
+      return;
+    }
     const route = pathname.slice(PHONE_API_PREFIX.length);
     if (method === "OPTIONS") {
       sendJson(res, 405, { error: "method_not_allowed" });
@@ -674,6 +750,11 @@ export async function createPhoneDoor(
   const server = createServer((req, res) => {
     void handle(req, res);
   });
+  server.headersTimeout = HEADERS_TIMEOUT_MS;
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
+  server.maxRequestsPerSocket = MAX_REQUESTS_PER_SOCKET;
+  server.maxConnections = MAX_CONNECTIONS;
 
   const listened = await new Promise<Result<number>>((resolve) => {
     const onError = (error: NodeJS.ErrnoException) => {
@@ -705,7 +786,10 @@ export async function createPhoneDoor(
       url: `http://${host}:${boundPort}`,
       mintPairingCode: () => pairing.mint(),
       cancelPairingCode: () => pairing.cancel(),
-      revokeDevice: (id: string) => removePhoneDevice(options.root, id),
+      revokeDevice: async (id: string) => {
+        await options.machine.forget(id).catch(() => undefined);
+        return removePhoneDevice(options.root, id);
+      },
       close: () =>
         new Promise<void>((resolve) => {
           server.closeAllConnections?.();

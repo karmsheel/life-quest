@@ -232,6 +232,20 @@ body {
   gap: 0.5rem;
 }
 
+.row__details > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.row__body {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .chat {
   gap: 0.45rem;
 }

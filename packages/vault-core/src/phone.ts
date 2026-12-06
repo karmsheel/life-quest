@@ -35,6 +35,21 @@ export const PHONE_APP_PREFIX = "/phone/";
 /** A rig or a packaged build may point the door at a different directory. */
 export const PHONE_APP_DIR_ENV = "LIFEQUEST_PHONE_DIR";
 
+/**
+ * The most of a decision's body the phone will show.
+ *
+ * Approval is the phone's one write, and it is a one-tap button, so the phone
+ * may only approve what it can put on the screen in full. A longer body is
+ * refused rather than truncated: the operator answers that one in the studio,
+ * where the whole thing is visible.
+ */
+export const PHONE_DECISION_BODY_MAX = 4_000;
+
+/** Whether a decision's body is longer than a phone can show in full. */
+export function decisionTooLongToApprove(bodyMarkdown: string): boolean {
+  return bodyMarkdown.trim().length > PHONE_DECISION_BODY_MAX;
+}
+
 export type PhoneDraftStatus = "pending" | "posted" | "dismissed";
 export type PhoneCurrency = "ZAR" | "USD";
 
@@ -123,7 +138,12 @@ export type PhoneStudioSnapshot = {
   decisions: Array<{
     id: string;
     title: string;
+    /** The first line or two, for the collapsed row. */
     excerpt: string;
+    /** The body the decision would write, as far as a phone may read it. */
+    body: string;
+    /** True when the body is longer than `PHONE_DECISION_BODY_MAX`. */
+    bodyTruncated: boolean;
     createdAt: string;
   }>;
   goals: Array<{ id: string; name: string }>;

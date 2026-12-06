@@ -39,6 +39,10 @@ export function StudioScreen({ onUnpaired }: { onUnpaired: () => void }) {
   const [snapshot, setSnapshot] = useState<PhoneStudioSnapshot | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Decisions whose full body the operator has opened. Approve waits for this
+  // on any decision whose body does not fit in the row, so a tap cannot write
+  // content that was never on the screen.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -111,30 +115,58 @@ export function StudioScreen({ onUnpaired }: { onUnpaired: () => void }) {
         {snapshot && snapshot.decisions.length === 0 ? (
           <p className="hint">Nothing waiting on you.</p>
         ) : (
-          snapshot?.decisions.map((row) => (
-            <article className="row" key={row.id}>
-              <p className="row__title">{row.title}</p>
-              {row.excerpt ? <p className="hint">{row.excerpt}</p> : null}
-              <div className="row__actions">
-                <button
-                  className="button"
-                  type="button"
-                  disabled={busyId === row.id}
-                  onClick={() => void answer(row.id, "approved")}
-                >
-                  Approve
-                </button>
-                <button
-                  className="button button--quiet"
-                  type="button"
-                  disabled={busyId === row.id}
-                  onClick={() => void answer(row.id, "rejected")}
-                >
-                  Reject
-                </button>
-              </div>
-            </article>
-          ))
+          snapshot?.decisions.map((row) => {
+            // A cached snapshot written before bodies existed has none.
+            const body = row.body ?? row.excerpt ?? "";
+            const truncated = row.bodyTruncated === true;
+            const needsReading = truncated || body.length > 240;
+            const read = opened.has(row.id);
+            return (
+              <article className="row" key={row.id}>
+                <p className="row__title">{row.title}</p>
+                {!needsReading && row.excerpt ? <p className="hint">{row.excerpt}</p> : null}
+                {truncated ? (
+                  <p className="warning">
+                    Too long to show on a phone. Answer this one in the studio.
+                  </p>
+                ) : needsReading ? (
+                  <details
+                    className="row__details"
+                    onToggle={(event) => {
+                      const open = event.currentTarget.open;
+                      setOpened((previous) => {
+                        const next = new Set(previous);
+                        if (open) next.add(row.id);
+                        else next.delete(row.id);
+                        return next;
+                      });
+                    }}
+                  >
+                    <summary>Read the full decision</summary>
+                    <p className="row__body">{body}</p>
+                  </details>
+                ) : null}
+                <div className="row__actions">
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busyId === row.id || truncated || (needsReading && !read)}
+                    onClick={() => void answer(row.id, "approved")}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    className="button button--quiet"
+                    type="button"
+                    disabled={busyId === row.id}
+                    onClick={() => void answer(row.id, "rejected")}
+                  >
+                    Reject
+                  </button>
+                </div>
+              </article>
+            );
+          })
         )}
       </section>
 
