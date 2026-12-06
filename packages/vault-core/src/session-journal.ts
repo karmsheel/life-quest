@@ -407,11 +407,25 @@ export async function readJournal(root: string, sessionId: string): Promise<Resu
     value: {
       status,
       header,
-      turns,
+      turns: foldTurns(turns),
       queue: foldQueue(queueLines),
       droppedTail,
     },
   };
+}
+
+/**
+ * One turn per id, last line winning.
+ *
+ * A turn can settle twice: the transport closed and the app closed it, then the
+ * terminal frame arrived and corrected the outcome. Both lines are true in order,
+ * and the later one is the answer — same rule as a queue receipt, so a correction
+ * never reads as a second turn.
+ */
+function foldTurns(turns: JournalTurn[]): JournalTurn[] {
+  const byId = new Map<string, JournalTurn>();
+  for (const turn of turns) byId.set(turn.turnId, turn);
+  return [...byId.values()].sort((a, b) => (a.startedAt ?? a.settledAt) - (b.startedAt ?? b.settledAt));
 }
 
 type ParsedLine =

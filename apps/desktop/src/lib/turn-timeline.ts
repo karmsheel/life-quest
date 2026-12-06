@@ -25,6 +25,8 @@ import type {
   ChatStreamEvent,
   HarnessId,
   HarnessTurnCapabilities,
+  SessionJournalAppend,
+  SessionJournalTurn,
   TranscriptMessage,
   TurnUsage,
 } from "@/vite-env";
@@ -124,6 +126,15 @@ export type TurnRecord = {
   stopReason?: string;
   /** App-generated notes: decisions filed, stop reason, capability caveats. */
   notes: TurnNote[];
+  /**
+   * The ids of the Decisions this turn filed.
+   *
+   * The note above says how many and what they were called, because that is what
+   * the operator reads. These are the ids, and they exist so the session journal
+   * can point at the Decision files instead of copying them — one record, two
+   * doors, never two copies.
+   */
+  decisionIds?: string[];
   /** Operator disclosure override for this turn's process fold. */
   foldOpen?: boolean;
 };
@@ -648,7 +659,149 @@ export function buildTurnTimeline(
   return turns;
 }
 
+/**
+ * The journal's turns, as the dock draws them.
+ *
+ * The journal is the vault's own copy, so a reload reads here first and the
+ * gateway second. Everything the fold needs is in the record: the ask, the answer,
+ * the reasoning, the tool rows and the Decisions the turn filed. Blocks that the
+ * journal deliberately does not keep (narration between tools) are absent, and the
+ * turn renders without them rather than inventing them.
+ */
+export function turnsFromJournal(
+  record: { turns: readonly SessionJournalTurn[] },
+  options: { sessionId: string; harness?: HarnessId },
+): TurnRecord[] {
+  return record.turns.map((entry) => {
+    const status: TurnStatus =
+      entry.outcome === "done" ? "completed" : entry.outcome === "failed" ? "failed" : "stopped";
+    const images = entry.user.images?.map((image) => ({
+      name: image.name ?? image.ref,
+      ...(image.ref ? { ref: image.ref } : {}),
+    }));
+    const turn = openTurn({
+      sessionId: options.sessionId,
+      turnId: entry.turnId,
+      ...(options.harness ? { harness: options.harness } : {}),
+      status,
+      at: entry.startedAt ?? entry.settledAt,
+      ...(entry.user.text || (images && images.length > 0)
+        ? {
+            user: {
+              text: entry.user.text,
+              ...(entry.startedAt === undefined ? {} : { at: entry.startedAt }),
+              ...(images && images.length > 0 ? { images } : {}),
+            },
+          }
+        : {}),
+    });
+
+    if (entry.answer?.reasoning) {
+      turn.blocks = [{ kind: "reasoning", id: "j1", text: entry.answer.reasoning }];
+    }
+    if (entry.tools && entry.tools.length > 0) {
+      turn.blocks = [
+        ...turn.blocks,
+        {
+          kind: "tools",
+          id: "j2",
+          calls: entry.tools.map((tool, index) => ({
+            id: `jt${index + 1}`,
+            name: tool.name,
+            target: tool.target ?? "",
+            category: toolCategory(tool.name),
+            status: tool.isError ? "failed" : "completed",
+            // The journal keeps a turn's evidence, not its timing: the call began
+            // somewhere inside the turn it belongs to, and the turn's own start is
+            // the only instant the record can honestly claim.
+            startedAt: entry.startedAt ?? entry.settledAt,
+          })),
+        },
+      ];
+    }
+
+    return {
+      ...turn,
+      answer: entry.answer?.text ?? "",
+      ...(entry.answer?.text ? { answerAt: entry.settledAt } : {}),
+      endedAt: entry.settledAt,
+      settled: true,
+      notes: [],
+      ...(entry.steers && entry.steers.length > 0
+        ? { steers: entry.steers.map((steer) => ({ text: steer.text, at: steer.at, steer: true })) }
+        : {}),
+      ...(entry.decisionIds && entry.decisionIds.length > 0 ? { decisionIds: entry.decisionIds } : {}),
+      ...(entry.usage
+        ? { usage: entry.usage as unknown as TurnUsage }
+        : {}),
+    };
+  });
+}
+
 /* ——— the live reducer ——————————————————————————————————————————————— */
+
+/**
+ * One settled turn, as the session journal writes it.
+ *
+ * This lives beside the reducer rather than in the provider because the record and
+ * the drawing must not drift: the same `TurnRecord` that the dock renders is the
+ * one that gets written, and a field added to one is added to both.
+ *
+ * Returns null for a turn that has not settled, so a caller cannot write a
+ * half-finished turn into the vault.
+ *
+ * What it deliberately drops: `blocks` prose and commentary (the gateway keeps the
+ * transcript, and the fold needs the answer plus its evidence), and any picture
+ * whose only address is a `data:` URL — the journal stores a reference, never
+ * bytes.
+ */
+export function turnJournalRecord(turn: TurnRecord): SessionJournalAppend | null {
+  if (!turn.settled || turn.status === "running") return null;
+
+  const outcome = turn.status === "completed" ? "done" : turn.status === "failed" ? "failed" : "stopped";
+
+  const reasoning = turn.blocks
+    .filter((block): block is Extract<TurnBlock, { kind: "reasoning" }> => block.kind === "reasoning")
+    .map((block) => block.text)
+    .join("\n\n")
+    .trim();
+
+  const tools = turn.blocks
+    .flatMap((block) => (block.kind === "tools" ? block.calls : []))
+    .map((call) => ({
+      name: call.name,
+      ...(call.target ? { target: call.target } : {}),
+      ...(call.status === "failed" ? { isError: true } : {}),
+    }));
+
+  const images = (turn.user?.images ?? [])
+    .map((image) => ({ ref: image.ref ?? image.src ?? image.name, name: image.name }))
+    .filter((image) => Boolean(image.ref) && !image.ref.startsWith("data:"));
+
+  const steers = (turn.steers ?? [])
+    .filter((steer) => steer.text.trim().length > 0)
+    .map((steer) => ({ text: steer.text, at: steer.at ?? turn.startedAt }));
+
+  return {
+    kind: "turn",
+    turnId: turn.turnId,
+    outcome,
+    startedAt: turn.startedAt,
+    settledAt: turn.endedAt ?? Date.now(),
+    user: {
+      text: turn.user?.text ?? "",
+      ...(images.length > 0 ? { images } : {}),
+    },
+    answer:
+      turn.answer.length > 0 || reasoning.length > 0
+        ? { text: turn.answer, ...(reasoning ? { reasoning } : {}) }
+        : null,
+    ...(tools.length > 0 ? { tools } : {}),
+    ...(steers.length > 0 ? { steers } : {}),
+    ...(turn.decisionIds && turn.decisionIds.length > 0 ? { decisionIds: turn.decisionIds } : {}),
+    ...(turn.usage === undefined ? {} : { usage: turn.usage as unknown as Record<string, unknown> }),
+  };
+}
 
 /**
  * Fold one stream frame into a live turn.
@@ -743,7 +896,14 @@ export function applyTurnEvent(
       const text = `Filed ${count} ${count === 1 ? "proposal" : "proposals"} — review ${
         count === 1 ? "it" : "them"
       } in Decisions${named.length > 0 ? `: ${named.join(", ")}${more}` : ""}.`;
-      return withNote(turn, { kind: "filed", text });
+      // The ids ride on the turn as well as the sentence: the journal points at
+      // the Decision files with them, so a chat reopened later can still say
+      // which proposal it raised.
+      const withIds: TurnRecord = {
+        ...withNote(turn, { kind: "filed", text }),
+        decisionIds: [...(turn.decisionIds ?? []), ...evt.ids],
+      };
+      return withIds;
     }
 
     case "decisions.problem":

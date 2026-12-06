@@ -3,6 +3,32 @@ import { contextBridge, ipcRenderer } from "electron";
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /**
+ * The journal body this bridge forwards, mirrored rather than imported.
+ *
+ * The bridge deliberately imports nothing from the engine — it is the only file
+ * both processes load — so the shape is restated here. Main narrows every field
+ * again in `electron/session-journal.ts`; this type is the renderer's convenience,
+ * not the contract.
+ */
+type SessionJournalQueueState = "accepted" | "started" | "done" | "deleted";
+
+type SessionJournalAppend =
+  | {
+      kind: "turn";
+      turnId: string;
+      outcome: "done" | "stopped" | "failed";
+      startedAt?: number;
+      settledAt?: number;
+      user: { text: string; images?: { ref: string; name?: string }[] };
+      answer?: { text: string; reasoning?: string } | null;
+      tools?: { name: string; target?: string; isError?: boolean }[];
+      steers?: { text: string; at: number }[];
+      decisionIds?: string[];
+      usage?: Record<string, unknown> | null;
+    }
+  | { kind: "queue"; id: string; text?: string; at?: number; state: SessionJournalQueueState };
+
+/**
  * The bridge's metric-definition payload: the two sources, neither carrying a
  * ViewSpec. A `derived` draft names its database and two columns and the engine
  * builds/validates the query.
@@ -542,6 +568,17 @@ const lifequest = {
     ipcRenderer.invoke("companion:sessionCreate", title),
   companionSessionMessages: (id: string) =>
     ipcRenderer.invoke("companion:sessionMessages", id),
+  // The session journal: the vault's copy of a chat, written as turns settle and
+  // read before the gateway. `read` answers a four-state status, so a damaged or
+  // missing chat is never painted as an empty one.
+  sessionJournalRead: (id: string) => ipcRenderer.invoke("session-journal:read", id),
+  sessionJournalStatus: (id: string) => ipcRenderer.invoke("session-journal:status", id),
+  sessionJournalAppend: (id: string, body: SessionJournalAppend, options?: { title?: string | null }) =>
+    ipcRenderer.invoke("session-journal:append", id, body, options),
+  sessionJournalQueue: (id: string, prompt: { id: string; text: string }) =>
+    ipcRenderer.invoke("session-journal:queue", id, prompt),
+  sessionJournalQueueState: (id: string, promptId: string, state: SessionJournalQueueState) =>
+    ipcRenderer.invoke("session-journal:queueState", id, promptId, state),
   // One picture a chat bubble wants to draw. The ref is what the transcript
   // stored — a vault-relative path, or the gateway's absolute `native-inputs`
   // hint — and main refuses anything that is not a real picture inside the

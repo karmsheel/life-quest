@@ -81,7 +81,29 @@ import type {
   SignalUpdatePatch,
   VaultSettings,
   VaultSnapshot,
+  // The session journal's types are declared once, in the engine that writes the
+  // file, so the record the dock appends and the record the reader parses cannot
+  // drift apart. Re-exported below for the renderer's own call sites.
+  JournalRead as SessionJournalRead,
+  JournalTurn as SessionJournalTurn,
+  JournalQueueReceipt as SessionJournalQueueReceipt,
+  JournalQueueState as SessionJournalQueueState,
+  JournalStatus as SessionJournalStatus,
+  JournalAppendInput as SessionJournalAppend,
+  JournalHeader as SessionJournalHeader,
 } from "@lifequest/vault-core";
+// The same names, re-exported: the renderer's call sites (the dock, the turn
+// reducer) read them from this module, and nothing in the app declares a second
+// copy of the journal's shape.
+export type {
+  JournalHeader as SessionJournalHeader,
+  JournalQueueReceipt as SessionJournalQueueReceipt,
+  JournalQueueState as SessionJournalQueueState,
+  JournalRead as SessionJournalRead,
+  JournalStatus as SessionJournalStatus,
+  JournalTurn as SessionJournalTurn,
+} from "@lifequest/vault-core";
+export type { JournalAppendInput as SessionJournalAppend } from "@lifequest/vault-core";
 // The composer's model/thinking pick, declared once in the main-side module the
 // renderer already imports its session helpers from — so the shape the pill
 // sends and the shape main hands the gateway cannot drift apart.
@@ -763,6 +785,32 @@ type LifequestApi = {
   }) => Promise<Result<HermesSession[]>>;
   companionSessionCreate: (title: string) => Promise<Result<HermesSession>>;
   companionSessionMessages: (id: string) => Promise<Result<TranscriptMessage[]>>;
+  /**
+   * The vault's own copy of a chat, written as its turns settle.
+   *
+   * `read` goes first and `status` says what it found, because the dock behaves
+   * differently for each answer: `ready` draws from the journal and treats the
+   * gateway as a repair source, `empty` draws a chat that said nothing, `missing`
+   * adopts the gateway's copy, and `unavailable` refuses to send rather than
+   * painting an empty transcript over a damaged one.
+   */
+  sessionJournalRead: (id: string) => Promise<Result<SessionJournalRead>>;
+  sessionJournalStatus: (id: string) => Promise<Result<{ status: SessionJournalStatus; reason?: string }>>;
+  sessionJournalAppend: (
+    id: string,
+    body: SessionJournalAppend,
+    options?: { title?: string | null },
+  ) => Promise<Result<{ headerWritten: boolean }>>;
+  /** Accept a prompt id once; replaying it answers the same receipt. */
+  sessionJournalQueue: (
+    id: string,
+    prompt: { id: string; text: string },
+  ) => Promise<Result<{ receipt: SessionJournalQueueReceipt; appended: boolean }>>;
+  sessionJournalQueueState: (
+    id: string,
+    promptId: string,
+    state: SessionJournalQueueState,
+  ) => Promise<Result<SessionJournalQueueReceipt>>;
   /**
    * One picture a chat bubble wants to draw. `ref` is what the transcript
    * stored — a vault-relative path, or the gateway's absolute `native-inputs`

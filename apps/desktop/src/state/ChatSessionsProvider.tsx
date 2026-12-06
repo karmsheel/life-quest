@@ -43,6 +43,8 @@ import type {
   CompanionStreamFrame,
   HarnessId,
   HermesSession,
+  SessionJournalRead,
+  SessionJournalStatus,
 } from "@/vite-env";
 import type { FocusedCardContext } from "../../electron/companion-client.ts";
 import {
@@ -51,6 +53,8 @@ import {
   normalizeCapabilities,
   openTurn,
   settleProvisionally,
+  turnsFromJournal,
+  turnJournalRecord,
   type TurnRecord,
 } from "@/lib/turn-timeline";
 import type { HarnessTurnCapabilities } from "@/vite-env";
@@ -123,6 +127,24 @@ export type SessionRun = {
   runId: string | null;
   approval: { runId: string; requestId: string; summary: string } | null;
   error: string | null;
+  /**
+   * What the vault's journal said when this chat was last read.
+   *
+   * `null` means nobody has asked yet. `unavailable` is the one that matters: the
+   * file exists and is damaged, so the dock refuses to send instead of painting an
+   * empty transcript over a chat that had turns.
+   */
+  journal: SessionJournalStatus | null;
+  /** Why the journal is unavailable or missing, in the operator's terms. */
+  journalReason?: string;
+  /**
+   * The last refusal to write this chat's turns down.
+   *
+   * A read-only vault, a full disk, a file the OS holds: the turn still streamed,
+   * so the dock owes the operator one line saying this chat is not being saved
+   * rather than pretending it was.
+   */
+  journalSaveError?: string;
 };
 
 /** Replace one turn in a run's list without disturbing the others. */
@@ -132,6 +154,23 @@ function replaceTurn(
   next: TurnRecord,
 ): TurnRecord[] {
   return turns.map((turn) => (turn.turnId === turnId ? next : turn));
+}
+
+/** One string that names a turn in the journal-once bookkeeping. */
+function journalKey(sessionId: string, turn: TurnRecord): string {
+  return `${sessionId}\u0000${turn.turnId}`;
+}
+
+/**
+ * What a turn looked like when it was last written.
+ *
+ * A turn settles twice in the ordinary course of a stopped run: the transport
+ * closes and the app closes the turn, then the terminal frame corrects it. The
+ * journal takes both lines and the reader keeps the last one per id, so a changed
+ * signature is a correction worth writing and an unchanged one is not.
+ */
+function turnSignature(turn: TurnRecord): string {
+  return `${turn.status}\u0000${turn.endedAt ?? 0}\u0000${turn.answer.length}\u0000${turn.notes.length}`;
 }
 
 /**
@@ -172,6 +211,7 @@ const EMPTY_RUN: SessionRun = Object.freeze({
   runId: null,
   approval: null,
   error: null,
+  journal: null,
 });
 
 /** The client-safe session fields the gateway's PATCH accepts. */
@@ -896,10 +936,98 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * Read one chat's transcript. The gateway is the store of record — LifeQuest
-   * keeps no copy — so opening a chat reads it again, which is also how a chat
-   * edited in Hermes Desktop shows up here. A live turn is the one case that
-   * must not be replaced: its bubbles are arriving, not yet written down.
+   * Every turn this session has already written to the vault.
+   *
+   * A turn settles, the dock redraws, and the effect below sees it again on the
+   * next render. This map is what stops the second sight from being a second
+   * line: it holds the signature each turn was written with, so an unchanged turn
+   * is skipped and a corrected one is written again.
+   */
+  const journaled = useRef(new Map<string, string>());
+
+  /**
+   * Draw what the vault answered, and take the queue it remembers with it.
+   *
+   * The journal's turns are already settled, so they are seeded into the
+   * written-map: the effect must not turn a reload into a fresh append.
+   */
+  const applyJournal = useCallback(
+    (id: string, read: SessionJournalRead) => {
+      const turns = turnsFromJournal(read, {
+        sessionId: id,
+        ...(harnessRef.current ? { harness: harnessRef.current } : {}),
+      });
+      for (const turn of turns) journaled.current.set(journalKey(id, turn), turnSignature(turn));
+
+      updateRun(id, (current) => {
+        // A turn may have begun while the vault read was in flight; replacing it
+        // with the stored page would drop what is already streaming.
+        if (current.sending) return { ...current, journal: read.status };
+        const messages: ChatMessage[] = turns.flatMap((turn) => [
+          ...(turn.user
+            ? [
+                {
+                  id: `${turn.turnId}:u`,
+                  role: "user" as const,
+                  content: turn.user.text,
+                  ...(turn.user.at === undefined ? {} : { at: turn.user.at }),
+                },
+              ]
+            : []),
+          ...(turn.answer
+            ? [
+                {
+                  id: `${turn.turnId}:a`,
+                  role: "assistant" as const,
+                  content: turn.answer,
+                  ...(turn.answerAt === undefined ? {} : { at: turn.answerAt }),
+                },
+              ]
+            : []),
+        ]);
+        return {
+          ...current,
+          messagesLoaded: true,
+          messages,
+          turns,
+          liveTurnId: null,
+          journal: read.status,
+          journalReason: read.reason,
+        };
+      });
+
+      // A prompt the operator accepted and never sent is still theirs: it waits at
+      // the head of the queue in the order it was taken, not in a lost render.
+      const waiting = read.queue.filter((receipt) => receipt.state === "accepted");
+      if (waiting.length > 0) {
+        setQueues((prev) => ({
+          ...prev,
+          [id]: waiting.map((receipt) => ({ id: receipt.id, text: receipt.text, at: receipt.at })),
+        }));
+      }
+
+      const firstUser = turns.find((turn) => turn.user?.text.trim());
+      if (firstUser?.user) {
+        const preview = firstUser.user.text;
+        setSessions((prev) =>
+          prev.map((session) => (session.id === id && !session.preview?.trim() ? { ...session, preview } : session)),
+        );
+      }
+    },
+    [updateRun],
+  );
+
+  /**
+   * Read one chat's transcript.
+   *
+   * The vault is the store of record now, and the answer has four shapes that must
+   * not be confused: `ready` and `empty` are drawn from the journal; `unavailable`
+   * is a refusal (a damaged file must never paint as an empty chat); `missing`
+   * falls through to the gateway, and whatever it answers is adopted into the
+   * journal by the settle effect, so the next open is a vault read.
+   *
+   * A live turn is the one case that must not be replaced: its bubbles are
+   * arriving, not yet written down.
    */
   const loadMessages = useCallback(
     async (id: string, force = false) => {
@@ -915,13 +1043,47 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // flight. Its chat id no longer belongs to the open store, so the answer is
       // dropped rather than opening a run for a chat nobody can see.
       const vault = vaultEpoch.current;
+
+      const storedRaw = await Promise.resolve()
+        .then(() => api().sessionJournalRead(id))
+        .catch(() => null);
+      if (vault !== vaultEpoch.current) return;
+      // An older main process, or an E2E stub that only knows the gateway, answers
+      // nothing here. That is `missing`, not a crash: the vault read is an
+      // addition to this path, never a requirement for it.
+      const stored =
+        storedRaw && typeof storedRaw === "object" && "ok" in storedRaw
+          ? storedRaw
+          : ({ ok: true as const, value: { status: "missing" as const, header: null, turns: [], queue: [], droppedTail: 0 } } satisfies { ok: true; value: SessionJournalRead });
+      const storedStatus: SessionJournalStatus | null = stored.ok ? stored.value.status : null;
+      if (stored.ok && (stored.value.status === "ready" || stored.value.status === "empty")) {
+        applyJournal(id, stored.value);
+        return;
+      }
+      if (stored.ok && stored.value.status === "unavailable") {
+        // The file exists and is damaged. Sending on top of it would add lines to a
+        // journal nobody can read, so the dock stops and says why; the operator's
+        // exits are Resume (ask the gateway for what it still has) and New chat.
+        updateRun(id, (current) =>
+          current.sending
+            ? current
+            : {
+                ...current,
+                journal: "unavailable",
+                journalReason: stored.value.reason ?? "",
+                messagesLoaded: false,
+              },
+        );
+        return;
+      }
+
       const result = await api().companionSessionMessages(id);
       if (vault !== vaultEpoch.current) return;
       if (!result.ok) {
         // The read raced the vault switch's repoint: the dock keeps what it had
         // and reads again once the agent is ready.
         if (isCompanionSwitching(result.error)) return;
-        updateRun(id, (current) => ({ ...current, error: result.error }));
+        updateRun(id, (current) => ({ ...current, error: result.error, journal: storedStatus }));
         return;
       }
       const transcript = result.value;
@@ -952,6 +1114,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
             ...(harnessRef.current ? { harness: harnessRef.current } : {}),
           }),
           liveTurnId: null,
+          journal: storedStatus,
         };
       });
       const firstUser = result.value.find((m) => m.role === "user" && m.content.trim());
@@ -963,7 +1126,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [runs, updateRun],
+    [applyJournal, runs, updateRun],
   );
 
   /**
@@ -2047,6 +2210,12 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     if (!id || !content) return;
     const queued: QueuedMessage = { id: nextId(), text: content, at: Date.now() };
     setQueues((prev) => ({ ...prev, [id]: [...(prev[id] ?? []), queued] }));
+    // Accepted means written down. The receipt goes to the vault before the
+    // harness ever sees the prompt, so a reload puts it back in the queue instead
+    // of losing it, and replaying the same id cannot run it twice.
+    void Promise.resolve()
+      .then(() => api().sessionJournalQueue(id, { id: queued.id, text: content }))
+      .catch(() => undefined);
   }, []);
 
   const removeQueued = useCallback((id: string, queuedId: string) => {
@@ -2055,6 +2224,11 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       if (!current) return prev;
       const next = current.filter((queued) => queued.id !== queuedId);
       if (next.length === current.length) return prev;
+      // A deleted prompt must stay deleted across a reload, so the receipt is
+      // closed rather than simply forgotten.
+      void Promise.resolve()
+        .then(() => api().sessionJournalQueueState(id, queuedId, "deleted"))
+        .catch(() => undefined);
       return { ...prev, [id]: next };
     });
   }, []);
@@ -2098,7 +2272,15 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         return { ...prev, [id]: current.slice(1) };
       });
       try {
+        // Handed to the harness: the receipt moves to `started` first, so a crash
+        // at this exact moment cannot re-queue a prompt that already went out.
+        void Promise.resolve()
+          .then(() => api().sessionJournalQueueState(id, head.id, "started"))
+          .catch(() => undefined);
         await sendMessageRef.current(id, head.text);
+        void Promise.resolve()
+          .then(() => api().sessionJournalQueueState(id, head.id, "done"))
+          .catch(() => undefined);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to send queued message";
         updateRun(id, (current) => ({ ...current, error: message }));
@@ -2152,6 +2334,49 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   );
 
   settleTurnRef.current = settleTurn;
+
+  /**
+   * Write each settled turn to the vault, once.
+   *
+   * This is the write half of the journal. The dock already reduces stream frames
+   * into a `TurnRecord`, and `turnJournalRecord` turns that same record into the
+   * line — so what is drawn and what is saved cannot drift apart.
+   *
+   * It runs on `runs` and does its own bookkeeping rather than hooking one settle
+   * path, because a turn can settle twice: the transport closes and the app closes
+   * it, then the terminal frame corrects it. A correction has a new signature, so
+   * it is written again and the reader keeps the last line per turn id.
+   *
+   * A chat whose journal is `unavailable` is skipped: appending to a file nobody
+   * can read would only bury the damage deeper.
+   */
+  useEffect(() => {
+    for (const [id, run] of Object.entries(runs)) {
+      if (run.journal === "unavailable") continue;
+      for (const turn of run.turns) {
+        if (!turn.settled) continue;
+        const key = journalKey(id, turn);
+        const signature = turnSignature(turn);
+        if (journaled.current.get(key) === signature) continue;
+        const record = turnJournalRecord(turn);
+        if (!record) continue;
+        // Marked before the write: a refusal must not become a retry loop on every
+        // render. The operator sees the refusal instead (item: the status line).
+        journaled.current.set(key, signature);
+        void Promise.resolve()
+          .then(() => api().sessionJournalAppend(id, record))
+          .then((result) => {
+            if (!result || result.ok) return;
+            updateRun(id, (current) =>
+              current.journalSaveError === result.error
+                ? current
+                : { ...current, journalSaveError: result.error },
+            );
+          })
+          .catch(() => undefined);
+      }
+    }
+  }, [runs, updateRun]);
 
   const stopRun = useCallback(async (id: string) => {
     const run = runs[id] ?? EMPTY_RUN;

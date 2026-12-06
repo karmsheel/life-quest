@@ -55,6 +55,7 @@ import type {
   CompanionRuntimeOverride,
 } from "./companion-client.js";
 import * as vault from "./vault-service.js";
+import * as journal from "./session-journal.js";
 import * as vaultAgents from "./vault-agents.js";
 import * as phone from "./phone-service.js";
 import {
@@ -1298,6 +1299,20 @@ function registerIpcHandlers() {
   );
   ipcMain.handle("companion:sessionMessages", (_e, id: string) =>
     harness.harnessSessionMessages(id),
+  );
+  // The session journal: the vault's own copy of a chat. The dock writes a turn
+  // as it settles and reads the journal before it asks the gateway, so a chat
+  // outlives the harness that produced it.
+  ipcMain.handle("session-journal:read", (_e, id: string) => journal.sessionJournalRead(id));
+  ipcMain.handle("session-journal:status", (_e, id: string) => journal.sessionJournalStatus(id));
+  ipcMain.handle("session-journal:append", (_e, id: string, body: unknown, options?: { title?: unknown }) =>
+    journal.sessionJournalAppend(id, body, options),
+  );
+  ipcMain.handle("session-journal:queue", (_e, id: string, prompt: unknown) =>
+    journal.sessionJournalQueue(id, prompt),
+  );
+  ipcMain.handle("session-journal:queueState", (_e, id: string, promptId: string, state: string) =>
+    journal.sessionJournalQueueState(id, promptId, state),
   );
   // The gateway's own session-model lock: the composer's Save writes the chat's
   // model here so a chat whose provider retired its model can be moved.
