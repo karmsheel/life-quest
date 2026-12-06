@@ -10,6 +10,7 @@ export * from "./paths.ts";
 export * from "./file-policy.ts";
 export * from "./atomic-write.ts";
 export * from "./log.ts";
+export * from "./session-journal.ts";
 export * from "./create-vault.ts";
 export * from "./open-vault.ts";
 export * from "./onboarding.ts";
