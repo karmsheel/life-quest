@@ -2340,6 +2340,32 @@ async function applyApprovedBody(
   }
 }
 
+/**
+ * One Decision by id, exactly as it sits on disk. The phone door reads this to
+ * check a body fits on the phone before it lets an approval through; nothing is
+ * written.
+ */
+export async function readDecision(
+  rootPath: string,
+  id: string,
+): Promise<Result<DecisionRecord>> {
+  try {
+    const paths = vaultPaths(rootPath);
+    const filePath = paths.decisionJson(id);
+    await assertPhysicalContainment(rootPath, filePath, "read");
+    try {
+      return { ok: true, value: await readDecisionFile(filePath) };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+        return { ok: false, error: `Decision not found: ${id}` };
+      }
+      throw e;
+    }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 export async function resolveDecision(
   rootPath: string,
   id: string,

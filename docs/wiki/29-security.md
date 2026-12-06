@@ -3,10 +3,10 @@
 LifeQuest is local-first, so its security model is not "trust the server". There is
 no server. The model is one operator, one machine, one vault folder, and a small
 set of doors the app opens on purpose: OS secure storage for the companion
-credentials, two loopback MCP doors for agents, the GitHub release feed for
-updates, and the one privileged Electron window. This page says where secrets
-live, which boundaries the code enforces, and what the app refuses to do. Read
-alongside [Wiki home](./index.md).
+credentials, two loopback MCP doors for agents, the loopback phone door, the
+GitHub release feed for updates, and the one privileged Electron window. This
+page says where secrets live, which boundaries the code enforces, and what the
+app refuses to do. Read alongside [Wiki home](./index.md).
 
 ## Where it lives
 
@@ -19,6 +19,7 @@ boundary, and the enforcement is in the main process.
 | The Hermes API key | The chat rail when it is rejected, and the Hermes profile | `apps/desktop/electron/secrets.ts` |
 | Which companion runs | Settings → Hermes → **Agents in this vault** | `apps/desktop/electron/harness/registry.ts` |
 | MCP doors and their bind errors | Settings → Hermes → **MCP doors** (`Local`, `Invite`) | `apps/desktop/electron/mcp-server.ts`, `pairing-door.ts` |
+| The phone door, pairing codes and paired phones | Settings → Phone | `apps/desktop/electron/phone-door.ts`, `phone-machine.ts` |
 | Agent pairing and grants | Agents, and the pairing Decision in Decisions | `apps/desktop/electron/pairing-secrets.ts`, `packages/vault-core/src/pairing-grant.ts` |
 | Update download and install | The rail's build number, Settings → Updates, the update band | `apps/desktop/electron/updater.ts`, `main.ts` |
 | Database restore | Settings → Vault → **Books** | `packages/vault-core/src/books-export.ts` |
@@ -198,6 +199,43 @@ Opening a vault binds the doors to it; opening a second rebinds them. If the loc
 door cannot bind — another process owns port 8643 — the credential is *not* written
 into the Hermes profile, and the app clears a stale entry instead of handing the
 token to whoever owns the port. Settings → Hermes shows each door's url or error.
+
+## The phone door
+
+The third door is the phone's: `http://127.0.0.1:8647`, loopback only, described
+from the operator's side in [Phone client](./38-phone-client.md). It speaks JSON,
+never MCP, and it has no route that creates a transaction — money posts only
+through the companion's `post_phone_draft`, after a chat turn.
+
+| | Phone door |
+|---|---|
+| Binds | `127.0.0.1` only |
+| To reach anything | A device cookie minted at pairing, plus the operator's own `https://` tunnel in front of it |
+| Routes | `/api/phone/hello`, `/pair`, `/state`, `/studio`, `/chat`, `/drafts`, `/drafts/:id/withdraw`, `/decisions/:id/resolve`, `/unpair` |
+| Static | The built phone shell under `/phone/`, contained to its own directory |
+
+- **A device is authorised twice.** The vault's `.lifequest/phone/devices.json`
+  lists the paired phones — that is the list Settings shows and what a restored
+  vault remembers. The record that authorises a request is
+  `userData/phone-devices.json` on this machine, written at pair time and `0600`.
+  A cookie must match a vault row *and* a machine record, so a vault file written
+  by something else — a synced copy, a backup, another process — cannot add a
+  phone whose hash its author chose. The vault row holds only a SHA-256 of the
+  secret; the cookie is `HttpOnly; Secure; SameSite=Strict; Path=/`.
+- **The cost of that choice:** a vault carried to another machine, or a profile
+  rebuilt after an uninstall, means pairing again. **Forget** removes both halves.
+- **Pairing** is single-use, 8 characters over 32 symbols, five minutes, and locks
+  for five minutes after ten wrong attempts. Four devices per vault.
+- **Cross-site requests are refused:** a POST needs `Content-Type: application/json`
+  and an `Origin` equal to the stored address (`403` otherwise); reads need the
+  cookie, which `SameSite=Strict` keeps off another origin.
+- **Approval is bounded to what the phone shows.** A decision's body is sent in
+  full up to 4,000 characters; past that the door refuses `approved` with
+  `409 decision_too_long` and the phone says to answer it in the studio, so a
+  one-tap approval can never write content the operator did not see.
+- The door bounds itself like the MCP doors: a 64 KiB streamed body cap, 15 s
+  headers timeout, 30 s request timeout, 64 connections, 1,000 requests per
+  socket, and 600 API calls per peer per minute (`429`).
 
 ## The update trust chain
 

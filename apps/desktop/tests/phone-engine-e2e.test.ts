@@ -46,6 +46,7 @@ const SCENARIOS = [
   "pairing rejects bad codes",
   "pairing is rate-limited",
   "auth is required",
+  "a planted vault row is not a phone",
   "drafts arrive without a transaction",
   "state carries only the surface",
   "studio is a separate authed read",

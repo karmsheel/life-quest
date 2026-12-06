@@ -4,12 +4,15 @@
  *
  * Three kinds of state, in three places, on purpose:
  *
- *  - **this machine**: whether phone access is on, and the https address the
- *    operator reaches it on. `userData/phone.json`. A copied vault must not
- *    carry "this laptop serves a door" with it.
+ *  - **this machine**: whether phone access is on, the https address the
+ *    operator reaches it on, and the record that authorises each paired phone.
+ *    `userData/phone.json` and `userData/phone-devices.json`. A copied vault
+ *    must not carry "this laptop serves a door" with it, and must not carry the
+ *    right to answer a decision either.
  *  - **this vault**: the devices paired to it and the one pinned metric, under
- *    `.lifequest/phone/`. A copy of the vault is the same vault, with the same
- *    phones and the same number.
+ *    `.lifequest/phone/`. This copy is the list Settings shows and the thing a
+ *    restored vault remembers; it is not what authorises a request, because
+ *    anything that can write the vault could add a row of its own.
  *  - **this process**: the one-time pairing code. Memory only.
  *
  * The door itself is `phone-door.ts`; this module never serves a request.
@@ -31,6 +34,7 @@ import {
 } from "@lifequest/vault-core";
 import { readPhoneChat, sendPhoneChat } from "./phone-chat.js";
 import { createPhoneDoor, type PhoneDoor } from "./phone-door.js";
+import { createPhoneMachineDevices, type PhoneMachineDevices } from "./phone-machine.js";
 
 export type PhoneMachineConfig = {
   schemaVersion: 1;
@@ -84,6 +88,16 @@ let currentRoot: string | null = null;
 
 function configPath(): string {
   return path.join(app.getPath("userData"), "phone.json");
+}
+
+let machine: PhoneMachineDevices | null = null;
+
+/** The device records this machine authorises; built once, after app is ready. */
+function phoneMachine(): PhoneMachineDevices {
+  machine ??= createPhoneMachineDevices(
+    path.join(app.getPath("userData"), "phone-devices.json"),
+  );
+  return machine;
 }
 
 async function readMachineConfig(): Promise<PhoneMachineConfig> {
@@ -164,6 +178,7 @@ export async function startPhoneForVault(root: string): Promise<void> {
     staticDir,
     port: e2e?.port ?? PHONE_PORT,
     publicOrigin,
+    machine: phoneMachine(),
     onQueueChanged: notifyChanged,
     chat: {
       send: (input) => sendPhoneChat(root, input),
@@ -292,6 +307,9 @@ export async function revokePhoneDevice(
   id: string,
 ): Promise<{ ok: true; value: PhoneStateView } | { ok: false; error: string }> {
   if (!currentRoot) return { ok: false, error: "Open a vault first" };
+  // Both halves go: the vault list so Settings stops showing it, the machine
+  // record so a re-created row cannot re-authorise the same phone.
+  await phoneMachine().forget(id).catch(() => undefined);
   const removed = await removePhoneDevice(currentRoot, id);
   if (!removed.ok) return { ok: false, error: removed.error };
   notifyChanged();

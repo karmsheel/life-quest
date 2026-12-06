@@ -53,8 +53,10 @@ or a studio reading kept from an earlier visit always says when it was read.
 
 The code is single-use and lives only in the studio's memory. Ten wrong attempts
 in five minutes lock pairing for five minutes. The vault stores a hash of each
-phone's secret, never the secret itself, so a copied vault does not carry a
-working credential.
+phone's secret, never the secret itself, and the studio keeps its own record of
+the pairing on this machine, so a copied vault does not carry a working
+credential — a phone paired here is not a phone after the vault is carried to
+another machine, and that vault's phones must pair again.
 
 ### Three tabs
 
@@ -130,6 +132,11 @@ just needs the studio to be reachable each time.
 - **The phone may see the live work.** Pending decisions, open goals, open
   projects, and open tasks. It may answer a pending decision. It may not open the
   ledger, a document editor, or Blueprints.
+- **It answers only what it can show you.** A decision's body arrives in full, and
+  **Read the full decision** opens it before **Approve** becomes available. A body
+  longer than 4,000 characters is not sent at all: the phone says to answer that
+  one in the studio, and the door refuses an approval of it, so no tap writes
+  content you never saw.
 - **Chat goes through the studio door.** The phone holds no companion token and
   cannot reach the companion's ports.
 - **A cached metric or studio reading says when it was read.**
@@ -155,9 +162,12 @@ just needs the studio to be reachable each time.
 - **A phone was lost.** Press **Forget** beside it in Settings → Phone. The
   drafts it queued stay in the vault for the companion; nothing else is reachable
   without it.
-- **A vault switch.** Phones are paired to a vault, so another vault starts with
-  none and asks you to pair again. Phone access and the address are settings of
-  this machine, not of the vault.
+- **A vault switch.** Phones are paired to a vault *and* to this machine, so
+  another vault starts with none and asks you to pair again. Phone access and the
+  address are settings of this machine, not of the vault.
+- **The vault moved, or the app was reinstalled.** The phone says it is no longer
+  paired. That is the design: the record that authorises a phone lives on the
+  machine that paired it, not in the vault, so pairing again is the whole fix.
 - **The metric is a dash.** Either no rate is set for a mixed-currency total, or
   the Finance kit is not installed in this vault; the phone says which.
 - **iOS storage.** A draft or a chat that has not reached the studio yet lives in
