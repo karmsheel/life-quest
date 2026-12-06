@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-05 · master `667fe7cc`
+Last updated: 2026-12-06 · master `3fea78a`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,16 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **Only the boards keep the whole sheet; every other page stops at a measure.**
-  branch: `room/certain-pages-in-the-app-have-an-unlimit-6cqe` · scope: `AppShell`, a new
-  `components/shell/page-measure.ts`, one rule in `global.css`, `DESIGN.md`, the layout-spacing
-  rig · the operator's ultra-wide monitor was stretching Customizations, Automations and the
-  Notebox into 2,000px rows; a page now stops at `72rem` (the settings workbench's own width)
-  and the extra room becomes padding, while the Dashboard, Task Manager, data boards, page
-  canvas, documents/journal, Life Map and reviews keep the sheet · proof:
-  `lifequest-e2e <checkout> tests/layout-spacing-e2e.test.ts` (a wide 2400px leg reads the
-  measure, the padding and the page root on `/customizations`, `/automations` and `/home`) ·
-  artifacts: `apps/desktop/e2e/artifacts/layout-spacing-measure-{customizations,automations,home-wide}.png`.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -43,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-06 | A routed page stops at `72rem` and centres, so an ultra-wide monitor buys mat instead of a 2,000px Customizations row; `AppShell` publishes `data-page-measure` from the route and only the **boards** keep the whole sheet — Dashboard pins, Task Manager columns, data tables, the page canvas, documents/journal, the Life Map and a review's page-and-deck | merge `3fea78a` · `apps/desktop/e2e/artifacts/layout-spacing.json`, `layout-spacing-measure-customizations.png`, `layout-spacing-measure-home-wide.png` |
 | 2026-12-05 | v0.4.4: the tree is licensed AGPL-3.0-or-later; a review interview starts its page out of context and gathers the period's sources in one tray; the vault refuses active content by the extension a file keeps and a books restore cannot empty a database it omits; Forge is rebuilt around one ember highlight with Nous day re-seated to its luminance; a companion's rewrite of the review rules waits in Decisions; a task card hands its brief to the agent unsent; an agent's database write names its writer and its note re-tag is judged by the areas it enters | tag `v0.4.4` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-05 | Forge is rebuilt around one ember highlight — neutral warm-grey structure, a deeper page → band → card → popover ladder and the ember spent on the primary/icons/selected row instead of every border — and Nous day is re-seated to Forge's luminance band (`#eaedf2` mat, `#edf0f4` quiet fill, `#c9d1d9` hairline) while its white sheet and blue inks stay | merge `0cfdee9` · `apps/desktop/e2e/artifacts/theme-palette.json`, `theme-palette-forge-night.png`, `theme-palette-forge-day.png`, `theme-palette-nous-day.png` |
 | 2026-12-05 | The vault refuses active content by the extension a file keeps, not only by the MIME the renderer declares: an attachment or a database `file` cell named `.js`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.hta`, `.lnk`, `.reg`, `.sh`, an installer or an executable is refused at both writers, because Windows maps those to `text/plain` and the stored name is what the OS opens by | merge `94071a4` · `apps/desktop/e2e/artifacts/vault-file-policy.json` |
