@@ -241,6 +241,134 @@ const ROUTES = [
 const ACT_SPEC = ROUTES.find((spec) => spec.route === "/act");
 
 /**
+ * ── The page's measure, judged on an ultra-wide sheet ──────────────────────
+ *
+ * The operator's ask: only the dashboards keep extending, every other page
+ * reaches a width and stops, with the extra room becoming padding on the sides.
+ * That is one rule in the stylesheet (`.shell__content[data-page-measure]`), so
+ * the rig drives it at a sheet wide enough for the rule to bind — 2400px, where
+ * the page column is well past the measure — and reads two pages: a workshop
+ * that must stop, and the Dashboard that must not.
+ *
+ * The measure is read from the element's own computed `--page-measure` and
+ * converted through the document's root font size, so the rig tests the
+ * stylesheet's number rather than a copy of it, and a redimensioned token does
+ * not silently invalidate the claim.
+ *
+ * What this leg refuses to accept as proof:
+ *  - a window that never got wide enough for the rule to matter (the content
+ *    column must be wider than the measure by more than a padding on each side);
+ *  - two equal paddings on a page that is also full width (that is the old
+ *    fluid page with padding, not a centred column) — the root's width is read
+ *    as well as the padding;
+ *  - a workshop that reports the measure while the Dashboard also stops at it
+ *    (the attribute never varied: the rule would be capping every page).
+ */
+const MEASURE_ROUTES = [
+  {
+    route: "/customizations",
+    slug: "customizations",
+    root: ".customizations-page",
+    expect: "measure",
+    // The workshop's own card list: the page is judged with real rows in it.
+    content: ".customizations-page__list",
+    card: ".customization-card",
+  },
+  {
+    route: "/automations",
+    slug: "automations",
+    root: ".automations-page",
+    expect: "measure",
+    content: ".automations-page__groups",
+    card: ".automation-card, .automations-page__empty",
+  },
+  {
+    route: "/home",
+    slug: "home-wide",
+    root: ".home-dashboard",
+    expect: "sheet",
+    content: ".home-dashboard__grid",
+    card: ".home-pin",
+  },
+];
+
+/** The sheet the measure is judged at: wide enough for the rule to bind. */
+const MEASURE_SIZE = { width: 2400, height: 900 };
+
+/**
+ * The whole measurement for the measure leg: the content box, its padding, the
+ * measure in px, and the page root's box.
+ */
+const measureExpression = (spec) => `(() => {
+  const SPEC = ${JSON.stringify({ route: spec.route, root: spec.root })};
+  const round = (value) => Math.round(value * 100) / 100;
+  const px = (value) => {
+    const parsed = Number.parseFloat(String(value ?? ""));
+    return Number.isFinite(parsed) ? round(parsed) : 0;
+  };
+  const toPx = (value) => {
+    const text = String(value ?? "").trim();
+    const rem = /^(-?[\\d.]+)rem$/.exec(text);
+    if (rem) {
+      const rootSize = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      return round(Number.parseFloat(rem[1]) * rootSize);
+    }
+    const abs = /^(-?[\\d.]+)px$/.exec(text);
+    return abs ? round(Number.parseFloat(abs[1])) : null;
+  };
+  const rectOf = (el) => {
+    if (!el) return null;
+    const box = el.getBoundingClientRect();
+    return {
+      left: round(box.left),
+      right: round(box.right),
+      width: round(box.width),
+      height: round(box.height),
+    };
+  };
+
+  const content = document.querySelector(".shell__content");
+  const style = content ? getComputedStyle(content) : null;
+  const root = content ? content.querySelector(SPEC.root) : null;
+  const cardCount = root
+    ? root.querySelectorAll(${JSON.stringify(spec.card)}).length
+    : 0;
+  const rootSizePx = Number.parseFloat(
+    getComputedStyle(document.documentElement).fontSize,
+  );
+  return {
+    route: window.layoutSpacingRoute ?? null,
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    rootSizePx,
+    measure: style ? style.getPropertyValue("--page-measure").trim() : null,
+    measurePx: style ? toPx(style.getPropertyValue("--page-measure")) : null,
+    measureAttribute: content
+      ? content.getAttribute("data-page-measure")
+      : null,
+    content: content
+      ? {
+          rect: rectOf(content),
+          clientWidth: content.clientWidth,
+          padding: style
+            ? {
+                left: px(style.paddingLeft),
+                right: px(style.paddingRight),
+              }
+            : null,
+        }
+      : null,
+    pageRoot: {
+      found: Boolean(root),
+      rect: rectOf(root),
+      cardCount,
+    },
+    errors: (window.layoutSpacingErrors ?? []).slice(),
+  };
+})()`;
+
+/**
  * Where the Task Manager alignment is judged.
  *
  * The board can only line its add-task row up with its last column when the
@@ -931,7 +1059,7 @@ async function main() {
   let report;
 
   const timeout = setTimeout(() => {
-    console.error("layout-spacing: timed out after 240s");
+    console.error("layout-spacing: timed out after 300s");
     const partial = {
       url,
       mode: MODE,
@@ -948,7 +1076,7 @@ async function main() {
       `${JSON.stringify(partial, null, 2)}\n`,
     );
     app.exit(1);
-  }, 240_000);
+  }, 300_000);
 
   try {
     await win.loadURL(`${url}?route=/home&mode=${MODE}`);
@@ -1198,6 +1326,115 @@ async function main() {
       }
     }
 
+    // ── The page's measure, on a sheet wide enough for it to bind ───────────
+    /* The rule only has something to do once the page column is wider than the
+       measure, so this leg moves the window first and then names what it
+       measured: the content column's inner width, the measure in px, the
+       padding the rule produced and the page root's own box. */
+    win.setContentSize(MEASURE_SIZE.width, MEASURE_SIZE.height);
+    await sleep(200);
+    const measureLeg = {
+      size: { ...MEASURE_SIZE },
+      routes: [],
+    };
+    for (const spec of MEASURE_ROUTES) {
+      console.log(`measure ${spec.route}: loading at ${MEASURE_SIZE.width}…`);
+      await loadRoute(spec);
+      const measured = await run(measureExpression(spec));
+      const pad = measured.content?.padding ?? null;
+      // The sheet is the whole scrollport; the column is what is left of it
+      // after the page's two margins. On a workshop the column is the measure,
+      // on the Dashboard it is the sheet less the ordinary 2rem a side.
+      const sheetWidth = measured.content?.clientWidth ?? null;
+      const column =
+        measured.content && pad && typeof sheetWidth === "number"
+          ? Math.round((sheetWidth - pad.left - pad.right) * 100) / 100
+          : null;
+      const measurePx = measured.measurePx;
+      const rootWidth = measured.pageRoot?.rect?.width ?? null;
+      const shot = await shoot(`measure-${spec.slug}`);
+      screenshots.push({ route: spec.route, state: "page-measure", ...shot });
+      const entry = {
+        route: spec.route,
+        expect: spec.expect,
+        measured,
+        sheet: sheetWidth,
+        column,
+        measurePx,
+        rootWidth,
+        screenshot: shot,
+      };
+      measureLeg.routes.push(entry);
+
+      check(
+        `${spec.route} measure leg committed`,
+        measured.route === spec.route,
+        `committed ${measured.route}`,
+      );
+      check(
+        `${spec.route} measure leg page root`,
+        measured.pageRoot?.found === true && (rootWidth ?? 0) > 0,
+        `root ${JSON.stringify(measured.pageRoot)}`,
+      );
+      check(
+        `${spec.route} measure leg screenshot`,
+        shot.bytes > MIN_SCREENSHOT_BYTES,
+        `layout-spacing-measure-${spec.slug}.png is ${shot.bytes} bytes`,
+      );
+      for (const message of measured.errors) {
+        sampledErrors.push(`${spec.route} (wide): ${message}`);
+      }
+      // The leg is only evidence on a sheet where the rule can bind.
+      check(
+        `${spec.route} wide sheet is past the measure`,
+        typeof sheetWidth === "number" &&
+          typeof measurePx === "number" &&
+          sheetWidth > measurePx + 4 * PAGE_PADDING,
+        `sheet ${sheetWidth}px against a ${measurePx}px measure at ${MEASURE_SIZE.width}px`,
+      );
+      if (spec.expect === "measure") {
+        check(
+          `${spec.route} stops at the page measure`,
+          near(column, measurePx, 1),
+          `column ${column}px (measure ${measurePx}px)`,
+        );
+        check(
+          `${spec.route} publishes data-page-measure="page"`,
+          measured.measureAttribute === "page",
+          `attribute ${measured.measureAttribute}`,
+        );
+        check(
+          `${spec.route} is centred by equal side padding`,
+          near(pad?.left, pad?.right, 1) &&
+            typeof pad?.left === "number" &&
+            pad.left > PAGE_PADDING + 1,
+          `padding ${pad?.left}/${pad?.right} (base ${PAGE_PADDING})`,
+        );
+        check(
+          `${spec.route} padding plus column is the sheet`,
+          typeof sheetWidth === "number" &&
+            near(pad.left + rootWidth + pad.right, sheetWidth, 1),
+          `${pad?.left} + ${rootWidth} + ${pad?.right} against the ${sheetWidth}px sheet`,
+        );
+      } else {
+        check(
+          `${spec.route} keeps the whole sheet`,
+          near(rootWidth, column, 1),
+          `root ${rootWidth}px (column ${column}px, measure ${measurePx}px)`,
+        );
+        check(
+          `${spec.route} publishes data-page-measure="board"`,
+          measured.measureAttribute === "board",
+          `attribute ${measured.measureAttribute}`,
+        );
+        check(
+          `${spec.route} keeps the ordinary page padding`,
+          near(pad?.left, PAGE_PADDING) && near(pad?.right, PAGE_PADDING),
+          `padding ${pad?.left}/${pad?.right} (base ${PAGE_PADDING})`,
+        );
+      }
+    }
+
     // ── The whole-run invariants ─────────────────────────────────────────────
     check(
       "all fifteen routes measured",
@@ -1254,6 +1491,7 @@ async function main() {
         minCardGap: MIN_CARD_GAP,
         alignTolerance: ALIGN_TOLERANCE,
         boardGapToken: BOARD_GAP_TOKEN,
+        pageMeasure: measureLeg.routes[0]?.measured?.measure ?? null,
       },
       claims: {
         pagePadding:
@@ -1262,6 +1500,8 @@ async function main() {
           "every route: no measured card gap below 12px and at least one computed/measured container gap at 20px; card grids: first two sibling cards 20px apart",
         chatGutter:
           "informational only: composer box inset from the chat panel's left and right edges",
+        pageMeasure:
+          "at 2400x900: /customizations and /automations stop at --page-measure with equal side padding and publish data-page-measure=page; /home keeps the whole content box and publishes data-page-measure=board",
         taskManagerAlignment:
           "add-task form union right edge === last .task-column right edge within 1px at 2000x900 and 2400x900 (chat open, board not scrolled); 1280x800 reported (board legitimately scrolls); chat-closed measured at 1440x900",
         exitPolicy:
@@ -1270,6 +1510,7 @@ async function main() {
       routes,
       chatGutter: routes["/home"]?.chat ?? null,
       taskManager,
+      pageMeasure: measureLeg,
       screenshots,
       consoleErrors,
       harnessErrors: sampledErrors,
@@ -1346,6 +1587,18 @@ async function main() {
     console.log(
       `/act chat-closed at standard sheet: form-to-last-column ` +
         `${report.taskManager.chatClosedDeltas?.formRightMinusLastColumnRight}px`,
+    );
+  }
+
+  console.log("");
+  for (const entry of report.pageMeasure?.routes ?? []) {
+    const pad = entry.measured?.content?.padding;
+    console.log(
+      `${entry.route} at ${report.pageMeasure.size.width}x${report.pageMeasure.size.height}: ` +
+        `attribute=${entry.measured?.measureAttribute} ` +
+        `measure=${entry.measurePx}px root=${entry.rootWidth}px ` +
+        `padding=${pad?.left}/${pad?.right} ` +
+        `sheet=${entry.sheet}px column=${entry.column}px (${entry.expect})`,
     );
   }
 

@@ -1126,6 +1126,41 @@ a {
   overflow: auto;
   padding: var(--density-pad-page-y) var(--density-pad-page-x)
     var(--density-pad-page-bottom);
+  /* The width a PAGE stops at. Declared on the sheet itself rather than only in
+     the rule below, so the number is readable on a board too — the rigs compare
+     a board's column against it to prove the board did *not* stop. */
+  --page-measure: 72rem;
+}
+
+/* —— The page's measure —— */
+/* An ultra-wide window grows mat around a page, never a wider form.
+ *
+ * `--page-measure` is the width a PAGE stops at: `AppShell` publishes
+ * `data-page-measure="page"` from the route (see `page-measure.ts`), and every
+ * pixel past the measure becomes padding on both sides. The column therefore
+ * stays centred and keeps its type scale, its reading line and its distance
+ * between a name and the control that acts on it — the operator's ask, in one
+ * rule, instead of a max-width per page that the next new page would forget.
+ *
+ * 72rem is the settings workbench's own measure: the workshop pages
+ * (Customizations, Automations, the Notebox) sit at the same width as the
+ * sheet the operator edits a theme in, so the app does not have two ideas of
+ * "a workbench".
+ *
+ * The base page padding is the floor, never a sum: on a sheet narrower than the
+ * measure the expression's second term goes negative, `max()` keeps the
+ * ordinary 2rem, and a narrow window is unchanged.
+ *
+ * A board (`data-page-measure="board"`) is not given this rule at all: the
+ * Dashboard's pins, the Task Manager's columns, a data table, the page canvas,
+ * the journal's two-column spread and a review's page-and-deck are laid out to
+ * be read *across*, and several of them answer the room with their own
+ * container queries. Those keep the whole sheet. */
+.shell__content[data-page-measure="page"] {
+  padding-inline: max(
+    var(--density-pad-page-x),
+    calc((100% - var(--page-measure)) / 2)
+  );
 }
 
 /* —— The seam's handle —— */

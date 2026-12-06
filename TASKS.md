@@ -12,7 +12,16 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Only the boards keep the whole sheet; every other page stops at a measure.**
+  branch: `room/certain-pages-in-the-app-have-an-unlimit-6cqe` · scope: `AppShell`, a new
+  `components/shell/page-measure.ts`, one rule in `global.css`, `DESIGN.md`, the layout-spacing
+  rig · the operator's ultra-wide monitor was stretching Customizations, Automations and the
+  Notebox into 2,000px rows; a page now stops at `72rem` (the settings workbench's own width)
+  and the extra room becomes padding, while the Dashboard, Task Manager, data boards, page
+  canvas, documents/journal, Life Map and reviews keep the sheet · proof:
+  `lifequest-e2e <checkout> tests/layout-spacing-e2e.test.ts` (a wide 2400px leg reads the
+  measure, the padding and the page root on `/customizations`, `/automations` and `/home`) ·
+  artifacts: `apps/desktop/e2e/artifacts/layout-spacing-measure-{customizations,automations,home-wide}.png`.
 
 ## Next
 

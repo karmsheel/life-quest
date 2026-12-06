@@ -109,7 +109,12 @@ const ROUTES = [
   { route: "/home", slug: "home", minCards: 5, spacing: "cards" },
   { route: "/data", slug: "data", minCards: 2, spacing: "ruled" },
   { route: "/pages", slug: "pages", minCards: 2, spacing: "ruled" },
-  { route: "/documents", slug: "documents", minCards: 2, spacing: "cards" },
+  // Documents is the tree-and-editor workspace: its file rows are separated by
+  // a hairline, not a gap, so the board's 20px rhythm lives in the page stack
+  // (the driver's own table says `ruled`; this copy disagreed with it, and the
+  // 12 zero gaps that produced were the rig accusing a shipped list of being
+  // spaced wrong). The 20px container claim still applies to the page stack.
+  { route: "/documents", slug: "documents", minCards: 2, spacing: "ruled" },
   { route: "/personnel", slug: "personnel", minCards: 2, spacing: "compact" },
   { route: "/images", slug: "images", minCards: 2, spacing: "cards" },
   { route: "/dream", slug: "dream", minCards: 2, spacing: "cards" },
@@ -126,6 +131,16 @@ const ROUTES = [
 /** The Task Manager sheets the alignment is judged at. */
 const ACT_SIZES = ["2000x900", "2400x900", "1280x800"];
 
+/**
+ * The pages the measure is judged on at an ultra-wide sheet: two workshops that
+ * must stop at `--page-measure`, and the Dashboard that must keep the sheet.
+ */
+const MEASURE_ROUTES = [
+  { route: "/customizations", slug: "customizations", expect: "measure" },
+  { route: "/automations", slug: "automations", expect: "measure" },
+  { route: "/home", slug: "home-wide", expect: "sheet" },
+];
+
 const EXPECTED_SCREENSHOTS = [
   ...ROUTES.map((spec) =>
     path.join(desktopRoot, `e2e/artifacts/layout-spacing-${spec.slug}.png`),
@@ -134,6 +149,12 @@ const EXPECTED_SCREENSHOTS = [
     path.join(desktopRoot, `e2e/artifacts/layout-spacing-act-${size}.png`),
   ),
   path.join(desktopRoot, "e2e/artifacts/layout-spacing-act-chat-closed.png"),
+  ...MEASURE_ROUTES.map((spec) =>
+    path.join(
+      desktopRoot,
+      `e2e/artifacts/layout-spacing-measure-${spec.slug}.png`,
+    ),
+  ),
 ];
 
 type Rect = {
@@ -304,6 +325,7 @@ type Report = {
     minCardGap: number;
     alignTolerance: number;
     boardGapToken: string;
+    pageMeasure: string | null;
   };
   routes: Record<string, RouteRecord>;
   chatGutter: ChatRecord | null;
@@ -316,6 +338,28 @@ type Report = {
     chatClosedDeltas: ActRecord["deltas"] | null;
     screenshotClosed: { file: string; bytes: number };
   } | null;
+  pageMeasure?: {
+    size: { width: number; height: number };
+    routes: {
+      route: string;
+      expect: string;
+      sheet: number | null;
+      column: number | null;
+      measurePx: number | null;
+      rootWidth: number | null;
+      measured: {
+        measure: string | null;
+        measureAttribute: string | null;
+        content: {
+          clientWidth: number;
+          padding: { left: number; right: number };
+        } | null;
+        pageRoot: { found: boolean; rect: Rect | null; cardCount: number };
+        errors: string[];
+      };
+      screenshot: { file: string; bytes: number };
+    }[];
+  };
   screenshots: { route: string; state?: string; file: string; bytes: number }[];
   consoleErrors: string[];
   harnessErrors: string[];
@@ -635,6 +679,109 @@ describe("layout spacing (page gutter, card rhythm, Task Manager alignment)", ()
       null,
       "a collapsed dock still drew a composer box",
     );
+
+    // ── The page's measure, on an ultra-wide sheet ─────────────────────────
+    /* Only the boards keep the whole sheet. A workshop stops at the measure and
+       centres, and the Dashboard beside it must not — the two readings together
+       are what proves the rule discriminates rather than capping everything. */
+    const measure = report.pageMeasure;
+    assert.ok(measure, "the report has no page-measure leg");
+    assert.deepEqual(
+      (measure.routes ?? []).map((entry) => entry.route),
+      MEASURE_ROUTES.map((spec) => spec.route),
+      "the page-measure leg did not measure every named route",
+    );
+    for (const spec of MEASURE_ROUTES) {
+      const entry = measure.routes.find((item) => item.route === spec.route);
+      assert.ok(entry, `${spec.route} has no page-measure reading`);
+      const pad = entry.measured.content?.padding;
+      assert.ok(
+        isFiniteNumber(entry.measurePx) && entry.measurePx > 0,
+        `${spec.route} published no --page-measure (${entry.measured.measure})`,
+      );
+      assert.equal(
+        report.targets.pageMeasure,
+        entry.measured.measure,
+        `the report target ${report.targets.pageMeasure} is not the stylesheet's ${entry.measured.measure}`,
+      );
+      // The leg is only evidence where the sheet is wider than the measure.
+      assert.ok(
+        isFiniteNumber(entry.sheet) &&
+          entry.sheet > (entry.measurePx as number) + 4 * PAGE_PADDING,
+        `${spec.route}: the ${measure.size.width}px window gave a ` +
+          `${entry.sheet}px sheet against a ${entry.measurePx}px measure, ` +
+          `so the rule had nothing to do`,
+      );
+      assert.equal(
+        entry.measured.pageRoot.found,
+        true,
+        `${spec.route} did not render its page root at the wide sheet`,
+      );
+      assert.deepEqual(
+        entry.measured.errors,
+        [],
+        `${spec.route} logged an error at the wide sheet`,
+      );
+      assert.ok(
+        fs.existsSync(entry.screenshot.file),
+        `driver wrote no wide screenshot ${entry.screenshot.file}`,
+      );
+      assert.ok(
+        byteSize(entry.screenshot.file) > MIN_SCREENSHOT_BYTES,
+        `${entry.screenshot.file} is too small to be a picture of the shipped UI`,
+      );
+
+      if (spec.expect === "measure") {
+        assert.equal(
+          entry.measured.measureAttribute,
+          "page",
+          `${spec.route} does not publish data-page-measure="page"`,
+        );
+        assert.ok(
+          near(entry.column, entry.measurePx as number, 1),
+          `${spec.route} drew a ${entry.column}px column against the ` +
+            `${entry.measurePx}px measure`,
+        );
+        assert.ok(
+          isFiniteNumber(pad?.left) &&
+            isFiniteNumber(pad?.right) &&
+            Math.abs((pad?.left as number) - (pad?.right as number)) <= 1,
+          `${spec.route} is not centred: padding ${pad?.left}/${pad?.right}`,
+        );
+        assert.ok(
+          (pad?.left as number) > PAGE_PADDING,
+          `${spec.route} kept the ordinary ${PAGE_PADDING}px margin on a ` +
+            `${measure.size.width}px sheet, so nothing became mat ` +
+            `(padding ${pad?.left})`,
+        );
+        assert.ok(
+          near(
+            (pad?.left as number) +
+              (entry.rootWidth as number) +
+              (pad?.right as number),
+            entry.sheet as number,
+            1,
+          ),
+          `${spec.route}: padding and column do not add up to the ` +
+            `${entry.sheet}px sheet (${pad?.left} + ${entry.rootWidth} + ${pad?.right})`,
+        );
+      } else {
+        assert.equal(
+          entry.measured.measureAttribute,
+          "board",
+          `${spec.route} does not publish data-page-measure="board"`,
+        );
+        assert.ok(
+          near(entry.rootWidth, entry.column as number, 1),
+          `${spec.route} stopped short of the sheet: ${entry.rootWidth}px ` +
+            `of ${entry.column}px (a board grows with the window)`,
+        );
+        assert.ok(
+          near(pad?.left, PAGE_PADDING) && near(pad?.right, PAGE_PADDING),
+          `${spec.route} wears a measure's padding: ${pad?.left}/${pad?.right}`,
+        );
+      }
+    }
 
     // ── Nothing threw, anywhere ────────────────────────────────────────────
     assert.deepEqual(report.harnessErrors, [], "a page logged an error");
