@@ -1268,6 +1268,22 @@ export async function executeDatabaseTool(
       const name = String(args.name).trim();
       const longName = oversizedLabel("The column name", name);
       if (longName) return fail("VALIDATION", longName);
+
+      // The rule the engine enforces, asked before the card is filed: a second
+      // header with this name cannot land, so handing the operator a Decision
+      // that can only fail on approval wastes their click. Case-insensitive for
+      // the same reason `create_database` is.
+      const clash = dbMeta.columns.find(
+        (column) => column.name.trim().toLowerCase() === name.toLowerCase(),
+      );
+      if (clash) {
+        return fail(
+          "VALIDATION",
+          `A column named "${clash.name}" already exists in "${dbMeta.name}". ` +
+            "Use it, or give this one a genuinely different name.",
+        );
+      }
+
       const longOption = options?.find((option) => option.length > TOOL_LABEL_MAX_CHARS);
       if (longOption !== undefined) {
         return fail(

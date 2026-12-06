@@ -37,6 +37,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
+  addDatabaseColumn,
   createVault,
   executeDatabaseTool,
   getDatabase,
@@ -304,6 +305,51 @@ describe("database write policy", () => {
       assert.equal(brokeNothing, true, "a refused create still wrote the database");
       assert.equal(await pendingCount(root), pendingBeforeBad, "a refused create filed a Decision");
 
+      // ── 9. a duplicate column name is refused, at the tool and in the engine
+      // Step 7 approved "Opened On". A second header that differs only in case
+      // is the same column to a reader, resolves to the first match everywhere a
+      // column is found by name, and makes the table unmergeable — and nothing
+      // can rename or delete a column, so it must never be written.
+      const pendingBeforeDuplicate = await pendingCount(root);
+      const duplicate = await executeDatabaseTool(root, AGENT, "add_column", {
+        domainSlug: "financial",
+        databaseId,
+        name: "opened on",
+        type: "date",
+      });
+      const engineDuplicate = await addDatabaseColumn(root, "financial", databaseId, {
+        name: "BOTTLE",
+        type: "text",
+      });
+      const columnsAfterDuplicate = await getDatabase(root, "financial", databaseId);
+      const openColumnCount = columnsAfterDuplicate.ok
+        ? columnsAfterDuplicate.value.columns.filter(
+            (column) => column.name.trim().toLowerCase() === "opened on",
+          ).length
+        : -1;
+      checks.duplicateColumn = {
+        answer: duplicate,
+        engineAnswer: engineDuplicate.ok ? "added" : engineDuplicate.error,
+        openColumnCount,
+        pendingDecisions: await pendingCount(root),
+      };
+      assert.equal(
+        "error" in duplicate,
+        true,
+        `a duplicate column name was accepted: ${JSON.stringify(duplicate)}`,
+      );
+      assert.equal(
+        engineDuplicate.ok,
+        false,
+        "the engine accepted a duplicate column name the tool refused",
+      );
+      assert.equal(openColumnCount, 1, "a second \"Opened On\" column landed on disk");
+      assert.equal(
+        await pendingCount(root),
+        pendingBeforeDuplicate,
+        "a refused duplicate column filed a Decision",
+      );
+
       const report = {
         pass: true,
         ranAt: new Date().toISOString(),
@@ -329,6 +375,7 @@ describe("database write policy", () => {
       assert.equal(written.checks.deleteRow.rowStillThere, true);
       assert.equal(written.checks.deleteRow.rowAfterApprove, false);
       assert.equal(written.checks.invalidCreate.databaseWritten, false);
+      assert.equal(written.checks.duplicateColumn.openColumnCount, 1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
