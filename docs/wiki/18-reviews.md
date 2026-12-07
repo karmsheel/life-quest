@@ -44,8 +44,9 @@ matrix — and the period itself is the page's one heading, centred over the
 prose. A week's heading names both of its
 ends and its calendar-week number, for example
 `21-27 Sep '26 (W39)`. A calendar key beside the heading
-jumps to another period, and wordless arrow keys on the column's edges step one
-period at a time. The cadence is never repeated as a second title.
+jumps to any period whose window has opened, and the **Reviews** index beside the
+page lists the periods that already have a review, newest first. The cadence is
+never repeated as a second title.
 
 **Daily is one general review of the day.** It has no tabs and no area sections,
 and the area lens does not narrow it: a day is reviewed as a day, because a day
@@ -115,13 +116,14 @@ the file's text. The companion's writes to the page you have open appear in it
 without a navigation; a write to a page you are not looking at updates that tab's
 status.
 
-The page is one centred block: the eyebrow and the period pager sit across the
-top at 64rem, and under them the deck and the document share the sheet with the
-same margin on both sides. Where the sheet has room the block opens to 80rem and
-the document keeps its 64rem reading measure with the deck as a 21rem rail on
-its right; where it does not, the deck sits above the document and the column
-simply takes the room the sheet has. On Daily, which has no deck, the column is
-the 64rem measure alone.
+The page is one block: the eyebrow and the period heading with its calendar key
+sit across the top of the reading column, and beside that column — flush with the
+sheet's leading edge, its cap on the checklist's cap line — is the **Reviews**
+index. Under the heading the deck and the document share the sheet. Where the
+sheet has room the block opens to 80rem and the document keeps its 64rem reading
+measure with the deck as a 21rem rail on its right; where it does not, the deck
+sits above the document and the column simply takes the room the sheet has. On
+Daily, which has no deck, the column is the 64rem measure alone.
 
 ### Starting, completing and unlocking a page
 
@@ -337,12 +339,13 @@ one, including the wall-clock time.
 The window has two halves: a number of days before the period's last day, and a
 local time of day. A weekly review with 0 days and 08:00 opens on the last day at
 8 a.m.; a monthly review with 1 day and 00:00 opens on the second-last day at
-midnight. A pager note says when the calendar-current period opens, for example
-*The daily review for the current period opens 15 Nov 2026 at 18:00.* Until then,
-**Next** stops at the open period, because the newer review does not exist to
-page to. The vault engine enforces the same rule, so a companion or connected
-agent that asks to create the unopened period's review is refused with the
-opening time, not silently allowed.
+midnight. A note under the heading says when the calendar-current period opens,
+for example *The daily review for the current period opens 15 Nov 2026 at 18:00.*
+Until then the page sits on the latest open period: the calendar does not offer
+the unopened one and the index cannot reach it, because the newer review does not
+exist to open. The vault engine enforces the same rule, so a companion or
+connected agent that asks to create the unopened period's review is refused with
+the opening time, not silently allowed.
 
 The window follows the vault's **Week starts on** setting: with a Sunday start,
 the weekly review opens on Saturday at 08:00. See [Settings](./28-settings.md).
@@ -394,13 +397,14 @@ cannot be quietly rewritten.
    rail. The page opens on the latest period whose review window is open — often
    the previous period, because the new one opens part-way through
    ([When a review opens](#when-a-review-opens)).
-2. Move the period with the two arrow keys on either side of the header, or
-   jump with the **calendar** key beside the centred period. The heading reads
-   the period, for example `21-27 Sep '26 (W39)` on Weekly.
-   **Next** is disabled on the open period: reviews are past and present only,
-   and a review that has not opened yet cannot be paged to. The calendar offers
-   only periods whose window has opened, and choosing any day inside a week
-   takes you to that week.
+2. Move the period with the **Reviews** index beside the page, or jump with the
+   **calendar** key beside the centred period. The heading reads the period, for
+   example `21-27 Sep '26 (W39)` on Weekly. The index lists every period this
+   cadence has a review for, newest first, with the open period as its first row
+   and a mark for each review's state; its first row always brings the page back
+   to the latest open period. Reviews are past and present only: the calendar
+   offers only periods whose window has opened, and choosing any day inside a
+   week takes you to that week.
 3. On **Daily**, a period with no file shows the unwritten sheet: the four
    headings, the prompts under them, and **Not started**. **Start the interview**
    creates the file, fills the figures the metric definitions produce, and opens
@@ -452,8 +456,9 @@ notes in this period.** and offers **Write today's note**.
 
 | Part | What it does |
 |---|---|
-| Eyebrow, period heading and pager | The grey eyebrow naming the wing and cadence (for example **Review / Weekly**); the period as the page's one heading (for example `21-27 Sep '26 (W39)`), centred with a **calendar** key beside it; wordless arrow keys on the column's edges; a **Locked** badge when locked. |
+| Eyebrow, period heading and calendar | The grey eyebrow naming the wing and cadence (for example **Review / Weekly**); the period as the page's one heading (for example `21-27 Sep '26 (W39)`), centred with a **calendar** key beside it; a **Locked** badge when locked. |
 | **Review deck** | Weekly and longer only: one card holding the whole period. Its head is the **Overall life review** — a `<done>/<total>` ring, a seven-part bar, the sentence *Completes once every area review below is complete.*, a **Locked** status and a greyed action until every area is **Complete** (the reason is in its tooltip). Inside it, one card per live area with **Not started** / **In progress** / **Complete** and one action: **Start review**, **Continue review**, or **Open**. Nothing is truncated away: a long area name ellipsizes inside its own card. Where the sheet has room the deck is a 21rem rail to the right of the document; otherwise it stacks above it. |
+| **Reviews** index | The mini sidebar on the page's leading edge: one row per period this cadence has a review for, newest first (`W49 '26` on Weekly), the page's own period first and marked, with a tick for a finished review, a dot for one in progress and a ring for a period nobody started. The cap's control folds it away into a single toggle, giving the column back to the document. Below a narrow sheet it stacks above the page instead. |
 | Status text | Under the document: **Saved**, **Saving…**, **Not saved**, **Locked**, or **Not started** while the page has not been opened. |
 | Editor | The Daily Journal's live markdown box at the journal's height, with square corners and its own review title as the first line — `W46 Review: 9-15 Nov '26` — placeholder **Write this review.**, read-only while locked. Before the file exists, the same box shows the four headings and their prompts. |
 | Action buttons | **Start review** or **Continue review** (resumes the active scope's session; absent once the page is complete), a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. On the Overall page the start action and **Mark life review complete** are disabled until every area is done. |
@@ -466,15 +471,18 @@ row. The lock is set by **Mark life review complete** on the overall scope, not
 by a separate control.
 
 All five cadences open the same page, and the column is the page's own: the
-title and pager, the deck, the body, the actions and the daily-notes strip share
-one block, inset from the sheet's edges by the page's own side padding. On
+title and calendar, the deck, the body, the actions and the daily-notes strip
+share one block, inset from the sheet's edges by the page's own side padding,
+with the **Reviews** index in its own column to the left of it. On
 weekly-or-longer pages the deck takes whatever the document does not need — a
 rail beside it when the sheet is wide, a stack above it when it is not — and the
 document never narrows past its reading measure to make room for it.
 
-The review page has no list of past reviews. You reach a period with the pager;
-the vault index of all review files exists for the companion and the review pass,
-not as a screen.
+The **Reviews** index is the list of past reviews: every period this cadence has
+a review for, newest first, so a week is reached by name instead of by stepping
+through the ones in between. It shows only periods that have a review file — a
+period that was never started is reached with the calendar, not from the index —
+and it is a view of the same vault index the companion reads.
 
 ## Page contracts
 

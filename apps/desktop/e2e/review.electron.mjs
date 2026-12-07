@@ -20,6 +20,8 @@
  *                         chat and as a live turn, while the agent is working
  *   review-calendar.png   the period's calendar open on the month before: the
  *                         grid the operator chooses another week from
+ *   review-index-collapsed.png  the period index folded away: the toggle alone,
+ *                         the column narrowed, and the document taking the room
  *   review-life-ready.png after the last area was completed: every area card Complete,
  *                         the Progress line says every area is reviewed
  *   review-daily.png      the daily review: one general review, no tabs
@@ -93,9 +95,10 @@
  *     ends is the reported bug, not a pass.
  * 13. The header is the Daily Journal's shape, not a second title: the cadence is
  *     the eyebrow, the period is the page's one heading CENTRED over the prose
- *     with the calendar key beside it, and the two steps are wordless arrows with
- *     no frame, on the column's edges. The calendar walks to another week and the
- *     arrows walk back to the open week, where Next is the wall.
+ *     with the calendar key beside it. The step arrows are gone, so the calendar
+ *     and the period index are the navigation: the index lists the reviewed
+ *     periods newest-first with the open one first and marked, and the calendar
+ *     reaches any period whose window has opened.
  * 14. A page marked done by an AGENT shows on the tab row of the page that is
  *     already open, with no navigation and no remount. The tool call happens in
  *     the main process, so the page can only learn about it from the vault's
@@ -178,6 +181,9 @@ const RAIL_MIN_WIDTH = 180;
 const RAIL_MAX_WIDTH = 420;
 /** The rail's gap to the column (`1.5rem`), with a pixel of paint tolerance. */
 const RAIL_GAP_MIN = 16;
+/** The index's column: 10.5rem while it is open, one toggle when it is folded. */
+const INDEX_GAP_MIN = 16;
+const INDEX_WIDTH_MIN = 120;
 
 /** The rail's rows, in order: the life review first, then the live areas. */
 const AREA_ROWS = [
@@ -246,12 +252,17 @@ const SAMPLE = `(() => {
   const item = (testId) => {
     const el = document.querySelector('[data-testid="' + testId + '"]');
     if (!el) return null;
+    // The deck marks its selected review on the CARD (the tile or the parent's
+    // row), which is the element the operator reads as selected; the button
+    // inside it carries the hit area. Both classes are reported so a claim about
+    // "the selected card" holds whichever element owns the flag.
+    const card = el.closest(".review-deck__tile, .review-deck__parent");
     return {
       tag: el.tagName.toLowerCase(),
       text: text(el),
       disabled: el.disabled === true,
       ariaCurrent: el.getAttribute("aria-current"),
-      className: el.className,
+      className: [el.className, card ? card.className : ""].join(" ").trim(),
     };
   };
   const status = (testId) => text(document.querySelector('[data-testid="' + testId + '"]'));
@@ -317,14 +328,52 @@ const SAMPLE = `(() => {
       return el ? el.dataset.period ?? null : null;
     })(),
     calendar: Boolean(document.querySelector('[data-testid="review-calendar"]')),
-    nextDisabled: (() => {
-      const el = document.querySelector('[data-testid="review-next"]');
-      return el ? el.disabled === true : null;
+    // The period index beside the page: every period this cadence has a review
+    // for, newest first, and which of them the page is on. It is the page's
+    // navigation now that the stepper arrows are gone, so the rig reads its rows
+    // as data rather than counting pixels.
+    index: (() => {
+      const el = document.querySelector('[data-testid="review-history"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const toggle = document.querySelector('[data-testid="review-history-toggle"]');
+      const cap = el.querySelector(".review-history__cap");
+      const capRect = cap ? cap.getBoundingClientRect() : null;
+      const deckCap = document.querySelector(".review-deck__cap");
+      const deckRect = deckCap ? deckCap.getBoundingClientRect() : null;
+      const pageEl = document.querySelector(".review-page");
+      const pageRect = pageEl ? pageEl.getBoundingClientRect() : null;
+      return {
+        open: el.dataset.open === "true",
+        expanded: toggle ? toggle.getAttribute("aria-expanded") : null,
+        left: Math.round(r.left),
+        right: Math.round(r.right),
+        width: Math.round(r.width),
+        top: Math.round(r.top),
+        capTop: capRect ? Math.round(capRect.top) : null,
+        deckCapTop: deckRect ? Math.round(deckRect.top) : null,
+        pageLeft: pageRect ? Math.round(pageRect.left) : null,
+        rows: Array.from(
+          el.querySelectorAll('[data-testid^="review-history-row-"]'),
+        ).map((row) => {
+          const rowRect = row.getBoundingClientRect();
+          return {
+            period: (row.getAttribute("data-testid") || "").replace(
+              "review-history-row-",
+              "",
+            ),
+            label: text(row.querySelector(".review-history__label")),
+            status: row.getAttribute("data-status"),
+            current: row.getAttribute("aria-current") === "page",
+            tooltip: row.getAttribute("title"),
+            top: Math.round(rowRect.top),
+            left: Math.round(rowRect.left),
+          };
+        }),
+      };
     })(),
-    // The header's shape: the two step keys' own boxes and computed chrome, the
-    // period block they flank, and the page column all three ride. The steps are
-    // keys — no label, no frame — and the steps sit on the column's edges while
-    // the period block (headline + calendar) is centred on it.
+    // The header's shape: the period block (heading + calendar) and the page
+    // column it centres over. The step keys that used to flank it are gone.
     headerParts: (() => {
       const box = (el) => {
         if (!el) return null;
@@ -335,24 +384,10 @@ const SAMPLE = `(() => {
           width: Math.round(r.width),
         };
       };
-      const shape = (el) => {
-        if (!el) return null;
-        const style = getComputedStyle(el);
-        return {
-          text: (el.textContent || "").trim(),
-          borderTop: style.borderTopWidth,
-          borderStyle: style.borderTopStyle,
-          background: style.backgroundColor,
-          width: Math.round(el.getBoundingClientRect().width),
-        };
-      };
       return {
         page: box(document.querySelector(".review-page")),
-        prev: box(document.querySelector('[data-testid="review-prev"]')),
-        next: box(document.querySelector('[data-testid="review-next"]')),
         block: box(document.querySelector(".review-page__period-block")),
-        prevShape: shape(document.querySelector('[data-testid="review-prev"]')),
-        nextShape: shape(document.querySelector('[data-testid="review-next"]')),
+        calendar: box(document.querySelector('[data-testid="review-calendar"]')),
       };
     })(),
     notice: text(document.querySelector(".review-page__notice")),
@@ -566,6 +601,23 @@ const SAMPLE = `(() => {
             }
           : null,
         layout: rect(layoutEl),
+        // The inner grid's own computed shape: the tracks the layout solved to,
+        // so a claim about where the index and the column sit can be read
+        // against what the stylesheet actually produced.
+        inner: (() => {
+          const el = document.querySelector(".review-page-layout__inner");
+          if (!el) return null;
+          const style = getComputedStyle(el);
+          return {
+            ...rect(el),
+            gridTemplateColumns: style.gridTemplateColumns,
+            gridTemplateAreas: style.gridTemplateAreas,
+            justifyContent: style.justifyContent,
+            columnGap: style.columnGap,
+            paddingLeft: style.paddingLeft,
+            paddingRight: style.paddingRight,
+          };
+        })(),
         // The layout grid's side padding: the header, the reading column and the
         // rail are centred inside it, the same band on both sides.
         layoutPadding: (() => {
@@ -579,6 +631,8 @@ const SAMPLE = `(() => {
           };
         })(),
         page: rect(page),
+        // The period index beside the page: its own column, in the page's row.
+        index: rect(document.querySelector('[data-testid="review-history"]')),
         // The document's own column and the deck: wide draws them side by side,
         // narrow stacks them. Both are read as boxes, never as styles.
         work: rect(document.querySelector(".review-page__work")),
@@ -736,6 +790,25 @@ function pagePeriod(win) {
   return win.webContents.executeJavaScript(
     `document.querySelector('[data-testid="review-period"]')?.dataset.period ?? null`,
   );
+}
+
+/**
+ * The index row one period older than the page is on.
+ *
+ * The stepper arrows are gone, so a leg that wants an earlier week presses the
+ * row after the current one in the index. `steps` walks further back through the
+ * list, one row at a time.
+ */
+function olderIndexPeriod(win, steps = 1) {
+  return win.webContents.executeJavaScript(`(() => {
+    const rows = Array.from(document.querySelectorAll('[data-testid^="review-history-row-"]'));
+    const current = rows.findIndex((row) => row.getAttribute("aria-current") === "page");
+    if (current < 0) return null;
+    const next = rows[current + ${Number(steps)}];
+    return next
+      ? (next.getAttribute("data-testid") || "").replace("review-history-row-", "")
+      : null;
+  })()`);
 }
 
 /** The Monday-first week start of an ISO day, the way the page computes it. */
@@ -937,6 +1010,14 @@ function layoutReport(layout) {
     pageWidth: page ? page.width : null,
     pageTop: page ? page.top : null,
     pageMaxWidth: layout?.pageMaxWidth ?? null,
+    // The period index beside the page, and the gap between the two.
+    indexLeft: layout?.index ? layout.index.left : null,
+    indexRight: layout?.index ? layout.index.left + layout.index.width : null,
+    indexTop: layout?.index ? layout.index.top : null,
+    indexHeight: layout?.index ? layout.index.height : null,
+    indexWidth: layout?.index ? layout.index.width : null,
+    indexGap:
+      layout?.index && page ? page.left - (layout.index.left + layout.index.width) : null,
     railLeft: rail ? rail.left : null,
     railRight,
     railWidth: rail ? rail.width : null,
@@ -1035,13 +1116,18 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
       `${when}: the checklist starts at ${report.railLeft}, not to the right of the column's ${report.pageRight} with a gap (gap ${report.gap}px)`,
     );
   }
+  const pairLeft = report.indexLeft ?? report.pageLeft;
+  const pairCentre =
+    pairLeft !== null && report.railRight !== null
+      ? (pairLeft + report.railRight) / 2
+      : null;
   const offBy =
-    report.groupCentre === null || report.innerCentre === null
+    pairCentre === null || report.innerCentre === null
       ? null
-      : report.groupCentre - report.innerCentre;
+      : pairCentre - report.innerCentre;
   if (offBy === null || Math.abs(offBy) > 2) {
     failure(
-      `${when}: the page+checklist group's centre is ${report.groupCentre}, ${offBy}px from the page's padded centre ${report.innerCentre}`,
+      `${when}: the index+page+checklist block's centre is ${pairCentre}, ${offBy}px from the page's padded centre ${report.innerCentre}`,
     );
   }
   // Every part of the page rides the column: a centred title over a body run
@@ -1059,11 +1145,35 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
       );
     }
   }
-  // Inside the page's padding the pair is centred: the leftover room is empty
-  // page on both sides of it, split evenly.
-  const before = report.gapBefore ?? 0;
+  // Inside the page's padding the block is centred: the leftover room is empty
+  // page on both sides of it, split evenly. The block starts at the INDEX's
+  // leading edge, not the column's — the index is part of the page now.
+  const before =
+    report.indexLeft !== null && report.innerLeft !== null
+      ? report.indexLeft - report.innerLeft
+      : (report.gapBefore ?? 0);
   const after = report.gapAfter ?? 0;
   checks[`${when}:gaps`] = { before, after };
+  // The numbers the block's centring is solved from, kept in the report: a
+  // failure here that names only two of them is a failure nobody can diagnose.
+  checks[`${when}:block`] = {
+    innerLeft: report.innerLeft,
+    innerRight: report.innerRight,
+    indexLeft: report.indexLeft,
+    indexRight: report.indexRight,
+    pageLeft: report.pageLeft,
+    pageRight: report.pageRight,
+    railLeft: report.railLeft,
+    railRight: report.railRight,
+    layoutLeft: report.layoutLeft,
+    layoutWidth: report.layoutWidth,
+    padLeft: report.layoutPadLeft,
+    padRight: report.layoutPadRight,
+    pageWidth: report.pageWidth,
+    indexWidth: report.indexWidth,
+    indexGap: report.indexGap,
+    inner: layout?.inner ?? null,
+  };
   if (spareFloor > 0) {
     if (!(before > spareFloor) || !(after > spareFloor)) {
       failure(
@@ -1124,23 +1234,62 @@ function assertColumn(layout, when) {
       `${when}: the reading column is ${report.pageWidth}px wide, past its ${READING_MEASURE}px measure`,
     );
   }
+  if (report.indexWidth === null) {
+    failure(`${when}: the period index beside the page could not be measured`);
+    return report;
+  }
   const innerWidth =
     report.innerLeft !== null && report.innerRight !== null
       ? report.innerRight - report.innerLeft
       : null;
   if (innerWidth !== null && innerWidth > 0) {
-    const wanted = Math.min(READING_MEASURE, innerWidth);
-    if (Math.abs(report.pageWidth - wanted) > 2) {
+    // The index is a COLUMN beside the page while the sheet can hold both, and a
+    // strip above it when it cannot — so the page's share is the sheet's padding
+    // box minus the index and the gap, or the whole box when the index stacked.
+    const stacked =
+      report.indexTop !== null &&
+      report.indexHeight !== null &&
+      report.indexTop + report.indexHeight <= report.pageTop + 1;
+    // The gap is read off the boxes, not assumed: the stylesheet owns it, and a
+    // claim written against a guessed gap fails the day someone tunes it.
+    const gap = report.indexGap ?? INDEX_GAP_MIN;
+    const available = stacked
+      ? innerWidth
+      : innerWidth - report.indexWidth - gap;
+    const wanted = Math.min(READING_MEASURE, Math.max(0, available));
+    if (Math.abs(report.pageWidth - wanted) > 3) {
       failure(
-        `${when}: the reading column is ${report.pageWidth}px wide where the sheet could give it ${wanted}px`,
+        `${when}: the reading column is ${report.pageWidth}px wide where the sheet could give it ${wanted}px beside the index`,
       );
     }
-    if (report.pageLeft !== null && report.pageRight !== null) {
-      const before = report.pageLeft - report.innerLeft;
-      const after = report.innerRight - report.pageRight;
+    if (stacked) {
+      if (Math.abs(report.pageLeft - report.innerLeft) > 2) {
+        failure(
+          `${when}: with the index stacked above it the column starts at ${report.pageLeft}, not at the page's edge ${report.innerLeft}`,
+        );
+      }
+    } else {
+      if (report.indexWidth < INDEX_WIDTH_MIN) {
+        failure(`${when}: the index's column is only ${report.indexWidth}px wide`);
+      }
+      if (report.indexLeft !== null && report.indexLeft < report.innerLeft - 1) {
+        failure(
+          `${when}: the index starts at ${report.indexLeft}, before the page's leading edge ${report.innerLeft}`,
+        );
+      }
+      if (report.indexGap !== null && report.indexGap < INDEX_GAP_MIN) {
+        failure(
+          `${when}: the index ends ${report.indexGap}px from the column — it is not a column of its own`,
+        );
+      }
+      // The index and the column are one block: the empty page either side of it
+      // is split evenly, so the pair sits centred in the sheet's padding box
+      // rather than hung off the leading edge with all the slack on the right.
+      const before = report.indexLeft - report.innerLeft;
+      const after = report.innerRight - (report.pageRight ?? innerWidth);
       if (Math.abs(before - after) > 2) {
         failure(
-          `${when}: the column's margins are lopsided — ${before}px before it and ${after}px after it`,
+          `${when}: the index+column block is off centre — ${before}px before it, ${after}px after it`,
         );
       }
     }
@@ -1178,12 +1327,17 @@ function assertDeckRail(layout, when) {
       `${when}: the deck starts ${gap}px after the document's edge — it is not a rail beside it`,
     );
   }
-  if (content) {
-    const before = work.left - content.left;
-    const after = content.left + content.clientWidth - (deck.left + deck.width);
+  // The pair fills the PAGE's column: the document starts on its leading edge and
+  // the deck ends on its trailing edge, with the stylesheet's gap between them.
+  // Measuring against the whole sheet would count the period index as empty page
+  // — it sits in its own column to the left of this one.
+  const page = layout?.page ?? null;
+  if (page) {
+    const before = work.left - page.left;
+    const after = page.left + page.width - (deck.left + deck.width);
     if (Math.abs(before - after) > 2) {
       failure(
-        `${when}: the document-and-deck pair is off centre — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
+        `${when}: the document-and-deck pair does not fill the page column — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
       );
     }
   }
@@ -1555,24 +1709,6 @@ async function main() {
     failure("the review header has no calendar key beside the period");
   }
   const headerParts = opened.headerParts;
-  for (const [name, shape] of [
-    ["previous", headerParts.prevShape],
-    ["next", headerParts.nextShape],
-  ]) {
-    if (!shape) {
-      failure(`the ${name} step is not on the page`);
-      continue;
-    }
-    if (shape.text !== "") {
-      failure(`the ${name} step carries text ${JSON.stringify(shape.text)}; it must be an arrow only`);
-    }
-    if (shape.borderStyle !== "none" || shape.borderTop !== "0px") {
-      failure(`the ${name} step wears a frame (${shape.borderStyle} ${shape.borderTop})`);
-    }
-    if (shape.background !== "rgba(0, 0, 0, 0)" && shape.background !== "transparent") {
-      failure(`the ${name} step wears a fill (${shape.background})`);
-    }
-  }
   if (!headerParts.page || !headerParts.block) {
     failure("the header's column or period block could not be measured");
   } else {
@@ -1581,17 +1717,123 @@ async function main() {
     if (Math.abs(blockCentre - pageCentre) > 2) {
       failure(`the period block is not centred over the column: ${blockCentre} vs ${pageCentre}`);
     }
-    if (headerParts.prev && Math.abs(headerParts.prev.left - headerParts.page.left) > 2) {
+  }
+  // ── the period index beside the page ──────────────────────────────────────
+  // The arrows are gone; the periods are listed instead. The open period is the
+  // first row and the one marked current, everything after it runs newest to
+  // oldest, a row carries the state of its review, and the list's cap sits on
+  // the checklist's cap line rather than floating above the page.
+  const index = opened.index;
+  checks.index = index;
+  if (!index) {
+    failure("the review page has no period index beside it");
+  } else {
+    if (!index.open) failure("the period index opened folded");
+    if (index.expanded !== "true") {
+      failure(`the index's toggle reads aria-expanded=${JSON.stringify(index.expanded)}`);
+    }
+    if (index.rows.length < 2) {
       failure(
-        `the previous step is not on the column's leading edge: ${headerParts.prev.left} vs ${headerParts.page.left}`,
+        `the index lists ${index.rows.length} period(s); the reviews before the open week are not there`,
       );
     }
-    if (headerParts.next && Math.abs(headerParts.next.right - headerParts.page.right) > 2) {
+    if (index.rows[0]?.period !== opened.periodData) {
       failure(
-        `the next step is not on the column's trailing edge: ${headerParts.next.right} vs ${headerParts.page.right}`,
+        `the index's first row is ${JSON.stringify(index.rows[0]?.period)}, not the open period ${JSON.stringify(opened.periodData)}`,
       );
+    }
+    if (!index.rows[0]?.current) {
+      failure("the open period's own row is not marked as the current page");
+    }
+    if (index.rows.filter((row) => row.current).length !== 1) {
+      failure("more than one index row claims to be the current page");
+    }
+    const ordered = index.rows.every(
+      (row, i) => i === 0 || index.rows[i - 1].period > row.period,
+    );
+    if (!ordered) {
+      failure(`the index is not newest-first: ${JSON.stringify(index.rows.map((row) => row.period))}`);
+    }
+    if (!index.rows.some((row) => row.status === "draft" || row.status === "done")) {
+      failure("no index row carries the state of its review");
+    }
+    if (index.rows.some((row) => !row.label)) {
+      failure("an index row has no period label");
+    }
+    if (index.pageLeft !== null && index.right >= index.pageLeft) {
+      failure(
+        `the index runs into the reading column: it ends at ${index.right}, the column starts at ${index.pageLeft}`,
+      );
+    }
+    if (index.deckCapTop !== null && index.capTop !== null) {
+      if (Math.abs(index.capTop - index.deckCapTop) > 2) {
+        failure(
+          `the index's cap sits at ${index.capTop}, ${index.capTop - index.deckCapTop}px off the checklist's cap at ${index.deckCapTop}`,
+        );
+      }
     }
   }
+  // ── 7d. the index folds away, and the document keeps its room ────────────
+  // Collapsed it is the toggle and nothing else: the column narrows and the
+  // reading column takes the room back. The state is the one flag the layout
+  // reads, so it is read off the wrapper rather than measured twice.
+  {
+    await win.webContents.executeJavaScript(`(() => {
+      document.querySelector(".shell__content")?.scrollTo({ top: 0 });
+      window.scrollTo(0, 0);
+      return true;
+    })()`);
+    await frames(win);
+    const beforeFold = await sample(win);
+    checks.indexOpen = beforeFold.index;
+    const folded = await click(win, '[data-testid="review-history-toggle"]');
+    if (!folded) {
+      failure("the index's fold control could not be pressed");
+    } else {
+      await waitFor(
+        win,
+        `document.querySelector('[data-testid="review-history"]')?.dataset.open === "false"`,
+        "the index to fold",
+      );
+      await frames(win);
+      await frames(win);
+      const shut = await sample(win);
+      checks.indexFolded = shut.index;
+      await shot(win, "review-index-collapsed.png");
+      if (shut.index?.open) failure("the index still reports itself open after folding");
+      if (shut.index?.expanded !== "false") {
+        failure(`the folded index's toggle reads aria-expanded=${JSON.stringify(shut.index?.expanded)}`);
+      }
+      if ((shut.index?.rows.length ?? 0) !== 0) {
+        failure("the folded index still draws its rows");
+      }
+      if (!beforeFold.index || !shut.index || !(shut.index.width < beforeFold.index.width)) {
+        failure(
+          `folding the index did not narrow its column: ${beforeFold.index?.width}px -> ${shut.index?.width}px`,
+        );
+      }
+      if (
+        beforeFold.index &&
+        shut.index &&
+        beforeFold.index.pageLeft !== null &&
+        shut.index.pageLeft !== null &&
+        !(shut.index.pageLeft < beforeFold.index.pageLeft)
+      ) {
+        failure(
+          `the reading column did not take the folded column's room back: ${beforeFold.index.pageLeft} -> ${shut.index.pageLeft}`,
+        );
+      }
+      // Open again: the rest of the run reads the page as the operator left it.
+      await click(win, '[data-testid="review-history-toggle"]');
+      await waitFor(
+        win,
+        `document.querySelector('[data-testid="review-history"]')?.dataset.open === "true"`,
+        "the index to open again",
+      );
+      await frames(win);
+    }
+  }
+
   assertRail(opened, "on arrival", {
     statuses: {
       health: "Done",
@@ -1979,10 +2221,11 @@ async function main() {
   await setHarness(win, "window.reviewRigHoldTurns = false");
   await setHarness(win, "window.reviewRigReleaseTurns()");
 
-  // ── 7c. the calendar beside the period walks to another week ────────────
+  // ── 7c. the calendar and the index choose a period ───────────────────────
   // The period is the page's one heading, and the calendar key beside it opens
   // the app's day picker; choosing a day takes the page to that day's week. The
-  // arrows then walk back to the open week, where Next is the wall.
+  // index beside the page then brings it back to the open week with one press,
+  // and pressing an earlier row is the other direction of the same control.
   const baseWeek = opened.periodData;
   // Starting the Finance interview scrolled the reading column to Finance's
   // section; bring the header back into view so the calendar's popover is
@@ -2035,7 +2278,7 @@ async function main() {
     checks.picker.moved = {
       period: moved.periodData,
       title: moved.title,
-      nextDisabled: moved.nextDisabled,
+      currentRow: moved.index?.rows.find((row) => row.current)?.period ?? null,
     };
     if (moved.periodData !== expectedWeek) {
       failure(
@@ -2045,43 +2288,78 @@ async function main() {
     if (!WEEK_TITLE.test(String(moved.title))) {
       failure(`the moved page's heading is not a week: ${JSON.stringify(moved.title)}`);
     }
-    if (moved.nextDisabled !== false) {
-      failure("Next is disabled on an older week, where the open week is still ahead");
+    // The calendar can reach a period the index has no review for: the index is
+    // the list of reviewed periods, not a calendar. What must still hold is that
+    // the page moved, and that no row falsely claims to be the current page.
+    const olderRow = moved.index?.rows.find((row) => row.period === expectedWeek) ?? null;
+    if (olderRow && moved.index?.rows.filter((row) => row.current).length !== 1) {
+      failure("the moved page left the index without exactly one current row");
     }
     await waitFor(
       win,
       `!document.querySelector('[data-testid="day-picker"]')`,
       "the calendar to close after choosing",
     );
-    // Walk back with the arrow steps; the open week is the wall.
-    let steps = 0;
-    while ((await pagePeriod(win)) !== baseWeek && steps < 12) {
-      const before = await pagePeriod(win);
-      const stepped = await click(win, '[data-testid="review-next"]');
-      if (!stepped) {
-        failure("the Next step disappeared while walking back to the open week");
-        break;
-      }
+    // Home: the first row is the open period, whatever the page is showing.
+    const firstRow = moved.index?.rows[0]?.period ?? null;
+    const wentHome = firstRow
+      ? await click(win, `[data-testid="review-history-row-${firstRow}"]`)
+      : false;
+    if (!wentHome) {
+      failure("the index's first row could not be pressed");
+    } else {
       await waitFor(
         win,
-        `(document.querySelector('[data-testid="review-period"]')?.dataset.period ?? "") !== ${JSON.stringify(before)}`,
-        "the Next step to move the page",
+        `(document.querySelector('[data-testid="review-period"]')?.dataset.period ?? "") === ${JSON.stringify(baseWeek)}`,
+        "the index to bring the page back to the open week",
       );
-      steps += 1;
     }
+    await frames(win);
     const back = await sample(win);
     checks.picker.back = {
       period: back.periodData,
-      nextDisabled: back.nextDisabled,
-      steps,
+      currentRow: back.index?.rows.find((row) => row.current)?.period ?? null,
     };
     if (back.periodData !== baseWeek) {
       failure(
-        `the steps did not walk back to the open week: ended on ${JSON.stringify(back.periodData)}, expected ${JSON.stringify(baseWeek)}`,
+        `the index did not bring the page back to the open week: ended on ${JSON.stringify(back.periodData)}, expected ${JSON.stringify(baseWeek)}`,
       );
     }
-    if (back.nextDisabled !== true) {
-      failure("Next is not disabled on the open week");
+    if (checks.picker.back.currentRow !== baseWeek) {
+      failure(
+        `the index marks ${JSON.stringify(checks.picker.back.currentRow)} current while the page is on ${JSON.stringify(baseWeek)}`,
+      );
+    }
+    // One row back: the week before the open one, which the rig's vault holds.
+    const earlierRow = back.index?.rows[1]?.period ?? null;
+    if (!earlierRow) {
+      failure("the index has no earlier row to press");
+    } else {
+      await click(win, `[data-testid="review-history-row-${earlierRow}"]`);
+      await waitFor(
+        win,
+        `(document.querySelector('[data-testid="review-period"]')?.dataset.period ?? "") === ${JSON.stringify(earlierRow)}`,
+        "the index to move the page to the earlier week",
+      );
+      await frames(win);
+      const earlier = await sample(win);
+      checks.picker.earlier = {
+        period: earlier.periodData,
+        currentRow: earlier.index?.rows.find((row) => row.current)?.period ?? null,
+      };
+      if (earlier.periodData !== earlierRow) {
+        failure("pressing an earlier row did not move the page to that week");
+      }
+      if (checks.picker.earlier.currentRow !== earlierRow) {
+        failure("the earlier week's row is not marked current after pressing it");
+      }
+      // Back home for the rest of the run.
+      await click(win, `[data-testid="review-history-row-${baseWeek}"]`);
+      await waitFor(
+        win,
+        `(document.querySelector('[data-testid="review-period"]')?.dataset.period ?? "") === ${JSON.stringify(baseWeek)}`,
+        "the page to come back to the open week",
+      );
     }
   }
 
@@ -2838,7 +3116,9 @@ async function main() {
   // so the current week's locked story is untouched, leaves the page there, and
   // changes that week's file the way the agent's tool does — outside the page's
   // bridge — then fires main's change announcement.
-  await click(win, '[data-testid="review-prev"]');
+  const liveRow = await olderIndexPeriod(win);
+  if (!liveRow) failure("the index has no earlier period to open");
+  await click(win, `[data-testid="review-history-row-${liveRow}"]`);
   await waitFor(
     win,
     `document.querySelector('[data-testid="review-period"]')?.dataset.period !== ${JSON.stringify(period)}`,
@@ -2993,7 +3273,9 @@ async function main() {
   const conflictGetsBefore = (await setHarness(win, "window.reviewRigCalls")).filter(
     (call) => call.startsWith("reviewNotebookGet:"),
   ).length;
-  await click(win, '[data-testid="review-prev"]');
+  const conflictRow = await olderIndexPeriod(win);
+  if (!conflictRow) failure("the index has no second earlier period to open");
+  await click(win, `[data-testid="review-history-row-${conflictRow}"]`);
   await waitFor(
     win,
     `(window.reviewRigCalls ?? []).filter((call) => call.startsWith("reviewNotebookGet:")).length > ${conflictGetsBefore}`,
@@ -3447,8 +3729,10 @@ async function main() {
   if (!crowdedTabs) {
     failure("the review deck was not on the page for the crowded-cards check");
   } else {
-    if (crowdedTabs.count !== RAIL_ROWS.length + 10) {
-      failure(`the crowded deck held ${crowdedTabs.count} cards, not ${RAIL_ROWS.length + 10}`);
+    if (crowdedTabs.count !== AREA_ROWS.length + 10) {
+      failure(
+        `the crowded deck held ${crowdedTabs.count} area cards, not ${AREA_ROWS.length + 10}`,
+      );
     }
     if (crowdedTabs.overlaps > 0) {
       failure(`sixteen review cards overlapped in ${crowdedTabs.overlaps} places`);

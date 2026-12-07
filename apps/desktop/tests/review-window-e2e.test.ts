@@ -79,15 +79,26 @@ type Sample = {
   title: string | null;
   periodLabel: string | null;
   calendar: boolean;
-  prevText: string | null;
-  nextText: string | null;
-  prevBorder: string | null;
-  nextBorder: string | null;
+  /** The period index beside the page, and the rows it lists. */
+  index: {
+    open: boolean;
+    expanded: string | null;
+    left: number;
+    right: number;
+    top: number;
+    capTop: number | null;
+    deckCapTop: number | null;
+    pageLeft: number | null;
+    rows: Array<{
+      period: string;
+      label: string | null;
+      status: string | null;
+      current: boolean;
+    }>;
+  } | null;
   note: string | null;
   error: string | null;
   notice: string | null;
-  nextDisabled: boolean | null;
-  prevDisabled: boolean | null;
   editor: boolean;
   settings: SettingsSample;
 };
@@ -320,17 +331,43 @@ describe("review window e2e", () => {
       assert.ok(sample, `the driver did not sample ${scenario.name}`);
       assert.equal(sample.periodLabel, scenario.periodLabel, `${scenario.name}: wrong period on the Review page`);
       assert.equal(sample.note, scenario.note, `${scenario.name}: wrong (or missing) window note`);
-      assert.equal(sample.nextDisabled, true, `${scenario.name}: Next walks past the open period`);
       assert.equal(sample.error, null, `${scenario.name}: the page reported ${String(sample.error)}`);
       // The cadence is the eyebrow and the period is the page's one heading; a
       // second `Weekly review` title would name the cadence twice.
       assert.equal(sample.eyebrow, scenario.eyebrow, `${scenario.name}: the page's eyebrow is not its cadence`);
       assert.equal(sample.title, scenario.title, `${scenario.name}: the page's heading is not its period`);
       assert.equal(sample.calendar, true, `${scenario.name}: no calendar key beside the period`);
-      assert.equal(sample.prevText, "", `${scenario.name}: the previous step carries a label`);
-      assert.equal(sample.nextText, "", `${scenario.name}: the next step carries a label`);
-      assert.equal(sample.prevBorder, "none 0px", `${scenario.name}: the previous step wears a frame`);
-      assert.equal(sample.nextBorder, "none 0px", `${scenario.name}: the next step wears a frame`);
+      // The step arrows are gone: the periods are listed beside the page, the
+      // open one first and marked, the ones before it newest to oldest.
+      assert.ok(sample.index, `${scenario.name}: no period index beside the page`);
+      assert.equal(sample.index?.open, true, `${scenario.name}: the index opened folded`);
+      assert.equal(
+        sample.index?.expanded,
+        "true",
+        `${scenario.name}: the index's toggle does not report the list open`,
+      );
+      assert.ok(
+        (sample.index?.rows.length ?? 0) >= 2,
+        `${scenario.name}: the index does not list the reviews before this period`,
+      );
+      assert.equal(
+        sample.index?.rows.filter((row) => row.current).length,
+        1,
+        `${scenario.name}: the index does not mark exactly one period current`,
+      );
+      assert.deepEqual(
+        sample.index?.rows.map((row) => row.period),
+        [...(sample.index?.rows.map((row) => row.period) ?? [])].sort().reverse(),
+        `${scenario.name}: the index is not ordered newest-first`,
+      );
+      assert.ok(
+        sample.index?.rows.every((row) => Boolean(row.label)),
+        `${scenario.name}: an index row has no period label`,
+      );
+      assert.ok(
+        sample.index?.pageLeft !== null && Number(sample.index?.right) < Number(sample.index?.pageLeft),
+        `${scenario.name}: the index runs into the reading column`,
+      );
       // The page is the REAL page in the REAL shell, and the pinned clock
       // reached it: the page computed its period from the URL's instant.
       assert.equal(sample.shell, true, `${scenario.name}: no app shell around the Review page`);
@@ -375,23 +412,31 @@ describe("review window e2e", () => {
       "the note did not follow the vault's 20:00 window",
     );
 
-    // ── Prev still reaches an older period; Next stops at the open one ─────
-    const previous = report.scenarios.prevNav;
-    assert.ok(previous, "the driver did not sample Prev navigation");
+    // ── the index reaches an older period; its first row comes home ────────
+    const older = report.scenarios.indexBack;
+    assert.ok(older, "the driver did not sample the index's own navigation");
     assert.equal(
-      previous.periodLabel,
+      older.periodLabel,
       "14 Nov 2026",
-      "Prev did not reach the previous period",
+      "pressing an earlier index row did not reach the previous period",
     );
-    assert.equal(previous.nextDisabled, false, "Next is disabled while viewing an older period");
-    const back = report.scenarios.nextBack;
-    assert.ok(back, "the driver did not sample Next navigation");
     assert.equal(
-      back.periodLabel,
-      "15 Nov 2026",
-      "Next did not return to the open period",
+      older.index?.rows.find((row) => row.current)?.period,
+      "2026-11-14",
+      "the period the page moved to is not the row marked current",
     );
-    assert.equal(back.nextDisabled, true, "Next did not stop at the open period");
+    const home = report.scenarios.indexHome;
+    assert.ok(home, "the driver did not sample the way back to the open period");
+    assert.equal(
+      home.periodLabel,
+      "15 Nov 2026",
+      "the index's open-period row did not return to the open period",
+    );
+    assert.equal(
+      home.index?.rows[0]?.current,
+      true,
+      "the index's first row is not the open period after coming back",
+    );
 
     // ── the Settings review tab is the real sheet with the five defaults ───
     const defaults = report.scenarios.settingsDefaults;
@@ -404,10 +449,10 @@ describe("review window e2e", () => {
       true,
       "the sheet does not sit over the Review page it was opened from",
     );
-    assert.equal(
-      defaults.settings.navLabels.length,
-      14,
-      `the section column holds ${defaults.settings.navLabels.length} sections, expected 14`,
+    // A floor, not a snapshot: Settings grows without moving the review windows.
+    assert.ok(
+      defaults.settings.navLabels.length >= 14,
+      `the section column holds ${defaults.settings.navLabels.length} sections, expected at least 14`,
     );
     assert.ok(defaults.settings.navLabels.includes("Review"), "the section column has no Review entry");
     assert.equal(defaults.settings.savePresent, true, "the review tab has no Save control");

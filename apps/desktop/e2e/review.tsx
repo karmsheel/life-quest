@@ -95,8 +95,11 @@ import type {
 } from "@lifequest/vault-core";
 import {
   DEFAULT_REVIEW_AVAILABILITY,
+  openReviewPeriod,
   periodLabel,
   periodTitle,
+  previousPeriod,
+  type ReviewIndexEntry,
 } from "@lifequest/vault-core/pure";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
@@ -1152,6 +1155,62 @@ function domainRecord(
   };
 }
 
+/**
+ * The weeks the harness's vault already holds, so the page's index has a history
+ * to list: the period the page opens on is NOT seeded (the page's first read
+ * creates it), and the four before it are real notebooks in the stub vault. They
+ * are derived from the same window rule the page uses — `openReviewPeriod` — so
+ * the list is ordered and named by the engine's own periods rather than by a
+ * date written into this file.
+ */
+const OPEN_PERIOD = openReviewPeriod(
+  "weekly",
+  WEEK_START_DAY,
+  DEFAULT_REVIEW_AVAILABILITY,
+);
+
+const HISTORY_PERIODS: string[] = (() => {
+  const periods: string[] = [];
+  let cursor = OPEN_PERIOD;
+  for (let step = 0; step < 4; step += 1) {
+    const previous = previousPeriod("weekly", cursor, WEEK_START_DAY);
+    if (!previous.ok) break;
+    cursor = previous.value;
+    periods.push(cursor);
+  }
+  return periods;
+})();
+
+for (const period of HISTORY_PERIODS) {
+  files.set(fileKey("weekly", period), seedReview("weekly", period));
+}
+
+/**
+ * The review index, read off the stub vault exactly as main reads the real one:
+ * one row per notebook on disk, whatever cadence, with its scopes and lock. The
+ * page filters this by cadence and orders it, so the fixture cannot invent a
+ * period the vault does not hold.
+ */
+function reviewIndexEntries(): ReviewIndexEntry[] {
+  const entries: ReviewIndexEntry[] = [];
+  for (const [key, stored] of files) {
+    const [cadence, period] = key.split("\u0000") as [ReviewCadence, string];
+    const doneCount = Object.values(stored.scopes).filter(
+      (scope) => scope.status === "done",
+    ).length;
+    entries.push({
+      cadence,
+      period,
+      locked: stored.locked,
+      scopes: stored.scopes,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      pageCount: stored.pages.length,
+      doneCount,
+    });
+  }
+  return entries;
+}
+
 const SNAPSHOT: VaultSnapshot = {
   rootPath: "C:\\harness\\vault",
   lifequest: {
@@ -1196,7 +1255,7 @@ let skillMarkdown: string | null = null;
 
 /** Every bridge method the page is allowed to reach. Anything else is named. */
 const bridge: Record<string, unknown> = {
-  vaultGetSnapshot: () => ok(SNAPSHOT),
+  vaultGetSnapshot: () => ok({ ...SNAPSHOT, reviews: reviewIndexEntries() }),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},
   /**
@@ -1270,6 +1329,24 @@ const bridge: Record<string, unknown> = {
     onMaximizeChange: () => () => {},
   },
 
+  /**
+   * The dock's session journal, added to the bridge after this rig was written.
+   * The page under test never reads it; the chat panel that a review's Start
+   * opens does, and an unmodelled call is a rig failure by design. `missing` is
+   * the answer a vault with no journal gives, and it is the one that keeps the
+   * panel on its gateway path.
+   */
+  sessionJournalRead: () =>
+    Promise.resolve(
+      ok({
+        status: "missing" as const,
+        header: null,
+        turns: [],
+        queue: [],
+        droppedTail: 0,
+      }),
+    ),
+  sessionJournalAppend: () => Promise.resolve(ok(null)),
   reviewGet: (cadence: string, period: string) => {
     harness.reviewRigCalls?.push(`reviewGet:${cadence}:${period}`);
     const key = fileKey(cadence, period);

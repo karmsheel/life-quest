@@ -9,15 +9,14 @@ import {
   DEFAULT_REVIEW_AVAILABILITY,
   currentPeriod,
   formatReviewOpening,
-  nextPeriod,
   openReviewPeriod,
-  previousPeriod,
   periodBounds,
   periodLabel,
   periodTitle,
   periodTodayLocalIso,
   reviewOpensAt,
   type ReviewCadence,
+  type ReviewIndexEntry,
   type ReviewNotebook,
   type ReviewPageBody,
   type ReviewPageSummary,
@@ -30,11 +29,11 @@ import { asHeld, sameNote } from "@/lib/note-body";
 import { useVault } from "@/state/VaultProvider";
 import { useChatDock } from "@/state/ChatDockProvider";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { DailyNotesPanel } from "@/components/reviews/DailyNotesPanel";
 import { ReviewChecklist } from "@/components/reviews/ReviewChecklist";
+import { ReviewHistory, type ReviewHistoryRow } from "@/components/reviews/ReviewHistory";
 import { ReviewPeriodPicker } from "@/components/reviews/ReviewPeriodPicker";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import type { EyebrowPage } from "@/components/shell/wing-eyebrow";
@@ -62,6 +61,21 @@ function statusLabel(status: PageStatus): string {
     : status === "draft"
       ? "In progress"
       : "Not started";
+}
+
+/**
+ * One period's row in the history index: done when every page that period has
+ * is complete, in progress once any page was opened or finished, not started
+ * when the notebook holds no prose — the same three words the checklist uses.
+ */
+function indexStatus(entry: ReviewIndexEntry): ReviewHistoryRow["status"] {
+  const pages = Object.values(entry.scopes);
+  if (pages.length === 0) return "missing";
+  if (pages.every((page) => page.status === "done")) return "done";
+  if (pages.some((page) => page.status === "done" || page.status === "draft")) {
+    return "draft";
+  }
+  return "missing";
 }
 
 /**
@@ -182,6 +196,8 @@ function ReviewPageFor() {
   const [skillDraft, setSkillDraft] = useState("");
   const [skillSaving, setSkillSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
+  /** The history index beside the page: open until the operator folds it. */
+  const [historyOpen, setHistoryOpen] = useState(true);
 
   // The latest period whose window is open — where the page lands and the wall
   // the pager cannot pass. Memoised on the availability object so a settings
@@ -981,26 +997,50 @@ function ReviewPageFor() {
     [flush, period],
   );
 
-  const onPrev = useCallback(() => {
-    const prevResult = previousPeriod(cadence, period, weekStartDay);
-    if (prevResult.ok) void goToPeriod(prevResult.value);
-  }, [cadence, goToPeriod, period, weekStartDay]);
-
-  const onNext = useCallback(() => {
-    const next = nextPeriod(cadence, period, weekStartDay);
-    if (!next.ok) return;
-    // Next stops at the latest open period: anything after it has no window.
-    if (next.value > basePeriod) return;
-    void goToPeriod(next.value);
-  }, [basePeriod, cadence, goToPeriod, period, weekStartDay]);
-
-  /** The calendar beside the period chose a period: move there, as a step does. */
+  /** A period chosen from the calendar or the history index: move there. */
   const onPickPeriod = useCallback(
     (next: string) => {
       if (next !== period) void goToPeriod(next);
     },
     [goToPeriod, period],
   );
+
+  /**
+   * The index beside the page: the period the page can open, then every earlier
+   * period this cadence has a review for, newest first. The open period is a row
+   * even before it has a notebook, so the index is never a list the operator can
+   * fall out of — pressing its first row always brings the page back to now.
+   */
+  const historyRows = useMemo<ReviewHistoryRow[]>(() => {
+    if (!snapshot) return [];
+    const rows = new Map<string, ReviewHistoryRow>([
+      [basePeriod, { period: basePeriod, status: "missing" }],
+    ]);
+    for (const entry of snapshot.reviews) {
+      if (entry.cadence !== cadence) continue;
+      if (entry.period > basePeriod) continue;
+      rows.set(entry.period, { period: entry.period, status: indexStatus(entry) });
+    }
+    // The page's own period is the one row the vault index cannot be trusted
+    // for: the snapshot was read before this page opened the notebook, and the
+    // notebook is what the rest of the page is showing. So its row is read from
+    // the notebook in hand — the same statuses the checklist draws — and the
+    // index and the page can never disagree about the review in front of you.
+    const currentRow = rows.get(period);
+    if (currentRow && notebook) {
+      const pages = notebook.pages;
+      if (pages.length === 0) {
+        currentRow.status = "missing";
+      } else if (pages.every((page) => page.status === "done")) {
+        currentRow.status = "done";
+      } else {
+        currentRow.status = "draft";
+      }
+    }
+    return [...rows.values()].sort((a, b) =>
+      a.period < b.period ? 1 : a.period > b.period ? -1 : 0,
+    );
+  }, [basePeriod, cadence, notebook, period, snapshot]);
 
   // A `?scope=` and/or `?period=` on the URL is how an external link addresses
   // a page: the scope selects a page, the period selects which review. Both are
@@ -1045,7 +1085,6 @@ function ReviewPageFor() {
     weekStartDay,
   ]);
 
-  const isOnBasePeriod = period === basePeriod;
   const title = useMemo(
     () => periodTitle(cadence, period, weekStartDay),
     [cadence, period, weekStartDay],
@@ -1227,7 +1266,11 @@ function ReviewPageFor() {
   }
 
   return (
-    <div className="review-page-layout" data-testid="review-layout">
+    <div
+      className="review-page-layout"
+      data-testid="review-layout"
+      data-history={historyOpen ? "open" : "collapsed"}
+    >
       <div className="review-page-layout__inner">
         <header className="review-page__header">
           {/* The page's name is the eyebrow, as on the Daily Journal: the period
@@ -1241,18 +1284,11 @@ function ReviewPageFor() {
               </div>
             ) : null}
           </div>
-          {/* The period row: the journal's day row, at a period's scale. */}
+          {/* The period row: the page's one heading with the calendar key that
+              chooses another period. The index beside the page lists the periods
+              already reviewed, so the heading is a heading again rather than the
+              middle of a stepper. */}
           <div className="review-page__pager">
-            <Button
-              variant="ghost"
-              className="review-page__pager-prev"
-              data-testid="review-prev"
-              aria-label={`Previous ${cadence}`}
-              title={`Previous ${cadence}`}
-              onClick={onPrev}
-            >
-              <ChevronLeft size={20} aria-hidden />
-            </Button>
             <div className="review-page__period-block">
               <h1
                 className="review-page__title"
@@ -1270,17 +1306,6 @@ function ReviewPageFor() {
                 onSelect={onPickPeriod}
               />
             </div>
-            <Button
-              variant="ghost"
-              className="review-page__pager-next"
-              data-testid="review-next"
-              aria-label={`Next ${cadence}`}
-              title={`Next ${cadence}`}
-              onClick={onNext}
-              disabled={isOnBasePeriod}
-            >
-              <ChevronRight size={20} aria-hidden />
-            </Button>
           </div>
           {windowNote ? (
             <p className="review-page__window" data-testid="review-window-note">
@@ -1300,6 +1325,19 @@ function ReviewPageFor() {
             </p>
           ) : null}
         </header>
+
+        {/* The period index: every review this cadence has, newest first, in its
+            own column so its cap lines up with the checklist's and its edge is
+            the page's leading edge. It folds away into its toggle. */}
+        <ReviewHistory
+          cadence={cadence}
+          rows={historyRows}
+          currentPeriod={period}
+          weekStartDay={weekStartDay}
+          open={historyOpen}
+          onToggle={() => setHistoryOpen((current) => !current)}
+          onSelect={onPickPeriod}
+        />
 
         <div className="review-page">
           {/* The deck is the page's map AND its page selector: the parent card

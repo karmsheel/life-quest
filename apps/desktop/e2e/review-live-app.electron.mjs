@@ -228,8 +228,15 @@ async function main() {
     const first = await win.webContents.executeJavaScript(SAMPLE);
     checks.opened = first;
     if (first.boxes === 0) {
+      // The stepper arrows are gone: an earlier period is a row in the index
+      // beside the page, so this presses the first row below the open one.
       await win.webContents.executeJavaScript(
-        `document.querySelector('[data-testid="review-prev"]').click()`,
+        `(() => {
+          const rows = Array.from(document.querySelectorAll('[data-testid^="review-history-row-"]'));
+          const next = rows[1] ?? null;
+          if (next) next.click();
+          return Boolean(next);
+        })()`,
       );
       await waitFor(
         win,

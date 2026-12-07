@@ -43,7 +43,7 @@
  *     unnoticed.
  *  8. The header says the cadence twice: the eyebrow is the cadence and the
  *     period is the page's one heading, with the calendar key beside it and the
- *     two wordless arrow steps — on every cadence, not just weekly.
+ *     period index beside the page — on every cadence, not just weekly.
  *
  * The driver waits on `window.reviewWindowRigReady`, set after the shell and the
  * requested surface (review page or settings sheet) have committed, so it never
@@ -70,11 +70,15 @@ import type {
 } from "@lifequest/vault-core";
 import {
   DEFAULT_REVIEW_AVAILABILITY,
+  currentPeriod,
   isReviewCadence,
   periodTitle,
+  previousPeriod,
   reviewAvailabilityFromUnknown,
   type ReviewAvailability,
   type ReviewCadence,
+  type ReviewIndexEntry,
+  type WeekStartDay,
 } from "@lifequest/vault-core/pure";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
@@ -245,6 +249,33 @@ function pageOf(period: string, scope: string): ReviewPageBody {
   };
 }
 
+/**
+ * The periods the page's index lists: the calendar period this cadence is in and
+ * the three before it, each with a review the stub vault can answer for. They are
+ * the engine's own period keys (`currentPeriod`/`previousPeriod`), so the list is
+ * ordered and named the way the real vault's index is — not by a date written
+ * into this file.
+ */
+function historyIndex(): ReviewIndexEntry[] {
+  const rows: ReviewIndexEntry[] = [];
+  let cursor = currentPeriod(cadence, weekStartDay as WeekStartDay, pinned);
+  for (let step = 0; step < 4; step += 1) {
+    rows.push({
+      cadence,
+      period: cursor,
+      locked: false,
+      scopes: { overall: { status: "draft", sessionId: null } },
+      updatedAt: "2026-11-15T00:00:00.000Z",
+      pageCount: 1,
+      doneCount: 0,
+    });
+    const previous = previousPeriod(cadence, cursor, weekStartDay as WeekStartDay);
+    if (!previous.ok) break;
+    cursor = previous.value;
+  }
+  return rows;
+}
+
 function snapshot(): VaultSnapshot {
   return {
     rootPath: "C:\\harness\\vault",
@@ -278,7 +309,7 @@ function snapshot(): VaultSnapshot {
     mapError: null,
     goals: [],
     goalsError: null,
-    reviews: [],
+    reviews: historyIndex(),
     planning: [],
     weeklyFileCount: 0,
   } as unknown as VaultSnapshot;
@@ -384,6 +415,23 @@ const bridge: Record<string, unknown> = {
     return Promise.resolve(ok(currentSettings));
   },
 
+  /**
+   * The dock's session journal. This rig never opens a chat turn of its own, but
+   * the panel a review's Start opens reads the journal first, and a bridge call
+   * this rig does not model is a failure by design. `missing` is what a vault
+   * with no journal answers.
+   */
+  sessionJournalRead: () =>
+    Promise.resolve(
+      ok({
+        status: "missing" as const,
+        header: null,
+        turns: [],
+        queue: [],
+        droppedTail: 0,
+      }),
+    ),
+  sessionJournalAppend: () => Promise.resolve(ok(null)),
   reviewGet: (_cadence: string, period: string) => {
     rig().calls.push(`reviewGet:${cadence}:${period}`);
     return Promise.resolve(ok(record(period)));

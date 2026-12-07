@@ -25,7 +25,7 @@ import {
  * `npm run dev` in another terminal brings it up (the repository's
  * `lifequest-e2e` runner starts one itself, so the final run does not skip).
  *
- * The artifact is `e2e/artifacts/review.json` plus the thirteen `.png`s the driver
+ * The artifact is `e2e/artifacts/review.json` plus the fourteen `.png`s the driver
  * captures: same command, same claims, no eyeballing the app required.
  */
 
@@ -43,6 +43,7 @@ const SHOTS = [
   "review-started.png",
   "review-chat-sidebar.png",
   "review-calendar.png",
+  "review-index-collapsed.png",
   "review-rules.png",
   "review-wide.png",
   "review-deck.png",
@@ -162,6 +163,13 @@ type Column = {
   pageWidth: number | null;
   pageTop: number | null;
   pageMaxWidth: string | null;
+  /** The period index beside the page: its column, and the gap to the page. */
+  indexLeft: number | null;
+  indexRight: number | null;
+  indexTop: number | null;
+  indexHeight: number | null;
+  indexWidth: number | null;
+  indexGap: number | null;
   railLeft: number | null;
   railRight: number | null;
   railWidth: number | null;
@@ -225,14 +233,31 @@ type Page = {
   eyebrow: string | null;
   periodData: string | null;
   calendar: boolean;
-  nextDisabled: boolean | null;
+  /** The period index beside the page: open, its rows, and where it sits. */
+  index: {
+    open: boolean;
+    expanded: string | null;
+    left: number;
+    right: number;
+    width: number;
+    top: number;
+    capTop: number | null;
+    deckCapTop: number | null;
+    pageLeft: number | null;
+    rows: Array<{
+      period: string;
+      label: string | null;
+      status: string | null;
+      current: boolean;
+      tooltip: string | null;
+      top: number;
+      left: number;
+    }>;
+  } | null;
   headerParts: {
     page: HeaderBox | null;
-    prev: HeaderBox | null;
-    next: HeaderBox | null;
     block: HeaderBox | null;
-    prevShape: HeaderKey | null;
-    nextShape: HeaderKey | null;
+    calendar: HeaderBox | null;
   };
   notice: string | null;
   error: string | null;
@@ -300,6 +325,9 @@ type Page = {
   tabSeat: { gap: number; beside: number; overlap: boolean } | null;
   layout: Layout;
 };
+
+/** The period index's own sample, as the page and the fold legs read it. */
+type IndexState = NonNullable<Page["index"]>;
 
 type RailState = {
   progress: string | null;
@@ -372,15 +400,20 @@ type Report = {
     };
     /** The chat row the gateway made for that start. */
     startedChat: { id: string; title: string } | null;
-    /** The calendar key's walk to another week and back to the open one. */
+    /** The calendar key's walk to another week, and the index's own navigation. */
     picker: {
       baseWeek: string | null;
       pickerMonth: string | null;
       chosenDay: string | null;
       expectedWeek?: string;
-      moved?: { period: string | null; title: string | null; nextDisabled: boolean | null };
-      back?: { period: string | null; nextDisabled: boolean | null; steps: number };
+      moved?: { period: string | null; title: string | null; currentRow: string | null };
+      back?: { period: string | null; currentRow: string | null };
+      earlier?: { period: string | null; currentRow: string | null };
     };
+    /** The index open, then folded: the column narrows and the rows go. */
+    indexOpen: IndexState;
+    indexFolded: IndexState;
+    index: IndexState | null;
     startedTwiceBody: string;
     financeDone: Page;
     financeDoneRail: RailState;
@@ -627,38 +660,62 @@ describe("review ui e2e", () => {
     );
     assert.ok(opened.periodData, "the page does not record the period it is on");
     assert.equal(opened.calendar, true, "the header has no calendar key beside the period");
-    // The steps are keys: no label and no frame, on the column's edges, with the
-    // period block (heading + calendar) centred between them.
-    for (const [name, key] of [
-      ["previous", opened.headerParts.prevShape],
-      ["next", opened.headerParts.nextShape],
-    ] as const) {
-      assert.ok(key, `the ${name} step is not on the page`);
-      assert.equal(key.text, "", `the ${name} step carries a label instead of an arrow`);
-      assert.equal(key.borderStyle, "none", `the ${name} step wears a frame`);
-      assert.equal(key.borderTop, "0px", `the ${name} step wears a border`);
-      assert.ok(
-        key.background === "rgba(0, 0, 0, 0)" || key.background === "transparent",
-        `the ${name} step wears a fill`,
-      );
-    }
+    // ── the period index beside the page ────────────────────────────────────
+    // The stepper arrows are gone: the periods this cadence has a review for are
+    // listed beside the page, newest first, the open period on top and marked as
+    // the page's own. The list is flush with the sheet's leading edge, its cap on
+    // the checklist's cap line, and it folds away into its toggle.
+    const index = opened.index;
+    assert.ok(index, "the review page has no period index beside it");
+    assert.equal(index.open, true, "the period index opened folded");
+    assert.equal(index.expanded, "true", "the index's toggle does not report the list open");
+    assert.ok(
+      index.rows.length >= 2,
+      `the index lists ${index.rows.length} period(s): the reviews before the open week are missing`,
+    );
+    assert.equal(
+      index.rows[0]?.period,
+      opened.periodData,
+      "the index's first row is not the open period",
+    );
+    assert.equal(index.rows[0]?.current, true, "the open period's row is not marked current");
+    assert.equal(
+      index.rows.filter((row) => row.current).length,
+      1,
+      "more than one index row claims to be the current page",
+    );
+    assert.deepEqual(
+      index.rows.map((row) => row.period),
+      [...index.rows.map((row) => row.period)].sort().reverse(),
+      "the index is not ordered newest-first",
+    );
+    assert.ok(
+      index.rows.every((row) => Boolean(row.label)),
+      "an index row has no period label",
+    );
+    assert.ok(
+      index.rows.some((row) => row.status === "draft" || row.status === "done"),
+      "no index row carries the state of its review",
+    );
+    assert.ok(
+      index.deckCapTop !== null && index.capTop !== null,
+      "the index's cap line and the checklist's could not be measured",
+    );
+    assert.ok(
+      Math.abs(index.capTop - index.deckCapTop) <= 2,
+      `the index's cap is ${index.capTop - index.deckCapTop}px off the checklist's cap line`,
+    );
+    assert.ok(index.pageLeft !== null, "the reading column's leading edge could not be read");
+    assert.ok(
+      index.right < index.pageLeft,
+      `the index runs into the reading column (index ends ${index.right}, column starts ${index.pageLeft})`,
+    );
     const pageBox = opened.headerParts.page;
     const blockBox = opened.headerParts.block;
     assert.ok(pageBox && blockBox, "the header's column or period block could not be measured");
     assert.ok(
       Math.abs((blockBox.left + blockBox.right) / 2 - (pageBox.left + pageBox.right) / 2) <= 2,
       "the period block is not centred over the reading column",
-    );
-    const prevBox = opened.headerParts.prev;
-    const nextBox = opened.headerParts.next;
-    assert.ok(prevBox && nextBox, "the step keys could not be measured");
-    assert.ok(
-      Math.abs(prevBox.left - pageBox.left) <= 2,
-      "the previous step is not on the column's leading edge",
-    );
-    assert.ok(
-      Math.abs(nextBox.right - pageBox.right) <= 2,
-      "the next step is not on the column's trailing edge",
     );
     assert.equal(
       opened.actions.includes("Edit"),
@@ -904,21 +961,27 @@ describe("review ui e2e", () => {
       "the mark-done button is not the life review's form",
     );
 
-    // ── the page is one centred column: 64rem of prose, the same margin both sides
+    // ── the index and one reading column, centred as one block ──────────────
     const centred = report.checks.centering;
     assert.ok(centred.pageLeft !== null, "the reading column's leading edge could not be read");
     assert.ok(centred.pageWidth !== null, "the reading column's width could not be read");
     assert.ok(centred.contentCentre !== null, "the sheet's centre could not be read");
+    assert.ok(centred.indexWidth !== null, "the index's column could not be measured");
     const centredInner =
       Number(centred.innerRight) - Number(centred.innerLeft);
-    const centredWanted = Math.min(64 * 16, centredInner);
+    // The sheet gives the index its column and the page the rest of the box; the
+    // gap between them is the stylesheet's, measured rather than assumed.
+    const centredWanted = Math.min(
+      64 * 16,
+      centredInner - Number(centred.indexWidth) - Number(centred.indexGap),
+    );
     assert.ok(
       Number(centred.pageWidth) <= centredWanted + 1,
-      `the reading column is ${centred.pageWidth}px wide, past its 64rem measure`,
+      `the reading column is ${centred.pageWidth}px wide, past its 64rem measure beside the index`,
     );
     assert.ok(
       Number(centred.pageWidth) >= centredWanted - 1,
-      `the reading column is ${centred.pageWidth}px wide where the sheet could give it ${centredWanted}px`,
+      `the reading column is ${centred.pageWidth}px wide where the sheet could give it ${centredWanted}px beside the index`,
     );
     assert.ok(
       Number(centred.layoutPadLeft) >= 8,
@@ -932,11 +995,18 @@ describe("review ui e2e", () => {
       Math.abs(Number(centred.layoutPadLeft) - Number(centred.layoutPadRight)) <= 2,
       `the page's side padding is lopsided: ${centred.layoutPadLeft}px leading, ${centred.layoutPadRight}px trailing`,
     );
-    const centredBefore = Number(centred.pageLeft) - Number(centred.innerLeft);
+    // The index AND the column are the block: the empty page either side of them
+    // is split evenly, so the index is flush with the sheet's leading edge rather
+    // than the column being centred with the index hung off it.
+    const centredBefore = Number(centred.indexLeft) - Number(centred.innerLeft);
     const centredAfter = Number(centred.innerRight) - Number(centred.pageRight);
     assert.ok(
       Math.abs(centredBefore - centredAfter) <= 2,
-      `the column's margins are lopsided — ${centredBefore}px before it, ${centredAfter}px after it`,
+      `the index+column block is off centre — ${centredBefore}px before it, ${centredAfter}px after it`,
+    );
+    assert.ok(
+      Number(centred.indexGap) >= 16,
+      `the index ends ${centred.indexGap}px from the column — it is not its own column`,
     );
     for (const [part, left] of [
       ["header", centred.headerLeft],
@@ -976,15 +1046,30 @@ describe("review ui e2e", () => {
         ? cramped.innerRight - cramped.innerLeft
         : null;
     assert.ok(crampedInner !== null, "with the dock open the page's padded box could not be read");
-    assert.ok(
-      Number(cramped.pageWidth) >= Math.min(64 * 16, Number(crampedInner)) - 2,
-      `with the dock open the reading column is ${cramped.pageWidth}px wide, narrower than the sheet's ${crampedInner}px`,
+    // Cramped, the index may have stacked above the page: then the document has
+    // the whole padded box, and the block is the page alone.
+    const crampedStacked =
+      cramped.indexTop !== null &&
+      cramped.pageTop !== null &&
+      cramped.indexTop + (cramped.indexHeight ?? 0) <= cramped.pageTop + 1;
+    const crampedWanted = Math.min(
+      64 * 16,
+      Number(crampedInner) -
+        (crampedStacked
+          ? 0
+          : Number(cramped.indexWidth) + Number(cramped.indexGap)),
     );
-    const crampedBefore = Number(cramped.pageLeft) - Number(cramped.innerLeft);
+    assert.ok(
+      Number(cramped.pageWidth) >= crampedWanted - 2,
+      `with the dock open the reading column is ${cramped.pageWidth}px wide, narrower than the ${crampedWanted}px the sheet can give it`,
+    );
+    const crampedBefore =
+      (crampedStacked ? Number(cramped.pageLeft) : Number(cramped.indexLeft)) -
+      Number(cramped.innerLeft);
     const crampedAfter = Number(cramped.innerRight) - Number(cramped.pageRight);
     assert.ok(
       Math.abs(crampedBefore - crampedAfter) <= 2,
-      `with the dock open the document's margins are lopsided — ${crampedBefore}px before it, ${crampedAfter}px after it`,
+      `with the dock open the block is off centre — ${crampedBefore}px before it, ${crampedAfter}px after it`,
     );
 
     // ── a narrow window: the one column takes the room it has ───────────────
@@ -1234,16 +1319,50 @@ describe("review ui e2e", () => {
       "the moved page's heading is not its week",
     );
     assert.equal(
-      picker.moved?.nextDisabled,
-      false,
-      "Next is disabled on an older week, where the open week is still ahead",
+      picker.moved?.currentRow,
+      picker.expectedWeek,
+      "after the calendar moved the page, the index does not mark the new week current",
     );
+    // The index's first row is the open period, whatever the page is showing:
+    // pressing it is the way home now that there are no step arrows.
     assert.equal(
       picker.back?.period,
       picker.baseWeek,
-      "the arrow steps did not walk back to the open week",
+      "the index's open-period row did not bring the page back to the open week",
     );
-    assert.equal(picker.back?.nextDisabled, true, "Next is not disabled on the open week");
+    assert.equal(
+      picker.back?.currentRow,
+      picker.baseWeek,
+      "the index does not mark the open period current after coming back to it",
+    );
+    assert.equal(
+      picker.earlier?.period !== undefined && picker.earlier.period !== picker.baseWeek,
+      true,
+      "pressing an earlier index row did not move the page to an earlier period",
+    );
+    assert.equal(
+      picker.earlier?.currentRow,
+      picker.earlier?.period,
+      "the earlier week's row is not marked current after pressing it",
+    );
+    // ── the index folds away ────────────────────────────────────────────────
+    const indexOpen = report.checks.indexOpen;
+    const indexFolded = report.checks.indexFolded;
+    assert.ok(indexOpen && indexFolded, "the folded index could not be measured");
+    assert.equal(indexOpen.open, true, "the index was not open before folding it");
+    assert.equal(indexFolded.open, false, "the index did not report itself folded");
+    assert.equal(indexFolded.expanded, "false", "the folded index's toggle still reads expanded");
+    assert.equal(indexFolded.rows.length, 0, "the folded index still draws its rows");
+    assert.ok(
+      indexFolded.width < indexOpen.width,
+      `folding did not narrow the index column (${indexOpen.width}px -> ${indexFolded.width}px)`,
+    );
+    assert.ok(
+      indexOpen.pageLeft !== null &&
+        indexFolded.pageLeft !== null &&
+        indexFolded.pageLeft < indexOpen.pageLeft,
+      "the reading column did not take the folded column's room back",
+    );
     // This is the second Finance Start, and the first wrote the figures already:
     // with the window and as-of fixed, the pass has nothing to change, so the
     // notice names the chat it opened and does not claim a fill it did not do.
@@ -1968,8 +2087,8 @@ describe("review ui e2e", () => {
     assert.ok(report.checks.crowdedTabs, "the crowded-cards check did not run");
     assert.equal(
       report.checks.crowdedTabs.count,
-      16,
-      "the crowded-cards check did not hold sixteen cards",
+      TOTAL_AREAS + 10,
+      "the crowded-cards check did not hold one card per area, plus the ten extras",
     );
     assert.equal(
       report.checks.crowdedTabs.overlaps,

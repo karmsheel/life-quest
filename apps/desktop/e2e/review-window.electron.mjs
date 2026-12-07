@@ -75,7 +75,6 @@ const REVIEW_SCENARIOS = [
       title: "14 Nov 2026",
       periodLabel: "14 Nov 2026",
       note: "The daily review for the current period opens 15 Nov 2026 at 18:00.",
-      nextDisabled: true,
     },
     shot: "daily-before",
   },
@@ -87,7 +86,6 @@ const REVIEW_SCENARIOS = [
       title: "15 Nov 2026",
       periodLabel: "15 Nov 2026",
       note: null,
-      nextDisabled: true,
     },
     shot: "daily-open",
   },
@@ -99,7 +97,6 @@ const REVIEW_SCENARIOS = [
       title: "2-8 Nov '26 (W45)",
       periodLabel: "2-8 Nov '26 (W45)",
       note: "The weekly review for the current period opens 15 Nov 2026 at 08:00.",
-      nextDisabled: true,
     },
     shot: "weekly-before",
   },
@@ -111,7 +108,6 @@ const REVIEW_SCENARIOS = [
       title: "9-15 Nov '26 (W46)",
       periodLabel: "9-15 Nov '26 (W46)",
       note: null,
-      nextDisabled: true,
     },
     shot: "weekly-open",
   },
@@ -125,7 +121,6 @@ const REVIEW_SCENARIOS = [
       title: "30 Nov-6 Dec '26 (W49)",
       periodLabel: "30 Nov-6 Dec '26 (W49)",
       note: null,
-      nextDisabled: true,
     },
   },
   {
@@ -137,7 +132,6 @@ const REVIEW_SCENARIOS = [
       title: "28 Dec '26-3 Jan '27 (W53)",
       periodLabel: "28 Dec '26-3 Jan '27 (W53)",
       note: null,
-      nextDisabled: true,
     },
   },
   {
@@ -155,7 +149,6 @@ const REVIEW_SCENARIOS = [
       title: "8-14 Nov '26 (W46)",
       periodLabel: "8-14 Nov '26 (W46)",
       note: "The weekly review for the current period opens 21 Nov 2026 at 08:00.",
-      nextDisabled: true,
     },
   },
   {
@@ -166,7 +159,6 @@ const REVIEW_SCENARIOS = [
       title: "Oct 2026",
       periodLabel: "Oct 2026",
       note: "The monthly review for the current period opens 29 Nov 2026 at 00:00.",
-      nextDisabled: true,
     },
   },
   {
@@ -177,7 +169,6 @@ const REVIEW_SCENARIOS = [
       title: "Nov 2026",
       periodLabel: "Nov 2026",
       note: null,
-      nextDisabled: true,
     },
     shot: "monthly-open",
   },
@@ -189,7 +180,6 @@ const REVIEW_SCENARIOS = [
       title: "2026 Q3",
       periodLabel: "2026 Q3",
       note: "The quarterly review for the current period opens 29 Dec 2026 at 00:00.",
-      nextDisabled: true,
     },
   },
   {
@@ -200,7 +190,6 @@ const REVIEW_SCENARIOS = [
       title: "2026 Q4",
       periodLabel: "2026 Q4",
       note: null,
-      nextDisabled: true,
     },
   },
   {
@@ -211,7 +200,6 @@ const REVIEW_SCENARIOS = [
       title: "2025",
       periodLabel: "2025",
       note: "The yearly review for the current period opens 25 Dec 2026 at 00:00.",
-      nextDisabled: true,
     },
     shot: "yearly-before",
   },
@@ -223,7 +211,6 @@ const REVIEW_SCENARIOS = [
       title: "2026",
       periodLabel: "2026",
       note: null,
-      nextDisabled: true,
     },
   },
   {
@@ -243,7 +230,6 @@ const REVIEW_SCENARIOS = [
       title: "14 Nov 2026",
       periodLabel: "14 Nov 2026",
       note: "The daily review for the current period opens 15 Nov 2026 at 20:00.",
-      nextDisabled: true,
     },
   },
 ];
@@ -263,9 +249,8 @@ const SAMPLE = `(() => {
     periodLabel: text(document.querySelector('[data-testid="review-period"]')),
     eyebrow: text(document.querySelector('[data-testid="wing-eyebrow"]')),
     calendar: Boolean(document.querySelector('[data-testid="review-calendar"]')),
-    // The header's boxes: the column, the two step keys and the period block.
-    // They must not run into each other when the checklist and the dock squeeze
-    // the reading column — the operator still has to be able to press a step.
+    // The header's boxes: the reading column and the period block on it. The
+    // stepper arrows are gone — the index beside the page is the navigation.
     headerBoxes: (() => {
       const box = (selector) => {
         const el = document.querySelector(selector);
@@ -275,37 +260,48 @@ const SAMPLE = `(() => {
       };
       return {
         page: box(".review-page"),
-        prev: box('[data-testid="review-prev"]'),
-        next: box('[data-testid="review-next"]'),
         block: box(".review-page__period-block"),
       };
     })(),
-    // The header's step keys: the same wordless arrows on every cadence.
-    prevText: (document.querySelector('[data-testid="review-prev"]')?.textContent || "").trim(),
-    nextText: (document.querySelector('[data-testid="review-next"]')?.textContent || "").trim(),
-    prevBorder: (() => {
-      const el = document.querySelector('[data-testid="review-prev"]');
+    // The period index: open or folded, and the rows it lists newest-first with
+    // the page's own row marked.
+    index: (() => {
+      const el = document.querySelector('[data-testid="review-history"]');
       if (!el) return null;
-      const style = getComputedStyle(el);
-      return style.borderTopStyle + " " + style.borderTopWidth;
-    })(),
-    nextBorder: (() => {
-      const el = document.querySelector('[data-testid="review-next"]');
-      if (!el) return null;
-      const style = getComputedStyle(el);
-      return style.borderTopStyle + " " + style.borderTopWidth;
+      const toggle = document.querySelector('[data-testid="review-history-toggle"]');
+      const rect = el.getBoundingClientRect();
+      const cap = el.querySelector(".review-history__cap");
+      const capRect = cap ? cap.getBoundingClientRect() : null;
+      const deck = document.querySelector(".review-deck__cap");
+      const deckRect = deck ? deck.getBoundingClientRect() : null;
+      const page = document.querySelector(".review-page");
+      const pageRect = page ? page.getBoundingClientRect() : null;
+      return {
+        open: el.dataset.open === "true",
+        expanded: toggle ? toggle.getAttribute("aria-expanded") : null,
+        left: Math.round(rect.left),
+        right: Math.round(rect.right),
+        top: Math.round(rect.top),
+        capTop: capRect ? Math.round(capRect.top) : null,
+        deckCapTop: deckRect ? Math.round(deckRect.top) : null,
+        pageLeft: pageRect ? Math.round(pageRect.left) : null,
+        pageTop: pageRect ? Math.round(pageRect.top) : null,
+        rows: Array.from(
+          el.querySelectorAll('[data-testid^="review-history-row-"]'),
+        ).map((row) => ({
+          period: (row.getAttribute("data-testid") || "").replace(
+            "review-history-row-",
+            "",
+          ),
+          label: text(row.querySelector(".review-history__label")),
+          status: row.getAttribute("data-status"),
+          current: row.getAttribute("aria-current") === "page",
+        })),
+      };
     })(),
     note: text(document.querySelector('[data-testid="review-window-note"]')),
     error: text(document.querySelector('[data-testid="review-error"]')),
     notice: text(document.querySelector('[data-testid="review-notice"]')),
-    nextDisabled: (() => {
-      const el = document.querySelector('[data-testid="review-next"]');
-      return el ? el.disabled : null;
-    })(),
-    prevDisabled: (() => {
-      const el = document.querySelector('[data-testid="review-prev"]');
-      return el ? el.disabled : null;
-    })(),
     editor: Boolean(document.querySelector(".note-live")),
     windowNoVault: Boolean(document.querySelector(".muted")),
     settings: (() => {
@@ -520,31 +516,60 @@ function verifyReviewScenario(scenario, sampleValue) {
     );
   }
   if (!sampleValue.calendar) failure(`${name}: the header has no calendar key beside the period`);
-  for (const [which, text, border] of [
-    ["previous", sampleValue.prevText, sampleValue.prevBorder],
-    ["next", sampleValue.nextText, sampleValue.nextBorder],
-  ]) {
-    if (text !== "") {
-      failure(`${name}: the ${which} step carries a label ${JSON.stringify(text)} instead of an arrow`);
-    }
-    if (border !== "none 0px") {
-      failure(`${name}: the ${which} step wears a frame (${border})`);
-    }
-  }
   const boxes = sampleValue.headerBoxes;
-  if (!boxes?.page || !boxes.prev || !boxes.next || !boxes.block) {
+  if (!boxes?.page || !boxes.block) {
     failure(`${name}: the header's boxes could not be measured`);
   } else {
-    if (boxes.prev.right > boxes.block.left + 1) {
-      failure(`${name}: the previous step runs into the period (${boxes.prev.right} > ${boxes.block.left})`);
-    }
-    if (boxes.block.right > boxes.next.left + 1) {
-      failure(`${name}: the period runs into the next step (${boxes.block.right} > ${boxes.next.left})`);
-    }
     const pageCentre = (boxes.page.left + boxes.page.right) / 2;
     const blockCentre = (boxes.block.left + boxes.block.right) / 2;
     if (Math.abs(blockCentre - pageCentre) > 2) {
       failure(`${name}: the period block is not centred over the column (${blockCentre} vs ${pageCentre})`);
+    }
+  }
+  // The arrows are gone; the index beside the page is the navigation, so every
+  // cadence has to show it with the page's own period as the first row.
+  const index = sampleValue.index;
+  if (!index) {
+    failure(`${name}: the page has no period index beside it`);
+  } else {
+    if (!index.open) failure(`${name}: the period index opened folded`);
+    if (index.expanded !== "true") {
+      failure(`${name}: the index's toggle reads aria-expanded=${JSON.stringify(index.expanded)}`);
+    }
+    if (index.rows.length < 2) {
+      failure(`${name}: the index lists ${index.rows.length} period(s), not the reviews before this one`);
+    }
+    if (index.rows[0]?.period !== sampleValue.periodData && index.rows[0]?.current !== true) {
+      failure(
+        `${name}: the index's first row is ${JSON.stringify(index.rows[0]?.period)}, not the open period`,
+      );
+    }
+    if (index.rows.filter((row) => row.current).length !== 1) {
+      failure(`${name}: the index marks ${index.rows.filter((row) => row.current).length} rows current`);
+    }
+    const ordered = index.rows.every((row, i) => i === 0 || index.rows[i - 1].period > row.period);
+    if (!ordered) {
+      failure(`${name}: the index is not newest-first: ${JSON.stringify(index.rows.map((row) => row.period))}`);
+    }
+    // Beside the page the index owns a column of its own, its cap on the
+    // checklist's cap line; on a sheet too narrow for both it stacks ABOVE the
+    // page instead — then the cap line it shares is the header's, and what must
+    // hold is that the index precedes the page rather than overlapping it.
+    const beside = index.pageLeft !== null && index.right < index.pageLeft;
+    if (beside) {
+      if (
+        index.capTop !== null &&
+        index.deckCapTop !== null &&
+        Math.abs(index.capTop - index.deckCapTop) > 2
+      ) {
+        failure(
+          `${name}: the index's cap is ${index.capTop - index.deckCapTop}px off the checklist's cap line`,
+        );
+      }
+    } else if (index.pageTop !== null && !(index.top < index.pageTop)) {
+      failure(
+        `${name}: the index neither sits beside the page nor above it (index top ${index.top}, page top ${index.pageTop})`,
+      );
     }
   }
   if (sampleValue.periodLabel !== expect.periodLabel) {
@@ -555,11 +580,6 @@ function verifyReviewScenario(scenario, sampleValue) {
   if ((sampleValue.note ?? null) !== expect.note) {
     failure(
       `${name}: the window note reads ${JSON.stringify(sampleValue.note)}, expected ${JSON.stringify(expect.note)}`,
-    );
-  }
-  if (sampleValue.nextDisabled !== expect.nextDisabled) {
-    failure(
-      `${name}: Next disabled is ${sampleValue.nextDisabled}, expected ${expect.nextDisabled}`,
     );
   }
   if (sampleValue.error) failure(`${name}: the page reported an error: ${sampleValue.error}`);
@@ -595,39 +615,47 @@ async function main() {
     if (scenario.shot) await shot(win, scenario.shot);
   }
 
-  // ── 2. Prev still reaches an older period, and Next is enabled there ─────
+  // ── 2. the index reaches an older period, and its first row comes home ──
+  // The stepper arrows are gone: the periods this cadence has a review for are
+  // listed beside the page, so an older period is a row rather than a step, and
+  // the open period is always the first row — one press is the way back.
   const atOpen = await load(win, { cadence: "daily", now: "2026-11-15T18:00:00" });
-  const clickedPrev = await click(win, "review-prev");
-  if (!clickedPrev) failure("prevNav: the Prev control was not on the page");
+  const earlierRow = atOpen.index?.rows?.[1]?.period ?? null;
+  if (!earlierRow) failure("indexNav: the index has no earlier period to press");
+  const pressedEarlier = await click(win, `review-history-row-${earlierRow}`);
+  if (!pressedEarlier) failure("indexNav: the earlier row could not be pressed");
   await waitFor(
     win,
     `(document.querySelector('[data-testid="review-period"]')?.textContent || "").trim() === "14 Nov 2026"`,
-    "the previous daily period",
+    "the earlier daily period",
   );
   await frames(win);
   const previous = await sample(win);
-  scenarios.prevNav = { params: { from: atOpen.periodLabel }, ...previous };
+  scenarios.indexBack = { params: { from: atOpen.periodLabel }, ...previous };
   if (previous.periodLabel !== "14 Nov 2026") {
     failure(
-      `prevNav: Prev landed on ${JSON.stringify(previous.periodLabel)}, expected "14 Nov 2026"`,
+      `indexNav: the earlier row landed on ${JSON.stringify(previous.periodLabel)}, expected "14 Nov 2026"`,
     );
   }
-  if (previous.nextDisabled !== false) {
-    failure("prevNav: Next is still disabled while viewing an older period");
+  const earlierRowState = (previous.index?.rows ?? []).find((row) => row.period === earlierRow);
+  if (!earlierRowState || earlierRowState.current !== true) {
+    failure("indexNav: the period the page moved to is not the row marked current");
   }
-  // And Next walks back to the open period.
-  const clickedNext = await click(win, "review-next");
-  if (!clickedNext) failure("prevNav: the Next control was not on the page");
+  // And the first row is the open period, whatever the page is showing.
+  const homeRow = previous.index?.rows?.[0]?.period ?? null;
+  if (!homeRow) failure("indexNav: the index has no open-period row");
+  const pressedHome = await click(win, `review-history-row-${homeRow}`);
+  if (!pressedHome) failure("indexNav: the open-period row could not be pressed");
   await waitFor(
     win,
     `(document.querySelector('[data-testid="review-period"]')?.textContent || "").trim() === "15 Nov 2026"`,
-    "the open daily period after Next",
+    "the open daily period after pressing its row",
   );
   await frames(win);
   const returned = await sample(win);
-  scenarios.nextBack = { params: {}, ...returned };
-  if (returned.nextDisabled !== true) {
-    failure("prevNav: Next did not stop at the open period");
+  scenarios.indexHome = { params: {}, ...returned };
+  if (returned.index?.rows?.[0]?.current !== true) {
+    failure("indexNav: the index's first row is not the open period after coming back");
   }
 
   // ── 3. the Settings review tab is the real sheet, over the real page ─────
@@ -647,9 +675,12 @@ async function main() {
   if (!settingsSheet.backgroundReview) {
     failure("settingsDefaults: the sheet does not sit over the Review page it was opened from");
   }
-  if (settingsSheet.navLabels.length !== 14) {
+  // The count is a floor, not a snapshot: sections are added to Settings without
+  // touching the review windows, and this rig is about the Review sheet. What it
+  // must keep is a full column with Review among it.
+  if (settingsSheet.navLabels.length < 14) {
     failure(
-      `settingsDefaults: the section column holds ${settingsSheet.navLabels.length} sections, expected 14`,
+      `settingsDefaults: the section column holds ${settingsSheet.navLabels.length} sections, expected at least 14`,
     );
   }
   if (!settingsSheet.navLabels.includes("Review")) {
