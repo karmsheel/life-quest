@@ -34,8 +34,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
+  addDatabaseColumn,
   applyMapCommand,
   buildSearchIndex,
+  createDatabase,
   createIdealState,
   createPage,
   createVault,
@@ -45,6 +47,7 @@ import {
   searchEntries,
   vaultPaths,
   writeDailyNote,
+  insertRows,
   type SearchHit,
 } from "@lifequest/vault-core";
 
@@ -144,6 +147,22 @@ describe("vault search index", () => {
       });
       assert.equal(daily.ok, true, daily.ok ? "" : daily.error);
 
+      const database = await createDatabase(root, "life", {
+        name: "Atlas rollout",
+      });
+      assert.equal(database.ok, true, database.ok ? "" : database.error);
+      const itemColumn = await addDatabaseColumn(root, "life", database.value.id, {
+        name: "Item",
+        type: "text",
+      });
+      assert.equal(itemColumn.ok, true, itemColumn.ok ? "" : itemColumn.error);
+      const itemId = itemColumn.value.columns.find((column) => column.name === "Item")?.id;
+      assert.ok(itemId, "the new column has no id");
+      const inserted = await insertRows(root, "life", database.value.id, [
+        { id: "row-atlas-1", cells: { [itemId!]: "Provision staging" } },
+      ]);
+      assert.equal(inserted.ok, true, inserted.ok ? "" : inserted.error);
+
       const review = await ensureReview(root, {
         cadence: "weekly",
         period: "2026-11-30",
@@ -169,6 +188,8 @@ describe("vault search index", () => {
         "daily-note",
         "ideal-state",
         "review",
+        "database",
+        "database-row",
       ] as const) {
         assert.equal(kinds.has(kind), true, `the index has no ${kind}`);
       }
@@ -191,6 +212,15 @@ describe("vault search index", () => {
         `/ideal-state?doc=${ideal.value.id}`,
       );
 
+
+      assert.equal(
+        byTitle["Atlas rollout"],
+        `/data/life/${database.value.id}`,
+      );
+      assert.equal(
+        byTitle["Provision staging"],
+        `/data/life/${database.value.id}?row=row-atlas-1`,
+      );
 
       const week = searchEntries(entries, "2026-11-30");
       assert.equal(

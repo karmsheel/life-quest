@@ -15,6 +15,8 @@ export const SEARCH_KINDS = [
   "review",
   "daily-note",
   "ideal-state",
+  "database",
+  "database-row",
 ] as const;
 
 export type SearchKind = (typeof SEARCH_KINDS)[number];
@@ -29,6 +31,8 @@ export const SEARCH_KIND_LABELS: Record<SearchKind, string> = {
   review: "Review",
   "daily-note": "Daily journal",
   "ideal-state": "Ideal state",
+  database: "Database",
+  "database-row": "Database row",
 };
 
 export type SearchEntry = {

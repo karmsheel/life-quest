@@ -14,6 +14,7 @@
  */
 import { listDailyNotes } from "./daily-notes.ts";
 import { getDocument } from "./domain-documents.ts";
+import { listDatabases, listRows } from "./domain-databases.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
 import { listDomains } from "./domains.ts";
 import { loadGoals } from "./goals.ts";
@@ -48,6 +49,31 @@ function entry(input: {
       .join(" ")
       .toLowerCase(),
   };
+}
+
+/** The rows of one database that are worth indexing in a palette. */
+const ROW_LIMIT_PER_DATABASE = 100;
+
+/**
+ * A row's name in the palette.
+ *
+ * A table has no title column, so the first text cell with a value is the row's
+ * face — a transaction's payee, a project's name, a habit's label. A row whose
+ * text cells are all empty still appears, named by its id, so a jump target is
+ * never silently dropped.
+ */
+function rowTitle(
+  cells: Record<string, unknown>,
+  columns: { id: string; type: string }[],
+): string {
+  for (const column of columns) {
+    if (column.type !== "text") continue;
+    const value = cells[column.id];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim().slice(0, 120);
+    }
+  }
+  return "";
 }
 
 /** Where a doctrine document lives: Vision owns `what`, Dream the other three. */
@@ -225,6 +251,41 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
           detail: null,
         }),
       );
+    }
+  }
+
+  const databases = await listDatabases(rootPath);
+  if (databases.ok) {
+    for (const { domainSlug, database } of databases.value) {
+      const area = areaOf(domainSlug);
+      entries.push(
+        entry({
+          kind: "database",
+          id: `${domainSlug}/${database.id}`,
+          title: database.name,
+          area,
+          route: `/data/${domainSlug}/${database.id}`,
+          detail: area,
+        }),
+      );
+      const rows = await listRows(rootPath, domainSlug, database.id, {
+        limit: ROW_LIMIT_PER_DATABASE,
+      });
+      if (!rows.ok) continue;
+      for (const row of rows.value) {
+        const title = rowTitle(row.cells, database.columns);
+        if (!title) continue;
+        entries.push(
+          entry({
+            kind: "database-row",
+            id: `${domainSlug}/${database.id}/${row.id}`,
+            title,
+            area,
+            route: `/data/${domainSlug}/${database.id}?row=${encodeURIComponent(row.id)}`,
+            detail: database.name,
+          }),
+        );
+      }
     }
   }
 

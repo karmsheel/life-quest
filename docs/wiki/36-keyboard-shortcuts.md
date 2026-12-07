@@ -191,8 +191,11 @@ in **Keyboard**:
 
 **Ctrl/Cmd+K** opens the command palette: one field over the app that searches
 the vault by title. It finds library notes, doctrine documents, pages, projects,
-goals, Kanban tasks, reviews, Daily Journal days and Ideal States — each result
-names its kind and its area, and **Enter** (or a click) opens the record. The
+goals, Kanban tasks, reviews, Daily Journal days, Ideal States and the tables
+and rows in your area databases — each result names its kind and its area, and
+**Enter** (or a click) opens the record. A database row is named by its first
+text cell (a transaction's payee, a project's name); the first 100 rows of each
+table are indexed. The
 arrow keys move through the results, **Escape** closes the palette without going
 anywhere, and a query that matches nothing says so rather than leaving the
 previous rows up. It is a fixed chord like the keys below, not a movement row in

@@ -20,9 +20,9 @@ command and artifact that show it works), and the **plan** or spec it follows.
   driven by `tests/command-palette-e2e.test.ts`, `tests/search-engine-e2e.test.ts` and
   `tests/documents-deeplink-e2e.test.ts` · plan:
   [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UI-06.
-  `Mod+K` searches notes, doctrine, pages, projects, goals, tasks, reviews, journal days and
-  ideal states by title, names each result's kind and area, and opens it. Database rows are
-  the one source still missing (they need the area books, not the file pass).
+  `Mod+K` searches notes, doctrine, pages, projects, goals, tasks, reviews, journal days,
+  ideal states and the area databases and their rows (the first 100 per table, named by the
+  first text cell) by title, names each result's kind and area, and opens it.
 
 ## Next
 
