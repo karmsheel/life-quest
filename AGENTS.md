@@ -59,6 +59,25 @@ Where these disagree with the code, the code is right — then fix the doc.
 - New worktrees start at committed HEAD; staged, unstaged, and untracked files stay in the
   source checkout. Commit anything the new thread must inherit.
 
+## Testing: E2E first, and leave the proof
+
+The bottleneck is not writing code, it is proving that it works. E2E is the testing mechanism
+here, and a run that leaves no artifact did not happen.
+
+- **Never write a unit test after you write the code.** A test authored backwards from the
+  implementation encodes the implementation: it passes, proves little, and breaks on the next
+  refactor so the agent burns time fixing tests instead of the feature. If a system must be tested
+  in isolation, write down every way it can fail first, then the test, then the code
+  ([`RULES.md`](RULES.md) §2).
+- **Highly prefer E2E as the sole form of proof.** Drive the product the way a user does — the
+  real app, its real IPC, its real vault — and use it to verify that the complex feature works.
+  A unit test is the exception for pure logic E2E cannot reach cheaply, never the alias for
+  "verified".
+- **End every E2E with a verifiable, repeatable artifact.** A picture from the rig's own
+  `capturePage`, or a report file, under `.scratch/`, produced by a command another agent can
+  re-run against another checkout. If the artifact does not exist, or a rig skipped, there is no
+  evidence and the change is not done.
+
 ## The VPS test bench
 
 This machine is headless. The app runs on a virtual X display and the human watches it in a
