@@ -2647,13 +2647,40 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
+/**
+ * How long the shutdown chain may take before the app gives up and exits.
+ *
+ * The chain stops harnesses, the MCP doors and the phone door. `stopMcp` waits
+ * for every open socket, and a long-running agent `tools/call` can hold one
+ * open indefinitely — so the old chain, which had no deadline, could leave the
+ * app running with no window after the operator quit. Eight seconds is well
+ * past a normal shutdown and short enough that a stuck door reads as "it
+ * closed" rather than "it hung".
+ */
+const QUIT_DEADLINE_MS = 8_000;
+
+/**
+ * Guards a second quit request. The first one is already draining; a second one
+ * is the operator insisting, and it exits at once rather than waiting again.
+ */
+let quitStarted = false;
+
 app.on("before-quit", (event) => {
+  if (quitStarted) {
+    app.exit(0);
+    return;
+  }
   event.preventDefault();
+  quitStarted = true;
+  const deadline = setTimeout(() => app.exit(0), QUIT_DEADLINE_MS);
   void harness
     .shutdownHarnesses()
     .finally(() => stopMcp())
     .finally(() => phone.stopPhone())
-    .finally(() => app.exit(0));
+    .finally(() => {
+      clearTimeout(deadline);
+      app.exit(0);
+    });
 });
 
 app.on("activate", () => {

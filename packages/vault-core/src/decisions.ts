@@ -259,8 +259,23 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
       ? (raw.actor as Actor)
       : USER_ACTOR;
 
-  const status: DecisionRecord["status"] =
-    raw.status === "approved" || raw.status === "rejected" ? raw.status : "pending";
+  // A Decision's status is one of three values, and a file that says anything
+  // else is unreadable — not pending. The old rule mapped every unknown string
+  // back to `pending`, which moved a resolved Decision (a hand-edited, merged,
+  // or older-build file) back into the inbox, where approving it would apply the
+  // proposal a second time. A file with no status at all is the one legacy shape
+  // that still reads as pending: every build that ever wrote a Decision wrote a
+  // status, so an absent one is a truncated write of an unanswered record.
+  const rawStatus = raw.status;
+  if (
+    rawStatus !== undefined &&
+    rawStatus !== "pending" &&
+    rawStatus !== "approved" &&
+    rawStatus !== "rejected"
+  ) {
+    throw new Error(`Decision has an unknown status: ${JSON.stringify(rawStatus)}`);
+  }
+  const status: DecisionRecord["status"] = rawStatus ?? "pending";
 
   const proposedTitle =
     typeof raw.proposedTitle === "string" ? raw.proposedTitle : null;

@@ -38,6 +38,22 @@ export function AutomationScheduler() {
   const vaultId = snapshot?.lifequest.id ?? null;
 
   const runOne = useCallback(async (record: AutomationRecord) => {
+    // A run belongs to the vault it started in. This component outlives a vault
+    // switch, and `automationMarkRun` resolves against whichever vault is open
+    // when it is called — so a run that spanned a switch used to write its
+    // verdict, and advance the schedule floor, in the new vault while the old
+    // one stayed due and fired again. The mark is dropped when the vault moved:
+    // the record reads as never-run in its own vault, which is the honest
+    // outcome, and it retries there.
+    const runVaultId = snapshotRef.current?.lifequest.id ?? null;
+    const stillSameVault = (): boolean =>
+      runVaultId !== null && snapshotRef.current?.lifequest.id === runVaultId;
+    type MarkPatch = Parameters<ReturnType<typeof api>["automationMarkRun"]>[1];
+    const mark = async (patch: MarkPatch): Promise<void> => {
+      if (!stillSameVault()) return;
+      await api().automationMarkRun(record.id, patch);
+    };
+
     try {
       const date = periodTodayLocalIso();
       const dateLabel = formatLocalIsoDate(date);
@@ -52,7 +68,7 @@ export function AutomationScheduler() {
         const note = await api().dailyNoteGet(date);
         const body = note.ok ? note.value.bodyMarkdown : "";
         if (!body.trim()) {
-          await api().automationMarkRun(record.id, {
+          await mark({
             status: "skipped",
             error: "No Daily Journal for today.",
           });
@@ -61,11 +77,16 @@ export function AutomationScheduler() {
         context = automationContextFor(record, { date, dateLabel, body });
       }
 
+      // The chat session is created in the open vault, so a switch before it
+      // exists means this run cannot be what its record says. Stop; the mark
+      // helper refuses anyway.
+      if (!stillSameVault()) return;
+
       const created = await api().companionSessionCreate(
         `${record.name} · ${dateLabel}`,
       );
       if (!created.ok) {
-        await api().automationMarkRun(record.id, {
+        await mark({
           status: "failed",
           error: created.error,
         });
@@ -88,7 +109,7 @@ export function AutomationScheduler() {
         receiptRelPath: null,
       });
       if ("ok" in result && result.ok === false) {
-        await api().automationMarkRun(record.id, {
+        await mark({
           status: "failed",
           sessionId: created.value.id,
           error: result.error,
@@ -107,28 +128,30 @@ export function AutomationScheduler() {
           (message) => message.role === "assistant" && isQuietRun(message.content),
         );
       if (quiet) {
-        await Promise.resolve()
-          .then(() => api().companionSessionPatch(created.value.id, { archived: true }))
-          .catch(() => undefined);
-        await api().automationMarkRun(record.id, {
+        // The chat belongs to the vault the run started in; a switch mid-run
+        // must not archive something in the new one.
+        if (stillSameVault()) {
+          await Promise.resolve()
+            .then(() => api().companionSessionPatch(created.value.id, { archived: true }))
+            .catch(() => undefined);
+        }
+        await mark({
           status: "quiet",
           sessionId: created.value.id,
         });
         return;
       }
-      await api().automationMarkRun(record.id, {
+      await mark({
         status: "succeeded",
         sessionId: created.value.id,
       });
     } catch (err) {
       // The run may have died before a session existed. Recording the failure
       // still advances the floor, so a broken bridge does not retry every tick.
-      await api()
-        .automationMarkRun(record.id, {
-          status: "failed",
-          error: err instanceof Error ? err.message : String(err),
-        })
-        .catch(() => undefined);
+      await mark({
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+      }).catch(() => undefined);
     }
   }, []);
 
