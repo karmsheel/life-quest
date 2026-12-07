@@ -1,5 +1,11 @@
 # Decision memo — an encrypted context layer for LifeQuest
 
+> **Status: parked 2026-12-07** — the programme is not started. The verdict below is the
+> 2026-10-29 recommendation, not the current decision. It needs four VISION amendments and a
+> change to every vault writer, while the cheaper retrieval win its own memo depends on
+> (vault search) has not shipped. See `PROGRESS.md` → Open limitations for the park line and
+> the triggers that would reopen it.
+
 **Date:** 2026-10-29
 **Branch:** `docs/encrypted-context-layer`
 **Question:** is it worth making "all vault data is your context, in your control, and private" a pillar — built on SQLite, encrypted at rest, reachable only through the app and its MCP door — and should there be a CLI?
