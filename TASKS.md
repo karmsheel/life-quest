@@ -33,6 +33,12 @@ command and artifact that show it works), and the **plan** or spec it follows.
 - **LQ-INF-09 is not implementable as written.** Its premise — that the studio does not open
   without the companion — was removed in `v0.4.3`. It needs the rewrite in the analysis before
   anyone builds it.
+- **The three remaining Next items need a decision each.** LQ-UX-02's "name by job" would
+  replace the first-question label forever unless it is a suggestion; LQ-UX-06 cannot enforce a
+  per-chat Plan mode through the MCP door while tool calls carry no chat identity; LQ-INF-06 has
+  no chat, transcript, prompt-send or decision-resolve tools on the MCP door, while the phone
+  door already has chat and decision endpoints. The evidence, options and a recommendation for
+  each are in [the queue decisions note](docs/research/2026-12-07-queue-decisions.md).
 
 ## Verified open — the Cloudroom analysis
 
