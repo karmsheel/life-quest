@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-07 · master `13c9704`
+Last updated: 2026-12-07 · master `02fd358`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -13,7 +13,7 @@ does. It is short on purpose: one section per release, plus the current state at
 |---|---|
 | Current release | **0.4.4**, tagged 2026-12-05 |
 | Released since | 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `667fe7cc` (the release merge) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
+| Master | `02fd358` (queue hygiene merged; 0.4.4 at `667fe7cc`) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s queue; the 2026-11-27 sweep's remaining reds are named there |
 | Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.4 |
 
