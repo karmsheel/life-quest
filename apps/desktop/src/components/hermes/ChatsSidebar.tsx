@@ -403,6 +403,11 @@ export function ChatsSidebar() {
     const archived = s.archived === true;
     const menuOpen = menuId === s.id;
     const renaming = renamingId === s.id;
+    // What this chat is doing, in the same four states the dock's status line
+    // names: waiting prompts, a damaged journal, or nothing to say. `needs you`
+    // arrives with the Decision work, which owns the pending count.
+    const queuedCount = chat.queuedMessages(s.id).length;
+    const journalState = run.journal;
     // A chat another surface owns is continued over the gateway WebSocket
     // rather than written through the API transport. The row carries the fact
     // for the dock's source chip and for the E2E rig; it is not a badge on the
@@ -428,6 +433,8 @@ export function ChatsSidebar() {
         data-pinned={s.pinned || undefined}
         data-menu-open={menuOpen || undefined}
         data-live={run.sending || undefined}
+        data-queued={queuedCount > 0 || undefined}
+        data-journal={journalState === "unavailable" ? "unavailable" : undefined}
         data-approval={run.approval !== null || undefined}
         data-icon={iconKind ?? undefined}
       >
@@ -504,6 +511,18 @@ export function ChatsSidebar() {
                 )}
               </span>
               <span className="chats-rail__label">{label}</span>
+              {/* The two states that wait on the operator speak up here; working
+                  and ready leave the row alone, because a live pulse and a quiet
+                  dot already say those. */}
+              {journalState === "unavailable" ? (
+                <span className="chats-rail__state" data-state="cannot-resume">
+                  Cannot resume
+                </span>
+              ) : queuedCount > 0 ? (
+                <span className="chats-rail__state" data-state="queued">
+                  {queuedCount} queued
+                </span>
+              ) : null}
               {archived ? (
                 <span className="chats-rail__archived-tag">Archived</span>
               ) : when ? (

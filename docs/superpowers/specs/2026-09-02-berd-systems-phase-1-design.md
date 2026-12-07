@@ -1,5 +1,7 @@
 # BERD Systems Phase 1 — Design Spec
 
+> Superseded as a source. LifeQuest no longer takes design from the external system this file cites. The living contract is [DESIGN.md](../../../DESIGN.md). This file stays as the historical record of the token and primitive work. Do not treat its external references as current.
+
 **Date:** 2026-09-02  
 **Status:** Approved — implementation plan at docs/superpowers/plans/2026-09-02-berd-systems-phase-1.md  
 **Product:** LifeQuest — local-first life-management studio  

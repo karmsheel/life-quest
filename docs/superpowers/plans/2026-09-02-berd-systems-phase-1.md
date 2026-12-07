@@ -1,5 +1,7 @@
 # BERD Systems Phase 1 Implementation Plan
 
+> Superseded as a source. The living design contract is [DESIGN.md](../../../DESIGN.md). This plan is history. Do not treat the external system it cites as current.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Install a CSS-native design contract (semantic tokens, skin writer, Button/settings primitives, PRODUCT/DESIGN/LAWS, token audit) without changing how LifeQuest looks.

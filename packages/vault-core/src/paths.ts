@@ -254,6 +254,16 @@ export function vaultPaths(root: string) {
     get logJsonl(): string {
       return build(".lifequest", "log.jsonl");
     },
+    // The session journal: one append-only file per chat, the vault's own copy of
+    // a conversation the harness also holds. It is the third record, beside
+    // `log.jsonl` (who changed the vault) and `decisions/` (what is waiting), and
+    // it is deliberately a journal rather than a database so a reload can replay
+    // it. See docs/superpowers/specs/2026-12-05-session-journal-design.md.
+    get sessionsDir(): string {
+      return build(".lifequest", "sessions");
+    },
+    sessionJournalJsonl: (id: string) =>
+      build(".lifequest", "sessions", assertSafeSegment(id, "session id") + ".jsonl"),
     get decisionsDir(): string {
       return build(".lifequest", "decisions");
     },

@@ -282,6 +282,28 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const attachments = sessionId ? chat.attachmentsOf(sessionId) : [];
   /** The messages lined up behind the turn that is running now. */
   const queued = sessionId ? chat.queuedMessages(sessionId) : [];
+  /**
+   * What this chat is doing, in one line under its name.
+   *
+   * Four states, and only four, because the dock can act on exactly that many: it
+   * is working, it has prompts waiting, the agent is not answering, or the vault
+   * found something it will not send on top of. "Needs you" belongs here too and
+   * lands with the Decision work: it needs the pending list per chat, which the
+   * decisions provider owns.
+   */
+  const cannotResume = run.journal === "unavailable";
+  const agentOffline = Boolean(companionContext?.status && companionContext.status.kind !== "ready");
+  const chatState: "working" | "queued" | "offline" | "cannot-resume" | "ready" = cannotResume
+    ? "cannot-resume"
+    : sending
+      ? "working"
+      : queued.length > 0
+        ? "queued"
+        : agentOffline
+          ? "offline"
+          : "ready";
+  /** The harness in front, named the way Settings names it. */
+  const harnessLabel = companionContext?.harness === "pi" ? "Pi" : "Hermes";
   const requestIdRef = useRef(requestedSessionId);
   requestIdRef.current = requestedSessionId;
   /** The store as of this render, for effects that must not re-bind per delta. */
@@ -1288,6 +1310,10 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     // (or the promotion would be refused after the turn took the store). The
     // press is short — the next keystroke sends.
     if (promotingRef.current) return;
+    // The vault will not vouch for this chat's history. A turn sent here would
+    // stream and then fail to be written back, so the operator chooses Resume or
+    // New chat first — the two exits sit right above this field.
+    if (cannotResume) return;
     // A first turn typed before the interview was opened starts the record
     // silently: the welcome card is an offer, and it must not fight the message
     // the operator was already writing.
@@ -2526,6 +2552,36 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   )}
                 </span>
               ) : null}
+              {/*
+                One line under the name: the harness in front, and what this chat
+                is doing. It is a caption, not a banner — the same muted type as
+                the name — because "queued" and "offline" are facts about the chat,
+                not incidents. A chat that is ready shows only its harness, so the
+                line is quiet in the ordinary case and loud exactly when something
+                is waiting on the operator.
+              */}
+              <span
+                className="chat-panel__chat-status"
+                data-state={chatState}
+                data-testid="chat-status-line"
+                data-harness={companionContext?.harness ?? "hermes"}
+              >
+                <span className="chat-panel__chat-harness">{harnessLabel}</span>
+                {chatState === "working" ? (
+                  <span className="chat-panel__chat-verdict">Working</span>
+                ) : null}
+                {chatState === "queued" ? (
+                  <span className="chat-panel__chat-verdict" data-testid="chat-status-queued">
+                    {queued.length} queued
+                  </span>
+                ) : null}
+                {chatState === "offline" ? (
+                  <span className="chat-panel__chat-verdict">Offline</span>
+                ) : null}
+                {chatState === "cannot-resume" ? (
+                  <span className="chat-panel__chat-verdict">Cannot resume</span>
+                ) : null}
+              </span>
             </div>
           )}
           {/*
@@ -2742,6 +2798,17 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   onCopy={(id, content) => void copyMessage(id, content)}
                   onToggleFold={(turnId, open) => {
                     if (sessionId) chat.setTurnFoldOpen(sessionId, turnId, open);
+                  }}
+                  onDecision={(decisionId, resolution) => {
+                    // One record, several doors: the card in the turn resolves
+                    // through the same call the Decisions sheet makes.
+                    void api()
+                      .decisionResolve(decisionId, resolution)
+                      .then((result) => {
+                        if (result.ok) return;
+                        chat.reportError(result.error);
+                      })
+                      .catch(() => undefined);
                   }}
                 />
               </div>
@@ -3180,6 +3247,53 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   of the composer rather than a footer line under it — and it is
                   why the accent ring is on this box instead of on the field.
                 */}
+                {/* A chat the vault refuses to vouch for still has two honest
+                    exits, and this is where they live: next to the field the
+                    operator would otherwise type into. Resuming moves the damaged
+                    file aside — kept, never deleted — and rebuilds from the agent;
+                    a new chat leaves it alone. Sending is off until they choose,
+                    because a turn written on top of a damaged journal is a turn
+                    nobody can read back. */}
+                {cannotResume && sessionId ? (
+                  <div
+                    className="chat-panel__journal-refusal"
+                    role="status"
+                    data-testid="chat-cannot-resume"
+                  >
+                    <p className="chat-panel__journal-refusal-title">
+                      This chat can&apos;t be resumed.
+                    </p>
+                    <p className="chat-panel__journal-refusal-copy">
+                      {run.journalReason
+                        ? `${run.journalReason}. Its saved history is damaged, so LifeQuest stopped rather than start an empty chat on top of it.`
+                        : "Its saved history is damaged, so LifeQuest stopped rather than start an empty chat on top of it."}
+                    </p>
+                    <div className="chat-panel__journal-refusal-actions">
+                      <button
+                        type="button"
+                        data-testid="chat-resume"
+                        onClick={() => void chat.resumeChat(sessionId)}
+                      >
+                        Resume
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="chat-new-from-refused"
+                        onClick={() => void chat.newChat()}
+                      >
+                        New chat
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+                {/* The vault refused to write, but the turn still streamed. One
+                    quiet line says the chat is not being saved, so nobody trusts a
+                    history that is not there. */}
+                {run.journalSaveError && !cannotResume ? (
+                  <p className="chat-panel__composer-note" data-testid="chat-not-saved">
+                    <span>This chat isn&apos;t being saved — {run.journalSaveError}</span>
+                  </p>
+                ) : null}
                 <PhoneDraftStrip drafts={phoneDrafts} onPrefill={askPhoneDraft} />
                 <div className="chat-panel__composer-box">
                   <textarea
@@ -3320,9 +3434,15 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                           type={sending ? "button" : "submit"}
                           className="chat-panel__send"
                           data-state={sending ? "stop" : "send"}
-                          disabled={sending ? !runId : !sessionId}
+                          disabled={sending ? !runId : !sessionId || cannotResume}
                           aria-label={sending ? "Stop this run" : "Send message"}
-                          title={sending ? "Stop this run" : "Send message"}
+                          title={
+                            sending
+                              ? "Stop this run"
+                              : cannotResume
+                                ? "This chat can't be resumed — choose Resume or a new chat"
+                                : "Send message"
+                          }
                           onClick={sending ? () => void stopRun() : undefined}
                         >
                           {sending ? (

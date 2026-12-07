@@ -1,0 +1,712 @@
+import fs from "node:fs/promises";
+import type { Result } from "./types.ts";
+import { vaultPaths } from "./paths.ts";
+
+/**
+ * THE SESSION JOURNAL.
+ *
+ * A chat is drawn from a transcript the harness owns. That is fine until the
+ * harness forgets it: close Hermes, lose its session file, or open the same chat
+ * on the phone, and `companionSessionMessages` answers with nothing, which the
+ * dock used to paint as a chat that never had messages. This module is the vault's
+ * own copy, and the reload prefers it.
+ *
+ * WHY THIS FILE EXISTS
+ *
+ * - The three records must stay apart. `log.jsonl` says who changed the vault;
+ *   `decisions/` says what is waiting; this file says what the chat did. One
+ *   journal for all three is what a coding room does, and it is wrong here: "who
+ *   changed my doctrine" and "what did the companion say" are different questions.
+ * - It is append-only on purpose. Nothing is edited in place, so a crash can only
+ *   ever damage the last line, and the reader can tell a torn tail from a torn
+ *   middle. A torn middle is refused instead of guessed at.
+ * - A picture is a reference, never base64. The bytes already live in the
+ *   attachment store; a journal that copies them stops being a text file.
+ *
+ * THE WAYS THIS COULD PASS WHILE PROVING NOTHING
+ *
+ * 1. A rig that appends and reads in one process could be testing an in-memory
+ *    array. Every read here goes back to disk through `readFile`.
+ * 2. A permissive reader would "recover" a corrupt file by skipping the bad line,
+ *    so the rig asserts `unavailable`, not a shorter turn list.
+ * 3. A torn-tail rule that also hides a torn middle is the same bug as 2; the rig
+ *    writes a good line after a bad one and expects a refusal.
+ * 4. Two concurrent appends that both vanish into one line would still "round
+ *    trip" on a reader that takes the last line. The rig appends two turns at
+ *    once and counts two whole lines on disk.
+ * 5. A queue receipt that is not idempotent reads as correct until a retry runs
+ *    the same prompt twice. The rig replays an id and asserts a refusal.
+ */
+
+export const JOURNAL_VERSION = 1 as const;
+
+/**
+ * One record is one line. The cap is a paragraph of tool evidence, not a
+ * document: a bigger record is refused by name so the caller never believes a
+ * save it did not get.
+ */
+export const MAX_JOURNAL_RECORD_BYTES = 64 * 1024;
+
+/** Which harness produced this chat. A Pi id and a Hermes id never collide. */
+export const JOURNAL_HARNESSES = ["hermes", "pi"] as const;
+export type JournalHarness = (typeof JOURNAL_HARNESSES)[number];
+
+export type JournalTurnOutcome = "done" | "stopped" | "failed";
+
+/** A picture the operator sent, by reference. Never the bytes. */
+export type JournalImageRef = { ref: string; name?: string };
+
+export type JournalToolRow = {
+  name: string;
+  target?: string;
+  isError?: boolean;
+};
+
+export type JournalHeader = {
+  v: typeof JOURNAL_VERSION;
+  kind: "header";
+  sessionId: string;
+  harness: JournalHarness;
+  title: string | null;
+  createdAt: number;
+};
+
+export type JournalTurn = {
+  v: typeof JOURNAL_VERSION;
+  kind: "turn";
+  turnId: string;
+  outcome: JournalTurnOutcome;
+  startedAt?: number;
+  settledAt: number;
+  user: { text: string; images?: JournalImageRef[] };
+  answer: { text: string; reasoning?: string } | null;
+  tools?: JournalToolRow[];
+  steers?: { text: string; at: number }[];
+  /** Decisions this turn filed, so the two records stay linkable. */
+  decisionIds?: string[];
+  usage?: Record<string, unknown> | null;
+};
+
+export const JOURNAL_QUEUE_STATES = ["accepted", "started", "done", "deleted"] as const;
+export type JournalQueueState = (typeof JOURNAL_QUEUE_STATES)[number];
+
+/** One accepted prompt, or one later fact about it. Last line for an id wins. */
+export type JournalQueueLine = {
+  v: typeof JOURNAL_VERSION;
+  kind: "queue";
+  id: string;
+  text?: string;
+  at: number;
+  state: JournalQueueState;
+};
+
+export type JournalRecord = JournalHeader | JournalTurn | JournalQueueLine;
+
+/** The preflight answer. `LQ-INF-05`; the composer asks this before it enables. */
+export type JournalStatus = "ready" | "empty" | "missing" | "unavailable";
+
+/** A queued prompt as the dock and the phone read it, folded from its lines. */
+export type JournalQueueReceipt = {
+  id: string;
+  text: string;
+  at: number;
+  state: JournalQueueState;
+};
+
+export type JournalRead = {
+  status: JournalStatus;
+  header: JournalHeader | null;
+  turns: JournalTurn[];
+  queue: JournalQueueReceipt[];
+  /** Lines dropped as a torn tail: always 0 or 1. Normal after a crash. */
+  droppedTail: number;
+  /** Why it is `unavailable`, in the operator's terms. */
+  reason?: string;
+};
+
+const TERMINAL_QUEUE_STATES: readonly JournalQueueState[] = ["done", "deleted"];
+
+/**
+ * One writer per file, in-process.
+ *
+ * Two surfaces append to the same journal — the studio's dock and the phone's
+ * door — and `appendFile` from both at once can interleave inside a line. The
+ * chain is keyed by the resolved path and never rejects, so one failed append
+ * cannot wedge every later one.
+ */
+const writeChains = new Map<string, Promise<unknown>>();
+
+function serialized<T>(filePath: string, work: () => Promise<T>): Promise<T> {
+  const previous = writeChains.get(filePath) ?? Promise.resolve();
+  const next = previous.then(work, work);
+  // Keep the chain alive without holding the results, and drop it once it is the
+  // tail so a long-lived app does not accumulate one promise per chat forever.
+  const settled = next.catch(() => undefined);
+  writeChains.set(filePath, settled);
+  void settled.then(() => {
+    if (writeChains.get(filePath) === settled) writeChains.delete(filePath);
+  });
+  return next;
+}
+
+function fail(code: string, detail?: string): { ok: false; error: string } {
+  return { ok: false, error: detail ? `${code}: ${detail}` : code };
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function normalizeImages(value: unknown): JournalImageRef[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const images: JournalImageRef[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as { ref?: unknown; name?: unknown };
+    if (typeof record.ref !== "string" || !record.ref) continue;
+    images.push(
+      typeof record.name === "string" && record.name
+        ? { ref: record.ref, name: record.name }
+        : { ref: record.ref },
+    );
+  }
+  return images.length > 0 ? images : undefined;
+}
+
+function normalizeTools(value: unknown): JournalToolRow[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const tools: JournalToolRow[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as { name?: unknown; target?: unknown; isError?: unknown };
+    if (typeof record.name !== "string" || !record.name) continue;
+    tools.push({
+      name: record.name,
+      ...(typeof record.target === "string" && record.target ? { target: record.target } : {}),
+      ...(record.isError === true ? { isError: true } : {}),
+    });
+  }
+  return tools.length > 0 ? tools : undefined;
+}
+
+function normalizeSteers(value: unknown): { text: string; at: number }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const steers: { text: string; at: number }[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as { text?: unknown; at?: unknown };
+    if (typeof record.text !== "string" || !record.text) continue;
+    steers.push({ text: record.text, at: optionalNumber(record.at) ?? Date.now() });
+  }
+  return steers.length > 0 ? steers : undefined;
+}
+
+function normalizeDecisionIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = value.filter((id): id is string => typeof id === "string" && id.length > 0);
+  return ids.length > 0 ? ids : undefined;
+}
+
+/** What a caller hands in: the version, the kind, and the fields it owns. */
+export type JournalAppendInput =
+  | {
+      kind: "turn";
+      turnId: string;
+      outcome: JournalTurnOutcome;
+      startedAt?: number;
+      settledAt?: number;
+      user: { text: string; images?: JournalImageRef[] };
+      answer?: { text: string; reasoning?: string } | null;
+      tools?: JournalToolRow[];
+      steers?: { text: string; at: number }[];
+      decisionIds?: string[];
+      usage?: Record<string, unknown> | null;
+    }
+  | {
+      kind: "queue";
+      id: string;
+      text?: string;
+      at?: number;
+      state: JournalQueueState;
+    };
+
+export type JournalAppendOptions = {
+  harness: JournalHarness;
+  /** Written into the header on the first append; ignored after that. */
+  title?: string | null;
+};
+
+function turnFromInput(input: Extract<JournalAppendInput, { kind: "turn" }>): JournalTurn {
+  const settledAt = input.settledAt ?? Date.now();
+  const answer =
+    input.answer === null || input.answer === undefined
+      ? null
+      : { text: asText(input.answer.text), ...(input.answer.reasoning ? { reasoning: input.answer.reasoning } : {}) };
+  const images = normalizeImages(input.user.images);
+  const tools = normalizeTools(input.tools);
+  const steers = normalizeSteers(input.steers);
+  const decisionIds = normalizeDecisionIds(input.decisionIds);
+  return {
+    v: JOURNAL_VERSION,
+    kind: "turn",
+    turnId: input.turnId,
+    outcome: input.outcome,
+    ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
+    settledAt,
+    user: { text: asText(input.user.text), ...(images ? { images } : {}) },
+    answer,
+    ...(tools ? { tools } : {}),
+    ...(steers ? { steers } : {}),
+    ...(decisionIds ? { decisionIds } : {}),
+    ...(input.usage === undefined ? {} : { usage: input.usage }),
+  };
+}
+
+function queueFromInput(
+  input: Extract<JournalAppendInput, { kind: "queue" }>,
+): JournalQueueLine {
+  return {
+    v: JOURNAL_VERSION,
+    kind: "queue",
+    id: input.id,
+    ...(input.text === undefined ? {} : { text: input.text }),
+    at: input.at ?? Date.now(),
+    state: input.state,
+  };
+}
+
+function validateRecord(record: JournalRecord): { ok: true } | { ok: false; error: string } {
+  switch (record.kind) {
+    case "header":
+      if (!record.sessionId) return fail("JOURNAL_INVALID", "a header needs a session id");
+      if (!JOURNAL_HARNESSES.includes(record.harness)) {
+        return fail("JOURNAL_INVALID", `unknown harness ${String(record.harness)}`);
+      }
+      return { ok: true };
+    case "turn":
+      if (!record.turnId) return fail("JOURNAL_INVALID", "a turn needs an id");
+      if (!["done", "stopped", "failed"].includes(record.outcome)) {
+        return fail("JOURNAL_INVALID", `unknown outcome ${String(record.outcome)}`);
+      }
+      return { ok: true };
+    case "queue":
+      if (!record.id) return fail("JOURNAL_INVALID", "a queued prompt needs an id");
+      if (!JOURNAL_QUEUE_STATES.includes(record.state)) {
+        return fail("JOURNAL_INVALID", `unknown queue state ${String(record.state)}`);
+      }
+      return { ok: true };
+    default:
+      return fail("JOURNAL_INVALID", `unknown record kind ${String((record as { kind?: unknown }).kind)}`);
+  }
+}
+
+/**
+ * Read every whole line, and say what it found.
+ *
+ * The status is the whole point: a caller must be able to tell "this chat never
+ * existed" from "this chat existed and its file is damaged", because the second
+ * one must refuse to send where the first one may start.
+ */
+export async function readJournal(root: string, sessionId: string): Promise<Result<JournalRead>> {
+  let filePath: string;
+  try {
+    filePath = vaultPaths(root).sessionJournalJsonl(sessionId);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  let raw: string;
+  try {
+    raw = await fs.readFile(filePath, "utf8");
+  } catch (e) {
+    const code = (e as { code?: unknown }).code;
+    if (code === "ENOENT") {
+      return {
+        ok: true,
+        value: { status: "missing", header: null, turns: [], queue: [], droppedTail: 0 },
+      };
+    }
+    return {
+      ok: true,
+      value: {
+        status: "unavailable",
+        header: null,
+        turns: [],
+        queue: [],
+        droppedTail: 0,
+        reason: e instanceof Error ? e.message : String(e),
+      },
+    };
+  }
+
+  const lines = raw.split("\n");
+  const tornTail = !raw.endsWith("\n") && raw.length > 0;
+  // A file that does not end in a newline has a partial final element. It is a
+  // crash mid-append, not data: drop it and say so.
+  const whole = tornTail ? lines.slice(0, -1) : lines;
+
+  let header: JournalHeader | null = null;
+  const turns: JournalTurn[] = [];
+  const queueLines: JournalQueueLine[] = [];
+  let droppedTail = tornTail ? 1 : 0;
+
+  const refuse = (reason: string): Result<JournalRead> => ({
+    ok: true,
+    value: { status: "unavailable", header, turns, queue: foldQueue(queueLines), droppedTail, reason },
+  });
+
+  for (let index = 0; index < whole.length; index += 1) {
+    const line = whole[index];
+    if (!line.trim()) continue;
+    const at = index + 1;
+    const parsed = parseJournalLine(line);
+    if (parsed.kind === "unsupported") {
+      return refuse(`JOURNAL_UNSUPPORTED_VERSION: line ${at} is v${String(parsed.version)}`);
+    }
+    // A fragment is the shape a crash leaves: text that does not parse, or that
+    // parses into a record missing the field which makes it one (a truncated
+    // `{"v":1,"kind":"turn"}` is exactly that). Only the LAST line may be one. A
+    // fragment before a whole record is damage the reader refuses to paper over.
+    if (parsed.kind === "fragment") {
+      if (index === whole.length - 1) {
+        droppedTail += 1;
+        break;
+      }
+      return refuse(`JOURNAL_CORRUPT: line ${at} is not a record`);
+    }
+
+    const record = parsed.record;
+    if (record.kind === "header") {
+      // The first header wins. A second one means the file was clobbered by a
+      // writer that did not check, and mixing two chats is worse than refusing.
+      if (header) return refuse(`JOURNAL_CORRUPT: a second header at line ${at}`);
+      header = record;
+      continue;
+    }
+    // A turn with no header is a file whose first line was lost. Its session id
+    // is unknowable, so the file cannot be trusted to belong to this chat.
+    if (!header) return refuse(`JOURNAL_CORRUPT: line ${at} has no header before it`);
+    if (record.kind === "turn") {
+      turns.push(record);
+      continue;
+    }
+    if (record.kind === "queue") {
+      queueLines.push(record);
+      continue;
+    }
+    return refuse(`JOURNAL_CORRUPT: line ${at} has an unknown kind`);
+  }
+
+  const status: JournalStatus = !header ? "missing" : turns.length === 0 && queueLines.length === 0 ? "empty" : "ready";
+  return {
+    ok: true,
+    value: {
+      status,
+      header,
+      turns: foldTurns(turns),
+      queue: foldQueue(queueLines),
+      droppedTail,
+    },
+  };
+}
+
+/**
+ * One turn per id, last line winning.
+ *
+ * A turn can settle twice: the transport closed and the app closed it, then the
+ * terminal frame arrived and corrected the outcome. Both lines are true in order,
+ * and the later one is the answer — same rule as a queue receipt, so a correction
+ * never reads as a second turn.
+ */
+function foldTurns(turns: JournalTurn[]): JournalTurn[] {
+  const byId = new Map<string, JournalTurn>();
+  for (const turn of turns) byId.set(turn.turnId, turn);
+  return [...byId.values()].sort((a, b) => (a.startedAt ?? a.settledAt) - (b.startedAt ?? b.settledAt));
+}
+
+type ParsedLine =
+  | { kind: "record"; record: JournalRecord }
+  | { kind: "unsupported"; version: unknown }
+  | { kind: "fragment" };
+
+/**
+ * One line, or why it is not a record.
+ *
+ * Parsing is not enough: a write cut off mid-buffer can still be legal JSON
+ * (`{"v":1,"kind":"turn"}`) and would otherwise be counted as a turn with no
+ * text and no id. The same field checks the writer applies are applied here, so
+ * "whole record" means the same thing on both sides of the file.
+ */
+function parseJournalLine(line: string): ParsedLine {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return { kind: "fragment" };
+  }
+  if (!parsed || typeof parsed !== "object") return { kind: "fragment" };
+  const candidate = parsed as Record<string, unknown>;
+  if (candidate.v !== JOURNAL_VERSION) return { kind: "unsupported", version: candidate.v };
+
+  if (candidate.kind === "header") {
+    if (typeof candidate.sessionId !== "string" || !candidate.sessionId) return { kind: "fragment" };
+    if (!JOURNAL_HARNESSES.includes(candidate.harness as JournalHarness)) return { kind: "fragment" };
+    if (typeof candidate.createdAt !== "number") return { kind: "fragment" };
+    return { kind: "record", record: candidate as unknown as JournalHeader };
+  }
+  if (candidate.kind === "turn") {
+    if (typeof candidate.turnId !== "string" || !candidate.turnId) return { kind: "fragment" };
+    if (typeof candidate.outcome !== "string") return { kind: "fragment" };
+    if (!["done", "stopped", "failed"].includes(candidate.outcome)) return { kind: "fragment" };
+    if (!candidate.user || typeof candidate.user !== "object") return { kind: "fragment" };
+    return { kind: "record", record: candidate as unknown as JournalTurn };
+  }
+  if (candidate.kind === "queue") {
+    if (typeof candidate.id !== "string" || !candidate.id) return { kind: "fragment" };
+    if (!JOURNAL_QUEUE_STATES.includes(candidate.state as JournalQueueState)) return { kind: "fragment" };
+    return { kind: "record", record: candidate as unknown as JournalQueueLine };
+  }
+  return { kind: "fragment" };
+}
+
+/** Last line for an id wins; the text comes from the line that carried one. */
+function foldQueue(lines: JournalQueueLine[]): JournalQueueReceipt[] {
+  const byId = new Map<string, JournalQueueReceipt>();
+  for (const line of lines) {
+    const previous = byId.get(line.id);
+    byId.set(line.id, {
+      id: line.id,
+      text: line.text ?? previous?.text ?? "",
+      at: previous?.at ?? line.at,
+      state: line.state,
+    });
+  }
+  return [...byId.values()].sort((a, b) => a.at - b.at);
+}
+
+export type JournalWriteOptions = JournalAppendOptions & {
+  /** The clock, injectable so a rig can assert the header and the turn agree. */
+  now?: () => number;
+};
+
+/**
+ * Append one record, writing the header first when this is the chat's first line.
+ *
+ * Returns `headerWritten` so a caller (and a rig) can see the file was created
+ * rather than assume it.
+ */
+export async function appendJournalRecord(
+  root: string,
+  sessionId: string,
+  input: JournalAppendInput,
+  options: JournalWriteOptions,
+): Promise<Result<{ record: JournalRecord; headerWritten: boolean }>> {
+  if (!JOURNAL_HARNESSES.includes(options.harness)) {
+    return fail("JOURNAL_INVALID", `unknown harness ${String(options.harness)}`);
+  }
+
+  let filePath: string;
+  let dir: string;
+  try {
+    const paths = vaultPaths(root);
+    filePath = paths.sessionJournalJsonl(sessionId);
+    dir = paths.sessionsDir;
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  const record: JournalRecord = input.kind === "turn" ? turnFromInput(input) : queueFromInput(input);
+  const valid = validateRecord(record);
+  if (!valid.ok) return { ok: false, error: valid.error };
+
+  const line = `${JSON.stringify(record)}\n`;
+  const bytes = Buffer.byteLength(line, "utf8");
+  if (bytes > MAX_JOURNAL_RECORD_BYTES) {
+    return fail("JOURNAL_RECORD_TOO_LARGE", `${bytes} bytes exceeds ${MAX_JOURNAL_RECORD_BYTES}`);
+  }
+
+  return serialized(filePath, async () => {
+    try {
+      await fs.mkdir(dir, { recursive: true });
+      let headerWritten = false;
+      // The header is written when the file has no bytes at all. `stat` rather
+      // than `access` so a zero-byte file (a crash between create and write) is
+      // repaired here instead of producing a headless journal.
+      let size = 0;
+      try {
+        size = (await fs.stat(filePath)).size;
+      } catch (e) {
+        if ((e as { code?: unknown }).code !== "ENOENT") throw e;
+      }
+      if (size === 0) {
+        const header: JournalHeader = {
+          v: JOURNAL_VERSION,
+          kind: "header",
+          sessionId,
+          harness: options.harness,
+          title: options.title ?? null,
+          createdAt: (options.now ?? Date.now)(),
+        };
+        const headerValid = validateRecord(header);
+        if (!headerValid.ok) return { ok: false as const, error: headerValid.error };
+        const headerLine = `${JSON.stringify(header)}\n`;
+        const handle = await fs.open(filePath, "a");
+        try {
+          await handle.write(headerLine);
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        headerWritten = true;
+      }
+
+      const handle = await fs.open(filePath, "a");
+      try {
+        await handle.write(line);
+        // A journal that is only buffered is not a journal. This is the one cost
+        // worth paying per turn, and it is one turn at a time.
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      return { ok: true as const, value: { record, headerWritten } };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+}
+
+/**
+ * Accept a prompt id once. The same id with the same text answers the same
+ * receipt and appends nothing; the same id with different text is refused.
+ *
+ * This is LQ-INF-02: a crash cannot run an accepted prompt twice, and a retry
+ * cannot run a different one under an old id.
+ */
+export async function queueJournalPrompt(
+  root: string,
+  sessionId: string,
+  prompt: { id: string; text: string; at?: number },
+  options: JournalWriteOptions,
+): Promise<Result<{ receipt: JournalQueueReceipt; appended: boolean }>> {
+  if (!prompt.id) return fail("JOURNAL_INVALID", "a queued prompt needs an id");
+  const existing = await readJournal(root, sessionId);
+  if (!existing.ok) return existing;
+  if (existing.value.status === "unavailable") {
+    return fail("JOURNAL_UNAVAILABLE", existing.value.reason ?? "the journal cannot be read");
+  }
+  const found = existing.value.queue.find((receipt) => receipt.id === prompt.id);
+  if (found) {
+    if (found.text !== prompt.text) {
+      return fail("JOURNAL_QUEUE_TEXT_MISMATCH", `prompt ${prompt.id} was accepted with different text`);
+    }
+    return { ok: true, value: { receipt: found, appended: false } };
+  }
+  const written = await appendJournalRecord(
+    root,
+    sessionId,
+    { kind: "queue", id: prompt.id, text: prompt.text, at: prompt.at ?? (options.now ?? Date.now)(), state: "accepted" },
+    options,
+  );
+  if (!written.ok) return written;
+  const record = written.value.record as JournalQueueLine;
+  return {
+    ok: true,
+    value: {
+      receipt: { id: record.id, text: record.text ?? "", at: record.at, state: record.state },
+      appended: true,
+    },
+  };
+}
+
+/**
+ * Move a queued prompt's state. A terminal state is final: `done` and `deleted`
+ * cannot be reopened, because a prompt that ran must never look queued again.
+ */
+export async function setJournalQueueState(
+  root: string,
+  sessionId: string,
+  id: string,
+  state: JournalQueueState,
+  options: JournalWriteOptions,
+): Promise<Result<JournalQueueReceipt>> {
+  if (!JOURNAL_QUEUE_STATES.includes(state)) {
+    return fail("JOURNAL_INVALID", `unknown queue state ${String(state)}`);
+  }
+  const existing = await readJournal(root, sessionId);
+  if (!existing.ok) return existing;
+  if (existing.value.status === "unavailable") {
+    return fail("JOURNAL_UNAVAILABLE", existing.value.reason ?? "the journal cannot be read");
+  }
+  const found = existing.value.queue.find((receipt) => receipt.id === id);
+  if (!found) return fail("JOURNAL_QUEUE_UNKNOWN", `prompt ${id} is not in this chat`);
+  if (found.state === state) return { ok: true, value: found };
+  if (TERMINAL_QUEUE_STATES.includes(found.state)) {
+    return fail("JOURNAL_QUEUE_TERMINAL", `prompt ${id} is already ${found.state}`);
+  }
+  const written = await appendJournalRecord(
+    root,
+    sessionId,
+    { kind: "queue", id, at: (options.now ?? Date.now)(), state },
+    options,
+  );
+  if (!written.ok) return written;
+  return { ok: true, value: { id, text: found.text, at: found.at, state } };
+}
+
+/** The recovery preflight the composer asks before it enables. */
+export async function journalStatus(
+  root: string,
+  sessionId: string,
+): Promise<Result<{ status: JournalStatus; reason?: string }>> {
+  const read = await readJournal(root, sessionId);
+  if (!read.ok) return read;
+  return {
+    ok: true,
+    value: read.value.reason
+      ? { status: read.value.status, reason: read.value.reason }
+      : { status: read.value.status },
+  };
+}
+
+/**
+ * Move a damaged journal aside so the chat can be rebuilt.
+ *
+ * A file the reader refuses cannot be repaired by appending to it: the bad line
+ * stays where it is and every later read refuses again. So the operator's
+ * **Resume** renames it to `<id>.jsonl.damaged-<stamp>` — kept, never deleted,
+ * because it is the only record of turns the gateway may have already lost — and
+ * the next append writes a fresh file beside it.
+ *
+ * Returns null when there is nothing to archive, so a caller can call this
+ * without asking first.
+ */
+export async function archiveDamagedJournal(
+  root: string,
+  sessionId: string,
+  now: () => number = Date.now,
+): Promise<Result<{ archivedTo: string } | null>> {
+  let filePath: string;
+  try {
+    filePath = vaultPaths(root).sessionJournalJsonl(sessionId);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  return serialized(filePath, async () => {
+    const read = await readJournal(root, sessionId);
+    if (!read.ok) return read;
+    if (read.value.status !== "unavailable") return { ok: true as const, value: null };
+    const archivedTo = `${filePath}.damaged-${now()}`;
+    try {
+      await fs.rename(filePath, archivedTo);
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+    return { ok: true as const, value: { archivedTo } };
+  });
+}

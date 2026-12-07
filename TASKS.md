@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-07 · master `16bc63a9`
+Last updated: 2026-12-07 · master `45f81353`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,28 +12,71 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **The session journal — READY FOR TESTING.**
+  branch: `room/this-project-takes-a-strong-design-and-f-uzq3` · spec:
+  [2026-12-05-session-journal](docs/superpowers/specs/2026-12-05-session-journal-design.md) ·
+  rig: `apps/desktop/e2e/session-journal.electron.mjs` — 17/17 green, artifact
+  `apps/desktop/e2e/artifacts/session-journal.json` with `session-journal.png` (the vault-drawn
+  thread) and `session-journal-refused.png` · **owed later:** the gateway hole-filler (recovering
+  turns another surface wrote, behind an explicit action), `needs you` on the status line (needs
+  the pending count per chat), and the phone door writing its turns into the same file.
 
 ## Next
 
-1. **Encrypted context layer: decide its fate.**
+1. **Split steer from queue (LQ-UX-01).**
+   branch: `fix/steer-or-queue` · scope: `ChatPanel.tsx` composer only — a named **Queue for next
+   turn** beside the send key, the queued line kept visible, `removeQueued` unchanged · source: LQ-UX-01
+   · proof: a rig that sends during a live turn two ways and shows one `steered` bubble and one
+   queued line; artifact `e2e/artifacts/composer-steer-queue.{json,png}`. Today the same key steers
+   in a local chat and queues in a continued one, and only one of those is visible.
+2. **Encrypted context layer: decide its fate.**
    branch: `docs/encrypted-context-layer` (1 commit, 509 behind master) · scope: one research
    decision commit · decision needed: promote to a spec + plan, or park it with a one-line
    status in [`PROGRESS.md`](PROGRESS.md) · proof: the decision names what ships and what does
    not.
-2. **Prune the empty audit worktree.**
+3. **Prune the empty audit worktree.**
    branch: `audit/implicit-invariants` (0 commits ahead, 309 behind master) · it holds no work;
    either start the audit it was made for or remove the worktree so `git worktree list` is the
    real queue again.
+
 ## Blocked
 
-- **None** with a stated blocker. The stale docs branch above is a *decision*, not blocked
-  work; nobody should keep coding it until it is rebased.
+- **Everything in the Cloudroom analysis after the journal** waits on item 1 above. There is no
+  point wiring a second reader, a child job, a CLI transcript command, or an import into a
+  transcript the vault does not hold.
+- **The stale docs branch** above is a *decision*, not blocked work; nobody should keep coding it
+  until it is rebased.
+- **LQ-INF-09 is not implementable as written.** Its premise — that the studio does not open
+  without the companion — was removed in `v0.4.3`. It needs the rewrite in the analysis before
+  anyone builds it.
+
+## Verified open — the Cloudroom analysis
+
+Re-read against master `b0f1123f` on 2026-12-05; the per-item verdicts and the evidence are in
+[the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md). 191 commits landed
+since it was written and **one** `Now`-tier item moved: the Decision card now renders in its turn.
+
+- **Now, built in this cycle's journal merge:** LQ-INF-01, LQ-INF-02, LQ-INF-05, LQ-UX-10,
+  LQ-UI-03, LQ-UI-04 and LQ-UI-05 all shipped together. What the journal deliberately does not
+  do yet is named in its **Done** row and stays open: the gateway hole-filler (turns another
+  surface wrote), the **needs you** state (it needs a pending count per chat), and the phone
+  door writing its turns into the same file — so LQ-UX-08's caveat still stands.
+- **Next, still open:** LQ-UI-02 (work inspector), LQ-UI-06 (`Mod+K` palette — the vault has no
+  search), LQ-UX-02 (name a chat by its job, archive it), LQ-UX-04 (a due automation that finds
+  nothing still opens a chat), LQ-UX-06 (Plan / Act; "Plan" is a wing, not a mode), LQ-INF-06 (the
+  door serves the tools; no CLI client), and the LQ-UX-01 gesture fix above.
+- **Later, still open:** LQ-UI-08 (link graph), LQ-UI-10 (first-week checklist), LQ-UX-03 (side
+  chat), LQ-UX-05 (area skills — the `/skills` name is the career ledger), LQ-UX-07 (import a
+  transcript), LQ-UX-09 (a hire's job reports back), LQ-INF-04 (one-level child jobs), LQ-INF-07
+  (kits are still compiled modules), LQ-INF-08 (a write scope), LQ-INF-09 (rewrite first).
+- **Shipped, keep:** LQ-UI-01, LQ-UI-07, LQ-UI-09, LQ-INF-03, LQ-INF-10, and LQ-UX-08 (the phone
+  client; it just cannot hold the transcript it sends).
 
 ## Done this cycle
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-07 | The vault keeps a chat the harness could forget: every settled turn is appended to `.lifequest/sessions/<id>.jsonl` and a reload reads it before the agent; a queued prompt gets its receipt before the harness sees it, so a restart keeps it and a retry cannot run it twice; a damaged file refuses instead of painting an empty chat — the dock's status line names the harness and what it is doing, the rail row says **Cannot resume**, the composer stops and offers **Resume** (archive the damaged file, rebuild from the agent) or **New chat**; the Decision card in a turn answers through the same resolve the sheet and the phone use; the law and both wiki pages follow | merge `<pending>` · `apps/desktop/e2e/artifacts/session-journal.json`, `session-journal.png`, `session-journal-refused.png` |
 | 2026-12-07 | A sync proves itself against a digital twin: the adapter transport's hosts move into `adapter-endpoints.ts`, the E2E seam can point both bases at a loopback twin (`e2e/twins/services.mjs`) that answers the Sheets v4 and Notion v1 routes, and `tests/adapters-twin-e2e.test.ts` drives link → mapping Decision → pull → local edit → push against it with the network refused. The run found the push writing column uuids as Notion property names and blanks as sheet cells; the sync's mapping now travels with the push, so the remote copy keeps its own column names | merge `16bc63a9` · `apps/desktop/e2e/artifacts/adapters-twin.json` |
 | 2026-12-06 | A routed page stops at `72rem` and centres, so an ultra-wide monitor buys mat instead of a 2,000px Customizations row; `AppShell` publishes `data-page-measure` from the route and only the **boards** keep the whole sheet — Dashboard pins, Task Manager columns, data tables, the page canvas, documents/journal, the Life Map and a review's page-and-deck | merge `3fea78a` · `apps/desktop/e2e/artifacts/layout-spacing.json`, `layout-spacing-measure-customizations.png`, `layout-spacing-measure-home-wide.png` |
 | 2026-12-05 | v0.4.4: the tree is licensed AGPL-3.0-or-later; a review interview starts its page out of context and gathers the period's sources in one tray; the vault refuses active content by the extension a file keeps and a books restore cannot empty a database it omits; Forge is rebuilt around one ember highlight with Nous day re-seated to its luminance; a companion's rewrite of the review rules waits in Decisions; a task card hands its brief to the agent unsent; an agent's database write names its writer and its note re-tag is judged by the areas it enters | tag `v0.4.4` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |

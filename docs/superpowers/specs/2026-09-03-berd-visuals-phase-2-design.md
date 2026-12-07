@@ -1,10 +1,12 @@
 # BERD Visuals Phase 2 — Design Spec
 
+> Superseded as a source. LifeQuest no longer takes design from the external system this file cites. The living contract is [DESIGN.md](../../../DESIGN.md). This file stays as the historical record of the canvas, sheet, radii, and pill-button work. Do not treat its external references as current.
+
 **Date:** 2026-09-03  
 **Status:** Approved — implementation plan at docs/superpowers/plans/2026-09-03-berd-visuals-phase-2.md  
 **Product:** LifeQuest — local-first life-management studio  
 **Reference:** [block/berd](https://github.com/block/berd) selected visuals (not a visual fork)  
-**Depends on:** [BERD Systems Phase 1](./2026-09-02-berd-systems-phase-1-design.md), [Custom window chrome](./2026-08-28-custom-window-chrome-design.md)
+**Depends on:** [Design contract phase 1](./2026-09-02-berd-systems-phase-1-design.md), [Custom window chrome](./2026-08-28-custom-window-chrome-design.md)
 
 Phase 1 installed the design contract without restyling. This spec restyles **a subset**: warm canvas/sheet ladder, concentric 6px radii, pill buttons. Identity stays Grounded life studio.
 

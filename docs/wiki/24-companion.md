@@ -209,6 +209,25 @@ vault, not to the app, so the next vault you open does not inherit it.
    row of the page already in front leaves the mode on. A sheet (Settings, the
    Decisions inbox) sits over the page rather than replacing it, so it leaves the
    mode alone.
+11. **A chat lives in the vault, not only in the agent.** Every turn the chat
+   finishes is written to `.lifequest/sessions/<chat id>.jsonl` as it settles, and
+   opening a chat reads that file before it asks the agent, so closing Hermes,
+   restarting the app or switching agents does not lose a conversation. A prompt
+   you line up to run next is written down before it is sent: quit and reopen and
+   it is still in the composer's queue.
+   Under the chat's name is one quiet line naming the agent in front — **Pi** or
+   **Hermes** — and, when it has something to say, what the chat is doing:
+   **Working**, **1 queued**, **Offline**, or **Cannot resume**. A chat that is
+   simply ready shows only the agent's name. The **Chats** list carries the two
+   states that want you: a queued count, and **Cannot resume** on a row whose
+   saved history the vault refuses to read.
+   **Cannot resume** stops the chat rather than starting an empty one on top of
+   its history: the composer refuses to send and offers two exits. **Resume** moves
+   the damaged file aside — it is kept, never deleted — and rebuilds the chat from
+   the agent's copy; the turns it recovers are written back into a fresh file. **New
+   chat** leaves the damaged file alone and starts a new conversation. If the vault
+   only refused to save a turn (a read-only folder, for instance), one line above
+   the composer says the chat is not being saved instead.
 
 ### Search and the archive
 

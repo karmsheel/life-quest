@@ -62,6 +62,10 @@ path can never read.
    the raw JSON that will be applied.
 4. Choose **Approve** to write it, or **Reject** to discard it. The card reports
    "Decision approved." or "Decision rejected." and leaves the queue.
+   A proposal raised in a chat can also be answered there: open the **DECISION**
+   card under the reply that filed it and choose **Approve** or **Reject**. It is
+   the same record and the same write — the card under the turn just saves the walk
+   to the sheet — and once answered the buttons are replaced by the verdict.
 5. Choose **Approve all** on the bar to answer every pending proposal at once.
    The button says **Approving…** while the batch runs; a clean batch reports "All
    N decisions approved.", a partial one reports how many landed and repeats the

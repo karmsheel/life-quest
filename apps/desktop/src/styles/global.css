@@ -9408,11 +9408,106 @@ a.home-mini-list__link:hover {
    strip's bottom edge is the only line between the two rows. */
 .chat-panel__header--thread {
   gap: 0.35rem;
+  /* The name row and the status line are two lines of one caption: the row wraps
+     so the status can take the full width under the name instead of sitting
+     beside it. */
+  flex-wrap: wrap;
+  row-gap: 0.06rem;
   justify-content: center;
   /* Flush under the strip: the chip's top edge must meet the strip's bottom. */
   min-height: 0;
   padding: 0 0.75rem 0.45rem;
   border-bottom: 0;
+}
+
+/* What this chat is doing, one muted line under its name: the harness in front,
+   then the verdict — working, queued, offline, cannot resume. It is a caption,
+   not a banner, so it wears the name's own muted gray at one step smaller, and a
+   chat that is simply ready shows the harness alone. `needs you` joins it with the
+   Decision work, when the dock can count pending proposals per chat. */
+.chat-panel__chat-status {
+  flex: 1 0 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 0;
+  color: color-mix(in srgb, var(--muted) 78%, transparent);
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.chat-panel__chat-harness,
+.chat-panel__chat-verdict {
+  white-space: nowrap;
+}
+
+/* The verdict is separated from the harness by a middot that is paint, not text,
+   so a screen reader reads "Hermes, working" rather than "Hermes dot working". */
+.chat-panel__chat-verdict::before {
+  content: "·";
+  margin-right: 0.4rem;
+  opacity: 0.6;
+}
+
+/* The two states that are waiting on the operator read a step stronger than the
+   two that are just facts about the chat. No new colour is introduced: working and
+   queued stay muted, offline and cannot-resume take the transcript's ink. */
+.chat-panel__chat-status[data-state="offline"] .chat-panel__chat-verdict,
+.chat-panel__chat-status[data-state="cannot-resume"] .chat-panel__chat-verdict {
+  color: var(--fg);
+}
+
+/* A chat the vault refuses: the band sits directly above the composer, where the
+   operator would otherwise type. Paper, not alarm — the border and the title carry
+   the weight, and the two exits are ordinary quiet buttons. */
+.chat-panel__journal-refusal {
+  margin: 0 0 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, var(--fg));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+
+.chat-panel__journal-refusal-title {
+  margin: 0;
+  color: var(--fg);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.chat-panel__journal-refusal-copy {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.chat-panel__journal-refusal-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.chat-panel__journal-refusal-actions button {
+  padding: 0.28rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.chat-panel__journal-refusal-actions button:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.chat-panel__journal-refusal-actions button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
 }
 
 /* The name itself: a quiet button whose whole box is the rename target. Its
@@ -10016,6 +10111,44 @@ a.home-mini-list__link:hover {
   color: var(--muted);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Answering the proposal from the card that raised it. The buttons sit under the
+   body, at the card's own scale, and the verdict replaces them once answered — a
+   Decision that has been resolved must not look answerable twice. */
+.chat-panel__decision-actions {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.45rem 0.5rem 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.chat-panel__decision-actions button {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.chat-panel__decision-actions button:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.chat-panel__decision-actions button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__decision-verdict {
+  margin: 0;
+  padding: 0.45rem 0.5rem 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  color: var(--muted);
+  font-size: 0.68rem;
 }
 
 /* The stamp and its copy control, under its message. Both are quiet: the copy
@@ -15130,6 +15263,27 @@ button.chat-panel__activity-line:hover {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* What a row is waiting on, in the dock's own words: a queued prompt, or a chat
+   whose saved history the vault refuses. A caption, not a badge — the same small
+   pill the archived tag wears, in the transcript's ink only for the refusal,
+   because that is the one the operator has to answer. */
+.chats-rail__state {
+  flex: 0 0 auto;
+  padding: 0.02rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.chats-rail__state[data-state="cannot-resume"] {
+  border-color: color-mix(in srgb, var(--border) 85%, var(--fg));
+  color: var(--fg);
 }
 
 .chats-rail__menu button {

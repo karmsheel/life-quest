@@ -140,6 +140,8 @@ const OTHER_SESSION = {
 };
 
 const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
+/** A refusal, in the shape main answers — the journal rig needs a gateway that says no. */
+const err = (error: string) => Promise.resolve({ ok: false as const, error });
 
 type ChatCall = {
   sessionId: string;
@@ -273,6 +275,59 @@ const DECISION_FENCE_REPLY = [
 ].join("\n");
 
 const WITH_DECISION_FENCE = new URLSearchParams(window.location.search).has("decisionfence");
+
+/**
+ * `?journal=turns|damaged` — the vault's own copy of a chat.
+ *
+ * `turns` answers `sessionJournalRead` with two settled turns and makes the
+ * GATEWAY read fail. The two turns that appear can therefore only have come from
+ * the vault: a panel that still asked the gateway first would draw nothing, and
+ * one that fell back to an empty transcript would draw an empty thread.
+ *
+ * `damaged` answers `unavailable`, which is the state the dock must refuse on: the
+ * composer stops, the band says why, and Resume is the only send-shaped control
+ * left. The fixture's reason is the engine's own string, so the band quotes what
+ * main actually writes.
+ */
+const JOURNAL_MODE = new URLSearchParams(window.location.search).get("journal");
+
+const JOURNAL_TURNS = [
+  {
+    v: 1,
+    kind: "turn",
+    turnId: "journal:1",
+    outcome: "done",
+    startedAt: 1_700_200_000_000,
+    settledAt: 1_700_200_004_000,
+    user: { text: "Log 42.50 at Woolworths" },
+    answer: { text: "Logged it against Groceries." },
+    tools: [{ name: "lifequest_capture_transaction", target: "Groceries" }],
+  },
+  {
+    v: 1,
+    kind: "turn",
+    turnId: "journal:2",
+    outcome: "done",
+    startedAt: 1_700_200_010_000,
+    settledAt: 1_700_200_014_000,
+    user: { text: "What is left this month?" },
+    answer: { text: "Groceries has 210 left in the budget." },
+  },
+  // The third turn filed a Decision, and the journal keeps both the fence and the
+  // id: the card under the reply is drawn from the record, and its Approve resolves
+  // that id. A journal that dropped either would leave a card nobody can answer.
+  {
+    v: 1,
+    kind: "turn",
+    turnId: "journal:3",
+    outcome: "done",
+    startedAt: 1_700_200_020_000,
+    settledAt: 1_700_200_024_000,
+    user: { text: "What should change this week?" },
+    answer: { text: DECISION_FENCE_REPLY },
+    decisionIds: ["decision-journal-1"],
+  },
+];
 
 
 /**
@@ -674,6 +729,20 @@ type HarnessWindow = {
   __lqChatImageCalls?: { ref: string }[];
   /** Every `companionRunSteer` the panel made, in order. */
   __lqSteerCalls?: { runId: string; text: string }[];
+  /** Every `sessionJournalRead` the dock made, in order: which chats it trusted the vault for. */
+  __lqJournalReads?: string[];
+  /** Every `sessionJournalAppend` the dock made: the record it wrote, turn by turn. */
+  __lqJournalAppends?: { id: string; body: unknown }[];
+  /** Every `sessionJournalRepair` — the Resume button's one call. */
+  __lqJournalRepairs?: string[];
+  /** Every queued prompt's receipt, in the order it was accepted. */
+  __lqJournalQueues?: { sessionId: string; id: string; text: string }[];
+  /** Every queue-state move: accepted → started → done, or deleted. */
+  __lqJournalQueueStates?: { sessionId: string; promptId: string; state: string }[];
+  /** Every `companionSessionMessages` read, so a rig can prove the vault was asked first. */
+  __lqGatewayReads?: string[];
+  /** Every Decision the turn's own card answered. */
+  __lqDecisionResolves?: { id: string; resolution: string }[];
   /**
    * Every `companionSessionPatch` the panel made, in order: the durable
    * rename/pin/archive flags. The dock-chrome rig reads the title patch after
@@ -786,6 +855,76 @@ const bridge: Record<string, unknown> = {
       ? Promise.resolve({ ok: false as const, error: "no catalog" })
       : ok(MODEL_CATALOG),
   companionSessionCreate: () => ok(SESSION),
+  // The session journal, only on request. Without `?journal=` the page answers
+  // nothing here, the dock's read falls back to `missing`, and every rig that
+  // predates the journal sees exactly the gateway-only page it always had.
+  ...(JOURNAL_MODE
+    ? {
+        sessionJournalRead: (id: string) => {
+          harness.__lqJournalReads = [...(harness.__lqJournalReads ?? []), id];
+          if (JOURNAL_MODE === "damaged") {
+            return ok({
+              status: "unavailable",
+              header: null,
+              turns: [],
+              queue: [],
+              droppedTail: 0,
+              reason: "JOURNAL_CORRUPT: line 4 is not a record",
+            });
+          }
+          return ok({
+            status: "ready",
+            header: {
+              v: 1,
+              kind: "header",
+              sessionId: id,
+              harness: "hermes",
+              title: "Budget week",
+              createdAt: 1_700_200_000_000,
+            },
+            turns: JOURNAL_TURNS,
+            queue: [],
+            droppedTail: 0,
+          });
+        },
+        sessionJournalStatus: () =>
+          ok({ status: JOURNAL_MODE === "damaged" ? "unavailable" : "ready" }),
+        sessionJournalRepair: (id: string) => {
+          harness.__lqJournalRepairs = [...(harness.__lqJournalRepairs ?? []), id];
+          return ok({ archivedTo: `${id}.jsonl.damaged-1` });
+        },
+        sessionJournalAppend: (id: string, body: unknown) => {
+          harness.__lqJournalAppends = [...(harness.__lqJournalAppends ?? []), { id, body }];
+          return ok({ headerWritten: false });
+        },
+        sessionJournalQueue: (id: string, prompt: { id: string; text: string }) => {
+          harness.__lqJournalQueues = [
+            ...(harness.__lqJournalQueues ?? []),
+            { sessionId: id, ...prompt },
+          ];
+          return ok({
+            receipt: { id: prompt.id, text: prompt.text, at: 1_700_200_000_000, state: "accepted" },
+            appended: true,
+          });
+        },
+        sessionJournalQueueState: (id: string, promptId: string, state: string) => {
+          harness.__lqJournalQueueStates = [
+            ...(harness.__lqJournalQueueStates ?? []),
+            { sessionId: id, promptId, state },
+          ];
+          return ok({ id: promptId, text: "", at: 0, state });
+        },
+      }
+    : {}),
+  // The Decision card's answer, recorded so a driver can prove the turn's own
+  // card resolves through `decisions:resolve` rather than a local flag.
+  decisionResolve: (id: string, resolution: string) => {
+    harness.__lqDecisionResolves = [
+      ...(harness.__lqDecisionResolves ?? []),
+      { id, resolution },
+    ];
+    return ok(null);
+  },
   // The shipping parser is what turns the gateway's epoch-seconds `timestamp`
   // into the transcript's own time, so the harness sends wire rows through it.
   // `?history=timeline` swaps the first chat's rows for the structured shape
@@ -793,6 +932,10 @@ const bridge: Record<string, unknown> = {
   // turn it settled; every other page keeps the flat bubbles it always had.
   companionSessionMessages: (id: string) => {
     openSessionId = id;
+    harness.__lqGatewayReads = [...(harness.__lqGatewayReads ?? []), id];
+    // `?journal=turns` makes the gateway forget the chat on purpose: the turns
+    // the page then draws can only have come from the vault.
+    if (JOURNAL_MODE === "turns") return err("This chat is not on the agent any more.");
     if (HISTORY_TIMELINE && id !== OTHER_SESSION.id) return ok(HISTORY_TRANSCRIPT);
     // The pictures page answers the first chat with the marker-shaped fixture,
     // parsed by the shipping parser: the second chat keeps its plain transcript
