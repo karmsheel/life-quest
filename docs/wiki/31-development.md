@@ -111,8 +111,9 @@ npm test               # from the repo root → apps/desktop/scripts/test.mjs
 ```
 
 That runs `node --experimental-strip-types --test "tests/**/*.test.ts"` in
-`apps/desktop` with `ELECTRON_RUN_AS_NODE` stripped. This checkout carries 150 test
-wrappers over 115 Electron rig drivers.
+`apps/desktop` with `ELECTRON_RUN_AS_NODE` stripped. This checkout carries 173 test
+files: 123 wrappers over Electron rig drivers, and engine-level tests that need no
+window at all.
 
 The testing discipline in this repository is E2E, and the layout enforces it:
 
@@ -165,6 +166,32 @@ node apps/desktop/e2e/update-live-feed.mjs             # read the real GitHub fe
 
 `update-live-feed.mjs` runs the real updater logic against the real network. Run it
 before cutting a release and again after publishing one.
+
+### Digital twins
+
+A service the app integrates with has a twin under `e2e/twins/`: a loopback server
+that answers the same routes, so a sync is proven offline instead of against the
+operator's real account.
+
+```bash
+node --experimental-strip-types --test tests/adapters-twin-e2e.test.ts
+```
+
+`e2e/twins/services.mjs` mirrors Google Sheets v4 (read and write a values grid) and
+Notion v1 (query a database, update or archive a page), records every request it
+receives, and holds the remote's state so a test can read back what the app wrote.
+The transport's hosts live in `apps/desktop/electron/adapter-endpoints.ts`; the E2E
+seam moves them with
+
+```bash
+LIFEQUEST_E2E='{"adapters":{"googleSheet":"http://127.0.0.1:PORT","notion":"http://127.0.0.1:PORT"}}'
+```
+
+and a shipped build keeps the real hosts, because that branch is dead code there.
+`tests/adapters-twin-e2e.test.ts` drives the whole round trip — pull, mapping
+Decision, apply, a local edit, push — and asserts the remote's stored cells, the
+request log, and that nothing in the process dialled another host. Its report is
+`e2e/artifacts/adapters-twin.json`.
 
 ## The repo CLI
 
