@@ -158,6 +158,16 @@ const calls: string[] = [];
 /** Anything the page logged as an error: a stub that lied, or a thrown render. */
 const errors: string[] = [];
 
+// A harness that throws before its ready promise settles would otherwise fail
+// as "harness never became ready" with no call site on stderr.
+window.addEventListener("error", (event) => {
+  console.error("define-wing harness error", (event.error && event.error.stack) || event.message);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason as { stack?: string } | undefined;
+  console.error("define-wing harness rejection", reason?.stack ?? String(event.reason));
+});
+
 const bridge: Record<string, unknown> = {
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
@@ -167,6 +177,17 @@ const bridge: Record<string, unknown> = {
   companionSessionMessages: () =>
     ok([{ role: "user" as const, content: "Define wing harness" }]),
   onCompanionStream: () => () => {},
+  // The theme provider subscribes to the theme folder and reads it on mount; a
+  // missing subscription stub makes the cleanup "unsubscribe is not a function".
+  onThemesChanged: () => () => {},
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  // The dock reads the vault's session journal before the gateway. This page has
+  // no journal, so it answers `missing` and the 40-message gateway fallback above
+  // is what a transcript would draw — only `ok(null)` must never reach the store.
+  sessionJournalRead: () =>
+    ok({ status: "missing" as const, header: null, turns: [], queue: [], droppedTail: 0 }),
+  sessionJournalStatus: () => ok({ status: "missing" as const }),
   documentGet: (slug: string, kind: Kind) => {
     calls.push(`${slug}:${kind}`);
     const domain = DOMAINS.find((d) => d.slug === slug);

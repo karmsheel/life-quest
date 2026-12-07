@@ -127,8 +127,11 @@ describe("define wing (Define rail, Dream / Vision split, Documents on Home)", (
     );
 
     // Documents belongs to Home now, and is not duplicated into Define.
-    assert.deepEqual(labels(home.rail), HOME_RAIL, "the Home rail moved");
-    assert.deepEqual(labels(dream.rail), DEFINE_RAIL, "the Define rail moved");
+    // A section's sub-page (Documents → Daily Journal) is the page's, not the wing's.
+    const wingLabels = (links: { label: string }[]) =>
+      links.map((link) => link.label).filter((label) => label !== "Daily Journal");
+    assert.deepEqual(wingLabels(home.rail), HOME_RAIL, "the Home rail moved");
+    assert.deepEqual(wingLabels(dream.rail), DEFINE_RAIL, "the Define rail moved");
     assert.equal(
       dream.rail.some((link) => link.label === "Documents"),
       false,

@@ -147,7 +147,7 @@ describe("wing eyebrow (every wing page opens with its own name)", () => {
         `${page.route} does not belong to the ${page.wing} wing`,
       );
       assert.deepEqual(
-        labels(state.rail),
+        labels(state.rail).filter((label) => label !== "Daily Journal"),
         RAILS[page.wing],
         `the ${page.wing} rail moved`,
       );

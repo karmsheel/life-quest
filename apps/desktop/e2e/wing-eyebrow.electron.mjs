@@ -314,13 +314,16 @@ async function main() {
       );
 
       // The rail under that wing carries exactly the rows the claim lists.
+      // A section's sub-pages (Documents → Daily Journal) hang under their parent
+      // and belong to that page, not to the wing's row list.
+      const SECTION_SUBPAGES = new Set(["Daily Journal"]);
+      const wingRows = state.rail
+        .map((link) => link.label)
+        .filter((label) => !SECTION_SUBPAGES.has(label ?? ""));
       check(
         `${page.route} ${page.wing} rail reads ${JSON.stringify(RAILS[page.wing])}`,
-        same(
-          state.rail.map((link) => link.label),
-          RAILS[page.wing],
-        ),
-        `rail read ${JSON.stringify(state.rail.map((link) => link.label))}`,
+        same(wingRows, RAILS[page.wing]),
+        `rail read ${JSON.stringify(wingRows)}`,
       );
 
       // One grey for every eyebrow, the Dashboard's included: the colour is
