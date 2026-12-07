@@ -364,9 +364,18 @@ describe("review window e2e", () => {
         sample.index?.rows.every((row) => Boolean(row.label)),
         `${scenario.name}: an index row has no period label`,
       );
+      // Beside the page on a sheet with room; above it on one without (the same
+      // rule the driver measures). What must never happen is the index overlapping
+      // the column it is supposed to sit next to.
+      const indexBeside =
+        sample.index?.pageLeft !== null &&
+        Number(sample.index?.right) < Number(sample.index?.pageLeft);
+      const indexAbove =
+        sample.index?.pageTop !== null &&
+        Number(sample.index?.top) < Number(sample.index?.pageTop);
       assert.ok(
-        sample.index?.pageLeft !== null && Number(sample.index?.right) < Number(sample.index?.pageLeft),
-        `${scenario.name}: the index runs into the reading column`,
+        indexBeside || indexAbove,
+        `${scenario.name}: the index neither sits beside the reading column nor above it`,
       );
       // The page is the REAL page in the REAL shell, and the pinned clock
       // reached it: the page computed its period from the URL's instant.

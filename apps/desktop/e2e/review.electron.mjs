@@ -1924,6 +1924,7 @@ async function main() {
   await frames(win);
   const wide = await sample(win);
   checks.wide = wide;
+  checks.wideBlock = layoutReport(wide.layout);
   checks.wideCentering = assertDeckRail(wide.layout, "in a wide window");
   await shot(win, "review-wide.png");
 

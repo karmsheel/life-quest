@@ -376,6 +376,9 @@ type Report = {
     openedRail: RailState;
     centering: Column;
     wide: Page;
+    wideBlock: Column;
+    gutter: Page;
+    gutterBlock: Column;
     wideCentering: { workWidth: number; deckWidth: number; gap: number } | null;
     cramped: Page;
     crampedColumns: Column;
@@ -758,21 +761,29 @@ describe("review ui e2e", () => {
       opened.layout.editor !== null,
       "the document box's box could not be read",
     );
-    // No divider under the row and no gap to the box: the tabs are the
-    // document's top edge, not a strip floating above it.
+    // The deck is ONE card and its tablist is that card's box (the Dec 3 deck):
+    // the row wears the card's own 1px edge, sits inside the deck's box, and the
+    // document follows the deck across the page's row gap rather than butting
+    // onto the tab row.
     assert.ok(
       opened.layout.tabsStyle !== null,
       "the tab row's own style could not be read",
     );
-    assert.ok(
-      opened.layout.tabsStyle.borderBottomStyle === "none" ||
-        opened.layout.tabsStyle.borderBottomWidth === "0px",
-      `the tab row still draws a bottom divider (${opened.layout.tabsStyle.borderBottomStyle} ${opened.layout.tabsStyle.borderBottomWidth})`,
+    assert.equal(
+      opened.layout.tabsStyle.borderBottomWidth,
+      "1px",
+      `the deck's tab row lost the card's edge (${opened.layout.tabsStyle.borderBottomStyle} ${opened.layout.tabsStyle.borderBottomWidth})`,
     );
-    const tabToBoxGap = opened.layout.editor.top - (tabsBox.top + tabsBox.height);
+    const deckBox = opened.layout.deck;
+    assert.ok(deckBox !== null, "the deck's box could not be read");
     assert.ok(
-      tabToBoxGap >= 0 && tabToBoxGap <= 1,
-      `there is a ${tabToBoxGap}px gap between the tab row and the document box`,
+      tabsBox.top >= deckBox.top && tabsBox.top + tabsBox.height <= deckBox.top + deckBox.height,
+      "the tab row is not inside the deck's card",
+    );
+    const deckToBoxGap = opened.layout.editor.top - (deckBox.top + deckBox.height);
+    assert.ok(
+      deckToBoxGap >= 8,
+      `the document starts ${deckToBoxGap}px after the deck — the two cards are not separated`,
     );
     assert.deepEqual(
       opened.railButtons,
@@ -815,28 +826,35 @@ describe("review ui e2e", () => {
       "Start review",
       "the gated Overall row's action is not Start review",
     );
-    // The checklist is its own narrower block, centred on the report column.
+    // The deck is the page's card: since the one-deck rework it spans the page's
+    // column exactly, rather than being a 48rem strip centred inside it.
     assert.ok(opened.checklist.page, "the report column could not be measured");
+    const pageWidth = opened.checklist.page.right - opened.checklist.page.left;
     assert.ok(
-      opened.checklist.rect.width <= 48 * 16 + 1,
-      `the checklist is ${opened.checklist.rect.width}px wide, past its 48rem block`,
+      Math.abs(opened.checklist.rect.width - pageWidth) <= 2,
+      `the deck is ${opened.checklist.rect.width}px wide on a ${pageWidth}px page — it is not the page's card`,
     );
     assert.ok(
-      Math.abs(
-        (opened.checklist.rect.left + opened.checklist.rect.right) / 2 -
-          (opened.checklist.page.left + opened.checklist.page.right) / 2,
-      ) <= 2,
-      "the checklist block is not centred on the report column",
+      Math.abs(opened.checklist.rect.left - opened.checklist.page.left) <= 2 &&
+        Math.abs(opened.checklist.rect.right - opened.checklist.page.right) <= 2,
+      "the deck does not sit on the page's own edges",
     );
-    // The action sits directly left of the status, on the trailing edge.
+    // The row reads status, then the action on the card's trailing edge — the
+    // one-deck layout, where the card spans the page instead of being a centred
+    // 48rem strip.
     assert.ok(
       opened.checklist.financeActionRect && opened.checklist.financeStatusRect,
       "the Finance action and status could not be measured",
     );
     assert.ok(
-      opened.checklist.financeActionRect.right <=
-        opened.checklist.financeStatusRect.left,
-      "the Finance action is not to the left of its status",
+      opened.checklist.financeActionRect.left >=
+        opened.checklist.financeStatusRect.right,
+      "the Finance action is not to the right of its status",
+    );
+    assert.ok(
+      opened.checklist.financeActionRect.right <= opened.checklist.rect.right &&
+        opened.checklist.financeActionRect.right >= opened.checklist.rect.right - 40,
+      "the Finance action is not on the card's trailing edge",
     );
     assert.equal(
       opened.checklist.financeStatus,
@@ -1058,19 +1076,23 @@ describe("review ui e2e", () => {
     // The index is on the page's leading edge and the block is on the sheet's
     // centre line: either the index is the leading gutter (and the column is
     // centred between the gutters), or the two are centred together.
-    const wideFlush = Number(wide.indexLeft) - Number(wide.innerLeft);
-    assert.ok(wideFlush >= -1, `in a wide window the index starts ${wideFlush}px before the page`);
+    const wideLayout = report.checks.wideBlock;
+    const wideFlush = Number(wideLayout.indexLeft) - Number(wideLayout.innerLeft);
     assert.ok(
-      Number(wide.indexGap) >= 16,
-      `in a wide window the index ends ${wide.indexGap}px from the column — not a column of its own`,
+      Number.isFinite(wideFlush) && wideFlush >= -1,
+      `in a wide window the index starts ${wideFlush}px before the page`,
+    );
+    assert.ok(
+      Number(wideLayout.indexGap) >= 16,
+      `in a wide window the index ends ${wideLayout.indexGap}px from the column — not a column of its own`,
     );
     const wideCentre =
       wideFlush <= 2
-        ? (Number(wide.pageLeft) + Number(wide.pageRight)) / 2
-        : (Number(wide.indexLeft) + Number(wide.pageRight)) / 2;
+        ? (Number(wideLayout.pageLeft) + Number(wideLayout.pageRight)) / 2
+        : (Number(wideLayout.indexLeft) + Number(wideLayout.pageRight)) / 2;
     assert.ok(
-      Math.abs(wideCentre - Number(wide.innerCentre)) <= 2,
-      `in a wide window the index+column block is off the sheet's centre by ${wideCentre - Number(wide.innerCentre)}px`,
+      Math.abs(wideCentre - Number(wideLayout.innerCentre)) <= 2,
+      `in a wide window the index+column block is off the sheet's centre by ${wideCentre - Number(wideLayout.innerCentre)}px`,
     );
 
     // ── the dock open: the sheet is cramped, so the column narrows ──────────

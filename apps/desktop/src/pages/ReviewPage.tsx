@@ -1021,20 +1021,25 @@ function ReviewPageFor() {
       if (entry.period > basePeriod) continue;
       rows.set(entry.period, { period: entry.period, status: indexStatus(entry) });
     }
-    // The page's own period is the one row the vault index cannot be trusted
-    // for: the snapshot was read before this page opened the notebook, and the
-    // notebook is what the rest of the page is showing. So its row is read from
-    // the notebook in hand — the same statuses the checklist draws — and the
-    // index and the page can never disagree about the review in front of you.
-    const currentRow = rows.get(period);
-    if (currentRow && notebook) {
+    // The period in view always has a row, and it is read from the notebook in
+    // hand: the snapshot was taken before this page opened it, and the notebook
+    // is what the rest of the page is showing. So the index can never disagree
+    // with the checklist about the review in front of you — and a period the
+    // calendar walked to, which the vault has no review for yet, still appears
+    // where it belongs in the list rather than vanishing from it.
+    if (notebook) {
       const pages = notebook.pages;
-      if (pages.length === 0) {
-        currentRow.status = "missing";
-      } else if (pages.every((page) => page.status === "done")) {
-        currentRow.status = "done";
-      } else {
-        currentRow.status = "draft";
+      const status: ReviewHistoryRow["status"] =
+        pages.length === 0
+          ? "missing"
+          : pages.every((page) => page.status === "done")
+            ? "done"
+            : "draft";
+      const existing = rows.get(period);
+      if (existing) {
+        existing.status = status;
+      } else if (!rows.has(period)) {
+        rows.set(period, { period, status });
       }
     }
     return [...rows.values()].sort((a, b) =>
