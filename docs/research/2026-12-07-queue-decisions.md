@@ -85,3 +85,22 @@ the plaintext companion token in `pairing-secrets/`.
 All three can proceed once chosen; none depends on the four branches in review (sweep rigs,
 turn inspector, quiet automations, search). Record the choices in `TASKS.md` next to the
 items and they can be built one branch each.
+
+## Addendum — the Ideal State rig's wide layout (2026-12-07)
+
+Not a queue item, but the last known red rig. Two different things are failing it, and they
+need different owners:
+
+- **Stale model.** `bc294c5` ("bring the Define and Plan pages onto the studio sheet") made
+  the page a `studio-sheet__split`: the document box is the leading column and the document
+  strip is the trailing 22rem one. The rig still asserts the strip "leads" and stands the
+  same distance from the box as the dock does; that model predates the studio sheet.
+- **A possible measure bug.** At 2000×1040 with the dock open, the page's 72rem measure
+  (`552…1704`) runs **76px under the dock** (`chat.left` 1628): the strip is drawn beneath
+  the conversation column. The rig's "the library and the dock stand the same distance"
+  failure points at this. Either the page measure should exclude the dock's width, or the
+  dock is meant to overlay the page and the strip should not extend under it — that is a
+  design call, not a rig fix.
+
+Until that is decided, `ideal-state-ui` stays red and excluded from the combined run; the
+other 18 tests pass on the merged tree.
