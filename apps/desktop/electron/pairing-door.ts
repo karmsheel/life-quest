@@ -105,6 +105,8 @@ type ToolCode =
   | "PAIRING_PENDING"
   | "PAIRING_REJECTED"
   | "PAIRING_REVOKED"
+  /** A roster row whose status this build does not know: refuse, never serve. */
+  | "PAIRING_UNKNOWN"
   | "NO_GRANT";
 
 /** The exact auth messages the spec fixes. */
@@ -139,6 +141,8 @@ const TOOL_MESSAGES: Record<ToolCode, string> = {
   PAIRING_PENDING: "Waiting for approval",
   PAIRING_REJECTED: "This agent was rejected",
   PAIRING_REVOKED: "This agent was revoked",
+  PAIRING_UNKNOWN:
+    "This agent's pairing is in a state this build does not recognise. Open Personnel and approve or revoke it again.",
   NO_GRANT: "No domain or schedule is assigned",
 };
 
@@ -395,11 +399,22 @@ function gatedServer(code: ToolCode): McpServer {
   return mcp;
 }
 
-function statusToolCode(status: ConnectedAgent["status"]): ToolCode | null {
+/**
+ * Why a roster row may not be served, or null when it is `active`.
+ *
+ * The parameter is a plain string on purpose: the status arrives from the
+ * vault's JSON, not from the type system, so a hand-edited, synced or
+ * older-build row can carry anything. The old signature typed it as the union
+ * and returned null for every unexpected value — which sent the caller down the
+ * grant path, so an unknown status failed OPEN to the agent's full grant. Only
+ * `active` may pass now; everything else is refused with a code that says why.
+ */
+function statusToolCode(status: string): ToolCode | null {
+  if (status === "active") return null;
   if (status === "pending") return "PAIRING_PENDING";
   if (status === "rejected") return "PAIRING_REJECTED";
   if (status === "revoked") return "PAIRING_REVOKED";
-  return null;
+  return "PAIRING_UNKNOWN";
 }
 
 // ── authorization ────────────────────────────────────────────────────────────

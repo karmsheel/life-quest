@@ -938,12 +938,18 @@ export async function acceptIngestRows(
         );
       }
 
-      // Check if any proposed remain
-      const remaining = db.prepare(
-        "SELECT COUNT(*) AS cnt FROM ingest_rows WHERE batch_id = ? AND status = ?",
-      ).get(batchId, "proposed") as { cnt: number };
-      if (remaining.cnt === 0) {
-        db.prepare("UPDATE ingest_batches SET status = ? WHERE id = ?").run("accepted", batchId);
+      // Close the batch only when this call actually answered rows. A call that
+      // matched nothing — already-accepted rows named by id, a stale selection —
+      // must not roll the batch: its status is a statement about its rows, and
+      // nothing about them changed. (Before this, a reject that matched nothing
+      // still flipped an accepted batch to rejected.)
+      if (rows.length > 0) {
+        const remaining = db.prepare(
+          "SELECT COUNT(*) AS cnt FROM ingest_rows WHERE batch_id = ? AND status = ?",
+        ).get(batchId, "proposed") as { cnt: number };
+        if (remaining.cnt === 0) {
+          db.prepare("UPDATE ingest_batches SET status = ? WHERE id = ?").run("accepted", batchId);
+        }
       }
 
       await appendLog(root, {
@@ -976,9 +982,14 @@ export async function rejectIngestRows(
       let rows: Array<{ id: string; status: string }>;
       if (rowIds && rowIds.length > 0) {
         const placeholders = rowIds.map(() => "?").join(",");
-        rows = db.prepare(
+        const selected = db.prepare(
           `SELECT id, status FROM ingest_rows WHERE batch_id = ? AND id IN (${placeholders})`,
         ).all(batchId, ...rowIds) as typeof rows;
+        // Only a proposed row is answerable, and naming the ids must not be a
+        // way around that. An accepted row's data is already upserted; rewriting
+        // it `rejected` leaves the posted ledger row with no record that it was
+        // posted, and the batch roll-up below then reports the batch rejected.
+        rows = selected.filter((row) => row.status === "proposed");
       } else {
         rows = db.prepare(
           "SELECT id, status FROM ingest_rows WHERE batch_id = ? AND status = ?",
@@ -994,12 +1005,15 @@ export async function rejectIngestRows(
         );
       }
 
-      // Check if any proposed remain
-      const remaining = db.prepare(
-        "SELECT COUNT(*) AS cnt FROM ingest_rows WHERE batch_id = ? AND status = ?",
-      ).get(batchId, "proposed") as { cnt: number };
-      if (remaining.cnt === 0) {
-        db.prepare("UPDATE ingest_batches SET status = ? WHERE id = ?").run("rejected", batchId);
+      // See the accept path: a call that answered no rows leaves the batch
+      // where it was. Only a real answer can close it.
+      if (rows.length > 0) {
+        const remaining = db.prepare(
+          "SELECT COUNT(*) AS cnt FROM ingest_rows WHERE batch_id = ? AND status = ?",
+        ).get(batchId, "proposed") as { cnt: number };
+        if (remaining.cnt === 0) {
+          db.prepare("UPDATE ingest_batches SET status = ? WHERE id = ?").run("rejected", batchId);
+        }
       }
 
       return { ok: true, value: { rejected: rows.length } };

@@ -1172,9 +1172,17 @@ function isTransportFailure(e: unknown): boolean {
   return TRANSPORT_FAILURE.test(String(e));
 }
 
-/** Forget a host that did not answer, so the next ensure looks for one again. */
+/**
+ * Forget a host that did not answer, so the next ensure looks for one again.
+ *
+ * This goes through `publish` on purpose. The status is what the renderer draws
+ * — the chat rail, Settings, the model warning — and `publish` is the path that
+ * stores it AND tells them. Assigning `current` here, which this used to do,
+ * left every window showing Ready for a gateway that had stopped answering: the
+ * operator's first sign of trouble was a chat that failed.
+ */
 function noteGatewaySilent(): void {
-  if (current.kind === "ready") current = { kind: "disconnected" };
+  if (current.kind === "ready") publish({ kind: "disconnected" });
 }
 
 export function agentUnreachableMessage(what: string): string {
