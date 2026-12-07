@@ -186,6 +186,22 @@ export async function removeDecision(
 }
 
 /**
+ * The roster's legal moves. A pending pairing is answered (approved or
+ * refused), an active one can be revoked or refused, and the two answered
+ * states are final — revoking a grant that was never approved, or reviving a
+ * revoked bearer, is not a move the product has.
+ *
+ * Kept here rather than spelled as a chain of `if`s so the question "what may
+ * follow this?" has one answer in this module.
+ */
+const CONNECTED_AGENT_MOVES: Record<string, readonly ConnectedAgentStatus[]> = {
+  pending: ["active", "rejected"],
+  active: ["revoked", "rejected"],
+  rejected: [],
+  revoked: [],
+};
+
+/**
  * KAR-70: the operator decided this caller — active on approve, rejected on
  * reject, revoked from Personnel. `decidedAt` is stamped on every real
  * transition, including the terminal ones, so the roster answers "when did
@@ -216,6 +232,18 @@ export async function markConnectedAgent(
     const existing = data.agents[idx]!;
     if (existing.status === status) {
       return { ok: true, value: existing };
+    }
+    // Refuse a move the roster does not have. Without this a replayed or hand-
+    // edited pairing Decision could set a revoked row back to `active` — the
+    // bearer hash is deliberately kept on revoke, so the old bearer would be
+    // served again — and revoking a row that was never approved would make the
+    // roster say something that never happened.
+    const legal = CONNECTED_AGENT_MOVES[existing.status];
+    if (!legal || !legal.includes(status)) {
+      return {
+        ok: false,
+        error: `A connected agent cannot move from ${existing.status} to ${status}`,
+      };
     }
     const updated: ConnectedAgent = {
       ...existing,
