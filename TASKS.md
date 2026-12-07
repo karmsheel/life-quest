@@ -12,15 +12,17 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **LQ-UI-06 — the command palette (in progress).** branch `feat/vault-search` · engine landed:
-  `packages/vault-core/src/search.ts` builds one title index — notes, doctrine, pages,
-  projects, goals, tasks, reviews, daily notes and ideal states — and `searchEntries` ranks it;
-  `tests/search-engine-e2e.test.ts` proves every kind, every route, the ranking and that a
-  build writes nothing. The index is also served over the IPC seam (`search:query`, cached
-  for 15 s, rebuilt on open). Still to do on this branch: the `Mod+K` palette itself, the deep
-  links the list screens need to open a result (`/documents?note=`, `/goals?goal=`,
-  `/documents/daily-journal?date=`, `/review/:cadence?period=`, `/ideal-state?doc=`,
-  `/act?task=`), and database rows as the last source.
+- **LQ-UI-06 — the command palette.** branch `feat/vault-search` · scope:
+  `packages/vault-core/src/search*.ts`, the `search:query` IPC, the `CommandPalette` in the
+  shell, and the `?note=` / `?date=` / `?doc=` / `?goal=` / `?task=` / `?period=` addresses the
+  list screens answer · proof: `apps/desktop/e2e/artifacts/command-palette.json` + `.png`
+  (renderer) and `apps/desktop/e2e/artifacts/search-index.json` (engine against a real vault),
+  driven by `tests/command-palette-e2e.test.ts`, `tests/search-engine-e2e.test.ts` and
+  `tests/documents-deeplink-e2e.test.ts` · plan:
+  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UI-06.
+  `Mod+K` searches notes, doctrine, pages, projects, goals, tasks, reviews, journal days and
+  ideal states by title, names each result's kind and area, and opens it. Database rows are
+  the one source still missing (they need the area books, not the file pass).
 
 ## Next
 

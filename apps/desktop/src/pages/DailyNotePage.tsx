@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatLocalIsoDate,
   formatLocalIsoDayMonth,
@@ -16,7 +16,7 @@ import {
   FolderOpen,
   Sparkles,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
@@ -210,7 +210,17 @@ export default function DailyNotePage({
    * pager, the earlier notes, the paper — and never keeps a second copy of the
    * note.
    */
-  const note = useDailyNoteDraft({ onSaved: loadHistory });
+  // `?date=` is the day a palette result or a stored link names. It seeds the
+  // first load; the effect below follows a link that lands while the page is up.
+  const [searchParams] = useSearchParams();
+  const linkedDate = useMemo(() => {
+    const raw = searchParams.get("date");
+    return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+  }, [searchParams]);
+  const note = useDailyNoteDraft({
+    initialDate: linkedDate ?? undefined,
+    onSaved: loadHistory,
+  });
   const {
     date,
     label,
@@ -228,6 +238,14 @@ export default function DailyNotePage({
     runningId,
     runAutomation,
   } = note;
+
+  const appliedLinkedDate = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedDate || linkedDate === date) return;
+    if (appliedLinkedDate.current === linkedDate) return;
+    appliedLinkedDate.current = linkedDate;
+    void goToDay(linkedDate);
+  }, [linkedDate, date, goToDay]);
 
   const nextDate = useMemo(() => shiftLocalIsoDate(date, 1), [date]);
   const prevDate = useMemo(() => shiftLocalIsoDate(date, -1), [date]);

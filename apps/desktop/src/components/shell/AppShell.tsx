@@ -19,6 +19,7 @@ import { MapYearProvider } from "@/state/MapYearProvider";
 import { ShortcutRunner } from "./ShortcutRunner";
 import { UpdateBanner } from "./UpdateBanner";
 import { WhatsNewGate } from "./WhatsNewGate";
+import { CommandPalette } from "./CommandPalette";
 
 export function AppShell() {
   const {
@@ -82,6 +83,8 @@ export function AppShell() {
               per built version. It sits inside the shell because a launch that
               never opened a vault has nowhere to return to. */}
           <WhatsNewGate />
+          {/* The vault's titles, jumpable from anywhere with Mod+K. */}
+          <CommandPalette />
           <div
             ref={shellRef}
             style={chatColumn.shellStyle}

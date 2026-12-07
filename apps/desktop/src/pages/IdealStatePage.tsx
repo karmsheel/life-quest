@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { MoreVertical } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
@@ -218,20 +219,36 @@ export default function IdealStatePage() {
   }, []);
 
   // The page lands on the newest document; a page with none opens the first
-  // empty one, so the page is always ready to be written in.
+  // empty one, so the page is always ready to be written in. A `?doc=` link
+  // outranks "newest": that is the record the palette or a stored address named.
+  const [searchParams] = useSearchParams();
+  const linkedDoc = searchParams.get("doc");
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const listed = await loadDocuments();
       if (cancelled) return;
-      const first = listed.find((entry) => !entry.error);
+      const named = linkedDoc
+        ? listed.find((entry) => entry.id === linkedDoc && !entry.error)
+        : undefined;
+      const first = named ?? listed.find((entry) => !entry.error);
       if (first) await loadDocument(first.id);
       else openNewDraft();
     })();
     return () => {
       cancelled = true;
     };
-  }, [loadDocuments, loadDocument, openNewDraft]);
+  }, [loadDocuments, loadDocument, openNewDraft, linkedDoc]);
+
+  // A link that lands while the page is already up (a second palette pick)
+  // still opens the named document.
+  const appliedLinkedDoc = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedDoc || appliedLinkedDoc.current === linkedDoc) return;
+    if (!documents.some((entry) => entry.id === linkedDoc)) return;
+    appliedLinkedDoc.current = linkedDoc;
+    void loadDocument(linkedDoc);
+  }, [linkedDoc, documents, loadDocument]);
 
   useEffect(() => {
     if (focusTitleTick > 0) titleRef.current?.focus();

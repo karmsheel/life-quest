@@ -23,53 +23,14 @@ import { loadMapState } from "./map/persist.ts";
 import { listPages } from "./pages.ts";
 import { projectList } from "./projects.ts";
 import { listReviewIndex } from "./reviews.ts";
+import type { SearchEntry, SearchHit, SearchKind } from "./search-types.ts";
 import {
   DOCUMENT_KIND_LABELS,
   DOCTRINE_ORDER,
   type DocumentKind,
 } from "./types.ts";
 
-export const SEARCH_KINDS = [
-  "note",
-  "doctrine",
-  "page",
-  "project",
-  "goal",
-  "task",
-  "review",
-  "daily-note",
-  "ideal-state",
-] as const;
-
-export type SearchKind = (typeof SEARCH_KINDS)[number];
-
-export const SEARCH_KIND_LABELS: Record<SearchKind, string> = {
-  note: "Note",
-  doctrine: "Doctrine",
-  page: "Page",
-  project: "Project",
-  goal: "Goal",
-  task: "Task",
-  review: "Review",
-  "daily-note": "Daily journal",
-  "ideal-state": "Ideal state",
-};
-
-export type SearchEntry = {
-  kind: SearchKind;
-  id: string;
-  title: string;
-  /** The area's display name, or null for a vault-wide record. */
-  area: string | null;
-  /** The screen that opens this record, query-string deep link included. */
-  route: string;
-  /** The palette's second line: a status, a period, a project's one-liner. */
-  detail: string | null;
-  /** Lowercased title, area and detail, so matching is one pass. */
-  text: string;
-};
-
-export type SearchHit = Omit<SearchEntry, "text">;
+export * from "./search-types.ts";
 
 function entry(input: {
   kind: SearchKind;

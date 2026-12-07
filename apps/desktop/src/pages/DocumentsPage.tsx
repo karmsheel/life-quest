@@ -6,6 +6,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   DOCUMENT_KIND_LABELS,
   lensSlug,
@@ -405,6 +406,21 @@ export default function DocumentsPage() {
     },
     [apply, flush],
   );
+
+  /**
+   * A note named by address (`?note=`) opens once the library has loaded, so a
+   * palette result is a link that survives a reload. The ref holds it to one
+   * open per id; clicking another note afterwards is the operator's own move.
+   */
+  const [searchParams] = useSearchParams();
+  const linkedNote = searchParams.get("note");
+  const openedNoteLink = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedNote || openedNoteLink.current === linkedNote) return;
+    if (!notes.some((entry) => entry.id === linkedNote && entry.deletedAt == null)) return;
+    openedNoteLink.current = linkedNote;
+    void select({ kind: "library", id: linkedNote });
+  }, [linkedNote, notes, select]);
 
   async function createNote() {
     await flush();

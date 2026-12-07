@@ -187,6 +187,18 @@ in **Keyboard**:
 - **Middle click** closes the tab under the pointer. A pinned tab swallows the
   press and closes nothing; **Unpin** is a pinned tab's way out.
 
+### Search the vault
+
+**Ctrl/Cmd+K** opens the command palette: one field over the app that searches
+the vault by title. It finds library notes, doctrine documents, pages, projects,
+goals, Kanban tasks, reviews, Daily Journal days and Ideal States — each result
+names its kind and its area, and **Enter** (or a click) opens the record. The
+arrow keys move through the results, **Escape** closes the palette without going
+anywhere, and a query that matches nothing says so rather than leaving the
+previous rows up. It is a fixed chord like the keys below, not a movement row in
+Settings → **Keyboard**, and it writes nothing to the vault: it reads the titles
+the app already has and takes you to one.
+
 ### Chat text zoom
 
 The chat's reading size is the dock's other gesture. Like its tab keys it is not a
