@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-07 · master `7087b57`
+Last updated: 2026-12-07 · master `94694bd`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,17 +12,16 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Settle the 2026-11-27 sweep's remaining reds.** branch `fix/sweep-reds` ·
+  scope: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`,
+  `settings-hermes`, `welcome-pane` · proof: one fresh report per rig, each red attributed to
+  rig drift or a defect, recorded under **Broke** in [`PROGRESS.md`](PROGRESS.md). All six are
+  green; the branch awaits the operator's review and the `--no-ff` merge.
 
 ## Next
 
-1. **Re-run the 2026-11-27 sweep's remaining reds.**
-   scope: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`,
-   `settings-hermes`, `welcome-pane` · proof: one fresh report per rig, each red attributed to
-   rig drift or a defect, recorded under **Broke** in [`PROGRESS.md`](PROGRESS.md). The shell,
-   phone, update and studio-chrome legs are already green (2026-12-07).
-2. **Prove the silent upgrade on a real Windows machine.** Owed since 0.4.2; the Linux probe
-   cannot run the `.exe` here.
+1. **Prove the silent upgrade on a real Windows machine.** Owed since 0.4.2; this host has no
+   Windows and the Linux probe cannot run the `.exe`, so it needs the operator's Windows box.
 
 ## Blocked
 
@@ -33,6 +32,10 @@ command and artifact that show it works), and the **plan** or spec it follows.
 - **LQ-INF-09 is not implementable as written.** Its premise — that the studio does not open
   without the companion — was removed in `v0.4.3`. It needs the rewrite in the analysis before
   anyone builds it.
+- **Two branches sit unmerged outside this queue.** `fix/state-guards` (`6d2fac0`, the eight
+  state guards) and `docs/lifeos-gap-reaudit` (`84d164f`, the 2026-12-05 re-audit) are in
+  `.worktrees/` but have never been named here or merged; each needs the operator's review, or
+  an explicit decision to drop it, before it closes.
 
 ## Verified open — the Cloudroom analysis
 

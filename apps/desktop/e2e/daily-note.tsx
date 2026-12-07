@@ -355,6 +355,11 @@ const bridge: Record<string, unknown> = {
   },
   companionSessionMessages: (id: string) =>
     ok((storedMessages.get(id) ?? []).map((message) => ({ ...message }))),
+  // The dock reads the vault's session journal before the gateway and writes
+  // each settled turn back to it. This rig's chats live in the gateway stub, so
+  // the journal answers "nothing yet" and accepts the write.
+  sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
+  sessionJournalAppend: () => Promise.resolve(ok({ headerWritten: true })),
   companionChatStream: (payload: ChatCall) => {
     harness.dailyNoteChatCalls?.push(payload);
     const messages = storedMessages.get(payload.sessionId) ?? [];

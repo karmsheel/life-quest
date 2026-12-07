@@ -222,6 +222,12 @@ const bridge: Record<string, unknown> = {
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},
+  // The theme provider reads the profile's theme list on mount and subscribes to
+  // its changes: the generic fallback answers `ok(null)`, which crashes the
+  // iteration and blanks the page before the feature under test paints.
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  onThemesChanged: () => () => {},
   companionEnsure: () => {
     calls.ensure += 1;
     return Promise.resolve(READY);

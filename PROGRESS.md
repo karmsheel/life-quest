@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-07 · master `02fd358`
+Last updated: 2026-12-07 · master `94694bd`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -13,8 +13,8 @@ does. It is short on purpose: one section per release, plus the current state at
 |---|---|
 | Current release | **0.4.4**, tagged 2026-12-05 |
 | Released since | 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `02fd358` (queue hygiene merged; 0.4.4 at `667fe7cc`) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
-| Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s queue; the 2026-11-27 sweep's remaining reds are named there |
+| Master | `94694bd` (the review-index merge) plus the sweep-reds branch; the next queue is [`TASKS.md`](TASKS.md) |
+| Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
 | Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.4 |
 
 ## Release history
@@ -226,8 +226,33 @@ not the rig or the look.
 The "update-badge offers a fixed 0.4.0" note recorded under 0.4.1–0.4.4 is **stale**: the rig has
 derived its offer from `package.json` since `5fbda10` (v0.4.2) and passes on this build. The
 2026-11-27 sweep's other reds (`chat-questions`, `daily-note`, `automation`,
-`dashboard-card-context`, `settings-hermes`, `welcome-pane`) were not re-run and stay in
-[`TASKS.md`](TASKS.md).
+`dashboard-card-context`, `settings-hermes`, `welcome-pane`) were re-run later the same day; the
+note below records them.
+
+**2026-12-07 — the six remaining 11-27 sweep reds are settled.** `chat-questions`, `daily-note`,
+`automation`, `dashboard-card-context`, `settings-hermes` and `welcome-pane` all pass with a
+fresh report from this checkout. Every one was **rig drift**, not a shipped regression, and no
+product code changed:
+
+- three harnesses (`chat-questions`, `settings-hermes`, `welcome-pane`) predate
+  `ThemeProvider`'s theme-folder read and change subscription, so their proxy stub answered
+  `ok(null)` where the provider iterates the list and calls the unsubscribe — the page threw
+  before the feature under test painted. They now answer the same empty folder, no kept file,
+  and a real teardown every other harness does.
+- two harnesses (`daily-note`, `automation`) did not model the session journal the dock reads
+  before the gateway and writes as each turn settles; they now answer "nothing yet" and accept
+  the write.
+- `chat-questions` also encoded the pre-`dedc3ad` rule that a Review cadence page rides the
+  turn. `LAWS/COMPANION.md` says the opposite: the five cadence pages start out of context and
+  the page is sent only when the operator presses **Send this page**. The rig now asserts the
+  lens still follows and the page is deliberately left out.
+- `dashboard-card-context`'s 11-27 timeout did not reproduce against this checkout; its report
+  is green unchanged.
+
+`daily-note`'s landing index also asserted a readable day row on every calendar. On a Monday
+the current week holds only today, and the earlier weeks start folded, so the landing panel
+legitimately draws no day row; the check now allows that and proves the file glyph on the saved
+day's row instead.
 
 **0.4.4.** No user-facing defect is recorded. `npm run release` built at `2026-12-05T16:46Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
@@ -382,10 +407,9 @@ this host before writing a report — rerun it before leaning on it.
 ## Next
 
 1. Prove the silent upgrade on a real Windows machine — the one gate 0.4.2 shipped without.
-2. Re-run the 2026-11-27 sweep's remaining reds (`chat-questions`, `daily-note`, `automation`,
-   `dashboard-card-context`, `settings-hermes`, `welcome-pane`) and record each as rig drift or
-   a defect before the next release.
-3. Take the feature queue from [`TASKS.md`](TASKS.md).
+   This host has no Windows and Wine still paints no window, so the operator's box is the only
+   place it can run.
+2. Take the feature queue from [`TASKS.md`](TASKS.md).
 
 ## Open limitations
 

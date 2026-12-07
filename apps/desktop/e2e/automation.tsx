@@ -408,6 +408,12 @@ const bridge: Record<string, unknown> = {
     storedMessages.set(payload.sessionId, messages);
     return Promise.resolve(ok(true));
   },
+  // The dock reads the vault's session journal before the gateway and writes
+  // each settled turn back to it. The chat here is a gateway stub, so the
+  // journal answers "nothing yet" and accepts the write — the same shape the
+  // shipped main gives a chat it has not seen.
+  sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
+  sessionJournalAppend: () => Promise.resolve(ok({ headerWritten: true })),
   dailyNoteGet: (date: string) => {
     const note = journal.get(date);
     return Promise.resolve(note ? ok(note) : fail("Daily note not found"));
