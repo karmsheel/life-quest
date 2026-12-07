@@ -12,18 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **The session journal — code complete, the dock rig is owed.**
+- **The session journal — READY FOR TESTING.**
   branch: `room/this-project-takes-a-strong-design-and-f-uzq3` · spec:
   [2026-12-05-session-journal](docs/superpowers/specs/2026-12-05-session-journal-design.md) ·
-  **done:** the engine and its rig (`tests/session-journal-e2e.test.ts`, artifact
-  `apps/desktop/e2e/artifacts/session-journal.json`), the IPC surface with `repair`, the dock's
-  write-on-settle and journal-first read, the status line and rail tags, the cannot-resume
-  refusal with Resume / New chat, Approve/Reject on the Decision fence, the law sentence, and the
-  wiki pages · **left:** the dock rig that opens (a) a chat whose gateway read fails but whose
-  journal has turns, (b) the cannot-resume refusal, (c) an approved Decision card — artifact
-  `e2e/artifacts/session-journal.{json,png}` — then the handover · **owed later:** reading the
-  gateway to recover turns another surface wrote (the journal hole-filler, deliberately behind
-  an explicit action), and `needs you` on the status line, which needs the pending count per chat.
+  rig: `apps/desktop/e2e/session-journal.electron.mjs` — 17/17 green, artifact
+  `apps/desktop/e2e/artifacts/session-journal.json` with `session-journal.png` (the vault-drawn
+  thread) and `session-journal-refused.png` · **owed later:** the gateway hole-filler (recovering
+  turns another surface wrote, behind an explicit action), `needs you` on the status line (needs
+  the pending count per chat), and the phone door writing its turns into the same file.
 
 ## Next
 
