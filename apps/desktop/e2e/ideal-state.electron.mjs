@@ -74,7 +74,11 @@ const SAMPLE = `(() => {
     document.querySelectorAll(".nav-rail__wings .ui-segmented__option"),
   ).map((el) => ({
     label: text(el),
-    selected: el.getAttribute("aria-selected") === "true",
+    // The wing switcher is a radio group now: `aria-checked`, not
+    // `aria-selected` (the same move the wing-eyebrow rig already follows).
+    selected:
+      el.getAttribute("aria-checked") === "true" ||
+      el.getAttribute("aria-selected") === "true",
   }));
   const box = document.querySelector(".ideal-state .note-live");
   const blocks = box ? Array.from(box.querySelectorAll("[data-note-block]")) : [];

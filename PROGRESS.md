@@ -251,7 +251,8 @@ product code changed:
 
 The same regression pass found two more page rigs red on master for a different reason:
 `ideal-state` cannot boot (`ThemeProvider`/session-journal stubs were missing from its harness;
-with them it runs and fails thirteen pre-existing wide-layout assertions) and `task-board`'s
+with them it runs and still fails its pre-existing wide-layout assertions, and its wing read now
+follows the radio group's `aria-checked` like the wing-eyebrow rig) and `task-board`'s
 project fixture lacked the `summary`/`stateNote`/`nextAction` its handover brief reads, so the
 send threw before the dock request. `database-period` and `task-board` are fixed here;
 `ideal-state`'s layout assertions are a separate job, recorded but not claimed green.
