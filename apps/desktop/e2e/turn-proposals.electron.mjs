@@ -85,22 +85,22 @@ const SAMPLE = `(() => {
         cardCount: cards.length,
         belowAnswer: turn && answer ? box(band).top >= box(answer).bottom - 1 : null,
         insideTurn: turn ? box(band).bottom <= box(turn).bottom + 1 : null,
-        card: cards[0]
-          ? {
-              title: (
-                cards[0].querySelector(".chat-panel__proposal-title")?.textContent ?? ""
-              ).trim(),
-              status: (
-                cards[0].querySelector("[data-testid='turn-proposal-status']")?.textContent ?? ""
-              ).trim(),
-              labels: Array.from(
-                cards[0].querySelectorAll(".decision-prose-pane__label"),
-              ).map((el) => (el.textContent ?? "").trim()),
-              panes: Array.from(cards[0].querySelectorAll(".decision-prose")).map((el) =>
-                (el.textContent ?? "").trim(),
-              ),
-            }
-          : null,
+        cards: cards.map((card) => ({
+          title: (card.querySelector(".chat-panel__proposal-title")?.textContent ?? "").trim(),
+          status: (
+            card.querySelector("[data-testid='turn-proposal-status']")?.textContent ?? ""
+          ).trim(),
+          lead: (card.querySelector(".decision-lead")?.textContent ?? "").trim(),
+          labels: Array.from(card.querySelectorAll(".decision-prose-pane__label")).map((el) =>
+            (el.textContent ?? "").trim(),
+          ),
+          panes: Array.from(card.querySelectorAll(".decision-prose")).map((el) =>
+            (el.textContent ?? "").trim(),
+          ),
+          fields: Array.from(card.querySelectorAll(".decision-fields tbody tr")).map((tr) =>
+            Array.from(tr.children).map((cell) => (cell.textContent ?? "").trim()),
+          ),
+        })),
       };
     }),
     reads: window.__lqDecisionListReads ?? 0,
@@ -144,6 +144,10 @@ async function main() {
   }, 90_000);
 
   try {
+    // The harness's userData dir persists between runs, and Chromium would
+    // happily serve the previous run's module graph from it — a fixture edited
+    // since the last run must not be measured through a stale cache.
+    await win.webContents.session.clearCache();
     await win.loadURL(url);
     await run("window.chatPanelHarnessReady.then(() => true)");
     win.setContentSize(DEFAULT_SIZE.width, DEFAULT_SIZE.height);
@@ -169,7 +173,7 @@ async function main() {
 
     check(
       "the band names how many proposals the turn filed",
-      band.label === "1 proposal in this turn",
+      band.label === "2 proposals in this turn",
       JSON.stringify(band.label),
     );
     check(
@@ -199,8 +203,8 @@ async function main() {
       "document.querySelector(\"[data-testid='turn-proposals-toggle']\").click()",
     );
     await waitFor(
-      "document.querySelector(\"[data-testid='turn-proposals-toggle']\")?.getAttribute('aria-expanded') === 'true' && document.querySelectorAll(\"[data-testid='turn-proposal']\").length === 1",
-      "the band to open on its one proposal",
+      "document.querySelector(\"[data-testid='turn-proposals-toggle']\")?.getAttribute('aria-expanded') === 'true' && document.querySelectorAll(\"[data-testid='turn-proposal']\").length === 2",
+      "the band to open on its two proposals",
     );
     await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -217,11 +221,12 @@ async function main() {
       JSON.stringify(openBand?.action),
     );
     check(
-      "the turn's one proposal is drawn",
-      openBand?.cardCount === 1,
+      "the turn's two proposals are drawn",
+      openBand?.cardCount === 2,
       `${openBand?.cardCount} card(s)`,
     );
-    const card = openBand?.card;
+    const card = openBand?.cards?.[0];
+    const row = openBand?.cards?.[1];
     check(
       "the proposal carries the record's title, not the fence JSON",
       typeof card?.title === "string" && card.title.includes("Project rule"),
@@ -241,6 +246,17 @@ async function main() {
       "the panes read the record's two texts",
       card?.panes?.[0] === CURRENT_TEXT && card?.panes?.[1] === PROPOSED_TEXT,
       JSON.stringify(card?.panes),
+    );
+    check(
+      "the database proposal is drawn as the inbox's field diff",
+      row?.title === "Transactions row — Woolworths" &&
+        row?.lead === "Update a row in Transactions. 1 field would change.",
+      JSON.stringify({ title: row?.title, lead: row?.lead }),
+    );
+    check(
+      "the row's own cell is shown Now and Proposed",
+      JSON.stringify(row?.fields?.[0]) === JSON.stringify(["Amount", "42.5", "45"]),
+      JSON.stringify(row?.fields),
     );
     check(
       "the band stays inside its turn",
@@ -284,8 +300,8 @@ async function main() {
     );
     check(
       "the answered proposal stops reading Waiting for you",
-      reopened.bands[0]?.card?.status === "Approved",
-      JSON.stringify(reopened.bands[0]?.card?.status),
+      reopened.bands[0]?.cards?.[0]?.status === "Approved",
+      JSON.stringify(reopened.bands[0]?.cards?.[0]?.status),
     );
 
     // ── Folded back to the line ────────────────────────────────────────────

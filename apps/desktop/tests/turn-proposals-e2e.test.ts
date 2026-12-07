@@ -28,11 +28,21 @@ const electron = require("electron") as string;
 
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/turn-proposals.json");
+let driverTail = "";
 const SHOTS = [
   "turn-proposals-closed.png",
   "turn-proposals-open.png",
   "turn-proposals.png",
 ];
+
+type ProposalCard = {
+  title: string;
+  status: string;
+  lead: string;
+  labels: string[];
+  panes: string[];
+  fields: string[][];
+};
 
 type Band = {
   label: string | null;
@@ -43,12 +53,7 @@ type Band = {
   cardCount: number;
   belowAnswer: boolean | null;
   insideTurn: boolean | null;
-  card: {
-    title: string;
-    status: string;
-    labels: string[];
-    panes: string[];
-  } | null;
+  cards: ProposalCard[];
 };
 
 type Report = {
@@ -86,7 +91,8 @@ function runDriver(): Promise<number> {
             "http://127.0.0.1:5173/e2e/chat-panel.html?journal=turns",
         },
       },
-      (error) => {
+      (error, _stdout, stderr) => {
+        driverTail = String(stderr ?? "").trim().split("\n").slice(-4).join(" | ");
         if (error && typeof error.code !== "number") {
           reject(error);
           return;
@@ -108,7 +114,11 @@ describe("turn proposals inspector", () => {
 
     fs.rmSync(REPORT, { force: true });
     const exitCode = await runDriver();
-    assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
+    assert.equal(
+      fs.existsSync(REPORT),
+      true,
+      `driver wrote no report artifact${driverTail ? ` — ${driverTail}` : ""}`,
+    );
 
     const report = JSON.parse(fs.readFileSync(REPORT, "utf8")) as Report;
     assert.deepEqual(report.failures, []);
@@ -119,7 +129,7 @@ describe("turn proposals inspector", () => {
     assert.equal(report.atRest.turns, 3, "the journal's three turns did not render");
     assert.equal(report.atRest.bands.length, 1, "a turn without a proposal drew a band");
     const rest = report.atRest.bands[0];
-    assert.equal(rest.label, "1 proposal in this turn");
+    assert.equal(rest.label, "2 proposals in this turn");
     assert.equal(rest.action, "Inspect");
     assert.equal(rest.expanded, "false", "the band started open");
     assert.equal(rest.bodyPresent, false, "the band drew its body at rest");
@@ -130,24 +140,28 @@ describe("turn proposals inspector", () => {
     assert.equal(rest.belowAnswer, true, "the band did not sit under its answer");
 
     // ── opening shows the record's own current/proposed text ───────────────
-    assert.equal(report.opened.band.cardCount, 1);
+    assert.equal(report.opened.band.cardCount, 2);
     assert.equal(report.opened.band.action, "Hide");
-    const card = report.opened.band.card;
+    const [card, row] = report.opened.band.cards;
     assert.ok(card, "the opened band drew no proposal");
-    assert.match(card!.title, /Project rule/);
-    assert.equal(card!.status, "Waiting for you");
-    assert.deepEqual(card!.labels, ["Current", "Proposed"]);
-    assert.deepEqual(card!.panes, [
+    assert.match(card.title, /Project rule/);
+    assert.equal(card.status, "Waiting for you");
+    assert.deepEqual(card.labels, ["Current", "Proposed"]);
+    assert.deepEqual(card.panes, [
       "Build at level 1 dev by default.",
       "Build at level 2 dev by default.",
     ]);
+    assert.ok(row, "the database proposal did not render");
+    assert.equal(row.title, "Transactions row — Woolworths");
+    assert.equal(row.lead, "Update a row in Transactions. 1 field would change.");
+    assert.deepEqual(row.fields[0], ["Amount", "42.5", "45"]);
     assert.ok(
       report.opened.reads > report.atRest.reads,
       "opening the band did not read the vault's Decisions",
     );
 
     // ── the status is re-read, not cached from the first open ──────────────
-    assert.equal(report.reopened.band.card?.status, "Approved");
+    assert.equal(report.reopened.band.cards[0]?.status, "Approved");
     assert.ok(
       report.reopened.reads > report.opened.reads,
       "reopening the band did not read the list again",

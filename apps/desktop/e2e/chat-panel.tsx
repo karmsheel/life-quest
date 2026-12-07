@@ -325,7 +325,7 @@ const JOURNAL_TURNS = [
     settledAt: 1_700_200_024_000,
     user: { text: "What should change this week?" },
     answer: { text: DECISION_FENCE_REPLY },
-    decisionIds: ["decision-journal-1"],
+    decisionIds: ["decision-journal-1", "decision-journal-2"],
   },
 ];
 
@@ -352,6 +352,43 @@ const decisionRecord = () => ({
   previousDomainSlugs: null,
   actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
   createdAt: "2026-12-07T10:00:00.000Z",
+  resolvedAt: null,
+  reason: null,
+});
+/**
+ * A second record the same turn filed: a database-row write, so the band proves
+ * the inbox's structured diff — Field / Now / Proposed — comes through the chat
+ * too. Its cells are the body `DatabaseBody` reads, with the labels the read
+ * path stamps on them.
+ */
+const databaseRecord = () => ({
+  id: "decision-journal-2",
+  target: {
+    type: "database-row" as const,
+    domainSlug: "financial",
+    databaseId: "db-transactions",
+    rowId: "row-woolworths",
+  },
+  domainSlugs: [] as string[],
+  status: "pending" as const,
+  title: "Transactions row — Woolworths",
+  rationale: null,
+  proposedTitle: null,
+  previousTitle: null,
+  proposedBodyMarkdown: JSON.stringify({
+    op: "upsert",
+    databaseName: "Transactions",
+    rowLabel: "Woolworths · 2026-12-05",
+    previousCells: { "col-amount": 42.5, "col-payee": "Woolworths" },
+    cells: { "col-amount": 45, "col-payee": "Woolworths" },
+    columnNames: { "col-amount": "Amount", "col-payee": "Payee" },
+    expectedUpdatedAt: null,
+  }),
+  previousBodyMarkdown: null,
+  proposedDomainSlugs: null,
+  previousDomainSlugs: null,
+  actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
+  createdAt: "2026-12-07T10:00:01.000Z",
   resolvedAt: null,
   reason: null,
 });
@@ -955,7 +992,7 @@ const bridge: Record<string, unknown> = {
   // third turn names this record in `decisionIds`.
   decisionList: () => {
     harness.__lqDecisionListReads = (harness.__lqDecisionListReads ?? 0) + 1;
-    return ok([decisionRecord()]);
+    return ok([decisionRecord(), databaseRecord()]);
   },
   // The Decision card's answer, recorded so a driver can prove the turn's own
   // card resolves through `decisions:resolve` rather than a local flag.
