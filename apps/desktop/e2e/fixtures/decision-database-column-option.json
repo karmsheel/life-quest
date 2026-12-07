@@ -1,0 +1,36 @@
+{
+  "_comment": [
+    "An add_column_option Decision, exactly in the shape `database-tools.ts` files",
+    "it: the column's id and the name it had at propose time, the COMPLETE options",
+    "list approval would store, and the list as it stood before. `options` is a",
+    "write payload (approval stores it), so the card must show it as the proposed",
+    "state rather than an opaque list of ids. Ids are neutral stand-ins; the shape",
+    "is not."
+  ],
+  "target": {
+    "type": "database",
+    "domainSlug": "health",
+    "databaseId": "9f3c3d1e-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+  },
+  "body": {
+    "op": "add-column-option",
+    "databaseName": "Daily practices",
+    "rowLabel": null,
+    "previousCells": null,
+    "cells": null,
+    "expectedUpdatedAt": null,
+    "columnId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+    "columnName": "kind",
+    "previousOptions": ["chore", "garden", "walk", "stretching", "movement", "sunlight", "other"],
+    "options": [
+      "chore",
+      "garden",
+      "walk",
+      "stretching",
+      "movement",
+      "sunlight",
+      "other",
+      "meditation"
+    ]
+  }
+}

@@ -350,13 +350,140 @@ describe("database write policy", () => {
         "a refused duplicate column filed a Decision",
       );
 
+      // ── 10. a select column's options are schema too: adding one is gated ──
+      // The complaint that opened this case: an agent asked to add "meditation"
+      // to a practices table's `kind` column had no tool for it and told the
+      // operator to edit the schema by hand. `add_column_option` appends a
+      // choice the same way `add_column` appends a column — one pending
+      // Decision, nothing written until approval.
+      const kindColumn = await tool(root, "add_column", {
+        domainSlug: "financial",
+        databaseId,
+        name: "Kind",
+        type: "select",
+        options: ["chore", "walk"],
+      });
+      const approvedKindColumn = await resolveDecision(root, decisionIdOf(kindColumn), "approved");
+      assert.equal(approvedKindColumn.ok, true, approvedKindColumn.ok ? "" : approvedKindColumn.error);
+      const kindMeta = await getDatabase(root, "financial", databaseId);
+      const kind = kindMeta.ok ? kindMeta.value.columns.find((column) => column.name === "Kind") : undefined;
+      assert.ok(kind && kind.type === "select", "the Kind select column was not added");
+
+      const pendingBeforeOption = await pendingCount(root);
+      const optionChange = await tool(root, "add_column_option", {
+        domainSlug: "financial",
+        databaseId,
+        columnId: kind!.id,
+        // "walk" is already there and must not land twice; a case-only duplicate
+        // is the same choice to a reader, exactly as a duplicate column header is.
+        options: ["Meditation", "walk", "WALK"],
+      });
+      const optionsBeforeApprove = await getDatabase(root, "financial", databaseId);
+      const kindBeforeApprove = optionsBeforeApprove.ok
+        ? optionsBeforeApprove.value.columns.find((column) => column.id === kind!.id)
+        : undefined;
+      checks.addColumnOption = {
+        answer: optionChange,
+        optionsBeforeApprove: kindBeforeApprove?.options ?? [],
+        pendingDecisions: await pendingCount(root),
+      };
+      assert.equal(optionChange.status, "pending", "add_column_option did not file a pending Decision");
+      assert.equal(optionChange.posted, false, "add_column_option reported posted: true before approval");
+      assert.deepEqual(optionChange.added, ["Meditation"], "add_column_option reported the wrong new options");
+      assert.deepEqual(
+        kindBeforeApprove?.options,
+        ["chore", "walk"],
+        "add_column_option wrote the option before approval",
+      );
+      assert.equal(
+        await pendingCount(root),
+        pendingBeforeOption + 1,
+        "add_column_option is not exactly one pending Decision",
+      );
+      const approvedOption = await resolveDecision(root, decisionIdOf(optionChange), "approved");
+      assert.equal(approvedOption.ok, true, approvedOption.ok ? "" : approvedOption.error);
+      const afterOptionApprove = await getDatabase(root, "financial", databaseId);
+      const kindAfterApprove = afterOptionApprove.ok
+        ? afterOptionApprove.value.columns.find((column) => column.id === kind!.id)
+        : undefined;
+      checks.addColumnOption.optionsAfterApprove = kindAfterApprove?.options ?? [];
+      assert.deepEqual(
+        kindAfterApprove?.options,
+        ["chore", "walk", "Meditation"],
+        "approving the option did not append exactly one option",
+      );
+
+      // ── 11. the column can be named instead of ided ────────────────────────
+      // The operator says "the kind column", not its uuid, so a name resolves
+      // exactly as an id does — the registry refuses two columns with one name.
+      const byName = await tool(root, "add_column_option", {
+        domainSlug: "financial",
+        databaseId,
+        columnName: "KIND",
+        options: ["sauna"],
+      });
+      const approvedByName = await resolveDecision(root, decisionIdOf(byName), "approved");
+      assert.equal(approvedByName.ok, true, approvedByName.ok ? "" : approvedByName.error);
+      const afterByName = await getDatabase(root, "financial", databaseId);
+      const kindByName = afterByName.ok
+        ? afterByName.value.columns.find((column) => column.name === "Kind")
+        : undefined;
+      checks.optionByColumnName = {
+        answer: byName,
+        optionsAfterApprove: kindByName?.options ?? [],
+      };
+      assert.deepEqual(
+        kindByName?.options,
+        ["chore", "walk", "Meditation", "sauna"],
+        "naming the column did not append the option",
+      );
+
+      // ── 12. an option change that cannot land files nothing ────────────────
+      // A text column has no options, an id that is not in the schema is not a
+      // column, and a choice the column already offers is not a change: each is
+      // refused before a card exists, so the operator never approves a
+      // Decision that can only fail.
+      const pendingBeforeRefusals = await pendingCount(root);
+      const onTextColumn = await executeDatabaseTool(root, AGENT, "add_column_option", {
+        domainSlug: "financial",
+        databaseId,
+        columnId: volumeColumn!.id,
+        options: ["extra"],
+      });
+      const onUnknownColumn = await executeDatabaseTool(root, AGENT, "add_column_option", {
+        domainSlug: "financial",
+        databaseId,
+        columnId: "not-a-column",
+        options: ["extra"],
+      });
+      const onExistingOption = await executeDatabaseTool(root, AGENT, "add_column_option", {
+        domainSlug: "financial",
+        databaseId,
+        columnId: kind!.id,
+        options: ["WALK"],
+      });
+      checks.invalidOption = {
+        nonSelect: onTextColumn,
+        unknownColumn: onUnknownColumn,
+        existingOption: onExistingOption,
+        pendingDecisions: await pendingCount(root),
+      };
+      assert.equal("error" in onTextColumn, true, "a text column accepted options");
+      assert.equal("error" in onUnknownColumn, true, "an unknown column id was accepted");
+      assert.equal("error" in onExistingOption, true, "an option already offered was filed again");
+      assert.equal(
+        await pendingCount(root),
+        pendingBeforeRefusals,
+        "a refused option change filed a Decision",
+      );
+
       const report = {
         pass: true,
         ranAt: new Date().toISOString(),
         command: "npm test -w @lifequest/desktop (tests/database-write-policy-e2e.test.ts)",
         policy: {
           direct: ["create_database", "upsert_row (no id)", "insert_rows"],
-          gated: ["upsert_row (with id)", "delete_row", "add_column"],
+          gated: ["upsert_row (with id)", "delete_row", "add_column", "add_column_option"],
         },
         databaseId,
         checks,
@@ -376,6 +503,18 @@ describe("database write policy", () => {
       assert.equal(written.checks.deleteRow.rowAfterApprove, false);
       assert.equal(written.checks.invalidCreate.databaseWritten, false);
       assert.equal(written.checks.duplicateColumn.openColumnCount, 1);
+      assert.deepEqual(written.checks.addColumnOption.optionsBeforeApprove, ["chore", "walk"]);
+      assert.deepEqual(written.checks.addColumnOption.optionsAfterApprove, [
+        "chore",
+        "walk",
+        "Meditation",
+      ]);
+      assert.deepEqual(written.checks.optionByColumnName.optionsAfterApprove, [
+        "chore",
+        "walk",
+        "Meditation",
+        "sauna",
+      ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
