@@ -249,6 +249,13 @@ product code changed:
 - `dashboard-card-context`'s 11-27 timeout did not reproduce against this checkout; its report
   is green unchanged.
 
+The same regression pass found two more page rigs red on master for a different reason:
+`ideal-state` cannot boot (`ThemeProvider`/session-journal stubs were missing from its harness;
+with them it runs and fails thirteen pre-existing wide-layout assertions) and `task-board`'s driver
+exits before writing a report even though its harness boots clean. `database-period` was the same
+missing-journal-stub class and is fixed here. The two layout reds are a separate job, recorded but
+not claimed green.
+
 `daily-note`'s landing index also asserted a readable day row on every calendar. On a Monday
 the current week holds only today, and the earlier weeks start folded, so the landing panel
 legitimately draws no day row; the check now allows that and proves the file glyph on the saved

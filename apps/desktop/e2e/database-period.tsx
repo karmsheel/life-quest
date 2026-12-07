@@ -265,6 +265,10 @@ harness.databasePeriodDataListenerCount = () => dataChangeListeners.size;
 /* ── the bridge: every method the page is allowed to reach ──────────────────── */
 
 const bridge: Record<string, unknown> = {
+  // The chat store reads the vault's session journal before the gateway; this
+  // rig is about the Data page, so the journal answers "nothing yet".
+  sessionJournalRead: () => fail("Session journal not found"),
+  sessionJournalAppend: () => ok({ headerWritten: true }),
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},

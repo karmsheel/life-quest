@@ -14,7 +14,8 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 - **Settle the 2026-11-27 sweep's remaining reds.** branch `fix/sweep-reds` ·
   scope: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`,
-  `settings-hermes`, `welcome-pane` · proof: one fresh report per rig, each red attributed to
+  `settings-hermes`, `welcome-pane`, plus `database-period` (the same journal-stub drift) ·
+  proof: one fresh report per rig, each red attributed to
   rig drift or a defect, recorded under **Broke** in [`PROGRESS.md`](PROGRESS.md). All six are
   green; the branch awaits the operator's review and the `--no-ff` merge.
 
