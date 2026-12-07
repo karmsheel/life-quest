@@ -34,10 +34,9 @@ command and artifact that show it works), and the **plan** or spec it follows.
 - **LQ-INF-09 is not implementable as written.** Its premise — that the studio does not open
   without the companion — was removed in `v0.4.3`. It needs the rewrite in the analysis before
   anyone builds it.
-- **Two branches sit unmerged outside this queue.** `fix/state-guards` (`6d2fac0`, the eight
-  state guards) and `docs/lifeos-gap-reaudit` (`84d164f`, the 2026-12-05 re-audit) are in
-  `.worktrees/` but have never been named here or merged; each needs the operator's review, or
-  an explicit decision to drop it, before it closes.
+- **One branch sits unmerged outside this queue.** `docs/lifeos-gap-reaudit` (`84d164f`, the
+  2026-12-05 re-audit) is in `.worktrees/` but has never been named here or merged; it needs the
+  operator's review, or an explicit decision to drop it, before it closes.
 
 ## Verified open — the Cloudroom analysis
 
@@ -65,6 +64,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-07 | The states the app cannot be in are refused, and a dead gateway says so: the connected-agent roster is a transition table, a Decision whose status is outside pending/approved/rejected is unreadable rather than pending, ingest cannot answer a row twice, the MCP door refuses an unknown roster status instead of granting, quit has an eight-second deadline, a stopped gateway publishes its state, an automation run stays in the vault it started in, and a quiet document reload no longer overwrites a draft in progress | merge `45de234` · `apps/desktop/tests/state-guards-e2e.test.ts`, `gateway-silent-e2e.test.ts` |
 | 2026-12-07 | The standing shell red is settled by reading the two rigs against the shipped look, not by repainting it: the sheet is transparent over the tray, the scene veil serialises as `color(srgb …)`, the switcher-state lens is a square-top pill with no page-ink frame or flares, the dock bar is seven evenly spaced slots, and the transcript comes from the vault's session journal. `chat-side` and `shell-sidebar` both pass with fresh reports | merge `02fd358` · `apps/desktop/e2e/artifacts/{chat-side,shell-sidebar}.json` + `shell-sidebar-expanded.png`, `chat-side-right-bar.png` |
 | 2026-12-07 | The phone, update and studio-chrome evidence is re-run and green: both phone rigs, `update-badge`/`update-poll`/`update-install`, `documents-lock-ui`, `layout-spacing`, `define-wing` and `wing-eyebrow`. The sweep also fixed a real renderer fault (a bridge answering `ok(null)` for a journal read is `missing`, not a crash) and a phone-rig gap (a reopened door is handed the same machine record, so a paired phone stays known) | merge `02fd358` · `apps/desktop/e2e/artifacts/{phone-engine,phone-ui,update-badge,update-poll,update-install,documents-lock-ui,layout-spacing,define-wing,wing-eyebrow}.json` |
 | 2026-12-07 | The encrypted context layer is **parked**, not promoted. The four 2026-10-29 research docs (decision memo, Native teardown, vault storage inventory, SQLite encryption spike) land in `docs/research/` as the dated record; the stale branch and worktree are deleted (never pushed). It needs four VISION amendments and a change to every vault writer, while the cheaper retrieval win its own memo depends on — vault search — has not shipped (96 MCP tool definitions; LQ-UI-06 is still Next). **Ships now:** the research. **Does not:** encryption at rest, the context layer, the query door, event-log authority, a CLI. **Reopens when:** search ships and its eval still loses to a query surface by >3× (memo §4.5); a second operator or a vault leaving this machine makes plaintext a third-party exposure; a local model becomes the default companion; phone capture returns to scope; or `node:sqlite` gains a cipher API / SQLite3MC ≥2.6.0 lands | merge `02fd358` · `docs/research/2026-10-29-*.md` |
