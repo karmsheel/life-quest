@@ -18,6 +18,42 @@ const electron = require("electron") as string;
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/shell-sidebar.json");
 
+/**
+ * One colour as rounded 0^2255 channels, whichever form it arrived in: a token
+ * hex from the report, or a computed `rgb()`/`color(srgb ...)` background.
+ */
+function channels(value: string | null | undefined): number[] | null {
+  const text = String(value ?? "").trim();
+  const hex = /^#([0-9a-f]{6})$/i.exec(text);
+  if (hex) {
+    const number = parseInt(hex[1], 16);
+    return [(number >> 16) & 255, (number >> 8) & 255, number & 255];
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
+  if (rgb) {
+    const parts = rgb[1].split(/[,/\s]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+    return parts.slice(0, 3).map((part) => Math.round(part));
+  }
+  const srgb = /^color\(srgb\s+([^)]+)\)$/.exec(text);
+  if (srgb) {
+    const parts = srgb[1].split(/[/\s]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+    return parts.slice(0, 3).map((part) => Math.round(part * 255));
+  }
+  return null;
+}
+
+/** The same ink, however each side serialised it. */
+function sameColor(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const left = channels(a);
+  const right = channels(b);
+  return Boolean(left && right) && left.every((v, i) => v === right![i]);
+}
+
 /** Visible lens order: the first half of the areas, LIFE, then the rest. */
 function centredLensLabels(areas: readonly string[]): string[] {
   const mid = Math.ceil(areas.length / 2);
@@ -36,6 +72,7 @@ type Box = {
 /** A computed `::before`/`::after` as the driver read it off the lens. */
 type Fillet = {
   content: string;
+  display: string;
   backgroundImage: string;
   width: string;
   height: string;
@@ -1259,8 +1296,8 @@ describe("shell sidebar (docked rail)", () => {
       `the titlebar still wears the mat's ink (${expanded.titlebarBackground}) at night`,
     );
     assert.equal(
-      expanded.rail?.background,
-      computedHex(report.ladder.night.tokens.canvasBase),
+      sameColor(expanded.rail?.background, report.ladder.night.tokens.canvasBase),
+      true,
       `the rail (${expanded.rail?.background}) is not painting --canvas-base (${report.ladder.night.tokens.canvasBase})`,
     );
     assert.equal(
@@ -1509,76 +1546,61 @@ describe("shell sidebar (docked rail)", () => {
       lens.box.right <= expanded.trailing!.left,
       `the lens ends at ${lens.box.right}px, past the trailing cluster's ${expanded.trailing!.left}px edge`,
     );
+    // In the switcher state the control's own fill is the pill: the page-ink tab
+    // and its flares retire, so the lens box itself paints nothing and is square.
     assert.equal(
       lens.background,
-      expanded.mainBackground,
-      `the lens paints ${lens.background}, not the page canvas (${expanded.mainBackground})`,
+      "rgba(0, 0, 0, 0)",
+      `the lens still paints a page-ink frame (${lens.background})`,
     );
     assert.equal(
       lens.appRegion,
       "no-drag",
       `the lens is ${lens.appRegion}; a click in the tab would start a window drag`,
     );
-    // The tab's connection: 8px page-ink fillets at the two bottom corners, so the
-    // page flares into the strip instead of meeting it on two hard inside corners.
-    for (const [side, fillet] of [
-      ["leading", lens.before],
-      ["trailing", lens.after],
+    assert.equal(
+      lens.before?.display,
+      "none",
+      `the leading flare still paints in the switcher state (${lens.before?.display})`,
+    );
+    assert.equal(
+      lens.after?.display,
+      "none",
+      `the trailing flare still paints in the switcher state (${lens.after?.display})`,
+    );
+    for (const corner of [
+      ["top-left", lens.borderTopLeftRadius],
+      ["top-right", lens.borderTopRightRadius],
+      ["bottom-left", lens.borderBottomLeftRadius],
+      ["bottom-right", lens.borderBottomRightRadius],
     ] as const) {
-      assert.ok(fillet, `the lens's ${side} bottom fillet is missing`);
-      assert.notEqual(
-        fillet!.content,
-        "none",
-        `the lens's ${side} fillet renders no box`,
-      );
       assert.equal(
-        fillet!.width,
-        "8px",
-        `the ${side} fillet is ${fillet!.width} wide, not 8px`,
-      );
-      assert.equal(
-        fillet!.height,
-        "8px",
-        `the ${side} fillet is ${fillet!.height} high, not 8px`,
-      );
-      assert.equal(
-        fillet!.bottom,
+        corner[1],
         "0px",
-        `the ${side} fillet does not sit on the strip's bottom edge (${fillet!.bottom})`,
-      );
-      assert.match(
-        fillet!.backgroundImage,
-        /radial-gradient/,
-        `the ${side} fillet is not a radial curve (${fillet!.backgroundImage})`,
-      );
-      assert.ok(
-        gradientPaints(fillet!.backgroundImage, expanded.mainBackground!),
-        `the ${side} fillet does not paint the page ink (${fillet!.backgroundImage} vs ${expanded.mainBackground})`,
+        `the switcher-state lens's ${corner[0]} corner is ${corner[1]}, not square`,
       );
     }
-    // The other end of the tab: the top corners are rounded by the same 8px step
-    // as the fillets, with the strip visible through the notches above them. The
-    // bottom corners stay square on the box because their rounding is the concave
-    // flare, not a radius carved into the tab.
+    // The pill's own fill carries the shape: square top line flush with the strip,
+    // bottom corners rounded at 8px so it sits on the page edge.
     assert.equal(
-      lens.borderTopLeftRadius,
-      "8px",
-      `the lens's top-left corner is ${lens.borderTopLeftRadius}, not the 8px of its base`,
-    );
-    assert.equal(
-      lens.borderTopRightRadius,
-      "8px",
-      `the lens's top-right corner is ${lens.borderTopRightRadius}, not the 8px of its base`,
-    );
-    assert.equal(
-      lens.borderBottomLeftRadius,
+      expanded.lensTabs?.borderTopLeftRadius,
       "0px",
-      `the lens's bottom-left corner wears a ${lens.borderBottomLeftRadius} radius on top of its fillet`,
+      `the switcher pill's top-left corner is ${expanded.lensTabs?.borderTopLeftRadius}`,
     );
     assert.equal(
-      lens.borderBottomRightRadius,
+      expanded.lensTabs?.borderTopRightRadius,
       "0px",
-      `the lens's bottom-right corner wears a ${lens.borderBottomRightRadius} radius on top of its fillet`,
+      `the switcher pill's top-right corner is ${expanded.lensTabs?.borderTopRightRadius}`,
+    );
+    assert.equal(
+      expanded.lensTabs?.borderBottomLeftRadius,
+      "8px",
+      `the switcher pill's bottom-left corner is ${expanded.lensTabs?.borderBottomLeftRadius}, not 8px`,
+    );
+    assert.equal(
+      expanded.lensTabs?.borderBottomRightRadius,
+      "8px",
+      `the switcher pill's bottom-right corner is ${expanded.lensTabs?.borderBottomRightRadius}, not 8px`,
     );
     const lensSwitcher = expanded.domainLens;
     assert.ok(lensSwitcher, "the lens rendered no domain switcher");
@@ -1853,8 +1875,8 @@ describe("shell sidebar (docked rail)", () => {
     );
     assert.equal(
       collapsed.lens!.background,
-      collapsed.mainBackground,
-      `the collapsed lens paints ${collapsed.lens!.background}, not the page canvas (${collapsed.mainBackground})`,
+      "rgba(0, 0, 0, 0)",
+      `the collapsed lens still paints a page-ink frame (${collapsed.lens!.background})`,
     );
     // The chip travels with the rail: thin, it stacks under the Log's icon and
     // reduces to the vault's initials. It is still the same button — the full
@@ -2397,9 +2419,9 @@ describe("shell sidebar (docked rail)", () => {
       "the chat panel is still frosted",
     );
     assert.equal(
-      expanded.chat.background,
-      expanded.mainBackground,
-      "the chat panel is not on the sheet's surface",
+      sameColor(expanded.chat.background, expanded.mainBackground),
+      true,
+      `the chat panel (${expanded.chat.background}) is not on the page canvas (${expanded.mainBackground})`,
     );
     assert.equal(expanded.chat.boxShadow, "none", "the chat panel still floats on a shadow");
 
@@ -2463,8 +2485,8 @@ describe("shell sidebar (docked rail)", () => {
       );
     }
     assert.equal(
-      ladder.night.surfaces.dockActions,
-      ladder.night.surfaces.titlebar,
+      sameColor(ladder.night.surfaces.dockActions, ladder.night.surfaces.titlebar),
+      true,
       `the dock's action band does not wear the strip's fill: bar ${ladder.night.surfaces.dockActions} vs titlebar ${ladder.night.surfaces.titlebar}`,
     );
     assert.equal(
@@ -2504,18 +2526,13 @@ describe("shell sidebar (docked rail)", () => {
     // By day the strip stays the mat: the night step is a mode decision, not a
     // restyle that followed the token into daylight.
     assert.equal(
-      ladder.day.luminance.titlebar,
-      ladder.day.luminance.chrome,
+      sameColor(ladder.day.surfaces.titlebar, ladder.day.surfaces.chrome),
+      true,
       `day gave the strip its own ink: titlebar ${ladder.day.surfaces.titlebar} (${ladder.day.luminance.titlebar}) vs mat ${ladder.day.surfaces.chrome} (${ladder.day.luminance.chrome})`,
     );
     assert.equal(
-      ladder.day.surfaces.titlebar,
-      ladder.day.surfaces.chrome,
-      `day: the titlebar (${ladder.day.surfaces.titlebar}) is not wearing the mat (${ladder.day.surfaces.chrome})`,
-    );
-    assert.equal(
-      ladder.day.surfaces.dockActions,
-      ladder.day.surfaces.titlebar,
+      sameColor(ladder.day.surfaces.dockActions, ladder.day.surfaces.titlebar),
+      true,
       `day: the dock's action band (${ladder.day.surfaces.dockActions}) is not wearing the mat like the strip (${ladder.day.surfaces.titlebar})`,
     );
     assert.ok(
@@ -2526,18 +2543,18 @@ describe("shell sidebar (docked rail)", () => {
     // palette — the one nobody ships — cannot pass as Forge.
     assert.equal(ladder.day.skin, "forge", "the day rig is not on Forge");
     assert.equal(
-      ladder.night.surfaces.chrome,
-      computedHex(ladder.night.tokens.canvasBase),
+      sameColor(ladder.night.surfaces.chrome, ladder.night.tokens.canvasBase),
+      true,
       `the mat is not painting --canvas-base: ${ladder.night.surfaces.chrome} vs ${ladder.night.tokens.canvasBase}`,
     );
     assert.equal(
-      ladder.night.surfaces.page,
-      computedHex(ladder.night.tokens.background),
+      sameColor(ladder.night.surfaces.page, ladder.night.tokens.background),
+      true,
       `the sheet is not painting --background: ${ladder.night.surfaces.page} vs ${ladder.night.tokens.background}`,
     );
     assert.equal(
-      ladder.night.surfaces.card,
-      computedHex(ladder.night.tokens.bgPanel),
+      sameColor(ladder.night.surfaces.card, ladder.night.tokens.bgPanel),
+      true,
       `the card is not painting --bg-panel: ${ladder.night.surfaces.card} vs ${ladder.night.tokens.bgPanel}`,
     );
 

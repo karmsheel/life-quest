@@ -320,6 +320,36 @@ const bridge: Record<string, unknown> = {
         content: `Shell sidebar harness turn ${i + 1}`,
       })),
     ),
+  // The transcript the dock draws is the vault's session journal now; the
+  // gateway message list is the fallback for a chat the vault does not hold.
+  // Serve 40 settled turns from the journal so the transcript really overflows
+  // (the scroll-chrome claims need a region that scrolls). Without this stub the
+  // panel correctly treats the journal as unavailable and draws no transcript.
+  sessionJournalRead: () =>
+    ok({
+      status: "ready",
+      header: {
+        v: 1,
+        kind: "header",
+        sessionId: SESSION.id,
+        harness: "pi",
+        title: SESSION.title,
+        createdAt: 1_700_000_000_000,
+      },
+      turns: Array.from({ length: 40 }, (_, i) => ({
+        v: 1,
+        kind: "turn",
+        turnId: `harness-turn-${i + 1}`,
+        outcome: "done",
+        startedAt: 1_700_000_000_000 + i * 60_000,
+        settledAt: 1_700_000_030_000 + i * 60_000,
+        user: { text: `Shell sidebar harness turn ${i + 1}` },
+        answer: { text: "A transcript row the scrollbar claims can measure." },
+      })),
+      queue: [],
+      droppedTail: 0,
+    }),
+  sessionJournalStatus: () => ok({ status: "ready" }),
   onCompanionStream: () => () => {},
   // Mirrors the shipped window: overlay caption buttons, so the titlebar shows
   // its trailing cluster (theme, settings, chat) and not the fallback controls.
