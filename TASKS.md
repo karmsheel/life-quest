@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-06 · master `3fea78a`
+Last updated: 2026-12-07 · master `16bc63a9`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -34,6 +34,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-07 | A sync proves itself against a digital twin: the adapter transport's hosts move into `adapter-endpoints.ts`, the E2E seam can point both bases at a loopback twin (`e2e/twins/services.mjs`) that answers the Sheets v4 and Notion v1 routes, and `tests/adapters-twin-e2e.test.ts` drives link → mapping Decision → pull → local edit → push against it with the network refused. The run found the push writing column uuids as Notion property names and blanks as sheet cells; the sync's mapping now travels with the push, so the remote copy keeps its own column names | merge `16bc63a9` · `apps/desktop/e2e/artifacts/adapters-twin.json` |
 | 2026-12-06 | A routed page stops at `72rem` and centres, so an ultra-wide monitor buys mat instead of a 2,000px Customizations row; `AppShell` publishes `data-page-measure` from the route and only the **boards** keep the whole sheet — Dashboard pins, Task Manager columns, data tables, the page canvas, documents/journal, the Life Map and a review's page-and-deck | merge `3fea78a` · `apps/desktop/e2e/artifacts/layout-spacing.json`, `layout-spacing-measure-customizations.png`, `layout-spacing-measure-home-wide.png` |
 | 2026-12-05 | v0.4.4: the tree is licensed AGPL-3.0-or-later; a review interview starts its page out of context and gathers the period's sources in one tray; the vault refuses active content by the extension a file keeps and a books restore cannot empty a database it omits; Forge is rebuilt around one ember highlight with Nous day re-seated to its luminance; a companion's rewrite of the review rules waits in Decisions; a task card hands its brief to the agent unsent; an agent's database write names its writer and its note re-tag is judged by the areas it enters | tag `v0.4.4` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-05 | Forge is rebuilt around one ember highlight — neutral warm-grey structure, a deeper page → band → card → popover ladder and the ember spent on the primary/icons/selected row instead of every border — and Nous day is re-seated to Forge's luminance band (`#eaedf2` mat, `#edf0f4` quiet fill, `#c9d1d9` hairline) while its white sheet and blue inks stay | merge `0cfdee9` · `apps/desktop/e2e/artifacts/theme-palette.json`, `theme-palette-forge-night.png`, `theme-palette-forge-day.png`, `theme-palette-nous-day.png` |
