@@ -1056,10 +1056,24 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // An older main process, or an E2E stub that only knows the gateway, answers
       // nothing here. That is `missing`, not a crash: the vault read is an
       // addition to this path, never a requirement for it.
-      const stored =
-        storedRaw && typeof storedRaw === "object" && "ok" in storedRaw
-          ? storedRaw
-          : ({ ok: true as const, value: { status: "missing" as const, header: null, turns: [], queue: [], droppedTail: 0 } } satisfies { ok: true; value: SessionJournalRead });
+      // A bridge that only knows the gateway answers `ok(null)` for a read it has
+      // never heard of (every harness before the journal, and an older main on an
+      // upgraded renderer). `ok` alone is not proof of a record: the value has to
+      // be a journal read before its `status` can be named.
+      const storedIsJournalRead = (candidate: unknown): candidate is { ok: true; value: SessionJournalRead } =>
+        Boolean(
+          candidate &&
+            typeof candidate === "object" &&
+            "ok" in candidate &&
+            (candidate as { ok?: unknown }).ok === true &&
+            "value" in candidate &&
+            (candidate as { value?: unknown }).value &&
+            typeof (candidate as { value?: unknown }).value === "object" &&
+            typeof ((candidate as { value: { status?: unknown } }).value.status) === "string",
+        );
+      const stored = storedIsJournalRead(storedRaw)
+        ? storedRaw
+        : ({ ok: true as const, value: { status: "missing" as const, header: null, turns: [], queue: [], droppedTail: 0 } } satisfies { ok: true; value: SessionJournalRead });
       const storedStatus: SessionJournalStatus | null = stored.ok ? stored.value.status : null;
       if (stored.ok && (stored.value.status === "ready" || stored.value.status === "empty")) {
         applyJournal(id, stored.value);
