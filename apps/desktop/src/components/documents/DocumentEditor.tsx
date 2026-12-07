@@ -122,13 +122,6 @@ export function DocumentEditor({
     void load();
   }, [load]);
 
-  // After vault Reload / open / create: re-fetch and force-reset local draft.
-  useEffect(() => {
-    if (appliedGenerationRef.current === reloadGeneration) return;
-    appliedGenerationRef.current = reloadGeneration;
-    void load({ quiet: true });
-  }, [reloadGeneration, load]);
-
   const locked = document ? document.locked : false;
   const editable = document ? assertEditable(locked) : { ok: true as const };
   const isDirty = useMemo(() => {
@@ -136,6 +129,24 @@ export function DocumentEditor({
     if (titleDraft !== document.title) return true;
     return draft !== document.bodyMarkdown;
   }, [document, draft, titleDraft]);
+
+  // After vault Reload / open / create: re-fetch, but never over a draft the
+  // operator is still writing. Approving an unrelated Decision bumps the
+  // generation after 250 ms, and the old quiet reload replaced the editor's text
+  // with the file on disk — unsaved prose was deleted with no undo. A dirty
+  // draft now keeps its text and is told the document moved underneath it; the
+  // newer version arrives on the next explicit Reload (or a remount).
+  useEffect(() => {
+    if (appliedGenerationRef.current === reloadGeneration) return;
+    appliedGenerationRef.current = reloadGeneration;
+    if (isDirty) {
+      setActionMessage(
+        "This document changed elsewhere. Your unsaved edits are kept; save to replace the newer version, or leave and come back to take it.",
+      );
+      return;
+    }
+    void load({ quiet: true });
+  }, [reloadGeneration, load, isDirty]);
 
   async function persistBody(
     current: DoctrineDocument,
