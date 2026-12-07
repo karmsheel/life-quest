@@ -329,6 +329,39 @@ const JOURNAL_TURNS = [
   },
 ];
 
+/**
+ * The Decision record the journal's third turn filed. A turn carries only the
+ * ids; the inspector re-reads the records through `decisionList`, so this
+ * fixture is what proves the current-versus-proposed text came from the vault
+ * rather than from the fence body. The status is mutable so a rig can answer
+ * one and watch the band stop calling it pending.
+ */
+let DECISION_STATUS: "pending" | "approved" | "rejected" = "pending";
+const decisionRecord = () => ({
+  id: "decision-journal-1",
+  target: { type: "library" as const, id: "note-project-rule" },
+  domainSlugs: [] as string[],
+  status: DECISION_STATUS,
+  title: 'Library note — "Project rule"',
+  rationale: null,
+  proposedTitle: "Project rule",
+  previousTitle: null,
+  proposedBodyMarkdown: "Build at level 2 dev by default.",
+  previousBodyMarkdown: "Build at level 1 dev by default.",
+  proposedDomainSlugs: null,
+  previousDomainSlugs: null,
+  actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
+  createdAt: "2026-12-07T10:00:00.000Z",
+  resolvedAt: null,
+  reason: null,
+});
+(
+  window as unknown as {
+    __lqSetDecisionStatus: (status: "pending" | "approved" | "rejected") => void;
+  }
+).__lqSetDecisionStatus = (status) => {
+  DECISION_STATUS = status;
+};
 
 /**
  * Which capability descriptor this page should announce, chosen by `?caps=`:
@@ -743,6 +776,8 @@ type HarnessWindow = {
   __lqGatewayReads?: string[];
   /** Every Decision the turn's own card answered. */
   __lqDecisionResolves?: { id: string; resolution: string }[];
+  /** How many times the turn inspector read the Decisions list. */
+  __lqDecisionListReads?: number;
   /**
    * Every `companionSessionPatch` the panel made, in order: the durable
    * rename/pin/archive flags. The dock-chrome rig reads the title patch after
@@ -916,6 +951,12 @@ const bridge: Record<string, unknown> = {
         },
       }
     : {}),
+  // The inspector's read: the same list the Decisions inbox reads. The journal's
+  // third turn names this record in `decisionIds`.
+  decisionList: () => {
+    harness.__lqDecisionListReads = (harness.__lqDecisionListReads ?? 0) + 1;
+    return ok([decisionRecord()]);
+  },
   // The Decision card's answer, recorded so a driver can prove the turn's own
   // card resolves through `decisions:resolve` rather than a local flag.
   decisionResolve: (id: string, resolution: string) => {

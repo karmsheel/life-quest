@@ -12,7 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **LQ-UI-02 — the turn inspector.** branch `feat/turn-proposals` · scope: the chat
+  timeline's turn footer, the Decisions body it reuses, the chat-panel harness and
+  its own rig · proof: `apps/desktop/e2e/artifacts/turn-proposals.json` +
+  `turn-proposals-open.png`, driven by `tests/turn-proposals-e2e.test.ts` · plan:
+  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md),
+  LQ-UI-02. A turn that filed Decisions offers one collapsed band under its answer;
+  opening it lists those records with the current text beside the proposed text and
+  their status, read fresh on every open.
 
 ## Next
 

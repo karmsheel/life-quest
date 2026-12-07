@@ -2819,6 +2819,13 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       })
                       .catch(() => undefined);
                   }}
+                  goalName={(id) =>
+                    snapshot?.goals.find((goal) => goal.id === id)?.name ?? null
+                  }
+                  domainName={(slug) =>
+                    snapshot?.domains.find((domain) => domain.slug === slug)?.meta.name ??
+                    slug
+                  }
                 />
               </div>
             )}
