@@ -1043,11 +1043,32 @@ async function connectedWriteRefusal(
     return allow([rec.scope as string | null | undefined]);
   }
   // ── metrics ──────────────────────────────────────────────────────────────
-  if (name === "define_metric" || name === "log_metric") {
-    // Creating a definition and logging a dated event apply immediately (§10.6),
-    // and both write inside exactly one area. The grant must cover it; the
-    // per-call check runs before the engine, so a refused write never creates a
-    // definition file or a row.
+  if (name === "define_metric") {
+    // Creating a definition applies immediately (§10.6) and writes inside
+    // exactly one area, so the grant must cover it. The per-call check runs
+    // before the engine, so a refused write never creates a definition file.
+    if (!connectedWriteDomainsAllowed([rec.domainSlug as string | null | undefined], grant)) {
+      return grantRefusal("FORBIDDEN");
+    }
+    // A signals metric with `vault` scope counts EVERY area's captures, and
+    // `vault` is that scope's default (signal-metrics.ts, readSignalMetricFilter).
+    // A hire's grant is its own areas, so the only scope its definition may ask
+    // for is its own: `area`. Refused rather than silently coerced, because a
+    // coerced number would be reported to the operator as an all-areas total.
+    if (rec.source === "signals" && rec.signalScope !== "area") {
+      return {
+        error: {
+          code: "FORBIDDEN",
+          message:
+            'A signals metric may only count its own area: pass signalScope: "area". "vault" ' +
+            "spans every area's captures, which is outside this grant.",
+        },
+      };
+    }
+    return null;
+  }
+  if (name === "log_metric") {
+    // Logging one dated event is adding data, inside exactly one area.
     return allow([rec.domainSlug as string | null | undefined]);
   }
   if (name === "write_review" || name === "unlock_review") {

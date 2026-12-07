@@ -617,6 +617,45 @@ describe("connected agents read projects, pages and the Life-Chain inside their 
         })}, records ${(await countSignals()) - beforeRefusals}`,
       );
 
+      // ── 6. a signals metric may only count its own area ──────────────────
+      // `signalScope` defaults to "vault", and a vault-scoped signals metric
+      // counts EVERY area's captures. A one-area grant must not reach that
+      // number, so the definition is refused unless it scopes itself to its own
+      // area — refused rather than silently coerced, because a coerced number
+      // would be reported to the operator as an all-areas total.
+      const vaultScopedMetric = await callTool({ bearer: agentBearer }, "define_metric", {
+        domainSlug: "financial",
+        id: "captures-vault",
+        label: "Captures",
+        unit: "captures",
+        source: "signals",
+        aggregation: "count",
+      });
+      const areaScopedMetric = await callTool({ bearer: agentBearer }, "define_metric", {
+        domainSlug: "financial",
+        id: "captures-area",
+        label: "Financial captures",
+        unit: "captures",
+        source: "signals",
+        aggregation: "count",
+        signalScope: "area",
+      });
+      const refusedMetric = vaultScopedMetric as { error?: { code?: string } } | undefined;
+      const definedMetric = areaScopedMetric as {
+        metric?: { id?: string; signalScope?: string };
+      };
+      scenario(
+        "signals-metric-scoped-to-its-own-area",
+        refusedMetric?.error?.code === "FORBIDDEN" &&
+          definedMetric.metric?.id === "captures-area" &&
+          definedMetric.metric?.signalScope === "area" &&
+          !fs.existsSync(
+            path.join(vaultRoot, "domains", "financial", "metrics", "captures-vault.json"),
+          ),
+        `vault scope answered ${JSON.stringify(vaultScopedMetric).slice(0, 200)}, ` +
+          `area scope answered ${JSON.stringify(areaScopedMetric).slice(0, 200)}`,
+      );
+
       // ── the artifact, and the assertions on the artifact itself ──────────
       const report = {
         pass: true,
