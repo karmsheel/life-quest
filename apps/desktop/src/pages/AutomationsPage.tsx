@@ -119,7 +119,9 @@ function lastRunLine(record: AutomationRecord): string | null {
     minute: "2-digit",
   });
   const status =
-    record.lastRunStatus.charAt(0).toUpperCase() + record.lastRunStatus.slice(1);
+    record.lastRunStatus === "quiet"
+      ? "Nothing to report"
+      : record.lastRunStatus.charAt(0).toUpperCase() + record.lastRunStatus.slice(1);
   return `Last run ${when} · ${status}`;
 }
 

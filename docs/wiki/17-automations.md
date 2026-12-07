@@ -65,7 +65,7 @@ front of the agent."
 | **Manual** panel | A 2px panel whose head carries the count, holding jobs whose trigger is manual, with the description "Runs when you press its button, or Run now." |
 | **Scheduled** panel | A 2px panel whose head carries the count, holding jobs whose trigger is a schedule, with the description "Runs on its schedule while LifeQuest is open; a run missed while it was closed fires once when it returns." |
 | Automation row | A hairline-separated row, not an inset card: icon (click for manual, calendar for scheduled), name, **Paused** badge when disabled, description, meta line, and the row actions. |
-| Row meta | Trigger label (**Manual** or **Scheduled**), the schedule text (**Daily at 09:00**, **Mondays at 18:30**), the host (**Daily Journal** or **No page**), and a **Last run** line (for example, "Last run 29 Oct, 09:00 · Succeeded") once a scheduled run has been recorded. |
+| Row meta | Trigger label (**Manual** or **Scheduled**), the schedule text (**Daily at 09:00**, **Mondays at 18:30**), the host (**Daily Journal** or **No page**), and a **Last run** line (for example, "Last run 29 Oct, 09:00 · Succeeded", or "… · Nothing to report" after a quiet run) once a scheduled run has been recorded. |
 | Row actions | **Run now** (or **Opening…**), **Edit**, **Pause** / **Resume**, **Delete**. |
 | Inline editor | **Name**, **Page in context**, **Description**, **Trigger**, schedule fields, **Prompt**, **Enabled**, **Cancel**, **Save automation** (or **Saving…**), and **Delete** when editing an existing job. |
 | Errors | A page error above the shelf; a load error with **Retry**; a failed scheduled run's message under its row. |
@@ -128,6 +128,11 @@ updatedAt, lastRunAt, lastRunStatus, lastRunSessionId, lastError }`.
 - A scheduled run does **not** open the dock. It creates a chat session and streams the
   answer into it, and the chat waits in the thread and chat list. The visible signal on the
   shelf is the row's **Last run** line.
+- A run that finds nothing reports nothing: the hidden instruction tells the agent to answer
+  with the `lifequest-nothing-to-report` fence, and the app then archives that chat and
+  records the run as **quiet**. The row reads "Last run … · Nothing to report" and no unread
+  chat is left behind; the visible prompt is your own text, unchanged. Any other answer —
+  including one with no fence — leaves the chat in the list as before.
 - A schedule that is missing today's Daily Journal records a `skipped` run with "No Daily
   Journal for today." A run that cannot reach the companion records `failed` with its error;
   the row shows the error under the meta line, and the floor advances so a broken bridge does
@@ -140,7 +145,9 @@ updatedAt, lastRunAt, lastRunStatus, lastRunSessionId, lastError }`.
 - Results are chat turns: the answer lives in the active companion's transcript — the Pi
   session store when Pi is the companion, the Hermes profile when Hermes is — and the session
   id is recorded on the scheduled run. For a manual run, the dock is already on the chat; for
-  a scheduled one, open the chat from **Chats**.
+  a scheduled one, open the chat from **Chats**. A quiet run's chat is archived, so it does
+  not sit among the live ones as unread; it stays in the chat list's archive view, and the
+  shelf's **Last run** line still says the run happened.
 - The error surfaces on this page are the load error with **Retry**, a page error for the
   action you took (no Daily Journal, a save validation failure, a chat that could not be
   created), and a failed scheduled run's message under its row.

@@ -3,7 +3,9 @@ import {
   AUTOMATIONS_CHANGED_EVENT,
   automationContextFor,
   automationIsDue,
+  isQuietRun,
   notifyAutomationsChanged,
+  quietRunInstruction,
   renderAutomationPrompt,
   type AutomationRecord,
 } from "@/lib/automations";
@@ -42,6 +44,10 @@ export function AutomationScheduler() {
       const prompt = renderAutomationPrompt(record.prompt, { date, dateLabel });
       let context: string | undefined;
 
+      // The quiet-run instruction rides the hidden context, never the visible
+      // prompt: the operator's words are the job, and the rule for when a run
+      // says nothing is the app's.
+      const instruction = quietRunInstruction();
       if (record.host === "daily-note") {
         const note = await api().dailyNoteGet(date);
         const body = note.ok ? note.value.bodyMarkdown : "";
@@ -76,7 +82,7 @@ export function AutomationScheduler() {
           aboutMe,
           locked: false,
           vaultOpen: true,
-          ...(context ? { automationContext: context } : {}),
+          automationContext: context ? `${context}\n\n${instruction}` : instruction,
         },
         runtime: null,
         receiptRelPath: null,
@@ -86,6 +92,27 @@ export function AutomationScheduler() {
           status: "failed",
           sessionId: created.value.id,
           error: result.error,
+        });
+        return;
+      }
+      // A run that found nothing archives its own chat and says so in the
+      // shelf's last-run line. The read is the settled transcript; if it cannot
+      // be read, the chat stays visible rather than being hidden on a guess.
+      const transcript = await Promise.resolve()
+        .then(() => api().companionSessionMessages(created.value.id))
+        .catch(() => null);
+      const quiet =
+        transcript?.ok === true &&
+        transcript.value.some(
+          (message) => message.role === "assistant" && isQuietRun(message.content),
+        );
+      if (quiet) {
+        await Promise.resolve()
+          .then(() => api().companionSessionPatch(created.value.id, { archived: true }))
+          .catch(() => undefined);
+        await api().automationMarkRun(record.id, {
+          status: "quiet",
+          sessionId: created.value.id,
         });
         return;
       }

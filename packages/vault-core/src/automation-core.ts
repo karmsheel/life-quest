@@ -31,7 +31,7 @@ export type AutomationTrigger =
       weekday: number | null;
     };
 
-export type AutomationRunStatus = "succeeded" | "failed" | "skipped";
+export type AutomationRunStatus = "succeeded" | "failed" | "skipped" | "quiet";
 
 export type AutomationRecord = {
   id: string;
@@ -83,6 +83,7 @@ export const AUTOMATION_RUN_STATUSES: AutomationRunStatus[] = [
   "succeeded",
   "failed",
   "skipped",
+  "quiet",
 ];
 
 /** The built-in's stable id, so the Daily Note's first button never moves. */
@@ -264,6 +265,35 @@ export function renderAutomationPrompt(
   return prompt
     .replaceAll("{{dateLabel}}", when.dateLabel)
     .replaceAll("{{date}}", when.date);
+}
+
+/**
+ * The fence an automation run uses to say it found nothing worth reporting.
+ *
+ * A scheduled job that always leaves a chat turns the shelf into an unread pile;
+ * a quiet week should cost the operator nothing. The instruction rides the run's
+ * hidden context — the visible prompt is the operator's own and stays exactly as
+ * written — and a reply carrying this fence is archived instead of left waiting.
+ * It is a fence, like the Decision fence, so the wire format is something the
+ * agent is told to write rather than a phrase it might happen to use.
+ */
+export const QUIET_RUN_FENCE = "lifequest-nothing-to-report";
+
+const QUIET_RUN_RE = /```lifequest-nothing-to-report[^\S\n]*\r?\n([\s\S]*?)```/;
+
+export function isQuietRun(answer: string): boolean {
+  return QUIET_RUN_RE.test(answer);
+}
+
+/** The hidden instructions that let a run stay quiet. */
+export function quietRunInstruction(): string {
+  return [
+    "AUTOMATION RUN — report only when something changed.",
+    "If this run found nothing worth telling the operator, answer with exactly this fence and no other words:",
+    "```" + QUIET_RUN_FENCE,
+    "```",
+    "Otherwise answer normally: every other reply is left in the chat for the operator to read.",
+  ].join("\n");
 }
 
 /**

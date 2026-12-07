@@ -48,6 +48,7 @@ import {
   type AutomationInput,
   type AutomationRecord,
 } from "@lifequest/vault-core/pure";
+import { QUIET_RUN_FENCE } from "@/lib/automations";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import AutomationsPage from "@/pages/AutomationsPage";
@@ -62,6 +63,13 @@ import type { HermesSession } from "@/vite-env";
 import "@/styles/global.css";
 
 const skinName = applyAppSkin("dark");
+
+/**
+ * `?quiet=1` makes the scheduled run's answer carry the nothing-to-report
+ * fence. Everything else in the page is the shipped one; the mode only decides
+ * what the companion said, which is the input to the behaviour under test.
+ */
+const QUIET_MODE = new URLSearchParams(window.location.search).has("quiet");
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
@@ -97,6 +105,8 @@ type HarnessWindow = Window & {
   automationUpdateCalls?: { id: string; input: AutomationInput }[];
   automationDeleteCalls?: string[];
   automationMarkCalls?: { id: string; patch: Record<string, unknown> }[];
+  /** Every `companionSessionPatch` the page made (the quiet run archives its chat). */
+  automationQuietPatchCalls?: { id: string; patch: Record<string, unknown> }[];
   /** Add a scheduled record that is already due, then let the scheduler see it. */
   automationSeedScheduled?: () => void;
 };
@@ -109,6 +119,7 @@ harness.automationCreateCalls = [];
 harness.automationUpdateCalls = [];
 harness.automationDeleteCalls = [];
 harness.automationMarkCalls = [];
+harness.automationQuietPatchCalls = [];
 
 /*
  * The chat memory the app keeps in the profile decides what the dock lands on
@@ -397,6 +408,24 @@ const bridge: Record<string, unknown> = {
         at: message.at,
       })),
     ),
+  // A quiet run archives the chat it just made; the page's own rename/pin path
+  // uses this too, so the stub applies the patch to the fixture row.
+  companionSessionPatch: (id: string, patch: Record<string, unknown>) => {
+    harness.automationQuietPatchCalls?.push({ id, patch });
+    const row = sessions.find((session) => session.id === id);
+    if (row) Object.assign(row, patch);
+    return ok(
+      row ?? {
+        id,
+        title: "",
+        preview: null,
+        lastActive: 0,
+        pinned: false,
+        archived: false,
+        revision: 0,
+      },
+    );
+  },
   onCompanionStream: () => () => {},
   // The rail reads the pending-Decision list on mount and on the vault's change
   // signal; the snapshot above carries none, so the live read answers the same.
@@ -405,9 +434,22 @@ const bridge: Record<string, unknown> = {
     harness.automationChatCalls?.push(payload);
     const messages = storedMessages.get(payload.sessionId) ?? [];
     messages.push({ role: "user", content: payload.input, at: Date.now() });
+    if (QUIET_MODE) {
+      messages.push({
+        role: "assistant",
+        content: "```" + QUIET_RUN_FENCE + "\n```",
+        at: Date.now(),
+      });
+    }
     storedMessages.set(payload.sessionId, messages);
     return Promise.resolve(ok(true));
   },
+  // The dock reads the vault's session journal before the gateway and writes
+  // each settled turn back to it. The chat here is a gateway stub, so the
+  // journal answers "nothing yet" and accepts the write — the same shape the
+  // shipped main gives a chat it has not seen.
+  sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
+  sessionJournalAppend: () => Promise.resolve(ok({ headerWritten: true })),
   dailyNoteGet: (date: string) => {
     const note = journal.get(date);
     return Promise.resolve(note ? ok(note) : fail("Daily note not found"));

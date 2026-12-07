@@ -12,7 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **LQ-UX-04 — loops that stay quiet.** branch `feat/quiet-automations` · scope: the
+  automation run status, the scheduler's hidden context and transcript read, the shelf's
+  last-run line · proof: `apps/desktop/e2e/artifacts/quiet-automation.json` + `.png`, driven
+  by `tests/quiet-automation-e2e.test.ts` · plan:
+  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UX-04.
+  A scheduled run that finds nothing answers with a `lifequest-nothing-to-report` fence; the
+  app archives that chat and records the run as **quiet**, and the row says **Nothing to
+  report**. The visible prompt is unchanged; the instruction rides the hidden context.
 
 ## Next
 
