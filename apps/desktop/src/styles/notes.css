@@ -1628,6 +1628,9 @@
      so folding it is one flag rather than two sizes to keep in step. */
   --review-index-width: 10.5rem;
   --review-index-gap: 1.5rem;
+  /* The reading column's measure: 64rem, opened to 80rem where the sheet has
+     that much room (the wide rule below). */
+  --review-column-max: 64rem;
   width: 100%;
   /* The page is its own container so the deck can choose an arrangement from the
      room the sheet has — not from the window, which the chat dock shares. */
@@ -1640,7 +1643,7 @@
 
 .review-page-layout__inner {
   display: grid;
-  grid-template-columns: var(--review-index-width) minmax(0, 64rem);
+  grid-template-columns: var(--review-index-width) minmax(0, var(--review-column-max));
   grid-template-rows: auto auto;
   grid-template-areas:
     ". header"
@@ -1694,7 +1697,10 @@
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  width: 100%;
+  /* Its own column's width, not the track's: in the wide arrangement the track is
+     the whole gutter and the index hugs its leading edge. */
+  width: var(--review-index-width);
+  max-width: 100%;
   min-width: 0;
   align-self: start;
   position: sticky;
@@ -2193,9 +2199,31 @@
   }
 }
 
+/* A sheet wide enough to have gutters either side of the reading measure puts the
+   index IN the leading gutter: flush with the page's left edge, its cap on the
+   checklist's cap line, and the document exactly where the centred column was.
+   The threshold is arithmetic, not taste: 80rem of column plus two gaps plus two
+   index columns (80 + 2x1.5 + 2x10.5 = 104rem). Narrower than that and the gutter
+   could not hold the index, so the index takes a column beside the column instead
+   — the two together centred, which is what a laptop window gets. */
+@container (min-width: 104rem) {
+  .review-page-layout__inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--review-column-max)) minmax(0, 1fr);
+    /* The index starts on the PAGE's row, not the header's: its cap is the
+       checklist's cap line, and the header row above it is spare. */
+    grid-template-areas:
+      ". header ."
+      "aside page .";
+  }
+
+  .review-history {
+    justify-self: start;
+  }
+}
+
 @container (min-width: 90rem) {
   .review-page-layout__inner {
-    grid-template-columns: var(--review-index-width) minmax(0, 80rem);
+    --review-column-max: 80rem;
   }
 
   .review-page-layout__inner > .review-page__header {

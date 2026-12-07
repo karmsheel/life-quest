@@ -22,6 +22,8 @@
  *                         grid the operator chooses another week from
  *   review-index-collapsed.png  the period index folded away: the toggle alone,
  *                         the column narrowed, and the document taking the room
+ *   review-index-flush.png  a monitor with gutters: the index flush in the
+ *                         leading one, the document still centred
  *   review-life-ready.png after the last area was completed: every area card Complete,
  *                         the Progress line says every area is reviewed
  *   review-daily.png      the daily review: one general review, no tabs
@@ -169,6 +171,13 @@ const DEFAULT_SIZE = { width: 1440, height: 900 };
  * as one centred block rather than as a page with a panel bolted to an edge.
  */
 const WIDE_SIZE = { width: 1800, height: 1000 };
+/**
+ * A monitor wide enough for gutters: the operator's own screen is ~2100 CSS px,
+ * and that is the width where the period index can sit IN the leading gutter,
+ * flush with the page's edge, with the reading column still centred. Below it
+ * there is no gutter to sit in, so the index takes a column beside the column.
+ */
+const GUTTER_SIZE = { width: 2200, height: 1100 };
 /** Narrower than the 48rem page plus the 17rem rail: this sheet must stack. */
 const NARROW_SIZE = { width: 900, height: 900 };
 
@@ -1116,18 +1125,38 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
       `${when}: the checklist starts at ${report.railLeft}, not to the right of the column's ${report.pageRight} with a gap (gap ${report.gap}px)`,
     );
   }
-  const pairLeft = report.indexLeft ?? report.pageLeft;
-  const pairCentre =
-    pairLeft !== null && report.railRight !== null
-      ? (pairLeft + report.railRight) / 2
-      : null;
-  const offBy =
-    pairCentre === null || report.innerCentre === null
-      ? null
-      : pairCentre - report.innerCentre;
-  if (offBy === null || Math.abs(offBy) > 2) {
+  // Two shapes are legitimate on a wide sheet, and both keep the block on the
+  // sheet's centre line rather than hung off an edge:
+  //   · gutters wide enough for it — the index IS the leading gutter, flush with
+  //     the page's edge, and the reading column is centred between them;
+  //   · no gutter — the index takes a column beside the column and the two are
+  //     centred together.
+  // What must never happen is an index floating somewhere in between.
+  if (report.indexLeft === null || report.innerLeft === null) {
+    failure(`${when}: the period index beside the page could not be measured`);
+  } else {
+    const flush = report.indexLeft - report.innerLeft;
+    if (flush < -1) {
+      failure(`${when}: the index starts ${flush}px before the page's leading edge`);
+    }
+    const pageCentre =
+      report.pageLeft !== null && report.pageRight !== null
+        ? (report.pageLeft + report.pageRight) / 2
+        : null;
+    const pairCentre =
+      report.pageRight !== null ? (report.indexLeft + report.pageRight) / 2 : null;
+    const centre = flush <= 2 ? pageCentre : pairCentre;
+    const offBy =
+      centre === null || report.innerCentre === null ? null : centre - report.innerCentre;
+    const what = flush <= 2 ? "reading column" : "index+column block";
+    if (offBy === null || Math.abs(offBy) > 2) {
+      failure(`${when}: the ${what}'s centre is ${centre}, ${offBy}px from the sheet's padded centre`);
+    }
+  }
+  // The index ends before the column starts, with the stylesheet's own gap.
+  if (report.indexGap !== null && report.indexGap < INDEX_GAP_MIN) {
     failure(
-      `${when}: the index+page+checklist block's centre is ${pairCentre}, ${offBy}px from the page's padded centre ${report.innerCentre}`,
+      `${when}: the index ends ${report.indexGap}px from the column — it is not a column of its own`,
     );
   }
   // Every part of the page rides the column: a centred title over a body run
@@ -1145,9 +1174,8 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
       );
     }
   }
-  // Inside the page's padding the block is centred: the leftover room is empty
-  // page on both sides of it, split evenly. The block starts at the INDEX's
-  // leading edge, not the column's — the index is part of the page now.
+  // The index is the block's leading edge, and it is flush with the sheet's
+  // padding; what is left over is the trailing gutter.
   const before =
     report.indexLeft !== null && report.innerLeft !== null
       ? report.indexLeft - report.innerLeft
@@ -1175,14 +1203,12 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
     inner: layout?.inner ?? null,
   };
   if (spareFloor > 0) {
-    if (!(before > spareFloor) || !(after > spareFloor)) {
-      failure(
-        `${when}: the pair did not leave its window's spare room as page on both sides (${before}px before, ${after}px after)`,
-      );
+    if (before > 2) {
+      failure(`${when}: the index is ${before}px in from the page's edge, not flush`);
     }
-    if (Math.abs(before - after) > 2) {
+    if (!(after > spareFloor)) {
       failure(
-        `${when}: the room around the pair is lopsided — ${before}px before it and ${after}px after it`,
+        `${when}: the window's spare room did not stay as a trailing gutter (${after}px after the column)`,
       );
     }
   }
@@ -1900,6 +1926,54 @@ async function main() {
   checks.wide = wide;
   checks.wideCentering = assertDeckRail(wide.layout, "in a wide window");
   await shot(win, "review-wide.png");
+
+  // ── 2b. a monitor with gutters: the index goes flush into the leading one ──
+  // Past 104rem the sheet has empty page either side of the reading column, and
+  // that gutter is where the index belongs: flush with the page's leading edge,
+  // its cap on the checklist's cap line, and the document exactly where it was.
+  win.setContentSize(GUTTER_SIZE.width, GUTTER_SIZE.height);
+  await waitFor(
+    win,
+    `(document.querySelector(".shell__content")?.clientWidth ?? 0) > 1700`,
+    "the sheet to take the wide monitor",
+  );
+  await frames(win);
+  const gutter = await sample(win);
+  checks.gutter = gutter;
+  const gutterLayout = layoutReport(gutter.layout);
+  checks.gutterBlock = gutterLayout;
+  const gutterFlush =
+    gutterLayout.indexLeft !== null && gutterLayout.innerLeft !== null
+      ? gutterLayout.indexLeft - gutterLayout.innerLeft
+      : null;
+  if (gutterFlush === null) {
+    failure("on a wide monitor: the index and the sheet's padding could not be measured");
+  } else {
+    if (gutterFlush < -1 || gutterFlush > 2) {
+      failure(
+        `on a wide monitor the index starts ${gutterFlush}px in from the page's leading edge — not flush with it`,
+      );
+    }
+    const pageCentre =
+      gutterLayout.pageLeft !== null && gutterLayout.pageRight !== null
+        ? (gutterLayout.pageLeft + gutterLayout.pageRight) / 2
+        : null;
+    if (
+      pageCentre === null ||
+      gutterLayout.innerCentre === null ||
+      Math.abs(pageCentre - gutterLayout.innerCentre) > 2
+    ) {
+      failure(
+        `on a wide monitor the index pushed the reading column off the sheet's centre (${pageCentre} vs ${gutterLayout.innerCentre})`,
+      );
+    }
+    if (gutter.index?.capTop !== null && gutter.index?.deckCapTop !== null) {
+      if (Math.abs(Number(gutter.index?.capTop) - Number(gutter.index?.deckCapTop)) > 2) {
+        failure("on a wide monitor the index's cap left the checklist's cap line");
+      }
+    }
+  }
+  await shot(win, "review-index-flush.png");
 
   // ── 3. a narrow window: the one column takes the room it has ──────────────
   win.setContentSize(NARROW_SIZE.width, NARROW_SIZE.height);

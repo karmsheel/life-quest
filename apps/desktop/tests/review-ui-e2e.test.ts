@@ -44,6 +44,7 @@ const SHOTS = [
   "review-chat-sidebar.png",
   "review-calendar.png",
   "review-index-collapsed.png",
+  "review-index-flush.png",
   "review-rules.png",
   "review-wide.png",
   "review-deck.png",
@@ -1034,6 +1035,41 @@ describe("review ui e2e", () => {
     assert.ok(
       Number(wide.gap) >= 15,
       `in a wide window the deck starts ${wide.gap}px after the document — it is not a rail beside it`,
+    );
+    // ── a monitor with gutters: the index is flush in the leading one ───────
+    const gutterBlock = report.checks.gutterBlock;
+    assert.ok(gutterBlock, "the wide-monitor layout could not be read");
+    const gutterFlush = Number(gutterBlock.indexLeft) - Number(gutterBlock.innerLeft);
+    assert.ok(
+      gutterFlush >= -1 && gutterFlush <= 2,
+      `on a wide monitor the index starts ${gutterFlush}px in from the page's leading edge`,
+    );
+    const gutterPageCentre = (Number(gutterBlock.pageLeft) + Number(gutterBlock.pageRight)) / 2;
+    assert.ok(
+      Math.abs(gutterPageCentre - Number(gutterBlock.innerCentre)) <= 2,
+      "on a wide monitor the index pushed the reading column off the sheet's centre",
+    );
+    assert.ok(
+      Number(gutterBlock.indexGap) >= 16,
+      "on a wide monitor the index sits on the column instead of in the gutter",
+    );
+
+    // The index is on the page's leading edge and the block is on the sheet's
+    // centre line: either the index is the leading gutter (and the column is
+    // centred between the gutters), or the two are centred together.
+    const wideFlush = Number(wide.indexLeft) - Number(wide.innerLeft);
+    assert.ok(wideFlush >= -1, `in a wide window the index starts ${wideFlush}px before the page`);
+    assert.ok(
+      Number(wide.indexGap) >= 16,
+      `in a wide window the index ends ${wide.indexGap}px from the column — not a column of its own`,
+    );
+    const wideCentre =
+      wideFlush <= 2
+        ? (Number(wide.pageLeft) + Number(wide.pageRight)) / 2
+        : (Number(wide.indexLeft) + Number(wide.pageRight)) / 2;
+    assert.ok(
+      Math.abs(wideCentre - Number(wide.innerCentre)) <= 2,
+      `in a wide window the index+column block is off the sheet's centre by ${wideCentre - Number(wide.innerCentre)}px`,
     );
 
     // ── the dock open: the sheet is cramped, so the column narrows ──────────

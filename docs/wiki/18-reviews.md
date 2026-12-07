@@ -117,13 +117,17 @@ without a navigation; a write to a page you are not looking at updates that tab'
 status.
 
 The page is one block: the eyebrow and the period heading with its calendar key
-sit across the top of the reading column, and beside that column — flush with the
-sheet's leading edge, its cap on the checklist's cap line — is the **Reviews**
-index. Under the heading the deck and the document share the sheet. Where the
-sheet has room the block opens to 80rem and the document keeps its 64rem reading
-measure with the deck as a 21rem rail on its right; where it does not, the deck
-sits above the document and the column simply takes the room the sheet has. On
-Daily, which has no deck, the column is the 64rem measure alone.
+sit across the top of the reading column, and on the page's leading edge — its cap
+on the checklist's cap line — is the **Reviews** index. On a monitor wide enough
+for gutters either side of the reading column the index sits in the leading one,
+flush with the page's edge, and the document stays exactly where the centred
+column was; on a narrower sheet it takes a column of its own beside the document
+and the two are centred together. Under the heading the deck and the document
+share the sheet. Where the sheet has room the block opens to 80rem and the
+document keeps its 64rem reading measure with the deck as a 21rem rail on its
+right; where it does not, the deck sits above the document and the column simply
+takes the room the sheet has. On Daily, which has no deck, the column is the
+64rem measure alone.
 
 ### Starting, completing and unlocking a page
 
