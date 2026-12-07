@@ -620,3 +620,4 @@ export { phoneMetric } from "./phone-metric.ts";
 export { readPhoneStudio } from "./phone-studio.ts";
 
 export { PHONE_TOOL_DEFS, executePhoneTool } from "./phone-tools.ts";
+export * from "./search.ts";

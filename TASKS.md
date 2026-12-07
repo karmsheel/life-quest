@@ -12,7 +12,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **LQ-UI-06 — the command palette (in progress).** branch `feat/vault-search` · engine landed:
+  `packages/vault-core/src/search.ts` builds one title index — notes, doctrine, pages,
+  projects, goals, tasks, reviews, daily notes and ideal states — and `searchEntries` ranks it;
+  `tests/search-engine-e2e.test.ts` proves every kind, every route, the ranking and that a
+  build writes nothing. Still to do on this branch: the `Mod+K` IPC and palette, the deep
+  links the list screens need to open a result (`/documents?note=`, `/goals?goal=`,
+  `/documents/daily-journal?date=`, `/review/:cadence?period=`, `/ideal-state?doc=`,
+  `/act?task=`), and database rows as the last source.
 
 ## Next
 
