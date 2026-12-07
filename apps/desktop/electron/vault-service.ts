@@ -7,6 +7,7 @@ import {
   appendLog,
   assertPhysicalContainment,
   archiveDomain,
+  buildSearchIndex,
   collectImpliedTurn,
   COMPANION_ACTOR,
   createDatabase,
@@ -35,6 +36,9 @@ import {
   fileImpliedChanges,
   getDailyNote,
   readCompanionBrief,
+  searchEntries,
+  type SearchEntry,
+  type SearchHit,
   getDatabase,
   getDocument,
   getIdealState,
@@ -1601,6 +1605,35 @@ export async function financeSaveAssumptionSet(input: {
  * directory. The cache is invalidated by the app's own change signal, which is
  * what keeps it a live reader rather than a second source of truth.
  */
+/**
+ * The palette's read: the vault's searchable titles, ranked for one query.
+ *
+ * The build is lazy and held for a short while, so typing does not re-read the
+ * vault on every keystroke; `refresh` is for opening the palette, where the
+ * operator expects a note they just renamed to be found under its new title.
+ * A build reads files only and never blocks a vault open: nothing here runs
+ * until the first query.
+ */
+const SEARCH_TTL_MS = 15_000;
+let searchCache: { root: string; at: number; entries: SearchEntry[] } | null = null;
+
+export async function searchVault(
+  query: string,
+  refresh = false,
+): Promise<Result<SearchHit[]>> {
+  const root = currentRoot;
+  if (root === null) return noVaultError<SearchHit[]>();
+  const fresh =
+    !refresh &&
+    searchCache?.root === root &&
+    Date.now() - searchCache.at < SEARCH_TTL_MS;
+  if (!fresh) {
+    const entries = await buildSearchIndex(root);
+    searchCache = { root, at: Date.now(), entries };
+  }
+  return { ok: true, value: searchEntries(searchCache!.entries, query) };
+}
+
 export async function decisionList(): Promise<Result<DecisionRecord[]>> {
   const root = currentRoot;
   if (root === null) return noVaultError<DecisionRecord[]>();
