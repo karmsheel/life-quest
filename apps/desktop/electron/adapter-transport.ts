@@ -1,9 +1,49 @@
 import type { AdapterKind, AdapterTransport, Result, RemotePull } from "@lifequest/vault-core";
+import { adapterBaseUrls } from "./adapter-endpoints.ts";
 
 const FETCH_TIMEOUT_MS = 15_000;
 
 function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
   return fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+}
+
+/**
+ * A Sheets v4 `values` URL for one spreadsheet. The base comes from
+ * `adapter-endpoints.ts` rather than a literal host, so the E2E seam can point
+ * this transport at a digital twin and a sync can be proven offline.
+ */
+function sheetValuesUrl(spreadsheetId: string, tail: string): string {
+  return `${adapterBaseUrls().googleSheet}/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${tail}`;
+}
+
+/** A Notion v1 URL. Same reason as `sheetValuesUrl`. */
+function notionUrl(pathname: string): string {
+  return `${adapterBaseUrls().notion}/v1/${pathname}`;
+}
+
+/**
+ * Row cells keyed by the REMOTE's own column name.
+ *
+ * A vault row is keyed by column id (`randomUUID()`), and the remote knows its
+ * columns by the source name the mapping recorded. A push that skipped this
+ * translation wrote uuid property names into Notion and blanks into the sheet,
+ * so the round trip damaged the remote copy while the sync reported success.
+ *
+ * No mapping (a caller that never pulled) leaves the cells as they came: the
+ * keys are then the remote's names by construction.
+ */
+function cellsBySource(
+  cells: Record<string, string>,
+  columns?: Array<{ source: string; columnId: string }>,
+): Record<string, string> {
+  if (!columns || columns.length === 0) return cells;
+  const bySource: Record<string, string> = {};
+  for (const { source, columnId } of columns) {
+    if (!source) continue;
+    const value = cells[columnId];
+    bySource[source] = value == null ? "" : String(value);
+  }
+  return bySource;
 }
 
 // KAR-59 adapter transport — real HTTP lives only here.
@@ -37,13 +77,26 @@ export const adapterTransport: AdapterTransport = {
     secret: string;
     externalId: string;
     cells: Record<string, string>;
+    columns?: Array<{ source: string; columnId: string }>;
   }): Promise<Result<true>> {
     try {
       if (input.kind === "google-sheet") {
-        return pushGoogleSheet(input.bindingId, input.secret, input.externalId, input.cells);
+        return pushGoogleSheet(
+          input.bindingId,
+          input.secret,
+          input.externalId,
+          input.cells,
+          input.columns,
+        );
       }
       if (input.kind === "notion") {
-        return pushNotion(input.bindingId, input.secret, input.externalId, input.cells);
+        return pushNotion(
+          input.bindingId,
+          input.secret,
+          input.externalId,
+          input.cells,
+          input.columns,
+        );
       }
       if (input.kind === "url") {
         return pushUrl(input.secret, input.externalId, input.cells);
@@ -84,7 +137,7 @@ async function pullGoogleSheet(
   spreadsheetId: string,
   token: string,
 ): Promise<Result<RemotePull>> {
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/A1:ZZ`;
+  const url = sheetValuesUrl(spreadsheetId, "A1:ZZ");
   const res = await fetchWithTimeout(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -123,9 +176,10 @@ async function pushGoogleSheet(
   token: string,
   externalId: string,
   cells: Record<string, string>,
+  columns?: Array<{ source: string; columnId: string }>,
 ): Promise<Result<true>> {
   // Find the row by external_id column, then update it
-  const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/A1:ZZ`;
+  const readUrl = sheetValuesUrl(spreadsheetId, "A1:ZZ");
   const readRes = await fetchWithTimeout(readUrl, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -152,8 +206,11 @@ async function pushGoogleSheet(
 
   // Update the row
   const range = `A${rowIdx + 1}:${String.fromCharCode(65 + headers.length - 1)}${rowIdx + 1}`;
-  const updateUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueInputOption=RAW`;
-  const body = { values: [headers.map((h) => cells[h] ?? "")] };
+  const updateUrl = sheetValuesUrl(spreadsheetId, `${range}?valueInputOption=RAW`);
+  const bySource = cellsBySource(cells, columns);
+  // The header order is the remote's, so each value is looked up by the name
+  // that row of the sheet carries — never by position.
+  const body = { values: [headers.map((h) => bySource[h] ?? "")] };
   const updateRes = await fetchWithTimeout(updateUrl, {
     method: "PUT",
     headers: {
@@ -174,7 +231,7 @@ async function pullNotion(
   databaseId: string,
   token: string,
 ): Promise<Result<RemotePull>> {
-  const url = `https://api.notion.com/v1/databases/${encodeURIComponent(databaseId)}/query`;
+  const url = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
   const res = await fetchWithTimeout(url, {
     method: "POST",
     headers: {
@@ -239,9 +296,10 @@ async function pushNotion(
   token: string,
   externalId: string,
   cells: Record<string, string>,
+  columns?: Array<{ source: string; columnId: string }>,
 ): Promise<Result<true>> {
   // Find the page by external_id property
-  const searchUrl = `https://api.notion.com/v1/databases/${encodeURIComponent(databaseId)}/query`;
+  const searchUrl = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
   const searchRes = await fetchWithTimeout(searchUrl, {
     method: "POST",
     headers: {
@@ -267,13 +325,15 @@ async function pushNotion(
   }
   const pageId = searchData.results[0]!.id;
 
-  // Build properties update
+  // Property names are the remote's; the values arrive keyed by column id.
+  // `content` is typed as a string by Notion, and a number cell (an amount)
+  // reached it as a raw number before this.
   const properties: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(cells)) {
-    properties[key] = { rich_text: [{ text: { content: value } }] };
+  for (const [key, value] of Object.entries(cellsBySource(cells, columns))) {
+    properties[key] = { rich_text: [{ text: { content: String(value) } }] };
   }
 
-  const updateUrl = `https://api.notion.com/v1/pages/${encodeURIComponent(pageId)}`;
+  const updateUrl = notionUrl(`pages/${encodeURIComponent(pageId)}`);
   const updateRes = await fetchWithTimeout(updateUrl, {
     method: "PATCH",
     headers: {
@@ -294,7 +354,7 @@ async function deleteNotion(
   token: string,
   externalId: string,
 ): Promise<Result<true>> {
-  const searchUrl = `https://api.notion.com/v1/databases/${encodeURIComponent(databaseId)}/query`;
+  const searchUrl = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
   const searchRes = await fetchWithTimeout(searchUrl, {
     method: "POST",
     headers: {
@@ -320,7 +380,7 @@ async function deleteNotion(
   }
   const pageId = searchData.results[0]!.id;
 
-  const archiveUrl = `https://api.notion.com/v1/pages/${encodeURIComponent(pageId)}`;
+  const archiveUrl = notionUrl(`pages/${encodeURIComponent(pageId)}`);
   const archiveRes = await fetchWithTimeout(archiveUrl, {
     method: "PATCH",
     headers: {

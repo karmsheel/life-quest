@@ -609,12 +609,16 @@ export async function syncDatabase(
           };
           result.pulled += 1;
         } else if (localChanged && !remoteChanged) {
+          // The mapping travels with the push: row cells are keyed by column id,
+          // and the remote knows its columns by source name. Without it the
+          // transport writes uuid property names and blank sheet cells.
           const pushRes = await deps.transport.pushRow({
             kind: db.adapter.kind,
             bindingId: db.adapter.bindingId,
             secret,
             externalId,
             cells: localCells as Record<string, string>,
+            columns: mapping.columns,
           });
           if (pushRes.ok) {
             result.pushed += 1;
@@ -676,6 +680,7 @@ export async function syncDatabase(
             secret,
             externalId: item.externalId,
             cells: item.cells as Record<string, string>,
+            columns: mapping.columns,
           });
           if (pushRes.ok) {
             result.pushed += 1;

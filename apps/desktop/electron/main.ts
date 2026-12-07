@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 // enough that the cost is irrelevant. A no-op on Windows, which has no /dev/shm.
 app.commandLine.appendSwitch("disable-dev-shm-usage");
 import { stopMcp, setMcpPorts } from "./mcp-server.js";
+import { setAdapterBaseUrls } from "./adapter-endpoints.ts";
 import {
   channelMayChangeData,
   noteDataChanged,
@@ -149,6 +150,13 @@ const E2E: {
    */
   streamIdleMs?: number;
   /**
+   * Where the adapter transport dials, for the digital-twin rig: a loopback
+   * server that answers the Sheets v4 and Notion v1 routes, so a sync can be
+   * proven offline. Absent everywhere else, and the product's bases are the
+   * shipped hosts (`adapter-endpoints.ts`).
+   */
+  adapters?: { googleSheet?: string; notion?: string };
+  /**
    * Where the install's bytes are allowed to come from. Present only for the
    * auto-update rig, which serves them over loopback; the product leaves the
    * policy at GitHub over https.
@@ -212,6 +220,7 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         };
         themeImportSources?: unknown;
         themeBackgroundSources?: unknown;
+        adapters?: { googleSheet?: unknown; notion?: unknown };
       };
       if (typeof parsed.userData === "string" && parsed.userData.trim()) {
         // Realpath, not the string: `userData` must be absolute and existing
@@ -313,6 +322,19 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         );
         if (absolute.length > 0) E2E.themeBackgroundSources = absolute;
       }
+      // The adapters' hosting twin. Only strings are read; `setAdapterBaseUrls`
+      // refuses anything that is not an http(s) base, so a malformed value
+      // leaves the shipped hosts in force.
+      if (parsed.adapters && typeof parsed.adapters === "object") {
+        const adapters: { googleSheet?: string; notion?: string } = {};
+        if (typeof parsed.adapters.googleSheet === "string") {
+          adapters.googleSheet = parsed.adapters.googleSheet;
+        }
+        if (typeof parsed.adapters.notion === "string") {
+          adapters.notion = parsed.adapters.notion;
+        }
+        E2E.adapters = adapters;
+      }
     } catch (err) {
       console.error("[e2e] LIFEQUEST_E2E is not valid JSON; ignoring:", err);
     }
@@ -352,6 +374,12 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
       allowHttp: E2E.updateTrust.allowHttp === true,
       strictAssetPath: E2E.updateTrust.strictAssetPath === true,
     });
+  }
+  if (E2E.adapters) {
+    // Before any vault opens: a sync dials whatever is in force, and the twin
+    // rig's server answers those bases. The product leaves them at the shipped
+    // hosts because this line does not run in a shipped build.
+    setAdapterBaseUrls(E2E.adapters);
   }
 }
 

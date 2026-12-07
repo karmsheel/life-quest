@@ -2258,6 +2258,16 @@ export type AdapterTransport = {
     secret: string;
     externalId: string;
     cells: Record<string, string>;
+    /**
+     * The mapping this sync used, so the push can name the remote's columns.
+     *
+     * Row cells are keyed by COLUMN ID (a uuid the vault minted); the remote
+     * knows the column by the source's own name. Without this the transport
+     * writes uuids as Notion property names and blanks as sheet values — the
+     * round trip silently damages the remote copy. Absent means the caller has
+     * no mapping, and the transport then treats the cell keys as remote names.
+     */
+    columns?: IngestColumnMapping[];
   }): Promise<Result<true>>;
   deleteRow(input: {
     kind: AdapterKind;
