@@ -1096,13 +1096,15 @@ export async function ingestEditRow(slug: string, batchId: string, rowId: string
   return withVault((root) => editIngestRow(root, slug, batchId, rowId, cells));
 }
 
-export async function ingestAccept(slug: string, batchId: string, rowIds?: string[]): Promise<Result<{ accepted: number; postedIds: string[] }>> {
+export async function ingestAccept(slug: string, batchId: string, rowIds?: string[]): Promise<Result<import("@lifequest/vault-core").IngestAcceptResult>> {
   return withVault(async (root) => {
     const batches = await listIngestBatches(root, slug);
     const databaseId = batches.ok
       ? batches.value.find((b) => b.id === batchId)?.databaseId
       : undefined;
-    const res = await acceptIngestRows(root, slug, batchId, rowIds);
+    // The operator pressed Accept: the life-log line says so, as it does for
+    // ingestFile and proposeMapping above.
+    const res = await acceptIngestRows(root, slug, batchId, rowIds, USER_ACTOR);
     // KAR-59: sync that database after accept. A sync failure does not roll back posted rows.
     if (res.ok && databaseId) {
       try {
@@ -1121,7 +1123,7 @@ export async function ingestAccept(slug: string, batchId: string, rowIds?: strin
 }
 
 export async function ingestReject(slug: string, batchId: string, rowIds?: string[]): Promise<Result<{ rejected: number }>> {
-  return withVault((root) => rejectIngestRows(root, slug, batchId, rowIds));
+  return withVault((root) => rejectIngestRows(root, slug, batchId, rowIds, USER_ACTOR));
 }
 
 export async function domainSetActive(slug: string | null): Promise<Result<string | null>> {

@@ -2359,6 +2359,27 @@ export type IngestProvenance = {
   mappingId: string | null;
 };
 
+/**
+ * One staged row that could not be posted, and why.
+ *
+ * Accept used to return on the first bad row, after the rows before it had
+ * already been written and marked accepted: the operator was told the accept
+ * failed while part of the batch sat in the ledger, and the retry either hit
+ * the external_id dedupe or posted the rest again. A failure is now a fact in
+ * the reply, and the row stays `proposed` so it can be fixed and retried.
+ */
+export type IngestAcceptFailure = {
+  rowId: string;
+  error: string;
+};
+
+export type IngestAcceptResult = {
+  accepted: number;
+  postedIds: string[];
+  failed: IngestAcceptFailure[];
+};
+
+
 export type IngestBatch = {
   id: string;
   domainSlug: string;

@@ -54,6 +54,7 @@ import type {
   ImageMimeType,
   ImageSaveInput,
   ImageUpdatePatch,
+  IngestAcceptResult,
   VaultImage,
   VisionBoard,
   VisionBoardBlock,
@@ -1292,7 +1293,7 @@ type LifequestApi = {
   ingestListBatches: (slug: string, databaseId?: string) => Promise<Result<unknown>>;
   ingestListRows: (slug: string, batchId: string) => Promise<Result<unknown>>;
   ingestEditRow: (slug: string, batchId: string, rowId: string, cells: Record<string, unknown>) => Promise<Result<unknown>>;
-  ingestAccept: (slug: string, batchId: string, rowIds?: string[]) => Promise<Result<unknown>>;
+  ingestAccept: (slug: string, batchId: string, rowIds?: string[]) => Promise<Result<IngestAcceptResult>>;
   ingestReject: (slug: string, batchId: string, rowIds?: string[]) => Promise<Result<unknown>>;
   onVaultFileChanged: (cb: (payload: { path: string }) => void) => () => void;
   /** The app profile's `themes/` directory, as main last read it. */

@@ -17,6 +17,8 @@ import {
   type Actor,
   type DatabaseMeta,
   type DecisionRecord,
+  type IngestAcceptFailure,
+  type IngestAcceptResult,
   type IngestBatch,
   type IngestBatchStatus,
   type IngestColumnMapping,
@@ -875,15 +877,31 @@ export async function acceptIngestRows(
   slug: string,
   batchId: string,
   rowIds?: string[],
-): Promise<Result<{ accepted: number; postedIds: string[] }>> {
+  /**
+   * Who pressed Accept. The life log names every other writer — the tool door
+   * stamps `agent`, capture stamps `chat:<threadId>`, the adapter pull stamps
+   * `<kind>:<bindingId>` — so an accept that named nobody left the one line that
+   * says what landed in the ledger unattributed. Absent means the caller did not
+   * say (an older call site reads back as unattributed, not as the operator).
+   */
+  actor?: Actor | null,
+): Promise<Result<IngestAcceptResult>> {
   try {
     const sqlitePath = vaultPaths(root).domainSqlite(slug);
     await ensureIngestTables(sqlitePath);
     const db = new DatabaseSync(sqlitePath);
     try {
       // Get batch
-      const batch = db.prepare("SELECT id, database_id, mapping_id FROM ingest_batches WHERE id = ?").get(batchId) as
-        | { id: string; database_id: string; mapping_id: string | null }
+      const batch = db
+        .prepare("SELECT id, database_id, mapping_id, file_id, source_kind FROM ingest_batches WHERE id = ?")
+        .get(batchId) as
+        | {
+            id: string;
+            database_id: string;
+            mapping_id: string | null;
+            file_id: string;
+            source_kind: string;
+          }
         | undefined;
       if (!batch) return { ok: false, error: `Batch not found: ${batchId}` };
 
@@ -914,12 +932,22 @@ export async function acceptIngestRows(
 
       const now = new Date().toISOString();
       const postedIds: string[] = [];
+      const failed: IngestAcceptFailure[] = [];
       const dbMetaRes = await getDatabase(root, slug, batch.database_id);
       if (!dbMetaRes.ok) return dbMetaRes;
       const dbMeta = dbMetaRes.value;
       const externalIdColId = dbMeta.columns.find(
         (c) => c.id === "external_id" || c.name.toLowerCase() === "external_id",
       )?.id;
+      // Where the row came from, in the ledger's own vocabulary: the adapter
+      // pull writes `<kind>:<bindingId>` into this column and capture writes
+      // `chat:<threadId>`, so an import that wrote nothing left a CSV row
+      // looking like one the operator typed. Filled only when the column exists
+      // and the row does not already say something.
+      const provenanceColId = dbMeta.columns.find(
+        (c) => c.id === "provenance" || c.name.toLowerCase() === "provenance",
+      )?.id;
+      const provenanceStamp = `${batch.source_kind}:${batch.file_id}`;
 
       for (const row of rows) {
         const cells = coerceIngestCells(dbMeta, JSON.parse(row.cells) as Record<string, unknown>);
@@ -927,8 +955,21 @@ export async function acceptIngestRows(
         if (row.external_id && externalIdColId) {
           cells[externalIdColId] = row.external_id;
         }
+        if (provenanceColId) {
+          const claimed = cells[provenanceColId];
+          if (claimed === undefined || claimed === null || claimed === "") {
+            cells[provenanceColId] = provenanceStamp;
+          }
+        }
         const upsertRes = await upsertRow(root, slug, batch.database_id, { cells });
-        if (!upsertRes.ok) return upsertRes;
+        if (!upsertRes.ok) {
+          // One row the funnel refuses must not abandon the rows behind it: the
+          // row stays `proposed` so it can be fixed and accepted again, and the
+          // reply says what failed. Returning here used to post half a batch and
+          // then answer "failed", which the operator accepted a second time.
+          failed.push({ rowId: row.id, error: upsertRes.error });
+          continue;
+        }
         postedIds.push(upsertRes.value.id);
         db.prepare("UPDATE ingest_rows SET status = ?, updated_at = ? WHERE batch_id = ? AND id = ?").run(
           "accepted",
@@ -955,11 +996,17 @@ export async function acceptIngestRows(
       await appendLog(root, {
         domainSlug: slug,
         type: "ingest.accepted",
-        summary: `Accepted ${postedIds.length} rows from batch ${batchId}`,
-        payload: { batchId, count: postedIds.length },
+        summary:
+          failed.length > 0
+            ? `Accepted ${postedIds.length} rows from batch ${batchId} (${failed.length} failed)`
+            : `Accepted ${postedIds.length} rows from batch ${batchId}`,
+        payload: { batchId, count: postedIds.length, failed: failed.length },
+        // KAR-9: the life-log line names who posted the rows, as every other
+        // writer's line does. Absent caller means unattributed, not the operator.
+        actor: actor ?? null,
       });
 
-      return { ok: true, value: { accepted: postedIds.length, postedIds } };
+      return { ok: true, value: { accepted: postedIds.length, postedIds, failed } };
     } finally {
       db.close();
     }
@@ -973,6 +1020,12 @@ export async function rejectIngestRows(
   slug: string,
   batchId: string,
   rowIds?: string[],
+  /**
+   * Who pressed Reject. Accept names its actor (and every other writer of the
+   * ledger does), so a rejection that left no line at all was the one write into
+   * this batch that the life log could not explain afterwards.
+   */
+  actor?: Actor | null,
 ): Promise<Result<{ rejected: number }>> {
   try {
     const sqlitePath = vaultPaths(root).domainSqlite(slug);
@@ -1005,9 +1058,18 @@ export async function rejectIngestRows(
         );
       }
 
-      // See the accept path: a call that answered no rows leaves the batch
-      // where it was. Only a real answer can close it.
+      // A rejection discards staged rows: the life log records it for the same
+      // reason it records the accept. Nothing was rejected is not a line, and
+      // (see the accept path) a call that answered no rows leaves the batch
+      // where it was.
       if (rows.length > 0) {
+        await appendLog(root, {
+          domainSlug: slug,
+          type: "ingest.rejected",
+          summary: `Rejected ${rows.length} rows from batch ${batchId}`,
+          payload: { batchId, count: rows.length },
+          actor: actor ?? null,
+        });
         const remaining = db.prepare(
           "SELECT COUNT(*) AS cnt FROM ingest_rows WHERE batch_id = ? AND status = ?",
         ).get(batchId, "proposed") as { cnt: number };
