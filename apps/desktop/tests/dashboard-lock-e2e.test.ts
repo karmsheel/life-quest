@@ -309,7 +309,40 @@ describe("dashboard page lock e2e", () => {
       "the locked board moved before the arrange Decision was approved",
     );
 
-    // ── 7. approval saves the view AND pins it, and keeps the lock ──────────
+    // ── 7. approving the ARRANGE writes the board ───────────────────────────
+    // The lock is what filed the Decision, so approving it IS the consent for
+    // that one write: the board has to move and the lock has to stay. An
+    // approval that writes nothing would file one identical proposal per
+    // approve, forever — the failure this asserts against.
+    const arrangeApproved = await resolveDecision(vaultRoot, rearranged.decisionId!, "approved");
+    assert.equal(
+      arrangeApproved.ok,
+      true,
+      `approving the arrange failed: ${arrangeApproved.ok ? "" : arrangeApproved.error}`,
+    );
+    const afterArrange = await boardOf(null);
+    transcript.push({
+      step: "operator approves the arrange",
+      board: { locked: afterArrange.locked, pins: afterArrange.pins.map((p) => p.id) },
+    });
+    assert.deepEqual(
+      afterArrange.pins.map((p) => p.id),
+      [...pinIds].reverse(),
+      "approving the arrange Decision did not move the board",
+    );
+    assert.equal(afterArrange.locked, true, "approving the arrange unlocked the page");
+    const pendingPins = ((await listDecisions(vaultRoot)) as {
+      ok: true;
+      value: { status: string; target: { type: string } }[];
+    }).value.filter((d) => d.status === "pending" && d.target.type === "pins");
+    checks.arrangeApproval = {
+      pins: afterArrange.pins.map((p) => p.id),
+      locked: afterArrange.locked,
+      pendingPins: pendingPins.length,
+    };
+    assert.equal(pendingPins.length, 0, "approving the arrange filed another pins Decision");
+
+    // ── 8. approval saves the view AND pins it, and keeps the lock ──────────
     const approved = await resolveDecision(vaultRoot, proposed.decisionId!, "approved");
     assert.equal(approved.ok, true, `approving failed: ${approved.ok ? "" : approved.error}`);
     const finalBoard = await boardOf(null);
@@ -326,7 +359,7 @@ describe("dashboard page lock e2e", () => {
     assert.equal(approvalPin.span, 2, "the approved pin lost its span");
     checks.approved = { viewId: savedByApproval.id, pinned: true, span: approvalPin.span };
 
-    // ── 8. the lock is per board, not vault-wide ────────────────────────────
+    // ── 9. the lock is per board, not vault-wide ────────────────────────────
     const domainBoardLocked = await isPinBoardLocked(vaultRoot, "financial");
     checks.domainBoardStillUnlocked = domainBoardLocked === false;
     assert.equal(domainBoardLocked, false, "locking Overview locked the financial board too");

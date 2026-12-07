@@ -1744,19 +1744,40 @@ async function applyApprovedBody(
       return { ok: true, value: undefined };
     }
     if (decision.target.type === "pins") {
-      const { setPins, defaultPins } = await import("./pins.ts");
+      const { setPins } = await import("./pins.ts");
       const { USER_ACTOR } = await import("./types.ts");
-      // Parse proposedBodyMarkdown as JSON { pins }
-      let pins = defaultPins();
+      // The body is `{ pins }` — that is what `setPins` files — and a proposal
+      // older than that wrapper carries the bare array. A body that is neither
+      // is one this app did not write, so it is refused rather than falling back
+      // to the seeded defaults: on an approval that really writes (below), that
+      // fallback would replace the operator's arrangement with a board they
+      // never saw.
+      let pins: Parameters<typeof setPins>[2] | null = null;
       try {
-        const parsed = JSON.parse(decision.proposedBodyMarkdown);
-        if (parsed && typeof parsed === "object" && Array.isArray(parsed.pins)) {
-          pins = parsed.pins;
-        }
+        const parsed = JSON.parse(decision.proposedBodyMarkdown) as unknown;
+        const candidate = Array.isArray(parsed)
+          ? parsed
+          : (parsed as { pins?: unknown } | null)?.pins;
+        if (Array.isArray(candidate)) pins = candidate as Parameters<typeof setPins>[2];
       } catch {
-        // If not valid JSON, fall back to defaults
+        // Not JSON: the refusal below names the shape the body has to have.
       }
-      const setRes = await setPins(rootPath, decision.target.domainSlug, pins, USER_ACTOR);
+      if (pins === null) {
+        return {
+          ok: false,
+          error: "Pins proposedBody must be JSON { pins: [...] }",
+          terminal: false,
+        };
+      }
+      // `approvedChange` is the whole point of this branch. The board's lock is
+      // what filed the Decision, so the approval IS the consent that writes it —
+      // exactly as `applyViewDecision` above passes the same flag. Without it the
+      // gate re-reads the still-locked board, writes nothing, files a second
+      // identical Decision and answers success: an approval that silently does
+      // nothing, one duplicate Decision per approve, forever.
+      const setRes = await setPins(rootPath, decision.target.domainSlug, pins, USER_ACTOR, {
+        approvedChange: true,
+      });
       if (!setRes.ok) return { ok: false, error: setRes.error, terminal: false };
       return { ok: true, value: undefined };
     }
