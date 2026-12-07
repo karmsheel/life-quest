@@ -251,10 +251,10 @@ product code changed:
 
 The same regression pass found two more page rigs red on master for a different reason:
 `ideal-state` cannot boot (`ThemeProvider`/session-journal stubs were missing from its harness;
-with them it runs and fails thirteen pre-existing wide-layout assertions) and `task-board`'s driver
-exits before writing a report even though its harness boots clean. `database-period` was the same
-missing-journal-stub class and is fixed here. The two layout reds are a separate job, recorded but
-not claimed green.
+with them it runs and fails thirteen pre-existing wide-layout assertions) and `task-board`'s
+project fixture lacked the `summary`/`stateNote`/`nextAction` its handover brief reads, so the
+send threw before the dock request. `database-period` and `task-board` are fixed here;
+`ideal-state`'s layout assertions are a separate job, recorded but not claimed green.
 
 `daily-note`'s landing index also asserted a readable day row on every calendar. On a Monday
 the current week holds only today, and the earlier weeks start folded, so the landing panel
