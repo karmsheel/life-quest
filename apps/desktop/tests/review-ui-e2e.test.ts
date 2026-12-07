@@ -25,7 +25,7 @@ import {
  * `npm run dev` in another terminal brings it up (the repository's
  * `lifequest-e2e` runner starts one itself, so the final run does not skip).
  *
- * The artifact is `e2e/artifacts/review.json` plus the fourteen `.png`s the driver
+ * The artifact is `e2e/artifacts/review.json` plus the sixteen `.png`s the driver
  * captures: same command, same claims, no eyeballing the app required.
  */
 
@@ -43,6 +43,7 @@ const SHOTS = [
   "review-started.png",
   "review-chat-sidebar.png",
   "review-calendar.png",
+  "review-dock-open.png",
   "review-index-collapsed.png",
   "review-index-flush.png",
   "review-rules.png",
