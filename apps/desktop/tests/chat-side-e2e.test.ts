@@ -17,6 +17,42 @@ const electron = require("electron") as string;
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/chat-side.json");
 
+/**
+ * One colour as rounded 0–255 channels, whichever form it arrived in: a token
+ * hex, a computed `rgb()`, or a `color(srgb ...)` from a color-mix() surface.
+ */
+function channels(value: string | null | undefined): number[] | null {
+  const text = String(value ?? "").trim();
+  const hex = /^#([0-9a-f]{6})$/i.exec(text);
+  if (hex) {
+    const number = parseInt(hex[1], 16);
+    return [(number >> 16) & 255, (number >> 8) & 255, number & 255];
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
+  if (rgb) {
+    const parts = rgb[1].split(/[,/\s]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+    return parts.slice(0, 3).map((part) => Math.round(part));
+  }
+  const srgb = /^color\(srgb\s+([^)]+)\)$/.exec(text);
+  if (srgb) {
+    const parts = srgb[1].split(/[/\s]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+    return parts.slice(0, 3).map((part) => Math.round(part * 255));
+  }
+  return null;
+}
+
+/** The same ink, however each side serialised it. */
+function sameColor(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const left = channels(a);
+  const right = channels(b);
+  return Boolean(left && right) && left.every((v, i) => v === right![i]);
+}
+
 type Box = {
   left: number;
   top: number;
@@ -443,41 +479,33 @@ describe("chat dock side switch", () => {
       "lucide-keyboard",
       `the shortcuts action is not wearing the keyboard icon (${right.shortcutsAction?.icon})`,
     );
-    const switchBox = right.sideSwitch.box;
-    const rightCollapseBox = right.collapseAction?.box;
-    assert.ok(
-      switchBox && rightCollapseBox && right.actions?.box,
-      "the switch, the collapse control or the bar was not found",
-    );
+    // The bar is seven evenly spaced slots, not grouped pairs (DESIGN.md:260):
+    // assert order and even spacing across the card, including both edges.
+    const barControls = right.actions?.controls ?? [];
+    const barBoxes = barControls.map((control) => control.box);
+    const barBox = right.actions?.box;
     assert.equal(
-      switchBox.right < rightCollapseBox.left &&
-        rightCollapseBox.left - switchBox.right <= 8 &&
-        switchBox.top >= right.actions.box.top &&
-        switchBox.bottom <= right.actions.box.bottom,
-      true,
-      `the switch does not sit immediately before the collapse control (${JSON.stringify(switchBox)} vs ${JSON.stringify(rightCollapseBox)} in ${JSON.stringify(right.actions?.box)})`,
+      barControls.length,
+      7,
+      `the bottom bar does not hold seven slots: ${JSON.stringify(barControls.map((control) => control.label))}`,
     );
-    const shortcutsBox = right.shortcutsAction?.box;
-    // The chat-display control sits between the shortcuts reference and the
-    // switch now: the two reading doors lead into the switch, one control apart
-    // rather than adjacent.
-    const displaySettings = right.actions?.controls.find(
-      (control) => control.label === "Chat display settings",
-    );
-    const displayBox = displaySettings?.box;
     assert.ok(
-      switchBox && shortcutsBox && displayBox,
-      "the shortcuts action, the display settings or the switch was not found",
+      barBox && barBoxes.every(Boolean),
+      "a bar slot or the bar itself was not found",
     );
+    const barGaps: number[] = [];
+    if (barBox && barBoxes[0]) barGaps.push(barBoxes[0].left - barBox.left);
+    for (let index = 1; index < barBoxes.length; index += 1) {
+      barGaps.push(barBoxes[index].left - barBoxes[index - 1].right);
+    }
+    if (barBox && barBoxes[barBoxes.length - 1]) {
+      barGaps.push(barBox.right - barBoxes[barBoxes.length - 1].right);
+    }
     assert.equal(
-      shortcutsBox.right < displayBox.left &&
-        displayBox.left - shortcutsBox.right <= 8 &&
-        displayBox.right < switchBox.left &&
-        switchBox.left - displayBox.right <= 8 &&
-        shortcutsBox.top >= (right.actions?.box.top ?? 0) &&
-        shortcutsBox.bottom <= (right.actions?.box.bottom ?? 0),
+      barGaps.every((gap) => gap > 0) &&
+        Math.max(...barGaps) - Math.min(...barGaps) <= 2,
       true,
-      `the shortcuts and display-settings actions do not sit immediately before the switch (${JSON.stringify(shortcutsBox)} vs ${JSON.stringify(displayBox)} vs ${JSON.stringify(switchBox)})`,
+      `the bar's slots are not evenly spaced: gaps ${JSON.stringify(barGaps)} in ${JSON.stringify(barBox)}`,
     );
     assert.equal(
       right.collapseAction?.icon,
@@ -553,10 +581,12 @@ describe("chat dock side switch", () => {
         `the swapped sheet rounded its ${corner} corner (${radius})`,
       );
     }
+    // The sheet pane is deliberately transparent (the tray paints the canvas),
+    // so the dock's fill is compared with the page-ink token, normalised.
     assert.equal(
-      left.chat?.background,
-      left.main?.background,
-      `the swapped dock is not on the sheet's surface (${left.chat?.background} vs ${left.main?.background})`,
+      sameColor(left.chat?.background, left.paperBackground),
+      true,
+      `the swapped dock is not on the page canvas (${left.chat?.background} vs ${left.paperBackground})`,
     );
     assert.equal(
       left.owners.bottomRight,
@@ -739,8 +769,11 @@ describe("chat dock side switch", () => {
       "the launcher ink did not follow the theme",
     );
     assert.equal(
-      dockCollapsedLight.launcher?.background,
-      dockCollapsedLight.paperBackground,
+      sameColor(
+        dockCollapsedLight.launcher?.background,
+        dockCollapsedLight.paperBackground,
+      ),
+      true,
       `the day launcher is not on the paper fill (${dockCollapsedLight.launcher?.background} vs ${dockCollapsedLight.paperBackground})`,
     );
     assert.notEqual(

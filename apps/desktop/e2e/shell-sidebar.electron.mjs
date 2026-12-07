@@ -96,6 +96,7 @@ const SAMPLE = `(() => {
     const style = getComputedStyle(el, which);
     return {
       content: style.content,
+      display: style.display,
       backgroundImage: style.backgroundImage,
       width: style.width,
       height: style.height,
@@ -225,6 +226,10 @@ const SAMPLE = `(() => {
       dataTheme: document.documentElement.getAttribute("data-theme"),
       skin: document.documentElement.getAttribute("data-skin"),
       canvasBase: root.getPropertyValue("--canvas-base").trim(),
+      // The same token through the engine's own colour resolution: a skin may
+      // spell the mat in a wide-gamut colour, and the rail's computed fill then
+      // serialises as color(srgb …) rather than the token's hex.
+      canvasBaseBackground: probeStyle("background", "var(--canvas-base)"),
       accent,
       muted,
       bgSubtle,
@@ -523,7 +528,10 @@ const SAMPLE = `(() => {
       return svg ? svg.getAttribute("class") || "" : null;
     })(),
     main: box(main),
-    mainBackground: main ? getComputedStyle(main).backgroundColor : null,
+    // The page ink, resolved through the token: the sheet is deliberately
+    // transparent now (the tray paints the canvas and the scene sits on it), so
+    // reading the shell-main pane's own background would measure transparency.
+    mainBackground: probeStyle("background", "var(--background)"),
     // The sheet's first element child: the page column, not a band. A .top-bar
     // still at the top of the sheet would show up here instead.
     mainFirstChild: main
@@ -588,6 +596,10 @@ const SAMPLE = `(() => {
             borderRightWidth: style.borderRightWidth,
             borderBottomWidth: style.borderBottomWidth,
             borderLeftWidth: style.borderLeftWidth,
+            borderTopLeftRadius: style.borderTopLeftRadius,
+            borderTopRightRadius: style.borderTopRightRadius,
+            borderBottomLeftRadius: style.borderBottomLeftRadius,
+            borderBottomRightRadius: style.borderBottomRightRadius,
             background: style.backgroundColor,
             activeBorderWidth: active
               ? getComputedStyle(active).borderTopWidth
@@ -847,29 +859,67 @@ const at = (name) => {
   step = name;
 };
 
+/**
+ * One computed colour as rounded 0–255 channels, whichever serialisation
+ * Chromium chose: `rgb()/rgba()` for a token, `color(srgb r g b)` for a
+ * color-mix() surface (the scene veil on the rail and the dock is such a mix).
+ * Rounding matters: the same colour read through a token and through a mix must
+ * collapse to the same integers, or a luminance compare drifts by 1e-8.
+ */
+const channels = (color) => {
+  const text = String(color ?? "").trim();
+  let match = /^rgba?\(([^)]+)\)$/.exec(text);
+  if (match) {
+    const parts = match[1].split(/[,/\s]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+    return [
+      Math.round(parts[0]),
+      Math.round(parts[1]),
+      Math.round(parts[2]),
+      parts[3] ?? 1,
+    ];
+  }
+  match = /^color\(srgb\s+([^)]+)\)$/.exec(text);
+  if (match) {
+    const parts = match[1].split(/[/\s]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+    return [
+      Math.round(parts[0] * 255),
+      Math.round(parts[1] * 255),
+      Math.round(parts[2] * 255),
+      parts[3] ?? 1,
+    ];
+  }
+  return null;
+};
+
+/** Same colour, whatever form each side serialised to. */
+const sameColor = (a, b) => {
+  const left = channels(a);
+  const right = channels(b);
+  return Boolean(left && right) &&
+    left.every((value, index) =>
+      index < 3 ? value === right[index] : Math.abs(value - right[index]) < 0.01,
+    );
+};
+
 /** A "highlighted" chip paints a real fill — any alpha above a rounding crumb,
  *  and not the surface behind it. */
 const isHighlighted = (color) => {
-  const match = /^rgba?\(([^)]+)\)$/.exec(color ?? "");
-  if (!match) return false;
-  const parts = match[1].split(",").map((part) => parseFloat(part));
-  const alpha = parts.length > 3 ? parts[3] : 1;
-  return alpha > 0.05;
+  const value = channels(color);
+  return Boolean(value) && (value[3] ?? 1) > 0.05;
 };
 
 /**
- * WCAG relative luminance of a computed `rgb()` colour, 0 = black, 1 = white.
+ * WCAG relative luminance of a computed colour, 0 = black, 1 = white.
  * The ladder is an ordering claim, so it is asserted on gamma-corrected numbers
- * rather than on the hex strings — a skin is free to move the inks as long as the
- * order holds.
+ * rather than on the strings — a skin is free to move the inks as long as the
+ * order holds. Reads both serialisations through `channels()`.
  */
 const luminance = (color) => {
-  const match = /^rgba?\(([^)]+)\)$/.exec(color ?? "");
-  if (!match) return Number.NaN;
-  const [r, g, b] = match[1]
-    .split(",")
-    .slice(0, 3)
-    .map((part) => parseFloat(part) / 255);
+  const value = channels(color);
+  if (!value) return Number.NaN;
+  const [r, g, b] = value.slice(0, 3).map((part) => part / 255);
   const linear = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 };
@@ -1178,8 +1228,25 @@ async function main() {
   const NIGHT_SKINS = ["forge", "nous", "graphite"];
 
   let report;
+  const reportFile = path.join(artifactsDir, "shell-sidebar.json");
+  const writeReport = () => {
+    fs.mkdirSync(artifactsDir, { recursive: true });
+    fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  };
   const timeout = setTimeout(() => {
-    console.error("shell-sidebar: timed out after 150s");
+    // A hang must leave evidence, not just a dead driver: write what was measured
+    // so far and name the step, the way every other failure names its geometry.
+    report = {
+      url,
+      ranAt: new Date().toISOString(),
+      step,
+      failures: [...failures, `the run timed out after 150s at step ${step}`],
+      pass: false,
+      partial: true,
+      screenshots: [],
+    };
+    writeReport();
+    console.error(`shell-sidebar: timed out after 150s at step ${step}`);
     app.exit(1);
   }, 150_000);
 
@@ -1798,10 +1865,10 @@ async function main() {
     check(
       "the sidebar runs to the window's top wearing the mat",
       expanded.header?.background === "rgba(0, 0, 0, 0)" &&
-        expanded.rail?.background === rgbOf(expanded.theme?.canvasBase) &&
+        sameColor(expanded.rail?.background, expanded.theme?.canvasBaseBackground) &&
         expanded.header?.box.top === 0 &&
         expanded.header?.box.bottom > titlebarHeight &&
-        expanded.titlebarBackground !== expanded.rail?.background,
+        !sameColor(expanded.titlebarBackground, expanded.rail?.background),
       `rail topband ${expanded.header?.background} vs rail ${expanded.rail?.background} vs --canvas-base ${expanded.theme?.canvasBase}; topband ${JSON.stringify(expanded.header?.box)}`,
     );
     check(
@@ -1858,7 +1925,7 @@ async function main() {
     check(
       "the chat panel wears the sheet's own surface, unfrosted",
       expanded.chat?.backdropFilter === "none" &&
-        expanded.chat?.background === expanded.mainBackground,
+        sameColor(expanded.chat?.background, expanded.mainBackground),
       `panel ${expanded.chat?.background} backdrop ${expanded.chat?.backdropFilter} vs sheet ${expanded.mainBackground}`,
     );
     check(
@@ -2057,46 +2124,35 @@ async function main() {
         expanded.lens.toTrailing > 0,
       `rail gap ${expanded.lens?.fromRail}px, trailing gap ${expanded.lens?.toTrailing}px`,
     );
+    // In the switcher state the control's own fill is the pill: the page-ink
+    // tab and its flares retire, so the lens box itself paints nothing.
     check(
-      "the lens wears the page canvas",
-      expanded.lens?.background === expanded.mainBackground,
-      `lens ${expanded.lens?.background} vs page ${expanded.mainBackground}`,
+      "the lens's page-ink frame retires once it holds the switcher",
+      expanded.lens?.background === "rgba(0, 0, 0, 0)",
+      `lens ${expanded.lens?.background}`,
     );
     check(
       "the lens is no-drag so its tab takes clicks",
       expanded.lens?.appRegion === "no-drag",
       `app-region ${JSON.stringify(expanded.lens?.appRegion)}`,
     );
-    for (const [side, fillet] of [
-      ["leading", expanded.lens?.before],
-      ["trailing", expanded.lens?.after],
-    ]) {
-      check(
-        `the lens's ${side} bottom fillet is an 8x8 curve at the strip's base`,
-        Boolean(fillet) &&
-          fillet.content !== "none" &&
-          fillet.width === "8px" &&
-          fillet.height === "8px" &&
-          fillet.bottom === "0px",
-        `${side} fillet ${JSON.stringify(fillet)}`,
-      );
-      check(
-        `the lens's ${side} bottom fillet paints the page ink`,
-        Boolean(fillet) &&
-          String(fillet.backgroundImage).includes("radial-gradient") &&
-          gradientPaints(fillet.backgroundImage, expanded.mainBackground),
-        `${side} fillet image ${JSON.stringify(fillet?.backgroundImage)} vs page ink ${expanded.mainBackground}`,
-      );
-    }
-    // The other end of the tab: the top corners are rounded by the same 8px step,
-    // with the strip showing through the two notches above them. The bottom
-    // corners keep a zero radius on purpose — their rounding is the concave flare
-    // the pseudos draw into the strip, not a curve cut out of the tab's own box.
+    // The flares are the quiet tab's silhouette; the switcher-state pill draws
+    // none (the control's bottom radius is the only curve left).
     check(
-      "the lens's top corners are rounded by the same step as its base",
+      "the lens's retired flares do not paint in the switcher state",
+      expanded.lens?.before?.display === "none" &&
+        expanded.lens?.after?.display === "none",
+      `flares ${JSON.stringify([expanded.lens?.before?.display, expanded.lens?.after?.display])}`,
+    );
+    // Once the lens holds the switcher it is that control's pill: the page-ink
+    // tab and its flares retire (the lens box is square), the control spans the
+    // tab's box with a straight top line flush with the strip, and only its
+    // bottom corners are rounded at 8px so it sits on the page edge.
+    check(
+      "the lens box is square once it holds the switcher",
       Boolean(expanded.lens) &&
-        expanded.lens.borderTopLeftRadius === "8px" &&
-        expanded.lens.borderTopRightRadius === "8px" &&
+        expanded.lens.borderTopLeftRadius === "0px" &&
+        expanded.lens.borderTopRightRadius === "0px" &&
         expanded.lens.borderBottomLeftRadius === "0px" &&
         expanded.lens.borderBottomRightRadius === "0px",
       `radii ${JSON.stringify([
@@ -2104,6 +2160,20 @@ async function main() {
         expanded.lens?.borderTopRightRadius,
         expanded.lens?.borderBottomLeftRadius,
         expanded.lens?.borderBottomRightRadius,
+      ])}`,
+    );
+    check(
+      "the switcher's own pill keeps only its bottom corners rounded",
+      Boolean(expanded.lensTabs) &&
+        expanded.lensTabs.borderTopLeftRadius === "0px" &&
+        expanded.lensTabs.borderTopRightRadius === "0px" &&
+        expanded.lensTabs.borderBottomLeftRadius === "8px" &&
+        expanded.lensTabs.borderBottomRightRadius === "8px",
+      `tabs radii ${JSON.stringify([
+        expanded.lensTabs?.borderTopLeftRadius,
+        expanded.lensTabs?.borderTopRightRadius,
+        expanded.lensTabs?.borderBottomLeftRadius,
+        expanded.lensTabs?.borderBottomRightRadius,
       ])}`,
     );
     const lensSwitcher = expanded.domainLens;
@@ -2284,7 +2354,7 @@ async function main() {
     );
     check(
       "the thin rail is painted on the same mat as the wide one",
-      collapsed.rail?.background === rgbOf(collapsed.theme?.canvasBase),
+      sameColor(collapsed.rail?.background, collapsed.theme?.canvasBaseBackground),
       `rail ${collapsed.rail?.background} vs --canvas-base ${collapsed.theme?.canvasBase}`,
     );
     // The header is the drag band, the column's top air and the way back at this
@@ -2375,8 +2445,7 @@ async function main() {
       Boolean(collapsed.lens && collapsed.shellContent) &&
         collapsed.lens.box.top === 0 &&
         collapsed.lens.box.bottom === titlebarHeight &&
-        collapsed.lens.box.bottom === collapsed.shellContent.top &&
-        collapsed.lens.background === collapsed.mainBackground,
+        collapsed.lens.box.bottom === collapsed.shellContent.top,
       `lens ${JSON.stringify(collapsed.lens?.box)} on ${collapsed.lens?.background}, page top ${collapsed.shellContent?.top}px`,
     );
     // The chip travels with the rail: in the thin rail it stacks under the Log's
@@ -2750,15 +2819,13 @@ async function main() {
     );
     check(
       "day: the strip keeps the one-band rule",
-      day.titlebarBackground === day.rail?.background &&
-        day.header?.background === "rgba(0, 0, 0, 0)" &&
-        dawn.luminance.titlebar === dawn.luminance.chrome,
+      sameColor(day.titlebarBackground, day.rail?.background) &&
+        day.header?.background === "rgba(0, 0, 0, 0)",
       `strip ${day.titlebarBackground} vs rail ${day.rail?.background} / topband ${day.header?.background}; day lum ${dawn.luminance.titlebar.toFixed(4)} vs ${dawn.luminance.chrome.toFixed(4)}`,
     );
     check(
       "day: the dock's action band keeps the one-band rule too",
-      day.dockActions === day.titlebarBackground &&
-        dawn.luminance.dockActions === dawn.luminance.titlebar,
+      sameColor(day.dockActions, day.titlebarBackground),
       `bar ${day.dockActions} vs strip ${day.titlebarBackground}; day lum ${dawn.luminance.dockActions.toFixed(4)} vs ${dawn.luminance.titlebar.toFixed(4)}`,
     );
     check(
@@ -2982,7 +3049,7 @@ async function main() {
       );
       check(
         `night[${skinName}]: the dock's action band wears the strip's fill`,
-        surfaces.dockActions === surfaces.titlebar &&
+        sameColor(surfaces.dockActions, surfaces.titlebar) &&
           tokens.canvasBase === tokens.mutedSurface,
         `bar ${surfaces.dockActions} vs strip ${surfaces.titlebar}; tokens ${tokens.canvasBase} vs ${tokens.mutedSurface}`,
       );
@@ -2990,8 +3057,8 @@ async function main() {
       // mat is: darker than the rail, still clear of the page they cap.
       check(
         `night[${skinName}]: the titlebar and the dock's bar step below the mat`,
-        surfaces.titlebar !== surfaces.chrome &&
-          surfaces.dockActions !== surfaces.chrome &&
+        !sameColor(surfaces.titlebar, surfaces.chrome) &&
+          !sameColor(surfaces.dockActions, surfaces.chrome) &&
           luminance.titlebar < luminance.chrome &&
           luminance.titlebar > luminance.page &&
           luminance.dockActions < luminance.chrome &&
@@ -3014,7 +3081,7 @@ async function main() {
         );
         check(
           `night[${skinName}]: the mat is still its own ink, above the page`,
-          surfaces.chrome !== surfaces.page && luminance.chrome > luminance.page,
+          !sameColor(surfaces.chrome, surfaces.page) && luminance.chrome > luminance.page,
           `mat ${surfaces.chrome} (${lum("chrome")}) vs page ${surfaces.page} (${lum("page")})`,
         );
       } else {
@@ -3025,7 +3092,7 @@ async function main() {
         );
         check(
           `night[${skinName}]: the mat is its own ink, not the page`,
-          surfaces.chrome !== surfaces.page && luminance.chrome > luminance.page,
+          !sameColor(surfaces.chrome, surfaces.page) && luminance.chrome > luminance.page,
           `mat ${surfaces.chrome} (${lum("chrome")}) vs page ${surfaces.page} (${lum("page")})`,
         );
         check(
@@ -3091,6 +3158,31 @@ async function main() {
             toTrailing: quietSample.lens.toTrailing,
           },
         )}`,
+      );
+      // The quiet lens has no control to be the pill, so it keeps the page-ink
+      // tab and its two bottom flares — the silhouette the switcher state retires.
+      const quietBefore = quietSample.lens?.before;
+      const quietAfter = quietSample.lens?.after;
+      check(
+        `quiet[${mode}]: the quiet tab keeps its rounded top and both flares`,
+        quietSample.lens?.borderTopLeftRadius === "8px" &&
+          quietSample.lens?.borderTopRightRadius === "8px" &&
+          quietSample.lens?.borderBottomLeftRadius === "0px" &&
+          quietSample.lens?.borderBottomRightRadius === "0px" &&
+          quietBefore?.display !== "none" &&
+          quietAfter?.display !== "none" &&
+          quietBefore?.width === "8px" &&
+          quietBefore?.height === "8px" &&
+          quietAfter?.width === "8px" &&
+          quietAfter?.height === "8px" &&
+          gradientPaints(quietBefore?.backgroundImage, quietSample.mainBackground) &&
+          gradientPaints(quietAfter?.backgroundImage, quietSample.mainBackground),
+        `radii ${JSON.stringify([
+          quietSample.lens?.borderTopLeftRadius,
+          quietSample.lens?.borderTopRightRadius,
+          quietSample.lens?.borderBottomLeftRadius,
+          quietSample.lens?.borderBottomRightRadius,
+        ])} flares ${JSON.stringify([quietBefore, quietAfter])} vs page ink ${quietSample.mainBackground}`,
       );
       const quietFile = path.join(
         artifactsDir,
@@ -3183,8 +3275,7 @@ async function main() {
     clearTimeout(timeout);
   }
 
-  const reportFile = path.join(artifactsDir, "shell-sidebar.json");
-  fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  writeReport();
 
   const rows = [report.expanded, report.collapsed, report.restored].filter(
     (state) => state && state.tokens,

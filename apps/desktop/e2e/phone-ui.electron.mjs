@@ -70,6 +70,7 @@ async function loadModules() {
       contents: [
         `export * from ${JSON.stringify(path.join(repoRoot, "packages/vault-core/src/index.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-door.ts"))};`,
+        `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-machine.ts"))};`,
       ].join("\n"),
       resolveDir: repoRoot,
       sourcefile: "phone-ui.entry.ts",
@@ -151,6 +152,11 @@ async function phoneLeg() {
   progress("phoneLeg: vault ready");
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
+  // The machine half of the credential (ca0d96c): a vault row alone must not
+  // authorise a phone. The rig owns one record file inside its own userData.
+  const machine = mod.createPhoneMachineDevices(
+    path.join(userDataDir, "phone-devices.json"),
+  );
   const doorResult = await mod.createPhoneDoor({
     root,
     vaultName: "Phone rig",
@@ -158,6 +164,7 @@ async function phoneLeg() {
     port,
     publicOrigin: origin,
     pairingTtlMs: 60_000,
+    machine,
   });
   if (!doorResult.ok) throw new Error(`createPhoneDoor: ${doorResult.error}`);
   let door = doorResult.value;
@@ -175,9 +182,27 @@ async function phoneLeg() {
 
   try {
     win.webContents.setBackgroundThrottling(false);
+    win.webContents.on("console-message", (_event, level, message) => {
+      progress(`phone console[${level}]: ${String(message).slice(0, 300)}`);
+    });
+    win.webContents.on("did-fail-load", (_event, code, description, url) => {
+      progress(`phone did-fail-load ${code} ${description} ${url}`);
+    });
+    win.webContents.on("render-process-gone", (_event, details) => {
+      progress(`phone render-process-gone: ${JSON.stringify(details)}`);
+    });
     progress("phoneLeg: loading phone");
     await win.loadURL(`${door.url}/phone/#pair=${code.value.code}`);
     progress("phoneLeg: phone loaded");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    progress(
+      `phoneLeg: body ${JSON.stringify(
+        await win.webContents.executeJavaScript(
+          "(document.body.innerText || '').slice(0, 300)",
+          true,
+        ),
+      )}`,
+    );
     await waitFor(win, `Boolean(document.querySelector('[data-testid="phone-home"]'))`, "the paired phone home");
     progress("phoneLeg: home shown");
 
@@ -252,6 +277,9 @@ async function phoneLeg() {
       port,
       publicOrigin: origin,
       pairingTtlMs: 60_000,
+      // The same machine record the first door used: a reopened door must still
+      // recognise the cookie this machine minted, or the phone reads as unpaired.
+      machine,
     });
     if (!reopened.ok) throw new Error(`reopen: ${reopened.error}`);
     door = reopened.value;

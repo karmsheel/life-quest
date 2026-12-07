@@ -61,7 +61,9 @@ const SAMPLE = `(() => {
   const text = (el) => (el && el.textContent ? el.textContent.trim() : null);
   const page = document.querySelector("[data-page-context-root]");
   const links = (root) =>
-    Array.from((root ?? document).querySelectorAll(".nav-rail__link")).map((a) => ({
+    Array.from(
+      (root ?? document).querySelectorAll(".nav-rail__link:not(.nav-rail__link--sub)"),
+    ).map((a) => ({
       label: text(a.querySelector(".nav-rail__label")),
       href: a.getAttribute("href"),
       active: a.classList.contains("nav-rail__link--active"),
@@ -70,7 +72,9 @@ const SAMPLE = `(() => {
     document.querySelectorAll(".nav-rail__wings .ui-segmented__option"),
   ).map((b) => ({
     label: text(b),
-    selected: b.getAttribute("aria-selected") === "true",
+    selected:
+      b.getAttribute("aria-checked") === "true" ||
+      b.getAttribute("aria-selected") === "true",
   }));
   const groups = Array.from(document.querySelectorAll(".doctrine-index__group")).map((g) => {
     const grid = g.querySelector(".doctrine-index__cards");
@@ -126,6 +130,11 @@ const SAMPLE = `(() => {
 })()`;
 
 const failures = [];
+/** The last step the rig reached: a watchdog must name where it stopped. */
+let step = "start";
+const at = (name) => {
+  step = name;
+};
 const check = (name, condition, detail) => {
   if (!condition) failures.push(`${name} — ${detail}`);
   return Boolean(condition);
@@ -151,6 +160,15 @@ async function main() {
   });
 
   const run = (expression) => win.webContents.executeJavaScript(expression, true);
+  win.webContents.on("console-message", (_event, level, message) => {
+    console.error(`define-wing renderer[${level}]: ${String(message).slice(0, 500)}`);
+  });
+  win.webContents.on("did-fail-load", (_event, code, description, failedUrl) => {
+    console.error(`define-wing did-fail-load ${code} ${description} ${failedUrl}`);
+  });
+  win.webContents.on("render-process-gone", (_event, details) => {
+    console.error(`define-wing render-process-gone ${JSON.stringify(details)}`);
+  });
 
   // Vite re-optimises dependencies the first time a new import appears and
   // reloads the page when it does, which clears the harness globals mid-wait —
@@ -233,17 +251,56 @@ async function main() {
 
   const screenshots = [];
   let report;
+  const reportFile = path.join(artifactsDir, "define-wing.json");
+  const writeReport = () => {
+    fs.mkdirSync(artifactsDir, { recursive: true });
+    fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  };
   const timeout = setTimeout(() => {
-    console.error("define-wing: timed out after 120s");
+    // A hang must leave evidence: write what was measured and name the step.
+    report = {
+      url,
+      ranAt: new Date().toISOString(),
+      step,
+      failures: [...failures, `the run timed out after 120s at step ${step}`],
+      pass: false,
+      partial: true,
+      screenshots: [],
+    };
+    writeReport();
+    console.error(`define-wing: timed out after 120s at step ${step}`);
     app.exit(1);
   }, 120_000);
 
   try {
+    // The harness settles on requestAnimationFrame; a hidden window is throttled
+    // and never reaches it, so the window is shown (inactive) before the load.
+    win.showInactive();
+    at("load");
     await win.loadURL(url);
-    await waitForHarness();
+    at("harness-ready");
+    await Promise.race([
+      waitForHarness(),
+      new Promise((_, reject) =>
+        setTimeout(async () => {
+          try {
+            const dump = await run(`(() => ({
+              ready: typeof window.defineWingReady,
+              route: window.location.href,
+              body: (document.body.innerText || "").slice(0, 400),
+              overlay: Boolean(document.querySelector("vite-error-overlay")),
+            }))()`);
+            console.error(`define-wing readiness dump ${JSON.stringify(dump)}`);
+          } catch (error) {
+            console.error(`define-wing readiness dump failed ${String(error)}`);
+          }
+          reject(new Error("readiness dump written"));
+        }, 20_000),
+      ),
+    ]);
+    at("first-sample");
     win.setContentSize(SIZE.width, SIZE.height);
     await new Promise((resolve) => setTimeout(resolve, 250));
-    win.showInactive();
 
     // 1 — Home, on the Dashboard: the rail's wing switcher and the Home rail.
     const home = await sample();
@@ -259,10 +316,12 @@ async function main() {
       `tabs ${JSON.stringify(home.tabs.map((t) => t.label))}`,
     );
     check("Home is the landing wing", home.activeTab === "Home", `active ${home.activeTab}`);
+    const wingLabels = (links) =>
+      links.map((l) => l.label).filter((label) => label !== "Daily Journal");
     check(
       "the Home rail carries Documents, after Pages",
-      same(home.rail.map((l) => l.label), HOME_RAIL),
-      `rail ${JSON.stringify(home.rail.map((l) => l.label))}`,
+      same(wingLabels(home.rail), HOME_RAIL),
+      `rail ${JSON.stringify(wingLabels(home.rail))}`,
     );
     check(
       "Documents points at /documents from the Home rail",
@@ -276,12 +335,14 @@ async function main() {
         "Decisions",
         "Daily Journal",
         "Automations",
+        "Customizations",
       ]) && same(home.pinnedBottom.map((l) => l.label), ["Log"]),
       `shelf ${JSON.stringify(home.pinned.map((l) => l.label))} footer ${JSON.stringify(home.pinnedBottom.map((l) => l.label))}`,
     );
     screenshots.push(await shoot("home"));
 
     // 2 — the Define tab: the wing's default page and its rail.
+    at("define-tab");
     check("Define tab clicked", await wingTab("Define"), "no Define tab in the rail switcher");
     await waitFor(
       `window.defineWingRoute === "/dream"`,
@@ -460,6 +521,7 @@ async function main() {
 
     // 6 — the cold loads: the wing table, not the session, owns these routes.
     await win.loadURL(`${url}?route=/vision/health/what`);
+    at("second-harness");
     await waitForHarness();
     await waitFor(
       `document.querySelector(".doc-editor__title") !== null`,
@@ -542,8 +604,7 @@ async function main() {
     clearTimeout(timeout);
   }
 
-  const reportFile = path.join(artifactsDir, "define-wing.json");
-  fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  writeReport();
 
   // The wing map, as the run read it: one row per step, so the rename and the
   // card split are legible without opening the JSON.

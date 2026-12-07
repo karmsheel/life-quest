@@ -366,6 +366,28 @@ const isZero = (value) => parseFloat(value ?? "0") === 0;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
+ * The same ink, however Chromium serialised it: one element may answer
+ * `rgb(10, 10, 11)` for a token and another `color(srgb 0.0392 …)` for the same
+ * computed colour, so a string compare would fail on spelling, not value.
+ */
+const colourChannels = (value) => {
+  const text = String(value ?? "").trim();
+  const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
+  const srgb = /^color\(srgb\s+([^)]+)\)$/.exec(text);
+  const raw = rgb ? rgb[1] : srgb ? srgb[1] : null;
+  if (!raw) return null;
+  const parts = raw.split(/[\/ ]+/).filter(Boolean).map(parseFloat);
+  if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  return srgb ? parts.slice(0, 3).map((n) => n * 255) : parts.slice(0, 3);
+};
+const sameColor = (a, b) => {
+  const left = colourChannels(a);
+  const right = colourChannels(b);
+  return Boolean(left && right) &&
+    left.every((channel, index) => Math.abs(channel - right[index]) < 0.6);
+};
+
+/**
  * The geometry both whole arrangements are held to. `side` names where the dock
  * is standing, so every claim is stated once and read in both directions — a
  * failure says which arrangement broke it.
@@ -499,11 +521,14 @@ function checkArrangement(label, state, side) {
     );
   }
 
-  // The dock keeps the sheet's own surface, and no frost or shadow of its own.
+  // The dock keeps the page canvas, and no frost or shadow of its own. The page
+  // ink is read from the token: the sheet pane is deliberately transparent now
+  // (the tray paints the canvas and the scene sits on it), so comparing the dock
+  // against `.shell__main`'s own background would measure transparency.
   check(
     `${label}: the dock wears the page canvas, not a surface of its own`,
-    chat?.background === main?.background,
-    `dock ${chat?.background} vs sheet ${main?.background}`,
+    sameColor(chat?.background, state.paperBackground),
+    `dock ${chat?.background} vs page ink ${state.paperBackground}`,
   );
   check(
     `${label}: the dock is neither frosted nor floating`,
@@ -660,34 +685,50 @@ function checkControls(label, state, side) {
   const displaySettings = (state.actions?.controls ?? []).find(
     (control) => control.label === "Chat display settings",
   );
+  // The bar is seven evenly spaced slots, not grouped pairs: the design asks
+  // for one row with no gap splitting it, so the claim is order plus even
+  // spacing rather than two controls butting against each other.
+  // Seven slots, one row, no gap splitting it into groups: the claim is the
+  // shipped order plus even spacing across the card, including the two edges.
+  const barRow = state.actions?.controls ?? [];
+  const barBoxes = barRow.map((control) => control?.box ?? null);
+  const barBox = state.actions?.box ?? null;
+  const barGaps = barBoxes
+    .slice(1)
+    .map((box, index) =>
+      box && barBoxes[index] ? box.left - barBoxes[index].right : null,
+    );
+  if (barBox && barBoxes[0]) barGaps.unshift(barBoxes[0].left - barBox.left);
+  const lastBox = barBoxes[barBoxes.length - 1];
+  if (barBox && lastBox) barGaps.push(barBox.right - lastBox.right);
+  const barInside = Boolean(barBox) &&
+    barBoxes.every(
+      (box) =>
+        box &&
+        box.top >= barBox.top &&
+        box.bottom <= barBox.bottom &&
+        box.left >= barBox.left &&
+        box.right <= barBox.right,
+    );
+  const barInOrder = barBoxes.every(
+    (box, index) =>
+      index === 0 || (box && barBoxes[index - 1] && box.left > barBoxes[index - 1].left),
+  );
+  const barEven =
+    barGaps.length > 1 &&
+    barGaps.every((gap) => typeof gap === "number") &&
+    Math.max(...barGaps) - Math.min(...barGaps) <= 2;
   check(
-    `${label}: the shortcuts and display-settings controls sit immediately before the switch`,
+    `${label}: the bar's seven slots keep their order and even spacing across the card`,
     state.shortcutsAction?.found === true &&
       state.shortcutsAction?.label === "Keyboard shortcuts" &&
       state.shortcutsAction?.icon === "lucide-keyboard" &&
-      Boolean(
-        state.shortcutsAction?.box &&
-          displaySettings?.box &&
-          state.sideSwitch?.box,
-      ) &&
-      state.shortcutsAction.box.right < displaySettings.box.left &&
-      displaySettings.box.left - state.shortcutsAction.box.right <= 8 &&
-      displaySettings.box.right < state.sideSwitch.box.left &&
-      state.sideSwitch.box.left - displaySettings.box.right <= 8 &&
-      Boolean(state.actions?.box) &&
-      state.shortcutsAction.box.top >= state.actions.box.top &&
-      state.shortcutsAction.box.bottom <= state.actions.box.bottom,
-    `shortcuts ${JSON.stringify(state.shortcutsAction)} vs display ${JSON.stringify(displaySettings?.box)} vs switch ${JSON.stringify(state.sideSwitch?.box)}`,
-  );
-  check(
-    `${label}: the switch sits immediately before the collapse control`,
-    Boolean(state.actions?.box && state.sideSwitch?.box && state.collapseAction?.box) &&
-      state.sideSwitch.box.right < state.collapseAction.box.left &&
-      state.collapseAction.box.left - state.sideSwitch.box.right <= 8 &&
-      state.sideSwitch.box.top >= state.actions.box.top &&
-      state.sideSwitch.box.bottom <= state.actions.box.bottom &&
-      state.sideSwitch.box.right <= state.actions.box.right,
-    `switch ${JSON.stringify(state.sideSwitch?.box)} vs collapse ${JSON.stringify(state.collapseAction?.box)} in bar ${JSON.stringify(state.actions?.box)}`,
+      barRow.length === 7 &&
+      barRow.every((control) => Boolean(control?.box)) &&
+      barInside &&
+      barInOrder &&
+      barEven,
+    `boxes ${JSON.stringify(barBoxes)} gaps ${JSON.stringify(barGaps)} bar ${JSON.stringify(barBox)}`,
   );
 
   // The collapse arrow points out of the pane it closes, on whichever side the
