@@ -12,38 +12,26 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **The session journal — READY FOR TESTING.**
-  branch: `room/this-project-takes-a-strong-design-and-f-uzq3` · spec:
-  [2026-12-05-session-journal](docs/superpowers/specs/2026-12-05-session-journal-design.md) ·
-  rig: `apps/desktop/e2e/session-journal.electron.mjs` — 17/17 green, artifact
-  `apps/desktop/e2e/artifacts/session-journal.json` with `session-journal.png` (the vault-drawn
-  thread) and `session-journal-refused.png` · **owed later:** the gateway hole-filler (recovering
-  turns another surface wrote, behind an explicit action), `needs you` on the status line (needs
-  the pending count per chat), and the phone door writing its turns into the same file.
+- **LQ-UX-01 — the send key queues; steering is an explicit control.** branch: `fix/steer-or-queue` · done: at a live turn the send gesture (Enter or Ctrl/Cmd+Enter, per Settings → Composer) **queues** the message, **Steer** injects it into the running turn, **Queue** is the mouse's version of the key, the dock's status line reads **Working · N queued** and the rail row counts it · proof: `apps/desktop/e2e/composer-steer-queue.electron.mjs`, 14 checks, `e2e/artifacts/composer-steer-queue.{json,png}` · left: nothing.
 
 ## Next
 
-1. **Split steer from queue (LQ-UX-01).**
-   branch: `fix/steer-or-queue` · scope: `ChatPanel.tsx` composer only — a named **Queue for next
-   turn** beside the send key, the queued line kept visible, `removeQueued` unchanged · source: LQ-UX-01
-   · proof: a rig that sends during a live turn two ways and shows one `steered` bubble and one
-   queued line; artifact `e2e/artifacts/composer-steer-queue.{json,png}`. Today the same key steers
-   in a local chat and queues in a continued one, and only one of those is visible.
-2. **Encrypted context layer: decide its fate.**
+1. **Encrypted context layer: decide its fate.**
    branch: `docs/encrypted-context-layer` (1 commit, 509 behind master) · scope: one research
    decision commit · decision needed: promote to a spec + plan, or park it with a one-line
    status in [`PROGRESS.md`](PROGRESS.md) · proof: the decision names what ships and what does
    not.
-3. **Prune the empty audit worktree.**
+2. **Prune the empty audit worktree.**
    branch: `audit/implicit-invariants` (0 commits ahead, 309 behind master) · it holds no work;
    either start the audit it was made for or remove the worktree so `git worktree list` is the
    real queue again.
 
 ## Blocked
 
-- **Everything in the Cloudroom analysis after the journal** waits on item 1 above. There is no
-  point wiring a second reader, a child job, a CLI transcript command, or an import into a
-  transcript the vault does not hold.
+- **Nothing waits on the composer any more.** The journal landed and LQ-UX-01 closed with it, so
+  the analysis items below are independent and each names its own proof. LQ-UX-06 (Plan / Act) is
+  the one that should still wait: it changes the composer's shape, not its keys, and it wants the
+  gesture settled first — which it now is.
 - **The stale docs branch** above is a *decision*, not blocked work; nobody should keep coding it
   until it is rebased.
 - **LQ-INF-09 is not implementable as written.** Its premise — that the studio does not open
@@ -63,8 +51,8 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
   door writing its turns into the same file — so LQ-UX-08's caveat still stands.
 - **Next, still open:** LQ-UI-02 (work inspector), LQ-UI-06 (`Mod+K` palette — the vault has no
   search), LQ-UX-02 (name a chat by its job, archive it), LQ-UX-04 (a due automation that finds
-  nothing still opens a chat), LQ-UX-06 (Plan / Act; "Plan" is a wing, not a mode), LQ-INF-06 (the
-  door serves the tools; no CLI client), and the LQ-UX-01 gesture fix above.
+  nothing still opens a chat), LQ-UX-06 (Plan / Act; "Plan" is a wing, not a mode), and LQ-INF-06
+  (the door serves the tools; no CLI client).
 - **Later, still open:** LQ-UI-08 (link graph), LQ-UI-10 (first-week checklist), LQ-UX-03 (side
   chat), LQ-UX-05 (area skills — the `/skills` name is the career ledger), LQ-UX-07 (import a
   transcript), LQ-UX-09 (a hire's job reports back), LQ-INF-04 (one-level child jobs), LQ-INF-07

@@ -7,6 +7,10 @@ continue on top of it.
 
 When the selected companion cannot start, the studio MUST answer with the built-in Pi companion.
 
+While a turn is running, the send gesture MUST queue the message. Steering MUST be a separate,
+explicit control: injecting words into a turn that is already answering is a decision the
+operator makes, never one a keystroke makes for them.
+
 The companion MUST know what the page the operator is looking at is showing.
 
 Every page MUST be in the companion's context by default, except the five Review

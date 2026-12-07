@@ -402,9 +402,9 @@ The thread draws pictures in both directions.
 
 | Control | What it does |
 |---|---|
-| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or steers a live turn). Settings → **Composer** can make plain Enter send instead. Grows with the text up to a cap. |
+| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Grows with the text up to a cap. |
 | Send / **Stop this run** | Sends the turn, or stops the live run cooperatively. |
-| **Steer** / **Queue** | Appear while a turn is running and the field has text: put the words into the live turn, or line them up to run next. |
+| **Steer** / **Queue** | Appear while a turn is running and the field has text. Pressing the send key at a live turn **queues** the message — it runs as soon as the answer lands — because most messages written against a running turn are the next question, and injecting one throws away the answer being written. **Steer** is the deliberate version: it puts the words into the turn that is running now, as immediately as the transport allows. **Queue** is the same act as the send key, named for the mouse. |
 | **Attach a file** | The plus at the bottom left. Attaches any media or file as a general attachment, several per pick; chips wait above the field, each removable with **Remove "<name>"**. With the Finance kit installed and the Financial area live, a JPEG or PNG chip also carries **Use as receipt**: the picture's original is stored for the ledger, the turn cites that stored file, and the picture moves into the receipt chip in the control row. |
 | Receipt chip (**Remove receipt**) | The picture the next turn will carry as a receipt, in the control row beside the plus: its thumbnail, file name and size, and **Remove receipt**. One receipt rides one turn; **Use as receipt** on a second picture replaces it, and a refused promotion leaves the waiting receipt where it was. |
 | Page pill (**in context** / **off**) | Whether the screen in front of you rides the next turn. Sits on the context line above the field, beside the card pills. On by default everywhere except the five Review cadence pages, where a review interview replaces it with the tray below. Click to take the page out of context or put it back. |

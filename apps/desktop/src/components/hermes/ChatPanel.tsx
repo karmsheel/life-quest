@@ -1335,15 +1335,19 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    * working, so a thought that arrives halfway through a long answer is not
    * lost waiting for the next turn.
    *
+   * This is the explicit door, reached by the **Steer** control and never by a
+   * keystroke: a prompt typed against a live turn is queued by default, because
+   * most of them are the next question and injecting one destroys the answer
+   * the agent was mid-way through writing.
+   *
    * A continued chat has no steer field: the gateway WebSocket that carries the
-   * turn carries a prompt and an interrupt, nothing in between. The send key's
-   * follow-up is queued behind the running turn instead, which is the one way
-   * to follow it there — so a keystroke an operator was used to steering with
-   * still does the useful thing rather than nothing.
+   * turn carries a prompt and an interrupt, nothing in between. The control is
+   * drawn disabled there with its reason, and this fallback keeps the queue the
+   * honest answer if it is ever reached anyway.
    *
    * The draft is cleared only when the steer lands. A refusal (the run ended
-   * between the keypress and the call) must leave the words in the field, or
-   * the operator loses them.
+   * between the click and the call) must leave the words in the field, or the
+   * operator loses them.
    */
   async function steerMessage(text: string) {
     if (!sessionId || !text) return;
@@ -1617,9 +1621,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    * Composer can put the send back on plain Enter for a keyboard used to that;
    * Ctrl/Cmd+Enter sends in both modes, because the modified key is unambiguous.
    *
-   * While a turn is running, the send key steers: the words go into the live turn
-   * instead of starting a second one, which is the answer to "the user is unable
-   * to steer the prompt once it's already sent".
+   * While a turn is running, the send key QUEUES. A prompt written against a live
+   * turn is usually the next question, and injecting it into the answer already
+   * being written is the destructive reading: the agent drops the paragraph it was
+   * in. Steering is an explicit act — the **Steer** control beside the field — taken
+   * by an operator who means to interrupt. The same key lands in the same queue in
+   * a continued chat, whose transport has no steer field at all.
    *
    * Two presses are not sends at all. A held Enter repeats, and a repeated send
    * would fire a turn per repeat; and Enter during IME composition belongs to the
@@ -1634,10 +1641,10 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     if (!modified && sendKey !== "enter") return;
     e.preventDefault();
     if (sending) {
-      // `steerMessage` queues the follow-up instead when this chat is
-      // continued from another surface: that transport cannot steer, and the
-      // queue is the only way to follow a live turn there.
-      void steerMessage(draft.trim());
+      // The send key queues, and steering is never a keystroke: the **Steer**
+      // control is the explicit door into the running turn. A continued chat
+      // lands in the same queue, because its transport has no steer field.
+      queueMessage(draft.trim());
       return;
     }
     if (!draft.trim() && !receipt && attachments.length === 0) return;
@@ -2568,7 +2575,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               >
                 <span className="chat-panel__chat-harness">{harnessLabel}</span>
                 {chatState === "working" ? (
-                  <span className="chat-panel__chat-verdict">Working</span>
+                  <span className="chat-panel__chat-verdict" data-testid="chat-status-working">
+                    Working{queued.length > 0 ? ` · ${queued.length} queued` : ""}
+                  </span>
                 ) : null}
                 {chatState === "queued" ? (
                   <span className="chat-panel__chat-verdict" data-testid="chat-status-queued">
@@ -3303,7 +3312,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       sending
                         ? continuable
                           ? "Queue a message for the next turn…"
-                          : "Steer the turn that is running…"
+                          : "Queue a message — or Steer to interrupt…"
                         : `Message ${companionName}…`
                     }
                     value={draft}
@@ -3457,10 +3466,15 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 </div>
                 {/*
                   While a turn is running, the composer stays open and gains the
-                  two ways a thought can follow the one that is already working:
-                  steer it into the live turn, or line it up to run next. The
-                  line only appears while there is something to say — an idle
-                  composer under a live turn is just the field.
+                  two ways a thought can follow the one that is already working.
+                  The send key — Enter, or Ctrl/Cmd+Enter — writes the message into
+                  the queue above this row, and that is the default: a prompt typed
+                  at a live turn is usually the next question, and the queue is the
+                  one gesture that cannot damage the answer being written. **Steer**
+                  is the explicit interrupt, taken by an operator who means to change
+                  the turn mid-sentence; **Queue** is the same act as the key, named
+                  for the mouse. The line only appears while there is something to
+                  say — an idle composer under a live turn is just the field.
 
                   A continued chat keeps only the Queue gesture: the gateway
                   WebSocket has no steer field, so the Steer control is drawn
