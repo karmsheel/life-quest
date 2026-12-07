@@ -184,6 +184,7 @@ export type DatabaseDecisionBody = {
     | "delete"
     | "create-database"
     | "add-column"
+    | "add-column-option"
     | "delete-database"
     | "merge-databases";
   /** Resolved at propose time for the operator's benefit. */
@@ -208,8 +209,18 @@ export type DatabaseDecisionBody = {
   columns?: DatabaseColumnSpec[];
   /** add-column only. */
   type?: DatabaseColumnType;
-  /** add-column only, required for select. */
+  /**
+   * add-column: the new column's choices. add-column-option: the column's
+   * COMPLETE options list after the change, already unioned with what the
+   * registry held at propose time — approval stores it as given.
+   */
   options?: string[];
+  /** add-column-option only: the column whose choices grow. */
+  columnId?: string;
+  /** add-column-option only: that column's name at propose time. */
+  columnName?: string;
+  /** add-column-option only: the list before the change, for the card's "Now". */
+  previousOptions?: string[];
   /** add-column only, required for relation. */
   relationDatabaseId?: string;
   /** Read-time relation labels for `cells`, keyed by column id. Not a write payload. */

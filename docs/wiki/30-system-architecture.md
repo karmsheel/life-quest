@@ -272,7 +272,7 @@ The tool surface is one list, `ALL_TOOL_DEFS`, assembled from fourteen families:
 | Family | Examples |
 |---|---|
 | map and goals | `get_state`, `get_week`, `get_doctrine`, `create_task`, `move_task`, `list_goals` |
-| database | `list_databases`, `list_rows`, `upsert_row`, `insert_rows`, `delete_row`, `add_column` |
+| database | `list_databases`, `list_rows`, `upsert_row`, `insert_rows`, `delete_row`, `add_column`, `add_column_option` |
 | views and dashboard | `get_dashboard`, `preview_view`, `save_view`, `arrange_dashboard` |
 | documents / reviews | `get_document`, `update_document`, `write_review`, `mark_review_done`, `get_review_template` |
 | metrics | `define_metric`, `log_metric`, `list_metrics`, `get_metrics_summary` |

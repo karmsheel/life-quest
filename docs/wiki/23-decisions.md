@@ -221,7 +221,7 @@ proposal path. The targets the shipped companion tools file are: doctrine
 documents, library notes (title, body and areas), reviews, projects (create,
 update, close), goals, Blueprint templates (day types, default week, default
 weekly items), dashboard pin boards, ingest mappings, assumption sets, row
-updates and deletes, column additions, database merges and whole-database
+updates and deletes, column additions and new select options, database merges and whole-database
 deletions, agent-built dashboard views, and the agent-pairing request a new MCP
 caller files on first contact.
 
@@ -232,8 +232,8 @@ or `database.rows.created`, because there is no card to show the write afterward
 `create_database` refuses a second database whose name already exists in the area,
 so the companion reuses that one or asks for a different name.
 `upsert_row` with an `id` (an update), `delete_row`, `add_column`,
-`delete_database` and `merge_databases` keep the full gate and write nothing until
-you approve them. The old `autoApproveInserts`
+`add_column_option`, `delete_database` and `merge_databases` keep the full gate and
+write nothing until you approve them. The old `autoApproveInserts`
 allowlist is retired; Settings → Hermes describes the split in its **Database
 writes** row instead. See [Data and databases](./19-data-and-databases.md).
 

@@ -95,6 +95,14 @@ function oversizedLabel(what: string, value: string): string | null {
 const CREATE_DATABASE_COLUMNS_MAX = 50;
 
 /**
+ * A select column's options ride in every `list_databases` schema and in every
+ * Decision card, like a name does, so the tool path bounds them: 50 new choices
+ * in one call, 200 on a column. Past that the "list" is a taxonomy, not a table.
+ */
+const COLUMN_OPTIONS_MAX = 200;
+const COLUMN_OPTIONS_PER_CALL_MAX = 50;
+
+/**
  * KAR-63: one generic tool set keyed on (domainSlug, databaseId), covering every
  * database in every live domain. Deliberately not one tool per finance database:
  * each kit install or hand-made database would need new MCP code, and the agent
@@ -311,6 +319,43 @@ export const DATABASE_TOOL_DEFS: MapToolDef[] = [
         relationDatabaseId: { type: "string", description: "Required for type 'relation'." },
       },
       required: ["domainSlug", "databaseId", "name", "type"],
+    },
+  },
+  {
+    name: "add_column_option",
+    description:
+      "Propose adding one or more choices to an EXISTING select column, e.g. adding \"meditation\" " +
+      "to a Daily practices kind column. A select column's options are part of the schema, so this " +
+      "changes a database that already exists: it files ONE pending Decision and writes nothing until " +
+      "the operator approves it. The options are appended — existing options and existing cell values " +
+      "are never removed or rewritten — and an option the column already offers (case-insensitive) is " +
+      "not added twice. Name the column by columnId (from get_database) or, when you know it, by " +
+      "columnName; it must be a column whose type is 'select'. Returns { decisionId, status: " +
+      "'pending', posted: false, columnId, columnName, added: [options], options } where options is " +
+      "the complete list the approval would store; describe it as a decision waiting for the " +
+      "operator, never as done.",
+    parameters: {
+      type: "object",
+      properties: {
+        domainSlug: { type: "string" },
+        databaseId: { type: "string" },
+        columnId: {
+          type: "string",
+          description:
+            "The id of the select column whose options grow (from get_database). Pass this or columnName.",
+        },
+        columnName: {
+          type: "string",
+          description:
+            "The select column's name, e.g. \"kind\". Used only when columnId is omitted.",
+        },
+        options: {
+          type: "array",
+          items: { type: "string" },
+          description: "1 to 50 new options to append. Each is a label, at most 200 characters.",
+        },
+      },
+      required: ["domainSlug", "databaseId", "options"],
     },
   },
   {
@@ -762,8 +807,8 @@ async function checkConflicts(
  *
  * Changing what the vault already holds still goes through Decisions:
  * `upsert_row` with an id (an update), `delete_row`, `add_column`,
- * `delete_database` and `merge_databases` all file one pending Decision and
- * write nothing until the operator approves it. That
+ * `add_column_option`, `delete_database` and `merge_databases` all file one
+ * pending Decision and write nothing until the operator approves it. That
  * is the operator's own line — "the update or delete of existing data should
  * definitely go through the decision gate" — and it is why the direct path
  * below is limited to creates. Deleting a whole database and moving its rows
@@ -1309,6 +1354,133 @@ export async function executeDatabaseTool(
         body,
         previousBodyMarkdown: null,
       });
+    }
+
+    case "add_column_option": {
+      const live = await requireLiveDomain(root, args.domainSlug);
+      if (!live.ok) return live.result;
+      if (!isNonEmptyString(args.databaseId)) {
+        return fail("VALIDATION", "databaseId is required");
+      }
+      if (!isNonEmptyString(args.columnId) && !isNonEmptyString(args.columnName)) {
+        return fail("VALIDATION", "columnId or columnName is required");
+      }
+      const { slug: domainSlug } = live;
+      const databaseId = String(args.databaseId);
+      const db = await getDatabase(root, domainSlug, databaseId);
+      if (!db.ok) return engineError(db.error);
+      const dbMeta = db.value;
+
+      // An id is exact; a name is what the operator said out loud ("the kind
+      // column"), and the registry refuses two columns with one name, so either
+      // identifies exactly one column here.
+      const columnId = isNonEmptyString(args.columnId) ? String(args.columnId).trim() : null;
+      const wantedName = isNonEmptyString(args.columnName)
+        ? String(args.columnName).trim().toLowerCase()
+        : null;
+      const column = columnId
+        ? dbMeta.columns.find((c) => c.id === columnId)
+        : dbMeta.columns.find((c) => c.name.trim().toLowerCase() === wantedName);
+      if (!column) {
+        // The ids and names are returned because the caller's next move is to
+        // re-read the schema; naming the select columns turns one retry into
+        // one answer.
+        const selects = dbMeta.columns.filter((c) => c.type === "select");
+        return fail(
+          "VALIDATION",
+          `Column not found in "${dbMeta.name}": ${columnId ?? wantedName ?? ""}. ` +
+            (selects.length > 0
+              ? `Select columns: ${selects.map((c) => `${c.name} (${c.id})`).join(", ")}.`
+              : "That database has no select columns."),
+        );
+      }
+      if (column.type !== "select") {
+        return fail(
+          "VALIDATION",
+          `Column "${column.name}" is a ${column.type} column; only a select column has options.`,
+        );
+      }
+
+      const rawOptions = args.options;
+      if (
+        !Array.isArray(rawOptions) ||
+        rawOptions.length < 1 ||
+        rawOptions.length > COLUMN_OPTIONS_PER_CALL_MAX
+      ) {
+        return fail(
+          "VALIDATION",
+          `options must be an array of 1 to ${COLUMN_OPTIONS_PER_CALL_MAX} option labels`,
+        );
+      }
+
+      // Appended, never replaced: the engine stores a list, and a caller that
+      // sent only the new choice must not silently drop the operator's other
+      // choices (which would strand every row still holding one of them).
+      const existing = column.options ?? [];
+      const taken = new Set(existing.map((option) => option.trim().toLowerCase()));
+      const added: string[] = [];
+      for (let i = 0; i < rawOptions.length; i++) {
+        if (!isNonEmptyString(rawOptions[i])) {
+          return fail("VALIDATION", `options[${i}] must be a non-empty string`);
+        }
+        const option = String(rawOptions[i]).trim();
+        const longOption = oversizedLabel(`Option "${option}"`, option);
+        if (longOption) return fail("VALIDATION", `options[${i}]: ${longOption}`);
+        const key = option.toLowerCase();
+        if (taken.has(key)) continue;
+        taken.add(key);
+        added.push(option);
+      }
+      if (added.length === 0) {
+        return fail(
+          "VALIDATION",
+          `Column "${column.name}" already offers ` +
+            (rawOptions.length === 1
+              ? `"${String(rawOptions[0]).trim()}"`
+              : "every option in this call"),
+        );
+      }
+
+      const options = [...existing, ...added];
+      if (options.length > COLUMN_OPTIONS_MAX) {
+        return fail(
+          "VALIDATION",
+          `Column "${column.name}" would hold ${options.length} options; a select may hold ${COLUMN_OPTIONS_MAX}.`,
+        );
+      }
+
+      const body: DatabaseDecisionBody = {
+        op: "add-column-option",
+        databaseName: dbMeta.name,
+        rowLabel: null,
+        previousCells: null,
+        cells: null,
+        expectedUpdatedAt: null,
+        columnId: column.id,
+        columnName: column.name,
+        options,
+        previousOptions: existing,
+      };
+      const filed = await fileDecision(root, actor, {
+        target: { type: "database", domainSlug, databaseId },
+        proposedTitle:
+          added.length === 1
+            ? `Add option "${added[0]}" to column "${column.name}" in "${dbMeta.name}"`
+            : `Add ${added.length} options to column "${column.name}" in "${dbMeta.name}"`,
+        body,
+        previousBodyMarkdown: null,
+      });
+      if ("error" in filed) return filed;
+      const decisionId = String((filed as { decisionId: string }).decisionId);
+      return {
+        decisionId,
+        status: "pending",
+        posted: false,
+        columnId: column.id,
+        columnName: column.name,
+        added,
+        options,
+      };
     }
 
     // ─── Database lifecycle: one pending Decision each, nothing written. ──────

@@ -11,6 +11,8 @@ Domain databases and pages live in the vault folder. The desktop book is that fo
   applies at once.
 - An agent change to or deletion of data that already exists MUST appear as a pending
   Decision and MUST NOT land until the operator approves it.
+- Adding a choice to an existing select column is a schema change: it MUST appear as a pending
+  Decision, MUST only append, and MUST NOT remove an option or rewrite an existing cell.
 - Merging one database into another, or deleting a database, MUST appear as a pending
   Decision and MUST NOT land until the operator approves it.
 - The companion MUST NOT create a second database with the same name in the same area; it

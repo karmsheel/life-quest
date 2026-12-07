@@ -41,6 +41,9 @@ const FIELD_LABELS: Record<string, string> = {
   replacementId: "Replace with",
   sourceKind: "Source",
   columnId: "Column",
+  columnName: "Column",
+  options: "Options",
+  previousOptions: "Options",
   relationDatabaseId: "Relates to",
   relationDatabaseName: "Relates to",
   pageId: "Page",
@@ -387,6 +390,33 @@ function DatabaseBody({
         lead={`Add a column to ${databaseName}.`}
         rows={rows}
         mode="after"
+        lookups={lookups}
+      />
+    );
+  }
+
+  if (op === "add-column-option") {
+    // The column is the subject, not the thing that changes: the proposal only
+    // appends choices, so the two option lists side by side are the whole change.
+    const columnName =
+      typeof body.columnName === "string" && body.columnName
+        ? body.columnName
+        : typeof body.columnId === "string"
+          ? labelize(body.columnId)
+          : "column";
+    const rows: ChangeRow[] = [
+      {
+        key: "options",
+        before: body.previousOptions,
+        after: body.options,
+        changed: true,
+      },
+    ];
+    return (
+      <ChangeTable
+        lead={`Add to the options of the "${columnName}" column in ${databaseName}`}
+        rows={rows}
+        mode="diff"
         lookups={lookups}
       />
     );

@@ -2195,6 +2195,36 @@ async function applyApprovedBody(
         return { ok: true, value: undefined };
       }
 
+      if (body.op === "add-column-option") {
+        const { updateDatabaseColumnOptions } = await import("./domain-databases.ts");
+        const columnId = typeof body.columnId === "string" ? body.columnId.trim() : "";
+        const options = Array.isArray(body.options) ? body.options.map(String) : [];
+        // Everything named here is re-validated: the operator can amend the
+        // proposal before approving, and the column can be gone by then.
+        if (!columnId) {
+          return { ok: false, error: "An option change must name the column", terminal: true };
+        }
+        if (options.length === 0) {
+          return { ok: false, error: "An option change needs at least one option", terminal: true };
+        }
+        const updated = await updateDatabaseColumnOptions(
+          rootPath,
+          domainSlug,
+          databaseId,
+          columnId,
+          options,
+        );
+        if (!updated.ok) {
+          // A column that no longer exists, or one that is not a select, cannot
+          // be repaired by re-approving the same card.
+          const terminal = /Column not found|is not a select|Database not found|options must be an array/.test(
+            updated.error,
+          );
+          return { ok: false, error: updated.error, terminal };
+        }
+        return { ok: true, value: undefined };
+      }
+
       if (body.op === "delete-database") {
         // The whole check-and-write lives in database-lifecycle.ts: the propose
         // path and this path must agree about the guards, the fingerprint and

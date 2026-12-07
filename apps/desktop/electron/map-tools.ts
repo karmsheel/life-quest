@@ -306,9 +306,9 @@ async function executeToolInner(
 
   // list_databases, get_database, list_rows, get_row, and the write tools —
   // create_database and insert_rows apply at once, while an upsert_row with an
-  // id, delete_row, add_column, delete_database and merge_databases file a
-  // Decision — plus the read-only list_decisions. The actor is passed in from
-  // executeTool and is never read from args.
+  // id, delete_row, add_column, add_column_option, delete_database and
+  // merge_databases file a Decision — plus the read-only list_decisions. The
+  // actor is passed in from executeTool and is never read from args.
   if (DATABASE_TOOL_DEFS.some((t) => t.name === name)) {
     return executeDatabaseTool(root, actor, name, rec);
   }
@@ -1031,6 +1031,7 @@ async function connectedWriteRefusal(
     name === "create_database" ||
     name === "insert_rows" ||
     name === "add_column" ||
+    name === "add_column_option" ||
     name === "delete_database" ||
     name === "merge_databases"
   ) {

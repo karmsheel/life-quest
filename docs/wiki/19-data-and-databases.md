@@ -221,7 +221,9 @@ This is the 0.2.1 split, and it is the one rule that matters most on this page:
   `database.rows.created`. The reply may claim a database or row exists only when the result
   said `applied: true` / `posted: true`.
 - Writes that still wait in Decisions. `upsert_row` with an `id` (an update),
-  `delete_row`, `add_column`, `delete_database` and `merge_databases` file one pending Decision
+  `delete_row`, `add_column`, `add_column_option` (appending a choice to an existing
+  select column, e.g. adding *meditation* to a Daily practices `kind`), `delete_database`
+  and `merge_databases` file one pending Decision
   and write nothing until you approve it. A rejected proposal must not be silently retried.
   The companion says a decision is waiting, never that the database is merged or deleted.
 - A `create_database` schema is validated before anything is written, and `insert_rows`

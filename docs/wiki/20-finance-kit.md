@@ -233,8 +233,9 @@ Every other agent write follows the app-wide database split. A new database and
 new rows — `create_database`, `insert_rows`, `upsert_row` without an id — are
 written at once after you agree to them in the chat, and are logged as
 `database.created`, `database.row.created` or `database.rows.created`. Changing
-what the ledger already holds still waits: `upsert_row` with an id, `delete_row`
-and `add_column` file a pending Decision and write nothing until you approve it.
+what the ledger already holds still waits: `upsert_row` with an id, `delete_row`,
+`add_column` and `add_column_option` file a pending Decision and write nothing until you
+approve it.
 The old insert allowlist is retired; Settings → Hermes explains the split in its
 **Database writes** row.
 

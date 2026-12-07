@@ -151,7 +151,7 @@ memory is shared. The dock's agent switcher shows only the agents that vault has
 - **Adding data applies at once**, for a connected agent exactly as for the
   companion: `create_database` and `insert_rows` write after the chat confirmation,
   and `upsert_row` without an id creates a row. Updating (`upsert_row` with an id),
-  deleting and adding a column still file a Decision.
+  deleting, adding a column and adding a select option still file a Decision.
 - **The capture thread additionally needs Financial assigned**, because
   `capture_transaction`, `undo_capture` and `correct_capture` name no area of their
   own and write the finance ledger. An agent's thread is its own: its undo and
@@ -200,7 +200,7 @@ rather than landing on their own: `create_day_type`, `update_day_type`,
 With **Write** on, the writes that file a Decision: `update_document`,
 `create_library_document`, `create_goal`, `update_goal`, `delete_goal`,
 `create_project`, `update_project`, `close_project`, `upsert_row` (with an id),
-`delete_row`, `add_column`, `save_view`, `arrange_dashboard`.
+`delete_row`, `add_column`, `add_column_option`, `save_view`, `arrange_dashboard`.
 
 With **Write** on, the writes that apply immediately: `create_database`,
 `insert_rows`, `upsert_row` (without an id), `create_event`, `update_event`,

@@ -204,6 +204,7 @@ export const CONNECTED_DECISION_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "upsert_row",
   "delete_row",
   "add_column",
+  "add_column_option",
   "delete_database",
   "merge_databases",
   // Agent-built dashboard views (plan.md design): a view or a pin change is a
