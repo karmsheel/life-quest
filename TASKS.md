@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-07 · master `45f81353`
+Last updated: 2026-12-07 · master `13c9704`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,19 +12,24 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Queue hygiene — READY FOR TESTING.**
+  branch: `chore/queue-hygiene` · scope: the two shell rigs and their harnesses, the define-wing
+  and phone rigs, the wing rig, and the renderer's null-journal-read guard · proof:
+  `shell-sidebar`, `chat-side`, `phone-engine`, `phone-ui`, `update-badge`, `update-poll`,
+  `update-install`, `documents-lock-ui`, `layout-spacing`, `define-wing` and `wing-eyebrow` all
+  pass from this checkout, reports in `apps/desktop/e2e/artifacts/`; the encrypted-context
+  research is parked (no code) and the empty audit worktree is pruned · also records the
+  decision and the prune in **Done this cycle** below.
 
 ## Next
 
-1. **Encrypted context layer: decide its fate.**
-   branch: `docs/encrypted-context-layer` (1 commit, 509 behind master) · scope: one research
-   decision commit · decision needed: promote to a spec + plan, or park it with a one-line
-   status in [`PROGRESS.md`](PROGRESS.md) · proof: the decision names what ships and what does
-   not.
-2. **Prune the empty audit worktree.**
-   branch: `audit/implicit-invariants` (0 commits ahead, 309 behind master) · it holds no work;
-   either start the audit it was made for or remove the worktree so `git worktree list` is the
-   real queue again.
+1. **Re-run the 2026-11-27 sweep's remaining reds.**
+   scope: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`,
+   `settings-hermes`, `welcome-pane` · proof: one fresh report per rig, each red attributed to
+   rig drift or a defect, recorded under **Broke** in [`PROGRESS.md`](PROGRESS.md). The shell,
+   phone, update and studio-chrome legs are already green (2026-12-07).
+2. **Prove the silent upgrade on a real Windows machine.** Owed since 0.4.2; the Linux probe
+   cannot run the `.exe` here.
 
 ## Blocked
 
@@ -32,8 +37,6 @@ command and artifact that show it works), and the **plan** or spec it follows.
   the analysis items below are independent and each names its own proof. LQ-UX-06 (Plan / Act) is
   the one that should still wait: it changes the composer's shape, not its keys, and it wants the
   gesture settled first — which it now is.
-- **The stale docs branch** above is a *decision*, not blocked work; nobody should keep coding it
-  until it is rebased.
 - **LQ-INF-09 is not implementable as written.** Its premise — that the studio does not open
   without the companion — was removed in `v0.4.3`. It needs the rewrite in the analysis before
   anyone builds it.
@@ -64,6 +67,10 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-07 | The standing shell red is settled by reading the two rigs against the shipped look, not by repainting it: the sheet is transparent over the tray, the scene veil serialises as `color(srgb …)`, the switcher-state lens is a square-top pill with no page-ink frame or flares, the dock bar is seven evenly spaced slots, and the transcript comes from the vault's session journal. `chat-side` and `shell-sidebar` both pass with fresh reports | branch `chore/queue-hygiene` · `apps/desktop/e2e/artifacts/{chat-side,shell-sidebar}.json` + `shell-sidebar-expanded.png`, `chat-side-right-bar.png` |
+| 2026-12-07 | The phone, update and studio-chrome evidence is re-run and green: both phone rigs, `update-badge`/`update-poll`/`update-install`, `documents-lock-ui`, `layout-spacing`, `define-wing` and `wing-eyebrow`. The sweep also fixed a real renderer fault (a bridge answering `ok(null)` for a journal read is `missing`, not a crash) and a phone-rig gap (a reopened door is handed the same machine record, so a paired phone stays known) | branch `chore/queue-hygiene` · `apps/desktop/e2e/artifacts/{phone-engine,phone-ui,update-badge,update-poll,update-install,documents-lock-ui,layout-spacing,define-wing,wing-eyebrow}.json` |
+| 2026-12-07 | The encrypted context layer is **parked**, not promoted. The four 2026-10-29 research docs (decision memo, Native teardown, vault storage inventory, SQLite encryption spike) land in `docs/research/` as the dated record; the stale branch and worktree are deleted (never pushed). It needs four VISION amendments and a change to every vault writer, while the cheaper retrieval win its own memo depends on — vault search — has not shipped (96 MCP tool definitions; LQ-UI-06 is still Next). **Ships now:** the research. **Does not:** encryption at rest, the context layer, the query door, event-log authority, a CLI. **Reopens when:** search ships and its eval still loses to a query surface by >3× (memo §4.5); a second operator or a vault leaving this machine makes plaintext a third-party exposure; a local model becomes the default companion; phone capture returns to scope; or `node:sqlite` gains a cipher API / SQLite3MC ≥2.6.0 lands | branch `chore/queue-hygiene` · `docs/research/2026-10-29-*.md` |
+| 2026-12-07 | The empty `audit/implicit-invariants` worktree is pruned; its branch had no commits ahead. Its untracked audit findings (brief plus eight invariant reports, 592 KB) were copied to `.scratch/audit-implicit-invariants/` before removal, so the audit is not lost — start it from there or delete the copy deliberately | worktree removed · `.scratch/audit-implicit-invariants/` |
 | 2026-12-07 | The send key queues at a live turn and **Steer** is the interrupt: a prompt typed while the companion is answering is lined up to run next, because most such messages are the next question and injecting one throws away the answer being written; **Steer**, beside the field, is the deliberate way to change the turn mid-sentence, and **Queue** is the mouse's version of the key. The status line reads **Working · N queued** while both are true, the rail row counts the queue, and the law says a keystroke never steers | merge `76731cb2` · `apps/desktop/e2e/artifacts/composer-steer-queue.json`, `composer-steer-queue.png` |
 | 2026-12-07 | The vault keeps a chat the harness could forget: every settled turn is appended to `.lifequest/sessions/<id>.jsonl` and a reload reads it before the agent; a queued prompt gets its receipt before the harness sees it, so a restart keeps it and a retry cannot run it twice; a damaged file refuses instead of painting an empty chat — the dock's status line names the harness and what it is doing, the rail row says **Cannot resume**, the composer stops and offers **Resume** (archive the damaged file, rebuild from the agent) or **New chat**; the Decision card in a turn answers through the same resolve the sheet and the phone use; the law and both wiki pages follow | merge `4c6be2c9` · `apps/desktop/e2e/artifacts/session-journal.json`, `session-journal.png`, `session-journal-refused.png` |
 | 2026-12-07 | A sync proves itself against a digital twin: the adapter transport's hosts move into `adapter-endpoints.ts`, the E2E seam can point both bases at a loopback twin (`e2e/twins/services.mjs`) that answers the Sheets v4 and Notion v1 routes, and `tests/adapters-twin-e2e.test.ts` drives link → mapping Decision → pull → local edit → push against it with the network refused. The run found the push writing column uuids as Notion property names and blanks as sheet cells; the sync's mapping now travels with the push, so the remote copy keeps its own column names | merge `16bc63a9` · `apps/desktop/e2e/artifacts/adapters-twin.json` |
@@ -85,9 +92,9 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 | 2026-11-30 | The post-update **What's new** sheet: the release as a reading page — drawn contour cover, New/Improved sections with one mark per change, **All releases** / **Got it** — opened once by the real gate and reachable from Settings → Updates; the offer's folded notes now use the same renderer | merge `fec5be6` · `apps/desktop/e2e/artifacts/whats-new.json`, `docs/design/screens/whats-new.png` |
 | 2026-11-30 | v0.4.0: the studio sheet reaches Define, Plan, Act, the shelf and Log; the phone becomes a client of the same studio, and the Daily Journal stands its day's act by the heading | tag `v0.4.0` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-11-29 | v0.3.7: the career Skills page and career book, and notes focus mode shed its inner frame for a wider page and squared keys | tag `v0.3.7` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
-| 2026-11-28 | v0.3.6 shipped: the phone client (draft queue, pinned metric, pairing door, companion tools, Settings → Phone), Spiritual and Career with the area lens as data, the studio chrome on Documents and the wings, the unwritten review sheet, the centred update caption, and the landing page | tag `v0.3.6` (`eb4fdc1`) · `.scratch/phone-client-artifacts/{phone-engine,phone-ui}.json`, `e2e/artifacts/release-0.3.6-packaged-smoke-linux.json`, `update-live-feed.json` |
+| 2026-11-28 | v0.3.6 shipped: the phone client (draft queue, pinned metric, pairing door, companion tools, Settings → Phone), Spiritual and Career with the area lens as data, the studio chrome on Documents and the wings, the unwritten review sheet, the centred update caption, and the landing page | tag `v0.3.6` (`eb4fdc1`) · `apps/desktop/e2e/artifacts/{phone-engine,phone-ui}.json`, `e2e/artifacts/release-0.3.6-packaged-smoke-linux.json`, `update-live-feed.json` |
 | 2026-11-27 | v0.3.5 shipped (review notebook, per-domain metrics, figures, Analytics, the plan pack, Blueprints and Customizations) | tag `v0.3.5` |
-| 2026-11-27 | The phone client: an installable PWA served by its own loopback door, a draft queue that survives the studio being quit, one pinned metric with its age, the companion's three draft tools, the Settings → Phone panel, the dock strip, the phone law and its wiki page — built on the 2026-10-26 spec and plan, synced over 632+ commits | merge `0335056` · `.scratch/phone-client-artifacts/{phone-engine,phone-ui}.json` + `phone-*.png` |
+| 2026-11-27 | The phone client: an installable PWA served by its own loopback door, a draft queue that survives the studio being quit, one pinned metric with its age, the companion's three draft tools, the Settings → Phone panel, the dock strip, the phone law and its wiki page — built on the 2026-10-26 spec and plan, synced over 632+ commits | merge `0335056` · `apps/desktop/e2e/artifacts/{phone-engine,phone-ui}.json` + `phone-*.png` |
 | 2026-11-27 | The review notebook, per-domain metrics, figures and Analytics: tabbed notebook pages with per-domain contracts, metric definitions and dated events, app-written figures and the overall table, the Analytics matrix with logging/editing/new-metric doors, definition edits through Decisions, the whole review/metrics/analytics IPC surface, law/spec/wiki and ten engine rigs + three renderer rigs | merge `e124a34` · `e2e/artifacts/{analytics,review,database-period}.json` |
 | 2026-11-27 | The six-file plan pack, the `DESIGN.md` restructure, the `AGENTS.md` repair, the docs gate for both, and the Plan page renamed **Blueprints** (with the wing-eyebrow harness repaired and its rig green) | merge `692bb72` |
 | 2026-11-27 | The Plan page's identifiers follow its name: `BlueprintsPage`, `components/blueprints/`, the `.blueprints` class, and route `/blueprints` with the old `/track` address redirecting | merge `840781b` |

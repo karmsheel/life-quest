@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-05 · master `667fe7cc`
+Last updated: 2026-12-07 · master `13c9704`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -14,7 +14,7 @@ does. It is short on purpose: one section per release, plus the current state at
 | Current release | **0.4.4**, tagged 2026-12-05 |
 | Released since | 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
 | Master | `667fe7cc` (the release merge) plus this evidence record; the next queue is [`TASKS.md`](TASKS.md) |
-| Next | prove the silent upgrade on a real Windows machine, then decide the encrypted-context-layer branch and settle the rigs master was already red on |
+| Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s queue; the 2026-11-27 sweep's remaining reds are named there |
 | Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.4 |
 
 ## Release history
@@ -208,6 +208,27 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 
 ## Broke
 
+**2026-12-07 — the standing rig reds are settled.** The queue of 2026-11-27 had eight rigs red or
+unreported; every one of them now passes with a fresh report from this checkout. The two
+long-standing shell reds were **rig drift, not a shipped regression**: the sheet paints through
+the tray and is deliberately transparent, the scene veil makes Chromium serialise fills as
+`color(srgb …)` while tokens read `rgb(…)`, the switcher-state lens is a square-top control pill,
+the dock bar is seven evenly spaced slots, and the transcript is now read from the vault's
+session journal — the rigs had encoded the pre-`3dfbc56`/`d081e47` shell. They were rewritten to
+the shipped look (`124c030`). Two product-side fixes came out of the sweep: a bridge that answers
+`ok(null)` for a journal read is now treated as `missing` (the renderer used to throw
+`value.status` on it), and a reopened phone door is handed the same machine record as the first,
+so a paired phone is not read as unknown (`d8411be`, `8a77f78`). The phone, update, studio-chrome
+and header rigs were re-run and are green; their reports are in `apps/desktop/e2e/artifacts/`.
+One sweep run of `layout-spacing` failed a page load with `ERR_FAILED` while the host was at a
+load average above 20; it passed alone immediately after (133 s), so that is host contention,
+not the rig or the look.
+The "update-badge offers a fixed 0.4.0" note recorded under 0.4.1–0.4.4 is **stale**: the rig has
+derived its offer from `package.json` since `5fbda10` (v0.4.2) and passes on this build. The
+2026-11-27 sweep's other reds (`chat-questions`, `daily-note`, `automation`,
+`dashboard-card-context`, `settings-hermes`, `welcome-pane`) were not re-run and stay in
+[`TASKS.md`](TASKS.md).
+
 **0.4.4.** No user-facing defect is recorded. `npm run release` built at `2026-12-05T16:46Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
 (installer `3ed2e214…`, blockmap `2a9944ab…`, zip `e59de34d…`, feed `fd817c04…`), each matching
@@ -360,12 +381,11 @@ this host before writing a report — rerun it before leaning on it.
 
 ## Next
 
-1. Settle the dock/rail surface red: either repaint the dock and the rail topband to what
-   `chat-side` and `shell-sidebar` expect, or change the two rigs to the shipped look.
-2. Decide the encrypted-context-layer branch — keep or park.
-3. Re-run the phone rigs from the primary checkout so `phone-engine.json` and `phone-ui.json`
-   land in `apps/desktop/e2e/artifacts/`, and re-run the studio-chrome and update-caption rigs
-   against the shipped look; the sweep's other reds are listed under **Broke**.
+1. Prove the silent upgrade on a real Windows machine — the one gate 0.4.2 shipped without.
+2. Re-run the 2026-11-27 sweep's remaining reds (`chat-questions`, `daily-note`, `automation`,
+   `dashboard-card-context`, `settings-hermes`, `welcome-pane`) and record each as rig drift or
+   a defect before the next release.
+3. Take the feature queue from [`TASKS.md`](TASKS.md).
 
 ## Open limitations
 
@@ -376,7 +396,16 @@ this host before writing a report — rerun it before leaning on it.
   photos, notifications, or account/store distribution, and needs an HTTPS tunnel the operator
   configures. Its shipped asar boots and opens a vault on this box's Linux probe, but the native
   Windows `.exe` still cannot be run here.
-- Whole-vault encryption and an encrypted context layer are researched, not shipped.
+- **Encrypted context layer — parked (2026-12-07).** The four 2026-10-29 research docs (decision
+  memo, Native teardown, vault storage inventory, SQLite encryption spike) are landed in
+  `docs/research/` as the dated record; the programme is not started. It needs four VISION
+  amendments (the vault layout as the contract, the plaintext `books.json` export, the private
+  git remote as backup, capture while the studio is quit), a change to every vault writer, and a
+  native-module packaging proof on the Windows build machine — and its own memo says the
+  encrypted context database must be born *after* the retrieval win it measures. That win is
+  cheaper and still missing: the vault has no search, and the MCP surface is 96 tool
+  definitions. Revisit after `Mod+K` search (LQ-UI-06) ships and its eval is measured against
+  today's tool-only path; the reopen triggers are in `TASKS.md`'s Done row.
 - The Rust rewrite was declined; native Rust stays an option for specific hot paths only.
 - The archived Next.js + Prisma tree is frozen history, not a runtime.
 
