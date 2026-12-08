@@ -53,6 +53,7 @@ const SHOTS = {
   card: "agent-picker-page-card.png",
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
+  focus: "agent-picker-full-screen.png",
 };
 /** The fifteen checks, in the order the rig runs them. */
 const CHECKS = [
@@ -67,6 +68,7 @@ const CHECKS = [
   "refusal-names-the-field",
   "the-old-address-redirects",
   "one-mark-stands-in-the-gutter",
+  "focus-picker-clears-the-composer",
   "named-chip-stands-in-the-gutter",
   "trigger-mark-is-control-sized",
   "the-roster-wears-no-ring",
@@ -113,6 +115,34 @@ type WideDock = {
   oneMark: { bandWidth: number | null; geometry: GutterGeometry } | null;
   namedChip: { widths: { bandWidth: number | null; geometry: GutterGeometry }[] };
 };
+type FocusGeometry = {
+  ok: boolean;
+  focus: boolean;
+  mode: string | null;
+  roster: string | null;
+  labels: string | null;
+  size: string | null;
+  bandWidth: number | null;
+  picker: { left: number; right: number; top: number; bottom: number; width: number };
+  disc: { left: number; right: number; top: number; bottom: number; width: number };
+  composerBox: { left: number; right: number; top: number; bottom: number; width: number };
+  dockColumn: { left: number; right: number; top: number; bottom: number; width: number };
+  clearOfBox: number;
+  markOfAir: boolean;
+  clearsTheBox: boolean;
+  aboveTheBox: boolean;
+  withinBand: boolean;
+  insideDock: boolean;
+};
+type FocusLeg = { state: { focus: boolean; bandWidth: number | null }; geometry: FocusGeometry };
+type FocusMode = {
+  wide: FocusLeg;
+  narrow: FocusLeg;
+  restored: { state: { focus: boolean }; geometry: FocusGeometry };
+  window: { ok: boolean } | null;
+  restoredWindow: { ok: boolean };
+};
+
 type Report = {
   ranAt: string;
   pass: boolean;
@@ -127,8 +157,10 @@ type Report = {
     card: string;
     gutter: string;
     namedChipGutter: string;
+    focus: string;
   };
   wideDock: WideDock;
+  focusMode: FocusMode;
   captures: Record<string, { path: string; bytes: number; attempts: number }>;
   world: {
     world: string;
@@ -326,6 +358,41 @@ describe("agent picker modes", () => {
       "the second named-chip width is not wider than the first",
     );
 
+    // Full-screen chat: the mode the operator reported. The trigger stands
+    // beside the field rather than over it — one disc of air on a window that
+    // can hold the column, the form's own inset on one that cannot — and the
+    // dock never clips it.
+    assert.ok(report.focusMode, "the report has no focusMode block");
+    const focusWide = report.focusMode.wide;
+    const focusNarrow = report.focusMode.narrow;
+    assert.equal(focusWide.state.focus, true, "the wide leg never entered full-screen chat");
+    assert.equal(focusWide.state.bandWidth, 872, `the mode's band is ${focusWide.state.bandWidth}px, not 56rem less its padding`);
+    assert.equal(focusWide.geometry.ok, true, "the full-screen trigger overhangs the field or leaves the dock");
+    assert.equal(
+      focusWide.geometry.markOfAir,
+      true,
+      `the full-screen gap ${focusWide.geometry.clearOfBox}px is under one disc (${focusWide.geometry.disc.width}px)`,
+    );
+    assert.equal(
+      focusWide.geometry.withinBand,
+      true,
+      "the wide full-screen trigger is not standing on the field's own band",
+    );
+    assert.equal(focusWide.geometry.insideDock, true, "the full-screen trigger is clipped by the dock");
+    assert.equal(focusNarrow.state.focus, true, "the narrow leg never entered full-screen chat");
+    assert.equal(
+      focusNarrow.geometry.ok,
+      true,
+      `the narrow full-screen trigger covers the field (gap ${focusNarrow.geometry.clearOfBox}px) or leaves the dock`,
+    );
+    assert.equal(
+      focusNarrow.geometry.aboveTheBox,
+      true,
+      `the narrow full-screen trigger is not above the composer (gap ${focusNarrow.geometry.clearOfBox}px)`,
+    );
+    assert.equal(focusNarrow.geometry.insideDock, true, "the narrow full-screen trigger is clipped by the dock");
+    assert.equal(report.focusMode.restored.state.focus, false, "the mode never gave the page back");
+
     // Every picture must exist: the shots are the feature's evidence.
     for (const [key, file] of Object.entries(SHOTS)) {
       assert.equal(
@@ -338,7 +405,7 @@ describe("agent picker modes", () => {
     // A picture that exists but is a uniform fill is not evidence: capturePage
     // can return a blank surface before the window's first paint, so the rig
     // retries and records the byte count. Hold it to that bar here too.
-    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000 })) {
+    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000, focus: 20_000 })) {
       const capture = report.captures?.[key];
       assert.ok(capture, `the report has no capture entry for ${key}`);
       assert.ok(
@@ -359,6 +426,9 @@ describe("agent picker modes", () => {
     );
     t.diagnostic(
       `wide dock: ${report.wideDock.method}, one-mark band ${oneMarkWide.bandWidth}px clear ${oneMarkWide.geometry.clearOfBox}px, named-chip bands ${report.wideDock.namedChip.widths.map((width) => `${width.bandWidth}px/clear ${width.geometry.clearOfBox}px`).join(", ")}`,
+    );
+    t.diagnostic(
+      `full-screen chat: band ${focusWide.state.bandWidth}px, gap ${focusWide.geometry.clearOfBox}px (disc ${focusWide.geometry.disc.width}px), narrow ${focusNarrow.geometry.clearOfBox}px`,
     );
   });
 });
