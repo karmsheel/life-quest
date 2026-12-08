@@ -1271,6 +1271,199 @@
   color: var(--danger);
 }
 
+/* —— The shelf: Ideal State's document library as a mini sidebar ——
+   The library comes off the page and stands against the rail as a second, thinner
+   sidebar: same mat, one hairline on its trailing edge, the full height of the
+   content. The page keeps its own measure — the header, the error line and the
+   document all sit on the journal's 48rem column — so the sidebar can meet the
+   rail without the document being dragged to the window's edge. */
+.ideal-state--shelf {
+  width: 100%;
+  /* The shelf's breakpoint is the page's own width, not the window's: with the
+     dock open the page can be narrow in a wide window, and the two columns must
+     fold before the document does. */
+  container-type: inline-size;
+}
+
+.ideal-state--shelf .ideal-state__layout {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: 0;
+  row-gap: var(--space-board-gap);
+  align-items: start;
+  /* Bleed the sheet's padding: the sidebar's leading edge is the rail's. */
+  margin: calc(-1 * var(--density-pad-page-y))
+    calc(-1 * var(--density-pad-page-x));
+  min-height: calc(100vh - var(--window-titlebar-height));
+}
+
+/* The workspace is only a grouping now: its two children take their own places
+   on the layout's grid (the library in column one, the document in column two). */
+.ideal-state--shelf .ideal-state__workspace {
+  display: contents;
+}
+
+.ideal-state--shelf .ideal-state__header {
+  grid-column: 2;
+  grid-row: 1;
+  width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+  margin-inline: auto;
+  padding: var(--density-pad-page-y) 0 0;
+}
+
+.ideal-state--shelf .ideal-state__layout > .form-error {
+  grid-column: 2;
+  grid-row: 2;
+  width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+  margin-inline: auto;
+  padding: 0;
+}
+
+.ideal-state--shelf .ideal-state__compose {
+  grid-column: 2;
+  grid-row: 3;
+  width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+  margin-inline: auto;
+  padding: 0 0 var(--density-pad-page-bottom);
+}
+
+.ideal-state--shelf .ideal-state__history {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(100vh - var(--window-titlebar-height));
+  overflow: auto;
+  margin: 0;
+  padding: 0.85rem 0.55rem 1rem;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+  box-shadow: none;
+}
+
+.ideal-state--shelf .ideal-state__history-heading {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  padding: 0 0.45rem 0.4rem;
+}
+
+.ideal-state--shelf .ideal-state__history-heading h2 {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.ideal-state--shelf .ideal-state__new {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.68rem;
+}
+
+/* The mini sidebar is a list, not a table: the column headings have nothing to
+   head in one narrow column, and each row stacks its title over its stamp. */
+.ideal-state--shelf .ideal-state__history-head {
+  display: none;
+}
+
+.ideal-state--shelf .ideal-state__history-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.05rem;
+  padding: 0.35rem 1.35rem 0.35rem 0.45rem;
+  align-items: start;
+}
+
+.ideal-state--shelf .ideal-state__history-title {
+  font-size: 0.78rem;
+}
+
+/* The document in front is lit in the sidebar, not only in the paper: one tinted
+   row says which of the list the page is showing. */
+.ideal-state--shelf .ideal-state__history-row[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.ideal-state--shelf .ideal-state__history-edited {
+  font-size: 0.66rem;
+  line-height: 1.2;
+}
+
+/* The document is the journal's viewer: a 48rem column, the name as a quiet
+   heading-scale field, and the note box at the journal's height. */
+.ideal-state--shelf .ideal-state__title-field {
+  align-items: center;
+}
+
+.ideal-state--shelf .ideal-state__title {
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.ideal-state--shelf .ideal-state__title:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.ideal-state--shelf .ideal-state__editor .note-live {
+  min-height: 32rem;
+  max-height: min(80vh, 68rem);
+}
+
+/* Under the point where two columns stop being a choice, the library becomes a
+   strip above the document rather than a column beside it. */
+@container (max-width: 70rem) {
+  .ideal-state--shelf .ideal-state__layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    margin: 0;
+    min-height: 0;
+  }
+
+  .ideal-state--shelf .ideal-state__history {
+    grid-column: 1;
+    grid-row: 1;
+    position: static;
+    height: auto;
+    max-height: 30vh;
+    padding: 0.6rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: var(--studio-radius);
+  }
+
+  .ideal-state--shelf .ideal-state__header {
+    grid-column: 1;
+    grid-row: 2;
+    padding-top: 0;
+  }
+
+  .ideal-state--shelf .ideal-state__layout > .form-error {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .ideal-state--shelf .ideal-state__compose {
+    grid-column: 1;
+    grid-row: 4;
+  }
+}
+
 /* Review — one period's document and the interview that fills it.
    The page is the whole review file in the shared note box (`.note-live`, in
    `global.css`), with the period pager above it, the interview controls under it

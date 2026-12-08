@@ -600,7 +600,7 @@ export default function IdealStatePage() {
   }
 
   return (
-    <div className="ideal-state studio-sheet">
+    <div className="ideal-state studio-sheet ideal-state--shelf">
       <div className="ideal-state__layout">
         <header className="ideal-state__header studio-sheet__head">
           <div>
@@ -618,12 +618,12 @@ export default function IdealStatePage() {
           </p>
         ) : null}
 
-        <div className="ideal-state__workspace studio-sheet__split">
+        <div className="ideal-state__workspace">
           {loading ? (
             <p className="muted ideal-state__loading">Loading the document…</p>
           ) : (
             <div
-              className="ideal-state__compose studio-panel"
+              className="ideal-state__compose"
               // The pointer leaving the compose area — for the list, another page,
               // another app — is the operator stepping away, so the document is
               // written then rather than at the end of the debounce. Moving between
@@ -670,7 +670,7 @@ export default function IdealStatePage() {
             </div>
           )}
 
-          <section className="ideal-state__history studio-panel">
+          <section className="ideal-state__history" data-testid="ideal-state-library">
             {/* The strip's own heading row: the documents it lists, and the one
                 control that starts another. New lives here rather than over the
                 box, because another document is something the library offers
@@ -679,11 +679,13 @@ export default function IdealStatePage() {
               <h2>Documents</h2>
               <Button
                 variant="outline"
+                className="ideal-state__new"
                 data-testid="ideal-state-new"
                 onClick={() => void startNew()}
                 disabled={loading || saving}
+                title="New document"
               >
-                + New document
+                + New
               </Button>
             </div>
             {documents.length === 0 ? (
