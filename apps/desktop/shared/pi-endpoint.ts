@@ -15,6 +15,10 @@
  *   * The key rides the `authorization` header, so a remote endpoint must be
  *     https. Plain http is fine for this machine or its own network, where a
  *     local model server lives and no secret is travelling.
+ *
+ * Both rules are the law's (LAWS/SECRETS.md §3, §5) and neither belongs to one
+ * harness: the vault's legacy Hermes chat asks the same two questions about its
+ * own base URL, and `storedKeyRefusal` is the one answer they share.
  */
 
 /**
@@ -81,3 +85,32 @@ export function endpointRefusal(baseUrl: string): string | null {
   }
   return null;
 }
+
+/**
+ * Why the key stored for this endpoint may not be sent to this one.
+ *
+ * The URL rule and the binding rule answered together, because they are asked on
+ * the same line of the same function and a caller that applied one without the
+ * other would still hand the key to a stranger. Called at the moment of use, not
+ * only when a form is submitted: the endpoint can move without any save path
+ * running — a vault's settings file is a file in a synced folder, and a sync
+ * client, an editor or another tool can rewrite it between two turns.
+ *
+ * `storedEndpoint` is the endpoint the key was entered for, or null for a key
+ * that predates the record. A null is not a refusal: that key was written by a
+ * build with no field to re-enter it, so refusing would leave the operator with
+ * a path that cannot be repaired — the caller adopts the current endpoint once
+ * and every later read is checked against it.
+ */
+export function storedKeyRefusal(
+  baseUrl: string,
+  storedEndpoint: string | null,
+): string | null {
+  const urlRefusal = endpointRefusal(baseUrl);
+  if (urlRefusal) return urlRefusal;
+  if (storedEndpoint && endpointMoved(storedEndpoint, baseUrl)) {
+    return "The saved key was entered for a different endpoint. Enter it again for this one.";
+  }
+  return null;
+}
+

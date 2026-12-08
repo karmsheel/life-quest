@@ -4,6 +4,7 @@ import {
   canonicalEndpoint,
   endpointMoved,
   endpointRefusal,
+  storedKeyRefusal,
 } from "../shared/pi-endpoint.ts";
 
 /**
@@ -67,3 +68,56 @@ describe("the built-in companion's endpoint", () => {
     assert.notEqual(endpointRefusal("ftp://example.com/v1"), null);
   });
 });
+
+/**
+ * The same two rules for a key that already exists: the vault's legacy Hermes
+ * chat asks this of `settings.json`'s `hermesBaseUrl` on every send.
+ *
+ * The cases that matter are the ones a save path never sees — the vault is a
+ * synced folder, so the endpoint can move behind the app's back.
+ */
+describe("a stored key and the endpoint it was entered for", () => {
+  it("allows the endpoint it was entered for, and a trailing slash is not a move", () => {
+    assert.equal(
+      storedKeyRefusal("https://api.example.com/v1", "https://api.example.com/v1"),
+      null,
+    );
+    assert.equal(
+      storedKeyRefusal("https://api.example.com/v1/", "https://api.example.com/v1"),
+      null,
+    );
+    assert.equal(
+      storedKeyRefusal("http://localhost:8642", "http://LOCALHOST:8642/"),
+      null,
+    );
+  });
+
+  it("refuses an endpoint the key was not entered for", () => {
+    for (const moved of [
+      "https://api.opena1.com/v1", // the typo that started this
+      "https://api.example.com:8443/v1", // same host, new port
+      "http://localhost:8642", // same local host, downgraded from https
+    ]) {
+      const refusal = storedKeyRefusal(moved, "https://api.example.com/v1");
+      assert.equal(
+        refusal,
+        "The saved key was entered for a different endpoint. Enter it again for this one.",
+        moved,
+      );
+    }
+  });
+
+  it("still refuses a remote plain-http endpoint before it asks about the key", () => {
+    const refusal = storedKeyRefusal("http://api.example.com/v1", "http://api.example.com/v1");
+    assert.notEqual(refusal, null);
+    assert.match(refusal!, /https:\/\//);
+  });
+
+  it("does not refuse a key stored before the endpoint was recorded", () => {
+    // Null = legacy: the caller adopts the endpoint on this read. Refusing here
+    // would brick a path with no field left to re-enter the key.
+    assert.equal(storedKeyRefusal("https://api.example.com/v1", null), null);
+    assert.equal(storedKeyRefusal("http://localhost:8642", null), null);
+  });
+});
+

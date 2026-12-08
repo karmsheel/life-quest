@@ -85,7 +85,7 @@ them, and they print in full.
 | `project.*` | `project.created`, `project.updated`, `project.closed`. |
 | `database.*` | `database.created` when a database is made, `database.row.created` for one added row, `database.rows.created` for a batch. These write immediately after the chat's confirmation, so the Log line is the only record the write happened. |
 | `view.*`, `board.*` | `view.created`, `view.updated`, `view.deleted`; `board.pins-updated`, `board.lock_changed`. |
-| `ingest.*`, `mapping.*`, `adapter.*` | `ingest.accepted`, `mapping.accepted`, `adapter.linked`, `adapter.unlinked`. |
+| `ingest.*`, `mapping.*`, `adapter.*` | `ingest.accepted`, `ingest.rejected`, `mapping.accepted`, `adapter.linked`, `adapter.unlinked`. |
 | `books.*`, `kit.*`, `finance.*` | `books.exported`, `books.restored`, `kit.installed`, `finance.fx_source_changed`. |
 | `signal.*` | `signal.created` — a signal the companion created with its `create_signal` tool; the operator's own captures in Notebox are not logged. |
 | `brief.*` | `brief.written` — the companion replaced the Dashboard brief; `brief.dismissed` — the operator settled one item (done, not-useful, wrong or later). |

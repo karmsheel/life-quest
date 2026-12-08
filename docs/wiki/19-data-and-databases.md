@@ -356,6 +356,11 @@ export.
   from PDF**, export the statement as a CSV and drop that instead.
 - Accepting rows is per batch. An accepted batch leaves the **Ingest** section; only
   non-accepted batches are listed. The source file stays under `data/files/` as provenance.
+- **Accept** posts the rows it can. If one row cannot be written — a dd/mm/yyyy date from a
+  statement export, a value the column refuses — the rest still land and the panel says how many
+  were accepted and why the others were not; the refused rows stay proposed so you can fix the
+  cell and accept again. Imported rows carry a `provenance` stamp (`csv:<file id>`) when the table
+  has that column, so an import is distinguishable from something you typed.
 - Duplicate flags are advice, not a block: accepting a row marked **Duplicate** posts it, and
   the table will then hold both.
 - The import target list only offers databases in the selected area. Change the lens before

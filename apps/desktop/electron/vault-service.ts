@@ -278,11 +278,14 @@ import {
   clearHermesKey,
   getHermesKey,
   hasHermesKey,
+  hermesKeyEndpoint,
+  adoptHermesKeyEndpoint,
   setHermesKey,
   getAdapterSecret,
   setAdapterSecret,
   clearAdapterSecret,
 } from "./secrets.js";
+import { storedKeyRefusal } from "../shared/pi-endpoint.ts";
 import {
   dropInvite,
   ensureCompanionToken,
@@ -1100,13 +1103,15 @@ export async function ingestEditRow(slug: string, batchId: string, rowId: string
   return withVault((root) => editIngestRow(root, slug, batchId, rowId, cells));
 }
 
-export async function ingestAccept(slug: string, batchId: string, rowIds?: string[]): Promise<Result<{ accepted: number; postedIds: string[] }>> {
+export async function ingestAccept(slug: string, batchId: string, rowIds?: string[]): Promise<Result<import("@lifequest/vault-core").IngestAcceptResult>> {
   return withVault(async (root) => {
     const batches = await listIngestBatches(root, slug);
     const databaseId = batches.ok
       ? batches.value.find((b) => b.id === batchId)?.databaseId
       : undefined;
-    const res = await acceptIngestRows(root, slug, batchId, rowIds);
+    // The operator pressed Accept: the life-log line says so, as it does for
+    // ingestFile and proposeMapping above.
+    const res = await acceptIngestRows(root, slug, batchId, rowIds, USER_ACTOR);
     // KAR-59: sync that database after accept. A sync failure does not roll back posted rows.
     if (res.ok && databaseId) {
       try {
@@ -1125,7 +1130,7 @@ export async function ingestAccept(slug: string, batchId: string, rowIds?: strin
 }
 
 export async function ingestReject(slug: string, batchId: string, rowIds?: string[]): Promise<Result<{ rejected: number }>> {
-  return withVault((root) => rejectIngestRows(root, slug, batchId, rowIds));
+  return withVault((root) => rejectIngestRows(root, slug, batchId, rowIds, USER_ACTOR));
 }
 
 export async function domainSetActive(slug: string | null): Promise<Result<string | null>> {
@@ -1855,9 +1860,33 @@ export async function secretsHasHermesKey(): Promise<boolean> {
 
 export async function secretsSetHermesKey(key: string): Promise<Result<true>> {
   return enqueue(async () => {
-    if (!currentVaultId) return noVaultError<true>();
-    return setHermesKey(currentVaultId, key);
+    if (!currentVaultId || !currentRoot) return noVaultError<true>();
+    // The key is stamped with the endpoint it is being entered for, read from
+    // the vault rather than taken from the caller: the binding is only worth
+    // anything if the two halves come from the same place.
+    return setHermesKey(currentVaultId, key, await hermesBaseUrlOf(currentRoot));
   });
+}
+
+/**
+ * The Hermes base URL this vault points at, or "" when unset/unreadable.
+ *
+ * Best-effort by design: a settings file that cannot be read is answered by the
+ * callers' own refusals ("not configured" from the send path, no stamp from the
+ * save path), never by throwing inside a queue.
+ */
+async function hermesBaseUrlOf(root: string): Promise<string> {
+  try {
+    const settingsPath = vaultPaths(root).settingsJson;
+    await assertPhysicalContainment(root, settingsPath, "read");
+    const settingsRaw = await fs.readFile(settingsPath, "utf8");
+    const settings = JSON.parse(settingsRaw) as VaultSettings;
+    return typeof settings.hermesBaseUrl === "string"
+      ? settings.hermesBaseUrl.trim().replace(/\/$/, "")
+      : "";
+  } catch {
+    return "";
+  }
 }
 
 export async function secretsClearHermesKey(): Promise<Result<true>> {
@@ -1884,25 +1913,27 @@ async function loadHermesCreds(): Promise<
     if (!baseUrl) {
       return { ok: false, error: "Hermes base URL is not configured" };
     }
-    // Defense in depth: reject non-http(s) even if settings were written offline.
-    let parsed: URL;
-    try {
-      parsed = new URL(baseUrl);
-    } catch {
-      return { ok: false, error: `Invalid Hermes base URL: ${baseUrl}` };
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return {
-        ok: false,
-        error: `Hermes base URL must be http(s): ${baseUrl}`,
-      };
-    }
+    // LAWS/SECRETS.md §3 and §5, in one answer: the endpoint must be one the key
+    // may travel to at all (https, or plain http only on this machine or its
+    // network), and it must be the endpoint the key was entered for. Checked
+    // HERE, on every send, because `settings.json` is a file inside a vault that
+    // syncs and opens in other tools — an edit made outside the app never passes
+    // a save path this process sees.
+    const storedEndpoint = await hermesKeyEndpoint(currentVaultId);
+    const refusal = storedKeyRefusal(baseUrl, storedEndpoint);
+    if (refusal) return { ok: false, error: refusal };
     const apiKey = await getHermesKey(currentVaultId);
     if (!apiKey) {
       return {
         ok: false,
         error: "Hermes API key is not set. Add it in Settings.",
       };
+    }
+    // A key written before the endpoint was recorded is bound to the endpoint it
+    // is first used against. Adoption is once and best-effort: a stamp that
+    // cannot be written must not fail the turn, and the next read asks again.
+    if (!storedEndpoint) {
+      await adoptHermesKeyEndpoint(currentVaultId, baseUrl).catch(() => undefined);
     }
     return { ok: true, value: { baseUrl, apiKey } };
   } catch (e) {
