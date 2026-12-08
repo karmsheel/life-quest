@@ -238,6 +238,13 @@ page script blocks and the companion brief. Those rules are stated in
   Hermes profile's key lives in its `.env`, not in the app — so a scan can report
   "Hermes is unreachable" and point at a Settings page that no longer offers the
   field. The companion connection itself does not depend on this path.
+- **The key only travels to the endpoint it was entered for, over https unless
+  that endpoint is this machine or the local network.** Both are checked on every
+  Hermes call, not only when a form is saved, because `settings.json` is a file in
+  a folder that syncs and opens in other tools. A `hermesBaseUrl` that is plain
+  `http://` to a remote host, or that was changed after the key was entered, is
+  refused with a sentence saying so and nothing is sent. A key written by a build
+  older than this check is bound to whatever endpoint it is first used against.
 - **Locked areas are invisible, not refused.** A grant that names an area that is
   later locked stops covering it until it is unlocked again; the slug stays on the
   row.
