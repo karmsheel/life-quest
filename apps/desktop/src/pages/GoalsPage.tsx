@@ -2,9 +2,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   currentPeriod,
   filterByLens,
@@ -102,6 +104,23 @@ export default function GoalsPage() {
   }, [defaultDomain, domainDirty, editingId]);
 
   const goals = snapshot?.goals ?? [];
+
+  /**
+   * `?goal=` opens one goal: the palette and stored addresses name a record,
+   * and the page's own "open" is the row that shows its editor. The filter is
+   * cleared first so a done or filtered goal is not invisible when it is named.
+   */
+  const [searchParams] = useSearchParams();
+  const linkedGoal = searchParams.get("goal");
+  const appliedLinkedGoal = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedGoal || appliedLinkedGoal.current === linkedGoal) return;
+    const goal = goals.find((entry) => entry.id === linkedGoal);
+    if (!goal) return;
+    appliedLinkedGoal.current = linkedGoal;
+    setStatusFilter("all");
+    openEdit(goal);
+  }, [linkedGoal, goals, openEdit]);
   const visible = useMemo(() => filterByLens(goals, lens), [goals, lens]);
   const listed = useMemo(
     () =>
@@ -382,7 +401,7 @@ export default function GoalsPage() {
           {listed.map((goal) => {
             const count = eventsByGoal.get(goal.id) ?? 0;
             return (
-              <li key={goal.id}>
+              <li key={goal.id} data-goal-id={goal.id}>
                 <button
                   type="button"
                   className={

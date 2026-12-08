@@ -25,6 +25,7 @@ import type {
   OnboardingRecord,
   Project,
   ProjectCreateInput,
+  SearchHit,
   ProjectListResult,
   ProjectStatus,
   ProjectUpdatePatch,
@@ -612,6 +613,8 @@ type LifequestApi = {
     relPath: string,
   ) => Promise<Result<{ bytes: Uint8Array; mime: string }>>;
   decisionList: () => Promise<Result<DecisionRecord[]>>;
+  /** The palette's title search; `refresh` rebuilds the index on open. */
+  searchVault: (query: string, refresh?: boolean) => Promise<Result<SearchHit[]>>;
   decisionCreate: (input: {
     target: DocumentTarget;
     rationale?: string | null;

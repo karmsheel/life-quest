@@ -18754,3 +18754,139 @@ button.chat-panel__activity-line:hover {
   color: var(--muted-foreground);
   font-size: 0.6875rem;
 }
+
+/* The command palette: `Mod+K` over the app, one field and the vault's titles.
+   It sits above the shell and the dock because it is a jump, not a pane; the
+   scrim is neutral black in both themes so the panel keeps its own surface. */
+.command-palette {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 11vh 1rem 1rem;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.command-palette__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(46rem, 94vw);
+  max-height: 62vh;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  box-shadow: var(--raised-shadow);
+}
+
+.command-palette__field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.command-palette__icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.command-palette__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.command-palette__key {
+  flex: none;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+}
+
+.command-palette__body {
+  overflow-y: auto;
+  padding: 0.3rem;
+}
+
+.command-palette__note {
+  margin: 0;
+  padding: 0.9rem 0.8rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.command-palette__results {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.command-palette__hit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.command-palette__hit.is-active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.command-palette__hit:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.command-palette__hitKind {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.command-palette__hitTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
+.command-palette__hitArea {
+  font-size: 0.625rem;
+  color: color-mix(in srgb, var(--accent) 75%, var(--fg));
+}
+
+.command-palette__hitDetail {
+  grid-column: 2 / span 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.6875rem;
+}

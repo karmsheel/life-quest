@@ -238,9 +238,16 @@ export function TaskBoard({
 
   useEffect(() => {
     if (!initialOpenId) return;
-    if (state.tasks.some((t) => t.id === initialOpenId)) {
-      setOpenId(initialOpenId);
-    }
+    if (!state.tasks.some((t) => t.id === initialOpenId)) return;
+    setOpenId(initialOpenId);
+    // A card named by address (the palette's `?task=`) may be in a column
+    // scrolled out of view; opening it in place is not enough if it stays off
+    // screen. `nearest` keeps a visible card where it is.
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-task-id="${initialOpenId}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
   }, [initialOpenId, state.tasks]);
 
   function create() {

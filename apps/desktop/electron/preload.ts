@@ -356,6 +356,8 @@ const lifequest = {
 
   decisionList: () =>
     ipcRenderer.invoke("decision:list") as Promise<Result<unknown>>,
+  searchVault: (query: string, refresh?: boolean) =>
+    ipcRenderer.invoke("search:query", query, refresh === true) as Promise<Result<unknown>>,
   decisionCreate: (input: Record<string, unknown>) =>
     ipcRenderer.invoke("decision:create", input) as Promise<Result<unknown>>,
   decisionAmend: (id: string, input: Record<string, unknown>) =>

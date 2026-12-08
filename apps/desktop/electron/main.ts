@@ -992,6 +992,9 @@ function registerIpcHandlers() {
   ipcMain.handle("finance:saveAssumptionSet", (_e, input: Parameters<typeof vault.financeSaveAssumptionSet>[0]) => vault.financeSaveAssumptionSet(input));
 
   ipcMain.handle("decision:list", () => vault.decisionList());
+  ipcMain.handle("search:query", (_e, query: unknown, refresh: unknown) =>
+    vault.searchVault(typeof query === "string" ? query : "", refresh === true),
+  );
   ipcMain.handle(
     "decision:create",
     (_e, input: Parameters<typeof vault.decisionCreate>[0]) =>

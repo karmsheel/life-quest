@@ -66,6 +66,18 @@ export default function DatabasePage() {
 
   const [meta, setMeta] = useState<DatabaseMeta | null>(null);
   const [rows, setRows] = useState<DatabaseRow[]>([]);
+  // A row named by address (the palette's `?row=`) is scrolled to once the
+  // table has rows; a filter that hides it leaves the page where it was.
+  const linkedRow = searchParams.get("row");
+  useEffect(() => {
+    if (!linkedRow) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-row-id="${linkedRow}"]`)
+        ?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [linkedRow, rows]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newColName, setNewColName] = useState("");
@@ -452,7 +464,7 @@ export default function DatabasePage() {
         </thead>
         <tbody>
           {visibleRows.map((row) => (
-            <tr key={row.id}>
+            <tr key={row.id} data-row-id={row.id}>
               {meta.columns.map((col) => (
                 <td key={col.id}>
                   <CellEditor column={col} value={row.cells[col.id]} onChange={(val) => onCellChange(row, col, val)} onFile={(file) => onFileUpload(row, col.id, file)} />

@@ -38,6 +38,19 @@ command and artifact that show it works), and the **plan** or spec it follows.
   opening it lists those records with the current text beside the proposed text and
   their status, read fresh on every open.
 
+- **LQ-UI-06 — the command palette.** branch `feat/vault-search` · scope:
+  `packages/vault-core/src/search*.ts`, the `search:query` IPC, the `CommandPalette` in the
+  shell, and the `?note=` / `?date=` / `?doc=` / `?goal=` / `?task=` / `?period=` addresses the
+  list screens answer · proof: `apps/desktop/e2e/artifacts/command-palette.json` + `.png`
+  (renderer) and `apps/desktop/e2e/artifacts/search-index.json` (engine against a real vault),
+  driven by `tests/command-palette-e2e.test.ts`, `tests/search-engine-e2e.test.ts`,
+  `tests/documents-deeplink-e2e.test.ts`, `tests/ideal-state-deeplink-e2e.test.ts`,
+  `tests/goals-deeplink-e2e.test.ts` and `tests/journal-deeplink-e2e.test.ts` · plan:
+  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UI-06.
+  `Mod+K` searches notes, doctrine, pages, projects, goals, tasks, reviews, journal days,
+  ideal states and the area databases and their rows (the first 100 per table, named by the
+  first text cell) by title, names each result's kind and area, and opens it.
+
 ## Next
 
 1. **Prove the silent upgrade on a real Windows machine.** Owed since 0.4.2; this host has no

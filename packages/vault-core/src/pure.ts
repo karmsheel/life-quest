@@ -55,3 +55,5 @@ export type {
   MetricEventRow,
   MetricEvents,
 } from "./analytics.ts";
+// The command palette names a result by kind; browser-safe, types only.
+export * from "./search-types.ts";

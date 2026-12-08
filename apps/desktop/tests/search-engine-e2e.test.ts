@@ -1,0 +1,287 @@
+/**
+ * The vault search index, end to end against a real vault.
+ *
+ * The palette is only as good as this read: it must find a title the operator
+ * wrote, say which kind of record it is and which area it belongs to, hand back
+ * the address that opens it, and write nothing while it does. The fixture is a
+ * throwaway vault created by the shipping `createVault` and filled through the
+ * shipping writers, so the index is read against the files the app writes.
+ *
+ * The ways this can fail, written down before the assertions:
+ *
+ *  1. A source is skipped: a note, project, goal, task, page, doctrine
+ *     document, daily journal or ideal state the operator authored is absent.
+ *  2. The route is wrong, so Enter would open the wrong screen — or a screen
+ *     that ignores the record.
+ *  3. The area is wrong or missing, so the palette cannot say where a result
+ *     lives.
+ *  4. Matching is dumb: an unrelated record matches, or a title match ranks
+ *     under a body/area match.
+ *  5. Every term does not have to match, so "atlas invoice" returns everything
+ *     that says atlas.
+ *  6. The build writes: a cache file, a recreated document or a touched note
+ *     would make "a search writes nothing" false.
+ *  7. An empty query matches everything instead of nothing.
+ *
+ * The artifact is `e2e/artifacts/search-index.json`: the hits and the routes
+ * the index returned, plus the before/after tree fingerprint. A run that skips
+ * this file proves nothing.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+import {
+  addDatabaseColumn,
+  applyMapCommand,
+  buildSearchIndex,
+  createDatabase,
+  createIdealState,
+  createPage,
+  createVault,
+  ensureReview,
+  libraryCreate,
+  projectCreate,
+  searchEntries,
+  vaultPaths,
+  writeDailyNote,
+  insertRows,
+  type SearchHit,
+} from "@lifequest/vault-core";
+
+const desktopRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
+const REPORT = path.join(desktopRoot, "e2e/artifacts/search-index.json");
+
+/** Every file under the vault, with the facts a write would change. */
+function treeFingerprint(root: string): string {
+  const rows: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      const stat = fs.statSync(full);
+      rows.push(
+        `${path.relative(root, full)}:${stat.size}:${Math.round(stat.mtimeMs)}`,
+      );
+    }
+  };
+  walk(root);
+  return rows.join("\n");
+}
+
+function routes(hits: SearchHit[]): Record<string, string> {
+  return Object.fromEntries(hits.map((hit) => [hit.title, hit.route]));
+}
+
+describe("vault search index", () => {
+  it("indexes authored titles, routes them, and writes nothing", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lq-search-"));
+    try {
+      const vault = await createVault(root, "Search Rig");
+      assert.equal(vault.ok, true, vault.ok ? "" : vault.error);
+
+      const note = await libraryCreate(root, {
+        title: "Atlas migration notes",
+        bodyMarkdown: "The migration plan and its open questions.",
+      });
+      assert.equal(note.ok, true, note.ok ? "" : note.error);
+
+      const project = await projectCreate(root, {
+        title: "Atlas",
+        summary: "Ship the Atlas migration",
+      });
+      assert.equal(project.ok, true, project.ok ? "" : project.error);
+
+      fs.writeFileSync(
+        vaultPaths(root).goalsJson,
+        JSON.stringify(
+          {
+            goals: [
+              {
+                id: "goal-atlas",
+                name: "Ship Atlas this quarter",
+                notes: "The migration is the measurable part.",
+                status: "open",
+                domainSlug: null,
+                deadline: null,
+                metric: null,
+                target: null,
+                definitionOfDone: null,
+                current: null,
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+      );
+
+      const task = await applyMapCommand(
+        root,
+        { type: "createTask", title: "Ship Atlas", column: "today" },
+        "operator",
+      );
+      assert.equal(task.ok, true, task.ok ? "" : task.error);
+
+      const page = await createPage(root, "life", { title: "Atlas launch" });
+      assert.equal(page.ok, true, page.ok ? "" : page.error);
+
+      const ideal = await createIdealState(root, {
+        title: "A calm workspace for Atlas",
+      });
+      assert.equal(ideal.ok, true, ideal.ok ? "" : ideal.error);
+
+      const daily = await writeDailyNote(root, {
+        date: "2026-12-05",
+        bodyMarkdown: "Atlas: the schema is signed off.\n",
+      });
+      assert.equal(daily.ok, true, daily.ok ? "" : daily.error);
+
+      const database = await createDatabase(root, "life", {
+        name: "Atlas rollout",
+      });
+      assert.equal(database.ok, true, database.ok ? "" : database.error);
+      const itemColumn = await addDatabaseColumn(root, "life", database.value.id, {
+        name: "Item",
+        type: "text",
+      });
+      assert.equal(itemColumn.ok, true, itemColumn.ok ? "" : itemColumn.error);
+      const itemId = itemColumn.value.columns.find((column) => column.name === "Item")?.id;
+      assert.ok(itemId, "the new column has no id");
+      const inserted = await insertRows(root, "life", database.value.id, [
+        { id: "row-atlas-1", cells: { [itemId!]: "Provision staging" } },
+      ]);
+      assert.equal(inserted.ok, true, inserted.ok ? "" : inserted.error);
+
+      const review = await ensureReview(root, {
+        cadence: "weekly",
+        period: "2026-11-30",
+        scope: "overall",
+      });
+      assert.equal(review.ok, true, review.ok ? "" : review.error);
+
+      // ── the build itself writes nothing ──────────────────────────────────
+      const before = treeFingerprint(root);
+      const entries = await buildSearchIndex(root);
+      const after = treeFingerprint(root);
+      assert.equal(after, before, "building the index changed the vault");
+
+      // ── every authored kind is present ───────────────────────────────────
+      const kinds = new Set(entries.map((entry) => entry.kind));
+      for (const kind of [
+        "note",
+        "project",
+        "goal",
+        "task",
+        "page",
+        "doctrine",
+        "daily-note",
+        "ideal-state",
+        "review",
+        "database",
+        "database-row",
+      ] as const) {
+        assert.equal(kinds.has(kind), true, `the index has no ${kind}`);
+      }
+      assert.equal(
+        entries.filter((entry) => entry.kind === "doctrine").length,
+        4,
+        "the seeded Life area's four doctrine documents are not all indexed",
+      );
+
+      // ── a query finds the authored titles, with their own addresses ──────
+      const atlas = searchEntries(entries, "atlas");
+      const byTitle = routes(atlas);
+      assert.equal(byTitle["Atlas migration notes"], `/documents?note=${note.value.id}`);
+      assert.equal(byTitle["Atlas"], `/projects/${project.value.id}`);
+      assert.equal(byTitle["Ship Atlas this quarter"], "/goals?goal=goal-atlas");
+      assert.equal(byTitle["Ship Atlas"], `/act?task=${task.value.tasks.find((t) => t.title === "Ship Atlas")?.id}`);
+      assert.equal(byTitle["Atlas launch"], `/pages/life/${page.value.id}`);
+      assert.equal(
+        byTitle["A calm workspace for Atlas"],
+        `/ideal-state?doc=${ideal.value.id}`,
+      );
+
+
+      assert.equal(
+        byTitle["Atlas rollout"],
+        `/data/life/${database.value.id}`,
+      );
+      assert.equal(
+        byTitle["Provision staging"],
+        `/data/life/${database.value.id}?row=row-atlas-1`,
+      );
+
+      const week = searchEntries(entries, "2026-11-30");
+      assert.equal(
+        week.find((hit) => hit.kind === "review")?.route,
+        "/review/weekly?period=2026-11-30",
+      );
+
+      // ── title matches rank over detail matches, prefix over contains ─────
+      const ranked = searchEntries(entries, "atlas").map((hit) => hit.title);
+      const firstContains = ranked.findIndex((title) => !title.toLowerCase().startsWith("atlas"));
+      const lastPrefix = ranked.reduce(
+        (at, title, index) => (title.toLowerCase().startsWith("atlas") ? index : at),
+        -1,
+      );
+      assert.ok(
+        firstContains === -1 || lastPrefix < firstContains,
+        `a title match ranked under a detail match: ${JSON.stringify(ranked)}`,
+      );
+
+      // ── every term must match ────────────────────────────────────────────
+      const both = searchEntries(entries, "atlas migration");
+      assert.ok(
+        both.length > 0 &&
+          both.every((hit) =>
+            `${hit.title} ${hit.detail ?? ""} ${hit.area ?? ""}`
+              .toLowerCase()
+              .includes("migration"),
+          ),
+        `a record with only one term matched: ${JSON.stringify(both.map((h) => h.title))}`,
+      );
+      // Titles only: the daily note's body says "schema", and it must not match.
+      assert.deepEqual(
+        searchEntries(entries, "schema"),
+        [],
+        "a body word matched; the index is titles, not prose",
+      );
+      assert.deepEqual(searchEntries(entries, "   "), []);
+
+      // ── the area is carried, and doctrine points at its wing ─────────────
+      const premise = searchEntries(entries, "premise")[0];
+      assert.equal(premise?.route, "/dream/life/premise");
+      assert.equal(premise?.area, "Life");
+
+      fs.mkdirSync(path.dirname(REPORT), { recursive: true });
+      fs.writeFileSync(
+        REPORT,
+        `${JSON.stringify(
+          {
+            pass: true,
+            entries: entries.length,
+            kinds: [...kinds].sort(),
+            hits: atlas,
+            premise,
+            fingerprintUnchanged: after === before,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
