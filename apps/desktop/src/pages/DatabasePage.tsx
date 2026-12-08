@@ -503,6 +503,15 @@ function IngestSection({ slug, dbId, meta, ingestBatches, onReload }: {
       setError(res.error);
       return;
     }
+    // Accept posts the rows it can and reports the ones it refused. Saying
+    // nothing here would leave a row sitting `proposed` while the screen reads
+    // as if the whole batch landed.
+    const failed = res.value.failed;
+    setError(
+      failed.length === 0
+        ? null
+        : `Accepted ${res.value.accepted} row${res.value.accepted === 1 ? "" : "s"}; ${failed.length} could not be posted: ${failed[0]!.error}`,
+    );
     onReload();
   }
 
