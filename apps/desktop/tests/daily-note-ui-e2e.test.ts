@@ -901,9 +901,17 @@ describe("daily note ui e2e", () => {
       strip.length,
       `the index drew ${index.fileIcons} file glyph(s) over ${strip.length} row(s)`,
     );
+    // On a Monday the landing index has no readable day row to measure: today's
+    // note is the only day of the current week, and earlier weeks start folded.
+    // What must hold on every calendar is that any day row drawn carries its
+    // file glyph; the saved day below proves a readable row is drawn as one.
     assert.ok(
-      index.dayFileIcons.length > 0 && index.dayFileIcons.every(Boolean),
+      index.dayFileIcons.every(Boolean),
       "a day row is not drawn as a file in the index tree",
+    );
+    assert.ok(
+      report.checks.afterSave.chrome.historyPanel?.dayFileIcons.some(Boolean),
+      "the saved day's row is not drawn as a file in the index tree",
     );
     assert.ok(
       index.weekFolderIcons.length > 0 && index.weekFolderIcons.every(Boolean),

@@ -377,7 +377,9 @@ describe("saved chat questions", () => {
       second.streamCalls[0]?.sessionId,
       "the second question joined the first chat",
     );
-    assert.equal(second.streamCalls[1]?.pageRoute, "/review/weekly");
+    // The five Review cadence pages start out of context (LAWS/COMPANION.md):
+    // the lens still follows the operator, the report on screen does not.
+    assert.equal(second.streamCalls[1]?.pageRoute, null);
     assert.equal(second.streamCalls[1]?.domainSlug, "health");
 
     // ── the real vault can reopen what the settings writer stored ───────────

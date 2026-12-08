@@ -714,8 +714,11 @@ async function main() {
       "the two questions were sent in one chat",
     );
     check(
-      "the second turn carries the review page and health lens",
-      second.streamCalls[1]?.pageRoute === "/review/weekly" &&
+      // The five Review cadence pages start out of context (LAWS/COMPANION.md):
+      // the interview's subject is the period's pack, not the report on screen,
+      // so the lens still rides and the page is left for "Send this page".
+      "the second turn carries the health lens and leaves the review page out",
+      second.streamCalls[1]?.pageRoute === null &&
         second.streamCalls[1]?.domainSlug === "health",
       JSON.stringify({
         route: second.streamCalls[1]?.pageRoute,

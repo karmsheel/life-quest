@@ -183,6 +183,12 @@ const PROJECTS: Project[] = [
     goalId: "g-brief",
     domainSlug: "life",
     status: "open",
+    // The handover brief reads the project's summary, standing and next action;
+    // a fixture without them makes `sendToAgentKickoff` throw before the chat
+    // reaches the dock.
+    summary: "",
+    stateNote: "",
+    nextAction: null,
     createdAt: NOW,
     updatedAt: NOW,
   },
@@ -193,6 +199,9 @@ const PROJECTS: Project[] = [
     goalId: "g-money",
     domainSlug: "life",
     status: "open",
+    summary: "",
+    stateNote: "",
+    nextAction: null,
     createdAt: NOW,
     updatedAt: NOW,
   },
