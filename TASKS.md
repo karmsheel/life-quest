@@ -20,6 +20,15 @@ command and artifact that show it works), and the **plan** or spec it follows.
   rig drift or a defect, recorded under **Broke** in [`PROGRESS.md`](PROGRESS.md). All six are
   green; the branch awaits the operator's review and the `--no-ff` merge.
 
+- **LQ-UX-04 — loops that stay quiet.** branch `feat/quiet-automations` · scope: the
+  automation run status, the scheduler's hidden context and transcript read, the shelf's
+  last-run line · proof: `apps/desktop/e2e/artifacts/quiet-automation.json` + `.png`, driven
+  by `tests/quiet-automation-e2e.test.ts` · plan:
+  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UX-04.
+  A scheduled run that finds nothing answers with a `lifequest-nothing-to-report` fence; the
+  app archives that chat and records the run as **quiet**, and the row says **Nothing to
+  report**. The visible prompt is unchanged; the instruction rides the hidden context.
+
 ## Next
 
 1. **Prove the silent upgrade on a real Windows machine.** Owed since 0.4.2; this host has no
