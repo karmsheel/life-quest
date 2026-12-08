@@ -86,21 +86,23 @@ All three can proceed once chosen; none depends on the four branches in review (
 turn inspector, quiet automations, search). Record the choices in `TASKS.md` next to the
 items and they can be built one branch each.
 
-## Addendum — the Ideal State rig's wide layout (2026-12-07)
+## Addendum — the Ideal State rig's wide layout (2026-12-07, corrected 2026-12-08)
 
-Not a queue item, but the last known red rig. Two different things are failing it, and they
-need different owners:
+Not a queue item, but the last known red rig. What the settled page actually measures at
+2000×1040 with the dock open:
 
-- **Stale model.** `bc294c5` ("bring the Define and Plan pages onto the studio sheet") made
-  the page a `studio-sheet__split`: the document box is the leading column and the document
-  strip is the trailing 22rem one. The rig still asserts the strip "leads" and stands the
-  same distance from the box as the dock does; that model predates the studio sheet.
-- **A possible measure bug.** At 2000×1040 with the dock open, the page's 72rem measure
-  (`552…1704`) runs **76px under the dock** (`chat.left` 1628): the strip is drawn beneath
-  the conversation column. The rig's "the library and the dock stand the same distance"
-  failure points at this. Either the page measure should exclude the dock's width, or the
-  dock is meant to overlay the page and the strip should not extend under it — that is a
-  design call, not a rig fix.
+- the page's 72rem measure sits at `366…1518`, between the rail (`…256`) and the dock
+  (`1628…`), with ~110px of gutter on each side — **no overlap**. An earlier note claimed the
+  measure ran 76px under the dock; that reading was taken two frames after a resize, while the
+  shell's width transition was still running, and it was wrong.
+- The real styling leftover: the strip (`.ideal-state__history`) still carries the separator it
+  needs in the stacked (narrow) layout — `margin-top: 8px`, `padding-top`, `border-top` — so in
+  the wide split its top edge sits 8px below the document box.
+- The rig's model is stale: `bc294c5` made the box the leading column and the strip the
+  trailing 22rem one, while the rig asserts the strip "leads" and balances against the dock.
 
-Until that is decided, `ideal-state-ui` stays red and excluded from the combined run; the
-other 18 tests pass on the merged tree.
+The harness also lacked the ThemeProvider/journal/receipt stubs, so the rig could not boot at
+all; those are now in `e2e/ideal-state.tsx`. With the stubs and a settled sample the page is
+measurable, and the remaining work is the layout choice plus re-deriving the rig's wide
+invariants.
+

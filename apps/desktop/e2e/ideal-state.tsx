@@ -193,6 +193,17 @@ function nextId(): string {
 
 /** Every bridge method the page and the shell are allowed to reach. */
 const bridge: Record<string, unknown> = {
+  // The shell's providers mount under this page: the ThemeProvider reads the
+  // theme folder and subscribes to it, the update band asks whether the receipt
+  // kit is ready, and the chat store reads the session journal before the
+  // gateway. A harness that answers none of them blanks the page before the
+  // page under test paints.
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  onThemesChanged: () => () => undefined,
+  receiptReady: () => Promise.resolve(ok(false)),
+  sessionJournalRead: () => fail("Session journal not found"),
+  sessionJournalAppend: () => ok({ headerWritten: true }),
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => {},
