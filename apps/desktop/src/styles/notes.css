@@ -1273,74 +1273,68 @@
 
 /* —— The shelf: Ideal State's document library as a mini sidebar ——
    The library comes off the page and stands against the rail as a second, thinner
-   sidebar: same mat, one hairline on its trailing edge, the full height of the
-   content. The page keeps its own measure — the header, the error line and the
-   document all sit on the journal's 48rem column — so the sidebar can meet the
-   rail without the document being dragged to the window's edge. */
+   sidebar: same mat, one hairline on its trailing edge, rounded on the side that
+   faces the page. Its top is the wing switcher's top and its bottom the divider
+   above the Log — rail facts the page measures at runtime (`--shelf-top`,
+   `--shelf-height`, `--shelf-left`), so a folded rail or a shorter window keeps
+   the column hanging off the rail instead of guessing at its geometry.
+
+   The page column starts after it: the header, the error line and the document
+   all sit on the journal's 48rem column, centred in the room the sidebar leaves. */
 .ideal-state--shelf {
   width: 100%;
-  /* The shelf's breakpoint is the page's own width, not the window's: with the
-     dock open the page can be narrow in a wide window, and the two columns must
-     fold before the document does. */
+  /* The breakpoint is the page's width, not the window's: with the dock open a
+     wide window can still leave a narrow page. */
   container-type: inline-size;
 }
 
 .ideal-state--shelf .ideal-state__layout {
-  display: grid;
-  grid-template-columns: 13.5rem minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr;
-  column-gap: 0;
-  row-gap: var(--space-board-gap);
-  align-items: start;
-  /* Bleed the sheet's padding: the sidebar's leading edge is the rail's. */
+  position: relative;
+  display: block;
   margin: calc(-1 * var(--density-pad-page-y))
     calc(-1 * var(--density-pad-page-x));
+  /* The fixed sidebar's column: the document column starts after it. */
+  padding-left: 13.5rem;
   min-height: calc(100vh - var(--window-titlebar-height));
 }
 
-/* The workspace is only a grouping now: its two children take their own places
-   on the layout's grid (the library in column one, the document in column two). */
+/* The workspace is only a grouping now: its children flow under the fixed
+   sidebar instead of sitting in a split of their own. */
 .ideal-state--shelf .ideal-state__workspace {
   display: contents;
 }
 
 .ideal-state--shelf .ideal-state__header {
-  grid-column: 2;
-  grid-row: 1;
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
   padding: var(--density-pad-page-y) 0 0;
 }
 
 .ideal-state--shelf .ideal-state__layout > .form-error {
-  grid-column: 2;
-  grid-row: 2;
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
   padding: 0;
 }
 
 .ideal-state--shelf .ideal-state__compose {
-  grid-column: 2;
-  grid-row: 3;
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
   padding: 0 0 var(--density-pad-page-bottom);
 }
 
 .ideal-state--shelf .ideal-state__history {
-  grid-column: 1;
-  grid-row: 1 / span 3;
-  position: sticky;
-  top: 0;
-  align-self: start;
-  height: calc(100vh - var(--window-titlebar-height));
+  position: fixed;
+  left: var(--shelf-left, 0px);
+  top: var(--shelf-top, var(--window-titlebar-height));
+  z-index: 12;
+  width: 13.5rem;
+  height: var(--shelf-height, calc(100vh - var(--window-titlebar-height)));
   overflow: auto;
   margin: 0;
   padding: 0.85rem 0.55rem 1rem;
   border: 0;
   border-right: 1px solid var(--border);
-  border-radius: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: color-mix(
     in srgb,
     var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
@@ -1355,14 +1349,45 @@
   padding: 0 0.45rem 0.4rem;
 }
 
-.ideal-state--shelf .ideal-state__history-heading h2 {
+.ideal-state__library-heading {
   margin: 0;
+}
+
+/* The library's name is the toggle: one quiet row that folds the list away and
+   brings it back, in the mini sidebar and in the narrow strip alike. */
+.ideal-state__library-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--muted);
+  cursor: pointer;
+}
+
+.ideal-state__library-toggle:hover {
+  color: var(--fg);
+}
+
+.ideal-state__library-toggle:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ideal-state__library-caret {
+  flex: none;
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.ideal-state__library-caret--open {
+  transform: rotate(90deg);
 }
 
 .ideal-state--shelf .ideal-state__new {
@@ -1387,16 +1412,16 @@
   font-size: 0.78rem;
 }
 
+.ideal-state--shelf .ideal-state__history-edited {
+  font-size: 0.66rem;
+  line-height: 1.2;
+}
+
 /* The document in front is lit in the sidebar, not only in the paper: one tinted
    row says which of the list the page is showing. */
 .ideal-state--shelf .ideal-state__history-row[aria-current="true"] {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.ideal-state--shelf .ideal-state__history-edited {
-  font-size: 0.66rem;
-  line-height: 1.2;
 }
 
 /* The document is the journal's viewer: a 48rem column, the name as a quiet
@@ -1425,42 +1450,51 @@
   max-height: min(80vh, 68rem);
 }
 
-/* Under the point where two columns stop being a choice, the library becomes a
-   strip above the document rather than a column beside it. */
+/* Under the shelf's own breakpoint the library stops being a column: it sits
+   under the page heading, in the document's own column, as one bordered card
+   whose heading folds the list away. */
 @container (max-width: 70rem) {
   .ideal-state--shelf .ideal-state__layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-board-gap);
     margin: 0;
+    padding-left: 0;
     min-height: 0;
   }
 
-  .ideal-state--shelf .ideal-state__history {
-    grid-column: 1;
-    grid-row: 1;
-    position: static;
-    height: auto;
-    max-height: 30vh;
-    padding: 0.6rem;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    border-radius: var(--studio-radius);
-  }
-
   .ideal-state--shelf .ideal-state__header {
-    grid-column: 1;
-    grid-row: 2;
+    order: 1;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    margin-inline: auto;
     padding-top: 0;
   }
 
+  .ideal-state--shelf .ideal-state__history {
+    order: 2;
+    position: static;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    height: auto;
+    max-height: none;
+    margin-inline: auto;
+    padding: 0.55rem 0.6rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    box-shadow: none;
+  }
+
   .ideal-state--shelf .ideal-state__layout > .form-error {
-    grid-column: 1;
-    grid-row: 3;
+    order: 3;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    margin-inline: auto;
+    padding: 0;
   }
 
   .ideal-state--shelf .ideal-state__compose {
-    grid-column: 1;
-    grid-row: 4;
+    order: 4;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    margin-inline: auto;
   }
 }
 
