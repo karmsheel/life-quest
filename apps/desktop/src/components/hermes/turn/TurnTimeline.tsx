@@ -13,6 +13,7 @@ import type { HarnessTurnCapabilities } from "@/vite-env";
 import { ChatImage } from "../ChatImage";
 import { TurnFooter } from "./TurnFooter";
 import { TurnProcess } from "./TurnProcess";
+import { TurnProposals } from "./TurnProposals";
 
 /** Bytes as the chip says them: 287 B, 41 KB, 1.2 MB. */
 function formatReceiptSize(bytes: number): string {
@@ -40,6 +41,8 @@ export function TurnTimeline({
   onCopy,
   onToggleFold,
   onDecision,
+  goalName,
+  domainName,
 }: {
   turns: readonly TurnRecord[];
   capabilities: HarnessTurnCapabilities;
@@ -57,6 +60,9 @@ export function TurnTimeline({
    * Decisions sheet and the phone call.
    */
   onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
+  /** The inbox's lookups, so a proposal names a goal/area instead of its id. */
+  goalName?: (id: string) => string | null;
+  domainName?: (slug: string) => string;
 }) {
   return (
     <>
@@ -117,6 +123,13 @@ export function TurnTimeline({
                 onCopy={onCopy}
                 decisionIds={turn.decisionIds}
                 onDecision={onDecision}
+              />
+            ) : null}
+            {turn.decisionIds && turn.decisionIds.length > 0 ? (
+              <TurnProposals
+                decisionIds={turn.decisionIds}
+                goalName={goalName}
+                domainName={domainName}
               />
             ) : null}
             <TurnFooter turn={turn} capabilities={capabilities} latest={latest} />

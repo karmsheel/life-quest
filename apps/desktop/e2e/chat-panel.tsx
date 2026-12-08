@@ -325,10 +325,80 @@ const JOURNAL_TURNS = [
     settledAt: 1_700_200_024_000,
     user: { text: "What should change this week?" },
     answer: { text: DECISION_FENCE_REPLY },
-    decisionIds: ["decision-journal-1"],
+    decisionIds: ["decision-journal-1", "decision-journal-2"],
   },
 ];
 
+/**
+ * The Decision record the journal's third turn filed. A turn carries only the
+ * ids; the inspector re-reads the records through `decisionList`, so this
+ * fixture is what proves the current-versus-proposed text came from the vault
+ * rather than from the fence body. The status is mutable so a rig can answer
+ * one and watch the band stop calling it pending.
+ */
+let DECISION_STATUS: "pending" | "approved" | "rejected" = "pending";
+const decisionRecord = () => ({
+  id: "decision-journal-1",
+  target: { type: "library" as const, id: "note-project-rule" },
+  domainSlugs: [] as string[],
+  status: DECISION_STATUS,
+  title: 'Library note — "Project rule"',
+  rationale: null,
+  proposedTitle: "Project rule",
+  previousTitle: null,
+  proposedBodyMarkdown: "Build at level 2 dev by default.",
+  previousBodyMarkdown: "Build at level 1 dev by default.",
+  proposedDomainSlugs: null,
+  previousDomainSlugs: null,
+  actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
+  createdAt: "2026-12-07T10:00:00.000Z",
+  resolvedAt: null,
+  reason: null,
+});
+/**
+ * A second record the same turn filed: a database-row write, so the band proves
+ * the inbox's structured diff — Field / Now / Proposed — comes through the chat
+ * too. Its cells are the body `DatabaseBody` reads, with the labels the read
+ * path stamps on them.
+ */
+const databaseRecord = () => ({
+  id: "decision-journal-2",
+  target: {
+    type: "database-row" as const,
+    domainSlug: "financial",
+    databaseId: "db-transactions",
+    rowId: "row-woolworths",
+  },
+  domainSlugs: [] as string[],
+  status: "pending" as const,
+  title: "Transactions row — Woolworths",
+  rationale: null,
+  proposedTitle: null,
+  previousTitle: null,
+  proposedBodyMarkdown: JSON.stringify({
+    op: "upsert",
+    databaseName: "Transactions",
+    rowLabel: "Woolworths · 2026-12-05",
+    previousCells: { "col-amount": 42.5, "col-payee": "Woolworths" },
+    cells: { "col-amount": 45, "col-payee": "Woolworths" },
+    columnNames: { "col-amount": "Amount", "col-payee": "Payee" },
+    expectedUpdatedAt: null,
+  }),
+  previousBodyMarkdown: null,
+  proposedDomainSlugs: null,
+  previousDomainSlugs: null,
+  actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
+  createdAt: "2026-12-07T10:00:01.000Z",
+  resolvedAt: null,
+  reason: null,
+});
+(
+  window as unknown as {
+    __lqSetDecisionStatus: (status: "pending" | "approved" | "rejected") => void;
+  }
+).__lqSetDecisionStatus = (status) => {
+  DECISION_STATUS = status;
+};
 
 /**
  * Which capability descriptor this page should announce, chosen by `?caps=`:
@@ -743,6 +813,8 @@ type HarnessWindow = {
   __lqGatewayReads?: string[];
   /** Every Decision the turn's own card answered. */
   __lqDecisionResolves?: { id: string; resolution: string }[];
+  /** How many times the turn inspector read the Decisions list. */
+  __lqDecisionListReads?: number;
   /**
    * Every `companionSessionPatch` the panel made, in order: the durable
    * rename/pin/archive flags. The dock-chrome rig reads the title patch after
@@ -916,6 +988,12 @@ const bridge: Record<string, unknown> = {
         },
       }
     : {}),
+  // The inspector's read: the same list the Decisions inbox reads. The journal's
+  // third turn names this record in `decisionIds`.
+  decisionList: () => {
+    harness.__lqDecisionListReads = (harness.__lqDecisionListReads ?? 0) + 1;
+    return ok([decisionRecord(), databaseRecord()]);
+  },
   // The Decision card's answer, recorded so a driver can prove the turn's own
   // card resolves through `decisions:resolve` rather than a local flag.
   decisionResolve: (id: string, resolution: string) => {

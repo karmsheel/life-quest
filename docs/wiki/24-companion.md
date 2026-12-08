@@ -279,7 +279,14 @@ vault, not to the app, so the next vault you open does not inherit it.
    only its work log: no empty bubble stands in for the prose. A failed, stopped
    or incomplete turn keeps its process open so the cut-short work stays visible.
    Reloading the chat rebuilds the same rows, fold, footer and token count from
-   the companion's own transcript.
+   the companion's own transcript. A turn that filed decisions also offers
+   **1 proposal in this turn** under the answer: **Inspect** opens the changes
+   the turn proposed, each with its status (**Waiting for you**, **Approved** or
+   **Rejected**) and the current text beside the proposed text — a note's
+   paragraphs, a database row's cells, a goal's new name. It is a view of the same
+   records the [Decisions](./23-decisions.md) sheet answers, and it re-reads them
+   each time it opens, so answering a proposal elsewhere does not leave the band
+   saying **Waiting for you**.
 6. The same work log is drawn for both agents, but only from what the agent can
    honestly report: Pi streams results, real reasoning and its own tool timings as
    they happen; Hermes' session stream delivers results with the turn's final
