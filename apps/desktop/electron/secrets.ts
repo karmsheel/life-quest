@@ -79,6 +79,16 @@ async function hardenExistingFile(file: string): Promise<void> {
 /** vaultId → base64(encrypted) Hermes API key */
 type SecretsFile = {
   hermesKeys: Record<string, string>;
+  /**
+   * vaultId → the base URL that key was entered for.
+   *
+   * LAWS/SECRETS.md §3: a stored key belongs to the endpoint it was entered for.
+   * Kept beside the sealed key rather than in the vault, because the vault is
+   * the file that can move the endpoint: a pair written together and read
+   * together is the only form in which "this key was typed for that host" is
+   * still true after a sync client edits `settings.json`.
+   */
+  hermesKeyEndpoints: Record<string, string>;
   adapterSecrets: Record<string, string>;
 };
 
@@ -99,6 +109,10 @@ async function loadSecrets(): Promise<SecretsFile> {
         parsed.hermesKeys && typeof parsed.hermesKeys === "object"
           ? parsed.hermesKeys
           : {},
+      hermesKeyEndpoints:
+        parsed.hermesKeyEndpoints && typeof parsed.hermesKeyEndpoints === "object"
+          ? parsed.hermesKeyEndpoints
+          : {},
       adapterSecrets:
         parsed.adapterSecrets && typeof parsed.adapterSecrets === "object"
           ? parsed.adapterSecrets
@@ -106,7 +120,7 @@ async function loadSecrets(): Promise<SecretsFile> {
     };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-      return { hermesKeys: {}, adapterSecrets: {} };
+      return { hermesKeys: {}, hermesKeyEndpoints: {}, adapterSecrets: {} };
     }
     throw e;
   }
@@ -156,6 +170,7 @@ export async function hasHermesKey(vaultId: string): Promise<boolean> {
 export async function setHermesKey(
   vaultId: string,
   key: string,
+  endpoint: string,
 ): Promise<Result<true>> {
   try {
     const trimmed = key.trim();
@@ -164,6 +179,12 @@ export async function setHermesKey(
     }
     const data = await loadSecrets();
     data.hermesKeys[vaultId] = encryptString(trimmed);
+    // The pair is written together: a key saved against an endpoint nobody
+    // recorded is a key the read path cannot check, which is the state this
+    // stamp exists to end.
+    const stamped = endpoint.trim();
+    if (stamped) data.hermesKeyEndpoints[vaultId] = stamped;
+    else delete data.hermesKeyEndpoints[vaultId];
     await saveSecrets(data);
     return { ok: true, value: true };
   } catch (e) {
@@ -175,11 +196,44 @@ export async function clearHermesKey(vaultId: string): Promise<Result<true>> {
   try {
     const data = await loadSecrets();
     delete data.hermesKeys[vaultId];
+    delete data.hermesKeyEndpoints[vaultId];
     await saveSecrets(data);
     return { ok: true, value: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * The endpoint a vault's key was entered for, or null when none was recorded.
+ *
+ * Null is the legacy state — a key written before this record existed — and the
+ * caller adopts the endpoint it is being used against. See `storedKeyRefusal`.
+ */
+export async function hermesKeyEndpoint(vaultId: string): Promise<string | null> {
+  const data = await loadSecrets();
+  const endpoint = data.hermesKeyEndpoints[vaultId];
+  return typeof endpoint === "string" && endpoint.trim() ? endpoint.trim() : null;
+}
+
+/**
+ * Record the endpoint a legacy key is first used against.
+ *
+ * Only fills an absent record: re-stamping a key that already has one would turn
+ * the binding into whatever the settings file said last, which is exactly the
+ * thing it is there to catch.
+ */
+export async function adoptHermesKeyEndpoint(
+  vaultId: string,
+  endpoint: string,
+): Promise<void> {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return;
+  const data = await loadSecrets();
+  if (data.hermesKeyEndpoints[vaultId]) return;
+  if (!data.hermesKeys[vaultId]) return;
+  data.hermesKeyEndpoints[vaultId] = trimmed;
+  await saveSecrets(data);
 }
 
 /** Returns decrypted key, or null if missing. Throws if decrypt fails. */
