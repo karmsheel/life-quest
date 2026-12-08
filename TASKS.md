@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-07 · master `94694bd`
+Last updated: 2026-12-08 · master `b1b1f96`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -12,44 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- **Settle the 2026-11-27 sweep's remaining reds.** branch `fix/sweep-reds` ·
-  scope: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`,
-  `settings-hermes`, `welcome-pane`, plus `database-period` and `task-board` (the same harness
-  drift) ·
-  proof: one fresh report per rig, each red attributed to
-  rig drift or a defect, recorded under **Broke** in [`PROGRESS.md`](PROGRESS.md). All six are
-  green; the branch awaits the operator's review and the `--no-ff` merge.
-
-- **LQ-UX-04 — loops that stay quiet.** branch `feat/quiet-automations` · scope: the
-  automation run status, the scheduler's hidden context and transcript read, the shelf's
-  last-run line · proof: `apps/desktop/e2e/artifacts/quiet-automation.json` + `.png`, driven
-  by `tests/quiet-automation-e2e.test.ts` · plan:
-  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UX-04.
-  A scheduled run that finds nothing answers with a `lifequest-nothing-to-report` fence; the
-  app archives that chat and records the run as **quiet**, and the row says **Nothing to
-  report**. The visible prompt is unchanged; the instruction rides the hidden context.
-
-- **LQ-UI-02 — the turn inspector.** branch `feat/turn-proposals` · scope: the chat
-  timeline's turn footer, the Decisions body it reuses, the chat-panel harness and
-  its own rig · proof: `apps/desktop/e2e/artifacts/turn-proposals.json` +
-  `turn-proposals-open.png`, driven by `tests/turn-proposals-e2e.test.ts` · plan:
-  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md),
-  LQ-UI-02. A turn that filed Decisions offers one collapsed band under its answer;
-  opening it lists those records with the current text beside the proposed text and
-  their status, read fresh on every open.
-
-- **LQ-UI-06 — the command palette.** branch `feat/vault-search` · scope:
-  `packages/vault-core/src/search*.ts`, the `search:query` IPC, the `CommandPalette` in the
-  shell, and the `?note=` / `?date=` / `?doc=` / `?goal=` / `?task=` / `?period=` addresses the
-  list screens answer · proof: `apps/desktop/e2e/artifacts/command-palette.json` + `.png`
-  (renderer) and `apps/desktop/e2e/artifacts/search-index.json` (engine against a real vault),
-  driven by `tests/command-palette-e2e.test.ts`, `tests/search-engine-e2e.test.ts`,
-  `tests/documents-deeplink-e2e.test.ts`, `tests/ideal-state-deeplink-e2e.test.ts`,
-  `tests/goals-deeplink-e2e.test.ts` and `tests/journal-deeplink-e2e.test.ts` · plan:
-  [the feature analysis](docs/research/2026-11-27-cloudroom-feature-analysis.md), LQ-UI-06.
-  `Mod+K` searches notes, doctrine, pages, projects, goals, tasks, reviews, journal days,
-  ideal states and the area databases and their rows (the first 100 per table, named by the
-  first text cell) by title, names each result's kind and area, and opens it.
+- Nothing in flight. The ordered queue is under **Next**.
 
 ## Next
 
@@ -68,7 +31,6 @@ command and artifact that show it works), and the **plan** or spec it follows.
 - **One branch sits unmerged outside this queue.** `docs/lifeos-gap-reaudit` (`84d164f`, the
   2026-12-05 re-audit) is in `.worktrees/` but has never been named here or merged; it needs the
   operator's review, or an explicit decision to drop it, before it closes.
-
 - **The three remaining Next items need a decision each.** LQ-UX-02's "name by job" would
   replace the first-question label forever unless it is a suggestion; LQ-UX-06 cannot enforce a
   per-chat Plan mode through the MCP door while tool calls carry no chat identity; LQ-INF-06 has
@@ -102,6 +64,11 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-08 | The 2026-11-27 sweep's reds are settled, plus the two more a regression pass found: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`, `settings-hermes`, `welcome-pane`, `database-period` and `task-board` are all green. Every red was harness drift — theme/journal stubs, the Review cadence page-context rule, a calendar-dependent index check, and a task-board project fixture missing the fields its handover brief reads. `ideal-state` boots with the stubs and its wing read follows the radio group, but its wide-layout assertions stay red as a design call (stale leading-strip model; the page measure runs 76px under the dock at 2000px) | merge `5710519` · eight reports in `apps/desktop/e2e/artifacts/`, evidence under **Broke** in [`PROGRESS.md`](PROGRESS.md) |
+| 2026-12-08 | LQ-UX-04: a scheduled run that finds nothing answers with a `lifequest-nothing-to-report` fence, archives its chat and records the run as **quiet**; the shelf's last-run line says **Nothing to report**, and the visible prompt is unchanged (the instruction rides the hidden context) | merge `dd51e42` · `apps/desktop/e2e/artifacts/quiet-automation.json`, `quiet-automation.png` |
+| 2026-12-08 | LQ-UI-02: a turn that filed Decisions offers one collapsed band under its answer; opening it lists the records that turn filed with the current text beside the proposed text and their status, re-read on every open | merge `44f4737` · `apps/desktop/e2e/artifacts/turn-proposals.json`, `turn-proposals-open.png` |
+| 2026-12-08 | LQ-UI-06: `Mod+K` searches the vault by title — notes, doctrine, pages, projects, goals, tasks, reviews, journal days, ideal states and the area databases and their rows — names each result's kind and area, and opens it through the `?note=`/`?date=`/`?doc=`/`?goal=`/`?task=`/`?period=` addresses; the index never blocks a vault open and a build writes nothing | merge `9a91992` · `apps/desktop/e2e/artifacts/command-palette.{json,png}`, `search-index.json`, four deep-link reports |
+| 2026-12-08 | The remaining three Next items are costed with evidence and a recommendation each — LQ-UX-02 naming, LQ-UX-06 per-chat Plan enforcement, LQ-INF-06 CLI surface — plus the Ideal State layout addendum | merge `b1b1f96` · [`docs/research/2026-12-07-queue-decisions.md`](docs/research/2026-12-07-queue-decisions.md) |
 | 2026-12-07 | The states the app cannot be in are refused, and a dead gateway says so: the connected-agent roster is a transition table, a Decision whose status is outside pending/approved/rejected is unreadable rather than pending, ingest cannot answer a row twice, the MCP door refuses an unknown roster status instead of granting, quit has an eight-second deadline, a stopped gateway publishes its state, an automation run stays in the vault it started in, and a quiet document reload no longer overwrites a draft in progress | merge `45de234` · `apps/desktop/tests/state-guards-e2e.test.ts`, `gateway-silent-e2e.test.ts` |
 | 2026-12-07 | The standing shell red is settled by reading the two rigs against the shipped look, not by repainting it: the sheet is transparent over the tray, the scene veil serialises as `color(srgb …)`, the switcher-state lens is a square-top pill with no page-ink frame or flares, the dock bar is seven evenly spaced slots, and the transcript comes from the vault's session journal. `chat-side` and `shell-sidebar` both pass with fresh reports | merge `02fd358` · `apps/desktop/e2e/artifacts/{chat-side,shell-sidebar}.json` + `shell-sidebar-expanded.png`, `chat-side-right-bar.png` |
 | 2026-12-07 | The phone, update and studio-chrome evidence is re-run and green: both phone rigs, `update-badge`/`update-poll`/`update-install`, `documents-lock-ui`, `layout-spacing`, `define-wing` and `wing-eyebrow`. The sweep also fixed a real renderer fault (a bridge answering `ok(null)` for a journal read is `missing`, not a crash) and a phone-rig gap (a reopened door is handed the same machine record, so a paired phone stays known) | merge `02fd358` · `apps/desktop/e2e/artifacts/{phone-engine,phone-ui,update-badge,update-poll,update-install,documents-lock-ui,layout-spacing,define-wing,wing-eyebrow}.json` |
