@@ -137,7 +137,6 @@ const SEED: Pin[] = [
   { id: "view:financial:v-recent", kind: "view", domainSlug: "financial", viewId: "v-recent", span: 2 },
   { id: "page:financial:spend", kind: "page", domainSlug: "financial", pageId: "finance-page-spend" },
   { id: "page:financial:budget", kind: "page", domainSlug: "financial", pageId: "finance-page-budget" },
-  SYS("pending-decisions"),
   { id: "view:financial:v-summary", kind: "view", domainSlug: "financial", viewId: "v-summary", span: 1 },
   SYS("deadline"),
   SYS("recent-log"),

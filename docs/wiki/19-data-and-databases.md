@@ -240,8 +240,8 @@ or deleting existing data still waits in Decisions.
 ### Decisions are one global shelf
 
 The Decisions inbox and the rail's badge are **not** filtered by the area lens: a pending
-Decision filed in any area is visible and counted, whichever lens you are standing in. The
-lens-scoped view of decisions is the Dashboard's **Pending decisions** card, not the inbox.
+Decision filed in any area is visible and counted, whichever lens you are standing in.
+Nothing in the studio reads them per area: the inbox is the only door.
 Approve, reject and the inbox's edit path are covered on [Decisions](./23-decisions.md).
 
 ### Columns and validation

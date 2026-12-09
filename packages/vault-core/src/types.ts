@@ -1994,7 +1994,6 @@ export const SYSTEM_PIN_KINDS = [
   "goal-progress",
   "deadline",
   "today-week",
-  "pending-decisions",
   "recent-log",
   "companion-brief",
   "today-practices",

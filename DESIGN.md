@@ -193,6 +193,8 @@ Stacks come from `tokens.css:4-7`: `--font-sans: ui-sans-serif, system-ui, -appl
 
 `material.radius` chooses one declared scale, never an arbitrary radius: `sharp` 2/4/4/6/8, `soft` 6/12/12/18/24, `round` 12/16/16/22/28, written through the `--radius-*` variables (`theme-file.ts:15-18`). The Calm Scale's base is `6 / 12 / 18 / 24 / pill`; do not change the type scale here. `--radius-control` is deliberately outside that ladder: buttons are one shape in every theme and on every page.
 
+The Dashboard binds the card's corner to the ladder rather than to a number: `.home-dashboard` sets `--home-card-radius: var(--radius-sm)`, so a card on the board rounds with the panels around it and a `sharp`/`round` material moves it with the rest of the sheet. The board's small bits — dismiss keys, count chips, resize handles — keep their own tighter `--home-radius: 2px`, and a card's ring (`focus-visible`, `is-live`, `is-in-context`, `is-editing`) takes the card's step, so the outline follows the corner it draws around.
+
 | Shadow | Use |
 | --- | --- |
 | `--shadow-xs` | Barely-there lift |

@@ -104,7 +104,7 @@ const SEED = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   { id: "sys:today-week", kind: "system", system: "today-week" },
   { id: "view:financial:v-summary", kind: "view", domainSlug: "financial", viewId: "v-summary", span: 2 },
-  { id: "sys:pending-decisions", kind: "system", system: "pending-decisions" },
+  { id: "sys:today-practices", kind: "system", system: "today-practices" },
   { id: "sys:recent-log", kind: "system", system: "recent-log" },
 ];
 
@@ -118,8 +118,8 @@ const DEFAULT_PINS = [
   { id: "sys:goal-progress", kind: "system", system: "goal-progress" },
   { id: "sys:deadline", kind: "system", system: "deadline" },
   { id: "sys:today-week", kind: "system", system: "today-week" },
-  { id: "sys:pending-decisions", kind: "system", system: "pending-decisions" },
   { id: "sys:recent-log", kind: "system", system: "recent-log" },
+  { id: "sys:today-practices", kind: "system", system: "today-practices" },
 ];
 
 /**
@@ -846,18 +846,18 @@ async function checkActivation(win) {
 
   // 5. A hold does not move the board, and a drag moves the *room* for the card
   //    into the slot it will land in. `view:financial:v-summary` is the board's
-  //    full-row card (a stored span-2) and `sys:pending-decisions` is the card in
+  //    full-row card (a stored span-2) and `sys:today-practices` is the card in
   //    the row below it, so this is the strongest version of the claim: the whole
   //    row it left is what the card below moves up into.
   step("lift-leaves-a-gap");
   await beginScenario(win);
   const restingWide = await cardRect(win, "view:financial:v-summary");
-  const restingBelow = await cardRect(win, "sys:pending-decisions");
+  const restingBelow = await cardRect(win, "sys:today-practices");
   const gapPoint = await pointOn(win, headingOf("view:financial:v-summary"));
   mouse(win, "mouseDown", gapPoint.x, gapPoint.y);
   await waitForLift(win, "view:financial:v-summary");
   // Still held, not yet moved: the card is lifted and nothing has shifted.
-  const heldBelow = await cardRect(win, "sys:pending-decisions");
+  const heldBelow = await cardRect(win, "sys:today-practices");
   const boardStoodStill = Math.abs(heldBelow.top - restingBelow.top) <= 2;
   // Now drag it past the last card. The card follows the pointer, and its slot
   // follows it: the layout box is the room it will land in, and the cards that
@@ -867,7 +867,7 @@ async function checkActivation(win) {
   await settleFrames(win);
   const dragged = await cardMotion(win);
   const wideNow = dragged.find((card) => card.id === "view:financial:v-summary");
-  const belowNow = dragged.find((card) => card.id === "sys:pending-decisions");
+  const belowNow = dragged.find((card) => card.id === "sys:today-practices");
   // A drag in progress is the one picture worth keeping: it shows the card in
   // the hand and the room the board has made for it in the same frame.
   try {
@@ -955,7 +955,7 @@ async function checkOrdering(win) {
     "page:financial:ledger",
     "sys:today-week",
     "view:financial:v-summary",
-    "sys:pending-decisions",
+    "sys:today-practices",
     "sys:recent-log",
   ];
 
@@ -983,7 +983,7 @@ async function checkOrdering(win) {
   //    spans the whole line.
   step("drop-past-a-full-row-card");
   await beginScenario(win);
-  await dragCard(win, "sys:pending-decisions", () => pointIn(win, "view:financial:v-summary", 0.2));
+  await dragCard(win, "sys:today-practices", () => pointIn(win, "view:financial:v-summary", 0.2));
   const afterFullRow = await restingOrder(win);
   check(
     "drop-past-a-full-row-card",
@@ -993,7 +993,7 @@ async function checkOrdering(win) {
         "view:financial:v-weekly",
         "page:financial:ledger",
         "sys:today-week",
-        "sys:pending-decisions",
+        "sys:today-practices",
         "view:financial:v-summary",
         "sys:recent-log",
       ].join(","),
@@ -1005,27 +1005,27 @@ async function checkOrdering(win) {
   //    stray drop from reordering the board for free.
   step("wide-card-left-and-right");
   await beginScenario(win);
-  await dragCard(win, "sys:pending-decisions", () => pointIn(win, "view:financial:v-summary", 0.2));
+  await dragCard(win, "sys:today-practices", () => pointIn(win, "view:financial:v-summary", 0.2));
   const beforeWide = await restingOrder(win);
   const writesBefore = (await pinWrites(win)).length;
   // The same slot again: the card is already where it would land, so this drop
   // must not reach the vault at all.
-  await dragCard(win, "sys:pending-decisions", () => pointIn(win, "view:financial:v-summary", 0.2));
+  await dragCard(win, "sys:today-practices", () => pointIn(win, "view:financial:v-summary", 0.2));
   const afterNoop = await restingOrder(win);
   const writesAfterNoop = (await pinWrites(win)).length;
   // And past the midpoint, the other side of the same card.
-  await dragCard(win, "sys:pending-decisions", () => pointIn(win, "view:financial:v-summary", 0.8));
+  await dragCard(win, "sys:today-practices", () => pointIn(win, "view:financial:v-summary", 0.8));
   const afterWide = await restingOrder(win);
   const writesAfter = (await pinWrites(win)).length;
   check(
     "wide-card-left-and-right",
-    beforeWide.indexOf("sys:pending-decisions") === 4 &&
+    beforeWide.indexOf("sys:today-practices") === 4 &&
       beforeWide.indexOf("view:financial:v-summary") === 5 &&
       writesBefore === 1 &&
       afterNoop.join(",") === beforeWide.join(",") &&
       writesAfterNoop === 1 &&
       afterWide.indexOf("view:financial:v-summary") === 4 &&
-      afterWide.indexOf("sys:pending-decisions") === 5 &&
+      afterWide.indexOf("sys:today-practices") === 5 &&
       writesAfter === 2,
     `left half gave ${JSON.stringify(beforeWide)} (${writesBefore} write(s)); a repeat drop gave ` +
       `${JSON.stringify(afterNoop)} (${writesAfterNoop} write(s)); right half gave ` +
@@ -1115,7 +1115,7 @@ async function checkCancelAndRefusal(win) {
     "page:financial:ledger",
     "sys:today-week",
     "view:financial:v-summary",
-    "sys:pending-decisions",
+    "sys:today-practices",
     "sys:recent-log",
   ];
   const toLedger = () => pointIn(win, "page:financial:ledger", 0.8);
@@ -1229,7 +1229,7 @@ async function checkKeyboard(win) {
     "page:financial:ledger",
     "sys:today-week",
     "view:financial:v-summary",
-    "sys:pending-decisions",
+    "sys:today-practices",
     "sys:recent-log",
   ];
 
@@ -1297,7 +1297,7 @@ async function checkKeyboard(win) {
           "view:financial:v-weekly",
           "page:financial:ledger",
           "view:financial:v-summary",
-          "sys:pending-decisions",
+          "sys:today-practices",
           "sys:recent-log",
         ].join(",") &&
       keyWrites.length === 1 &&
@@ -1318,13 +1318,13 @@ async function checkKeyboard(win) {
   await beginScenario(win);
   const lineBoard = await columns(win);
   const beforeMove = await cardMotion(win);
-  const moving = beforeMove.find((card) => card.id === "sys:pending-decisions");
+  const moving = beforeMove.find((card) => card.id === "sys:today-practices");
   const above = beforeMove.filter(
     (card) => moving && card.layoutTop < moving.layoutTop - 2,
   );
   const lineTop = above.length ? Math.max(...above.map((card) => card.layoutTop)) : 0;
   const lineAbove = above.filter((card) => card.layoutTop === lineTop).map((card) => card.id);
-  await focusCard("sys:pending-decisions");
+  await focusCard("sys:today-practices");
   await pressKey(win, "Return");
   await pressKey(win, "Up");
   await pressKey(win, "Return");
@@ -1332,7 +1332,7 @@ async function checkKeyboard(win) {
   const rowOrder = await restingOrder(win);
   const rowWrites = writesOf(await pinWrites(win));
   const afterMove = await cardMotion(win);
-  const landed = afterMove.find((card) => card.id === "sys:pending-decisions");
+  const landed = afterMove.find((card) => card.id === "sys:today-practices");
   // The move reflows the board: the line the card joins can itself move up once
   // the card's old slot closes, so the claim is "it moved onto the line above,
   // and above the cards it was aimed past" rather than a pixel equality with a
@@ -1346,7 +1346,7 @@ async function checkKeyboard(win) {
       landed.layoutTop < moving.layoutTop - 2 &&
       landed.layoutTop <= lineTop + 2 &&
       (lineAboveFirst === null ||
-        rowOrder.indexOf("sys:pending-decisions") < rowOrder.indexOf(lineAboveFirst)),
+        rowOrder.indexOf("sys:today-practices") < rowOrder.indexOf(lineAboveFirst)),
     `one ArrowUp on a ${lineBoard.tracks}-track board moved the card from the top of its line to ` +
       `${landed?.layoutTop} for ${rowWrites.length} write(s); the line above was at ${lineTop} ` +
       `(${JSON.stringify(lineAbove)}), and the board is now ${JSON.stringify(rowOrder)}`,

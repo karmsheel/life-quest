@@ -26,7 +26,6 @@ import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { GoalProgressCard } from "@/pages/home-pins/GoalProgressCard";
 import { DeadlineBanner } from "@/pages/home-pins/DeadlineBanner";
-import { PendingDecisionsCard } from "@/pages/home-pins/PendingDecisionsCard";
 import { TodayWeekCard } from "@/pages/home-pins/TodayWeekCard";
 import { RecentLogCard } from "@/pages/home-pins/RecentLogCard";
 import { CompanionBriefCard } from "@/pages/home-pins/CompanionBriefCard";
@@ -206,8 +205,6 @@ export default function HomePage() {
         return "Goals";
       case "deadline":
         return "Deadline";
-      case "pending-decisions":
-        return "Pending decisions";
       case "today-week":
         return "Today & this week";
       case "recent-log":
@@ -796,8 +793,6 @@ export default function HomePage() {
           return <GoalProgressCard key={pin.id} />;
         case "deadline":
           return <DeadlineBanner key={pin.id} />;
-        case "pending-decisions":
-          return <PendingDecisionsCard key={pin.id} decisions={decisions} />;
         case "today-week":
           return <TodayWeekCard key={pin.id} />;
         case "today-practices":

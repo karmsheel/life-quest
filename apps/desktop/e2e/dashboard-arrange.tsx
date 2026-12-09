@@ -78,7 +78,6 @@ const SEED: Pin[] = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   SYS("today-week"),
   { id: "view:financial:v-summary", kind: "view", domainSlug: "financial", viewId: "v-summary", span: 2 },
-  SYS("pending-decisions"),
   SYS("recent-log"),
 ];
 
@@ -300,6 +299,7 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {
       return run ? ok(run) : { ok: false, error: `View not found: ${String(viewId)}` };
     },
     dbGet: async () => ok(DATABASE),
+    dbList: async () => ok([]),
     kitList: async () => ok([]),
     // The companion brief is seeded first on a new board; this harness seeds no
     // brief, but the default-board still is worth knowing about if a claim ever

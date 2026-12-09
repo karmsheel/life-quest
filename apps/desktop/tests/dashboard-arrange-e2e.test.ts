@@ -126,7 +126,7 @@ describe("dashboard arrange e2e", () => {
       "page:financial:ledger",
       "sys:today-week",
       "view:financial:v-summary",
-      "sys:pending-decisions",
+      "sys:today-practices",
       "sys:recent-log",
     ]);
     // The board is wide enough for more than one minimum card on a line: the

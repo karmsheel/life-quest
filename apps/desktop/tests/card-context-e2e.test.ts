@@ -180,6 +180,7 @@ describe("dashboard card context e2e", () => {
       "the-recurring-heading-carries-its-link",
       "the-card-footer-names-the-kanban",
       "an-area-lens-filters-the-task-lanes",
+      "a-task-row-reads-title-then-decisions",
       "the-card-menu-hides-until-hover",
       "a-row-drags-into-this-week",
       "a-row-drags-back-into-today",
@@ -208,8 +209,8 @@ describe("dashboard card context e2e", () => {
     );
 
     // ── every card is a click target with one keyboard toggle ───────────────
-    assert.equal(board.cards.length, 7, "the seeded board did not draw seven cards");
-    assert.equal(board.contextToggles, 7, "the board did not draw one context toggle per card");
+    assert.equal(board.cards.length, 6, "the seeded board did not draw six cards");
+    assert.equal(board.contextToggles, 6, "the board did not draw one context toggle per card");
     for (const card of board.cards) {
       assert.ok(card.toggle, `${card.id} has no keyboard context toggle`);
       assert.equal(card.toggle?.pinId, card.id, `${card.id}'s toggle addresses another pin`);
@@ -363,7 +364,7 @@ describe("dashboard card context e2e", () => {
       writes: number;
       deletes: number;
     };
-    assert.deepEqual(locked.chrome, { bars: 0, buttons: 0, tools: [0, 0, 0, 0, 0, 0, 0] });
+    assert.deepEqual(locked.chrome, { bars: 0, buttons: 0, tools: [0, 0, 0, 0, 0, 0] });
     assert.ok(locked.cursor.every((cursor) => cursor === "pointer"), "a locked card stopped being a click target");
     assert.deepEqual(locked.two, ["view:financial:v-weekly", "page:financial:ledger"]);
     assert.deepEqual(locked.removed, ["page:financial:ledger"], "a locked board removed the wrong card");
@@ -399,7 +400,6 @@ describe("dashboard card context e2e", () => {
       "page:financial:ledger": "Ledger",
       "sys:today-week": "Today & this week",
       "view:financial:v-summary": "Spending by month",
-      "sys:pending-decisions": "Pending decisions",
       "sys:recent-log": "Recent activity",
     });
 
@@ -453,7 +453,7 @@ describe("dashboard card context e2e", () => {
       menus: 0,
       chromeBars: 0,
       toolsRows: 0,
-      contextToggles: 7,
+      contextToggles: 6,
     });
 
     const menus = report.checks.menus as Record<
@@ -548,7 +548,7 @@ describe("dashboard card context e2e", () => {
           sameLine?: boolean;
           countBeforeHeading?: boolean;
         };
-        columns: { heading: string; tasks: { title: string; checkbox: string }[] }[];
+        columns: { heading: string; tasks: { title: string; done: string }[] }[];
       };
     };
     assert.deepEqual(
@@ -643,7 +643,7 @@ describe("dashboard card context e2e", () => {
     );
     assert.ok(
       homeCards.todayWeek.columns.every((column) =>
-        column.tasks.every((task) => /^Mark ".+" done$/.test(task.checkbox)),
+        column.tasks.every((task) => /^Mark ".+" done$/.test(task.done)),
       ),
       "a task has no tick of its own",
     );
@@ -730,10 +730,10 @@ describe("dashboard card context e2e", () => {
       closed: ChromeCard[];
     };
     // The two record cards the earlier delete scenarios removed are gone from
-    // this board, so the probe reads five live cards; the selector still means
+    // this board, so the probe reads four live cards; the selector still means
     // "every card on the board".
     assert.ok(
-      cardChrome.rest.length >= 5 &&
+      cardChrome.rest.length >= 4 &&
         cardChrome.rest.length === cardChrome.hovered.length,
       `the chrome probe read ${cardChrome.rest.length} card(s), ` +
         `not the board's ${cardChrome.hovered.length}`,
@@ -812,6 +812,78 @@ describe("dashboard card context e2e", () => {
       "the Life lens did not show the whole board again",
     );
     assert.equal(areaFilter.life.titles.length, 3, "the Life lens lost a task");
+
+    // ── a row is the sentence, then its decisions ──────────────────────────
+    // The title owns the row's width and the area, the hand-over and the delete
+    // sit on the meta line under it, in that order, flush with the row's end.
+    const taskRowLayout = report.checks.taskRowLayout as {
+      title: string;
+      onMeta: boolean;
+      titleBelowMeta: boolean;
+      titleSpansBody: boolean;
+      areaBeforeKeys: boolean;
+      deleteInHead: boolean;
+      deleteAtRowEnd: boolean;
+      sendBeforeDone: boolean;
+      keysFlushRight: boolean;
+      keysOnAreaLine: boolean;
+      dot: string | null;
+      tick: boolean;
+      labels: string[] | null;
+    }[];
+    assert.equal(taskRowLayout.length, 3, "the card did not draw all three seeded rows");
+    for (const row of taskRowLayout) {
+      assert.ok(
+        row.onMeta,
+        `row "${row.title}" did not put its area and its two keys on the meta line`,
+      );
+      assert.ok(
+        row.titleBelowMeta,
+        `row "${row.title}" let its title share a line with the keys`,
+      );
+      assert.ok(
+        row.titleSpansBody,
+        `row "${row.title}" did not give the title the row's width`,
+      );
+      assert.ok(
+        row.areaBeforeKeys,
+        `row "${row.title}" did not put the area before its keys`,
+      );
+      assert.ok(
+        row.deleteInHead,
+        `row "${row.title}" did not put its delete on the title's line`,
+      );
+      assert.ok(
+        row.deleteAtRowEnd,
+        `row "${row.title}" left its delete away from the row's trailing edge`,
+      );
+      assert.ok(
+        row.sendBeforeDone,
+        `row "${row.title}" did not put Send to agent before Mark done`,
+      );
+      assert.ok(
+        row.keysFlushRight,
+        `row "${row.title}" left Mark done away from the meta line's end`,
+      );
+      assert.ok(
+        row.keysOnAreaLine,
+        `row "${row.title}" dropped its keys onto a line of their own instead of sitting beside the area`,
+      );
+      assert.ok(
+        row.dot !== null && row.dot !== "rgba(0, 0, 0, 0)",
+        `row "${row.title}" drew no area mark`,
+      );
+      assert.equal(
+        row.tick,
+        false,
+        `row "${row.title}" still drew a checkbox in a leading column`,
+      );
+      assert.deepEqual(
+        row.labels,
+        ["Send to agent", "Mark done"],
+        `row "${row.title}" named its keys ${JSON.stringify(row.labels)}`,
+      );
+    }
 
     const tick = report.checks.taskTick as {
       commands: unknown[];

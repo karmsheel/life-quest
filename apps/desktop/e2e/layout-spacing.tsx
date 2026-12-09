@@ -390,7 +390,7 @@ const PINS: Pin[] = [
   { id: "sys:goal-progress", kind: "system", system: "goal-progress" },
   { id: "sys:deadline", kind: "system", system: "deadline" },
   { id: "sys:today-week", kind: "system", system: "today-week" },
-  { id: "sys:pending-decisions", kind: "system", system: "pending-decisions" },
+  { id: "sys:today-practices", kind: "system", system: "today-practices" },
   { id: "sys:recent-log", kind: "system", system: "recent-log" },
   {
     id: "view:financial:v-weekly",
@@ -1054,6 +1054,10 @@ const bridge: Record<string, unknown> = {
   viewRunSaved: () => ok(VIEW_RUN),
   dbGet: (_slug: unknown, dbId: unknown) =>
     ok(dbId === WORKOUT_DATABASE.id ? WORKOUT_DATABASE : TX_DATABASE),
+  dbList: () => {
+    mark("dbList");
+    return ok([]);
+  },
   kitList: () => {
     mark("kitList");
     return ok([]);

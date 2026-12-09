@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Bot, EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
+import { Bot, Check, EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
 import {
   todayLocalIso,
   type MapCommand,
@@ -88,6 +88,21 @@ export function TodayWeekCard() {
       })),
     [snapshot?.domains],
   );
+
+  /**
+   * An area's own colour, for the small mark on a task row.
+   *
+   * The vault owns this (a domain's `meta.color`), so the Dashboard does not
+   * invent a palette: an area painted elsewhere reads the same here, and an
+   * area the operator never coloured gets the quiet ink instead of a guess.
+   */
+  const areaColors = useMemo(() => {
+    const bySlug = new Map<string, string>();
+    for (const domain of snapshot?.domains ?? []) {
+      if (domain.meta.color) bySlug.set(domain.slug, domain.meta.color);
+    }
+    return bySlug;
+  }, [snapshot?.domains]);
 
   // The detail popover uses the board's own editor, which needs the same small
   // lookup lists the board hands it. Goals ride on the snapshot; projects have
@@ -356,14 +371,16 @@ export function TodayWeekCard() {
   }
 
   /**
-   * Delete the task the detail popover is showing.
+   * Delete the task the detail popover is showing — or the one whose row's own
+   * delete was pressed.
    *
    * It is the Act board's own `deleteTask` command, immediate like the board's
    * card menu: a task is a working card, not a record, and the Dashboard is
    * where the operator can already finish one with a tick. The popover closes
    * once the write lands because there is no longer a task to describe; a
    * refusal is printed on the card and leaves the popover open so the words are
-   * not lost with it.
+   * not lost with it. A row's delete only closes the popover when the popover
+   * was describing that same card.
    */
   async function deleteTask(task: Task) {
     if (deleteBusyId) return;
@@ -375,7 +392,7 @@ export function TodayWeekCard() {
         setError(result.error);
         return;
       }
-      closeDetails();
+      if (openTask?.id === task.id) closeDetails();
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete task");
@@ -448,6 +465,7 @@ export function TodayWeekCard() {
               const busy = doneBusyId === task.id;
               const currentArea = task.links.domainSlug ?? "";
               const areaInOptions = areas.some((a) => a.slug === currentArea);
+              const dotColor = areaColors.get(currentArea) ?? "var(--muted-foreground)";
               const dropBefore =
                 isDropTarget && drop?.beforeId === task.id;
               return (
@@ -458,63 +476,106 @@ export function TodayWeekCard() {
                     dropBefore ? " is-drop-before" : ""
                   }${drag.drag?.id === task.id ? " is-dragging" : ""}`}
                 >
-                  <input
-                    type="checkbox"
-                    className="home-task-row__check"
-                    checked={busy}
-                    disabled={doneBusyId !== null}
-                    onChange={() => void markDone(task)}
-                    aria-label={`Mark "${task.title}" done`}
-                    title="Mark done"
-                  />
-                  <button
-                    type="button"
-                    className="home-task-row__title home-task-row__open"
-                    onClick={(event) => openDetails(task, event.currentTarget)}
-                    aria-expanded={openTask?.id === task.id}
-                    data-testid={`task-detail-${task.id}`}
-                    title="Open task details"
-                  >
-                    {task.title}
-                  </button>
-                  <select
-                    className="home-task-row__area"
-                    value={currentArea}
-                    disabled={areaBusyId !== null}
-                    aria-label={`Area for ${task.title}`}
-                    title="Task area"
-                    data-testid={`task-area-${task.id}`}
-                    onChange={(event) =>
-                      void setTaskArea(task, event.target.value)
-                    }
-                  >
-                    <option value="">—</option>
-                    {currentArea && !areaInOptions ? (
-                      <option value={currentArea}>{currentArea} (missing)</option>
-                    ) : null}
-                    {areas.map((area) => (
-                      <option key={area.slug} value={area.slug}>
-                        {area.name}
-                      </option>
-                    ))}
-                  </select>
-                  {/* The card's hand-over: a chat with this task and its
-                      project loaded into the composer, nothing sent until the
-                      operator presses Enter. The label names the task as well
-                      as the action, so speech input says which card it acts on
-                      — the Act board's own control already does this. */}
-                  <button
-                    type="button"
-                    className="home-task-row__handover"
-                    disabled={handoverBusyId !== null}
-                    aria-busy={handoverBusyId === task.id || undefined}
-                    aria-label={`Hand to agent: ${task.title}`}
-                    title="Hand to agent"
-                    data-testid={`task-handover-${task.id}`}
-                    onClick={() => void handOverToAgent(task)}
-                  >
-                    <Bot size={13} aria-hidden />
-                  </button>
+                  {/* Two lines: the words, then the decisions. A title that
+                      shares its line with the area picker wraps at ~13rem and
+                      turns a one-line task into three, so the row gives the
+                      sentence the whole width, with only the delete beside it,
+                      and puts the area and the two named keys on a quiet line
+                      underneath. */}
+                  <div className="home-task-row__body">
+                    <div className="home-task-row__head">
+                      <button
+                        type="button"
+                        className="home-task-row__title home-task-row__open"
+                        onClick={(event) => openDetails(task, event.currentTarget)}
+                        aria-expanded={openTask?.id === task.id}
+                        data-testid={`task-detail-${task.id}`}
+                        title="Open task details"
+                      >
+                        {task.title}
+                      </button>
+                      {/* The row's own delete, at the top of the trailing edge
+                          where the tick used to be. It is the Act board's
+                          `deleteTask` and immediate like the board's card menu:
+                          a task is a working card, not a record. */}
+                      <button
+                        type="button"
+                        className="home-task-row__delete"
+                        disabled={deleteBusyId !== null}
+                        aria-label={`Delete "${task.title}"`}
+                        title="Delete task"
+                        data-testid={`task-row-delete-${task.id}`}
+                        onClick={() => void deleteTask(task)}
+                      >
+                        <Trash2 size={12} aria-hidden />
+                      </button>
+                    </div>
+                    <div className="home-task-row__meta">
+                      {/* The area's own mark: the colour a domain already wears
+                          elsewhere in the studio, or the quiet ink when the
+                          operator has not coloured it. */}
+                      <span
+                        className="home-task-row__dot"
+                        style={{ background: dotColor }}
+                        aria-hidden
+                      />
+                      <select
+                        className="home-task-row__area"
+                        value={currentArea}
+                        disabled={areaBusyId !== null}
+                        aria-label={`Area for ${task.title}`}
+                        title="Task area"
+                        data-testid={`task-area-${task.id}`}
+                        onChange={(event) =>
+                          void setTaskArea(task, event.target.value)
+                        }
+                      >
+                        <option value="">—</option>
+                        {currentArea && !areaInOptions ? (
+                          <option value={currentArea}>{currentArea} (missing)</option>
+                        ) : null}
+                        {areas.map((area) => (
+                          <option key={area.slug} value={area.slug}>
+                            {area.name}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="home-task-row__actions">
+                        {/* Both of the row's moves, named, at the far end of
+                            the meta line: the agent key that drafts a chat with
+                            this task and its project in the composer, and the
+                            finish key beside it. A tick alone read as a form
+                            field; these rows are cards the operator acts on, so
+                            the keys say what pressing them does. */}
+                        <button
+                          type="button"
+                          className="home-task-row__send"
+                          disabled={handoverBusyId !== null}
+                          aria-busy={handoverBusyId === task.id || undefined}
+                          aria-label={`Send to agent: ${task.title}`}
+                          title="Send to agent"
+                          data-testid={`task-handover-${task.id}`}
+                          onClick={() => void handOverToAgent(task)}
+                        >
+                          <Bot size={11} aria-hidden />
+                          Send to agent
+                        </button>
+                        <button
+                          type="button"
+                          className="home-task-row__done"
+                          disabled={doneBusyId !== null}
+                          aria-busy={busy || undefined}
+                          aria-label={`Mark "${task.title}" done`}
+                          title="Mark done"
+                          data-testid={`task-done-${task.id}`}
+                          onClick={() => void markDone(task)}
+                        >
+                          <Check size={11} aria-hidden />
+                          Mark done
+                        </button>
+                      </span>
+                    </div>
+                  </div>
                 </li>
               );
             })}

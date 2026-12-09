@@ -72,6 +72,25 @@ export const TILE_UNIT_REM = 4.25;
 export const TILE_MIN_UNITS = 4;
 
 /**
+ * The widest a card may size ITSELF, in units: two of the 17rem cells.
+ *
+ * A card's content used to decide its width without a ceiling, and a wide table
+ * (twelve months, a listing with four long columns) answered "all of it": the
+ * card took the row, pushed every neighbour onto a line of its own, and the board
+ * read as one card with a margin. The operator's own words: "they are going for
+ * their maximum size instead of taking the minimum space and being pragmatic
+ * with the space on the board."
+ *
+ * So the measurement gets a ceiling. A card whose content needs more than two
+ * cells is drawn at two cells and its table scrolls inside its own frame; the
+ * operator's hand is not bound by it — a width dragged onto the card, or "Fill
+ * the row", still wins, because those are choices, not measurements. Eight units
+ * is the design's own step: the old board was cells of four units, and a card
+ * that could not fit in one was given two.
+ */
+export const TILE_AUTO_MAX_UNITS = 8;
+
+/**
  * How few cards the board is ever drawn across.
  *
  * Two, because a board of one is not a board: the operator's own words are "we

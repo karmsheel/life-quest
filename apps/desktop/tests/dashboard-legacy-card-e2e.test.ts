@@ -40,8 +40,8 @@ const SEEDED_IDS = [
   "sys:goal-progress",
   "sys:deadline",
   "sys:today-week",
-  "sys:pending-decisions",
   "sys:recent-log",
+  "sys:today-practices",
 ];
 
 describe("dashboard legacy card e2e", () => {

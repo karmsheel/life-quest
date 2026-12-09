@@ -117,8 +117,9 @@ const SEED = [
   "page:financial:ledger",
   "view:financial:v-row",
   "view:financial:v-ledger",
-  "sys:pending-decisions",
+  "sys:today-practices",
   "view:financial:v-real",
+  "view:financial:v-wide",
 ];
 
 /** The card the report names, and the one that must stay narrow beside it. */
@@ -127,6 +128,13 @@ const METRIC = "view:financial:v-metric";
 const ROW_CARD = "view:financial:v-row";
 /** The operator's own card: their rows, their columns, their pin's span 1. */
 const OPERATOR = "view:financial:v-real";
+/**
+ * The card whose content answers "the row": six long columns, a list view, and a
+ * pin that says one cell. The board must hold it to the ceiling and let the list
+ * scroll inside its own frame — the reported shape, which was a wide table sizing
+ * a card until the card owned the dashboard.
+ */
+const WIDE = "view:financial:v-wide";
 /**
  * The card the height leg edits: the first card on the board.
  *
@@ -151,8 +159,9 @@ const SEED_PINS = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   { id: ROW_CARD, kind: "view", domainSlug: "financial", viewId: "v-row", span: 2 },
   { id: "view:financial:v-ledger", kind: "view", domainSlug: "financial", viewId: "v-ledger", span: 1 },
-  { id: "sys:pending-decisions", kind: "system", system: "pending-decisions" },
+  { id: "sys:today-practices", kind: "system", system: "today-practices" },
   { id: OPERATOR, kind: "view", domainSlug: "financial", viewId: "v-real", span: 1 },
+  { id: WIDE, kind: "view", domainSlug: "financial", viewId: "v-wide", span: 1 },
 ];
 
 /** How many times the page has been rendered: a fresh board per leg. */
@@ -289,6 +298,19 @@ const SAMPLE = `(() => {
         card.querySelector(".home-card--wide, .deadline-banner") !== null,
       need,
       table: tableReport,
+      // The board's ceiling on a card that sizes itself: the pin wears the mark
+      // when its content wanted more than the ceiling, and the widest block inside
+      // it is what must scroll.
+      clamped: className.includes("home-pin--clamped"),
+      scrollX: (() => {
+        const block = card.querySelector(".view-card__block, .view-card__body");
+        return block
+          ? {
+              over: round(block.scrollWidth - block.clientWidth),
+              mode: getComputedStyle(block).overflowX,
+            }
+          : null;
+      })(),
       spills,
     };
   });
@@ -543,6 +565,60 @@ function checkOperatorCard(boards) {
     }
   }
   return check("operator-card", problems.length === 0, problems.join("; ") || readings.join("; "));
+}
+
+/**
+ * 3b. A card whose content wants the row is held to two cells.
+ *
+ * The reported fault: "some cards, when created, are just not looking too good.
+ * They are going for their maximum size instead of taking the minimum space."
+ * This is the card that answers "all of it" — six long columns — and the claim is
+ * three numbers: the board drew it in at most eight units (two 17rem cells), it
+ * never draws the row while the board has room for more than eight, and the list
+ * inside it scrolls in its own frame rather than being squeezed into a spill.
+ */
+function checkWideCeiling(boards) {
+  const problems = [];
+  const readings = [];
+  for (const { name, board } of boards) {
+    const card = cardOf(board, WIDE);
+    if (!card) {
+      problems.push(`${name}: no card for ${WIDE}`);
+      continue;
+    }
+    readings.push(
+      `${name}: ${card.covered} unit(s) at ${card.width}px, needs ${card.need}px, ` +
+        `scroll over ${card.scrollX ? card.scrollX.over : "?"}px in "${card.scrollX ? card.scrollX.mode : "?"}"`,
+    );
+    if (card.covered > 8) {
+      problems.push(
+        `${name}: the wide card took ${card.covered} unit(s) (${card.width}px); the ceiling is eight`,
+      );
+    }
+    if (card.spills.length > 0) {
+      problems.push(
+        `${name}: the wide card draws ${card.spills.length} element(s) outside its frame`,
+      );
+    }
+    if (card.need > card.width + 1 && !card.clamped) {
+      problems.push(
+        `${name}: the wide card wanted ${card.need}px in a ${card.width}px frame without being marked clamped`,
+      );
+    }
+    // A clamped card holds its content one of two ways, and both are honest: the
+    // content wraps to the narrower frame (the list case), or — for a table whose
+    // cells cannot wrap — it scrolls. What it may never do is paint outside.
+    if (card.clamped && card.scrollX && card.scrollX.over > 0 && card.scrollX.mode !== "auto") {
+      problems.push(
+        `${name}: the clamped card's ${card.scrollX.over}px of content does not scroll (${card.scrollX.mode})`,
+      );
+    }
+  }
+  return check(
+    "a-wide-card-is-held-to-two-cells",
+    problems.length === 0,
+    problems.join("; ") || readings.join("; "),
+  );
 }
 
 /**
@@ -1523,6 +1599,7 @@ async function main() {
   checkNoSpill(boards);
   checkCardFitsItsTable(boards);
   checkOperatorCard(boards);
+  checkWideCeiling(boards);
   checkRowCard(boards);
   checkBoardFloors(boards);
   checkStable(boards);

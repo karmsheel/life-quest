@@ -115,7 +115,6 @@ const SEED = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   { id: "sys:today-week", kind: "system", system: "today-week" },
   { id: "view:financial:v-summary", kind: "view", domainSlug: "financial", viewId: "v-summary", span: 2 },
-  { id: "sys:pending-decisions", kind: "system", system: "pending-decisions" },
   { id: "sys:recent-log", kind: "system", system: "recent-log" },
 ];
 
@@ -126,7 +125,6 @@ const NAMES = [
   { id: "page:financial:ledger", label: "Ledger", heading: "Ledger" },
   { id: "sys:today-week", label: "Today & this week", heading: "Today & this week" },
   { id: "view:financial:v-summary", label: "Spending by month", heading: "Spending by month" },
-  { id: "sys:pending-decisions", label: "Pending decisions", heading: "Pending decisions" },
   { id: "sys:recent-log", label: "Recent activity", heading: "Recent activity" },
 ];
 
@@ -137,7 +135,6 @@ const CHROME = {
   "page:financial:ledger": ["pin-menu-toggle"],
   "sys:today-week": ["pin-menu-toggle"],
   "view:financial:v-summary": ["pin-menu-toggle"],
-  "sys:pending-decisions": ["pin-menu-toggle"],
   "sys:recent-log": ["pin-menu-toggle"],
 };
 
@@ -405,7 +402,7 @@ const HOME_CARDS_SAMPLE = `(() => {
         heading: text(column.querySelector('.home-task-cols__head')),
         tasks: [...column.querySelectorAll('.home-task-row')].map((row) => ({
           title: text(row.querySelector('.home-task-row__title')),
-          checkbox: row.querySelector('input.home-task-row__check')?.getAttribute('aria-label') ?? null,
+          done: row.querySelector('button.home-task-row__done')?.getAttribute('aria-label') ?? null,
         })),
       }))
     : [];
@@ -2108,8 +2105,8 @@ async function main() {
   );
   await waitFor(
     win,
-    `document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-row__check').length === 3`,
-    "the task card to draw its three ticks",
+    `document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-row__done').length === 3`,
+    "the task card to draw its three finish keys",
   );
   const homeCards = await win.webContents.executeJavaScript(HOME_CARDS_SAMPLE);
   checks.homeCards = homeCards;
@@ -2170,7 +2167,7 @@ async function main() {
       JSON.stringify(homeCards.todayWeek.columns[1]?.tasks.map((task) => task.title)) ===
         JSON.stringify(["Close the books"]) &&
       homeCards.todayWeek.columns.every((column) =>
-        column.tasks.every((task) => /^Mark ".+" done$/.test(task.checkbox ?? "")),
+        column.tasks.every((task) => /^Mark ".+" done$/.test(task.done ?? "")),
       ),
     `the cards read ${JSON.stringify(homeCards)}`,
   );
@@ -2266,6 +2263,97 @@ async function main() {
       `Life=${JSON.stringify(lifeLens)}`,
   );
 
+  // ── 26. a row is the sentence, then its decisions ────────────────────────
+  // The title owns the row's width, and the area picker, the hand-over and the
+  // delete share the quiet line under it. Measured on the Life lens, where the
+  // card draws every seeded task: two in Today, one in This week.
+  step("task-row");
+  const rowLayout = await win.webContents.executeJavaScript(
+    `(() => {
+       const rows = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-list > li.home-task-row--task')];
+       return rows.map((row) => {
+         const title = row.querySelector('.home-task-row__title');
+         const body = row.querySelector('.home-task-row__body');
+         const meta = row.querySelector('.home-task-row__meta');
+         const area = row.querySelector('.home-task-row__area');
+         const head = row.querySelector('.home-task-row__head');
+         const send = row.querySelector('.home-task-row__send');
+         const del = row.querySelector('.home-task-row__delete');
+         const dot = row.querySelector('.home-task-row__dot');
+         const done = row.querySelector('.home-task-row__done');
+         const tick = row.querySelector('input.home-task-row__check');
+         const name = (title?.textContent || '').trim().slice(0, 32);
+         if (!title || !body || !meta || !area || !head || !send || !del || !done) {
+           return {
+             title: name, onMeta: false, titleBelowMeta: false,
+             titleSpansBody: false, areaBeforeKeys: false,
+             deleteInHead: false, deleteAtRowEnd: false,
+             sendBeforeDone: false, keysFlushRight: false,
+             keysOnAreaLine: false,
+             dot: null, tick: Boolean(tick), labels: null,
+           };
+         }
+         const t = title.getBoundingClientRect();
+         const b = body.getBoundingClientRect();
+         const m = meta.getBoundingClientRect();
+         const a = area.getBoundingClientRect();
+         const d = del.getBoundingClientRect();
+         const s = send.getBoundingClientRect();
+         const k = done.getBoundingClientRect();
+         return {
+           title: name,
+           onMeta: meta.contains(area) && meta.contains(send) && meta.contains(done),
+           titleBelowMeta: t.bottom <= m.top + 1,
+           titleSpansBody: Math.abs(t.width + 0.55 * 16 + d.width - b.width) <= 2,
+           areaBeforeKeys: a.right <= s.left + 1,
+           deleteInHead: head.contains(del) && !meta.contains(del) && d.top <= m.top,
+           deleteAtRowEnd: Math.abs(d.right - m.right) <= 2,
+           sendBeforeDone: s.right <= k.left + 1,
+           keysFlushRight: Math.abs(k.right - m.right) <= 2,
+           keysOnAreaLine: s.top < a.bottom && s.bottom > a.top && k.top < a.bottom,
+           dot: dot ? getComputedStyle(dot).backgroundColor : null,
+           tick: Boolean(tick),
+           labels: [
+             (send.textContent || '').trim(),
+             (done.textContent || '').trim(),
+           ],
+         };
+       });
+     })()`,
+  );
+  checks.taskRowLayout = rowLayout;
+  const rowsReadTitleFirst =
+    rowLayout.length === 3 &&
+    rowLayout.every(
+      (row) =>
+        row.onMeta &&
+        row.titleBelowMeta &&
+        row.titleSpansBody &&
+        row.areaBeforeKeys &&
+        row.deleteInHead &&
+        row.deleteAtRowEnd &&
+        row.sendBeforeDone &&
+        row.keysFlushRight &&
+        row.keysOnAreaLine &&
+        row.dot !== null &&
+        row.dot !== "rgba(0, 0, 0, 0)" &&
+        row.tick === false &&
+        JSON.stringify(row.labels) === JSON.stringify(["Send to agent", "Mark done"]),
+    );
+  check(
+    "a-task-row-reads-title-then-decisions",
+    rowsReadTitleFirst,
+    `the card's rows read ${JSON.stringify(rowLayout)}; expected each title to own its line with ` +
+      `only the delete beside it at the row's trailing edge, no checkbox in a leading column, ` +
+      `and the area plus the named keys — Send to agent, then Mark done — on the meta line beneath`,
+  );
+  // The picture of the row: the words on their own line, the three controls on
+  // the line under them, in both lanes.
+  fs.writeFileSync(
+    path.join(artifactsDir, "today-week-rows.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+
   checks.bottomLink = homeCards.todayWeek.bottomLink;
   check(
     "the-card-footer-names-the-kanban",
@@ -2354,7 +2442,7 @@ async function main() {
   };
   check(
     "the-card-menu-hides-until-hover",
-    chromeRest.length >= 5 &&
+    chromeRest.length >= 4 &&
       chromeRest.length === chromeHover.length &&
       chromeRest.every(hiddenChrome) &&
       hiddenChrome(chromeCard(chromeRest, "sys:goal-progress")) &&
@@ -2466,14 +2554,11 @@ async function main() {
   const tickBefore = await win.webContents.executeJavaScript(
     "window.dashboardCardContextMapCommands.length",
   );
-  await click(
-    win,
-    '[data-task-id="t-draft"] input.home-task-row__check',
-  );
+  await click(win, '[data-task-id="t-draft"] .home-task-row__done');
   await waitFor(
     win,
     `window.dashboardCardContextMapCommands.length > ${tickBefore}`,
-    "the tick to write a map command",
+    "the finish key to write a map command",
   );
   // The redraw is asynchronous (the write, then a snapshot read): poll for it and
   // record whatever the card settled on, so a card that did not redraw fails with
@@ -2628,7 +2713,7 @@ async function main() {
   await openPinBoard(win);
   await pressCard(win, "view:financial:v-summary", 1);
   await pressCard(win, "sys:today-week", 2);
-  await pressCard(win, "sys:pending-decisions", 3);
+  await pressCard(win, "sys:recent-log", 3);
   await openMenu(win, "view:financial:v-summary");
   await win.webContents.executeJavaScript(
     `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,

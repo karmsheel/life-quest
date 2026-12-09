@@ -172,8 +172,8 @@ view**.
 
 - **The shelf is global.** Pending, History and Manual read every Decision the
   vault holds, whatever area filed it, and the rail badge counts every pending
-  one. The per-area reading lives on the Dashboard's **Pending decisions** card,
-  which filters by the active lens and shows its own count.
+  one. No dashboard card narrows that shelf by area: the count you see is the
+  count there is.
 - **A new filing can open the sheet by itself**, as above. A filing that arrives
   while the sheet is already open is added without a spinner or a reload; the card
   wears an accent pulse and a `New` chip for six seconds, and the arrival line
@@ -258,8 +258,8 @@ doctrine, library, goal or day-template change; on by default) and the
 ## Tips and edge cases
 
 - **The badge is the vault's, not the lens's.** A zero under the Health lens means
-  there is no pending work anywhere. If you want the area's own count, pin the
-  Dashboard's **Pending decisions** card.
+  there is no pending work anywhere, and the dashboard offers no area-scoped
+  count to check instead.
 - **Do not expect the page to move under you.** New arrivals are prepended, not
   scrolled to; if you are reading mid-list, the browser's scroll anchoring keeps
   your place.
