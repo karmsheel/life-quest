@@ -78,7 +78,6 @@ const SEED: Pin[] = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   { id: "view:financial:v-row", kind: "view", domainSlug: "financial", viewId: "v-row", span: 2 },
   { id: "view:financial:v-ledger", kind: "view", domainSlug: "financial", viewId: "v-ledger", span: 1 },
-  SYS("pending-decisions"),
   { id: "view:financial:v-real", kind: "view", domainSlug: "financial", viewId: "v-real", span: 1 },
 ];
 
@@ -385,6 +384,7 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {
       return run ? ok(run) : { ok: false, error: `View not found: ${String(viewId)}` };
     },
     dbGet: async () => ok(DATABASE),
+    dbList: async () => ok([]),
     kitList: async () => ok(["finance"]),
     deadlineGetDismissed: async () => ok(false),
     deadlineMaybeNotify: async () => ok(null),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Bot, EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
+import { Bot, Check, EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
 import {
   todayLocalIso,
   type MapCommand,
@@ -476,31 +476,42 @@ export function TodayWeekCard() {
                     dropBefore ? " is-drop-before" : ""
                   }${drag.drag?.id === task.id ? " is-dragging" : ""}`}
                 >
-                  <input
-                    type="checkbox"
-                    className="home-task-row__check"
-                    checked={busy}
-                    disabled={doneBusyId !== null}
-                    onChange={() => void markDone(task)}
-                    aria-label={`Mark "${task.title}" done`}
-                    title="Mark done"
-                  />
                   {/* Two lines: the words, then the decisions. A title that
                       shares its line with the area picker wraps at ~13rem and
                       turns a one-line task into three, so the row now gives the
                       sentence the whole width and puts the area, the hand-over
                       and the delete on a quiet line underneath it. */}
                   <div className="home-task-row__body">
-                    <button
-                      type="button"
-                      className="home-task-row__title home-task-row__open"
-                      onClick={(event) => openDetails(task, event.currentTarget)}
-                      aria-expanded={openTask?.id === task.id}
-                      data-testid={`task-detail-${task.id}`}
-                      title="Open task details"
-                    >
-                      {task.title}
-                    </button>
+                    <div className="home-task-row__head">
+                      <button
+                        type="button"
+                        className="home-task-row__title home-task-row__open"
+                        onClick={(event) => openDetails(task, event.currentTarget)}
+                        aria-expanded={openTask?.id === task.id}
+                        data-testid={`task-detail-${task.id}`}
+                        title="Open task details"
+                      >
+                        {task.title}
+                      </button>
+                      {/* The row's one finish control, at the top of its
+                          trailing edge: a named key rather than a bare tick,
+                          because a checkbox in a list of read-only rows said
+                          "a form" where this says "finish this". It writes the
+                          same move to Done the tick did. */}
+                      <button
+                        type="button"
+                        className="home-task-row__done"
+                        disabled={doneBusyId !== null}
+                        aria-busy={busy || undefined}
+                        aria-label={`Mark "${task.title}" done`}
+                        title="Mark done"
+                        data-testid={`task-done-${task.id}`}
+                        onClick={() => void markDone(task)}
+                      >
+                        <Check size={12} aria-hidden />
+                        Mark done
+                      </button>
+                    </div>
                     <div className="home-task-row__meta">
                       {/* The area's own mark: the colour a domain already wears
                           elsewhere in the studio, or the quiet ink when the

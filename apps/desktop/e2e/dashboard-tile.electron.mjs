@@ -117,7 +117,7 @@ const SEED = [
   "page:financial:ledger",
   "view:financial:v-row",
   "view:financial:v-ledger",
-  "sys:pending-decisions",
+  "sys:today-practices",
   "view:financial:v-real",
 ];
 
@@ -151,7 +151,7 @@ const SEED_PINS = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   { id: ROW_CARD, kind: "view", domainSlug: "financial", viewId: "v-row", span: 2 },
   { id: "view:financial:v-ledger", kind: "view", domainSlug: "financial", viewId: "v-ledger", span: 1 },
-  { id: "sys:pending-decisions", kind: "system", system: "pending-decisions" },
+  { id: "sys:today-practices", kind: "system", system: "today-practices" },
   { id: OPERATOR, kind: "view", domainSlug: "financial", viewId: "v-real", span: 1 },
 ];
 

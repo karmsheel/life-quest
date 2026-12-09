@@ -476,7 +476,7 @@ in [Settings](./28-settings.md).
   native overlay was unavailable; everything else in the title bar behaves the
   same.
 - The Decisions count on the rail counts the whole vault, whichever lens you are
-  standing in; the Dashboard's **Pending decisions** card is the lens-scoped view.
+  standing in: every Decision is one shelf, and nothing on a board scopes it.
 - The vault chip is the one control that changes vault while the studio is open.
   The Settings → Vault **Change folder…** button does the same thing from inside
   the sheet.

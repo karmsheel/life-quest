@@ -212,9 +212,9 @@ function kindLabel(target: DecisionRecord["target"]): string {
  * rail's badge — filtered the same way — was silent too. A filing must never be
  * invisible because of where the operator happens to be looking: Pending,
  * History and Manual all show every Decision the vault holds, whatever domain
- * filed it. The lens-scoped reading of decisions is the dashboard's own "Pending
- * decisions" pin (`PendingDecisionsCard`), which is the per-domain view and
- * stays scoped by design.
+ * filed it. The dashboard no longer ships a lens-scoped "Pending decisions"
+ * card — the inbox is the one door, and a filing is never invisible because of
+ * where the operator happens to be standing.
  *
  * CORRECTING A PROPOSAL INSTEAD OF REFUSING IT
  *

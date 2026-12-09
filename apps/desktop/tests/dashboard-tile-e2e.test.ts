@@ -249,7 +249,7 @@ describe("dashboard tile e2e", () => {
         "page:financial:ledger",
         "view:financial:v-row",
         "view:financial:v-ledger",
-        "sys:pending-decisions",
+        "sys:today-practices",
         "view:financial:v-real",
       ],
     );

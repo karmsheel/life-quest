@@ -6692,21 +6692,71 @@ a.home-mini-list__link:hover {
 /* A task on the Dashboard is a receipt line read in two parts: the sentence,
    then the decisions about it. The sentence takes the row's whole width — with
    the area picker on its line a long title wrapped to three lines — and the
-   picker, the hand-over and the delete share a quiet line underneath. */
+   picker, the hand-over and the delete share a quiet line underneath. There is
+   no tick in a leading column any more: the row's one finish control names
+   itself at the top of its trailing edge. */
 .home-task-row--task {
-  display: grid;
-  grid-template-columns: 0.95rem minmax(0, 1fr);
-  align-items: start;
-  gap: 0.5rem;
+  display: block;
 }
 
 .home-task-row__body {
   min-width: 0;
 }
 
+/* The title and the row's finish key share the first line; the title takes what
+   the key leaves, and the key never wraps its own two words. */
+.home-task-row__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
 .home-task-row--task .home-task-row__title {
   display: block;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
+/* "Mark done" — a named key, not a bare tick: the tick alone read as a form's
+   checkbox, and this row is a card the operator finishes, not a field they
+   fill. Quiet until the row is looked at or the key is reached. */
+.home-task-row__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  flex: none;
+  height: 1.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.66rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.home-task-row__done:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg-fill-tertiary);
+}
+
+.home-task-row__done:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.home-task-row__done:disabled {
+  cursor: progress;
+  opacity: 0.45;
 }
 
 .home-task-row__meta {

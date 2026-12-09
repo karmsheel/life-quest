@@ -75,7 +75,6 @@ const SEED: Pin[] = [
   { id: "page:financial:ledger", kind: "page", domainSlug: "financial", pageId: "ledger" },
   SYS("today-week"),
   { id: "view:financial:v-summary", kind: "view", domainSlug: "financial", viewId: "v-summary", span: 2 },
-  SYS("pending-decisions"),
   SYS("recent-log"),
 ];
 

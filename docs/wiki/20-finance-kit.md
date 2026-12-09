@@ -241,8 +241,7 @@ The old insert allowlist is retired; Settings → Hermes explains the split in i
 
 Decisions is one global shelf: a Finance kit or ledger proposal is visible and
 counted in the inbox and on the rail badge whatever area lens you are standing
-in. The lens-scoped view is the Dashboard's **Pending decisions** card. See
-[Decisions](./23-decisions.md).
+in, and no view narrows it by area. See [Decisions](./23-decisions.md).
 
 How a capture is resolved. The amount may be written `R85`, `ZAR 85`,
 `$20`, `USD 20`, with a leading minus for a spend. The date is an explicit

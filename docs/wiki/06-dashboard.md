@@ -173,8 +173,9 @@ unassigned, and leaves the card for its area's board as soon as it is filed.
 The Recurring block is not filtered — a recurring task is a schedule, not a card,
 and carries no area of its own.
 
-1. Tick a row to move that task to **Done** on the board. A failed write prints its reason
-   on the card and leaves the row in place.
+1. Press the row's **Mark done** key — the tick at its top right, beside the title — to
+   move that task to **Done** on the board. A failed write prints its reason on the card
+   and leaves the row in place.
 2. Drag a row by its title from **Today** into **This week**, or back again. The drag
    ghost names the column the row will land in and a line marks where it will sit; the
    drop writes the same move the Act board's drag does. A dropped row's details do not
@@ -219,9 +220,9 @@ chat.
    every available card is already pinned.)
 3. The **Add pin** row opens. Press a built-in card name, a page title, or a
    saved view title to pin it. Built-in cards appear under their internal names
-   — `goal-progress`, `deadline`, `today-week`, `pending-decisions`,
-   `recent-log`, `companion-brief`, `today-practices` — because they are app
-   furniture, not records.
+   — `goal-progress`, `deadline`, `today-week`, `recent-log`,
+   `companion-brief`, `today-practices` — because they are app furniture, not
+   records.
 4. The card appears on the board. Choose **Hide pin board** in the same menu to
    close the row.
 
@@ -322,9 +323,8 @@ same menu.
 | Companion brief (`companion-brief`) | The companion's typed items — watch, prompt, ahead, commitment, pattern — in priority order with the reason beneath; items expire and you dismiss them. Seeded first on the board; an empty brief says so |
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** banner when an open goal in the lens is due within seven days or already overdue: the first goal's name (or that name and "N others") and **Dismiss**, which hides it until tomorrow |
-| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details, and under it sit the area's colour mark, a compact **Area** selector, a bot key that opens a chat with the task's brief already in the composer, and a delete. Every row has a tick that marks it done, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
+| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details, and under it sit the area's colour mark, a compact **Area** selector, a bot key that opens a chat with the task's brief already in the composer, and a delete. Beside the title, at the row's top right, a **Mark done** key with a tick finishes it; the row can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
 | Today's practices (`today-practices`) | The active habits from the **Habits** database, one row each with a tick, in attention order (daily, weekly, then alphabetical). A tick appends a dated row to the **Daily practices** log with today's date and the habit's name, and an untick removes only that row; a locked board draws the names with no tick. A missing database, or no active habit, is one quiet line |
-| Pending decisions (`pending-decisions`) | A count, then up to four pending Decisions visible in this lens, linked to the inbox |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
 
 A saved **view** card draws its blocks — a number, a table, a trend — from an
@@ -482,9 +482,9 @@ the review index — are in [`LAWS/RECURRING.md`](../../LAWS/RECURRING.md).
 - The blocks marker on a built-in card is information, not chrome: a locked
   board keeps it while the card menu goes away, so you can still tell the app's
   own cards from the ones you created.
-- The **Pending decisions** card is the one lens-scoped view of decisions. The
-  inbox itself is global: every tab reads the whole vault and the rail badge
-  counts every pending Decision, whichever lens you stand in.
+- Decisions have one door: the inbox. Every tab reads the whole vault and the
+  rail badge counts every pending Decision, whichever lens you stand in — no card
+  on a board scopes filings by area, and the board no longer offers one.
 - The lens is the filter, not the wing. Switching to another wing and back
   returns you to the same board.
 - The Finance install card only appears while the Finance area is unlocked;
