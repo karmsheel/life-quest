@@ -30,9 +30,9 @@
  *     moves the page to another when the document on screen is the one removed.
  * 11. "+ New document" lives beside the Documents heading rather than over the
  *     box, and the title field carries no "Title" eyebrow.
- * 12. With room for two columns the strip takes the page's leading edge — the
- *     one away from the chat — and the gap between it and the box grows with the
- *     window; moving the chat to the left swaps the pair.
+ * 12. On a wide window the library is a mini sidebar hung off the rail: its top
+ *     is the wing switcher's, its bottom the divider above Log, and the page is
+ *     the journal's 48rem sheet with the document's name in its first row.
  * 13. No save control, one editor box, no unmodelled bridge call, no console
  *     error.
  */
@@ -74,8 +74,9 @@ const SAMPLE = `(() => {
     document.querySelectorAll(".nav-rail__wings .ui-segmented__option"),
   ).map((el) => ({
     label: text(el),
-    // The wing switcher is a radio group now: `aria-checked`, not
-    // `aria-selected` (the same move the wing-eyebrow rig already follows).
+    // The wing switcher is a radio group now: 'aria-checked', not
+    // 'aria-selected' (the same move the wing-eyebrow rig already follows).
+    // (Single quotes: this comment lives inside the SAMPLE template literal.)
     selected:
       el.getAttribute("aria-checked") === "true" ||
       el.getAttribute("aria-selected") === "true",
@@ -131,6 +132,18 @@ const SAMPLE = `(() => {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       compose: rect(document.querySelector(".ideal-state__compose")),
       editor: rect(document.querySelector(".ideal-state__editor")),
+      // The paper is the page the title and prose share; the title is its first
+      // row. The wings and the rail's last divider are what the mini sidebar
+      // hangs between.
+      paper: rect(document.querySelector(".ideal-state__paper")),
+      title: rect(document.querySelector('[data-testid="ideal-state-title"]')),
+      wings: rect(document.querySelector(".nav-rail__wings")),
+      railDivider: (() => {
+        const divs = document.querySelectorAll(
+          ".nav-rail__section--bottom .nav-rail__divider",
+        );
+        return rect(divs[divs.length - 1]);
+      })(),
       history: rect(document.querySelector(".ideal-state__history")),
       workspace: rect(document.querySelector(".ideal-state__workspace")),
       newControl: rect(document.querySelector('[data-testid="ideal-state-new"]')),
@@ -834,10 +847,7 @@ async function run() {
       `rows ${JSON.stringify(restored.rows)}`,
     );
 
-    // ── 9. the wide page spreads the strip and the box apart ─────────────────
-    // 78rem is the page's own width, and the wide sidebar takes more of the
-    // frame than the old icon rail did — so the window that gives the page its
-    // two columns is wider too.
+    // ── 9. the wide page hangs the library off the rail ─────────────────────
     win.setContentSize(2000, 1040);
     await waitFor(
       `window.innerWidth >= 1990`,
@@ -846,54 +856,56 @@ async function run() {
     await js(
       "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
+    // The rail's landmarks are read a frame after the shell reflows.
+    await js("new Promise((resolve) => setTimeout(resolve, 250))");
     const wide = await sample();
     checks.wide = wide.layout;
-    const { compose, editor, history, newControl, historyHeading, pageHeading } =
-      wide.layout;
-    if (!compose || !editor || !history) {
-      check("the wide page has a box and a strip", false, JSON.stringify(wide.layout));
+    const shelf = wide.layout;
+    const { compose, editor, history, title, paper, wings, railDivider, newControl, historyHeading } =
+      shelf;
+    if (!compose || !editor || !history || !title || !paper) {
+      check("the wide page has a library, a page and its title", false, JSON.stringify(shelf));
     } else {
       check(
-        "the strip shares the box's top edge",
-        Math.abs(history.top - compose.top) <= 4,
-        `strip ${history.top}, compose ${compose.top}`,
+        "the library hangs off the rail",
+        Math.abs(history.left - (shelf.chrome.content?.left ?? -1)) <= 2,
+        `library ${history.left}, content ${shelf.chrome.content?.left}`,
       );
       check(
-        "with the chat on the right, the strip leads",
+        "the library spans from the wing switcher to the divider above Log",
+        Boolean(wings) &&
+          Boolean(railDivider) &&
+          Math.abs(history.top - wings.top) <= 2 &&
+          Math.abs(history.top + history.height - railDivider.top) <= 2,
+        `library ${history.top}…${history.top + history.height}, wings ${wings?.top}, divider ${railDivider?.top}`,
+      );
+      check(
+        "the library stands beside the page, not over it",
         history.left + history.width <= compose.left,
-        `strip ${history.left}+${history.width}, compose ${compose.left}`,
-      );
-      const chat = wide.layout.chrome.chat;
-      check(
-        "the wide page measured the dock it is balancing against",
-        Boolean(chat),
-        JSON.stringify(wide.layout.chrome),
-      );
-      if (chat) {
-        const libraryGap = editor.left - (history.left + history.width);
-        const dockGap = chat.left - (editor.left + editor.width);
-        check(
-          "the library and the dock stand the same distance from the box",
-          Math.abs(libraryGap - dockGap) <= 6,
-          `library ${libraryGap}px, dock ${dockGap}px`,
-        );
-        check(
-          "both of the box's gaps breathe",
-          libraryGap >= 40 && dockGap >= 40,
-          `library ${libraryGap}px, dock ${dockGap}px`,
-        );
-      }
-      check(
-        "the page title rides the box's column",
-        Boolean(pageHeading) && Math.abs(pageHeading.left - editor.left) <= 2,
-        `title ${JSON.stringify(pageHeading)}, box ${JSON.stringify(editor)}`,
+        `library ${history.left}+${history.width}, page ${compose.left}`,
       );
       check(
-        "the strip's New control sits inside the strip",
+        "the document is the journal's page",
+        Math.abs(paper.width - 768) <= 2 && paper.height >= 512,
+        `page ${paper.width}×${paper.height}`,
+      );
+      check(
+        "the title is the page's first row",
+        title.top > paper.top && title.top < paper.top + 48,
+        `title ${JSON.stringify(title)}, paper ${JSON.stringify(paper)}`,
+      );
+      check(
+        "the title stays inside the page",
+        title.left >= paper.left - 1 &&
+          title.left + title.width <= paper.left + paper.width + 1,
+        `title ${JSON.stringify(title)}, paper ${JSON.stringify(paper)}`,
+      );
+      check(
+        "the library's New control sits inside the library",
         Boolean(newControl) &&
           newControl.left >= history.left &&
           newControl.left + newControl.width <= history.left + history.width + 1,
-        `new ${JSON.stringify(newControl)}, strip ${JSON.stringify(history)}`,
+        `new ${JSON.stringify(newControl)}, library ${JSON.stringify(history)}`,
       );
       check(
         "New and Documents share a line",
@@ -909,8 +921,8 @@ async function run() {
     }
     screenshots.push(await shoot("wide"));
 
-    // The same menu on the wide page, where the strip is not at the window's
-    // edge: there is room below the row, so it opens downward.
+    // The row menu: the library is at the page's leading edge now, so there is
+    // always room below a row for its menu.
     const wideMenuRow = wide.rows[0]?.id;
     if (wideMenuRow) {
       check(
@@ -953,9 +965,8 @@ async function run() {
       );
     }
 
-    // Collapsing the dock gives its column to the sheet. The page must not move
-    // with it: the documents, the box and the title stay exactly where they were,
-    // and the reclaimed width opens as empty page past the box.
+    // Collapsing the dock gives its column to the sheet: the page re-centres in
+    // the wider content, and the library stays on the rail where it hangs.
     check(
       "the dock's own collapse control collapsed the dock",
       await clickSelector('[data-testid="chat-collapse"]'),
@@ -968,29 +979,25 @@ async function run() {
     await js(
       "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
+    await js("new Promise((resolve) => setTimeout(resolve, 250))");
     const wideCollapsed = await sample();
     checks.wideCollapsed = wideCollapsed.layout;
-    if (compose && history && wideCollapsed.layout.compose && wideCollapsed.layout.history) {
+    const dockWidth = shelf.chrome.chat ? shelf.chrome.chat.width : 0;
+    if (
+      editor &&
+      history &&
+      wideCollapsed.layout.editor &&
+      wideCollapsed.layout.history
+    ) {
       check(
-        "collapsing the dock leaves the documents where they were",
-        Math.abs(wideCollapsed.layout.history.left - history.left) <= 1 &&
-          Math.abs(wideCollapsed.layout.history.top - history.top) <= 1,
-        `before ${JSON.stringify(history)}, after ${JSON.stringify(wideCollapsed.layout.history)}`,
-      );
-      check(
-        "collapsing the dock leaves the box where it was",
-        Boolean(wideCollapsed.layout.editor) &&
-          Boolean(editor) &&
-          Math.abs(wideCollapsed.layout.editor.left - editor.left) <= 1 &&
-          Math.abs(wideCollapsed.layout.editor.width - editor.width) <= 1,
-        `before ${JSON.stringify(editor)}, after ${JSON.stringify(wideCollapsed.layout.editor)}`,
-      );
-      check(
-        "collapsing the dock leaves the title where it was",
-        Boolean(wideCollapsed.layout.pageHeading) &&
-          Boolean(pageHeading) &&
-          Math.abs(wideCollapsed.layout.pageHeading.left - pageHeading.left) <= 1,
-        `before ${JSON.stringify(pageHeading)}, after ${JSON.stringify(wideCollapsed.layout.pageHeading)}`,
+        "the folded dock re-centres the page and leaves the library on the rail",
+        Math.abs(wideCollapsed.layout.history.left - history.left) <= 2 &&
+          Math.abs(wideCollapsed.layout.history.top - history.top) <= 2 &&
+          Math.abs(
+            wideCollapsed.layout.editor.left - (editor.left + dockWidth / 2),
+          ) <= 8 &&
+          Math.abs(wideCollapsed.layout.editor.width - editor.width) <= 2,
+        `box ${editor.left}→${wideCollapsed.layout.editor.left} (dock ${dockWidth}), library ${history.left}→${wideCollapsed.layout.history.left}`,
       );
     }
     screenshots.push(await shoot("wide-collapsed"));
@@ -1004,8 +1011,9 @@ async function run() {
       "the chat to reopen",
     );
 
-    // Chat on the left swaps the pair: the strip goes to the page's trailing
-    // edge, past the box, and the header follows the box to the leading one.
+    // Chat on the left: the dock moves between the rail and the page. The
+    // library still hangs off the rail (now the dock's trailing edge), and the
+    // page is still the journal's 48rem column.
     check(
       "the chat-side switch clicked",
       await clickSelector('[data-testid="chat-side-switch"]'),
@@ -1018,43 +1026,27 @@ async function run() {
     await js(
       "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
+    await js("new Promise((resolve) => setTimeout(resolve, 250))");
     const wideLeft = await sample();
     checks.wideLeft = wideLeft.layout;
     const flipped = wideLeft.layout;
-    if (!flipped.compose || !flipped.history) {
-      check("the flipped page has a box and a strip", false, JSON.stringify(flipped));
+    if (!flipped.compose || !flipped.history || !flipped.editor) {
+      check("the flipped page has a library and a page", false, JSON.stringify(flipped));
     } else {
       check(
-        "with the chat on the left, the box leads",
-        flipped.compose.left + flipped.compose.width <= flipped.history.left,
-        `box ${flipped.compose.left}+${flipped.compose.width}, strip ${flipped.history.left}`,
+        "the flipped library still hangs off the rail",
+        Math.abs(flipped.history.left - (flipped.chrome.content?.left ?? -1)) <= 2,
+        `library ${flipped.history.left}, content ${flipped.chrome.content?.left}`,
       );
-      const flippedChat = flipped.chrome.chat;
       check(
-        "the flipped page measured the dock it is balancing against",
-        Boolean(flippedChat),
-        JSON.stringify(flipped.chrome),
+        "the flipped library stands beside the page, not over it",
+        flipped.history.left + flipped.history.width <= flipped.compose.left,
+        `library ${flipped.history.left}+${flipped.history.width}, page ${flipped.compose.left}`,
       );
-      if (flippedChat) {
-        const dockGap = flipped.editor.left - (flippedChat.left + flippedChat.width);
-        const libraryGap =
-          flipped.history.left - (flipped.editor.left + flipped.editor.width);
-        check(
-          "the flipped box stands the same distance from the dock and the library",
-          Math.abs(dockGap - libraryGap) <= 6,
-          `dock ${dockGap}px, library ${libraryGap}px`,
-        );
-        check(
-          "the flipped box's gaps breathe",
-          dockGap >= 40 && libraryGap >= 40,
-          `dock ${dockGap}px, library ${libraryGap}px`,
-        );
-      }
       check(
-        "the flipped page title follows the box",
-        Boolean(flipped.pageHeading) &&
-          Math.abs(flipped.pageHeading.left - flipped.editor.left) <= 2,
-        `title ${JSON.stringify(flipped.pageHeading)}, box ${JSON.stringify(flipped.editor)}`,
+        "the flipped page is still the journal's page",
+        Boolean(flipped.paper) && Math.abs(flipped.paper.width - 768) <= 2,
+        `page ${flipped.paper?.width}`,
       );
       check(
         "the flipped strip still holds New",
@@ -1062,13 +1054,13 @@ async function run() {
           flipped.newControl.left >= flipped.history.left &&
           flipped.newControl.left + flipped.newControl.width <=
             flipped.history.left + flipped.history.width + 1,
-        `new ${JSON.stringify(flipped.newControl)}, strip ${JSON.stringify(flipped.history)}`,
+        `new ${JSON.stringify(flipped.newControl)}, library ${JSON.stringify(flipped.history)}`,
       );
     }
     screenshots.push(await shoot("wide-left"));
 
-    // The leading dock has its own inset, and collapsing it must hold the page
-    // still on that side too.
+    // Collapsing the leading dock hands that column back to the content: the page
+    // re-centres into it and the library follows the content's leading edge.
     check(
       "the leading dock's collapse control collapsed the dock",
       await clickSelector('[data-testid="chat-collapse"]'),
@@ -1081,25 +1073,27 @@ async function run() {
     await js(
       "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
+    await js("new Promise((resolve) => setTimeout(resolve, 250))");
     const leftCollapsed = await sample();
     checks.wideLeftCollapsed = leftCollapsed.layout;
+    const leftDock = flipped.chrome.chat ? flipped.chrome.chat.width : 0;
     if (
       flipped.editor &&
       flipped.history &&
-      flipped.pageHeading &&
       leftCollapsed.layout.editor &&
-      leftCollapsed.layout.history &&
-      leftCollapsed.layout.pageHeading
+      leftCollapsed.layout.history
     ) {
       check(
-        "collapsing the leading dock leaves the page where it was",
-        Math.abs(leftCollapsed.layout.editor.left - flipped.editor.left) <= 1 &&
-          Math.abs(leftCollapsed.layout.history.left - flipped.history.left) <= 1 &&
-          Math.abs(leftCollapsed.layout.history.top - flipped.history.top) <= 1 &&
+        "collapsing the leading dock re-centres the page and follows the rail",
+        Math.abs(
+          leftCollapsed.layout.editor.left - (flipped.editor.left - leftDock / 2),
+        ) <= 8 &&
+          Math.abs(leftCollapsed.layout.editor.width - flipped.editor.width) <= 2 &&
           Math.abs(
-            leftCollapsed.layout.pageHeading.left - flipped.pageHeading.left,
-          ) <= 1,
-        `box ${flipped.editor.left}→${leftCollapsed.layout.editor.left}, library ${flipped.history.left}→${leftCollapsed.layout.history.left}, title ${flipped.pageHeading.left}→${leftCollapsed.layout.pageHeading.left}`,
+            leftCollapsed.layout.history.left -
+              (leftCollapsed.layout.chrome.content?.left ?? -1),
+          ) <= 2,
+        `box ${flipped.editor.left}→${leftCollapsed.layout.editor.left} (dock ${leftDock}), library ${flipped.history.left}→${leftCollapsed.layout.history.left}`,
       );
     }
     screenshots.push(await shoot("wide-left-collapsed"));

@@ -17,7 +17,8 @@ import { describe, it } from "node:test";
  *
  * The artifact is `e2e/artifacts/ideal-state.json` plus the pictures the driver
  * captures — the page holding several documents, a row's open 3-dot menu, the
- * wide two-column layout on both chat sides, and the landing state.
+ * wide layout with the library hung off the rail on both chat sides, and the
+ * landing state.
  */
 
 const desktopRoot = path.resolve(
@@ -51,6 +52,13 @@ type Layout = {
   viewport: { width: number; height: number } | null;
   compose: Box | null;
   editor: Box | null;
+  /** The document page: title row plus prose, one bordered sheet. */
+  paper: Box | null;
+  /** The document's name, inside the page's first row. */
+  title: Box | null;
+  /** The rail's wing switcher and its last divider (above Log). */
+  wings: Box | null;
+  railDivider: Box | null;
   history: Box | null;
   workspace: Box | null;
   /** The strip's "+ New document", which now lives beside its heading. */
@@ -347,136 +355,102 @@ describe("ideal state (Define rail, titled documents, one live editor)", () => {
     assert.equal(restored.rows.length, 3);
     assert.equal(restored.rows[0]?.title, "A garden in the evening");
 
-    // The wide page balances the box between the library and the dock: one gap
-    // on each side, and the two of them the same width.
+    // The wide page hangs the library off the rail: its top is the wing
+    // switcher, its bottom the divider above Log, and it stands beside the
+    // document. The document is the journal's page with its name in row one.
     assert.ok(
-      wide.compose && wide.editor && wide.history,
-      "the wide layout reported no box or strip",
+      wide.compose && wide.editor && wide.history && wide.paper && wide.title,
+      "the wide layout reported no page, title or library",
     );
-    if (wide.compose && wide.editor && wide.history) {
+    if (wide.compose && wide.editor && wide.history && wide.paper && wide.title) {
+      assert.ok(wide.chrome.content, "the wide layout did not measure the content");
       assert.ok(
-        Math.abs(wide.history.top - wide.compose.top) <= 4,
-        "the strip and the box do not share a top edge",
+        Math.abs(wide.history.left - (wide.chrome.content?.left ?? -1)) <= 2,
+        "the library does not hang off the rail",
       );
+      assert.ok(wide.wings && wide.railDivider, "the wide layout did not measure the rail's landmarks");
+      if (wide.wings && wide.railDivider) {
+        assert.ok(
+          Math.abs(wide.history.top - wide.wings.top) <= 2 &&
+            Math.abs(wide.history.top + wide.history.height - wide.railDivider.top) <= 2,
+          "the library does not span the wing switcher to the Log divider",
+        );
+      }
       assert.ok(
         wide.history.left + wide.history.width <= wide.compose.left,
-        "the strip does not lead the box with the dock on its shipped side",
+        "the library does not stand beside the page",
       );
-      assert.ok(wide.chrome.chat, "the wide layout did not measure the dock");
-      if (wide.chrome.chat) {
-        const libraryGap = wide.editor.left - (wide.history.left + wide.history.width);
-        const dockGap = wide.chrome.chat.left - (wide.editor.left + wide.editor.width);
-        assert.ok(
-          Math.abs(libraryGap - dockGap) <= 6,
-          `the box is not balanced: library ${libraryGap}px, dock ${dockGap}px`,
-        );
-        assert.ok(
-          libraryGap >= 40 && dockGap >= 40,
-          `the box's gaps are too tight: library ${libraryGap}px, dock ${dockGap}px`,
-        );
-      }
-      assert.ok(wide.pageHeading, "the page title is missing");
-      if (wide.pageHeading) {
-        assert.ok(
-          Math.abs(wide.pageHeading.left - wide.editor.left) <= 2,
-          "the page title does not ride the box's column",
-        );
-      }
-      assert.ok(wide.newControl && wide.newControl.left >= wide.history.left);
-    }
-
-    // Swapping the chat to the left swaps the strip to the other edge, with the
-    // same balanced gaps around the box.
-    assert.ok(
-      wideLeft.compose && wideLeft.editor && wideLeft.history,
-      "the flipped layout reported no box or strip",
-    );
-    if (wideLeft.compose && wideLeft.editor && wideLeft.history) {
       assert.ok(
-        wideLeft.compose.left + wideLeft.compose.width <= wideLeft.history.left,
-        "the strip did not move to the right when the chat moved left",
+        Math.abs(wide.paper.width - 768) <= 2 && wide.paper.height >= 512,
+        "the document is not the journal's page",
       );
-      assert.ok(wideLeft.chrome.chat, "the flipped layout did not measure the dock");
-      if (wideLeft.chrome.chat) {
-        const dockGap =
-          wideLeft.editor.left - (wideLeft.chrome.chat.left + wideLeft.chrome.chat.width);
-        const libraryGap =
-          wideLeft.history.left - (wideLeft.editor.left + wideLeft.editor.width);
-        assert.ok(
-          Math.abs(dockGap - libraryGap) <= 6,
-          `the flipped box is not balanced: dock ${dockGap}px, library ${libraryGap}px`,
-        );
-        assert.ok(
-          dockGap >= 40 && libraryGap >= 40,
-          `the flipped box's gaps are too tight: dock ${dockGap}px, library ${libraryGap}px`,
-        );
-      }
-      assert.ok(wideLeft.pageHeading, "the flipped page title is missing");
-      if (wideLeft.pageHeading) {
-        assert.ok(
-          Math.abs(wideLeft.pageHeading.left - wideLeft.editor.left) <= 2,
-          "the flipped page title does not follow the box",
-        );
-      }
+      assert.ok(
+        wide.title.top > wide.paper.top && wide.title.top < wide.paper.top + 48,
+        "the title is not the page's first row",
+      );
+      assert.ok(
+        wide.newControl && wide.newControl.left >= wide.history.left,
+        "New is not inside the library",
+      );
     }
 
-    // Collapsing the dock must not move the page: the width it gives back waits
-    // as empty page past the box.
+    // Swapping the chat to the left leaves the library on the rail and the page
+    // on the journal's column.
+    assert.ok(
+      wideLeft.compose && wideLeft.editor && wideLeft.history && wideLeft.paper,
+      "the flipped layout reported no page or library",
+    );
+    if (wideLeft.compose && wideLeft.editor && wideLeft.history && wideLeft.paper) {
+      assert.ok(
+        Math.abs(wideLeft.history.left - (wideLeft.chrome.content?.left ?? -1)) <= 2,
+        "the flipped library does not hang off the rail",
+      );
+      assert.ok(
+        wideLeft.history.left + wideLeft.history.width <= wideLeft.compose.left,
+        "the flipped library does not stand beside the page",
+      );
+      assert.ok(
+        Math.abs(wideLeft.paper.width - 768) <= 2,
+        "the flipped document is not the journal's page",
+      );
+    }
+
+    // Collapsing the dock hands its column to the content: the page re-centres,
+    // and the library stays on its rail line.
     assert.ok(
       wideCollapsed.compose && wideCollapsed.editor && wideCollapsed.history,
       "the collapsed layout reported no box or strip",
     );
-    if (
-      wide.compose &&
-      wide.editor &&
-      wide.history &&
-      wideCollapsed.compose &&
-      wideCollapsed.editor &&
-      wideCollapsed.history
-    ) {
+    if (wide.editor && wide.history && wideCollapsed.editor && wideCollapsed.history && wide.chrome.chat) {
+      const dockWidth = wide.chrome.chat.width;
       assert.ok(
-        Math.abs(wideCollapsed.history.left - wide.history.left) <= 1 &&
-          Math.abs(wideCollapsed.history.top - wide.history.top) <= 1,
-        "collapsing the dock moved the library",
+        Math.abs(wideCollapsed.history.left - wide.history.left) <= 2 &&
+          Math.abs(wideCollapsed.history.top - wide.history.top) <= 2,
+        "collapsing the dock moved the library off its rail line",
       );
       assert.ok(
-        Math.abs(wideCollapsed.editor.left - wide.editor.left) <= 1 &&
-          Math.abs(wideCollapsed.editor.width - wide.editor.width) <= 1,
-        "collapsing the dock moved the box",
-      );
-      assert.ok(
-        wide.pageHeading &&
-          wideCollapsed.pageHeading &&
-          Math.abs(wideCollapsed.pageHeading.left - wide.pageHeading.left) <= 1,
-        "collapsing the dock moved the page title",
+        Math.abs(wideCollapsed.editor.left - (wide.editor.left + dockWidth / 2)) <= 8,
+        "collapsing the dock did not re-centre the page",
       );
     }
 
-    // The leading dock's collapse holds the same line.
+    // The leading dock's collapse hands its column back the same way.
     assert.ok(
-      wideLeftCollapsed.editor && wideLeft.editor,
+      wideLeftCollapsed.editor && wideLeft.editor && wideLeft.chrome.chat,
       "the leading collapse reported no box",
     );
-    if (wideLeftCollapsed.editor && wideLeft.editor) {
+    if (wideLeftCollapsed.editor && wideLeft.editor && wideLeft.chrome.chat) {
+      const leftDock = wideLeft.chrome.chat.width;
       assert.ok(
-        Math.abs(wideLeftCollapsed.editor.left - wideLeft.editor.left) <= 1,
-        "collapsing the leading dock moved the box",
+        Math.abs(wideLeftCollapsed.editor.left - (wideLeft.editor.left - leftDock / 2)) <= 8,
+        "collapsing the leading dock did not re-centre the page",
       );
-    }
-    if (
-      wideLeftCollapsed.history &&
-      wideLeft.history &&
-      wideLeftCollapsed.pageHeading &&
-      wideLeft.pageHeading
-    ) {
-      assert.ok(
-        Math.abs(wideLeftCollapsed.history.left - wideLeft.history.left) <= 1,
-        "collapsing the leading dock moved the library",
-      );
-      assert.ok(
-        Math.abs(wideLeftCollapsed.pageHeading.left - wideLeft.pageHeading.left) <= 1,
-        "collapsing the leading dock moved the page title",
-      );
+      if (wideLeftCollapsed.history && wideLeftCollapsed.chrome.content) {
+        assert.ok(
+          Math.abs(wideLeftCollapsed.history.left - wideLeftCollapsed.chrome.content.left) <= 2,
+          "collapsing the leading dock moved the library off the content's edge",
+        );
+      }
     }
 
     // The one-column page keeps its line too.
