@@ -1334,7 +1334,6 @@
   margin: 0;
   padding: 0.85rem 0.55rem 1rem;
   border: 0;
-  border-right: 1px solid var(--border);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: color-mix(
     in srgb,
