@@ -2276,43 +2276,45 @@ async function main() {
          const body = row.querySelector('.home-task-row__body');
          const meta = row.querySelector('.home-task-row__meta');
          const area = row.querySelector('.home-task-row__area');
-         const hand = row.querySelector('.home-task-row__handover');
+         const head = row.querySelector('.home-task-row__head');
+         const send = row.querySelector('.home-task-row__send');
          const del = row.querySelector('.home-task-row__delete');
          const dot = row.querySelector('.home-task-row__dot');
          const done = row.querySelector('.home-task-row__done');
          const tick = row.querySelector('input.home-task-row__check');
          const name = (title?.textContent || '').trim().slice(0, 32);
-         if (!title || !body || !meta || !area || !hand || !del || !done) {
+         if (!title || !body || !meta || !area || !head || !send || !del || !done) {
            return {
              title: name, onMeta: false, titleBelowMeta: false,
-             titleSpansBody: false, areaBeforeActions: false,
-             actionsFlushRight: false, dot: null, tick: Boolean(tick),
-             doneOnTitleLine: false, titleBeforeDone: false,
-             doneAboveMeta: false, doneFlushRight: false,
-             doneLabel: done ? (done.textContent || '').trim() : null,
+             titleSpansBody: false, areaBeforeKeys: false,
+             deleteInHead: false, deleteAtRowEnd: false,
+             sendBeforeDone: false, keysFlushRight: false,
+             dot: null, tick: Boolean(tick), labels: null,
            };
          }
          const t = title.getBoundingClientRect();
          const b = body.getBoundingClientRect();
          const m = meta.getBoundingClientRect();
          const a = area.getBoundingClientRect();
-         const h = hand.getBoundingClientRect();
          const d = del.getBoundingClientRect();
+         const s = send.getBoundingClientRect();
          const k = done.getBoundingClientRect();
          return {
            title: name,
-           onMeta: meta.contains(area) && meta.contains(hand) && meta.contains(del),
+           onMeta: meta.contains(area) && meta.contains(send) && meta.contains(done),
            titleBelowMeta: t.bottom <= m.top + 1,
-           titleSpansBody: Math.abs(t.width + 0.55 * 16 + k.width - b.width) <= 2,
-           areaBeforeActions: a.right <= h.left + 1 && h.right <= d.left + 1,
-           actionsFlushRight: Math.abs(m.right - d.right) <= 2,
+           titleSpansBody: Math.abs(t.width + 0.55 * 16 + d.width - b.width) <= 2,
+           areaBeforeKeys: a.right <= s.left + 1,
+           deleteInHead: head.contains(del) && !meta.contains(del) && d.top <= m.top,
+           deleteAtRowEnd: Math.abs(d.right - m.right) <= 2,
+           sendBeforeDone: s.right <= k.left + 1,
+           keysFlushRight: Math.abs(k.right - m.right) <= 2,
            dot: dot ? getComputedStyle(dot).backgroundColor : null,
            tick: Boolean(tick),
-           doneOnTitleLine: k.top >= t.top - 2 && k.top <= t.bottom,
-           titleBeforeDone: t.right <= k.left + 1,
-           doneAboveMeta: k.bottom <= m.top + 1,
-           doneFlushRight: Math.abs(k.right - m.right) <= 2,
-           doneLabel: (done.textContent || '').trim(),
+           labels: [
+             (send.textContent || '').trim(),
+             (done.textContent || '').trim(),
+           ],
          };
        });
      })()`,
@@ -2325,23 +2327,22 @@ async function main() {
         row.onMeta &&
         row.titleBelowMeta &&
         row.titleSpansBody &&
-        row.areaBeforeActions &&
-        row.actionsFlushRight &&
+        row.areaBeforeKeys &&
+        row.deleteInHead &&
+        row.deleteAtRowEnd &&
+        row.sendBeforeDone &&
+        row.keysFlushRight &&
         row.dot !== null &&
         row.dot !== "rgba(0, 0, 0, 0)" &&
         row.tick === false &&
-        row.doneOnTitleLine &&
-        row.titleBeforeDone &&
-        row.doneAboveMeta &&
-        row.doneFlushRight &&
-        row.doneLabel === "Mark done",
+        JSON.stringify(row.labels) === JSON.stringify(["Send to agent", "Mark done"]),
     );
   check(
     "a-task-row-reads-title-then-decisions",
     rowsReadTitleFirst,
     `the card's rows read ${JSON.stringify(rowLayout)}; expected each title to own its line with ` +
-      `the named finish key beside it, no checkbox in a leading column, and the area, ` +
-      `hand-over and delete on the meta line beneath`,
+      `only the delete beside it at the row's trailing edge, no checkbox in a leading column, ` +
+      `and the area plus the named keys — Send to agent, then Mark done — on the meta line beneath`,
   );
   // The picture of the row: the words on their own line, the three controls on
   // the line under them, in both lanes.

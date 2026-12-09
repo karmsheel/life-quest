@@ -821,37 +821,48 @@ describe("dashboard card context e2e", () => {
       onMeta: boolean;
       titleBelowMeta: boolean;
       titleSpansBody: boolean;
-      areaBeforeActions: boolean;
-      actionsFlushRight: boolean;
+      areaBeforeKeys: boolean;
+      deleteInHead: boolean;
+      deleteAtRowEnd: boolean;
+      sendBeforeDone: boolean;
+      keysFlushRight: boolean;
       dot: string | null;
       tick: boolean;
-      doneOnTitleLine: boolean;
-      titleBeforeDone: boolean;
-      doneAboveMeta: boolean;
-      doneFlushRight: boolean;
-      doneLabel: string | null;
+      labels: string[] | null;
     }[];
     assert.equal(taskRowLayout.length, 3, "the card did not draw all three seeded rows");
     for (const row of taskRowLayout) {
       assert.ok(
         row.onMeta,
-        `row "${row.title}" did not put its area and actions on the meta line`,
+        `row "${row.title}" did not put its area and its two keys on the meta line`,
       );
       assert.ok(
         row.titleBelowMeta,
-        `row "${row.title}" let its title share a line with the controls`,
+        `row "${row.title}" let its title share a line with the keys`,
       );
       assert.ok(
         row.titleSpansBody,
         `row "${row.title}" did not give the title the row's width`,
       );
       assert.ok(
-        row.areaBeforeActions,
-        `row "${row.title}" ordered its meta controls wrongly`,
+        row.areaBeforeKeys,
+        `row "${row.title}" did not put the area before its keys`,
       );
       assert.ok(
-        row.actionsFlushRight,
-        `row "${row.title}" left its actions floating away from the meta line's end`,
+        row.deleteInHead,
+        `row "${row.title}" did not put its delete on the title's line`,
+      );
+      assert.ok(
+        row.deleteAtRowEnd,
+        `row "${row.title}" left its delete away from the row's trailing edge`,
+      );
+      assert.ok(
+        row.sendBeforeDone,
+        `row "${row.title}" did not put Send to agent before Mark done`,
+      );
+      assert.ok(
+        row.keysFlushRight,
+        `row "${row.title}" left Mark done away from the meta line's end`,
       );
       assert.ok(
         row.dot !== null && row.dot !== "rgba(0, 0, 0, 0)",
@@ -862,18 +873,10 @@ describe("dashboard card context e2e", () => {
         false,
         `row "${row.title}" still drew a checkbox in a leading column`,
       );
-      assert.ok(
-        row.doneOnTitleLine && row.titleBeforeDone,
-        `row "${row.title}" did not put its finish key on the title's line, after the words`,
-      );
-      assert.ok(
-        row.doneAboveMeta && row.doneFlushRight,
-        `row "${row.title}" did not put its finish key at the top of the trailing edge`,
-      );
-      assert.equal(
-        row.doneLabel,
-        "Mark done",
-        `row "${row.title}" named its finish key "${row.doneLabel}"`,
+      assert.deepEqual(
+        row.labels,
+        ["Send to agent", "Mark done"],
+        `row "${row.title}" named its keys ${JSON.stringify(row.labels)}`,
       );
     }
 

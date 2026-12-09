@@ -207,9 +207,10 @@ nothing is sent for you.
    on a turn until you do, and the card moves only when the agent calls `move_task` on
    genuine completion.
 
-The row's key wears **Hand to agent** and names the task to a screen reader. A pressed key
-is disabled while its chat is being created; a refusal prints on the card and starts no
-chat.
+The row's key wears a bot and the words **Send to agent**, and names the task to a screen
+reader. It sits beside **Mark done** on the row's meta line, with the area's mark and
+selector to their left; the delete keeps the title's line. A pressed key is disabled while
+its chat is being created; a refusal prints on the card and starts no chat.
 
 ### Add a card
 
@@ -323,7 +324,7 @@ same menu.
 | Companion brief (`companion-brief`) | The companion's typed items — watch, prompt, ahead, commitment, pattern — in priority order with the reason beneath; items expire and you dismiss them. Seeded first on the board; an empty brief says so |
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** banner when an open goal in the lens is due within seven days or already overdue: the first goal's name (or that name and "N others") and **Dismiss**, which hides it until tomorrow |
-| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details, and under it sit the area's colour mark, a compact **Area** selector, a bot key that opens a chat with the task's brief already in the composer, and a delete. Beside the title, at the row's top right, a **Mark done** key with a tick finishes it; the row can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
+| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details, and under it sit the area's colour mark, a compact **Area** selector, a **Send to agent** key that opens a chat with the task's brief already in the composer, and a **Mark done** key with a tick that finishes it — the two keys at the far end of that line. The delete keeps the title's own line, at the row's top right, and the row can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
 | Today's practices (`today-practices`) | The active habits from the **Habits** database, one row each with a tick, in attention order (daily, weekly, then alphabetical). A tick appends a dated row to the **Daily practices** log with today's date and the habit's name, and an untick removes only that row; a locked board draws the names with no tick. A missing database, or no active habit, is one quiet line |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
 

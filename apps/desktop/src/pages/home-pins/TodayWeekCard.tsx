@@ -478,9 +478,10 @@ export function TodayWeekCard() {
                 >
                   {/* Two lines: the words, then the decisions. A title that
                       shares its line with the area picker wraps at ~13rem and
-                      turns a one-line task into three, so the row now gives the
-                      sentence the whole width and puts the area, the hand-over
-                      and the delete on a quiet line underneath it. */}
+                      turns a one-line task into three, so the row gives the
+                      sentence the whole width, with only the delete beside it,
+                      and puts the area and the two named keys on a quiet line
+                      underneath. */}
                   <div className="home-task-row__body">
                     <div className="home-task-row__head">
                       <button
@@ -493,23 +494,20 @@ export function TodayWeekCard() {
                       >
                         {task.title}
                       </button>
-                      {/* The row's one finish control, at the top of its
-                          trailing edge: a named key rather than a bare tick,
-                          because a checkbox in a list of read-only rows said
-                          "a form" where this says "finish this". It writes the
-                          same move to Done the tick did. */}
+                      {/* The row's own delete, at the top of the trailing edge
+                          where the tick used to be. It is the Act board's
+                          `deleteTask` and immediate like the board's card menu:
+                          a task is a working card, not a record. */}
                       <button
                         type="button"
-                        className="home-task-row__done"
-                        disabled={doneBusyId !== null}
-                        aria-busy={busy || undefined}
-                        aria-label={`Mark "${task.title}" done`}
-                        title="Mark done"
-                        data-testid={`task-done-${task.id}`}
-                        onClick={() => void markDone(task)}
+                        className="home-task-row__delete"
+                        disabled={deleteBusyId !== null}
+                        aria-label={`Delete "${task.title}"`}
+                        title="Delete task"
+                        data-testid={`task-row-delete-${task.id}`}
+                        onClick={() => void deleteTask(task)}
                       >
-                        <Check size={12} aria-hidden />
-                        Mark done
+                        <Trash2 size={12} aria-hidden />
                       </button>
                     </div>
                     <div className="home-task-row__meta">
@@ -543,39 +541,37 @@ export function TodayWeekCard() {
                         ))}
                       </select>
                       <span className="home-task-row__actions">
-                        {/* The card's hand-over: a chat with this task and its
-                            project loaded into the composer, nothing sent until
-                            the operator presses Enter. The label names the task
-                            as well as the action, so speech input says which
-                            card it acts on — the Act board's own control
-                            already does this. */}
+                        {/* Both of the row's moves, named, at the far end of
+                            the meta line: the agent key that drafts a chat with
+                            this task and its project in the composer, and the
+                            finish key beside it. A tick alone read as a form
+                            field; these rows are cards the operator acts on, so
+                            the keys say what pressing them does. */}
                         <button
                           type="button"
-                          className="home-task-row__handover"
+                          className="home-task-row__send"
                           disabled={handoverBusyId !== null}
                           aria-busy={handoverBusyId === task.id || undefined}
-                          aria-label={`Hand to agent: ${task.title}`}
-                          title="Hand to agent"
+                          aria-label={`Send to agent: ${task.title}`}
+                          title="Send to agent"
                           data-testid={`task-handover-${task.id}`}
                           onClick={() => void handOverToAgent(task)}
                         >
-                          <Bot size={13} aria-hidden />
+                          <Bot size={12} aria-hidden />
+                          Send to agent
                         </button>
-                        {/* The row's own delete, beside the hand-over so both of
-                            the card's actions are on the same line. It is the
-                            Act board's `deleteTask` and immediate like the
-                            board's card menu: a task is a working card, not a
-                            record, and the row already offers its tick. */}
                         <button
                           type="button"
-                          className="home-task-row__delete"
-                          disabled={deleteBusyId !== null}
-                          aria-label={`Delete "${task.title}"`}
-                          title="Delete task"
-                          data-testid={`task-row-delete-${task.id}`}
-                          onClick={() => void deleteTask(task)}
+                          className="home-task-row__done"
+                          disabled={doneBusyId !== null}
+                          aria-busy={busy || undefined}
+                          aria-label={`Mark "${task.title}" done`}
+                          title="Mark done"
+                          data-testid={`task-done-${task.id}`}
+                          onClick={() => void markDone(task)}
                         >
-                          <Trash2 size={12} aria-hidden />
+                          <Check size={12} aria-hidden />
+                          Mark done
                         </button>
                       </span>
                     </div>
