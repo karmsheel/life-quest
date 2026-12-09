@@ -97,9 +97,15 @@ const SAMPLE = `(() => {
           panes: Array.from(card.querySelectorAll(".decision-prose")).map((el) =>
             (el.textContent ?? "").trim(),
           ),
-          fields: Array.from(card.querySelectorAll(".decision-fields tbody tr")).map((tr) =>
-            Array.from(tr.children).map((cell) => (cell.textContent ?? "").trim()),
-          ),
+          fields: Array.from(card.querySelectorAll("[data-decision-field]")).map((row) => {
+            const name = row.querySelector(".decision-field__name, .decision-diff__name");
+            const cells = row.classList.contains("decision-diff")
+              ? [row.getAttribute("data-was") ?? "", row.getAttribute("data-now") ?? ""]
+              : Array.from(row.querySelectorAll(".decision-field__was, .decision-field__now")).map(
+                  (cell) => (cell.textContent ?? "").trim(),
+                );
+            return [(name?.textContent ?? "").trim(), ...cells];
+          }),
         })),
       };
     }),
@@ -250,11 +256,11 @@ async function main() {
     check(
       "the database proposal is drawn as the inbox's field diff",
       row?.title === "Transactions row — Woolworths" &&
-        row?.lead === "Update a row in Transactions. 1 field would change.",
+        row?.lead === "Update a row in Transactions. Amount: 42.5 → 45.",
       JSON.stringify({ title: row?.title, lead: row?.lead }),
     );
     check(
-      "the row's own cell is shown Now and Proposed",
+      "the row's own cell is shown before and after",
       JSON.stringify(row?.fields?.[0]) === JSON.stringify(["Amount", "42.5", "45"]),
       JSON.stringify(row?.fields),
     );

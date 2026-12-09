@@ -1,0 +1,16 @@
+{
+  "target": { "type": "project", "projectId": "project-lifequest" },
+  "body": {
+    "type": "updateProject",
+    "patch": {
+      "bodyMarkdown": "# LifeQuest\n\nThe app itself, and the vault it runs on. Building, fixing and filling LifeQuest so it becomes the thing that holds my finances, my reviews and my days.\n\nWhy I am the first user of this tool and I build it from my own friction.\n\n## Current work\n\n- Add more data to LifeQuest — expand the vault.\n\nThe financial side is where the value is most visible right now: the vault is only as useful as the data in it, and this week showed that every source I leave out is a blind spot I then argue with myself about.\n\n## What this project holds\n\n- The vault's data completeness — accounts, transactions, debts, budgets, and the sources still missing.\n",
+      "status": "active",
+      "progress": 40
+    }
+  },
+  "previous": {
+    "bodyMarkdown": "# LifeQuest\n\nThe app itself, and the vault it runs on. Building, fixing and filling so it becomes the thing that holds my finances, my reviews and my days.\n\nWhy I am the first user of this tool and I build it from my own friction.\n\n## Current work\n\n- Add more data to LifeQuest — expand the vault.\n\nThe financial side is where the value is most visible right now: the vault is only as useful as the data in it, and this week showed that every source I leave out is a blind spot I then argue with myself about.\n\n## What this project holds\n\n- The vault's data completeness — accounts, transactions, debts, budgets, and the sources still missing.\n",
+    "status": "active",
+    "progress": 35
+  }
+}

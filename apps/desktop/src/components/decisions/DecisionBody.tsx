@@ -909,12 +909,9 @@ function ChangeTable({
   const changed = mode === "diff" ? visible.filter((row) => row.changed) : visible;
   const unchanged = mode === "diff" ? visible.filter((row) => !row.changed) : [];
   const sentence = /[.!?]$/.test(lead) ? lead : `${lead}.`;
-  const changeLead =
-    mode === "diff"
-      ? changed.length === 0
-        ? `${sentence} No field would change.`
-        : `${sentence} ${changed.length} ${changed.length === 1 ? "field" : "fields"} would change.`
-      : sentence;
+  // One line, and it says what happens rather than how many fields moved: the
+  // count alone told the operator nothing they could act on.
+  const changeLead = mode === "diff" ? `${sentence} ${describeChanges(changed, lookups)}` : sentence;
 
   if (visible.length === 0) {
     return <p className="decision-lead">{changeLead}</p>;
@@ -924,32 +921,19 @@ function ChangeTable({
     <section className="decision-section">
       <p className="decision-lead">{changeLead}</p>
       <div className="decision-change">
-        <table className="decision-fields">
-          <thead>
-            <tr>
-              <th scope="col">Field</th>
-              {mode !== "after" ? <th scope="col">Now</th> : null}
-              {mode !== "before" ? <th scope="col">Proposed</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {(mode === "diff" ? changed : visible).map((row) => (
-              <ChangeRowView key={row.key} row={row} mode={mode} lookups={lookups} />
-            ))}
-          </tbody>
-        </table>
+        {changed.map((row) => (
+          <ChangeRowView key={row.key} row={row} mode={mode} lookups={lookups} />
+        ))}
         {unchanged.length > 0 ? (
           <details className="decision-unchanged">
             <summary>
               {unchanged.length} unchanged {unchanged.length === 1 ? "field" : "fields"}
             </summary>
-            <table className="decision-fields">
-              <tbody>
-                {unchanged.map((row) => (
-                  <ChangeRowView key={row.key} row={row} mode={mode} lookups={lookups} />
-                ))}
-              </tbody>
-            </table>
+            <div className="decision-change__unchanged">
+              {unchanged.map((row) => (
+                <ChangeRowView key={row.key} row={row} mode={mode} lookups={lookups} />
+              ))}
+            </div>
           </details>
         ) : null}
       </div>
@@ -957,6 +941,12 @@ function ChangeTable({
   );
 }
 
+/**
+ * One field's change. A scalar reads as a line — name, the value it had, the
+ * value it takes — and a prose field reads as the lines that differ, because a
+ * paragraph shown twice side by side made the operator find the edit themselves.
+ * Neither spends a column on being a table.
+ */
 function ChangeRowView({
   row,
   mode,
@@ -966,36 +956,144 @@ function ChangeRowView({
   mode: "diff" | "after" | "before";
   lookups: Lookups;
 }) {
+  const label = FIELD_LABELS[row.key] ?? labelForName(row.key, row.keyLabel);
+  const title = row.keyLabel && row.keyLabel !== row.key ? row.key : undefined;
+  const changed = mode === "diff" && row.changed;
+
+  if (changed && isProseChange(row.key, row.before, row.after)) {
+    return (
+      <ProseDiff
+        field={row.key}
+        label={label}
+        title={title}
+        before={typeof row.before === "string" ? row.before : ""}
+        after={typeof row.after === "string" ? row.after : ""}
+      />
+    );
+  }
+
+  // A diff prints the field's value once when it did not move; the pair only
+  // appears where there is a before and an after to tell apart.
+  const showWas = mode === "before" || changed;
+  const showNow = mode !== "before";
+
   return (
-    <tr className={mode === "diff" && row.changed ? "decision-row--changed" : undefined}>
-      <th
-        scope="row"
-        className="decision-fields__name"
-        title={row.keyLabel && row.keyLabel !== row.key ? row.key : undefined}
-      >
-        {FIELD_LABELS[row.key] ?? labelForName(row.key, row.keyLabel)}
-      </th>
-      {mode !== "after" ? (
-        <td className={mode === "diff" && row.changed ? "decision-value--was" : undefined}>
-          <ValueView
-            value={row.before}
-            field={row.key}
-            lookups={lookups}
-            label={row.beforeLabel}
-          />
-        </td>
-      ) : null}
-      {mode !== "before" ? (
-        <td className={mode === "diff" && row.changed ? "decision-value--now" : undefined}>
-          <ValueView
-            value={row.after}
-            field={row.key}
-            lookups={lookups}
-            label={row.afterLabel}
-          />
-        </td>
-      ) : null}
-    </tr>
+    <div
+      className={changed ? "decision-field decision-field--changed" : "decision-field"}
+      data-decision-field={row.key}
+    >
+      <span className="decision-field__name" title={title}>
+        {label}
+      </span>
+      <span className="decision-field__value">
+        {showWas ? (
+          <span className={changed ? "decision-field__was decision-value--was" : "decision-field__was"}>
+            <ValueView
+              value={row.before}
+              field={row.key}
+              lookups={lookups}
+              label={row.beforeLabel}
+            />
+          </span>
+        ) : null}
+        {changed ? (
+          <span className="decision-field__arrow" aria-hidden="true">
+            →
+          </span>
+        ) : null}
+        {showNow ? (
+          <span className={changed ? "decision-field__now decision-value--now" : "decision-field__now"}>
+            <ValueView value={row.after} field={row.key} lookups={lookups} label={row.afterLabel} />
+          </span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+/** A prose change: its field name, its counts, and the lines that moved. */
+function ProseDiff({
+  field,
+  label,
+  title,
+  before,
+  after,
+}: {
+  field: string;
+  label: string;
+  title?: string;
+  before: string;
+  after: string;
+}) {
+  const diff = lineDiff(before, after);
+  return (
+    <div
+      className="decision-diff decision-field--changed"
+      data-decision-field={field}
+      data-was={before}
+      data-now={after}
+    >
+      <div className="decision-diff__head">
+        <span className="decision-diff__name" title={title}>
+          {label}
+        </span>
+        <span className="decision-diff__stat">
+          <span className="decision-diff__plus">+{diff.added}</span>
+          <span className="decision-diff__minus">−{diff.removed}</span>
+        </span>
+      </div>
+      <div className="decision-diff__body">
+        {diff.blocks.map((block, index) =>
+          block.kind === "lines" ? (
+            <DiffLines key={index} lines={block.lines} />
+          ) : (
+            <details key={index} className="decision-diff__gap">
+              <summary>
+                {block.lines.length} unchanged {block.lines.length === 1 ? "line" : "lines"}
+              </summary>
+              <DiffLines lines={block.lines} />
+            </details>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DiffLines({ lines }: { lines: DiffLineView[] }) {
+  return (
+    <>
+      {lines.map((line, index) => (
+        <div key={index} className={`decision-diff__line decision-diff__line--${line.kind}`}>
+          <span className="decision-diff__no">{line.kind === "add" ? line.after : line.before}</span>
+          <span className="decision-diff__sign" aria-hidden="true">
+            {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
+          </span>
+          <span className="decision-diff__text">
+            {line.segments ? (
+              line.segments.map((segment, at) =>
+                segment.kind === "same" ? (
+                  <span key={at}>{segment.text}</span>
+                ) : (
+                  <span
+                    key={at}
+                    className={
+                      segment.kind === "add" ? "decision-diff__ins" : "decision-diff__del"
+                    }
+                  >
+                    {segment.text}
+                  </span>
+                ),
+              )
+            ) : line.text ? (
+              line.text
+            ) : (
+              "\u00a0"
+            )}
+          </span>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -1202,6 +1300,307 @@ function rowsFrom(
       afterLabel: labels?.after?.[key] ?? null,
     };
   });
+}
+
+/**
+ * A field whose value is prose, not a token. Its before and after are compared
+ * line by line (and word by word inside a changed pair), because printing the
+ * two paragraphs side by side asked the operator to find the edit themselves.
+ */
+const PROSE_FIELDS = new Set([
+  "bodyMarkdown",
+  "summary",
+  "definitionOfDone",
+  "stateNote",
+  "markdown",
+  "text",
+]);
+
+function isProseChange(key: string, before: unknown, after: unknown): boolean {
+  const strings = [before, after].filter((value): value is string => typeof value === "string");
+  if (strings.length === 0) return false;
+  if (PROSE_FIELDS.has(key)) return true;
+  return strings.some((value) => value.includes("\n") || value.length > 120);
+}
+
+/** The card's one-line explainer: what each changed field becomes. */
+function describeChanges(rows: ChangeRow[], lookups: Lookups): string {
+  if (rows.length === 0) return "No field would change.";
+  const parts = rows.map((row) => describeChange(row, lookups));
+  if (parts.length <= 2) return `${parts.join("; ")}.`;
+  return `${rows.length} fields change — ${parts.slice(0, 2).join("; ")}, and ${parts.length - 2} more.`;
+}
+
+function describeChange(row: ChangeRow, lookups: Lookups): string {
+  const label = FIELD_LABELS[row.key] ?? labelForName(row.key, row.keyLabel);
+  if (isProseChange(row.key, row.before, row.after)) {
+    const diff = lineDiff(typeof row.before === "string" ? row.before : "", typeof row.after === "string" ? row.after : "");
+    const counts: string[] = [];
+    if (diff.added > 0) counts.push(`${diff.added} line${diff.added === 1 ? "" : "s"} added`);
+    if (diff.removed > 0) counts.push(`${diff.removed} removed`);
+    return counts.length > 0 ? `${label}: ${counts.join(", ")}` : `${label}: reworded`;
+  }
+  // A list of plain values says which ones moved — "adds meditation" is the
+  // change, "7 items → 8 items" is only its shape.
+  const beforeList = row.before;
+  const afterList = row.after;
+  if (isPlainList(beforeList) && isPlainList(afterList)) {
+    const added = afterList.filter((value) => !beforeList.includes(value));
+    const removed = beforeList.filter((value) => !afterList.includes(value));
+    if (added.length > 0 && removed.length === 0) {
+      return `${label}: adds ${listWords(added.map(String))}`;
+    }
+    if (removed.length > 0 && added.length === 0) {
+      return `${label}: removes ${listWords(removed.map(String))}`;
+    }
+  }
+  // A relation's label is the readable face of a cell; the id behind it is not
+  // something the one-line summary may print.
+  const before = row.beforeLabel ?? summaryValue(row.before, row.key, lookups);
+  const after = row.afterLabel ?? summaryValue(row.after, row.key, lookups);
+  return `${label}: ${before} → ${after}`;
+}
+
+function isPlainList(value: unknown): value is (string | number)[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((entry) => typeof entry === "string" || typeof entry === "number")
+  );
+}
+
+/** "a", "a and b", "a, b and c" — capped so the one line stays one line. */
+function listWords(values: string[]): string {
+  const shown = values.slice(0, 3).map((value) => (value.length > 24 ? `${value.slice(0, 23)}…` : value));
+  if (shown.length < values.length) shown.push(`and ${values.length - 3} more`);
+  if (shown.length === 1) return shown[0];
+  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
+/** A value as one short line of prose; the diff below it carries the rest. */
+function summaryValue(value: unknown, field: string, lookups: Lookups): string {
+  if (isEmpty(value)) return "empty";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") {
+    if (field === "horizonMonths") return `${value} months`;
+    if (field === "progress") return `${value}%`;
+    return value.toLocaleString();
+  }
+  if (typeof value === "string") {
+    const shown = textOf(value, field, lookups);
+    return shown.length > 32 ? `${shown.slice(0, 31)}…` : shown;
+  }
+  if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? "item" : "items"}`;
+  if (isRecord(value)) {
+    const entries = Object.entries(value).filter(([, entry]) => !isEmpty(entry));
+    return entries.length === 0 ? "empty" : `${entries.length} ${entries.length === 1 ? "value" : "values"}`;
+  }
+  return "changed";
+}
+
+type DiffSegment = { kind: "same" | "add" | "del"; text: string };
+type DiffOp = { kind: "same" | "add" | "del"; text: string; segments?: DiffSegment[] };
+type DiffLineView = {
+  kind: "same" | "add" | "del";
+  text: string;
+  before: number | null;
+  after: number | null;
+  segments?: DiffSegment[];
+};
+type DiffBlock = { kind: "lines"; lines: DiffLineView[] } | { kind: "gap"; lines: DiffLineView[] };
+
+/** Above this the LCS table costs more than the diff is worth; fall back to a coarse one. */
+const DIFF_CELL_BUDGET = 400_000;
+/** Lines of unchanged prose kept around each edit before it is folded away. */
+const DIFF_CONTEXT = 2;
+
+/**
+ * A line diff of two prose bodies, in the shape a code diff is read in: the
+ * lines that went, the lines that came, and the pairs refined down to the words
+ * that actually moved. Nothing here throws on odd input: a markdown body that is
+ * huge, unparseable or empty still draws something the operator can answer.
+ */
+function lineDiff(beforeText: string, afterText: string): {
+  blocks: DiffBlock[];
+  added: number;
+  removed: number;
+} {
+  const beforeLines = splitDiffLines(beforeText);
+  const afterLines = splitDiffLines(afterText);
+  const ops = refineChangedPairs(sequenceOps(beforeLines, afterLines));
+
+  let beforeNo = 0;
+  let afterNo = 0;
+  let added = 0;
+  let removed = 0;
+  const rows: DiffLineView[] = ops.map((op) => {
+    if (op.kind === "add") added += 1;
+    if (op.kind === "del") removed += 1;
+    return {
+      kind: op.kind,
+      text: op.text,
+      segments: op.segments,
+      before: op.kind === "add" ? null : ++beforeNo,
+      after: op.kind === "del" ? null : ++afterNo,
+    };
+  });
+
+  return { blocks: foldUnchanged(rows), added, removed };
+}
+
+function splitDiffLines(text: string): string[] {
+  const normalized = text.replace(/\r\n?/g, "\n");
+  return normalized.length === 0 ? [] : normalized.split("\n");
+}
+
+/** A longest-common-subsequence diff over two token lists. */
+function sequenceOps(a: string[], b: string[]): DiffOp[] {
+  if (a.length * b.length > DIFF_CELL_BUDGET) {
+    // Too big to table: keep the shared head and tail, and treat the middle as
+    // one replacement. A body this long is rare, and a coarse diff still names
+    // the lines that moved.
+    let head = 0;
+    while (head < a.length && head < b.length && a[head] === b[head]) head += 1;
+    let tail = 0;
+    while (
+      tail < a.length - head &&
+      tail < b.length - head &&
+      a[a.length - 1 - tail] === b[b.length - 1 - tail]
+    ) {
+      tail += 1;
+    }
+    return [
+      ...a.slice(0, head).map((text) => ({ kind: "same" as const, text })),
+      ...a.slice(head, a.length - tail).map((text) => ({ kind: "del" as const, text })),
+      ...b.slice(head, b.length - tail).map((text) => ({ kind: "add" as const, text })),
+      ...a.slice(a.length - tail).map((text) => ({ kind: "same" as const, text })),
+    ];
+  }
+
+  const width = b.length + 1;
+  const table = new Uint32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      table[i * width + j] =
+        a[i] === b[j]
+          ? table[(i + 1) * width + j + 1] + 1
+          : Math.max(table[(i + 1) * width + j], table[i * width + j + 1]);
+    }
+  }
+
+  const ops: DiffOp[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      ops.push({ kind: "same", text: a[i] });
+      i += 1;
+      j += 1;
+    } else if (table[(i + 1) * width + j] >= table[i * width + j + 1]) {
+      ops.push({ kind: "del", text: a[i] });
+      i += 1;
+    } else {
+      ops.push({ kind: "add", text: b[j] });
+      j += 1;
+    }
+  }
+  while (i < a.length) ops.push({ kind: "del", text: a[i++] });
+  while (j < b.length) ops.push({ kind: "add", text: b[j++] });
+  return ops;
+}
+
+/**
+ * Pair each replaced line with the line that replaced it and mark the words that
+ * moved, so a paragraph with one inserted clause reads as that clause rather
+ * than as a paragraph swapped for a nearly identical one.
+ */
+function refineChangedPairs(ops: DiffOp[]): DiffOp[] {
+  const out: DiffOp[] = [];
+  let i = 0;
+  while (i < ops.length) {
+    if (ops[i].kind !== "del") {
+      out.push(ops[i]);
+      i += 1;
+      continue;
+    }
+    let dels = 0;
+    while (i + dels < ops.length && ops[i + dels].kind === "del") dels += 1;
+    let adds = 0;
+    while (i + dels + adds < ops.length && ops[i + dels + adds].kind === "add") adds += 1;
+    const pairs = Math.min(dels, adds);
+    const wordPairs = Array.from({ length: pairs }, (_, k) =>
+      wordSegments(ops[i + k].text, ops[i + dels + k].text),
+    );
+    for (let k = 0; k < dels; k += 1) {
+      out.push({ ...ops[i + k], segments: wordPairs[k]?.before });
+    }
+    for (let k = 0; k < adds; k += 1) {
+      out.push({ ...ops[i + dels + k], segments: wordPairs[k]?.after });
+    }
+    i += dels + adds;
+  }
+  return out;
+}
+
+/** Word tokens keep their whitespace, so the rendered line reads as written. */
+function wordSegments(beforeLine: string, afterLine: string): {
+  before: DiffSegment[];
+  after: DiffSegment[];
+} {
+  const ops = sequenceOps(tokenize(beforeLine), tokenize(afterLine));
+  const before: DiffSegment[] = [];
+  const after: DiffSegment[] = [];
+  for (const op of ops) {
+    if (op.kind === "same") {
+      pushSegment(before, "same", op.text);
+      pushSegment(after, "same", op.text);
+    } else if (op.kind === "del") {
+      pushSegment(before, "del", op.text);
+    } else {
+      pushSegment(after, "add", op.text);
+    }
+  }
+  return { before, after };
+}
+
+function tokenize(line: string): string[] {
+  return line.split(/(\s+)/).filter((token) => token.length > 0);
+}
+
+function pushSegment(into: DiffSegment[], kind: DiffSegment["kind"], text: string): void {
+  const last = into[into.length - 1];
+  if (last && last.kind === kind) last.text += text;
+  else into.push({ kind, text });
+}
+
+/** Show each edit with a little context, and fold the prose between edits away. */
+function foldUnchanged(rows: DiffLineView[]): DiffBlock[] {
+  const keep = new Array<boolean>(rows.length).fill(false);
+  rows.forEach((row, index) => {
+    if (row.kind === "same") return;
+    const from = Math.max(0, index - DIFF_CONTEXT);
+    const to = Math.min(rows.length - 1, index + DIFF_CONTEXT);
+    for (let at = from; at <= to; at += 1) keep[at] = true;
+  });
+
+  // A body with no edit at all keeps its first lines rather than folding every
+  // line away behind a disclosure.
+  if (!keep.some(Boolean)) {
+    return rows.length === 0
+      ? []
+      : [{ kind: "lines", lines: rows.slice(0, DIFF_CONTEXT * 2 + 1) }];
+  }
+
+  const blocks: DiffBlock[] = [];
+  let index = 0;
+  while (index < rows.length) {
+    const at = index;
+    const kept = keep[at];
+    const lines: DiffLineView[] = [];
+    while (index < rows.length && keep[index] === kept) lines.push(rows[index++]);
+    blocks.push({ kind: kept ? "lines" : "gap", lines });
+  }
+  return blocks;
 }
 
 function textOf(value: string, field: string, lookups: Lookups): string {

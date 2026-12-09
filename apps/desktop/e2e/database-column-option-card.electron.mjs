@@ -15,8 +15,9 @@
  *  1. The card is prose about ONE column, not JSON: the lead reads
  *     `Add to the options of the "kind" column in Daily practices.` — the
  *     operator knows which table and which column would change.
- *  2. It is a before/after card: three columns (Field, Now, Proposed), so the
- *     operator can see what the new option list would be, not only the addition.
+ *  2. It is a before/after card: the Options row prints the list the column held
+ *     and the list approval would store, so the operator sees the new option list
+ *     and not only the addition.
  *  3. Both lists are the real ones from the body — the options the column held
  *     and the options approval would store — comma-joined in order, with the new
  *     choice last.
@@ -61,14 +62,14 @@ const SAMPLE_CARD = `(() => {
     readable = (clone.textContent || "").trim();
   }
   const leads = Array.from(document.querySelectorAll(".decision-proposal .decision-lead")).map(text);
-  const rows = Array.from(document.querySelectorAll(".decision-proposal table.decision-fields tbody tr")).map((tr) => {
-    const th = tr.querySelector("th");
+  const rows = Array.from(document.querySelectorAll(".decision-proposal [data-decision-field]")).map((el) => {
+    const name = el.querySelector(".decision-field__name, .decision-diff__name");
     return {
-      field: text(th),
-      fieldTitle: th ? th.getAttribute("title") : null,
-      cells: Array.from(tr.querySelectorAll("td")).map((td) => ({
-        text: text(td),
-        title: td.querySelector("[title]") ? td.querySelector("[title]").getAttribute("title") : null
+      field: text(name),
+      fieldTitle: name ? name.getAttribute("title") : null,
+      cells: Array.from(el.querySelectorAll(".decision-field__was, .decision-field__now")).map((cell) => ({
+        text: text(cell),
+        title: cell.querySelector("[title]") ? cell.querySelector("[title]").getAttribute("title") : null
       }))
     };
   });
@@ -83,6 +84,9 @@ const SAMPLE_CARD = `(() => {
     columns: Array.from(
       document.querySelectorAll(".decision-proposal table.decision-fields thead th"),
     ).map(text),
+    // A before/after row prints the value it had and the value it takes; a
+    // before-only row prints just the one it removes.
+    cellCounts: rows.map((row) => row.cells.length),
     rows,
     readable,
     exactPayload: source ? source.textContent : null
@@ -168,9 +172,9 @@ async function main() {
   }
 
   // ── a before/after card, not a before-only one ───────────────────────────
-  checks.columns = card.columns;
-  if (JSON.stringify(card.columns) !== JSON.stringify(["Field", "Now", "Proposed"])) {
-    failure(`card columns read ${JSON.stringify(card.columns)}, expected a before/after table`);
+  checks.cellCounts = card.cellCounts;
+  if (JSON.stringify(card.cellCounts) !== JSON.stringify([2])) {
+    failure(`card rows read ${JSON.stringify(card.cellCounts)} values each, expected before and after`);
   }
 
   // ── both option lists are shown, in order, as the body holds them ─────────
@@ -224,10 +228,16 @@ async function main() {
 
   fs.mkdirSync(artifactsDir, { recursive: true });
   const screenshotPath = path.join(artifactsDir, "database-column-option-card.png");
+  // The commit the driver waited on is React's, not the compositor's: capturing
+  // straight after it has produced a blank frame before. A short settle lets the
+  // card paint, so the artifact shows the screen the operator would answer.
+  await new Promise((resolve) => setTimeout(resolve, 250));
   const image = await win.webContents.capturePage();
   fs.writeFileSync(screenshotPath, image.toPNG());
   checks.screenshotBytes = fs.statSync(screenshotPath).size;
-  if (checks.screenshotBytes < 5_000) {
+  // A blank dark frame is ~5KB; the drawn card is far above this floor, so a
+  // capture that painted nothing fails instead of passing as evidence.
+  if (checks.screenshotBytes < 15_000) {
     failure(`screenshot is only ${checks.screenshotBytes} bytes — the card probably did not paint`);
   }
 
