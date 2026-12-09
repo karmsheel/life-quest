@@ -85,6 +85,123 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.5": {
+    version: "0.4.5",
+    date: "2026-12-09T15:56:40Z",
+    deck: "Search jumps to a record by name, a turn shows the changes it proposed, and the vault keeps every chat it wrote.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.5",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "map",
+            title: "Find a record by name",
+            detail:
+              "Mod+K searches the vault's titles — notes, pages, projects, goals, tasks, reviews, journal days, ideal states and the area databases and their rows — names each result's kind and area, and opens it.",
+          },
+          {
+            icon: "rows",
+            title: "A turn shows what it proposed",
+            detail:
+              "When a turn files Decisions, one collapsed band under the answer lists them with the current text beside the proposed text and its status, re-read each time you open it.",
+          },
+          {
+            icon: "notebook",
+            title: "A chat survives the harness",
+            detail:
+              "Every settled turn is written to the vault's session journal and read back before the agent, so a reload, a restart or a retry cannot lose an answer or run a prompt twice.",
+          },
+          {
+            icon: "layout",
+            title: "Ideal State reads like the journal",
+            detail:
+              "The document library hangs off the rail as a mini sidebar, the document's name is the page's first row, and the page is the journal's own 48rem sheet.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layers",
+            title: "A card takes only the space it needs",
+            detail:
+              "A board card no longer grows to its content's full width: it stops at two cells and wraps or scrolls inside its own frame, so a wide table cannot push the board into one column.",
+          },
+          {
+            icon: "check",
+            title: "A task row reads title-first",
+            detail:
+              "Both moves are named under the title — Send to agent and Mark done — with the delete on the title's line, and the Pending decisions card is retired because the inbox was always the whole vault.",
+          },
+          {
+            icon: "layout",
+            title: "A page stops at 72rem",
+            detail:
+              "Routed pages centre on the reading measure while the boards keep the whole sheet, so an ultra-wide monitor buys mat instead of a 2,000px row.",
+          },
+          {
+            icon: "calendar",
+            title: "Review lists its periods",
+            detail:
+              "The two step arrows are gone; the periods this cadence has reviews for sit in a collapsible index on the page's leading edge, flush with it on a wide sheet.",
+          },
+          {
+            icon: "zap",
+            title: "The send key queues, Steer interrupts",
+            detail:
+              "A prompt typed while the companion answers is lined up to run next, and Steer beside the field is the deliberate way to change the turn mid-sentence.",
+          },
+          {
+            icon: "refresh",
+            title: "A quiet run says nothing",
+            detail:
+              "Scheduled work that finds nothing archives its chat and records the run as quiet, so the shelf reads Nothing to report instead of counting an empty turn.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "A chat id is one token",
+            detail:
+              "The id that reaches the Hermes CLI is validated as a single token, so a crafted chat name cannot carry another command to the shell.",
+          },
+          {
+            icon: "shield",
+            title: "A key stays with its endpoint",
+            detail:
+              "A stored companion key only travels to the endpoint it was entered for, and a re-pointed endpoint does not inherit it.",
+          },
+          {
+            icon: "wrench",
+            title: "A column name is refused twice",
+            detail:
+              "A database refuses a column name it already carries, and an agent can add a choice to a select column through the same gate the option card uses.",
+          },
+          {
+            icon: "check",
+            title: "A hire counts its own captures",
+            detail:
+              "An agent's signals metric counts only its own area, and an approved pins proposal writes the locked board rather than a draft.",
+          },
+          {
+            icon: "bug",
+            title: "The states that cannot happen are refused",
+            detail:
+              "A Decision with an unknown status is unreadable rather than pending, ingest cannot answer a row twice, the MCP door refuses an unknown roster status, and a stopped gateway publishes why.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.4": {
     version: "0.4.4",
     date: "2026-12-05T16:46:31.309Z",
