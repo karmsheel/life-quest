@@ -21,6 +21,7 @@ import {
   Puzzle,
   NotebookPen,
   ScrollText,
+  User,
   Sparkles,
   Target,
   Telescope,
@@ -79,7 +80,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Data, Pages, Documents (a section: the library and the Daily Journal inside it), Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Data, Pages, Documents (a section: the library, the Daily Journal and About Me inside it), Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -192,6 +193,16 @@ export const NAV_ITEMS: NavItem[] = [
         href: "/documents/daily-journal",
         label: "Daily Journal",
         icon: NotebookPen,
+      },
+      {
+        // Under the Daily Journal: the operator's own note, the one the
+        // companion reads on every turn. It is a document rather than a
+        // setting — somewhere it can be written at length — so it lives in the
+        // library's space instead of behind a Settings tab.
+        id: "about-me",
+        href: "/documents/about-me",
+        label: "About Me",
+        icon: User,
       },
     ],
   },

@@ -21,7 +21,6 @@ import { SettingsDeveloper } from "./SettingsDeveloper";
 import { SettingsQuestions } from "./SettingsQuestions";
 import { SettingsDecisions } from "./SettingsDecisions";
 import { SettingsReview } from "./SettingsReview";
-import { SettingsAbout } from "./SettingsAbout";
 
 function SettingsNavItem({
   active,
@@ -82,8 +81,6 @@ function SettingsPanel({ view }: { view: SettingsViewId }) {
       return <SettingsDecisions />;
     case "updates":
       return <SettingsUpdates />;
-    case "about":
-      return <SettingsAbout />;
     case "developer":
       return <SettingsDeveloper />;
     default:

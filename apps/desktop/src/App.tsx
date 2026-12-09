@@ -11,6 +11,7 @@ import { SplashGate } from "@/components/shell/SplashGate";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import { DoctrineEditorPage } from "@/components/doctrine/DoctrineEditorPage";
 import ActPage from "@/pages/ActPage";
+import AboutMePage from "@/pages/AboutMePage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
 import AutomationsPage from "@/pages/AutomationsPage";
 import CustomizationsPage from "@/pages/CustomizationsPage";
@@ -156,6 +157,10 @@ function AppRoutes() {
               remembered behind it, so the day's own focus mode opens over the
               journal instead of a blank pane. */}
           <Route path="/documents/daily-journal" element={<DailyNotePage />} />
+          {/* The note about the operator, where documents live: it used to be
+              a Settings tab, and a page inside Documents is both easier to find
+              and the shape every other piece of writing in the vault has. */}
+          <Route path="/documents/about-me" element={<AboutMePage />} />
           <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
           {/* The journal's old address. Pins, chat context and stored page links
               kept /notes alive; the redirect keeps them working. */}
