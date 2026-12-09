@@ -1307,7 +1307,8 @@
 .ideal-state--shelf .ideal-state__header {
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
-  padding: var(--density-pad-page-y) 0 0;
+  /* One clear line between the page's lead and the top of the document. */
+  padding: var(--density-pad-page-y) 0 1.5rem;
 }
 
 .ideal-state--shelf .ideal-state__layout > .form-error {
@@ -1576,7 +1577,7 @@
     order: 1;
     width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
     margin-inline: auto;
-    padding-top: 0;
+    padding: 0;
   }
 
   .ideal-state--shelf .ideal-state__history {
