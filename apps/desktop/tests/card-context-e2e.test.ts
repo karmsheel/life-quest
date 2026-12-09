@@ -826,6 +826,7 @@ describe("dashboard card context e2e", () => {
       deleteAtRowEnd: boolean;
       sendBeforeDone: boolean;
       keysFlushRight: boolean;
+      keysOnAreaLine: boolean;
       dot: string | null;
       tick: boolean;
       labels: string[] | null;
@@ -863,6 +864,10 @@ describe("dashboard card context e2e", () => {
       assert.ok(
         row.keysFlushRight,
         `row "${row.title}" left Mark done away from the meta line's end`,
+      );
+      assert.ok(
+        row.keysOnAreaLine,
+        `row "${row.title}" dropped its keys onto a line of their own instead of sitting beside the area`,
       );
       assert.ok(
         row.dot !== null && row.dot !== "rgba(0, 0, 0, 0)",

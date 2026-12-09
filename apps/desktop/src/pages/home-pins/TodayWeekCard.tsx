@@ -557,7 +557,7 @@ export function TodayWeekCard() {
                           data-testid={`task-handover-${task.id}`}
                           onClick={() => void handOverToAgent(task)}
                         >
-                          <Bot size={12} aria-hidden />
+                          <Bot size={11} aria-hidden />
                           Send to agent
                         </button>
                         <button
@@ -570,7 +570,7 @@ export function TodayWeekCard() {
                           data-testid={`task-done-${task.id}`}
                           onClick={() => void markDone(task)}
                         >
-                          <Check size={12} aria-hidden />
+                          <Check size={11} aria-hidden />
                           Mark done
                         </button>
                       </span>

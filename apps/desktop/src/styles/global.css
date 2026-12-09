@@ -6726,17 +6726,17 @@ a.home-mini-list__link:hover {
 .home-task-row__send {
   display: inline-flex;
   align-items: center;
-  gap: 0.22rem;
-  flex: none;
-  height: 1.35rem;
-  padding: 0 0.4rem;
+  gap: 0.18rem;
+  flex: 0 0 auto;
+  height: 1.3rem;
+  padding: 0 0.34rem;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-control);
   background: none;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 0.66rem;
-  letter-spacing: 0.02em;
+  font-size: 0.63rem;
+  letter-spacing: 0.015em;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -6766,9 +6766,9 @@ a.home-mini-list__link:hover {
 
 .home-task-row__meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.28rem;
   margin-top: 0.2rem;
   min-height: 1.25rem;
 }
@@ -6830,8 +6830,9 @@ a.home-mini-list__link:hover {
    it drops the box that used to fight the title for width. It keeps its native
    arrow — that is the only thing saying the area can be changed from here. */
 .home-task-row__area {
-  flex: 0 0 auto;
-  max-width: 7rem;
+  flex: 0 1 auto;
+  min-width: 3.2rem;
+  max-width: 6.4rem;
   margin: 0;
   padding: 0 0.08rem;
   border: 0;

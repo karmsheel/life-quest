@@ -2289,6 +2289,7 @@ async function main() {
              titleSpansBody: false, areaBeforeKeys: false,
              deleteInHead: false, deleteAtRowEnd: false,
              sendBeforeDone: false, keysFlushRight: false,
+             keysOnAreaLine: false,
              dot: null, tick: Boolean(tick), labels: null,
            };
          }
@@ -2309,6 +2310,7 @@ async function main() {
            deleteAtRowEnd: Math.abs(d.right - m.right) <= 2,
            sendBeforeDone: s.right <= k.left + 1,
            keysFlushRight: Math.abs(k.right - m.right) <= 2,
+           keysOnAreaLine: s.top < a.bottom && s.bottom > a.top && k.top < a.bottom,
            dot: dot ? getComputedStyle(dot).backgroundColor : null,
            tick: Boolean(tick),
            labels: [
@@ -2332,6 +2334,7 @@ async function main() {
         row.deleteAtRowEnd &&
         row.sendBeforeDone &&
         row.keysFlushRight &&
+        row.keysOnAreaLine &&
         row.dot !== null &&
         row.dot !== "rgba(0, 0, 0, 0)" &&
         row.tick === false &&
