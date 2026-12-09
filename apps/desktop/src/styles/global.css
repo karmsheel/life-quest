@@ -789,11 +789,22 @@ a {
 
 /* The mark is a target on every lens, not only the union one: with another area
    selected the LIFE control keeps its ring so the centre still reads as a round
-   button. The active lens above still takes the raised fill and its own line. */
+   button. The active lens above still takes the raised fill and its own line.
+   The disc is solid on both states, and this one is the strip's own ink: the
+   circle is taller than the band it sits in, so an unfilled ring shows the strip
+   through its top half and the page through the part that hangs over the page's
+   edge — a see-through button. Hover keeps the shared muted fill, so the disc is
+   still visibly a control under the pointer. */
 .window-titlebar__lens
   .domain-switcher[data-arrangement="centre"][data-mark="circle"]
   .domain-switcher__overview:not(.is-active):not([aria-checked="true"]) {
   border-color: var(--border-soft);
+}
+
+.window-titlebar__lens
+  .domain-switcher[data-arrangement="centre"][data-mark="circle"]
+  .domain-switcher__overview:not(.is-active):not([aria-checked="true"]):not(:hover) {
+  background: var(--titlebar-bg);
 }
 
 /* The quiet label occupies the same band the segmented control does, so the

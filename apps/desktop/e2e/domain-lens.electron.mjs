@@ -129,6 +129,9 @@ const SAMPLE = `(() => {
         }
       : null,
     tabsBackground: tabs ? getComputedStyle(tabs).backgroundColor : null,
+    // The strip's own ink: the LIFE mark is filled with it, so the sample has to
+    // carry both numbers for the check to compare them.
+    titlebarBackground: getComputedStyle(q(".window-titlebar")).backgroundColor,
     activeBorderWidth: (() => {
       const active = q(
         '.domain-switcher__tabs .ui-segmented__option[aria-checked="true"]',
@@ -440,6 +443,20 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 500));
     const selected = await sample();
     report.selected = selected;
+    // The inactive LIFE mark is the state the operator meets most: the circle is
+    // taller than the strip, so whatever it does not paint shows through it —
+    // the strip above the seam, the page below. Capture it here, where an area
+    // owns the lens, and keep the picture beside the numbers.
+    const selectedStrip = await win.webContents.capturePage({
+      x: 0,
+      y: 0,
+      width: WIDTH,
+      height: 110,
+    });
+    fs.writeFileSync(
+      path.join(artifactsDir, "domain-lens-selected.png"),
+      selectedStrip.toPNG(),
+    );
     check(
       "the LIFE ring stays drawn on an area lens",
       selected.life &&
@@ -449,6 +466,17 @@ async function main() {
       `life ${JSON.stringify(selected.life)} health ${JSON.stringify(
         selected.options.find((o) => o.text === "Health"),
       )}`,
+    );
+    // An unfilled circle over the page's top edge is a see-through mark: its top
+    // half shows the strip, its bottom half the page. The mark is solid — the
+    // strip's own ink — so the operator reads one disc, not a window onto the
+    // panes behind it.
+    check(
+      "the LIFE mark is a solid disc, not a see-through ring",
+      selected.life &&
+        selected.life.background !== "rgba(0, 0, 0, 0)" &&
+        selected.life.background === selected.titlebarBackground,
+      `life fill ${selected.life?.background}, strip ink ${selected.titlebarBackground}`,
     );
 
     // A narrow window cannot show every word beside the rail and the trailing

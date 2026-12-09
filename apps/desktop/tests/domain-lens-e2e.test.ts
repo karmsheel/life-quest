@@ -20,6 +20,10 @@ const STRIP = path.join(desktopRoot, "e2e/artifacts/domain-lens-strip.png");
 const PAGE = path.join(desktopRoot, "e2e/artifacts/domain-lens.png");
 const DOCK = path.join(desktopRoot, "e2e/artifacts/domain-lens-dock.png");
 const FOCUS = path.join(desktopRoot, "e2e/artifacts/domain-lens-focus.png");
+const SELECTED = path.join(
+  desktopRoot,
+  "e2e/artifacts/domain-lens-selected.png",
+);
 const COLLAPSED = path.join(
   desktopRoot,
   "e2e/artifacts/domain-lens-rail-collapsed.png",
@@ -69,6 +73,7 @@ describe("area lens (titlebar)", () => {
     fs.rmSync(PAGE, { force: true });
     fs.rmSync(DOCK, { force: true });
     fs.rmSync(FOCUS, { force: true });
+    fs.rmSync(SELECTED, { force: true });
     fs.rmSync(COLLAPSED, { force: true });
     const exitCode = await runDriver();
     assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
@@ -243,6 +248,11 @@ describe("area lens (titlebar)", () => {
       true,
       "driver wrote no thin-rail picture",
     );
+    assert.equal(
+      fs.existsSync(SELECTED),
+      true,
+      "driver wrote no area-lens picture",
+    );
 
     // The tab sits in the middle of the empty room, not on the window's centre
     // line: the rail (256px) and the control cluster (132px) are different
@@ -337,6 +347,19 @@ describe("area lens (titlebar)", () => {
       report.selected.options.some((o) => o.text === "Health" && o.checked),
       "the rig never selected Health",
     );
+    // The mark is solid, not a window onto the panes behind it. It is taller
+    // than the strip, so an unfilled circle shows the strip above the seam and
+    // the page below it — the see-through ring the operator reported.
+    assert.notEqual(
+      report.selected.life.background,
+      "rgba(0, 0, 0, 0)",
+      "the LIFE mark is unfilled, so the page shows through the circle",
+    );
+    assert.equal(
+      report.selected.life.background,
+      report.selected.titlebarBackground,
+      `the LIFE mark is filled ${report.selected.life.background}, not the strip's ink ${report.selected.titlebarBackground}`,
+    );
 
     // And the three-area vault the old shell rig seeds.
     for (const option of report.three.options) {
@@ -371,9 +394,11 @@ type LensSample = {
     height: string;
     width: string;
     borderRadius: string;
+    background: string;
     borderColor: string;
     checked: boolean;
   } | null;
+  titlebarBackground: string;
   lifeBottomHit: {
     x: number;
     y: number;
