@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-09 · master `379f5cc`
+Last updated: 2026-12-09 · master `8973547f`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -13,11 +13,42 @@ does. It is short on purpose: one section per release, plus the current state at
 |---|---|
 | Current release | **0.4.5**, tagged 2026-12-09 |
 | Released since | 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `379f5cc` (the UI design-variations merge) plus this release branch; the next queue is [`TASKS.md`](TASKS.md) |
+| Master | `8973547f` (the 0.4.5 release merge); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed were green for 0.4.4 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed are green for 0.4.5 |
 
 ## Release history
+
+### 0.4.5 — 2026-12-09
+
+Search arrives: **Mod+K** reads one title index over the vault — notes, doctrine, pages, projects,
+goals, tasks, reviews, journal days, ideal states and the area databases and their rows — names
+each result's kind and area, and opens it at its own address, and the index never blocks a vault
+open and writes nothing. A turn that filed Decisions offers one collapsed band under its answer
+listing the records it filed with the current text beside the proposed text, and a Decision is
+answered in the turn that filed it.
+
+The vault keeps a chat the harness could forget: every settled turn is appended to the session
+journal and read back before the agent, a queued prompt gets its receipt first, and a damaged file
+refuses with **Resume** or **New chat** instead of painting an empty transcript. The send key
+queues a live turn; **Steer** is the interrupt.
+
+Ideal State reads like the journal — a library that hangs off the rail as a mini sidebar, folds
+under its heading when narrow, and gives the column back with a rail tab on a wide sheet; the
+document's name is the page's first row over the journal's 48rem sheet. The Dashboard takes only
+the space it needs: a card stops at two cells and wraps or scrolls inside its own frame, task rows
+read title-first with **Send to agent** and **Mark done** named under the title, cards take the
+design ladder's radius, and the Pending decisions card is retired. Review replaces its step arrows
+with a collapsible period index on the page's leading edge. Routed pages stop at 72rem while the
+boards keep the sheet, buttons share one rounded-rectangle shape, and the up-to-date dialog folds
+the running build's notes open in place. A scheduled run that finds nothing archives its chat and
+records itself as quiet.
+
+State and security: the id that reaches the Hermes CLI is one token, a stored key travels only to
+the endpoint it was entered for, a database refuses a duplicate column name and an agent can add a
+choice to a select column, a Decision with an unknown status is unreadable rather than pending,
+ingest cannot answer a row twice, the MCP door refuses an unknown roster status, and a stopped
+gateway publishes why. About Me is a page inside Documents, under the Daily Journal.
 
 ### 0.4.4 — 2026-12-05
 
@@ -207,6 +238,22 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.5.** No user-facing defect is recorded. `npm run release` built at `2026-12-09T16:02Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `5bc98e47…`, blockmap `cc62360c…`, zip `220e85e0…`, feed `0eed1af0…`), each matching
+the digest GitHub reports for the published asset, and `releases/latest/download/latest.yml`
+served `version: 0.4.5` after publishing. The gates behaved as follows, recorded here because the
+reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.5-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.5) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge, and the captured screen shows the rail's `v0.4.5` after the splash lifted. The first run failed its recent-entry check because the bench app was holding `:8643`: the rig's door check was reading the bench's door, and the packaged app could not bind its own. With the bench stopped (`lifequest-dev --stop`, restored afterwards) the canonical run passed all 16. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.5 -> 0.4.5`, state `current`, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.5.json`: it read `0.4.4` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Tests: `node --experimental-strip-types --test tests/whats-new.test.ts` green (11 tests), including
+the curated-entry check that requires the running version to ship its own **New/Improved/Fixed**
+copy — `whats-new.ts` carries a curated `0.4.5` entry.
 
 **2026-12-07 — the standing rig reds are settled.** The queue of 2026-11-27 had eight rigs red or
 unreported; every one of them now passes with a fresh report from this checkout. The two
