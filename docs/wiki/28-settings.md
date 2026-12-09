@@ -1,11 +1,12 @@
 # Settings
 
-Settings is one sheet over the app, not a page in the rail. It holds fifteen tabs
+Settings is one sheet over the app, not a page in the rail. It holds fourteen tabs
 in a fixed order: from the theme you wear, the keys you move with, the chat's own
 text size and the way the chat message box sends, through the areas and the vault,
 to the companion, the phone client that talks to the studio, the prompt the agent
-is given, the review windows, the Decisions inbox, updates, your own context, and
-the Developer bench.
+is given, the review windows, the Decisions inbox, updates, and the Developer
+bench. The note about you is not a setting any more — it is a page inside
+**Documents** (see [About Me](./22-documents.md#about-me)).
 A search field above the tab list narrows the list in place, so a setting you can
 name is two keystrokes away. [The wiki home](./index.md) has the page index.
 
@@ -452,13 +453,6 @@ replaying the session's answer. The app asks at launch and then once an hour whi
 it is open. The check is anonymous and stores nothing. The version badge at the
 top of the rail is the other manual check. See [Updates](./27-updates.md).
 
-## About me
-
-**About me** — *Agents treat this as lifestyle context, not a command surface.*
-One field, **Lifestyle context**, with the placeholder *Who you are, constraints,
-rhythms, preferences…*. Press **Save**; a **Saved.** note confirms it. The text is
-written to `.lifequest/about.md` and reaches the companion as context only.
-
 ## Developer
 
 **Developer** — *The bench: switches and the studio's own identity*. It holds one
@@ -484,8 +478,8 @@ palette, and a theme file may override them (`colors.logoLife`, `colors.logoIcon
 ## Rules and behaviour
 
 - The tab order is fixed (14): **Appearance**, **Keyboard**, **Chat display**,
-  **Composer**, **Areas**, **Vault**, **Hermes**, **Agent**, **Review**,
-  **Questions**, **Decisions**, **Updates**, **About me**, **Developer**. An
+  **Composer**, **Areas**, **Vault**, **Hermes**, **Phone**, **Agent**,
+  **Review**, **Questions**, **Decisions**, **Updates**, **Developer**. An
   unknown or missing `tab` value falls back to Appearance.
 - The tab lives in the URL, so a tab is linkable. A tab change rewrites the query
   string in place (`replace`) rather than adding history, so the back button
@@ -498,7 +492,8 @@ palette, and a theme file may override them (`colors.logoLife`, `colors.logoIcon
   sheet closes. A confirmation dialog raised over the sheet takes Escape first.
 - Settings that belong to the vault are written to `.lifequest/settings.json`
   (`weekStartDay`, `chatQuestions`, `decisionInbox`, `agentScopes`,
-  `reviewAvailability`). **About me** is `.lifequest/about.md`. Theme, starred
+  `reviewAvailability`). **About me** is not here: it is a page in Documents,
+  stored at `.lifequest/about.md`. Theme, starred
   list, keyboard bindings, the chat display (under `lifequest-chat-display`) and
   the composer send key (`lifequest-composer-send-key`) are window storage.
 - The agent each vault uses is app user data: `vaultAgents` in

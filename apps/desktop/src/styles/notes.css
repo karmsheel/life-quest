@@ -2648,3 +2648,64 @@
   color: var(--muted);
 }
 
+/* —— About Me — the note about the operator, inside Documents ——
+   It shares the journal's measure so the two pages inside the library read as
+   the same kind of surface: one column of prose centred on the page, a header
+   over the box and the autosave line under it. The box opens at a document's
+   height rather than the journal's doubled one: this is a page of context, not
+   a day written at length. */
+.about-page {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.about-page__layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.about-page__header {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.about-page__compose {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.about-page__editor {
+  width: 100%;
+}
+
+.about-page__editor .note-live {
+  min-height: 24rem;
+  max-height: min(80vh, 52rem);
+  margin-inline: auto;
+}
+
+.about-page__footer {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.about-page__status {
+  margin: 0;
+  min-height: 1.1rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+

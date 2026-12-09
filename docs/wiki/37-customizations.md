@@ -328,7 +328,12 @@ Three modes ship:
   controls do. The disc wears **no ring of its own** — the picture is the control, and the
   ring belongs to the inline roster, where several marks compete and the active one has to be
   marked. The gutter it stands in grows with the dock, and the narrow placements step the
-  trigger above the composer early enough that a wide mark never overlaps the field.
+  trigger above the composer early enough that a wide mark never overlaps the field. In
+  **full-screen chat** the composer band is the readable measure, not the dock's column, so
+  the mode solves the band's own gutter and gives the trigger a column beside the field: a
+  whole mark of air between the field and the mark on a window wide enough to lend it. On a
+  window too narrow for that column the trigger steps above the composer, the same placement a
+  narrow dock gets, so the mark never covers the field.
 - **Named chip** — the same menu trigger, with the answering agent's name beside the mark: the
   picker says who answers instead of making you recognise the mark.
 - **Quiet stack** — both marks on their own row under the composer, no capsule: one hairline

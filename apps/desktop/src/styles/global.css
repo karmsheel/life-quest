@@ -5197,10 +5197,161 @@ a {
   margin: 0;
 }
 
+/* A proposal's change, drawn as the change itself: one row per field with the
+   field's name beside its value — a column of names and two columns of whole
+   paragraphs spent the card's width on repetition — and a prose field drawn as
+   the lines that differ, the way a code diff is read. */
 .decision-change {
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-xs);
   overflow: hidden;
+  background: var(--bg-panel);
+}
+
+.decision-change > :last-child,
+.decision-change > :last-child > :last-child,
+.decision-change__unchanged > .decision-field:last-child {
+  border-bottom: 0;
+}
+
+.decision-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.55rem;
+  padding: 0.34rem 0.55rem;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 0.8rem;
+  line-height: 1.42;
+}
+
+.decision-field--changed {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.decision-field__name,
+.decision-diff__name {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+}
+
+.decision-field__value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.decision-field__arrow {
+  color: var(--text-faint);
+}
+
+.decision-change__unchanged .decision-field {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* —— the prose diff —— */
+.decision-diff {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.decision-diff__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.55rem;
+}
+
+.decision-diff__stat {
+  display: inline-flex;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-diff__plus {
+  color: var(--green);
+}
+
+.decision-diff__minus {
+  color: var(--danger);
+}
+
+.decision-diff__body {
+  padding: 0.15rem 0;
+}
+
+.decision-diff__line {
+  display: grid;
+  grid-template-columns: 2.6ch 1ch minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: start;
+  padding: 0 0.55rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.decision-diff__no {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.14rem;
+}
+
+.decision-diff__sign {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+}
+
+.decision-diff__line--add {
+  background: color-mix(in srgb, var(--green-bg) 70%, transparent);
+}
+
+.decision-diff__line--add .decision-diff__sign {
+  color: var(--green);
+}
+
+.decision-diff__line--del {
+  background: color-mix(in srgb, var(--red-bg) 70%, transparent);
+}
+
+.decision-diff__line--del .decision-diff__sign {
+  color: var(--danger);
+}
+
+/* The words that moved inside a replaced line: the row says which line, the
+   tint says which part of it. */
+.decision-diff__ins {
+  background: color-mix(in srgb, var(--green) 24%, transparent);
+  border-radius: 2px;
+}
+
+.decision-diff__del {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  border-radius: 2px;
+}
+
+.decision-diff__gap {
+  border-block: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+}
+
+.decision-diff__gap > summary {
+  cursor: pointer;
+  padding: 0.14rem 0.55rem;
+  color: var(--muted);
+  font-size: 0.7rem;
 }
 
 .decision-fields {
@@ -5231,22 +5382,18 @@ a {
   border-bottom: 0;
 }
 
-.decision-fields__name {
-  width: 28%;
-  color: var(--muted);
-  font-weight: 600;
-  font-size: 0.76rem;
-}
-
-.decision-row--changed {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
 .decision-value--was {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--danger) 50%, transparent);
+}
+
+/* In a field row the value it had reads as the line that went: red ink, struck
+   through, so the new value is the only one asking for attention. */
+.decision-field__was {
+  color: color-mix(in srgb, var(--danger) 62%, var(--muted));
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
 }
 
 .decision-value--now {
@@ -5443,12 +5590,6 @@ a {
   .decision-fields td {
     padding: 0.08rem 0;
     border-bottom: 0;
-  }
-
-  .decision-fields__name {
-    font-size: 0.68rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
 }
 
@@ -16017,6 +16158,73 @@ button.chat-panel__activity-line:hover {
   .agent-switcher[data-roster="menu"]:not([data-labels="none"]) {
     right: 0;
     bottom: calc(100% + 0.35rem);
+    transform: none;
+  }
+}
+
+/* ── full-screen chat: the trigger keeps its distance ───────────────────── */
+
+/* The mode's band is the readable measure, not the dock the operator dragged,
+   so the gutter token — a function of `--chat-column` — stops describing the
+   composer as soon as the page leaves the tray: at the shipped 22.5rem column
+   it says 21.6px while the band is 56rem wide, and the trigger needs a mark of
+   air plus its own width beside the field. A trigger centred in a 21.6px
+   "gutter" with a 4rem body hangs over the field's corner, which is the
+   overlap this fixes.
+ *
+   So the band solves its own gutter: the same clamp the dock uses, at the same
+   56rem measure — `0.75rem + (56 - 18.75) × 0.16` = 107.4px, under the 12.5%
+   cap (110.5px). The transcript reads `--transcript-gutter` from the same
+   token, so the field and the text above it stay on one measure, and that
+   measure (681px) is what a 56rem dock with the app's own 12.5% gutters is
+   supposed to be — the mode was the one place it was a lie.
+ *
+   Below this width the mode keeps the token it inherited, because a dock
+   narrower than the band plus the trigger's column has nowhere to put it: the
+   trigger needs a mark of air (2.4rem) and its own body (4rem) past the box's
+   trailing border, on top of the form's 0.75rem inset. 73rem is the tightest
+   window that leaves a 56rem band and that column beside it with the rail at
+   its wide 16rem. */
+
+/* The mode's default placement, and the one a narrower window keeps: above the
+   composer, tail on the form's trailing edge — the same geometry the narrow
+   dock's own fallback draws. Ordered before the wide block below, which is what
+   lets a wider window replace it (same specificity, later wins). */
+.shell--chat-focus
+  .chat-panel
+  .agent-switcher[data-roster="menu"][data-labels="none"] {
+  right: 0;
+  bottom: calc(100% + 0.35rem);
+  transform: none;
+}
+
+@media (min-width: 73rem) {
+  .shell--chat-focus .chat-panel {
+    --composer-gutter: clamp(
+      0.75rem,
+      calc(0.75rem + (56rem - 18.75rem) * 0.16),
+      calc(56rem * 0.125 - 1.5px)
+    );
+  }
+
+  /* Anchored on the box instead of centred in the gutter, because the gap is
+     the mark's own width: one disc of air between the field's trailing border
+     and the trigger's leading edge. `left` rather than `right` — the gap is the
+     trigger's leading edge, and the box's trailing border is the form's less
+     its own padding-inline.
+   *
+     The labelled trigger never takes this rule: it is over the band's 60rem
+     query at every width the mode draws, so it steps above the composer (a
+     name's worth of width cannot stand beside the field), and an inline roster
+     is not a floating block at all. */
+  .shell--chat-focus
+    .chat-panel
+    .agent-switcher[data-roster="menu"][data-labels="none"] {
+    left: calc(
+      100% - (var(--composer-gutter) - 0.75rem) + var(--agent-mark-size)
+    );
+    right: auto;
+    bottom: 0;
     transform: none;
   }
 }

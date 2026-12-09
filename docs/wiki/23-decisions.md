@@ -54,12 +54,16 @@ path can never read.
    one card on the sheet; each area the proposal touches is a badge beside the
    status pill; the title names the change; the line under it names the actor and
    when it was filed; the rationale sits under that.
-3. Read the body. A structured proposal leads with a sentence such as
-   "Update this project." or "Set 3 pins." and then a table under the headings
-   **Field**, **Now** and **Proposed**. Prose proposals show **Current** and
-   **Proposed text** side by side. A library note whose areas change shows a
-   **Domains** row with the list before and after. Open **Exact proposal** to see
-   the raw JSON that will be applied.
+3. Read the body. A structured proposal leads with one line that says what the
+   change does — "Update this project. Notes: 1 line added, 1 removed." — and
+   then draws each changed field as a line of its own: **Status: Active → Done**
+   for a token, and for prose the lines that differ, with added lines tinted
+   green, removed lines tinted red, the changed words marked inside them, and
+   the untouched prose folded into "N unchanged lines". Fields the proposal does
+   not move are folded into "N unchanged fields". Prose proposals show
+   **Current** and **Proposed text** side by side. A library note whose areas
+   change shows a **Domains** row with the list before and after. Open **Exact
+   proposal** to see the raw JSON that will be applied.
 4. Choose **Approve** to write it, or **Reject** to discard it. The card reports
    "Decision approved." or "Decision rejected." and leaves the queue.
    A proposal raised in a chat can also be answered there: open the **DECISION**
@@ -153,7 +157,7 @@ already known.
 | History pager | Under the list: "Showing 50 of N decisions." — the noun follows the source filter (**resolved** for AI, **logged** for Manual) — and **Load older decisions**, which appends the next 50 in place. |
 | Arrival line | One quiet line above the list: "New decision filed by <name>." or "N new decisions filed." |
 | Card kicker | Target kind, a `New` chip for a fresh arrival, `Edited by you` when corrected, the area badges, and the status pill: `pending`, `approved`, `rejected`, `approved · edited` — or `Could not apply`. |
-| Card body | The diff or prose comparison, the area-change row when there is one, plus a collapsible **Exact proposal**. |
+| Card body | One line naming what changes, then one row per changed field — the value before and after for a token, the changed lines of the prose body for a note — the area-change row when there is one, and a collapsible **Exact proposal**. |
 | Pending actions | **Reject** (danger), **Edit**, **Approve** (primary). Each card tracks its own answer, so two answers in flight read as two. |
 | Manual form | **What did you decide?**, **Why? (optional)**, **Area (optional)** with a **No area** choice, and **Log decision**. |
 
