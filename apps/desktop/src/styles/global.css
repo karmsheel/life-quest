@@ -16021,6 +16021,73 @@ button.chat-panel__activity-line:hover {
   }
 }
 
+/* ── full-screen chat: the trigger keeps its distance ───────────────────── */
+
+/* The mode's band is the readable measure, not the dock the operator dragged,
+   so the gutter token — a function of `--chat-column` — stops describing the
+   composer as soon as the page leaves the tray: at the shipped 22.5rem column
+   it says 21.6px while the band is 56rem wide, and the trigger needs a mark of
+   air plus its own width beside the field. A trigger centred in a 21.6px
+   "gutter" with a 4rem body hangs over the field's corner, which is the
+   overlap this fixes.
+ *
+   So the band solves its own gutter: the same clamp the dock uses, at the same
+   56rem measure — `0.75rem + (56 - 18.75) × 0.16` = 107.4px, under the 12.5%
+   cap (110.5px). The transcript reads `--transcript-gutter` from the same
+   token, so the field and the text above it stay on one measure, and that
+   measure (681px) is what a 56rem dock with the app's own 12.5% gutters is
+   supposed to be — the mode was the one place it was a lie.
+ *
+   Below this width the mode keeps the token it inherited, because a dock
+   narrower than the band plus the trigger's column has nowhere to put it: the
+   trigger needs a mark of air (2.4rem) and its own body (4rem) past the box's
+   trailing border, on top of the form's 0.75rem inset. 73rem is the tightest
+   window that leaves a 56rem band and that column beside it with the rail at
+   its wide 16rem. */
+
+/* The mode's default placement, and the one a narrower window keeps: above the
+   composer, tail on the form's trailing edge — the same geometry the narrow
+   dock's own fallback draws. Ordered before the wide block below, which is what
+   lets a wider window replace it (same specificity, later wins). */
+.shell--chat-focus
+  .chat-panel
+  .agent-switcher[data-roster="menu"][data-labels="none"] {
+  right: 0;
+  bottom: calc(100% + 0.35rem);
+  transform: none;
+}
+
+@media (min-width: 73rem) {
+  .shell--chat-focus .chat-panel {
+    --composer-gutter: clamp(
+      0.75rem,
+      calc(0.75rem + (56rem - 18.75rem) * 0.16),
+      calc(56rem * 0.125 - 1.5px)
+    );
+  }
+
+  /* Anchored on the box instead of centred in the gutter, because the gap is
+     the mark's own width: one disc of air between the field's trailing border
+     and the trigger's leading edge. `left` rather than `right` — the gap is the
+     trigger's leading edge, and the box's trailing border is the form's less
+     its own padding-inline.
+   *
+     The labelled trigger never takes this rule: it is over the band's 60rem
+     query at every width the mode draws, so it steps above the composer (a
+     name's worth of width cannot stand beside the field), and an inline roster
+     is not a floating block at all. */
+  .shell--chat-focus
+    .chat-panel
+    .agent-switcher[data-roster="menu"][data-labels="none"] {
+    left: calc(
+      100% - (var(--composer-gutter) - 0.75rem) + var(--agent-mark-size)
+    );
+    right: auto;
+    bottom: 0;
+    transform: none;
+  }
+}
+
 .agent-switcher__trigger {
   display: inline-flex;
   align-items: center;
