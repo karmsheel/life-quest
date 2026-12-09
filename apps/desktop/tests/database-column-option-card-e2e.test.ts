@@ -140,16 +140,23 @@ describe("add-column-option Decision card", () => {
     const body = FIXTURE.body;
     const card = report.card;
 
-    // One column, named: the operator knows the table and the column. The diff
-    // table appends its own count ("1 field would change"), so the contract is
-    // the lead the card starts with.
+    // One column, named: the operator knows the table and the column. The card
+    // appends its own one-line summary of the change, so the contract is the
+    // lead it starts with.
     const wantLead = `Add to the options of the "${body.columnName}" column in ${body.databaseName}.`;
     assert.equal(report.checks.leadMatchesContract, true);
     assert.equal(card.lead.startsWith(wantLead), true, `lead read "${card.lead}"`);
+    // The line after it names the change itself: the option being added, not the
+    // list's length.
+    assert.equal(
+      card.lead,
+      `${wantLead} Options: adds ${body.options.at(-1)}.`,
+      "the one line does not say which option is being added",
+    );
 
     // A schema change is a before/after: the old list and the list approval
     // would store, so "add meditation" cannot hide that a list is replaced.
-    assert.deepEqual(card.columns, ["Field", "Now", "Proposed"]);
+    assert.deepEqual(card.cellCounts, [2], "the row does not draw both lists");
     const row = card.rows[0];
     assert.ok(row, "the card shows no change row");
     assert.equal(row.field, "Options");

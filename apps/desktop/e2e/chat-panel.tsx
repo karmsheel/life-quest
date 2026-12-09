@@ -357,9 +357,9 @@ const decisionRecord = () => ({
 });
 /**
  * A second record the same turn filed: a database-row write, so the band proves
- * the inbox's structured diff — Field / Now / Proposed — comes through the chat
- * too. Its cells are the body `DatabaseBody` reads, with the labels the read
- * path stamps on them.
+ * the inbox's structured diff — the field's value before and after — comes
+ * through the chat too. Its cells are the body `DatabaseBody` reads, with the
+ * labels the read path stamps on them.
  */
 const databaseRecord = () => ({
   id: "decision-journal-2",

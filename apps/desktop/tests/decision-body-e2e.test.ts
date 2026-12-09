@@ -79,7 +79,8 @@ type BatchSample = {
   lead: string;
   sections: {
     lead: string;
-    columns: string[];
+    /** True when a row prints the value it replaced; an insert has no before state. */
+    hasBefore: boolean;
     rows: { field: string; fieldTitle: string | null; cells: Cell[] }[];
   }[];
   readable: string;
@@ -100,7 +101,7 @@ type Report = {
     inboxWidth: number | null;
     batchLead: string;
     batchLeads: string[];
-    batchColumns: string[][];
+    batchBeforeCells: boolean[];
     batchFields: string[][];
     batchRawIdOnScreen: boolean;
     batchExactPayloadUnchanged: boolean;
@@ -131,6 +132,17 @@ type Report = {
     libraryDomainShowsCurrentBody: boolean;
     libraryDomainShowsProposedBody: boolean;
     libraryDomainHasNoPayload: boolean;
+    notesLead: string;
+    notesHasDiff: boolean;
+    notesField: string;
+    notesStat: string;
+    notesAddLines: string[];
+    notesDelLines: string[];
+    notesInserted: string[];
+    notesGaps: string[];
+    notesUnchanged: string | null;
+    notesHadTable: boolean;
+    notesHeaders: string[];
   };
   raw: Sample;
   resolved: Sample;
@@ -152,6 +164,19 @@ type Report = {
     current: string | null;
     proposed: string | null;
     hasExactProposal: boolean;
+  };
+  projectNotes: {
+    lead: string;
+    hasDiff: boolean;
+    field: string;
+    stat: string;
+    addLines: string[];
+    delLines: string[];
+    inserted: string[];
+    gaps: string[];
+    unchangedSummary: string | null;
+    hasTable: boolean;
+    readable: string;
   };
 };
 
@@ -182,7 +207,11 @@ describe("decision body labels", () => {
     // absent from the full replace is not a change: three of them used to be
     // presented as empty-to-empty rows.
     assert.equal(report.resolved.changedRows, 1, "empty-to-empty cells still read as changes");
-    assert.match(report.resolved.lead, /1 field would change/, "the lead hides the single change");
+    assert.match(
+      report.resolved.lead,
+      /Category: Uncategorized → Groceries/,
+      "the one line does not say what the change does",
+    );
 
     const category = report.resolved.rows.find((row) => row.field === "Category");
     assert.ok(category, "no Category row rendered");
@@ -292,10 +321,11 @@ describe("decision body labels", () => {
       batch.body.rows.map((row, index) => `${row.rowLabel ?? `Row ${index + 1}`}.`),
       "a row is not titled by its label, nor by its number when it carries none",
     );
+    // An insert has no before state, so no row may print the value it replaced.
     assert.deepEqual(
-      report.checks.batchColumns,
-      batch.body.rows.map(() => ["Field", "Proposed"]),
-      "a batch table offers a column an insert cannot fill",
+      report.checks.batchBeforeCells,
+      batch.body.rows.map(() => false),
+      "an after-only card offered a Now column",
     );
     // A cell the row does not carry is not a field.
     assert.deepEqual(
@@ -492,5 +522,54 @@ describe("decision body labels", () => {
     assert.equal(report.checks.libraryDomainShowsCurrentBody, true);
     assert.equal(report.checks.libraryDomainShowsProposedBody, true);
     assert.equal(report.checks.libraryDomainHasNoPayload, true);
+  });
+
+  it("draws a long Notes body as the lines that changed, and says so in one line", async (t) => {
+    if (!(await devServerUp())) {
+      t.skip(`dev server not listening on ${DEV_PORT} — run \`npm run dev\` to include this e2e`);
+      return;
+    }
+
+    assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");
+    const report = JSON.parse(fs.readFileSync(REPORT, "utf8")) as Report;
+    const notes = report.projectNotes;
+
+    // The card the complaint came from: a project whose Notes paragraph was
+    // reworded. The one line names the field and its edit, and the field that
+    // did not move is not part of the count.
+    assert.equal(
+      notes.lead,
+      "Update this project. Notes: 1 line added, 1 removed; Progress: 35% → 40%.",
+      "the one-line explainer does not say what the change does",
+    );
+
+    // The body is drawn as a diff — the field's name, its counts, and the two
+    // lines that moved — not as a pair of columns the operator diffs by eye.
+    assert.equal(notes.hasDiff, true, "a long Notes body is not drawn as a diff");
+    assert.equal(notes.field, "Notes");
+    assert.deepEqual([notes.stat], ["+1−1"], "the diff's counts do not match the edit");
+    assert.equal(notes.delLines.length, 1, "the old paragraph is not shown going");
+    assert.match(notes.delLines[0] ?? "", /filling so it becomes/);
+    assert.equal(notes.addLines.length, 1, "the new paragraph is not shown coming");
+    assert.match(notes.addLines[0] ?? "", /filling LifeQuest so it becomes/);
+
+    // The word that actually moved is marked inside the line; without it the
+    // reader is back to comparing two paragraphs by eye.
+    assert.deepEqual(
+      notes.inserted.map((text) => text.trim()),
+      ["LifeQuest"],
+      "the inserted clause is not marked",
+    );
+
+    // Prose the proposal did not touch is folded away behind a disclosure, and
+    // no column header survives from the table this replaced.
+    assert.equal(
+      notes.gaps.some((gap) => /unchanged lines?$/.test(gap)),
+      true,
+      "the diff folded nothing away",
+    );
+    assert.equal(notes.unchangedSummary, "1 unchanged field");
+    assert.equal(notes.hasTable, false, "the change is still drawn as a table");
+    assert.deepEqual(report.checks.notesHeaders, []);
   });
 });
