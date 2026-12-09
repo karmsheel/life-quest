@@ -26,6 +26,7 @@ export type EyebrowPage =
   | "Data"
   | "Pages"
   | "Documents"
+  | "About Me"
   | "Agents"
   | "Images"
   // Define

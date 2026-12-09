@@ -50,6 +50,7 @@ const PATH_WING: Record<string, WingId> = {
   // page: the wing the operator is in does not change when they open a section's
   // page. (The focus route is a pinned path, not a wing's — see PINNED_PATHS.)
   "/documents/daily-journal": "home",
+  "/documents/about-me": "home",
   "/personnel": "home",
   // Images moved from Define to Home: the picture library is part of what the
   // operator already has, not part of what they are defining. The route is

@@ -128,7 +128,8 @@ type Row = {
 type Link = { label: string; href: string | null; icon: boolean; active: boolean };
 /**
  * The Documents section in the Home wing: the row that opens the library, its
- * fold, and the pages the fold holds. The journal is the last of them now.
+ * fold, and the pages the fold holds. The journal is the first of them now —
+ * About Me sits under it.
  */
 type SectionPage = {
   label: string;
@@ -644,8 +645,8 @@ describe("daily note ui e2e", () => {
     );
     assert.equal(
       report.checks.documentsFold.reopenedPages,
-      1,
-      "reopening the Documents section did not draw its page",
+      2,
+      "reopening the Documents section did not draw its pages",
     );
 
     // Pins, chat context and stored page links all kept naming /notes.

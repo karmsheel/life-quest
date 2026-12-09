@@ -1498,44 +1498,4 @@ body.is-task-dragging * {
   font-size: 0.9rem;
 }
 
-/* —— Settings: About me —— */
-.settings-about {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: 40rem;
-}
-
-.settings-about__title {
-  margin: 0;
-  font-size: 1.1rem;
-}
-
-.settings-about__hint {
-  margin: 0;
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-
-.settings-about__textarea {
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  padding: 0.5rem 0.6rem;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: 0.9rem;
-  min-height: 8rem;
-  resize: vertical;
-}
-
-.settings-about__actions {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.settings-about__saved {
-  font-size: 0.8rem;
-}
 

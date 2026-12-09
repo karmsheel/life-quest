@@ -14,7 +14,6 @@ import {
   Smartphone,
   Sparkles,
   Type,
-  User,
 } from "lucide-react";
 
 export type SettingsViewId =
@@ -31,7 +30,6 @@ export type SettingsViewId =
   | "questions"
   | "decisions"
   | "updates"
-  | "about"
   | "developer";
 
 export interface SettingsSection {
@@ -264,12 +262,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     label: "Updates",
     icon: RefreshCw,
     keywords: ["update", "updates", "version", "release", "upgrade", "channel"],
-  },
-  {
-    id: "about",
-    label: "About me",
-    icon: User,
-    keywords: ["about", "me", "profile", "operator", "identity", "who", "name"],
   },
   // Last on purpose: it is a bench, not a setting, and it is the only page here
   // that changes what the app would otherwise show.

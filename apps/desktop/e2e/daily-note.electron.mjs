@@ -1707,7 +1707,7 @@ async function main() {
       `folding the Documents section left the page: route is ${JSON.stringify(checks.documentsFold.closedRoute)}`,
     );
   }
-  if (checks.documentsFold.reopenedOpen !== "true" || checks.documentsFold.reopenedPages !== 1) {
+  if (checks.documentsFold.reopenedOpen !== "true" || checks.documentsFold.reopenedPages !== 2) {
     failure(
       `reopening the Documents section left open=${checks.documentsFold.reopenedOpen} pages=${checks.documentsFold.reopenedPages}`,
     );
