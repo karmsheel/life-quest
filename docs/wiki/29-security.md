@@ -303,6 +303,13 @@ document:
   external links carry `target="_blank" rel="noopener noreferrer"`.
 - DevTools and F12 are development-only; a packaged build has none, because it
   would be the whole preload bridge in a REPL.
+- A value the renderer supplies is not trusted to be a literal once main has to
+  run a command with it. On Windows `hermes` is a `.cmd` shim, so the CLI is
+  spawned through a shell and its argv becomes one `cmd.exe` command line; a chat
+  id therefore has to be one plain `[A-Za-z0-9_.-]` token before a turn starts
+  (`shared/session-id.ts`), and the one place that recovers a paused turn checks
+  it again before spawning. `isSafeProfileName` is the same rule for the profile
+  name that rides the same command line.
 
 ## Images and remote content
 

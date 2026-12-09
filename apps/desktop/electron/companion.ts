@@ -19,6 +19,7 @@ import {
   type HermesProfileInfo,
 } from "./companion-profile.ts";
 import { hermesSpawnSpec } from "./companion-spawn.ts";
+import { isSafeSessionId } from "../shared/session-id.ts";
 import { refreshServedProfile, queryGatewayControl } from "./hermes-control.ts";
 import {
   CONTINUATION_LOST,
@@ -1563,6 +1564,13 @@ const PAUSE_RECOVERY_WINDOW_MS = 30_000;
  * the command reaches the host that is actually serving this vault's profile.
  */
 async function discardLostTurn(sessionId: string): Promise<void> {
+  // The id becomes one argv of a cmd.exe command line — `hermesSpawnSpec` sets
+  // `shell: true` on Windows because `hermes` is a `.cmd` shim — so the sink
+  // checks it itself rather than trusting every caller to have looked. A `&`
+  // here would run a second command as this user.
+  if (!isSafeSessionId(sessionId)) {
+    throw new Error("That chat id cannot be used to recover the turn.");
+  }
   const cli = await whichHermes();
   if (!cli) throw new Error("The Hermes CLI is not on PATH.");
   const home = hermesRoot(process.env, os.homedir());
