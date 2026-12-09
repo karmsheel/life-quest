@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import type { RefObject } from "react";
 import type { Pin } from "@lifequest/vault-core";
 import {
+  TILE_AUTO_MAX_UNITS,
   boardUnitsNeeded,
   boardWidth,
   minTileUnits,
@@ -159,9 +160,18 @@ export function useTileSpans(input: {
       card.style.minHeight = saved[index]?.minHeight ?? "";
     }
 
+    /**
+     * The ceiling on a width the board decided for itself.
+     *
+     * Two cells, or the whole row when the board is only that narrow — a board of
+     * eight tracks has no "two cells" to be half of, and clamping there would be
+     * the same as asking for the row. The operator's own width is not clamped.
+     */
+    const autoMax = Math.max(minUnits, Math.min(TILE_AUTO_MAX_UNITS, tracks));
+
     const units = cards.map((card, index) => {
       const need = needs[index] ?? 0;
-      const floor = unitsNeeded(need, step, gap, minUnits);
+      const floor = Math.min(unitsNeeded(need, step, gap, minUnits), autoMax);
       const id = card.dataset.pinId;
       const target = id === undefined ? undefined : dragged.get(id);
       return target === undefined
@@ -180,6 +190,19 @@ export function useTileSpans(input: {
       const count = units[index];
       const span = widthFollowsContent(card) ? `span ${count}` : "";
       if (card.style.gridColumn !== span) card.style.gridColumn = span;
+
+      /**
+       * Whether the board had to clamp this card, so its content can scroll
+       * instead of spilling or stretching the board. The class is what the sheet
+       * hangs the table's own scroll on; nothing about the pin changes, and a card
+       * the operator widened past the ceiling never wears it.
+       */
+      const clamped =
+        widthFollowsContent(card) &&
+        (needs[index] ?? 0) > widthForUnits(count, step, gap) + 1;
+      if (card.classList.contains("home-pin--clamped") !== clamped) {
+        card.classList.toggle("home-pin--clamped", clamped);
+      }
 
       /**
        * The card's handles, told what they are holding.
@@ -311,7 +334,14 @@ export function useTileSpans(input: {
       contentHeightOf: (pinId) => measured.current.contentHeight.get(pinId) ?? 0,
       minUnitsFor: (pinId) => {
         const found = measured.current;
-        return unitsNeeded(found.need.get(pinId) ?? 0, found.step, found.gap, found.minUnits);
+        // The floor a drag stops at is the content's own need, held to the same
+        // ceiling the board applies: a card whose table wants twelve units may be
+        // dragged in to eight and no further, because at eight it already scrolls
+        // its own content rather than painting outside the frame.
+        return Math.min(
+          unitsNeeded(found.need.get(pinId) ?? 0, found.step, found.gap, found.minUnits),
+          Math.max(found.minUnits, Math.min(TILE_AUTO_MAX_UNITS, found.tracks)),
+        );
       },
       step: () => measured.current.step,
       gap: () => measured.current.gap,

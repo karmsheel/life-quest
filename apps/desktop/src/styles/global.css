@@ -14762,6 +14762,22 @@ button.chat-panel__activity-line:hover {
   color: var(--muted-foreground);
 }
 
+/* A card the board had to clamp — its content wanted more than two cells — keeps
+   its frame and scrolls its widest block inside it. The alternative was the one
+   the operator reported: a table's appetite sized the card, the card took the
+   row, and the rest of the board lost its half. The block scrolls sideways and
+   never paints outside the frame. */
+.home-pin--clamped > .home-card,
+.home-pin--clamped > .view-card {
+  min-width: 0;
+}
+
+.home-pin--clamped .view-card__block,
+.home-pin--clamped .view-card__body {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 /* A view table reads as part of the app: hairline header row, hairline rules,
    the label column sized to its content and the value column right-aligned so
    a column of money can be compared at a glance. */

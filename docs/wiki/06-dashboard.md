@@ -239,6 +239,11 @@ its chat is being created; a refusal prints on the card and starts no chat.
 
 ### Resize a card
 
+0. You do not have to: a card is drawn at the width its content needs, and never
+   wider than two cells of the board. A table that would need more scrolls inside
+   the card's own frame instead of taking the row, so a new card lands small and
+   the board keeps its other half. A width you set yourself is not held to that
+   ceiling.
 1. Open the card's **Card actions** menu (the three-dot control) and choose
    **Edit card**.
 2. Drag the card's right border to set its width, or its bottom border to set

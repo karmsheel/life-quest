@@ -251,6 +251,7 @@ describe("dashboard tile e2e", () => {
         "view:financial:v-ledger",
         "sys:today-practices",
         "view:financial:v-real",
+        "view:financial:v-wide",
       ],
     );
 

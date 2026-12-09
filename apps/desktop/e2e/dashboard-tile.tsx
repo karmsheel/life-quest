@@ -79,6 +79,7 @@ const SEED: Pin[] = [
   { id: "view:financial:v-row", kind: "view", domainSlug: "financial", viewId: "v-row", span: 2 },
   { id: "view:financial:v-ledger", kind: "view", domainSlug: "financial", viewId: "v-ledger", span: 1 },
   { id: "view:financial:v-real", kind: "view", domainSlug: "financial", viewId: "v-real", span: 1 },
+  { id: "view:financial:v-wide", kind: "view", domainSlug: "financial", viewId: "v-wide", span: 1 },
 ];
 
 type HarnessWindow = Window & {
@@ -276,7 +277,17 @@ const VIEW_OPERATOR = savedView("v-real", "Recent transactions", "list", {
   columns: ["date", "payee", "category", "amount"],
 } as Partial<SavedView>);
 
-const VIEWS = [VIEW_LISTING, VIEW_METRIC, VIEW_ROW, VIEW_LEDGER, VIEW_OPERATOR];
+/**
+ * A card whose content genuinely wants more than two cells: six columns, every
+ * one of them a long word. It is the operator's "Spending by month" case in the
+ * shape that hurts — the content answers "the row", and the board must refuse.
+ */
+const VIEW_WIDE = savedView("v-wide", "Year of commitments", "list", {
+  span: 2,
+  columns: ["date", "payee", "category", "account", "reference", "amount"],
+} as Partial<SavedView>);
+
+const VIEWS = [VIEW_LISTING, VIEW_METRIC, VIEW_ROW, VIEW_LEDGER, VIEW_OPERATOR, VIEW_WIDE];
 
 function listResult(
   columns: string[],
@@ -356,6 +367,14 @@ const RUNS: Record<string, ComposedViewRunResult> = {
   "financial::v-real": listResult(
     ["date", "payee", "category", "amount"],
     OPERATOR_ROWS,
+    "amount",
+  ),
+  "financial::v-wide": listResult(
+    ["date", "payee", "category", "account", "reference", "amount"],
+    [
+      ["2026-11-02", "Woolworths Food — Constantia Village", "Groceries and household", "Cheque account", "STATEMENT-2026-11-0042", 1284.55],
+      ["2026-11-03", "The codfather — seafood grill", "Eating out and entertainment", "Credit card", "STATEMENT-2026-11-0043", 642.1],
+    ],
     "amount",
   ),
 };
