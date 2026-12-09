@@ -322,7 +322,7 @@ same menu.
 | Companion brief (`companion-brief`) | The companion's typed items — watch, prompt, ahead, commitment, pattern — in priority order with the reason beneath; items expire and you dismiss them. Seeded first on the board; an empty brief says so |
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** banner when an open goal in the lens is due within seven days or already overdue: the first goal's name (or that name and "N others") and **Dismiss**, which hides it until tomorrow |
-| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count; each task has a tick that marks it done, a title that opens its details, a compact **Area** selector, a bot key that opens a chat with the task's brief already in the composer, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
+| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details, and under it sit the area's colour mark, a compact **Area** selector, a bot key that opens a chat with the task's brief already in the composer, and a delete. Every row has a tick that marks it done, and can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. |
 | Today's practices (`today-practices`) | The active habits from the **Habits** database, one row each with a tick, in attention order (daily, weekly, then alphabetical). A tick appends a dated row to the **Daily practices** log with today's date and the habit's name, and an untick removes only that row; a locked board draws the names with no tick. A missing database, or no active habit, is one quiet line |
 | Pending decisions (`pending-decisions`) | A count, then up to four pending Decisions visible in this lens, linked to the inbox |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
@@ -457,6 +457,13 @@ the review index — are in [`LAWS/RECURRING.md`](../../LAWS/RECURRING.md).
   same brief the Task Manager board's **Send to agent** sends, including the
   project's paragraph. It costs nothing until you send it, and it does not move
   the card: only the agent's own `move_task` on genuine completion does that.
+- The delete beside a row's bot key takes the task off the board, the same
+  `delete_task` the Task Manager's card menu writes and the detail card's
+  **Delete task** runs. It is immediate — a task is a working card, not a
+  record — and the row leaves the card with the group's count following it.
+- The row's controls sit on a second line under the title, not beside it: a
+  title that shares its line with the area picker wraps at roughly half the
+  lane and turns a one-line task into three.
 - A task's detail card — opened from its title — carries **Delete task** at its
   foot. Like the Act card menu, deleting is immediate and writes `delete_task`.
 - A tick on a **Recurring** row is a completion, not a task move: it records the

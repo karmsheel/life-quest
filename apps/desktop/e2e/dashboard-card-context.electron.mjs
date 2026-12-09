@@ -2266,6 +2266,74 @@ async function main() {
       `Life=${JSON.stringify(lifeLens)}`,
   );
 
+  // ── 26. a row is the sentence, then its decisions ────────────────────────
+  // The title owns the row's width, and the area picker, the hand-over and the
+  // delete share the quiet line under it. Measured on the Life lens, where the
+  // card draws every seeded task: two in Today, one in This week.
+  step("task-row");
+  const rowLayout = await win.webContents.executeJavaScript(
+    `(() => {
+       const rows = [...document.querySelectorAll('[data-pin-id="sys:today-week"] .home-task-list > li.home-task-row--task')];
+       return rows.map((row) => {
+         const title = row.querySelector('.home-task-row__title');
+         const body = row.querySelector('.home-task-row__body');
+         const meta = row.querySelector('.home-task-row__meta');
+         const area = row.querySelector('.home-task-row__area');
+         const hand = row.querySelector('.home-task-row__handover');
+         const del = row.querySelector('.home-task-row__delete');
+         const dot = row.querySelector('.home-task-row__dot');
+         const name = (title?.textContent || '').trim().slice(0, 32);
+         if (!title || !body || !meta || !area || !hand || !del) {
+           return {
+             title: name, onMeta: false, titleBelowMeta: false,
+             titleSpansBody: false, areaBeforeActions: false,
+             actionsFlushRight: false, dot: null,
+           };
+         }
+         const t = title.getBoundingClientRect();
+         const b = body.getBoundingClientRect();
+         const m = meta.getBoundingClientRect();
+         const a = area.getBoundingClientRect();
+         const h = hand.getBoundingClientRect();
+         const d = del.getBoundingClientRect();
+         return {
+           title: name,
+           onMeta: meta.contains(area) && meta.contains(hand) && meta.contains(del),
+           titleBelowMeta: t.bottom <= m.top + 1,
+           titleSpansBody: t.width >= b.width - 1,
+           areaBeforeActions: a.right <= h.left + 1 && h.right <= d.left + 1,
+           actionsFlushRight: Math.abs(m.right - d.right) <= 2,
+           dot: dot ? getComputedStyle(dot).backgroundColor : null,
+         };
+       });
+     })()`,
+  );
+  checks.taskRowLayout = rowLayout;
+  const rowsReadTitleFirst =
+    rowLayout.length === 3 &&
+    rowLayout.every(
+      (row) =>
+        row.onMeta &&
+        row.titleBelowMeta &&
+        row.titleSpansBody &&
+        row.areaBeforeActions &&
+        row.actionsFlushRight &&
+        row.dot !== null &&
+        row.dot !== "rgba(0, 0, 0, 0)",
+    );
+  check(
+    "a-task-row-reads-title-then-decisions",
+    rowsReadTitleFirst,
+    `the card's rows read ${JSON.stringify(rowLayout)}; expected each title to own the row's ` +
+      `width with its area, hand-over and delete on the meta line beneath it`,
+  );
+  // The picture of the row: the words on their own line, the three controls on
+  // the line under them, in both lanes.
+  fs.writeFileSync(
+    path.join(artifactsDir, "today-week-rows.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+
   checks.bottomLink = homeCards.todayWeek.bottomLink;
   check(
     "the-card-footer-names-the-kanban",

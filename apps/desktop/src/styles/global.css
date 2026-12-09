@@ -6682,6 +6682,51 @@ a.home-mini-list__link:hover {
   opacity: 0.6;
 }
 
+/* A task on the Dashboard is a receipt line read in two parts: the sentence,
+   then the decisions about it. The sentence takes the row's whole width — with
+   the area picker on its line a long title wrapped to three lines — and the
+   picker, the hand-over and the delete share a quiet line underneath. */
+.home-task-row--task {
+  display: grid;
+  grid-template-columns: 0.95rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.home-task-row__body {
+  min-width: 0;
+}
+
+.home-task-row--task .home-task-row__title {
+  display: block;
+  width: 100%;
+}
+
+.home-task-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.12rem;
+  min-height: 1.25rem;
+}
+
+/* The area's mark: the colour the domain carries in the vault, or the faint ink
+   when the operator never gave it one. Small enough to read as a bullet. */
+.home-task-row__dot {
+  flex: none;
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+}
+
+/* The card's two actions, at the quiet end of the meta line. */
+.home-task-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.08rem;
+  margin-left: auto;
+}
+
 .home-task-row__title {
   font-size: 0.88rem;
   line-height: 1.35;
@@ -6717,57 +6762,76 @@ a.home-mini-list__link:hover {
   outline-offset: 1px;
 }
 
-/* The row's own area selector: small enough to sit on the line without
-   turning it into a form, but wide enough to name a seeded area. */
+/* The row's own area selector: it now sits on the meta line under the words, so
+   it drops the box that used to fight the title for width. It keeps its native
+   arrow — that is the only thing saying the area can be changed from here. */
 .home-task-row__area {
   flex: 0 0 auto;
   max-width: 7rem;
-  margin-left: auto;
-  padding: 0.1rem 0.25rem;
-  border: 1px solid var(--border-soft);
+  margin: 0;
+  padding: 0 0.08rem;
+  border: 0;
   border-radius: var(--radius-xs);
-  background: var(--bg-subtle);
+  background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   cursor: pointer;
 }
 
-/* The card's hand-over control: quiet until the row is looked at, because it is
-   the card's second action after the tick and must not out-shout the title. It
-   sits on the row's trailing edge beside the area picker, so the eye finds both
-   "where this work belongs" controls in one place. */
-.home-task-row__handover {
+.home-task-row__area:hover {
+  color: var(--fg);
+}
+
+/* The card's two actions share the meta line's trailing edge, quiet until the
+   row is looked at: the hand-over takes the accent, the delete the destructive
+   ink. Neither out-shouts the sentence above them. */
+.home-task-row__handover,
+.home-task-row__delete {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin: 0.02rem 0 0;
+  width: 1.3rem;
+  height: 1.3rem;
   padding: 0;
-  border: 1px solid var(--border-soft);
+  border: 0;
   border-radius: var(--radius-xs);
-  background: var(--bg-subtle);
-  color: var(--text-dim, var(--muted));
+  background: none;
+  color: var(--muted);
+  opacity: 0.6;
   cursor: pointer;
   transition:
     color 120ms ease,
-    border-color 120ms ease,
-    background 120ms ease;
+    background 120ms ease,
+    opacity 120ms ease;
+}
+
+.home-task-row:hover .home-task-row__handover,
+.home-task-row:hover .home-task-row__delete,
+.home-task-row__handover:focus-visible,
+.home-task-row__delete:focus-visible {
+  opacity: 1;
 }
 
 .home-task-row__handover:hover {
   color: var(--accent);
-  border-color: var(--accent);
+  background: var(--bg-fill-tertiary);
 }
 
-.home-task-row__handover:focus-visible {
+.home-task-row__delete:hover {
+  color: var(--destructive);
+  background: var(--bg-fill-tertiary);
+}
+
+.home-task-row__handover:focus-visible,
+.home-task-row__delete:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-.home-task-row__handover:disabled {
+.home-task-row__handover:disabled,
+.home-task-row__delete:disabled {
   cursor: progress;
   opacity: 0.45;
 }

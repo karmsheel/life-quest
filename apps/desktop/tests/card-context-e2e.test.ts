@@ -180,6 +180,7 @@ describe("dashboard card context e2e", () => {
       "the-recurring-heading-carries-its-link",
       "the-card-footer-names-the-kanban",
       "an-area-lens-filters-the-task-lanes",
+      "a-task-row-reads-title-then-decisions",
       "the-card-menu-hides-until-hover",
       "a-row-drags-into-this-week",
       "a-row-drags-back-into-today",
@@ -812,6 +813,46 @@ describe("dashboard card context e2e", () => {
       "the Life lens did not show the whole board again",
     );
     assert.equal(areaFilter.life.titles.length, 3, "the Life lens lost a task");
+
+    // ── a row is the sentence, then its decisions ──────────────────────────
+    // The title owns the row's width and the area, the hand-over and the delete
+    // sit on the meta line under it, in that order, flush with the row's end.
+    const taskRowLayout = report.checks.taskRowLayout as {
+      title: string;
+      onMeta: boolean;
+      titleBelowMeta: boolean;
+      titleSpansBody: boolean;
+      areaBeforeActions: boolean;
+      actionsFlushRight: boolean;
+      dot: string | null;
+    }[];
+    assert.equal(taskRowLayout.length, 3, "the card did not draw all three seeded rows");
+    for (const row of taskRowLayout) {
+      assert.ok(
+        row.onMeta,
+        `row "${row.title}" did not put its area and actions on the meta line`,
+      );
+      assert.ok(
+        row.titleBelowMeta,
+        `row "${row.title}" let its title share a line with the controls`,
+      );
+      assert.ok(
+        row.titleSpansBody,
+        `row "${row.title}" did not give the title the row's width`,
+      );
+      assert.ok(
+        row.areaBeforeActions,
+        `row "${row.title}" ordered its meta controls wrongly`,
+      );
+      assert.ok(
+        row.actionsFlushRight,
+        `row "${row.title}" left its actions floating away from the meta line's end`,
+      );
+      assert.ok(
+        row.dot !== null && row.dot !== "rgba(0, 0, 0, 0)",
+        `row "${row.title}" drew no area mark`,
+      );
+    }
 
     const tick = report.checks.taskTick as {
       commands: unknown[];
