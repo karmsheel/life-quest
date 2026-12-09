@@ -1424,6 +1424,48 @@
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
+/* The document is one page: the title is its first row and the prose follows
+   inside the same sheet. The paper owns the border, the fill and the scroll;
+   the editor inside it is plain prose, so the box is not drawn twice. */
+.ideal-state--shelf .ideal-state__paper {
+  display: flex;
+  flex-direction: column;
+  min-height: 32rem;
+  max-height: min(80vh, 68rem);
+  overflow: hidden;
+  padding: 1.15rem 1.35rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.ideal-state--shelf .ideal-state__paper:focus-within {
+  border-color: var(--border-strong);
+}
+
+.ideal-state--shelf .ideal-state__paper .ideal-state__title-field {
+  padding-bottom: 0.65rem;
+}
+
+.ideal-state--shelf .ideal-state__paper .ideal-state__title {
+  padding: 0;
+}
+
+.ideal-state--shelf .ideal-state__paper .ideal-state__editor {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ideal-state--shelf .ideal-state__paper .note-live {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: auto;
+}
+
 /* The document is the journal's viewer: a 48rem column, the name as a quiet
    heading-scale field, and the note box at the journal's height. */
 .ideal-state--shelf .ideal-state__title-field {

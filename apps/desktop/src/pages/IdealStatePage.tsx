@@ -720,29 +720,33 @@ export default function IdealStatePage() {
                 void flush();
               }}
             >
-              <div className="ideal-state__title-field">
-                <input
-                  ref={titleRef}
-                  className="ideal-state__title"
-                  data-testid="ideal-state-title"
-                  value={title}
-                  onChange={(event) => onTitleChange(event.target.value)}
-                  aria-label="Document title"
-                  spellCheck={false}
-                />
-              </div>
+              {/* The title is the document's first row, inside its page, not a
+                  field floating above the paper. */}
+              <div className="ideal-state__paper">
+                <div className="ideal-state__title-field">
+                  <input
+                    ref={titleRef}
+                    className="ideal-state__title"
+                    data-testid="ideal-state-title"
+                    value={title}
+                    onChange={(event) => onTitleChange(event.target.value)}
+                    aria-label="Document title"
+                    spellCheck={false}
+                  />
+                </div>
 
-              <div className="ideal-state__editor">
-                <LiveMarkdownEditor
-                  testId="ideal-state-editor"
-                  value={body}
-                  onChange={onBodyChange}
-                  slug={`ideal-state-${selectedId ?? "new"}`}
-                  ariaLabel={
-                    titleBlank ? "Ideal state document" : `Ideal state: ${title}`
-                  }
-                  autoFocusEmpty={!isNew}
-                />
+                <div className="ideal-state__editor">
+                  <LiveMarkdownEditor
+                    testId="ideal-state-editor"
+                    value={body}
+                    onChange={onBodyChange}
+                    slug={`ideal-state-${selectedId ?? "new"}`}
+                    ariaLabel={
+                      titleBlank ? "Ideal state document" : `Ideal state: ${title}`
+                    }
+                    autoFocusEmpty={!isNew}
+                  />
+                </div>
               </div>
 
               <div className="ideal-state__footer">
