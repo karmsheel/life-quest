@@ -88,6 +88,12 @@ const view = JSON.parse(fs.readFileSync(path.join(here, "fixtures/decision-view.
 const libraryDomains = JSON.parse(
   fs.readFileSync(path.join(here, "fixtures/decision-library-domains.json"), "utf8"),
 );
+// A project update that rewrites one paragraph of its Notes: the reported card —
+// a long body whose change is a few words — so the diff, not a pair of columns,
+// is what the operator answers.
+const projectNotes = JSON.parse(
+  fs.readFileSync(path.join(here, "fixtures/decision-project-notes.json"), "utf8"),
+);
 
 /** Everything an operator can read, minus the collapsed "Exact proposal". */
 const READABLE = `(() => {
@@ -103,27 +109,47 @@ const READABLE = `(() => {
   return { readable, exactPayload: source ? source.textContent : null };
 })()`;
 
+/**
+ * One change row as the operator reads it: the field's name beside the value it
+ * takes, or — for prose — the diff block that carries the whole before and
+ * after, since a diff does not print two side-by-side cells.
+ */
+const READ_FIELDS = `
+  const readFields = (root) =>
+    Array.from(root.querySelectorAll("[data-decision-field]")).map((el) => {
+      const name = el.querySelector(".decision-field__name, .decision-diff__name");
+      if (el.classList.contains("decision-diff")) {
+        return {
+          field: text(name),
+          fieldTitle: name ? name.getAttribute("title") : null,
+          cells: [
+            { text: el.getAttribute("data-was") ?? "", title: null },
+            { text: el.getAttribute("data-now") ?? "", title: null }
+          ]
+        };
+      }
+      const cells = Array.from(
+        el.querySelectorAll(".decision-field__was, .decision-field__now"),
+      ).map((cell) => ({
+        text: text(cell),
+        title: cell.querySelector("[title]") ? cell.querySelector("[title]").getAttribute("title") : null
+      }));
+      return { field: text(name), fieldTitle: name ? name.getAttribute("title") : null, cells };
+    });
+`;
+
 const SAMPLE = `(() => {
   const text = (el) => ((el && el.textContent) || "").trim();
   const read = ${READABLE};
-  const rows = Array.from(document.querySelectorAll(".decision-fields tbody tr")).map((tr) => {
-    const th = tr.querySelector("th");
-    return {
-      field: text(th),
-      fieldTitle: th ? th.getAttribute("title") : null,
-      cells: Array.from(tr.querySelectorAll("td")).map((td) => ({
-        text: text(td),
-        title: td.querySelector("[title]") ? td.querySelector("[title]").getAttribute("title") : null
-      }))
-    };
-  });
+  ${READ_FIELDS}
+  const rows = readFields(document.querySelector(".decision-change") ?? document);
   const inbox = document.querySelector(".decisions-inbox");
   return {
     viewport: { width: window.innerWidth, height: window.innerHeight },
     inboxWidth: inbox ? Math.round(inbox.getBoundingClientRect().width) : null,
     lead: text(document.querySelector(".decision-lead")),
     rows,
-    changedRows: document.querySelectorAll(".decision-row--changed").length,
+    changedRows: document.querySelectorAll(".decision-field--changed").length,
     unchangedSummary: text(document.querySelector(".decision-unchanged summary")) || null,
     readable: read.readable,
     exactPayload: read.exactPayload
@@ -173,24 +199,16 @@ const SAMPLE_MAPPING = `(() => {
   };
 })()`;
 
-/** A batch insert: one card lead, then one after-only table per row. */
+/** A batch insert: one card lead, then one after-only list of fields per row. */
 const SAMPLE_BATCH = `(() => {
   const text = (el) => ((el && el.textContent) || "").trim();
   const read = ${READABLE};
+  ${READ_FIELDS}
   const sections = Array.from(document.querySelectorAll(".decision-section")).map((section) => ({
     lead: text(section.querySelector(".decision-lead")),
-    columns: Array.from(section.querySelectorAll("table.decision-fields thead th")).map((th) => text(th)),
-    rows: Array.from(section.querySelectorAll("table.decision-fields tbody tr")).map((tr) => {
-      const th = tr.querySelector("th");
-      return {
-        field: text(th),
-        fieldTitle: th ? th.getAttribute("title") : null,
-        cells: Array.from(tr.querySelectorAll("td")).map((td) => ({
-          text: text(td),
-          title: td.querySelector("[title]") ? td.querySelector("[title]").getAttribute("title") : null
-        }))
-      };
-    })
+    // An insert has no before state: no row may print the value it replaced.
+    hasBefore: section.querySelectorAll(".decision-field__was").length > 0,
+    rows: readFields(section)
   }));
   const inbox = document.querySelector(".decisions-inbox");
   return {
@@ -242,6 +260,29 @@ const SAMPLE_DOMAIN = `(() => {
     current: panes.length > 1 ? text(panes[0]) : null,
     proposed: panes.length > 0 ? text(panes[panes.length - 1]) : null,
     hasExactProposal: !!document.querySelector(".decision-source")
+  };
+})()`;
+
+const SAMPLE_DIFF = `(() => {
+  const text = (el) => ((el && el.textContent) || "").trim();
+  const block = document.querySelector(".decision-diff");
+  return {
+    lead: text(document.querySelector(".decision-lead")),
+    hasDiff: !!block,
+    field: text(block && block.querySelector(".decision-diff__name")),
+    stat: text(block && block.querySelector(".decision-diff__stat")),
+    added: text(block && block.querySelector(".decision-diff__plus")),
+    removed: text(block && block.querySelector(".decision-diff__minus")),
+    addLines: Array.from(document.querySelectorAll(".decision-diff__line--add")).map(text),
+    delLines: Array.from(document.querySelectorAll(".decision-diff__line--del")).map(text),
+    inserted: Array.from(document.querySelectorAll(".decision-diff__ins")).map(text),
+    deleted: Array.from(document.querySelectorAll(".decision-diff__del")).map(text),
+    gaps: Array.from(document.querySelectorAll(".decision-diff__gap summary")).map(text),
+    unchangedSummary: text(document.querySelector(".decision-unchanged summary")) || null,
+    // The card this replaced was a table with Field / Now / Proposed columns.
+    hasTable: !!document.querySelector(".decision-change table"),
+    headers: Array.from(document.querySelectorAll(".decision-change thead th")).map(text),
+    readable: text(document.querySelector(".decision-proposal"))
   };
 })()`;
 
@@ -582,15 +623,10 @@ async function main() {
       `the batch tables read ${JSON.stringify(checks.batchLeads)}, expected ${JSON.stringify(wantBatchLeads)}`,
     );
   }
-  // An insert has no before state, so no table may offer a "Now" column.
-  checks.batchColumns = batchRaw.sections.map((section) => section.columns);
-  batchRaw.sections.forEach((section, index) => {
-    if (JSON.stringify(section.columns) !== JSON.stringify(["Field", "Proposed"])) {
-      failure(
-        `batch row ${index + 1} rendered ${JSON.stringify(section.columns)}, expected an after-only table`,
-      );
-    }
-  });
+  checks.batchBeforeCells = batchRaw.sections.map((section) => section.hasBefore);
+  if (checks.batchBeforeCells.some(Boolean)) {
+    failure("an after-only card printed a value the insert did not replace");
+  }
   // A cell the row does not carry is not a field: rows 2 and 3 have an empty
   // `notes` / `source_file`, and neither may read as an empty field.
   checks.batchFields = batchRaw.sections.map((section) => section.rows.map((row) => row.field));
@@ -863,6 +899,71 @@ async function main() {
     failure("a prose note card grew an exact-proposal payload");
   }
 
+  // ── a project's Notes: the change is the lines, not two columns ──────────
+  // Last on purpose: the rig screenshots whatever it rendered most recently, and
+  // this is the card the complaint came from — a long body whose one paragraph
+  // was reworded, which the Field/Now/Proposed table made the reader diff by eye.
+  const notes = await render(
+    win,
+    projectNotes.target,
+    projectNotes.body,
+    projectNotes.previous,
+    SAMPLE_DIFF,
+    "project notes",
+  );
+  checks.notesLead = notes.lead;
+  checks.notesHasDiff = notes.hasDiff;
+  checks.notesField = notes.field;
+  checks.notesStat = notes.stat;
+  checks.notesAddLines = notes.addLines;
+  checks.notesDelLines = notes.delLines;
+  checks.notesInserted = notes.inserted;
+  checks.notesGaps = notes.gaps;
+  checks.notesUnchanged = notes.unchangedSummary;
+  checks.notesHadTable = notes.hasTable;
+  checks.notesHeaders = notes.headers;
+
+  // The one line says what the change does: the field that moved and how far.
+  if (!/^Update this project\. Notes: 1 line added, 1 removed; Progress: 35% → 40%\.$/.test(notes.lead)) {
+    failure(`the notes lead read ${JSON.stringify(notes.lead)}, expected the field and its edit`);
+  }
+  if (!notes.hasDiff) failure("a long Notes body is not drawn as a diff");
+  if (notes.field !== "Notes") {
+    failure(`the diff is labelled ${JSON.stringify(notes.field)}, expected "Notes"`);
+  }
+  if (notes.stat !== "+1−1") {
+    failure(`the diff counts read ${JSON.stringify(notes.stat)}, expected "+1 −1"`);
+  }
+  // The paragraph that moved is one line out and one line in, and the words that
+  // actually moved are marked inside it — the whole point of a diff over columns.
+  if (notes.delLines.length !== 1 || notes.addLines.length !== 1) {
+    failure(
+      `the diff drew ${notes.delLines.length} removals and ${notes.addLines.length} additions, expected one of each`,
+    );
+  }
+  if (!notes.delLines.some((line) => line.includes("filling so it becomes"))) {
+    failure(`the removed line does not read the old paragraph: ${JSON.stringify(notes.delLines)}`);
+  }
+  if (!notes.addLines.some((line) => line.includes("filling LifeQuest so it becomes"))) {
+    failure(`the added line does not read the new paragraph: ${JSON.stringify(notes.addLines)}`);
+  }
+  if (JSON.stringify(notes.inserted.map((text) => text.trim())) !== JSON.stringify(["LifeQuest"])) {
+    failure(
+      `the words marked inserted read ${JSON.stringify(notes.inserted)}, expected the one clause that moved`,
+    );
+  }
+  // Prose the proposal did not touch is folded away, and the field that did not
+  // move is not drawn as a change.
+  if (!notes.gaps.some((gap) => /unchanged lines?$/.test(gap))) {
+    failure(`the diff folded nothing away: ${JSON.stringify(notes.gaps)}`);
+  }
+  if (notes.unchangedSummary !== "1 unchanged field") {
+    failure(`the unchanged disclosure reads ${JSON.stringify(notes.unchangedSummary)}, expected one field`);
+  }
+  if (notes.hasTable || notes.headers.length > 0) {
+    failure(`the card still draws a ${JSON.stringify(notes.headers)} table`);
+  }
+
   checks.consoleErrors = consoleErrors;
 
   const report = {
@@ -875,6 +976,7 @@ async function main() {
       "fixtures/decision-custom-fields.json",
       "fixtures/decision-view.json",
       "fixtures/decision-library-domains.json",
+      "fixtures/decision-project-notes.json",
     ],
     viewport: resolved.viewport,
     checks,
@@ -893,6 +995,7 @@ async function main() {
     viewRaw,
     viewResolved,
     libraryDomains: libraryDomainsCard,
+    projectNotes: notes,
   };
 
   fs.mkdirSync(artifactsDir, { recursive: true });
@@ -900,6 +1003,10 @@ async function main() {
     path.join(artifactsDir, "decision-body.json"),
     `${JSON.stringify(report, null, 2)}\n`,
   );
+  // The commit waited on is React's, not the compositor's: capturing straight
+  // after it can photograph the previous card. The artifact must show the state
+  // the run ends on — the Notes diff — so let it paint first.
+  await new Promise((resolve) => setTimeout(resolve, 250));
   const image = await win.webContents.capturePage();
   fs.writeFileSync(path.join(artifactsDir, "decision-body.png"), image.toPNG());
 

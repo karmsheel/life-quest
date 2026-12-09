@@ -70,7 +70,8 @@ settings sheet instead of a smaller menu.
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
    Daily, Weekly, Monthly, Quarterly and Yearly.
    A row with pages inside it is a **section**: **Documents** opens the library and its
-   chevron folds the pages in the library's space — the **Daily Journal** — in and out.
+   chevron folds the pages in the library's space — the **Daily Journal** and **About Me** —
+   in and out.
    Arriving on one of its pages opens the section, so the lit row is always one you can
    see. The chevron folds without leaving the page you are on. Leaving the section for a
    page it does not hold folds it automatically, and walking back into it opens it again;

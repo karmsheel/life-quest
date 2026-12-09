@@ -153,7 +153,7 @@ describe("turn proposals inspector", () => {
     ]);
     assert.ok(row, "the database proposal did not render");
     assert.equal(row.title, "Transactions row — Woolworths");
-    assert.equal(row.lead, "Update a row in Transactions. 1 field would change.");
+    assert.equal(row.lead, "Update a row in Transactions. Amount: 42.5 → 45.");
     assert.deepEqual(row.fields[0], ["Amount", "42.5", "45"]);
     assert.ok(
       report.opened.reads > report.atRest.reads,

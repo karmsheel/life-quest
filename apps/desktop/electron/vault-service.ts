@@ -286,6 +286,7 @@ import {
   clearAdapterSecret,
 } from "./secrets.js";
 import { storedKeyRefusal } from "../shared/pi-endpoint.ts";
+import { isSafeSessionId } from "../shared/session-id.ts";
 import {
   dropInvite,
   ensureCompanionToken,
@@ -2627,6 +2628,14 @@ export async function companionChatStreamWithPack(
   receiptRelPath?: string | null,
   attachmentRequests?: TurnAttachmentRequest[] | null,
 ): Promise<ChatStreamOutcome> {
+  // The id arrives from the renderer and ends up on a cmd.exe command line when
+  // a paused turn is recovered (`companion.ts`, `discardLostTurn`), so it is
+  // refused here — before a receipt is taken out of its slot, before the vault
+  // is opened, before anything is sent. A chat whose id is not one plain token
+  // is not a chat this app can continue.
+  if (!isSafeSessionId(sessionId)) {
+    return { ok: false, error: "This chat's id is not valid, so nothing was sent." };
+  }
   // The slot is the only source of the image, so a turn that names a receipt
   // main is not holding is refused rather than sent as a text-only turn the
   // operator would read as "the agent ignored my photo".

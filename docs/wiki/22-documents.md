@@ -18,6 +18,10 @@ the left and one editor on the right.
   and **Earlier notes**. The bottom shelf's own **Daily Journal** row is quick
   access to today's note in focus mode over whatever page you are on, not this page;
   see [The Daily Journal](./16-daily-journal.md).
+- Under it sits **About Me**, at `/documents/about-me`: the one note about you,
+  the text the companion reads on every turn as lifestyle context. It is a page
+  you write at length, saved on its own the way the journal is, and it is no
+  longer a Settings tab; it is described under [About Me](#about-me) below.
 - The tree groups **Notes**, **Ideal State**, **Projects**, and **Doctrine**.
   Doctrine is nested by area, and each file keeps the kind name (Beliefs &
   Premise, Vision & Desire, Purpose, Strategy (How)).
@@ -26,8 +30,8 @@ the left and one editor on the right.
 - **+** creates a library note titled **Untitled**. Ideal State, projects, and
   doctrine appear here when they are created on their own pages. Opening one
   edits that same file.
-- There is no per-note route. The Daily Journal is a page in the section rather than a
-  file in the tree, and review periods are not in the tree.
+- There is no per-note route. The Daily Journal and About Me are pages in the
+  section rather than files in the tree, and review periods are not in the tree.
 - When a note or a doctrine file is open, its actions live in one three-dot menu
   at the page's top right, with the lock badge beside it. A note's menu is
   labelled **Note actions**.
@@ -128,6 +132,32 @@ foreign page.
 It asks first: **Delete note** — *The note is hidden from the library. Its file
 stays in the vault.* Confirming hides the note from the list; the markdown file
 is not erased.
+
+## About Me
+
+**About Me** is the one note about you: who you are, the constraints you work
+under, and the rhythms you keep. The companion reads it on every turn as
+lifestyle context — it is context, not a command surface — and it is the same
+text the agent sees in its instructions. It sits under **Daily Journal** in the
+Documents group, at `/documents/about-me`.
+
+- The page opens with the grey **About Me** eyebrow, the title, and one line
+  saying what the note is for: *The companion reads this on every turn as
+  lifestyle context, not as a command surface: who you are, the constraints you
+  work under, and the rhythms you keep.*
+- The note is written in the studio's one note box, rendered as you leave a
+  paragraph. There is no Save button: it writes about 700 ms after you stop
+  typing and when the pointer leaves the box. The line under the box says
+  **Saving…**, then **Saved** — or *Changes save on their own.* before the first
+  write. Ctrl/Cmd+S is the same write.
+- The text is stored at `.lifequest/about.md` in the vault, written through the
+  map's own `setAboutMe` command. A change written to the file from outside the
+  page — by an agent, or in another window — appears in the box unless you are
+  mid-edit; your typing wins on the next save.
+- Empty is valid. A vault with no `about.md` opens an empty box, and an empty
+  note is what the companion is told: there is no about-me line to read.
+- It was a **Settings** tab before it was a page. Nothing else about it changed:
+  the file, the command and the sentence the companion receives are the same.
 
 ## The screen
 

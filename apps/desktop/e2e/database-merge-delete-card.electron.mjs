@@ -91,14 +91,14 @@ const SAMPLE_CARD = `(() => {
   const read = ${READABLE};
   const proposal = document.querySelector(".decision-proposal");
   const leads = Array.from(document.querySelectorAll(".decision-proposal .decision-lead")).map(text);
-  const rows = Array.from(document.querySelectorAll(".decision-proposal table.decision-fields tbody tr")).map((tr) => {
-    const th = tr.querySelector("th");
+  const rows = Array.from(document.querySelectorAll(".decision-proposal [data-decision-field]")).map((el) => {
+    const name = el.querySelector(".decision-field__name, .decision-diff__name");
     return {
-      field: text(th),
-      fieldTitle: th ? th.getAttribute("title") : null,
-      cells: Array.from(tr.querySelectorAll("td")).map((td) => ({
-        text: text(td),
-        title: td.querySelector("[title]") ? td.querySelector("[title]").getAttribute("title") : null
+      field: text(name),
+      fieldTitle: name ? name.getAttribute("title") : null,
+      cells: Array.from(el.querySelectorAll(".decision-field__was, .decision-field__now")).map((cell) => ({
+        text: text(cell),
+        title: cell.querySelector("[title]") ? cell.querySelector("[title]").getAttribute("title") : null
       }))
     };
   });
@@ -114,6 +114,8 @@ const SAMPLE_CARD = `(() => {
     columns: Array.from(
       document.querySelectorAll(".decision-proposal table.decision-fields thead th"),
     ).map(text),
+    // A before-only row prints one value, the one it removes.
+    cellCounts: rows.map((row) => row.cells.length),
     rows,
     readable: read.readable,
     exactPayload: read.exactPayload
@@ -251,11 +253,12 @@ async function main() {
     failure(`delete lead read "${deleteCard.lead}", expected "${wantDeleteLead}"`);
   }
 
-  // The card is a before-only facts table: a delete has no after state.
-  checks.deleteColumns = deleteCard.columns;
-  if (!sameJson(deleteCard.columns, ["Field", "Now"])) {
+  // The card prints the rows going, and no value they take: a delete has no
+  // after state.
+  checks.deleteCellCounts = deleteCard.cellCounts;
+  if (!deleteCard.cellCounts.every((count) => count === 1)) {
     failure(
-      `delete card columns read ${JSON.stringify(deleteCard.columns)}, expected a before-only table`,
+      `delete card rows read ${JSON.stringify(deleteCard.cellCounts)} values each, expected the value it removes only`,
     );
   }
   const deleteField = (field) => deleteCard.rows.find((row) => row.field === field);
@@ -306,10 +309,10 @@ async function main() {
     failure(`merge lead read "${mergeCard.lead}", expected "${wantMergeLead}"`);
   }
 
-  checks.mergeColumns = mergeCard.columns;
-  if (!sameJson(mergeCard.columns, ["Field", "Now"])) {
+  checks.mergeCellCounts = mergeCard.cellCounts;
+  if (!mergeCard.cellCounts.every((count) => count === 1)) {
     failure(
-      `merge card columns read ${JSON.stringify(mergeCard.columns)}, expected a before-only table`,
+      `merge card rows read ${JSON.stringify(mergeCard.cellCounts)} values each, expected the count it removes only`,
     );
   }
   checks.mergeSourceCount = mergeCard.rows.length;

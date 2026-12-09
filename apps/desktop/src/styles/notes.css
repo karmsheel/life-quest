@@ -1271,6 +1271,342 @@
   color: var(--danger);
 }
 
+/* —— The shelf: Ideal State's document library as a mini sidebar ——
+   The library comes off the page and stands against the rail as a second, thinner
+   sidebar: same mat, one hairline on its trailing edge, rounded on the side that
+   faces the page. Its top is the wing switcher's top and its bottom the divider
+   above the Log — rail facts the page measures at runtime (`--shelf-top`,
+   `--shelf-height`, `--shelf-left`), so a folded rail or a shorter window keeps
+   the column hanging off the rail instead of guessing at its geometry.
+
+   The page column starts after it: the header, the error line and the document
+   all sit on the journal's 48rem column, centred in the room the sidebar leaves. */
+.ideal-state--shelf {
+  width: 100%;
+  /* The breakpoint is the page's width, not the window's: with the dock open a
+     wide window can still leave a narrow page. */
+  container-type: inline-size;
+}
+
+.ideal-state--shelf .ideal-state__layout {
+  position: relative;
+  display: block;
+  margin: calc(-1 * var(--density-pad-page-y))
+    calc(-1 * var(--density-pad-page-x));
+  /* The fixed sidebar's column: the document column starts after it. */
+  padding-left: 13.5rem;
+  min-height: calc(100vh - var(--window-titlebar-height));
+}
+
+/* The workspace is only a grouping now: its children flow under the fixed
+   sidebar instead of sitting in a split of their own. */
+.ideal-state--shelf .ideal-state__workspace {
+  display: contents;
+}
+
+.ideal-state--shelf .ideal-state__header {
+  width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+  margin-inline: auto;
+  /* One clear line between the page's lead and the top of the document. */
+  padding: var(--density-pad-page-y) 0 1.5rem;
+}
+
+.ideal-state--shelf .ideal-state__layout > .form-error {
+  width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+  margin-inline: auto;
+  padding: 0;
+}
+
+.ideal-state--shelf .ideal-state__compose {
+  width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+  margin-inline: auto;
+  padding: 0 0 var(--density-pad-page-bottom);
+}
+
+.ideal-state--shelf .ideal-state__history {
+  position: fixed;
+  left: var(--shelf-left, 0px);
+  top: var(--shelf-top, var(--window-titlebar-height));
+  z-index: 12;
+  width: 13.5rem;
+  height: var(--shelf-height, calc(100vh - var(--window-titlebar-height)));
+  overflow: auto;
+  margin: 0;
+  padding: 0.85rem 0.55rem 1rem;
+  border: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+  box-shadow: none;
+}
+
+.ideal-state--shelf .ideal-state__history-heading {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  padding: 0 0.45rem 0.4rem;
+}
+
+.ideal-state__library-heading {
+  margin: 0;
+}
+
+/* The library's name is the toggle: one quiet row that folds the list away and
+   brings it back, in the mini sidebar and in the narrow strip alike. */
+.ideal-state__library-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ideal-state__library-toggle:hover {
+  color: var(--fg);
+}
+
+.ideal-state__library-toggle:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ideal-state__library-caret {
+  flex: none;
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.ideal-state__library-caret--open {
+  transform: rotate(90deg);
+}
+
+.ideal-state--shelf .ideal-state__new {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.68rem;
+}
+
+/* The mini sidebar is a list, not a table: the column headings have nothing to
+   head in one narrow column, and each row stacks its title over its stamp. */
+.ideal-state--shelf .ideal-state__history-head {
+  display: none;
+}
+
+.ideal-state--shelf .ideal-state__history-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.05rem;
+  padding: 0.35rem 1.35rem 0.35rem 0.45rem;
+  align-items: start;
+}
+
+.ideal-state--shelf .ideal-state__history-title {
+  font-size: 0.78rem;
+}
+
+.ideal-state--shelf .ideal-state__history-edited {
+  font-size: 0.66rem;
+  line-height: 1.2;
+}
+
+/* The document in front is lit in the sidebar, not only in the paper: one tinted
+   row says which of the list the page is showing. */
+.ideal-state--shelf .ideal-state__history-row[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* The document is one page: the title is its first row and the prose follows
+   inside the same sheet. The paper owns the border, the fill and the scroll;
+   the editor inside it is plain prose, so the box is not drawn twice. */
+.ideal-state--shelf .ideal-state__paper {
+  display: flex;
+  flex-direction: column;
+  min-height: 32rem;
+  max-height: min(80vh, 68rem);
+  overflow: hidden;
+  padding: 1.15rem 1.35rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.ideal-state--shelf .ideal-state__paper:focus-within {
+  border-color: var(--border-strong);
+}
+
+.ideal-state--shelf .ideal-state__paper .ideal-state__title-field {
+  padding-bottom: 0.65rem;
+}
+
+.ideal-state--shelf .ideal-state__paper .ideal-state__title {
+  padding: 0;
+}
+
+.ideal-state--shelf .ideal-state__paper .ideal-state__editor {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ideal-state--shelf .ideal-state__paper .note-live {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: auto;
+}
+
+/* The document is the journal's viewer: a 48rem column, the name as a quiet
+   heading-scale field, and the note box at the journal's height. */
+.ideal-state--shelf .ideal-state__title-field {
+  align-items: center;
+}
+
+.ideal-state--shelf .ideal-state__title {
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.ideal-state--shelf .ideal-state__title:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.ideal-state--shelf .ideal-state__editor .note-live {
+  min-height: 32rem;
+  max-height: min(80vh, 68rem);
+}
+
+/* Under the shelf's own breakpoint the library stops being a column: it sits
+   under the page heading, in the document's own column, as one bordered card
+   whose heading folds the list away. */
+/* —— The folded library ——
+   Folded on a wide page, the column leaves entirely: the document takes the whole
+   sheet and re-centres, and one narrow tab on the rail's edge reopens it. The
+   tab is the rail's own mat with a hairline on its trailing edge and rounded
+   corners, so it reads as a small flap of the sidebar rather than a control
+   floating over the page. */
+@container (min-width: 70rem) {
+  .ideal-state--shelf.ideal-state--library-closed .ideal-state__layout {
+    padding-left: 0;
+  }
+
+  .ideal-state--shelf.ideal-state--library-closed .ideal-state__history {
+    display: none;
+  }
+}
+
+.ideal-state__library-tab {
+  position: fixed;
+  left: var(--shelf-left, 0px);
+  top: var(--shelf-top, var(--window-titlebar-height));
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  padding: 0.9rem 0;
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* The word turns a quarter to the left and reads bottom-to-top: the tab's whole
+   width is one line of chrome. */
+.ideal-state__library-tab span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.ideal-state__library-tab:hover {
+  color: var(--fg);
+}
+
+.ideal-state__library-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@container (max-width: 70rem) {
+  .ideal-state__library-tab {
+    display: none;
+  }
+}
+
+@container (max-width: 70rem) {
+  .ideal-state--shelf .ideal-state__layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-board-gap);
+    margin: 0;
+    padding-left: 0;
+    min-height: 0;
+  }
+
+  .ideal-state--shelf .ideal-state__header {
+    order: 1;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    margin-inline: auto;
+    padding: 0;
+  }
+
+  .ideal-state--shelf .ideal-state__history {
+    order: 2;
+    position: static;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    height: auto;
+    max-height: none;
+    margin-inline: auto;
+    padding: 0.55rem 0.6rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    box-shadow: none;
+  }
+
+  .ideal-state--shelf .ideal-state__layout > .form-error {
+    order: 3;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    margin-inline: auto;
+    padding: 0;
+  }
+
+  .ideal-state--shelf .ideal-state__compose {
+    order: 4;
+    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
+    margin-inline: auto;
+  }
+}
+
 /* Review — one period's document and the interview that fills it.
    The page is the whole review file in the shared note box (`.note-live`, in
    `global.css`), with the period pager above it, the interview controls under it
@@ -2311,4 +2647,65 @@
   line-height: 1.7;
   color: var(--muted);
 }
+
+/* —— About Me — the note about the operator, inside Documents ——
+   It shares the journal's measure so the two pages inside the library read as
+   the same kind of surface: one column of prose centred on the page, a header
+   over the box and the autosave line under it. The box opens at a document's
+   height rather than the journal's doubled one: this is a page of context, not
+   a day written at length. */
+.about-page {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.about-page__layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.about-page__header {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.about-page__compose {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.about-page__editor {
+  width: 100%;
+}
+
+.about-page__editor .note-live {
+  min-height: 24rem;
+  max-height: min(80vh, 52rem);
+  margin-inline: auto;
+}
+
+.about-page__footer {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.about-page__status {
+  margin: 0;
+  min-height: 1.1rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
 

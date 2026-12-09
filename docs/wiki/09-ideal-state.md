@@ -29,8 +29,10 @@ Write down the future you are aiming at without fitting it into an area or a
 doctrine slot. A document can be a paragraph, a page of bullet points, a picture
 of a house, a letter from five years from now. You may keep several: one for
 work, one for health, one for a place you want to live. The page opens on the
-most recently written readable document and lists the rest in a strip under the
-editor, so starting a new one is a title away.
+most recently written readable document and keeps the rest in a **document
+library** beside it — a mini sidebar against the rail on a wide window, a
+collapsible list under the page's heading on a narrow one — so starting a new
+one is a title away.
 
 Ideal State is not the same as the **Vision & Desire** doctrine. Doctrine is one
 document per area, owned by the area and gated by a lock and Decisions. Ideal
@@ -43,8 +45,8 @@ page instead.
 1. Open **Ideal State** from the Define rail. If the vault has documents, the
    newest readable one opens. If it has none, the page opens an empty editor and
    puts the caret in the title.
-2. Give the document a title in the field at the top. A new document does not
-   exist in the vault until it has a title; the status line says **Give this
+2. Give the document a title in the first row of its page. A new document does
+   not exist in the vault until it has a title; the status line says **Give this
    document a title** until it does.
 3. Write the body below the title. It is the same live-preview markdown box used
    across the studio: everything except the paragraph under the caret is
@@ -52,37 +54,46 @@ page instead.
 4. Stop typing, or click outside the editor, and watch the status line. It reads
    **Saving…** while a write is in flight and **Saved** when the file holds the
    current text. Ctrl/Cmd+S writes immediately.
-5. To start another document, click **+ New document** beside the **Documents**
-   heading. The title field takes the caret; once you give it a title, the first
-   write creates the file.
-6. To open another document, click its row in the **Documents** strip. The strip
-   shows **Title** and **Last edited**, newest first.
+5. To start another document, click **+ New** in the library's heading row. The
+   title field takes the caret; once you give it a title, the first write creates
+   the file.
+6. To open another document, click its row in the **Documents** library, newest
+   first. On a wide window the library is the mini sidebar beside the rail; on a
+   narrow one it is the bordered list under the page's heading. Its **Documents**
+   heading is the toggle: click it to fold the list away, and click again to
+   bring it back. When the wide sidebar is folded, the page takes the whole
+   width and a narrow **Documents** tab on the rail's edge reopens it.
 7. To rename a document, edit its title and let it save. Renaming writes the
    frontmatter title; it never moves or renames the file.
 8. To delete a document, click its **Document actions** button (the three-dot
    button at the end of its row), choose **Delete**, and confirm **Delete
    document**. The markdown file is removed from the vault; there is no undo.
 
-With no documents at all, the strip says **No documents yet. Write the first one
-in the editor.**
+With no documents at all, the library says **No documents yet. Write the first
+one in the editor.**
 
 ## The screen
 
 | Part | What it does |
 |---|---|
 | **Ideal State** heading | The page name, with the line *The future you are writing toward. One document open, the rest beside it.* |
-| Title input | The document's title, editable at any time; aria label **Document title** |
-| Body box | The live-preview markdown editor for this document |
+| Title row | The document's title, editable at any time and centred as the first row of its page; aria label **Document title** |
+| Body box | The live-preview markdown editor for this document, on the same page as its title |
 | Status line | **Saved**, **Saving…**, **New document**, **Give this document a title**, **Add a title to save**, or **Not saved** |
-| **Documents** panel | The library, in a side panel: **+ New document**, column headings **Title** and **Last edited**, and one row per document |
+| **Documents** library | The document list: **+ New** in its heading row, one row per document with its last-edited stamp. A mini sidebar against the rail when wide; a bordered, collapsible block under the heading when narrow. Its heading toggles the list |
+| **Documents** tab | On a wide window with the library folded: a narrow tab on the rail's edge, its word turned a quarter to the left, that reopens the library |
 | Row menu | The three-dot **Document actions** menu, whose only item is **Delete** |
 | Error line | The vault's reason when a write is refused, above the workspace |
 
-The page head, the document and the library wear the shared studio chrome: a
-full-width sheet, grey eyebrow, 1.5rem title, short lead and 2px panels.
+The page head, the document and the library wear the shared studio chrome: grey
+eyebrow, 1.5rem title and a short lead. The document is the journal's page — a
+48rem column, the name in its first row, the prose under it, no separate preview
+pane and no full-width mode to switch on.
 
-The editor and the strip are one workspace; there is no separate preview pane
-and no full-width mode to switch on.
+The mini sidebar runs from the wing switcher's top to the divider above **Log**,
+in the rail's own mat: the library hangs off the rail rather than sitting in the
+sheet. Its page-side corners are rounded and it has no dividing rule, so it reads
+as one surface with the rail.
 
 **A document's states.**
 

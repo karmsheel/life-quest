@@ -53,6 +53,10 @@
  * 15. `the-roster-wears-no-ring` — neither the trigger nor any row of the open
  *     roster draws a border or a glow: the marks are pictures, and the active row
  *     is told apart by its selected fill.
+ * 16. `focus-picker-clears-the-composer` — in full-screen chat the trigger stands
+ *     beside the field with one disc of air between them (on a window wide
+ *     enough to lend the mode that column), clears the field with the form's own
+ *     inset on one that is not, and is never clipped by the dock.
  *
  * The world is hermetic and throwaway, copied from `agent-switch.electron.mjs`:
  * a throwaway Electron profile and vault (made with the real `createVault`), a
@@ -83,6 +87,7 @@
  *   e2e/artifacts/agent-picker-quiet-stack.png         inline pair under the composer box (cropped)
  *   e2e/artifacts/agent-picker-studio-components.png   studio → Components (cropped)
  *   e2e/artifacts/agent-picker-page-card.png           the page's Components card, open (cropped)
+ *   e2e/artifacts/agent-picker-full-screen.png         the trigger beside the field in full-screen chat
  *
  * Run by `tests/agent-picker-modes-e2e.test.ts`, through the shared bench wrapper
  * (the rig loads the renderer that wrapper puts on 127.0.0.1:5173):
@@ -132,6 +137,7 @@ const SHOT = {
   card: "agent-picker-page-card.png",
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
+  focus: "agent-picker-full-screen.png",
 };
 
 /**
@@ -568,6 +574,61 @@ const READ_PICKER = `(() => {
     dockRect: box(document.querySelector(".chat-panel")),
     viewport: { width: window.innerWidth, height: window.innerHeight },
     hash: window.location.hash,
+  };
+})()`;
+
+/**
+ * The picker in full-screen chat, as the DOM draws it.
+ *
+ * The mode is the one arrangement where the composer band is NOT the dock's
+ * column: the page leaves the tray and the band narrows to the readable
+ * measure, so a gutter derived from the dragged track no longer describes the
+ * field the trigger stands beside. These numbers are what the check below
+ * measures the placement against: the trigger, the composer box's trailing
+ * border, the disc (the gap's own unit), the band the container queries read,
+ * and the dock that clips.
+ */
+const READ_FOCUS = `(() => {
+  const box = (el) => {
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return {
+      x: Math.round(b.x),
+      y: Math.round(b.y),
+      left: Math.round(b.left),
+      top: Math.round(b.top),
+      right: Math.round(b.right),
+      bottom: Math.round(b.bottom),
+      width: Math.round(b.width),
+      height: Math.round(b.height),
+    };
+  };
+  const picker = document.querySelector('[data-testid="agent-picker"]');
+  const footer = document.querySelector(".chat-panel__footer");
+  const footerBox = box(footer);
+  const footerStyle = footer ? getComputedStyle(footer) : null;
+  return {
+    focus: Boolean(document.querySelector(".shell.shell--chat-focus")),
+    mode: picker ? picker.getAttribute("data-mode") : null,
+    roster: picker ? picker.getAttribute("data-roster") : null,
+    labels: picker ? picker.getAttribute("data-labels") : null,
+    size: picker ? picker.getAttribute("data-size") : null,
+    visible: picker ? getComputedStyle(picker).visibility !== "hidden" : false,
+    pickerRect: box(picker),
+    disc: box(document.querySelector('[data-testid="agent-picker"] .agent-switcher__disc')),
+    chevron: box(document.querySelector('[data-testid="agent-picker"] .agent-switcher__chevron')),
+    composerRect: box(document.querySelector(".chat-panel__composer")),
+    composerBoxRect: box(document.querySelector(".chat-panel__composer-box")),
+    dockRect: box(document.querySelector(".chat-panel")),
+    bandWidth:
+      footerBox && footerStyle
+        ? Math.round(
+            footerBox.width -
+              parseFloat(footerStyle.paddingLeft) -
+              parseFloat(footerStyle.paddingRight),
+          )
+        : null,
+    viewport: { width: window.innerWidth, height: window.innerHeight },
   };
 })()`;
 
@@ -2276,6 +2337,62 @@ async function main() {
   };
 
   /**
+   * The full-screen chat's picker geometry, in numbers.
+   *
+   * The mode draws the composer band at the readable measure instead of the
+   * dock's column, so the contract here is stated against the field itself: the
+   * trigger stands beside the box with air between them — one disc of it on a
+   * window wide enough to lend the column, the form's own inset when it is not —
+   * and it is never clipped by the dock it floats in.
+   */
+  const focusGeometry = (state) => {
+    const box = state.composerBoxRect;
+    const picker = state.pickerRect;
+    const dock = state.dockRect;
+    const disc = state.disc;
+    if (!box || !picker || !dock || !disc) {
+      return {
+        ok: false,
+        reason: "a rect is missing",
+        focus: state.focus,
+        bandWidth: state.bandWidth ?? null,
+      };
+    }
+    const numbers = {
+      focus: state.focus,
+      mode: state.mode,
+      roster: state.roster,
+      labels: state.labels,
+      size: state.size,
+      bandWidth: state.bandWidth,
+      viewport: state.viewport,
+      picker,
+      disc,
+      composerBox: box,
+      dockColumn: dock,
+      /** Air between the field's trailing border and the trigger's leading edge. */
+      clearOfBox: picker.left - box.right,
+      /** One disc of air is what the mode promises on a window that can hold it. */
+      markOfAir: picker.left - box.right >= disc.width - 1,
+      /** Whatever the window, the trigger must not touch the field. */
+      clearsTheBox: picker.left - box.right >= 1,
+      /** The mode's fallback: above the composer, like the narrow dock's. */
+      aboveTheBox: picker.bottom <= box.top,
+      /** Beside the field, on the field's own band — not hovering above it. */
+      withinBand: picker.top >= box.top - 1 && picker.bottom <= box.bottom + 1,
+      /** And the dock, which clips, must not eat any of it. */
+      insideDock:
+        picker.left >= dock.left &&
+        picker.right <= dock.right &&
+        picker.top >= dock.top &&
+        picker.bottom <= dock.bottom,
+    };
+    numbers.ok =
+      numbers.insideDock && (numbers.clearsTheBox || numbers.aboveTheBox);
+    return numbers;
+  };
+
+  /**
    * The wide photographs: the window's trailing side at shipped scale — the real
    * titlebar strip at the top, the transcript's corner above the composer, and
    * the whole composer band and its trailing gutter. Nothing is staged.
@@ -2359,6 +2476,81 @@ async function main() {
       size: oneMarkWide.size,
       trigger: oneMarkWide.trigger,
       geometry: oneMarkGeometry,
+    },
+  );
+
+  // ── 16. full-screen chat ─────────────────────────────────────────────────
+  // The mode the operator reported: the page leaves the tray, the composer band
+  // narrows to the readable measure, and the trigger — which still thought it
+  // stood in the dragged dock's gutter — hung over the field's trailing corner.
+  // The contract now: beside the box with a disc of air between them on a window
+  // wide enough to lend the mode that column, a real (if smaller) gap on one
+  // that is not, and never clipped by the dock in either.
+  //
+  // The mode is entered through its own door and left the same way, so this is
+  // the operator's path, not a class toggled behind the shell's back.
+  const toggleFocus = () =>
+    js(
+      `(() => { const el = document.querySelector('[data-testid="chat-fullscreen"]'); if (!el) return null; el.click(); return el.getAttribute("aria-pressed"); })()`,
+    );
+  const waitForFocus = (on) =>
+    requireGate(
+      READ_FOCUS,
+      (state) => Boolean(state) && state.focus === on,
+      on ? "full-screen chat to take the page's place" : "full-screen chat to give the page back",
+      20_000,
+    );
+  const measureFocus = async () => {
+    await settlePaint();
+    const state = await js(READ_FOCUS);
+    return { state, geometry: focusGeometry(state) };
+  };
+
+  const focusMode = { wide: null, narrow: null, restored: null, window: null, restoredWindow: null };
+  await toggleFocus();
+  await waitForFocus(true);
+  focusMode.wide = await measureFocus();
+  captures.focus = await shot(SHOT.focus, wideShotCrop(focusMode.wide.state));
+
+  // A window under the mode's own threshold: the dock is narrower than the band
+  // plus the trigger's column, so the mode keeps the gutter it inherited and the
+  // trigger sits on the form's trailing edge instead.
+  win.setContentSize(1120, 800);
+  focusMode.window = await poll(
+    "({ width: window.innerWidth, height: window.innerHeight })",
+    (size) => Boolean(size) && size.width >= 1090 && size.width <= 1140,
+    10_000,
+    100,
+  );
+  focusMode.narrow = await measureFocus();
+
+  await toggleFocus();
+  await waitForFocus(false);
+  focusMode.restored = await measureFocus();
+  // The next leg drags the dock again, which needs the wide window back.
+  focusMode.restoredWindow = await resizeWindowForWideDock();
+
+  check(
+    "focus-picker-clears-the-composer",
+    focusMode.wide.geometry.focus === true &&
+      focusMode.wide.geometry.mode === "one-mark" &&
+      focusMode.wide.geometry.roster === "menu" &&
+      focusMode.wide.geometry.markOfAir === true &&
+      focusMode.wide.geometry.withinBand === true &&
+      focusMode.wide.geometry.insideDock === true &&
+      focusMode.window.ok === true &&
+      focusMode.narrow.geometry.focus === true &&
+      focusMode.narrow.geometry.ok === true &&
+      focusMode.narrow.geometry.aboveTheBox === true &&
+      focusMode.restored.state.focus === false &&
+      focusMode.restoredWindow.ok === true,
+    {
+      wide: focusMode.wide.geometry,
+      narrow: focusMode.narrow.geometry,
+      narrowWindow: focusMode.window,
+      restoredFocus: focusMode.restored.state.focus,
+      restoredWindow: focusMode.restoredWindow,
+      rule: "full-screen chat: one disc of air between the field and the trigger on a window that can hold it, the trigger above the composer (as in a narrow dock) below that, and inside the dock at both",
     },
   );
 
@@ -2651,7 +2843,7 @@ async function main() {
 
   // ── The report ───────────────────────────────────────────────────────────
   const consoleErrorsFiltered = consoleErrors.filter((row) => !KNOWN_NOISE.test(row.message));
-  const ok = failures.length === 0 && checks.length === 15;
+  const ok = failures.length === 0 && checks.length === 16;
   const report = {
     ranAt: new Date().toISOString(),
     pass: ok,
@@ -2666,8 +2858,10 @@ async function main() {
       card: path.relative(desktopRoot, path.join(artifactsDir, SHOT.card)),
       gutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.gutter)),
       namedChipGutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.namedChipGutter)),
+      focus: path.relative(desktopRoot, path.join(artifactsDir, SHOT.focus)),
     },
     wideDock,
+    focusMode,
     captures,
     world: {
       world,

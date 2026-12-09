@@ -55,6 +55,8 @@ type CardSample = {
   leads: string[];
   tableCount: number;
   columns: string[];
+  /** Values printed per row: one for a before-only row, two for a diff. */
+  cellCounts: number[];
   rows: CardRow[];
   readable: string;
   exactPayload: string | null;
@@ -70,6 +72,7 @@ type Report = {
     deleteLead: string;
     deleteLeadMatchesContract: boolean;
     deleteColumns: string[];
+    deleteCellCounts: number[];
     deleteName: string | null;
     deleteRowCount: string | null;
     deleteConsequence: string | null;
@@ -77,6 +80,7 @@ type Report = {
     mergeLead: string;
     mergeLeadMatchesContract: boolean;
     mergeColumns: string[];
+    mergeCellCounts: number[];
     mergeSourceCount: number;
     mergeSources: { field: string; fieldTitle: string | null; cell: string | null }[];
     mergeAddedColumnsSentence: string | null;
@@ -185,10 +189,14 @@ describe("database merge and delete Decision cards", () => {
     assert.equal(report.checks.deleteLeadMatchesContract, true);
     assert.equal(card.lead, wantLead);
 
-    // A delete has no after state: one before-only facts table, naming the
-    // database and the rows that are removed with it.
-    assert.deepEqual(report.checks.deleteColumns, ["Field", "Now"]);
-    assert.deepEqual(card.columns, ["Field", "Now"]);
+    // A delete has no after state: one before-only list, naming the database and
+    // the rows that are removed with it.
+    assert.deepEqual(report.checks.deleteCellCounts, card.rows.map(() => 1));
+    assert.deepEqual(
+      card.cellCounts,
+      card.rows.map(() => 1),
+      "a removed fact is drawn with a value it takes",
+    );
     const field = (name: string) => card.rows.find((row) => row.field === name);
     assert.equal(field("Name")?.cells[0]?.text, body.databaseName, "the card does not name the database");
     assert.equal(
@@ -241,8 +249,12 @@ describe("database merge and delete Decision cards", () => {
     // One before-only row per source, labelled with the source's name. Three of
     // ours share the name "Supplement log" — the duplicate is exactly what the
     // merge collapses — so the database id is the row's unique key and its tooltip.
-    assert.deepEqual(report.checks.mergeColumns, ["Field", "Now"]);
-    assert.deepEqual(card.columns, ["Field", "Now"]);
+    assert.deepEqual(report.checks.mergeCellCounts, sources.map(() => 1));
+    assert.deepEqual(
+      card.cellCounts,
+      sources.map(() => 1),
+      "a source row is drawn with a value it takes",
+    );
     assert.equal(report.checks.mergeSourceCount, sources.length);
     assert.equal(card.rows.length, sources.length);
     sources.forEach((source, index) => {
