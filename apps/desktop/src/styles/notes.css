@@ -1453,6 +1453,73 @@
 /* Under the shelf's own breakpoint the library stops being a column: it sits
    under the page heading, in the document's own column, as one bordered card
    whose heading folds the list away. */
+/* —— The folded library ——
+   Folded on a wide page, the column leaves entirely: the document takes the whole
+   sheet and re-centres, and one narrow tab on the rail's edge reopens it. The
+   tab is the rail's own mat with a hairline on its trailing edge and rounded
+   corners, so it reads as a small flap of the sidebar rather than a control
+   floating over the page. */
+@container (min-width: 70rem) {
+  .ideal-state--shelf.ideal-state--library-closed .ideal-state__layout {
+    padding-left: 0;
+  }
+
+  .ideal-state--shelf.ideal-state--library-closed .ideal-state__history {
+    display: none;
+  }
+}
+
+.ideal-state__library-tab {
+  position: fixed;
+  left: var(--shelf-left, 0px);
+  top: var(--shelf-top, var(--window-titlebar-height));
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  padding: 0.9rem 0;
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* The word turns a quarter to the left and reads bottom-to-top: the tab's whole
+   width is one line of chrome. */
+.ideal-state__library-tab span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.ideal-state__library-tab:hover {
+  color: var(--fg);
+}
+
+.ideal-state__library-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@container (max-width: 70rem) {
+  .ideal-state__library-tab {
+    display: none;
+  }
+}
+
 @container (max-width: 70rem) {
   .ideal-state--shelf .ideal-state__layout {
     display: flex;

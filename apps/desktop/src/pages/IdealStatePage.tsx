@@ -139,6 +139,8 @@ export default function IdealStatePage() {
   const [libraryOpen, setLibraryOpen] = useState(true);
   /** The page root, where the measured rail offsets are written as CSS vars. */
   const rootRef = useRef<HTMLDivElement | null>(null);
+  /** The rail-side tab that reopens the library when its column is folded. */
+  const libraryTabRef = useRef<HTMLButtonElement | null>(null);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   // A read for a document the operator has already left must not land.
@@ -324,6 +326,13 @@ export default function IdealStatePage() {
   useEffect(() => {
     if (focusTitleTick > 0) titleRef.current?.focus();
   }, [focusTitleTick]);
+
+  // Folding the column away unmounts the toggle that had the focus; hand it to
+  // the rail-side tab that took its place, when that tab is on screen.
+  useEffect(() => {
+    if (libraryOpen) return;
+    libraryTabRef.current?.focus();
+  }, [libraryOpen]);
 
   /**
    * Remember the newest draft that differs from the file, or forget it.
@@ -673,7 +682,11 @@ export default function IdealStatePage() {
   return (
     <div
       ref={rootRef}
-      className="ideal-state studio-sheet ideal-state--shelf"
+      className={
+        libraryOpen
+          ? "ideal-state studio-sheet ideal-state--shelf"
+          : "ideal-state studio-sheet ideal-state--shelf ideal-state--library-closed"
+      }
     >
       <div className="ideal-state__layout">
         <header className="ideal-state__header studio-sheet__head">
@@ -913,6 +926,19 @@ export default function IdealStatePage() {
           </section>
         </div>
       </div>
+      {!libraryOpen ? (
+        <button
+          ref={libraryTabRef}
+          type="button"
+          className="ideal-state__library-tab"
+          data-testid="ideal-state-library-tab"
+          aria-label="Show documents"
+          title="Show documents"
+          onClick={() => setLibraryOpen(true)}
+        >
+          <span>Documents</span>
+        </button>
+      ) : null}
       {dialog}
     </div>
   );
