@@ -1,11 +1,12 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { MoreVertical } from "lucide-react";
+import { ChevronRight, MoreVertical } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
@@ -134,6 +135,12 @@ export default function IdealStatePage() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   /** Whether that menu opens upward to stay inside the window. */
   const [menuUpward, setMenuUpward] = useState(false);
+  /** Whether the mini sidebar's document list is folded away. */
+  const [libraryOpen, setLibraryOpen] = useState(true);
+  /** The page root, where the measured rail offsets are written as CSS vars. */
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  /** The rail-side tab that reopens the library when its column is folded. */
+  const libraryTabRef = useRef<HTMLButtonElement | null>(null);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   // A read for a document the operator has already left must not land.
@@ -250,9 +257,82 @@ export default function IdealStatePage() {
     void loadDocument(linkedDoc);
   }, [linkedDoc, documents, loadDocument]);
 
+  /**
+   * The mini sidebar hangs off the rail: its top is the wing switcher's top and
+   * its bottom is the divider above the Log. Those are rail facts the page
+   * cannot express in CSS from inside the sheet, so they are measured once per
+   * layout and written as custom properties the sheet reads. A rail that folds,
+   * a window that resizes or a chats list that grows re-measures.
+   */
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let frame = 0;
+    let tries = 0;
+    let resizeObserver: ResizeObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+
+    // The rail's chrome resolves after the first commit (the wing switcher and
+    // the foot's dividers arrive with it), so the first read can find nothing.
+    // Retry on frames until both landmarks exist, then watch the rail for later
+    // changes (a fold, a chat list, a footer edit).
+    const apply = (): boolean => {
+      const content = root.closest(".shell__content");
+      const wings = document.querySelector(".nav-rail__wings");
+      const dividers = document.querySelectorAll(
+        ".nav-rail__section--bottom .nav-rail__divider",
+      );
+      const last = dividers[dividers.length - 1];
+      if (!content || !wings || !last) return false;
+      const contentBox = content.getBoundingClientRect();
+      const wingBox = wings.getBoundingClientRect();
+      const dividerBox = last.getBoundingClientRect();
+      root.style.setProperty("--shelf-left", `${Math.round(contentBox.left)}px`);
+      root.style.setProperty("--shelf-top", `${Math.round(wingBox.top)}px`);
+      root.style.setProperty(
+        "--shelf-height",
+        `${Math.round(dividerBox.top - wingBox.top)}px`,
+      );
+      return true;
+    };
+    const ensure = () => {
+      if (apply() || tries++ > 120) return;
+      frame = requestAnimationFrame(ensure);
+    };
+    ensure();
+
+    const relayout = () => {
+      void apply();
+    };
+    window.addEventListener("resize", relayout);
+    const rail = document.querySelector(".nav-rail");
+    if (rail) {
+      resizeObserver = new ResizeObserver(relayout);
+      resizeObserver.observe(rail);
+      mutationObserver = new MutationObserver(relayout);
+      mutationObserver.observe(rail, { childList: true, subtree: true });
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", relayout);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    };
+    // The page only renders its root once the vault snapshot is in, and the
+    // ref is what the measurement writes to: run it when that snapshot lands,
+    // not on the first commit before it.
+  }, [snapshot]);
+
   useEffect(() => {
     if (focusTitleTick > 0) titleRef.current?.focus();
   }, [focusTitleTick]);
+
+  // Folding the column away unmounts the toggle that had the focus; hand it to
+  // the rail-side tab that took its place, when that tab is on screen.
+  useEffect(() => {
+    if (libraryOpen) return;
+    libraryTabRef.current?.focus();
+  }, [libraryOpen]);
 
   /**
    * Remember the newest draft that differs from the file, or forget it.
@@ -600,7 +680,14 @@ export default function IdealStatePage() {
   }
 
   return (
-    <div className="ideal-state studio-sheet">
+    <div
+      ref={rootRef}
+      className={
+        libraryOpen
+          ? "ideal-state studio-sheet ideal-state--shelf"
+          : "ideal-state studio-sheet ideal-state--shelf ideal-state--library-closed"
+      }
+    >
       <div className="ideal-state__layout">
         <header className="ideal-state__header studio-sheet__head">
           <div>
@@ -618,12 +705,12 @@ export default function IdealStatePage() {
           </p>
         ) : null}
 
-        <div className="ideal-state__workspace studio-sheet__split">
+        <div className="ideal-state__workspace">
           {loading ? (
             <p className="muted ideal-state__loading">Loading the document…</p>
           ) : (
             <div
-              className="ideal-state__compose studio-panel"
+              className="ideal-state__compose"
               // The pointer leaving the compose area — for the list, another page,
               // another app — is the operator stepping away, so the document is
               // written then rather than at the end of the debounce. Moving between
@@ -633,29 +720,33 @@ export default function IdealStatePage() {
                 void flush();
               }}
             >
-              <div className="ideal-state__title-field">
-                <input
-                  ref={titleRef}
-                  className="ideal-state__title"
-                  data-testid="ideal-state-title"
-                  value={title}
-                  onChange={(event) => onTitleChange(event.target.value)}
-                  aria-label="Document title"
-                  spellCheck={false}
-                />
-              </div>
+              {/* The title is the document's first row, inside its page, not a
+                  field floating above the paper. */}
+              <div className="ideal-state__paper">
+                <div className="ideal-state__title-field">
+                  <input
+                    ref={titleRef}
+                    className="ideal-state__title"
+                    data-testid="ideal-state-title"
+                    value={title}
+                    onChange={(event) => onTitleChange(event.target.value)}
+                    aria-label="Document title"
+                    spellCheck={false}
+                  />
+                </div>
 
-              <div className="ideal-state__editor">
-                <LiveMarkdownEditor
-                  testId="ideal-state-editor"
-                  value={body}
-                  onChange={onBodyChange}
-                  slug={`ideal-state-${selectedId ?? "new"}`}
-                  ariaLabel={
-                    titleBlank ? "Ideal state document" : `Ideal state: ${title}`
-                  }
-                  autoFocusEmpty={!isNew}
-                />
+                <div className="ideal-state__editor">
+                  <LiveMarkdownEditor
+                    testId="ideal-state-editor"
+                    value={body}
+                    onChange={onBodyChange}
+                    slug={`ideal-state-${selectedId ?? "new"}`}
+                    ariaLabel={
+                      titleBlank ? "Ideal state document" : `Ideal state: ${title}`
+                    }
+                    autoFocusEmpty={!isNew}
+                  />
+                </div>
               </div>
 
               <div className="ideal-state__footer">
@@ -670,23 +761,45 @@ export default function IdealStatePage() {
             </div>
           )}
 
-          <section className="ideal-state__history studio-panel">
+          <section className="ideal-state__history" data-testid="ideal-state-library">
             {/* The strip's own heading row: the documents it lists, and the one
                 control that starts another. New lives here rather than over the
                 box, because another document is something the library offers
                 rather than something the document being written does. */}
             <div className="ideal-state__history-heading studio-panel__head">
-              <h2>Documents</h2>
+              <h2 className="ideal-state__library-heading">
+                <button
+                  type="button"
+                  className="ideal-state__library-toggle"
+                  data-testid="ideal-state-library-toggle"
+                  aria-expanded={libraryOpen}
+                  onClick={() => setLibraryOpen((open) => !open)}
+                >
+                  <ChevronRight
+                    size={12}
+                    aria-hidden
+                    className={
+                      libraryOpen
+                        ? "ideal-state__library-caret ideal-state__library-caret--open"
+                        : "ideal-state__library-caret"
+                    }
+                  />
+                  <span>Documents</span>
+                </button>
+              </h2>
               <Button
                 variant="outline"
+                className="ideal-state__new"
                 data-testid="ideal-state-new"
                 onClick={() => void startNew()}
                 disabled={loading || saving}
+                title="New document"
               >
-                + New document
+                + New
               </Button>
             </div>
-            {documents.length === 0 ? (
+            {libraryOpen ? (
+              documents.length === 0 ? (
               <p className="muted">
                 No documents yet. Write the first one in the editor.
               </p>
@@ -812,10 +925,24 @@ export default function IdealStatePage() {
                   </ul>
                 ) : null}
               </>
-            )}
+              )
+            ) : null}
           </section>
         </div>
       </div>
+      {!libraryOpen ? (
+        <button
+          ref={libraryTabRef}
+          type="button"
+          className="ideal-state__library-tab"
+          data-testid="ideal-state-library-tab"
+          aria-label="Show documents"
+          title="Show documents"
+          onClick={() => setLibraryOpen(true)}
+        >
+          <span>Documents</span>
+        </button>
+      ) : null}
       {dialog}
     </div>
   );
