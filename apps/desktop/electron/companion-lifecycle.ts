@@ -9,7 +9,6 @@ import {
   attachCandidateBaseUrls,
   ensureMcpServer,
   ensureEagerToolSearch,
-  ensureRootCompanionHeader,
   hasRootCompanionEntry,
   removeCompanionAuthorizationHeader,
   removeCompanionMcpEntry,
@@ -185,34 +184,57 @@ export async function writeCompanionMcpProfile(
   const authorization = `Bearer ${companionToken}`;
   const current = (await io.readFile(configPath)) ?? "";
   const rootYaml = rootConfigPath ? await io.readFile(rootConfigPath) : null;
+  // True when the "root" config IS this profile's config, which is exactly the
+  // case where the companion runs on the `default` profile
+  // (`profileDir(root, "default") === root`).
+  //
+  // The distinction decides who may hold the credential. Same file: the root
+  // entry is ours, and `ensureMcpServer` below writes the header into it. A
+  // second write built from `rootYaml` (read before that write) would put the
+  // pre-write url back. Different file: the root config belongs to a DIFFERENT
+  // agent — the operator's default profile, and whatever answers on it, Hermes
+  // Desktop or a bot on some channel — so a bearer there is that agent's
+  // credential for this vault, which it was never bound to.
+  const sameRootFile =
+    rootConfigPath === null || rootConfigPath === undefined
+      ? false
+      : path.resolve(rootConfigPath) === path.resolve(configPath);
   // Did either file already carry THIS credential? A host that is already
   // running read its config when it started, so a header written now is invisible
   // to it until it restarts. This is the flag that says so, and it is the reason
   // a profile seeded before today can have no lifequest tools at all.
   //
-  // The root file only counts when it actually lists our server. `ensureRootCompanionHeader`
-  // never adds the entry to a root that has none — it only fills in a header on
-  // an entry that is already there — so demanding a header from a root without
-  // one asked a question that could never be answered yes. It answered no on
-  // every launch, on every machine whose root config lists no `lifequest`, which
-  // is the default: `credentialChanged` stayed true forever, `ensureCompanion`
-  // took the `hostMustReRead` path forever, and every launch paid for two
-  // `hermes config set` invocations and a `hermes gateway restart` — restarting
-  // a host that was already serving the profile, on the splash, before the first
-  // paint. Measured: 56s of a 57s cold start.
-  const rootCarriesCompanion =
-    rootYaml !== null && hasRootCompanionEntry(rootYaml);
+  // The root file only counts when it is this same file and actually lists our
+  // server. `ensureRootCompanionHeader` never adds the entry to a root that has
+  // none — it only fills in a header on an entry that is already there — so
+  // demanding a header from a root without one asked a question that could never
+  // be answered yes. It answered no on every launch, on every machine whose root
+  // config lists no `lifequest`, which is the default: `credentialChanged` stayed
+  // true forever, `ensureCompanion` took the `hostMustReRead` path forever, and
+  // every launch paid for two `hermes config set` invocations and a
+  // `hermes gateway restart` — restarting a host that was already serving the
+  // profile, on the splash, before the first paint. Measured: 56s of a 57s cold
+  // start.
+  const rootCounts =
+    sameRootFile && rootYaml !== null && hasRootCompanionEntry(rootYaml);
   const hadCredential =
     hasCompanionHeader(current, authorization) &&
-    (!rootCarriesCompanion || hasCompanionHeader(rootYaml, authorization));
+    (!rootCounts || hasCompanionHeader(rootYaml, authorization));
   let next = ensureMcpServer(current, PROFILE_NAME, io.mcpUrl?.() ?? MCP_URL, {
     Authorization: authorization,
   });
   if (rootYaml) next = seedModelFromRoot(next, rootYaml);
   if (next !== current) await io.writeFile(configPath, next);
-  if (rootConfigPath && rootYaml) {
-    const rootNext = ensureRootCompanionHeader(rootYaml, authorization);
-    if (rootNext !== rootYaml) await io.writeFile(rootConfigPath, rootNext);
+  if (rootConfigPath && rootYaml && !sameRootFile) {
+    // A vault bound to a named profile must leave no credential behind in the
+    // root config. The entry stays — it is the operator's, and it may carry keys
+    // of its own — but the bearer goes, the same neutral state DOOR-01 writes
+    // when the door did not bind. Without this, the open vault's master token is
+    // copied into the default profile's config on every ensure, and every agent
+    // answering on that profile (Hermes Desktop, a Telegram or Discord bot) gets
+    // full operator access to a vault it was never bound to.
+    const stripped = removeCompanionAuthorizationHeader(rootYaml);
+    if (stripped !== rootYaml) await io.writeFile(rootConfigPath, stripped);
   }
   // The door is about to serve this vault, so the host's cached picture of what
   // this server offers is stale by definition. Drop it and let the next turn
