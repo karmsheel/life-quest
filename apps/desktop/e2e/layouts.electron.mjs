@@ -245,6 +245,57 @@ const SAMPLE = `(() => {
           insideTrigger: false
         };
 
+  /* The page's size, as the picker's stepper writes it and the sheet wears it.
+     getComputedStyle(pageWrap).zoom is the number the wrapper resolves to; the
+     line is one of the stub page's paragraphs, measured on its rect so it
+     reports rendered pixels — the proof the scale landed on the content, not
+     only on a custom property. overflowX is the trap: a zoomed sheet whose rem
+     widths no longer fit the shrunken pane grows a horizontal scrollbar. */
+  const pageWrap = document.querySelector(".shell__page");
+  const content = document.querySelector(".shell__content");
+  const filler = document.querySelector(".stub-page p");
+  const zoomValue = document.querySelector('[data-testid="layouts-zoom-value"]');
+  const zoomIn = document.querySelector('[data-testid="layouts-zoom-in"]');
+  const zoomOut = document.querySelector('[data-testid="layouts-zoom-out"]');
+  const zoomReset = document.querySelector('[data-testid="layouts-zoom-reset"]');
+  const pageInfo = {
+    present: Boolean(pageWrap),
+    zoom: pageWrap ? styleOf(pageWrap).zoom : null,
+    scale: pageWrap
+      ? parseFloat(styleOf(pageWrap).getPropertyValue("--page-zoom")) || null
+      : null,
+    cssWidth: pageWrap ? pageWrap.offsetWidth : null,
+    box: pageWrap ? box(pageWrap) : null,
+    content: content
+      ? {
+          clientWidth: content.clientWidth,
+          scrollWidth: content.scrollWidth,
+          clientHeight: content.clientHeight,
+          overflowX: content.scrollWidth - content.clientWidth
+        }
+      : null,
+    line: filler ? box(filler) : null
+  };
+  const zoomInfo = {
+    present: Boolean(zoomValue),
+    value: text(zoomValue),
+    dataZoom: zoomValue ? zoomValue.getAttribute("data-zoom") : null,
+    inPresent: Boolean(zoomIn),
+    outPresent: Boolean(zoomOut),
+    resetPresent: Boolean(zoomReset),
+    inDisabled: zoomIn ? Boolean(zoomIn.disabled) : null,
+    outDisabled: zoomOut ? Boolean(zoomOut.disabled) : null,
+    resetDisabled: zoomReset ? Boolean(zoomReset.disabled) : null,
+    section: Boolean(document.querySelector(".layouts-menu__zoom-section")),
+    stored: (() => {
+      try {
+        return window.localStorage.getItem("lifequest-page-zoom");
+      } catch {
+        return null;
+      }
+    })()
+  };
+
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const railBox = rail ? box(rail) : null;
@@ -332,6 +383,8 @@ const SAMPLE = `(() => {
     cluster,
     trigger: control(trigger),
     menu: menuInfo,
+    page: pageInfo,
+    zoom: zoomInfo,
     dock: {
       fullscreen: control(dockFullscreen),
       swap: control(dockSwap),
@@ -1873,6 +1926,132 @@ async function main() {
     const finalClosed = record("finalClosed", await closeMenu("final active card"));
     checkClosed("final closed", finalClosed);
     checkStudio("final closed", finalClosed, initial);
+
+    // 17 — the page's size, beside the window's shape. The picker's second
+    // section is a stepper, not a card: it does not close the popover (the
+    // operator presses + and watches the page behind it move), it writes the same
+    // window value `Ctrl` and the wheel write over the page, and the sheet's
+    // content wrapper wears that number as a CSS `zoom`.
+    at("page zoom: the stepper");
+    beginScenario("page zoom: the stepper");
+    const zoomBase = record("zoomBase", await openMenu("page zoom"));
+    check(
+      "page zoom: the popover carries the stepper",
+      zoomBase.zoom.present &&
+        zoomBase.zoom.value === "100%" &&
+        zoomBase.zoom.section === true,
+      `zoom controls ${JSON.stringify(zoomBase.zoom)}`,
+    );
+    check(
+      "page zoom: the section names itself",
+      zoomBase.menu.sectionTitles.includes("Page zoom"),
+      `sections ${JSON.stringify(zoomBase.menu.sectionTitles)}`,
+    );
+    check(
+      "page zoom: the shipped page is drawn at 1",
+      zoomBase.page.present && zoomBase.page.zoom === "1" && near(zoomBase.page.scale, 1, 0.01),
+      `page ${JSON.stringify(zoomBase.page)}`,
+    );
+    check(
+      "page zoom: at 100% there is nothing to reset or shrink from",
+      zoomBase.zoom.resetDisabled === true && zoomBase.zoom.outDisabled === false,
+      `stepper ${JSON.stringify(zoomBase.zoom)}`,
+    );
+
+    await click('[data-testid="layouts-zoom-in"]');
+    const zoomStep = record("zoomStep", await settle());
+    check(
+      "page zoom: one press is one 10% notch",
+      zoomStep.zoom.value === "110%" && zoomStep.page.zoom === "1.1",
+      `readout ${JSON.stringify(zoomStep.zoom.value)}, wrapper zoom ${JSON.stringify(zoomStep.page.zoom)}`,
+    );
+    check(
+      "page zoom: the stepper keeps the popover open",
+      zoomStep.menu.present === true && zoomStep.trigger.expanded === "true",
+      `menu ${JSON.stringify(zoomStep.menu.present)}, trigger ${JSON.stringify(zoomStep.trigger.expanded)}`,
+    );
+    check(
+      "page zoom: the page reflows inside its pane",
+      zoomBase.page.line !== null &&
+        zoomStep.page.line !== null &&
+        zoomStep.page.box !== null &&
+        zoomBase.page.box !== null &&
+        zoomStep.page.line.height > zoomBase.page.line.height &&
+        same(zoomStep.page.box.width, zoomBase.page.box.width),
+      `line ${JSON.stringify(zoomBase.page.line?.height)}px → ${JSON.stringify(zoomStep.page.line?.height)}px, rendered width ${JSON.stringify(zoomBase.page.box?.width)} → ${JSON.stringify(zoomStep.page.box?.width)}`,
+    );
+    check(
+      "page zoom: the CSS width the page lays out in shrinks by the notch",
+      near(zoomStep.page.cssWidth, zoomBase.page.cssWidth / 1.1, 1),
+      `css width ${JSON.stringify(zoomBase.page.cssWidth)} → ${JSON.stringify(zoomStep.page.cssWidth)}`,
+    );
+    check(
+      "page zoom: the sheet grows no horizontal scrollbar",
+      zoomStep.page.content !== null && zoomStep.page.content.overflowX <= 1,
+      `content ${JSON.stringify(zoomStep.page.content)}`,
+    );
+    check(
+      "page zoom: the size is window storage",
+      zoomStep.zoom.stored === "110",
+      `localStorage lifequest-page-zoom is ${JSON.stringify(zoomStep.zoom.stored)}`,
+    );
+
+    await click('[data-testid="layouts-zoom-in"]');
+    const zoomTwice = record("zoomTwice", await settle());
+    check(
+      "page zoom: the second press reaches 120%",
+      zoomTwice.zoom.value === "120%" && zoomTwice.page.zoom === "1.2",
+      `readout ${JSON.stringify(zoomTwice.zoom.value)}, wrapper zoom ${JSON.stringify(zoomTwice.page.zoom)}`,
+    );
+    check(
+      "page zoom: the sheet still fits its pane at 120%",
+      zoomTwice.page.content !== null && zoomTwice.page.content.overflowX <= 1,
+      `content ${JSON.stringify(zoomTwice.page.content)}`,
+    );
+    await capture("layouts-zoom.png");
+
+    // The ends of the range stop rather than loop: six presses cannot walk past
+    // 150%, and the + control says so by going disabled.
+    for (let i = 0; i < 6; i += 1) {
+      await click('[data-testid="layouts-zoom-in"]');
+    }
+    const zoomTop = record("zoomTop", await settle());
+    check(
+      "page zoom: the range stops at 150%",
+      zoomTop.zoom.value === "150%" &&
+        zoomTop.page.zoom === "1.5" &&
+        zoomTop.zoom.inDisabled === true,
+      `readout ${JSON.stringify(zoomTop.zoom.value)}, in disabled ${JSON.stringify(zoomTop.zoom.inDisabled)}`,
+    );
+    check(
+      "page zoom: the sheet holds at the top notch",
+      zoomTop.page.content !== null && zoomTop.page.content.overflowX <= 1,
+      `content ${JSON.stringify(zoomTop.page.content)}`,
+    );
+
+    await click('[data-testid="layouts-zoom-reset"]');
+    const zoomReset = record("zoomReset", await settle());
+    check(
+      "page zoom: Reset puts the page back on 100%",
+      zoomReset.zoom.value === "100%" &&
+        zoomReset.page.zoom === "1" &&
+        zoomReset.zoom.resetDisabled === true,
+      `readout ${JSON.stringify(zoomReset.zoom.value)}, wrapper zoom ${JSON.stringify(zoomReset.page.zoom)}`,
+    );
+    check(
+      "page zoom: the page's own line comes back exactly",
+      same(zoomReset.page.line, zoomBase.page.line),
+      `${JSON.stringify(zoomReset.page.line)} vs ${JSON.stringify(zoomBase.page.line)}`,
+    );
+    check(
+      "page zoom: the page is back on its starting boxes",
+      same(zoomReset.main?.box, initial.main?.box) &&
+        same(zoomReset.chat?.box, initial.chat?.box),
+      `${JSON.stringify(zoomReset.main?.box)} / ${JSON.stringify(zoomReset.chat?.box)}`,
+    );
+    const zoomClosed = record("zoomClosed", await closeMenu("page zoom"));
+    checkClosed("page zoom", zoomClosed);
+    checkStudio("page zoom", zoomClosed, initial);
 
     report = {
       url,

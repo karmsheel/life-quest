@@ -1143,6 +1143,31 @@ a {
   --page-measure: 72rem;
 }
 
+/* —— The page's own size ——
+   `AppShell` writes `--page-zoom` (1, 1.1, … 1.5) from `PageZoomProvider`, and
+   this one rule turns it into the `zoom` the wrapper wears. `zoom` rather than a
+   font size because the sheet is built on `rem`: a container `font-size` moves
+   `em` children and leaves every `rem` one exactly where it was, while `zoom`
+   scales both — and with them the cards, the tables and the pictures, which is
+   what the operator asked to enlarge.
+
+   The wrapper is inside the scroll container on purpose (see `AppShell`): the
+   container is the pane, a flex child with `overflow: auto` whose measure padding
+   is solved against its own box, so a zoom on it would multiply the box instead
+   of reflowing the content in it. */
+.shell__page {
+  zoom: var(--page-zoom, 1);
+  /* The wrapper takes the pane's own height rather than its content's: pages
+     that fill the sheet (the Settings workbench, the Documents list) size
+     themselves with `height`/`min-height: 100%`, which needs a definite box to
+     resolve against — it was the scroll container's until this wrapper stood
+     between them. The overflow stays visible, so a page taller than the pane
+     still grows the scroll container's scrollHeight and scrolls as it always
+     did; `zoom` divides the percentage by the notch, so a zoomed page still ends
+     at the pane's bottom edge rather than one notch past it. */
+  height: 100%;
+}
+
 /* —— The page's measure —— */
 /* An ultra-wide window grows mat around a page, never a wider form.
  *
@@ -14256,6 +14281,100 @@ button.chat-panel__activity-line:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The page zoom stepper, under the cards. It is the dock's chat-display stepper
+   in the picker's clothes — the same quiet 1.9rem button, the same tabular
+   readout — because it is the same kind of control: one number with two
+   directions. The section is set off by the popover's own hairline above it,
+   since the two sections answer different questions (the shape of the window,
+   the size of the page in it). Reset rides the end of the row and is the row's
+   only disabled-until-useful control: at 100% there is nothing to undo. */
+.layouts-menu__zoom-section {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.layouts-menu__zoom {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.layouts-menu__zoom-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.layouts-menu__zoom-step:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.layouts-menu__zoom-step:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.layouts-menu__zoom-step:focus-visible,
+.layouts-menu__zoom-reset:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.layouts-menu__zoom-value {
+  min-width: 3rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.layouts-menu__zoom-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.layouts-menu__zoom-reset:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.layouts-menu__zoom-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layouts-menu__zoom-step,
+  .layouts-menu__zoom-reset {
+    transition: none;
+  }
 }
 
 .layout-thumb {

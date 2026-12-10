@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { ChatPanel } from "@/components/hermes/ChatPanel";
 import { ChatSessionsProvider } from "@/state/ChatSessionsProvider";
@@ -20,6 +20,8 @@ import { ShortcutRunner } from "./ShortcutRunner";
 import { UpdateBanner } from "./UpdateBanner";
 import { WhatsNewGate } from "./WhatsNewGate";
 import { CommandPalette } from "./CommandPalette";
+import { useOptionalPageZoom } from "@/state/PageZoomProvider";
+import { DEFAULT_PAGE_ZOOM } from "@/lib/page-zoom";
 
 export function AppShell() {
   const {
@@ -41,6 +43,17 @@ export function AppShell() {
    * actually drawing — while a sheet is up, that is still the page behind it.
    */
   const pageMeasure = pageMeasureFor(useLocation().pathname);
+  /*
+   * The operator's page size, as the one number the sheet's content wrapper
+   * turns into a CSS `zoom` (`global.css` owns what a zoom means). It is read
+   * optionally because rigs mount this shell without the app's provider stack:
+   * those pages wear the shipped 100% and no gesture, and the app always mounts
+   * the provider, so the fallback cannot hide a missing one in production.
+   */
+  const pageZoom = useOptionalPageZoom();
+  const pageZoomStyle = {
+    "--page-zoom": String((pageZoom?.zoom ?? DEFAULT_PAGE_ZOOM) / 100),
+  } as CSSProperties;
   // The tray itself: the frame the dock's column is solved in, and the element a
   // dragged width is written to.
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -153,14 +166,26 @@ export function AppShell() {
                 data-page-context-root=""
                 data-page-measure={pageMeasure}
               >
-                {/* The page's own live view. While a sheet is over this page the
-                    subtree keeps the revision and snapshot it last showed, so a
-                    queue of answers does not re-run every card query behind a
-                    scrim nobody can read through; the sheet leaving hands it the
-                    current ones in a single catch-up pass. See `PageCoverHold`. */}
-                <PageCoverHold>
-                  <Outlet />
-                </PageCoverHold>
+                {/* The page's own size. The wrapper sits inside the scroll
+                    container, never on it: the container is the pane, its
+                    measure padding is solved against its own box, and a zoom on
+                    it would multiply its used width instead of reflowing the
+                    content inside it. `--page-zoom` is the value the stylesheet
+                    reads; the wrapper is what a rig measures. */}
+                <div
+                  className="shell__page"
+                  style={pageZoomStyle}
+                  data-testid="shell-page"
+                >
+                  {/* The page's own live view. While a sheet is over this page the
+                      subtree keeps the revision and snapshot it last showed, so a
+                      queue of answers does not re-run every card query behind a
+                      scrim nobody can read through; the sheet leaving hands it the
+                      current ones in a single catch-up pass. See `PageCoverHold`. */}
+                  <PageCoverHold>
+                    <Outlet />
+                  </PageCoverHold>
+                </div>
               </div>
               <CompositionSlot region="page.footer" />
               {/* The polar/quick-action ring: an overlay above the page, not a

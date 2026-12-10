@@ -13,8 +13,10 @@
  *  - `Ctrl` (or `Cmd`) plus the mouse wheel over the chat dock steps the size,
  *    which is the gesture every reader already knows;
  *  - `Ctrl` `+`, `Ctrl` `-` and `Ctrl` `0` step it up, down and back to normal
- *    from anywhere, including while the settings page is open, so the preview
- *    moves with the keys the page documents.
+ *    from anywhere the dock owns the chord — the pointer (or the caret) is in
+ *    the dock, or the window has no page pane to spend it on. Elsewhere they are
+ *    the page's own zoom (`PageZoomProvider`), which is the second surface the
+ *    one chord family serves; `lib/zoom-target.ts` is the one place that decides.
  *
  * `Ctrl` `+`/`-`/`0` are in `lib/shortcuts.ts`'s reserved list, so a movement
  * cannot be bound over them.
@@ -39,6 +41,7 @@ import {
   writeChatDisplaySettings,
   type ChatDisplaySettings,
 } from "@/lib/chat-display";
+import { installZoomPointerTracking, zoomSurfaceFor } from "@/lib/zoom-target";
 
 type ChatDisplayContextValue = {
   /** The two settings as one object, for callers that read both. */
@@ -118,10 +121,17 @@ export function ChatDisplayProvider({ children }: { children: ReactNode }) {
    * wheel needs `preventDefault` and therefore a non-passive listener; it only
    * acts when the pointer is over the dock, so scrolling a page with Ctrl held
    * is still the platform's own gesture.
+   *
+   * The keys only answer while the dock owns the chord: the pointer or the caret
+   * is in the dock, or the window has no page pane. Off the dock they belong to
+   * the page's zoom, which is the other surface of the same family.
    */
   useEffect(() => {
+    installZoomPointerTracking();
+
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (zoomSurfaceFor(document.activeElement) !== "chat") return;
       const key = event.key;
       if (key === "+" || key === "=") {
         event.preventDefault();
