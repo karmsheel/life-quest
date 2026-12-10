@@ -49,10 +49,14 @@ function coerceRecord(value: unknown): AutomationRecord | null {
   if (record.host !== "daily-note" && record.host !== "none") return null;
   const trigger = coerceAutomationTrigger(record.trigger);
   if (!trigger) return null;
+  // A quiet run is a run: its status is kept like any other, so the shelf's
+  // "Nothing to report" line survives the next read (and the next write, which
+  // would otherwise persist the null this used to produce).
   const lastRunStatus =
     record.lastRunStatus === "succeeded" ||
     record.lastRunStatus === "failed" ||
-    record.lastRunStatus === "skipped"
+    record.lastRunStatus === "skipped" ||
+    record.lastRunStatus === "quiet"
       ? record.lastRunStatus
       : null;
   return {
