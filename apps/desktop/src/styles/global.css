@@ -6729,6 +6729,10 @@ a.home-mini-list__link:hover {
 
 .home-task-card .home-task-list > .home-task-row {
   padding-inline: 0.35rem;
+  /* A lane's rows breathe: the list is the card's content, and cards that touch
+     each other read as a table rather than as work to pick up. The title's
+     smaller voice took some of the weight away; this is the rest of it. */
+  padding-block: 0.62rem;
 }
 
 /* The insertion marks are the Act board's, drawn on this card's rows: a line in
@@ -6787,6 +6791,124 @@ a.home-mini-list__link:hover {
 }
 
 .home-task-card__more:hover {
+  color: var(--accent);
+}
+
+/* The card's one control, at the far end of the heading row: it pushes itself
+   to the trailing edge with `margin-left: auto`, so the heading's name and the
+   built-in marker stay where they were and the key lines up with the card's own
+   edge (and clears the corner chrome through the heading's existing reserve).
+   It is in the heading's voice rather than a call to action — a quiet key that
+   takes the accent when the hand arrives or the composer is open, so the card
+   keeps reading as a list of work. */
+.home-task-card__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  flex: none;
+  margin-left: auto;
+  height: 1.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.home-task-card__add:hover,
+.home-task-card__add.is-open {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg-fill-tertiary);
+}
+
+.home-task-card__add:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The composer the control opens: one line, under the heading, above the
+   schedule block. It is the Act board's column composer in the card's own
+   frame — input, the horizon it lands in, Add, and a way out — because adding a
+   task here must be the same act as adding one there. */
+.home-task-quick-add {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.home-task-quick-add input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.32rem 0.42rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--background);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.home-task-quick-add input:focus-visible,
+.home-task-quick-add__column:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-color: var(--ring);
+}
+
+.home-task-quick-add__column {
+  flex: none;
+  padding: 0.3rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.72rem;
+}
+
+.home-task-quick-add__add {
+  flex: none;
+  padding: 0.3rem 0.62rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-task-quick-add__add:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.home-task-quick-add__cancel {
+  flex: none;
+  padding: 0.3rem 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.home-task-quick-add__cancel:hover {
   color: var(--accent);
 }
 
@@ -6951,7 +7073,12 @@ a.home-mini-list__link:hover {
 }
 
 /* The task line is a button, not a link: it opens this card's own detail
-   popover. It reads exactly like the old plain text until the hand arrives. */
+   popover. It reads exactly like the old plain text until the hand arrives.
+   The button inherits the family and weight of the row but NOT its size: the
+   `font` shorthand reset the title to the card's ambient size, which drew a lane
+   title a step larger than the Recurring rows above it. The title's own
+   `font-size` (0.88rem) is the one that stands, so both halves of the card read
+   at the same voice. */
 .home-task-row__open {
   appearance: none;
   flex: 1 1 auto;
@@ -6960,7 +7087,8 @@ a.home-mini-list__link:hover {
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
+  font-family: inherit;
+  font-weight: inherit;
   text-align: left;
   cursor: pointer;
 }

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Bot, Check, EyeOff, GripVertical, MoreVertical, Trash2 } from "lucide-react";
+import { Bot, Check, EyeOff, GripVertical, MoreVertical, Plus, Trash2 } from "lucide-react";
 import {
   todayLocalIso,
   type MapCommand,
   type StoreState,
   type Task,
+  type TaskColumn,
 } from "@lifequest/vault-core/map";
 import {
   dueRecurringItems,
@@ -79,6 +80,19 @@ export function TodayWeekCard() {
     top: number;
     left: number;
   } | null>(null);
+  /**
+   * The card's own add path: a task that has just come up.
+   *
+   * `null` is the resting card. Open, it holds the words being typed and the
+   * horizon they will land in, so the composer is one object rather than three
+   * states that can disagree about where the card goes.
+   */
+  const [adding, setAdding] = useState<{
+    column: TaskColumn;
+    title: string;
+  } | null>(null);
+  const addRef = useRef<HTMLFormElement | null>(null);
+  const addOpen = adding !== null;
 
   const areas = useMemo<TaskAreaOption[]>(
     () =>
@@ -357,18 +371,83 @@ export function TodayWeekCard() {
   }
 
   /** Apply a field edit made in the detail popover. */
-  async function applyTaskCommand(command: MapCommand) {
+  async function applyTaskCommand(command: MapCommand): Promise<boolean> {
     try {
       const result = await api().mapApply(command);
       if (!result.ok) {
         setError(result.error);
-        return;
+        return false;
       }
       await refresh();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update task");
+      return false;
     }
   }
+
+  /**
+   * Add the task that has just come up, from the card's own heading.
+   *
+   * It is the board's `createTask`, with the horizon the composer names — so the
+   * new card is a board card from the first paint, no different from one dragged
+   * here. On an area's board the task is filed under that area, the same rule
+   * the lane filter applies: a card added while looking at Financial belongs to
+   * Financial rather than appearing unassigned everywhere.
+   *
+   * The composer stays open and empties itself after a write, exactly as the Act
+   * board's column composer does — three things that came up should not mean
+   * finding the button three times. A refused write prints on the card and keeps
+   * the words, so a refusal does not eat what was typed.
+   */
+  async function addTask() {
+    if (!adding) return;
+    const title = adding.title.trim();
+    if (!title) return;
+    const column = adding.column;
+    const written = await applyTaskCommand({
+      type: "createTask",
+      title,
+      column,
+      ...(lensSlug ? { links: { domainSlug: lensSlug } } : {}),
+    });
+    setAdding((current) =>
+      current ? { column, title: written ? "" : current.title } : current,
+    );
+  }
+
+  /** Close the composer, keeping anything typed out of the next render. */
+  function closeAdd() {
+    setAdding(null);
+  }
+
+  /**
+   * Dismiss the composer on a press anywhere outside it.
+   *
+   * The composer is a small form under the card's heading, and a popup-shaped
+   * editor must not stay open when the hand goes elsewhere. The press is read in
+   * the capture phase so a press that starts something else both closes this and
+   * does its own work; a press inside is left alone, so typing, Add and Cancel
+   * behave exactly as they look. Escape closes it too, the way the board's
+   * composer does.
+   */
+  useEffect(() => {
+    if (!addOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && addRef.current?.contains(target)) return;
+      setAdding(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAdding(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [addOpen]);
 
   /**
    * Delete the task the detail popover is showing — or the one whose row's own
@@ -591,10 +670,89 @@ export function TodayWeekCard() {
 
   return (
     <section className="home-card home-task-card">
+      {/* The card's heading row: its name, the built-in marker, and the one
+          control the card offers at the far end — adding the task that has just
+          come up without a trip to Act. The control lives IN the heading, so the
+          heading stays the card's first row (the marker's own rule) and a card
+          that came up needs no separate toolbar line. */}
       <h2 className="home-card__title">
         Today &amp; this week
         <BuiltInBadge />
+        <button
+          type="button"
+          className={`home-task-card__add${addOpen ? " is-open" : ""}`}
+          aria-expanded={addOpen}
+          aria-controls="today-week-add-form"
+          title="Add a task"
+          data-testid="today-week-add"
+          onClick={() =>
+            setAdding((open) =>
+              open ? null : { column: "today", title: "" },
+            )
+          }
+        >
+          <Plus size={12} aria-hidden />
+          Add task
+        </button>
       </h2>
+      {adding ? (
+        <form
+          id="today-week-add-form"
+          ref={addRef}
+          className="home-task-quick-add"
+          data-testid="today-week-add-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void addTask();
+          }}
+        >
+          <input
+            autoFocus
+            value={adding.title}
+            onChange={(event) =>
+              setAdding({ column: adding.column, title: event.target.value })
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeAdd();
+            }}
+            aria-label="New task title"
+            placeholder="What just came up…"
+            autoComplete="off"
+            data-testid="today-week-add-input"
+          />
+          <select
+            className="home-task-quick-add__column"
+            value={adding.column}
+            aria-label="Column for the new task"
+            title="Where the task lands"
+            data-testid="today-week-add-column"
+            onChange={(event) =>
+              setAdding({
+                column: event.target.value as TaskColumn,
+                title: adding.title,
+              })
+            }
+          >
+            <option value="today">{COLUMN_LABELS.today}</option>
+            <option value="this-week">{COLUMN_LABELS["this-week"]}</option>
+          </select>
+          <button
+            type="submit"
+            className="home-task-quick-add__add"
+            disabled={!adding.title.trim()}
+            data-testid="today-week-add-submit"
+          >
+            Add
+          </button>
+          <button
+            type="button"
+            className="home-task-quick-add__cancel"
+            onClick={closeAdd}
+          >
+            Cancel
+          </button>
+        </form>
+      ) : null}
       {error ? (
         <p className="form-error" role="alert">
           {error}

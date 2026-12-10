@@ -80,6 +80,17 @@
  * 19. `the-card-footer-names-the-kanban` — the card's foot reads **Manage
  *     Kanban →**, opens `/act`, is right-aligned with the Recurring heading's
  *     link, and wears the same muted ink.
+ * 20. `a-lane-row-keeps-the-cards-voice` — a lane's task title renders at the
+ *     sheet's 0.88rem, smaller than the size it used to inherit (the `font`
+ *     shorthand on the row's title button was resetting it), and the row's
+ *     vertical padding is the roomier one, so the cards in a lane no longer
+ *     touch.
+ * 21. `the-card-adds-the-task-that-just-came-up` — **Add task** sits at the far
+ *     end of the card's heading line, opens a one-line composer that takes the
+ *     caret, and the words go in as real key events. The write is the Act
+ *     board's `createTask` with the horizon the composer names, the new row
+ *     appears in that lane, the composer stays open and empty, and the card does
+ *     not go into the chat's context.
  *
  * The pre-existing dashboard claims — the pin board behind the page menu, its
  * write, a locked board's missing add path and menu, the per-card menu's
@@ -179,6 +190,25 @@ const SAMPLE = `(() => {
     const el = card.querySelector('.home-card__title, .view-card__title');
     return el ? (el.textContent || '').trim() : null;
   };
+  /**
+   * What the card is CALLED: the heading's own words, not its subtree.
+   *
+   * A count badge is a number beside the name, and a card's heading row also
+   * carries its controls — the Today & this week card's **Add task** key is one.
+   * Neither is part of the name. This is the app's own reading (cardNameIn in
+   * components/home/card-name), so the board's labels and the chat's pills are
+   * named the same way here.
+   */
+  const headingName = (card) => {
+    const el = card.querySelector('.home-card__title, .view-card__title');
+    if (!el) return null;
+    const own = [...el.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent || '')
+      .join('')
+      .trim();
+    return own || (el.textContent || '').trim() || null;
+  };
   const icon = (el) => {
     const svg = el ? el.querySelector('svg') : null;
     return svg ? [...svg.classList].join(' ') : null;
@@ -194,6 +224,7 @@ const SAMPLE = `(() => {
     return {
       id: card.dataset.pinId ?? null,
       heading: heading(card),
+      name: headingName(card),
       inContext: card.classList.contains('is-in-context'),
       outline: { style: style.outlineStyle, width: style.outlineWidth },
       cursor: style.cursor,
@@ -652,6 +683,26 @@ async function click(win, selector) {
     `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`,
   );
   await sleep(60);
+}
+
+/**
+ * Type into the focused control through the browser's own pipeline.
+ *
+ * The composer's input is controlled React state, so setting `.value` from a
+ * script would be a claim about a string rather than about typing; `char` events
+ * go through the same path a keyboard does. The field is focused first (the
+ * card's composer focuses it when it opens) so the keys land where a hand would
+ * put them.
+ */
+async function typeInto(win, selector, text) {
+  await win.webContents.executeJavaScript(
+    `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.focus(); return true; })()`,
+  );
+  for (const character of text) {
+    win.webContents.sendInputEvent({ type: "char", keyCode: character });
+    await sleep(12);
+  }
+  await sleep(80);
 }
 
 /** Open the page's three-dot menu and wait for its popover. */
@@ -1242,7 +1293,10 @@ async function main() {
     "every-card-is-a-click-target",
     board.cards.length === SEED.length &&
       board.contextToggles === SEED.length &&
-      board.cards.every((card) => card.heading === nameFor(card.id)?.heading) &&
+      // The card's NAME is its heading's own words (the app reads the heading the
+      // same way): a count badge or a control in the heading row is not part of
+      // it. `heading` above is the whole subtree, kept for the Goals case.
+      board.cards.every((card) => card.name === nameFor(card.id)?.label) &&
       badTargets.length === 0 &&
       // Every card on the board is a pin: a card the page draws for itself has
       // no pin id, is not a click target, and has no place on the board.
@@ -2690,6 +2744,158 @@ async function main() {
       taskDelete.popover === false &&
       taskDelete.error === null,
     `the delete control read ${JSON.stringify(deleteControl)} and left ${JSON.stringify(taskDelete)}`,
+  );
+
+  step("card-voice");
+  // ── 28. a lane's row reads in the card's own voice ────────────────────────
+  // The reported fault was a lane title a step larger than the Recurring rows
+  // above it: the row's title is a button, and `font: inherit` on it reset the
+  // title's own 0.88rem back to the card's ambient size. So the claim is
+  // measured, not eyeballed — the title's computed size is the 0.88rem the sheet
+  // asks for, it is smaller than the size it would inherit, and the row's
+  // vertical padding is the new, roomier one.
+  const cardVoice = await win.webContents.executeJavaScript(
+    `(() => {
+       const card = document.querySelector('[data-pin-id="sys:today-week"]');
+       const row = card ? card.querySelector('.home-task-list > .home-task-row--task') : null;
+       const title = row ? row.querySelector('.home-task-row__title') : null;
+       if (!title) return null;
+       const rowStyle = getComputedStyle(row);
+       const titleStyle = getComputedStyle(title);
+       return {
+         title: parseFloat(titleStyle.fontSize),
+         inherited: parseFloat(rowStyle.fontSize),
+         lineHeight: parseFloat(titleStyle.lineHeight),
+         paddingBlock: parseFloat(rowStyle.paddingTop),
+         root: parseFloat(getComputedStyle(document.documentElement).fontSize),
+       };
+     })()`,
+  );
+  checks.cardVoice = cardVoice;
+  check(
+    "a-lane-row-keeps-the-cards-voice",
+    cardVoice !== null &&
+      Math.abs(cardVoice.title - cardVoice.root * 0.88) < 0.2 &&
+      cardVoice.title < cardVoice.inherited &&
+      cardVoice.paddingBlock >= cardVoice.root * 0.6,
+    `the lane row's type read ${JSON.stringify(cardVoice)}`,
+  );
+
+  step("task-add");
+  // ── 29. the card adds the task that has just come up ──────────────────────
+  // The card's heading carries one control at its far end: **Add task**. It
+  // opens a one-line composer, the words go in through the browser's own typing
+  // pipeline, and the horizon is chosen in the composer — so "a task that came
+  // up goes onto the board without a trip to Act" is a claim about a real
+  // gesture. The write is the Act board's `createTask` with that horizon, the
+  // new row appears in the named lane, and the composer stays open and empty for
+  // the next one.
+  const addBefore = await win.webContents.executeJavaScript(
+    "window.dashboardCardContextMapCommands.length",
+  );
+  const addControl = await win.webContents.executeJavaScript(
+    `(() => {
+       const card = document.querySelector('[data-pin-id="sys:today-week"]');
+       const button = card ? card.querySelector('[data-testid="today-week-add"]') : null;
+       const heading = card ? card.querySelector('.home-card__title') : null;
+       if (!button || !heading) return null;
+       const b = button.getBoundingClientRect();
+       const h = heading.getBoundingClientRect();
+       return {
+         text: (button.textContent || '').trim(),
+         label: button.getAttribute('title'),
+         inHeading: heading.contains(button),
+         // The heading's own reserve for the card's corner chrome is 2.1rem; the
+         // key sits inside it, hard against the heading's trailing edge.
+         atHeadingEnd: b.right <= h.right + 0.5 && h.right - b.right <= 40,
+         onHeadingLine: b.top < h.bottom && b.bottom > h.top,
+         expanded: button.getAttribute("aria-expanded"),
+       };
+     })()`,
+  );
+  await click(win, '[data-testid="today-week-add"]');
+  await waitFor(
+    win,
+    `Boolean(document.querySelector('[data-testid="today-week-add-input"]'))`,
+    "the add composer to open",
+  );
+  const composerFocus = await win.webContents.executeJavaScript(
+    `document.activeElement === document.querySelector('[data-testid="today-week-add-input"]')`,
+  );
+  await typeInto(win, '[data-testid="today-week-add-input"]', "Call the bank back");
+  await win.webContents.executeJavaScript(
+    `(() => {
+       const select = document.querySelector('[data-testid="today-week-add-column"]');
+       if (!select) return false;
+       const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
+       setter.call(select, "this-week");
+       select.dispatchEvent(new Event("change", { bubbles: true }));
+       return true;
+     })()`,
+  );
+  await sleep(120);
+  // The composer as the operator sees it, with the words in it and the horizon
+  // chosen: the picture proves the control is the shipped one.
+  fs.writeFileSync(
+    path.join(artifactsDir, "dashboard-card-context-add-task.png"),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+  await click(win, '[data-testid="today-week-add-submit"]');
+  await waitFor(
+    win,
+    `window.dashboardCardContextMapCommands.length > ${addBefore}`,
+    "the add to write a map command",
+  );
+  const taskAdd = await (async () => {
+    const deadline = Date.now() + 12_000;
+    for (;;) {
+      const state = await win.webContents.executeJavaScript(
+        `(() => {
+           const card = document.querySelector('[data-pin-id="sys:today-week"]');
+           const commands = window.dashboardCardContextMapCommands.slice(${addBefore});
+           const headings = [...card.querySelectorAll('.home-task-cols > .home-task-col > .home-task-cols__head')]
+             .map((el) => (el.textContent || '').trim());
+           const lanes = [...card.querySelectorAll('.home-task-col')]
+             .map((lane) => [...lane.querySelectorAll('.home-task-row__title')].map((el) => (el.textContent || '').trim()));
+           const input = card.querySelector('[data-testid="today-week-add-input"]');
+           const error = card.querySelector('.form-error');
+           const context = ((window.dashboardCardContextDock ?? {}).contextCards ?? []).length;
+           return {
+             commands,
+             headings,
+             lanes,
+             composerOpen: Boolean(input),
+             composerText: input ? input.value : null,
+             error: error ? (error.textContent || '').trim() : null,
+             context,
+           };
+         })()`,
+      );
+      if (state.lanes.some((lane) => lane.includes("Call the bank back")) || Date.now() > deadline) {
+        return state;
+      }
+      await sleep(120);
+    }
+  })();
+  checks.taskAdd = { control: addControl, composerFocus, ...taskAdd };
+  check(
+    "the-card-adds-the-task-that-just-came-up",
+    addControl !== null &&
+      addControl.text === "Add task" &&
+      addControl.inHeading === true &&
+      addControl.atHeadingEnd === true &&
+      addControl.onHeadingLine === true &&
+      addControl.expanded === "false" &&
+      composerFocus === true &&
+      JSON.stringify(taskAdd.commands) ===
+        JSON.stringify([{ type: "createTask", title: "Call the bank back", column: "this-week" }]) &&
+      JSON.stringify(taskAdd.headings) === JSON.stringify(["Today 0", "This week 2"]) &&
+      taskAdd.lanes[1]?.includes("Call the bank back") === true &&
+      taskAdd.composerOpen === true &&
+      taskAdd.composerText === "" &&
+      taskAdd.error === null &&
+      taskAdd.context === 0,
+    `the add control read ${JSON.stringify(addControl)} and the write left ${JSON.stringify(taskAdd)}`,
   );
 
   // ── nothing unexpected, nothing on fire ───────────────────────────────────

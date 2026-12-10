@@ -434,6 +434,26 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {  r
         tasks: { id: string; column: string }[];
       } | null;
       if (!map) return { ok: false, error: "no task map" };
+      if (cmd?.type === "createTask") {
+        // A task the card added is a real card in the store, with the horizon the
+        // composer named: the redraw reads it back out of `map.tasks`, so
+        // "the new row appears in This week" is a claim about the card, not
+        // about a stub's ledger.
+        const created = command as {
+          title?: string;
+          column?: string;
+          links?: Record<string, unknown>;
+        };
+        map.tasks.push({
+          id: `t-added-${map.tasks.length + 1}`,
+          title: String(created.title ?? ""),
+          notes: "",
+          column: String(created.column ?? "backlog"),
+          links: created.links ?? {},
+          origin: "operator",
+        } as (typeof map.tasks)[number]);
+        return ok(SNAPSHOT);
+      }
       if (cmd?.type === "deleteTask") {
         const index = map.tasks.findIndex((entry) => entry.id === cmd.id);
         if (index < 0) {
