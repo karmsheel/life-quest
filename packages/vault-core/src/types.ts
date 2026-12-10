@@ -2296,6 +2296,17 @@ export type SyncConflict = {
   remoteCells: Record<string, unknown>;
   fields: string[];
   defaultChoice: "keep-local" | "keep-remote";
+  /**
+   * The mapping the pull that raised this conflict used.
+   *
+   * Resolving it with `keep-local` pushes a row, and a push names the remote's
+   * columns by their source names — cells alone are keyed by column id. Without
+   * this the resolution writes blanks into a sheet or unknown properties into
+   * Notion while reporting success (`pushRow` needs the same map every other
+   * push site already passes). Absent on conflicts written before it was
+   * recorded, which is why the resolver falls back rather than trusting it.
+   */
+  mappingId?: string | null;
 };
 
 export type SyncResult = {
