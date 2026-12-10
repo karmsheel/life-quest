@@ -69,6 +69,7 @@ import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
+import { PageZoomProvider } from "@/state/PageZoomProvider";
 import { ShortcutsProvider } from "@/state/ShortcutsProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import { applyAppSkin } from "./apply-app-skin";
@@ -88,6 +89,11 @@ try {
   // whether the dock's full-screen mode answers to the key this rig presses, so
   // the table starts from its defaults.
   localStorage.removeItem("lifequest-keyboard-shortcuts");
+  // The page's zoom is window storage too, and a size left by another rig (or a
+  // previous leg of this one) would move every box this run's other claims are
+  // measured against. The zoom leg sets it on purpose; everything else starts
+  // from the shipped 100%.
+  localStorage.removeItem("lifequest-page-zoom");
 } catch {
   /* ignore */
 }
@@ -250,29 +256,31 @@ createRoot(root).render(
           <ChatDockProvider>
             <NavDockProvider>
               <ShortcutsProvider>
-                <div className="app-root">
-                  <WindowTitleBar />
-                  <div className="app-root__body">
-                    <Routes>
-                      <Route element={<AppShell />}>
-                        <Route
-                          path="/home"
-                          element={
-                            <div className="stub-page">
-                              {/* Something for the sheet to paint, so its box
-                                  is the pane's box rather than an empty one. */}
-                              {Array.from({ length: 30 }, (_, i) => (
-                                <p key={i} className="muted">
-                                  Sheet filler line {i + 1}
-                                </p>
-                              ))}
-                            </div>
-                          }
-                        />
-                      </Route>
-                    </Routes>
+                <PageZoomProvider>
+                  <div className="app-root">
+                    <WindowTitleBar />
+                    <div className="app-root__body">
+                      <Routes>
+                        <Route element={<AppShell />}>
+                          <Route
+                            path="/home"
+                            element={
+                              <div className="stub-page">
+                                {/* Something for the sheet to paint, so its box
+                                    is the pane's box rather than an empty one. */}
+                                {Array.from({ length: 30 }, (_, i) => (
+                                  <p key={i} className="muted">
+                                    Sheet filler line {i + 1}
+                                  </p>
+                                ))}
+                              </div>
+                            }
+                          />
+                        </Route>
+                      </Routes>
+                    </div>
                   </div>
-                </div>
+                </PageZoomProvider>
               </ShortcutsProvider>
             </NavDockProvider>
           </ChatDockProvider>

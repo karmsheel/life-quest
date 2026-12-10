@@ -145,6 +145,14 @@ settings sheet instead of a smaller menu.
    the mode (the dock's control or **Mod+Shift+F**) returns you to the split on
    the same boxes. The picker closes when the pointer leaves it, on a press
    outside it, on **Escape**, and on a second press of the control.
+
+   The same picker carries **Page zoom** under the four cards: a `−` / `125%` /
+   `+` stepper with **Reset**, which sizes the page in the sheet without moving
+   the rail or the dock. It is the same setting **Ctrl** and the mouse wheel over
+   the page write, it runs from 80% to 150% in 10-percent steps, and it is window
+   storage (`lifequest-page-zoom`) rather than a fact about the vault. Pressing
+   `−` or `+` leaves the picker open, so you can watch the page behind it change;
+   `Ctrl+0` over the page, or **Reset**, puts it back to 100%.
 10. **Open a sheet and leave it.** Press the gear in the title bar (a link to
    `/settings`), or open **Decisions** from the rail. Close with the cross
    (**Close settings** / **Close decisions**), a click on the dimmed background,
@@ -180,7 +188,8 @@ The window title bar:
   (*Layouts*), which opens the four-arrangement picker on hover (a press opens
   it too, and a second press closes it) — **Studio**,
   **Page · Agent**, **Agent · Page** and **Full agent** — with a thumbnail of
-  each and a tick on the one in force; then the day/night control (*Switch to
+  each and a tick on the one in force, and the **Page zoom** stepper under the
+  four cards; then the day/night control (*Switch to
   day mode* / *Switch to night mode*), which switches the palette on a click and
   opens the starred-theme quick menu on hover or keyboard focus; then the
   **Settings** gear, which is a plain link to the settings sheet. The gear has no
@@ -456,7 +465,10 @@ in [Settings](./28-settings.md).
   focusing it opens the quick menu. The menu's starred grid is the same list the
   Appearance page curates, and the gear beside it only opens the sheet.
 - The layouts picker is session state, not a stored preference: relaunching
-  returns the studio arrangement, exactly as full-screen chat does. The split
+  returns the studio arrangement, exactly as full-screen chat does. The page
+  size it holds is the one thing there that *is* remembered, because it belongs
+  to the window rather than the arrangement — the next launch opens at the size
+  you left it, like the dock's reading size. The split
   halves follow the window, the rail's collapse and a theme's rail placement, so
   they stay halves rather than a width remembered from the press; a theme that
   floats the rail splits the window itself, with the rail's card riding over the

@@ -6,8 +6,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { LayoutTemplate } from "lucide-react";
+import { LayoutTemplate, Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
 import { useChatDock, type LayoutId } from "@/state/ChatDockProvider";
+import { useOptionalPageZoom } from "@/state/PageZoomProvider";
+import {
+  DEFAULT_PAGE_ZOOM,
+  PAGE_ZOOM_MAX,
+  PAGE_ZOOM_MIN,
+} from "@/lib/page-zoom";
 import { useMenuPosition } from "@/components/ui/useMenuPosition";
 
 /**
@@ -38,6 +44,14 @@ import { useMenuPosition } from "@/components/ui/useMenuPosition";
  * through `setLayout`, and the card that reads as pressed is the one derived
  * from that state. So a swap, a collapse or the dock's own full-screen control
  * moves the picker's answer with it instead of leaving a stale tick behind.
+ *
+ * The picker carries one setting beside the shapes: the page's zoom. It belongs
+ * to the same question — how much of the window the page gets — and the strip has
+ * no room for a second door, so the same popover holds both. Its stepper is not a
+ * card and does not close the menu: the operator presses `+` and watches the page
+ * behind it grow, which is the whole reason the control is here rather than in a
+ * settings sheet. The value is the `PageZoomProvider`'s, the same one `Ctrl` and
+ * the wheel write over the page, so the two cannot disagree.
  */
 
 type LayoutOption = {
@@ -150,6 +164,17 @@ function LayoutThumbnail({ id }: { id: LayoutId }) {
  */
 export function LayoutsMenu({ className }: { className?: string }) {
   const { layout, setLayout } = useChatDock();
+  /*
+   * The page's size, beside the window's shape. Both are facts about the frame
+   * the operator is reading (how the panes sit, how large the page is drawn), so
+   * they share one popover instead of a second door in the strip. The reading is
+   * optional because a rig can mount this strip without the app's provider
+   * stack: there the stepper draws the shipped 100% and changes nothing.
+   */
+  const pageZoom = useOptionalPageZoom();
+  const pageZoomValue = pageZoom?.zoom ?? DEFAULT_PAGE_ZOOM;
+  const canZoomIn = pageZoomValue < PAGE_ZOOM_MAX;
+  const canZoomOut = pageZoomValue > PAGE_ZOOM_MIN;
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -324,6 +349,65 @@ export function LayoutsMenu({ className }: { className?: string }) {
                 <span className="layouts-menu__card-label">{option.label}</span>
               </button>
             ))}
+          </div>
+        </section>
+        {/* The page's size. A stepper rather than a card: it is one number with
+            two directions and a way back, and the menu has to stay open while it
+            moves or the operator cannot watch the page under it change. The
+            ends of the range are disabled rather than looping, and the readout is
+            a polite live region so a keyboard user hears each notch. */}
+        <section className="settings-menu__section layouts-menu__zoom-section">
+          <div className="settings-menu__section-title">
+            <ZoomIn size={14} aria-hidden />
+            <span>Page zoom</span>
+          </div>
+          <div
+            className="layouts-menu__zoom"
+            role="group"
+            aria-label="Page zoom"
+          >
+            <button
+              type="button"
+              className="layouts-menu__zoom-step"
+              data-testid="layouts-zoom-out"
+              aria-label="Zoom the page out"
+              title="Zoom the page out"
+              disabled={!canZoomOut}
+              onClick={() => pageZoom?.stepZoom(-1)}
+            >
+              <Minus size={13} aria-hidden />
+            </button>
+            <span
+              className="layouts-menu__zoom-value"
+              data-testid="layouts-zoom-value"
+              data-zoom={pageZoomValue}
+              aria-live="polite"
+            >
+              {pageZoomValue}%
+            </span>
+            <button
+              type="button"
+              className="layouts-menu__zoom-step"
+              data-testid="layouts-zoom-in"
+              aria-label="Zoom the page in"
+              title="Zoom the page in"
+              disabled={!canZoomIn}
+              onClick={() => pageZoom?.stepZoom(1)}
+            >
+              <Plus size={13} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="layouts-menu__zoom-reset"
+              data-testid="layouts-zoom-reset"
+              aria-label="Reset the page zoom to 100%"
+              title="Reset the page zoom to 100%"
+              disabled={pageZoomValue === DEFAULT_PAGE_ZOOM}
+              onClick={() => pageZoom?.reset()}
+            >
+              <RotateCcw size={12} aria-hidden />
+              <span>Reset</span>
+            </button>
           </div>
         </section>
       </div>

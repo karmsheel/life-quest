@@ -29,6 +29,9 @@ const REQUIRED_SHOTS = [
   "layouts-agent-page.png",
   "layouts-agent.png",
   "layouts-restored.png",
+  // The picker's second section: the page at 120%, with the stepper that put it
+  // there open over it.
+  "layouts-zoom.png",
 ];
 
 type Box = {
@@ -90,6 +93,35 @@ type Arrangement = {
     box?: Box;
   }[];
   trailing?: { present?: boolean; childCount?: number; box?: Box | null };
+  /** The sheet's zoom wrapper, and the pane it scrolls inside. */
+  page?: {
+    present?: boolean;
+    zoom?: string | null;
+    scale?: number | null;
+    cssWidth?: number | null;
+    box?: Box | null;
+    content?: {
+      clientWidth?: number;
+      scrollWidth?: number;
+      clientHeight?: number;
+      overflowX?: number;
+    } | null;
+    line?: Box | null;
+  };
+  /** The picker's page-zoom stepper, as it stood when the sample was taken. */
+  zoom?: {
+    present?: boolean;
+    value?: string | null;
+    dataZoom?: string | null;
+    inPresent?: boolean;
+    outPresent?: boolean;
+    resetPresent?: boolean;
+    inDisabled?: boolean | null;
+    outDisabled?: boolean | null;
+    resetDisabled?: boolean | null;
+    section?: boolean;
+    stored?: string | null;
+  };
 };
 
 type Report = {
@@ -134,6 +166,12 @@ type Report = {
   final?: Arrangement;
   finalStudioLeading?: Arrangement;
   finalStudioLeadingRail?: Arrangement;
+  zoomBase?: Arrangement;
+  zoomStep?: Arrangement;
+  zoomTwice?: Arrangement;
+  zoomTop?: Arrangement;
+  zoomReset?: Arrangement;
+  zoomClosed?: Arrangement;
   [key: string]: unknown;
 };
 
@@ -483,6 +521,101 @@ describe("workspace layouts", () => {
     assert.equal(report.railCollapsedAgentPage?.shell?.dataLayout, "agent-page");
     assert.equal(report.railCollapsedAgentPage?.chat?.box?.left, 56);
     assert.deepEqual(report.railCollapsedMenu?.menu?.activeCards, ["agent-page"]);
+
+    // —— The page's size, beside the window's shape. ——
+    // The picker's second section is a stepper on the sheet's own `zoom`: it does
+    // not close the popover, one press is one 10% notch, the ends of the range stop
+    // instead of looping, and the sheet reflows inside its pane rather than growing
+    // a horizontal scrollbar. The number is window storage, and Reset hands the
+    // page back on the exact boxes and line height it started from.
+    const zoomBase = report.zoomBase;
+    assert.equal(zoomBase?.zoom?.present, true, "the picker has no page-zoom stepper");
+    assert.equal(zoomBase?.zoom?.section, true, "the stepper has no section of its own");
+    assert.equal(zoomBase?.zoom?.value, "100%");
+    assert.equal(
+      zoomBase?.menu?.sectionTitles?.includes("Page zoom"),
+      true,
+      `the picker's sections are ${JSON.stringify(zoomBase?.menu?.sectionTitles)}`,
+    );
+    assert.equal(zoomBase?.page?.present, true, "the sheet has no .shell__page wrapper");
+    assert.equal(
+      zoomBase?.page?.zoom,
+      "1",
+      `the shipped page wears zoom ${JSON.stringify(zoomBase?.page?.zoom)}, expected "1"`,
+    );
+    assert.equal(zoomBase?.zoom?.resetDisabled, true, "Reset is live at 100%");
+    assert.equal(zoomBase?.zoom?.outDisabled, false, "the zoom-out is disabled at 100%");
+
+    const zoomStep = report.zoomStep;
+    assert.equal(
+      zoomStep?.zoom?.value,
+      "110%",
+      `one press left the readout at ${JSON.stringify(zoomStep?.zoom?.value)}`,
+    );
+    assert.equal(zoomStep?.page?.zoom, "1.1");
+    assert.equal(zoomStep?.page?.scale, 1.1);
+    assert.equal(
+      zoomStep?.menu?.present,
+      true,
+      "the stepper closed the picker — the page cannot be watched while it moves",
+    );
+    assert.equal(zoomStep?.zoom?.stored, "110", "the size is not window storage");
+    // The scale landed on the content, not only on a custom property: the same
+    // glass renders the same width while the CSS px the page lays out in shrank by
+    // the notch, and the page's own line grew with it.
+    assert.equal(
+      zoomStep?.page?.box?.width,
+      zoomBase?.page?.box?.width,
+      `the sheet's rendered width moved (${zoomBase?.page?.box?.width} → ${zoomStep?.page?.box?.width})`,
+    );
+    const shrunk =
+      (zoomStep?.page?.cssWidth ?? 0) - (zoomBase?.page?.cssWidth ?? 0) / 1.1;
+    assert.ok(
+      Math.abs(shrunk) <= 1,
+      `the page lays out in ${zoomStep?.page?.cssWidth}px at 110%, expected ` +
+        `${((zoomBase?.page?.cssWidth ?? 0) / 1.1).toFixed(1)}px`,
+    );
+    assert.ok(
+      (zoomStep?.page?.line?.height ?? 0) > (zoomBase?.page?.line?.height ?? 0),
+      `the page's own line did not grow: ${zoomBase?.page?.line?.height}px → ${zoomStep?.page?.line?.height}px`,
+    );
+    assert.ok(
+      (zoomStep?.page?.content?.overflowX ?? 999) <= 1,
+      `the zoomed sheet overflows its pane by ${zoomStep?.page?.content?.overflowX}px`,
+    );
+
+    const zoomTwice = report.zoomTwice;
+    assert.equal(zoomTwice?.zoom?.value, "120%");
+    assert.equal(zoomTwice?.page?.zoom, "1.2");
+    assert.ok(
+      (zoomTwice?.page?.content?.overflowX ?? 999) <= 1,
+      `the sheet overflows its pane at 120% by ${zoomTwice?.page?.content?.overflowX}px`,
+    );
+
+    const zoomTop = report.zoomTop;
+    assert.equal(
+      zoomTop?.zoom?.value,
+      "150%",
+      `six more presses reached ${JSON.stringify(zoomTop?.zoom?.value)}, expected the 150% cap`,
+    );
+    assert.equal(zoomTop?.zoom?.inDisabled, true, "the + control is live at the top notch");
+    assert.ok(
+      (zoomTop?.page?.content?.overflowX ?? 999) <= 1,
+      `the sheet overflows its pane at the top notch by ${zoomTop?.page?.content?.overflowX}px`,
+    );
+
+    const zoomReset = report.zoomReset;
+    assert.equal(zoomReset?.zoom?.value, "100%");
+    assert.equal(zoomReset?.page?.zoom, "1");
+    assert.equal(zoomReset?.zoom?.resetDisabled, true);
+    assert.deepEqual(
+      zoomReset?.page?.line,
+      zoomBase?.page?.line,
+      "Reset did not put the page's own line height back",
+    );
+    assert.deepEqual(zoomReset?.main?.box, report.initial?.main?.box);
+    assert.deepEqual(zoomReset?.chat?.box, report.initial?.chat?.box);
+    assert.equal(report.zoomClosed?.menu?.present, false, "the picker stayed open");
 
     // —— The artifact: report recent, pictures real and recent. ——
     const reportStat = fs.statSync(REPORT);

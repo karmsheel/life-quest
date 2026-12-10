@@ -51,6 +51,7 @@ import { AutomationScheduler } from "@/state/AutomationScheduler";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { ShortcutsProvider } from "@/state/ShortcutsProvider";
 import { ChatDisplayProvider } from "@/state/ChatDisplayProvider";
+import { PageZoomProvider } from "@/state/PageZoomProvider";
 import { CompanionProvider } from "@/state/CompanionProvider";
 import { LiveDataProvider } from "@/state/LiveDataProvider";
 import { UpdateProvider } from "@/state/UpdateProvider";
@@ -232,12 +233,14 @@ export default function App() {
                   <NavDockProvider>
                     <ShortcutsProvider>
                       <ChatDisplayProvider>
-                        <div className="app-root">
-                          <WindowTitleBar />
-                          <div className="app-root__body">
-                            <AppRoutes />
+                        <PageZoomProvider>
+                          <div className="app-root">
+                            <WindowTitleBar />
+                            <div className="app-root__body">
+                              <AppRoutes />
+                            </div>
                           </div>
-                        </div>
+                        </PageZoomProvider>
                       </ChatDisplayProvider>
                     </ShortcutsProvider>
                   </NavDockProvider>

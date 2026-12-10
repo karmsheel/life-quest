@@ -202,21 +202,25 @@ previous rows up. It is a fixed chord like the keys below, not a movement row in
 Settings → **Keyboard**, and it writes nothing to the vault: it reads the titles
 the app already has and takes you to one.
 
-### Chat text zoom
+### Text zoom: the dock and the page
 
-The chat's reading size is the dock's other gesture. Like its tab keys it is not a
-movement and cannot be rebound:
+The window has one zoom chord family with two targets. It is not a movement and
+cannot be rebound:
 
 | Keys | Action |
 |---|---|
 | **Ctrl/Cmd** and the mouse wheel over the dock | Step the chat text one 10-percent notch up or down |
-| **Ctrl+=** (**Cmd+=** on macOS) | Step the chat text up one notch |
-| **Ctrl+-** (**Cmd+-** on macOS) | Step the chat text down one notch |
-| **Ctrl+0** (**Cmd+0** on macOS) | Back to the shipped reading: 100% text size and 1.5 line spacing |
+| **Ctrl/Cmd** and the mouse wheel over the page | Step the page one 10-percent notch up or down |
+| **Ctrl+=** (**Cmd+=** on macOS) | Step the surface the pointer last touched up one notch |
+| **Ctrl+-** (**Cmd+-** on macOS) | Step that surface down one notch |
+| **Ctrl+0** (**Cmd+0** on macOS) | Back to that surface's shipped size (and the chat's 1.5 line spacing) |
 
-The keys work anywhere in the app, including while the Settings sheet is open, so
-the **Chat display** preview — in the sheet or on the dock's own page — moves with
-them; the wheel only acts over the dock. The size runs from 80% to 200% in
+Where the keys point: the wheel goes over the pane you are pointing at, and the
+keys follow the surface the pointer last touched — with the page as the default
+when the pointer has not been over the dock yet, and the dock taking the keys in
+a window with no page pane (full-screen chat). The chat's keys work anywhere in
+the app, including while the Settings sheet is open, so the **Chat display**
+preview — in the sheet or on the dock's own page — moves with them. The size runs from 80% to 200% in
 10-percent steps and keeps whatever line spacing **Settings → Chat display**
 holds, the page that reports both values. They are window storage, under
 `lifequest-chat-display`, not vault storage, so the reading size follows the
@@ -226,6 +230,16 @@ dock surface: the same text-size stepper with **Reset**, the line-spacing option
 and a live preview, editing the same pair without taking the operator off the
 page. A second press of the button, or **Back to chat**, returns the dock to the
 thread; Settings → **Chat display** remains the full page.
+
+The page's size is the other target. It runs from **80% to 150%** in 10-percent
+steps — prose reflows at any size, a board does not, so the page stops sooner
+than the text — and it is window storage under `lifequest-page-zoom`. It sizes
+the page inside the sheet and nothing else: the rail, the strip and the dock keep
+their own sizes. The control is not in the keyboard table and is not a page's
+menu: it is the **Page zoom** stepper in the title bar's layouts picker (`−`,
+the percentage, `+`, **Reset**), which stays open while the page moves under it.
+The same value is what the gestures above write, so the stepper and
+**Ctrl**-wheel can never disagree.
 
 **Storage.** Overrides live in `localStorage` under
 `lifequest-keyboard-shortcuts`, as
