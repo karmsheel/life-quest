@@ -1275,7 +1275,7 @@ function registerIpcHandlers() {
       // key goes with the endpoint it was typed for and the form asks again.
       const movedEndpoint = endpointMoved(currentSettings.baseUrl, next.baseUrl);
       await writePiSettings(next);
-      if (typeof input?.apiKey === "string") await writePiKey(input.apiKey);
+      if (typeof input?.apiKey === "string") await writePiKey(input.apiKey, next.baseUrl);
       else if (movedEndpoint) await clearPiKey();
       const status = await harness.harnessEnsure();
       return movedEndpoint && status.kind !== "ready"

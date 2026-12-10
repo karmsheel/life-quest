@@ -39,12 +39,15 @@ import type {
 import { sanitizeTranscriptRows } from "../companion-client.ts";
 import type { AgentHarness } from "./agent-harness.ts";
 import {
+  adoptPiKeyEndpoint,
+  hasPiKey,
   isLoopbackEndpoint,
+  readPiEndpointStamp,
   readPiKey,
   readPiSettings,
   type PiEndpointSettings,
 } from "./pi-settings.ts";
-import { endpointRefusal } from "../../shared/pi-endpoint.ts";
+import { endpointRefusal, storedKeyRefusal } from "../../shared/pi-endpoint.ts";
 import {
   createPiSession,
   deletePiSession,
@@ -134,13 +137,38 @@ async function probeModels(
   }
 }
 
+/**
+ * Why the stored key may not travel to this endpoint.
+ *
+ * Both rules in one answer, asked at the moment of use rather than only when a
+ * form is submitted: the URL must be one the key may go to at all (https, or
+ * plain http only on this machine or its own network), and it must be the
+ * endpoint the key was entered for. `pi-endpoint.json` and the key live in app
+ * userData, which no save path in this process watches — a sync client, an
+ * editor or another tool can rewrite either between two turns — so the binding
+ * is checked here, on every send, exactly as the vault's Hermes key is
+ * (`vault-service.ts`, `storedKeyRefusal`).
+ *
+ * A key written before this record existed adopts the endpoint it is first used
+ * against, once; a stamp that cannot be written must not fail the turn.
+ */
+async function piKeyRefusal(baseUrl: string): Promise<string | null> {
+  const stored = await readPiEndpointStamp();
+  const refusal = storedKeyRefusal(baseUrl, stored);
+  if (refusal) return refusal;
+  if (!stored && (await hasPiKey())) {
+    await adoptPiKeyEndpoint(baseUrl).catch(() => undefined);
+  }
+  return null;
+}
+
 export async function piEnsure(): Promise<HarnessStatus> {
   const settings = await readPiSettings();
   const key = await readPiKey();
   // The endpoint carries the credential, so an endpoint that may not receive it
-  // is a setup problem, not a connection failure: nothing is sent anywhere until
-  // the operator fixes the URL.
-  const refusal = endpointRefusal(settings.baseUrl);
+  // — or is not the one the key was entered for — is a setup problem, not a
+  // connection failure: nothing is sent anywhere until the operator fixes it.
+  const refusal = await piKeyRefusal(settings.baseUrl);
   if (refusal) {
     return publish({ kind: "needs_setup", message: refusal });
   }
@@ -747,8 +775,8 @@ async function chatStream(
   const bucket = currentVaultBucket();
   const settings = await readPiSettings();
   // The turn's own guard: a chat that skipped the ensure would carry the key to
-  // an endpoint that must never receive it.
-  const refusal = endpointRefusal(settings.baseUrl);
+  // an endpoint that must never receive it, or to one it was not entered for.
+  const refusal = await piKeyRefusal(settings.baseUrl);
   if (refusal) return { ok: false, error: refusal };
   const modelId = request.runtime?.model?.trim() || settings.model;
   if (!modelId) {

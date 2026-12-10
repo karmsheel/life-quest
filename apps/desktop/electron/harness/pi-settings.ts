@@ -31,6 +31,17 @@ function keyPath(): string {
   return path.join(app.getPath("userData"), "pi-endpoint.key");
 }
 
+/**
+ * The endpoint the key was entered for.
+ *
+ * Beside the key, not in `pi-endpoint.json`: that file is what the Settings
+ * form writes wholesale, and a binding the form rewrites is not a binding. This
+ * file is written only when a key is saved or adopted.
+ */
+function stampPath(): string {
+  return path.join(app.getPath("userData"), "pi-endpoint.stamp.json");
+}
+
 export async function readPiSettings(): Promise<PiEndpointSettings> {
   try {
     const raw = await fs.readFile(settingsPath(), "utf8");
@@ -105,12 +116,23 @@ export async function hasPiKey(): Promise<boolean> {
   }
 }
 
-export async function writePiKey(key: string): Promise<"persisted" | "session"> {
+/**
+ * Save a key and bind it to the endpoint it was typed for.
+ *
+ * The endpoint is a required argument rather than an optional one: a caller
+ * that forgot it would leave the key bound to nothing, which is the state this
+ * record exists to end.
+ */
+export async function writePiKey(
+  key: string,
+  endpoint: string,
+): Promise<"persisted" | "session"> {
   const trimmed = key.trim();
   if (trimmed === "") {
     await clearPiKey();
     return "session";
   }
+  await writePiEndpointStamp(endpoint).catch(() => undefined);
   if (!safeStorage.isEncryptionAvailable()) {
     memoryKey = trimmed;
     return "session";
@@ -125,12 +147,55 @@ export async function writePiKey(key: string): Promise<"persisted" | "session"> 
   return "persisted";
 }
 
+/** The endpoint the stored key was entered for, or null when none is recorded. */
+export async function readPiEndpointStamp(): Promise<string | null> {
+  try {
+    const raw = await fs.readFile(stampPath(), "utf8");
+    const parsed = JSON.parse(raw) as { endpoint?: unknown };
+    return typeof parsed.endpoint === "string" && parsed.endpoint.trim()
+      ? parsed.endpoint.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writePiEndpointStamp(endpoint: string): Promise<void> {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return;
+  const file = stampPath();
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  await fs.writeFile(tmp, `${JSON.stringify({ endpoint: trimmed }, null, 2)}\n`, "utf8");
+  await fs.rename(tmp, file);
+}
+
+/**
+ * Bind a key written before this record existed to the endpoint it is first
+ * used against.
+ *
+ * Only fills an absent record, and only while a key is actually held: a stamp
+ * written for a key that does not exist would refuse the next key the operator
+ * types for a different endpoint. Same rule, and the same once-only shape, as
+ * `adoptHermesKeyEndpoint`.
+ */
+export async function adoptPiKeyEndpoint(endpoint: string): Promise<void> {
+  if (await readPiEndpointStamp()) return;
+  if (!(await hasPiKey())) return;
+  await writePiEndpointStamp(endpoint);
+}
+
 export async function clearPiKey(): Promise<void> {
   memoryKey = null;
   try {
     await fs.rm(keyPath(), { force: true });
   } catch {
     // Already gone is the outcome the caller wanted.
+  }
+  try {
+    await fs.rm(stampPath(), { force: true });
+  } catch {
+    // Same: an absent stamp is the state a cleared key leaves behind.
   }
 }
 
