@@ -186,6 +186,8 @@ describe("dashboard card context e2e", () => {
       "a-row-drags-back-into-today",
       "a-task-tick-marks-it-done",
       "a-task-can-be-deleted-from-its-details",
+      "a-lane-row-keeps-the-cards-voice",
+      "the-card-adds-the-task-that-just-came-up",
     ]);
 
     // ── the old chat control is gone ────────────────────────────────────────
@@ -981,6 +983,91 @@ describe("dashboard card context e2e", () => {
     );
     assert.equal(taskDelete.popover, false, "the deleted task's details stayed open");
     assert.equal(taskDelete.error, null, `the delete printed an error: ${taskDelete.error}`);
+
+    // ── a lane's row reads in the card's own voice ─────────────────────────
+    // The lane title is a button, and the `font` shorthand on it used to reset
+    // the title's 0.88rem back to the card's ambient size — a lane title a step
+    // larger than the Recurring rows above it. The number, not the look: the
+    // title's computed size is the sheet's 0.88rem, it is smaller than the size
+    // it would inherit, and the row's vertical padding is the roomier one.
+    const voice = report.checks.cardVoice as {
+      title: number;
+      inherited: number;
+      lineHeight: number;
+      paddingBlock: number;
+      root: number;
+    } | null;
+    assert.ok(voice, "the card drew no lane row to measure");
+    assert.ok(
+      Math.abs(voice!.title - voice!.root * 0.88) < 0.2,
+      `the lane title rendered at ${voice!.title}px, not the 0.88rem the sheet asks for`,
+    );
+    assert.ok(
+      voice!.title < voice!.inherited,
+      `the lane title (${voice!.title}px) still wore the card's ambient size (${voice!.inherited}px)`,
+    );
+    assert.ok(
+      voice!.paddingBlock >= voice!.root * 0.6,
+      `a lane row padded only ${voice!.paddingBlock}px, so the cards still touch`,
+    );
+
+    // ── the card adds the task that has just come up ───────────────────────
+    const add = report.checks.taskAdd as {
+      control: {
+        text: string;
+        label: string | null;
+        inHeading: boolean;
+        atHeadingEnd: boolean;
+        onHeadingLine: boolean;
+        expanded: string | null;
+      } | null;
+      composerFocus: boolean;
+      commands: { type?: string; title?: string; column?: string }[];
+      headings: string[];
+      lanes: string[][];
+      composerOpen: boolean;
+      composerText: string | null;
+      error: string | null;
+      context: number;
+    };
+    assert.ok(add.control, "the card's heading drew no add control");
+    assert.equal(add.control?.text, "Add task", "the add control does not say what it does");
+    assert.equal(add.control?.label, "Add a task", "the add control has no title for a hand");
+    assert.equal(
+      add.control?.inHeading,
+      true,
+      "the add control left the card's heading row",
+    );
+    assert.equal(
+      add.control?.atHeadingEnd,
+      true,
+      "the add control did not sit at the far end of the heading line",
+    );
+    assert.equal(
+      add.control?.onHeadingLine,
+      true,
+      "the add control did not sit on the heading's own line",
+    );
+    assert.equal(add.control?.expanded, "false", "the add control started open");
+    assert.equal(add.composerFocus, true, "the composer did not take the caret when it opened");
+    assert.deepEqual(
+      add.commands,
+      [{ type: "createTask", title: "Call the bank back", column: "this-week" }],
+      `adding a task wrote ${JSON.stringify(add.commands)}`,
+    );
+    assert.deepEqual(
+      add.headings,
+      ["Today 0", "This week 2"],
+      "the added task did not land in the lane the composer named",
+    );
+    assert.ok(
+      add.lanes[1]?.includes("Call the bank back"),
+      `the new row arrived in ${JSON.stringify(add.lanes)}`,
+    );
+    assert.equal(add.composerOpen, true, "the composer closed after one task");
+    assert.equal(add.composerText, "", "the composer kept the words it just filed");
+    assert.equal(add.error, null, `the add printed an error: ${add.error}`);
+    assert.equal(add.context, 0, "adding a task put the card in the chat's context");
 
     assert.deepEqual(report.checks.unexpectedBridgeCalls, []);
     assert.deepEqual(report.checks.consoleErrors, []);
