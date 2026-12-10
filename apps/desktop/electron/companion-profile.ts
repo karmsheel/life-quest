@@ -635,6 +635,14 @@ export function hasRootCompanionEntry(rootYaml: string): boolean {
  * `mcp_servers.lifequest`. A root config with no such server is left untouched,
  * and an entry that already has Authorization is left untouched.
  *
+ * NOT used by the ensure path any more, deliberately. The root config is the
+ * `default` profile's config, so a bearer written there is a different agent's
+ * credential for whichever vault happens to be open. When the companion runs on
+ * the default profile the root file IS the profile file and `ensureMcpServer`
+ * writes the header itself; when it runs on a named profile the root header is
+ * removed instead (`writeCompanionMcpProfile`). Kept as the shape reference for
+ * any future writer that owns the root file.
+ *
  * The root file is often CRLF. This inserts lines with that same break and
  * does not rewrite the rest of the file.
  */
