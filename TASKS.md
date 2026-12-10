@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-10 · master `0e2bf9ca`
+Last updated: 2026-12-10 · master `f62a5f16`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -64,6 +64,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-10 | v0.4.6: the page has a zoom in the layouts picker (80–150%, per window, one chord family routed by pointer); the Dashboard's Today & this week card adds a task from its heading, in the rows' own voice; the raised LIFE mark is solid; a quoted note cannot close its own fence; a quiet run keeps its status; a companion key is stamped to its endpoint; a vault's bearer stays out of the root profile; a conflict's kept row pushes with its column map | tag `v0.4.6` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-10 | Security sweep, companion context: a quoted note or screen cannot close the fence it is quoted in — a line of the Daily Journal or the page outline that writes `--- END … ---` used to end the block early and read as an instruction — and a quiet run keeps its status across the next read instead of being persisted as `null`. `LAWS/COMPANION.md` states the rule | merge `0e2bf9ca` · `apps/desktop/e2e/artifacts/automation-engine.json` · cases 8b/8c of `apps/desktop/tests/automation-store-e2e.test.ts` (`npm run test -w @lifequest/desktop -- tests/automation-store-e2e.test.ts`) |
 | 2026-12-09 | v0.4.5: Mod+K searches the vault's titles and opens the record; a turn lists the Decisions it filed and answers them in place; the vault keeps every settled turn in a session journal and reads it first; Ideal State reads like the journal over a mini sidebar; the Dashboard's cards stay inside two cells and its task rows name both moves; Review lists its periods in a leading index; routed pages stop at 72rem; a quiet automation run leaves no unread chat; a chat id is one token and a stored key stays with its endpoint | tag `v0.4.5` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-08 | The 2026-11-27 sweep's reds are settled, plus the two more a regression pass found: `chat-questions`, `daily-note`, `automation`, `dashboard-card-context`, `settings-hermes`, `welcome-pane`, `database-period` and `task-board` are all green. Every red was harness drift — theme/journal stubs, the Review cadence page-context rule, a calendar-dependent index check, and a task-board project fixture missing the fields its handover brief reads. `ideal-state` boots with the stubs and its wing read follows the radio group, but its wide-layout assertions stay red as a design call (stale leading-strip model; the page measure runs 76px under the dock at 2000px) | merge `5710519` · eight reports in `apps/desktop/e2e/artifacts/`, evidence under **Broke** in [`PROGRESS.md`](PROGRESS.md) |

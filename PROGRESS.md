@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-09 · master `8973547f`
+Last updated: 2026-12-10 · master `f62a5f16`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,42 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.5**, tagged 2026-12-09 |
-| Released since | 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `8973547f` (the 0.4.5 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.6**, tagged 2026-12-10 |
+| Released since | 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
+| Master | `f62a5f16` (the 0.4.6 release merge); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed are green for 0.4.5 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed are green for 0.4.6 |
 
 ## Release history
+
+### 0.4.6 — 2026-12-10
+
+The page has a zoom of its own: the layouts picker carries a second section that grows the page
+from 80% to 150% in ten-percent steps, stored per window, with the one chord family —
+`Ctrl +/-/0` — routed by pointer to the page or the chat dock and a wheel over the page going to
+the page. The control is the picker's second section rather than a page's three-dot menu because
+that popover is a portal on every route, so it is not moved by the zoom it drives, and its
+stepper keeps the popover open while the page moves under it.
+
+The Dashboard's Today & this week card adds the task that just came up: one key at the heading's
+far end opens a one-line composer under the heading — input, **Today** (the default) or **This
+week**, **Add**, **Cancel** — that writes the Act board's own task with that column and stays open
+and empty after a write. A lane row's title went back to the card's own voice: the title button
+inherited the card's 16px through `font: inherit`, which is why a Today row stood a step larger
+than the Recurring rows above it, and the rows now carry more air vertically. The raised LIFE mark
+is solid: it wears the titlebar's ink instead of showing the strip through its top half and the
+page through the part that hangs below the band.
+
+Fixed: a journal note or screen outline that contains the quote's closing line cannot end the
+quote early — any line opening with dashes is nudged in both the Daily Journal and page-context
+builders, so the text after it stays data; a quiet scheduled run keeps reading **Nothing to
+report** after the next read and the next edit, because `coerceRecord` no longer widens the status
+away; a stored companion key carries a stamp naming the endpoint it was entered for and both send
+sites ask `storedKeyRefusal`, so an endpoint file edited by anything else cannot carry the key to
+a new host; opening a vault no longer copies its bearer into the Hermes root config unless that
+file is the vault's own profile; and resolving a sync conflict with **keep local** pushes the row
+with the mapping that raised it, so a Google Sheet takes its values instead of a row of blanks and
+Notion no longer writes unknown properties.
 
 ### 0.4.5 — 2026-12-09
 
@@ -238,6 +267,22 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.6.** No user-facing defect is recorded. `npm run release` built at `2026-12-10T20:58Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `b7c7baf9…`, blockmap `9d285f8e…`, zip `176f3674…`, feed `e4901ec0…`), each matching
+the digest GitHub reports for the published asset, and `releases/latest/download/latest.yml`
+served `version: 0.4.6` after publishing. The gates behaved as follows, recorded here because the
+reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.6-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.6, `c5a74bd9…`) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig, with the bench stopped first (`lifequest-dev --stop`, restored afterwards) so the packaged app could bind `:8643` itself. The renderer came from `file://…/app.asar/dist/index.html`, the `:8643` door bound, a vault opened over the bridge and rewrote the throwaway profile's recent entry, and the captured screen shows the rail's `v0.4.6` over the Dashboard. Two of the rig's own assertions were tightened first: it required the page URL to end with `index.html` and the title to be exactly `LifeQuest`, and the shipped app routes to `#/home` and names the vault in the titlebar once a vault is open, so both are matched by prefix now. The 0.4.5 pass had caught the pre-vault moment; that was the rig's race, not a product change. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.6 -> 0.4.6`, state `current`, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.6.json`: it read `0.4.5` as the newest release and failed closed, the expected state before `gh release create`. Run with Vite alone on 5173 from this checkout; the bench was put back afterwards. |
+
+Tests: `node --experimental-strip-types --test tests/whats-new.test.ts` green (11 tests), including
+the curated-entry check that requires the running version to ship its own **New/Improved/Fixed**
+copy — `whats-new.ts` carries a curated `0.4.6` entry.
 
 **0.4.5.** No user-facing defect is recorded. `npm run release` built at `2026-12-09T16:02Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
