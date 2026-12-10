@@ -85,6 +85,87 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.6": {
+    version: "0.4.6",
+    date: "2026-12-10T20:34:46Z",
+    deck: "The page has its own zoom, a task can be added from the card that shows it, and a stored key no longer outlives the endpoint it was entered for.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.6",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "The page zooms",
+            detail:
+              "The layouts picker carries a second section that grows the page from 80% to 150% in ten-percent steps, per window: Ctrl with plus, minus or zero follows whichever surface your pointer last touched, and a wheel over the page is the page's.",
+          },
+          {
+            icon: "zap",
+            title: "Add a task from the card",
+            detail:
+              "The Today & this week heading carries one key that opens a one-line composer — input, Today or This week, Add, Cancel — and writes the Act board's own task, so three things that just came up are three keystrokes.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "rows",
+            title: "A lane row reads in the card's voice",
+            detail:
+              "A Today row's title stands at the same size as the Recurring rows above it, because the title button no longer inherits the card's 16px, and the rows carry more air between them.",
+          },
+          {
+            icon: "palette",
+            title: "The LIFE mark is solid",
+            detail:
+              "The raised disc wears the titlebar's own ink instead of letting the strip show through its top half and the page through the part that hangs below, so it no longer reads as a see-through button.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "A quoted note cannot close its own fence",
+            detail:
+              "A journal note or screen outline that contains the quote's closing line ends nothing now: any line opening with dashes is nudged, in both the Daily Journal and page-context builders, so the text after it stays data.",
+          },
+          {
+            icon: "refresh",
+            title: "A quiet run keeps its status",
+            detail:
+              "A scheduled run that found nothing keeps reading Nothing to report after the next read and the next edit, instead of the shelf dropping the line because the stored status was widened away.",
+          },
+          {
+            icon: "shield",
+            title: "A companion key stays with its endpoint",
+            detail:
+              "The stored key now carries a stamp naming the endpoint it was entered for, and both send sites ask about the binding as well as the URL rule, so a hand-edited endpoint file cannot carry the key to a new host on the next turn.",
+          },
+          {
+            icon: "shield",
+            title: "A vault's bearer stays out of the root profile",
+            detail:
+              "Opening a vault no longer copies its token into the Hermes root config unless that file is the vault's own profile, so an agent answering on the default profile cannot reach a vault it was never bound to.",
+          },
+          {
+            icon: "wrench",
+            title: "A conflict's kept row names its columns",
+            detail:
+              "Resolving a sync conflict with keep local pushes the row with the mapping that raised it, so a Google Sheet takes the row's values instead of a row of blanks and Notion no longer writes unknown properties.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.5": {
     version: "0.4.5",
     date: "2026-12-09T15:56:40Z",
