@@ -12,8 +12,10 @@ import {
   listDecisions,
   listMappings,
   listRows,
+  listSyncConflicts,
   linkDatabaseAdapter,
   resolveDecision,
+  resolveSyncConflict,
   syncDatabase,
   upsertRow,
 } from "@lifequest/vault-core";
@@ -521,6 +523,173 @@ describe("adapters against a digital twin", () => {
         )}\n`,
       );
       assert.equal(fs.existsSync(ARTIFACT), true, "the run wrote no artifact");
+    } finally {
+      globalThis.fetch = realFetch;
+      resetAdapterBaseUrls();
+      await twin.close();
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves a conflict by keeping the local row, without blanking the remote", async () => {
+    // Written before the fix: `resolveSyncConflict` pushed a keep-local row
+    // without the mapping, so the transport saw column uuids where the remote
+    // expects source names and wrote a row of blanks into the operator's sheet
+    // — then recorded it as synced. The conflict path is the one push site that
+    // did not carry the map, so this is the rig that would have caught it.
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "lq-adapters-conflict-"));
+    const vaultRoot = path.join(workDir, "vault");
+    const twin = await startServicesTwin({
+      sheets: { [SHEET_ID]: structuredClone(SHEET_VALUES) },
+    });
+
+    const realFetch = globalThis.fetch;
+    const dialled: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.href : String(input.url);
+      dialled.push(url);
+      if (!url.startsWith(twin.url)) {
+        throw new Error(`the transport dialled ${url}, which is not the twin`);
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const secrets = fakeSecretStore();
+    try {
+      assert.equal((await createVault(vaultRoot, "Adapters Conflict Rig")).ok, true);
+      assert.equal(
+        (await createDomain(vaultRoot, { name: "Finance", slug: "finance" })).ok,
+        true,
+      );
+      setAdapterBaseUrls({ googleSheet: twin.url, notion: twin.url });
+
+      const sheet = await makeLedger(vaultRoot, "Conflict ledger");
+      valueOf(
+        await linkDatabaseAdapter(
+          vaultRoot,
+          "finance",
+          sheet.db.id,
+          {
+            kind: "google-sheet",
+            bindingId: SHEET_ID,
+            secret: SECRET,
+            sotMode: "local-canonical-mirror",
+            actor: ACTOR,
+          },
+          { secrets },
+        ),
+        "linkDatabaseAdapter(conflict)",
+      );
+
+      valueOf(
+        await syncDatabase(vaultRoot, "finance", sheet.db.id, syncDeps(secrets)),
+        "first sync (conflict)",
+      );
+      const pending = valueOf(await listDecisions(vaultRoot), "listDecisions (conflict)").filter(
+        (decision) => decision.status === "pending" && decision.target.type === "mapping",
+      );
+      assert.equal(pending.length, 1, "the first sync filed no mapping Decision");
+      valueOf(await resolveDecision(vaultRoot, pending[0]!.id, "approved"), "approve mapping");
+      valueOf(
+        await syncDatabase(vaultRoot, "finance", sheet.db.id, syncDeps(secrets)),
+        "pull sync (conflict)",
+      );
+
+      const coffee = (await rowsOf(vaultRoot, "finance", sheet.db.id)).find(
+        (row) => row.cells[sheet.columnId("external_id")] === "s-1",
+      );
+      assert.ok(coffee, "the pull wrote no s-1 row");
+
+      // Both sides edit the SAME cell to different values: that is what the
+      // engine records as a conflict.
+      valueOf(
+        await upsertRow(vaultRoot, "finance", sheet.db.id, {
+          id: coffee!.id,
+          cells: { ...coffee!.cells, [sheet.columnId("description")]: "Coffee beans" },
+        }),
+        "upsertRow (local edit)",
+      );
+      twin.state.sheets[SHEET_ID]![1] = ["s-1", "Coffee (remote)", "42"];
+
+      valueOf(
+        await syncDatabase(vaultRoot, "finance", sheet.db.id, syncDeps(secrets)),
+        "conflicting sync",
+      );
+      const open = valueOf(
+        await listSyncConflicts(vaultRoot, "finance", sheet.db.id),
+        "listSyncConflicts",
+      );
+      assert.equal(open.length, 1, `the sync recorded ${open.length} conflicts, not one`);
+      assert.ok(
+        open[0]!.mappingId,
+        "the conflict did not record which mapping its push has to name columns by",
+      );
+
+      valueOf(
+        await resolveSyncConflict(vaultRoot, "finance", open[0]!.id, "keep-local", syncDeps(secrets)),
+        "resolveSyncConflict(keep-local)",
+      );
+
+      const keepLocalPut = twin.requests.filter((request) => request.method === "PUT").at(-1);
+      assert.ok(keepLocalPut, `the keep-local push dialled nothing: ${JSON.stringify(twin.routes())}`);
+      assert.deepEqual(
+        keepLocalPut!.body?.values?.[0],
+        ["s-1", "Coffee beans", "42"],
+        `keep-local wrote ${JSON.stringify(keepLocalPut!.body?.values?.[0])} into the sheet`,
+      );
+      assert.deepEqual(
+        twin.state.sheets[SHEET_ID]![1],
+        ["s-1", "Coffee beans", "42"],
+        "the remote row was damaged by the keep-local push",
+      );
+      assert.deepEqual(
+        twin.state.sheets[SHEET_ID]![2],
+        ["s-2", "Bus fare", "18"],
+        "the keep-local push rewrote a row it was not asked to touch",
+      );
+
+      // The conflict is closed and the push recorded: a second sync settles.
+      assert.equal(
+        valueOf(
+          await listSyncConflicts(vaultRoot, "finance", sheet.db.id),
+          "listSyncConflicts (after)",
+        ).length,
+        0,
+        "the resolved conflict was left open",
+      );
+      const settles = valueOf(
+        await syncDatabase(vaultRoot, "finance", sheet.db.id, syncDeps(secrets)),
+        "settled sync (conflict)",
+      );
+      assert.equal(settles.pushed, 0, "the resolved row was pushed a second time");
+      assert.equal(
+        twin.state.sheets[SHEET_ID]![1]![1],
+        "Coffee beans",
+        "the remote lost the kept value after the next sync",
+      );
+
+      const foreign = dialled.filter((url) => !url.startsWith(twin.url));
+      assert.deepEqual(foreign, [], `the transport dialled ${foreign.length} host(s) that are not the twin`);
+
+      const artifact = path.join(desktopRoot, "e2e/artifacts/adapters-conflict.json");
+      fs.mkdirSync(path.dirname(artifact), { recursive: true });
+      fs.writeFileSync(
+        artifact,
+        `${JSON.stringify(
+          {
+            conflict: { id: open[0]!.id, externalId: open[0]!.externalId, fields: open[0]!.fields },
+            keepLocalPut: keepLocalPut!.body,
+            sheetAfter: twin.state.sheets[SHEET_ID],
+            requests: twin.requests.map((request) => `${request.method} ${request.path} → ${request.status}`),
+            checks: { foreignHosts: foreign.length, settledPush: settles.pushed },
+            pass: true,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      assert.equal(fs.existsSync(artifact), true, "the run wrote no artifact");
     } finally {
       globalThis.fetch = realFetch;
       resetAdapterBaseUrls();

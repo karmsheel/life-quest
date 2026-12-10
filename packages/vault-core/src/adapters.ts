@@ -90,6 +90,31 @@ async function findMappingForFingerprint(
   return { mappingId: mapping.id, columns: mapping.columns };
 }
 
+/**
+ * The columns a conflict's push must name the remote's properties by.
+ *
+ * A conflict records the mapping its pull used; a conflict written before that
+ * id was stored falls back to the database's only mapping. Two mappings for one
+ * database with no id to choose between them is not a guess worth making — the
+ * resolver refuses instead, because the wrong map writes cells into the wrong
+ * columns of someone else's sheet.
+ */
+async function mappingColumnsFor(
+  root: string,
+  slug: string,
+  dbId: string,
+  mappingId: string | null | undefined,
+): Promise<Array<{ source: string; columnId: string }> | null> {
+  const { listMappings } = await import("./ingest.ts");
+  const mappings = await listMappings(root, slug, dbId);
+  if (!mappings.ok) return null;
+  const candidates = mappingId
+    ? mappings.value.filter((mapping) => mapping.id === mappingId)
+    : mappings.value;
+  if (candidates.length !== 1) return null;
+  return candidates[0]!.columns;
+}
+
 // ─── Link / Unlink ───
 
 export async function linkDatabaseAdapter(
@@ -565,6 +590,7 @@ export async function syncDatabase(
               remoteCells,
               fields: conflictFields,
               defaultChoice,
+              mappingId: mapping.mappingId,
             };
             conflicts.conflicts.push(conflict);
             continue;
@@ -589,6 +615,7 @@ export async function syncDatabase(
                 remoteCells,
                 fields: fields.length > 0 ? fields : Object.keys(remoteCells),
                 defaultChoice: "keep-local",
+                mappingId: mapping.mappingId,
               });
             }
             continue;
@@ -864,12 +891,24 @@ export async function resolveSyncConflict(
       if (!deps.online) {
         return { ok: false, error: "Cannot push while offline" };
       }
+      // Cells are keyed by column id; the remote knows its columns by source
+      // name. A push without the map writes blanks into a sheet (and uuid
+      // properties into Notion) and reports success — so no map, no push.
+      const columns = await mappingColumnsFor(root, slug, conflict.databaseId, conflict.mappingId);
+      if (!columns) {
+        return {
+          ok: false,
+          error:
+            "This conflict has no column mapping, so the row cannot be pushed without damaging the remote. Refresh the adapter, then choose again.",
+        };
+      }
       const pushRes = await deps.transport.pushRow({
         kind: db.adapter.kind,
         bindingId: db.adapter.bindingId,
         secret,
         externalId: conflict.externalId,
         cells: conflict.localCells as Record<string, string>,
+        columns,
       });
       if (!pushRes.ok) {
         return { ok: false, error: pushRes.error };
