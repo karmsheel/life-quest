@@ -1,4 +1,5 @@
 import type { Result } from "./types.ts";
+import { defuseFenceMarkers } from "./quoted-text.ts";
 
 /**
  * Automations — the browser-safe half.
@@ -300,13 +301,17 @@ export function quietRunInstruction(): string {
  * The hidden material an automation hands the agent: the host page's own text,
  * fenced as data, plus where the instruction comes from. The visible prompt is
  * the next message; this block is the page it is about.
+ *
+ * The note is defused first: a line of it that opens with dashes could otherwise
+ * write the closing marker itself and carry text past the fence, where it would
+ * be read as an instruction rather than as the note it is.
  */
 export function automationContextFor(
   record: Pick<AutomationRecord, "name" | "host">,
   content: { date: string; dateLabel: string; body: string },
 ): string | undefined {
   if (record.host === "none") return undefined;
-  const body = content.body.replace(/\s+$/, "");
+  const body = defuseFenceMarkers(content.body).replace(/\s+$/, "");
   if (!body.trim()) return undefined;
   return [
     `AUTOMATION — ${record.name.toUpperCase()}`,

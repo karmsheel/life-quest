@@ -24,3 +24,7 @@ interview carries its period's daily notes.
 The operator MUST be able to take the page in front of them out of the companion's context.
 
 A page taken out of context MUST follow the next page's own default when the operator opens it.
+
+The companion MUST be able to tell quoted material from the app's own instructions: a page, note or
+document handed to it as data MUST be neutralised before it is spliced in, so no line of it can write
+the markers it is quoted between, and whatever follows such a line stays inside the quote.

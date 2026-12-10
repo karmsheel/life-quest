@@ -1,4 +1,5 @@
 import { THEME_VOCABULARY } from "../shared/theme-file.ts";
+import { defuseFenceMarkers } from "@lifequest/vault-core/pure";
 
 export type CompanionInstructionsInput = {
   domainName: string | null;
@@ -1159,7 +1160,10 @@ function focusedCardsLine(cards: FocusedCardContext[]): string {
  */
 function pageContextLine(page: PageContextInput): string {
   const where = `The operator is looking at the "${page.label}" screen (route ${page.route}) right now.`;
-  const body = page.body.trim();
+  // Defused before it is quoted: a line of the screen's own text that opens with
+  // dashes could otherwise write the closing marker and carry whatever follows
+  // it past the fence, where it reads as an instruction rather than as data.
+  const body = defuseFenceMarkers(page.body.trim());
   if (!body) {
     return [
       where,
