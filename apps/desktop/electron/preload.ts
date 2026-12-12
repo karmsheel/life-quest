@@ -194,6 +194,8 @@ const lifequest = {
     ipcRenderer.invoke("db:deleteRow", slug, dbId, rowId) as Promise<Result<unknown>>,
   dbFileSave: (slug: string, input: { bytes: Uint8Array; mime: string; name: string }) =>
     ipcRenderer.invoke("db:fileSave", slug, input) as Promise<Result<unknown>>,
+  dbFileThumb: (slug: string, relPath: string, maxEdge?: number) =>
+    ipcRenderer.invoke("db:fileThumb", slug, relPath, maxEdge) as Promise<Result<unknown>>,
 
   // KAR-58 books export and restore
   dbExportBooks: (slug: string) =>

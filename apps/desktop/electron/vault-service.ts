@@ -84,6 +84,7 @@ import {
   runScriptBlock,
   resolveDecision,
   saveDatabaseFile,
+  readDatabaseFile,
   saveDocument,
   saveDocumentMedia,
   saveImage,
@@ -1211,6 +1212,21 @@ export async function dbFileSave(
   input: { bytes: Uint8Array; mime: string; name: string },
 ): Promise<Result<{ relPath: string; fileId: string }>> {
   return withVault((root) => saveDatabaseFile(root, slug, input));
+}
+
+/**
+ * One stored attachment's bytes, through the engine's own guarded read door.
+ *
+ * Main asks for these to draw a table thumbnail, so this returns the original
+ * — main resizes it with Electron's `nativeImage` and hands the renderer only
+ * the small copy. `nativeImage` never appears here: this module has no Electron
+ * import and the engine package must stay runnable under plain node.
+ */
+export async function dbFileRead(
+  slug: string,
+  relPath: string,
+): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
+  return withVault((root) => readDatabaseFile(root, slug, relPath));
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain as electronIpcMain,
+  nativeImage,
   Notification,
   session,
   shell,
@@ -864,6 +865,39 @@ function registerIpcHandlers() {
   ipcMain.handle("db:upsertRow", (_e, slug: string, dbId: string, input: { id?: string; cells: Record<string, unknown> }) => vault.dbUpsertRow(slug, dbId, input));
   ipcMain.handle("db:deleteRow", (_e, slug: string, dbId: string, rowId: string) => vault.dbDeleteRow(slug, dbId, rowId));
   ipcMain.handle("db:fileSave", (_e, slug: string, input: { bytes: Uint8Array; mime: string; name: string }) => vault.dbFileSave(slug, input));
+  /**
+   * A `file` cell's picture, as a small JPEG.
+   *
+   * The original can be 25 MB (`DATABASE_FILE_MAX_BYTES`) and the Rows table
+   * mounts every row at once, so the table must never pull originals into the
+   * renderer: main reads the file through the engine's guarded door, decodes it
+   * with Electron's own `nativeImage` (which is why this lives here and not in
+   * vault-core), resizes it to `maxEdge` and returns the re-encoded bytes. A
+   * cell whose file is not a picture, or whose bytes do not decode, gets
+   * `{ ok: false }` and draws its plain path.
+   */
+  ipcMain.handle(
+    "db:fileThumb",
+    async (_e, slug: string, relPath: string, maxEdge?: number) => {
+      const read = await vault.dbFileRead(slug, relPath);
+      if (!read.ok) return read;
+      const edge =
+        typeof maxEdge === "number" && Number.isFinite(maxEdge)
+          ? Math.min(Math.max(Math.round(maxEdge), 16), 512)
+          : 96;
+      const image = nativeImage.createFromBuffer(Buffer.from(read.value.bytes));
+      if (image.isEmpty()) {
+        return { ok: false as const, error: "That file is not a picture the table can draw." };
+      }
+      // Width only: `nativeImage` keeps the aspect ratio, so a tall picture
+      // makes a tall thumbnail rather than a squashed square.
+      const thumb = image.resize({ width: edge, quality: "good" });
+      return {
+        ok: true as const,
+        value: { bytes: new Uint8Array(thumb.toJPEG(80)), mime: "image/jpeg" },
+      };
+    },
+  );
   // The composer's receipt. The plus stores the picture as any other
   // attachment; this press promotes it into the finance store, before the turn
   // that scans it is ever posted, so the row always points at bytes on disk.

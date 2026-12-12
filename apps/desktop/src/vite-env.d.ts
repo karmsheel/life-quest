@@ -1163,6 +1163,17 @@ type LifequestApi = {
     name: string;
   }) => Promise<Result<{ relPath: string; fileId: string }>>;
   /**
+   * The small JPEG main makes from one stored attachment, for the Rows table's
+   * thumbnail. Main reads the guarded file, so the bytes cross this bridge at
+   * `maxEdge` pixels rather than at the original's size; a cell whose file is
+   * missing, is not a picture or does not decode answers `{ ok: false }`.
+   */
+  dbFileThumb: (
+    slug: string,
+    relPath: string,
+    maxEdge?: number,
+  ) => Promise<Result<{ bytes: Uint8Array; mime: string }>>;
+  /**
    * Promotes one picture already attached in the composer into the receipt the
    * next turn carries: main reads the stored original, keeps the finance copy
    * and the re-encoded model copy, and moves the picture to the receipt slot.

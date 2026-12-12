@@ -360,6 +360,7 @@ export {
   rowDisplayLabel,
   cellDisplayLabels,
   saveDatabaseFile,
+  readDatabaseFile,
   ensureVaultDatabaseGitignore,
   invalidateDomainCache,
 } from "./domain-databases.ts";

@@ -517,6 +517,50 @@
   font-size: 0.75rem;
 }
 
+/*
+ * A `file` cell: the stored picture beside the path it lives under, and the
+ * picker that replaces it. The thumbnail is what makes the column scannable — a
+ * column of vault paths tells the operator nothing about which receipt is which
+ * — so it is a fixed square with the picture cropped to fill it, and the path
+ * gives up its width first (truncated, full value on hover through `title`).
+ */
+.data-cell-file {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.data-cell-file__thumb {
+  display: block;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--data-radius);
+  background: var(--bg-subtle);
+}
+
+.data-cell-file__path {
+  flex: 1 1 auto;
+  /* A bound on the path's own width, not only `min-width: 0`: a table column is
+     sized from the cell's max-content, so an unbounded path pushes the column
+     (and the picker after it) past the table's edge with no ellipsis at all. */
+  min-width: 0;
+  max-width: 11rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The picker keeps its own width: a squeezed native control shows half a word,
+   and the path above is the thing that can lose characters without harm. */
+.data-cell-file input[type="file"] {
+  flex: 0 0 auto;
+}
+
 @container (max-width: 720px) {
   .data-studio__layout,
   .data-studio .database-page__grid {

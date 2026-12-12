@@ -46,8 +46,10 @@ same tables through its tools; the rules about what lands are the app's, not the
    - `select` — also give **Options (comma-separated)**
    - `relation` — also choose an existing database in the same area from **Select database…**
 4. In **Rows**, choose **Add row**, then type into each cell. A cell saves when it changes; a
-   `file` cell stores the file in the vault and keeps its relative path in the cell.
-   **Delete** removes a row.
+   `file` cell stores the file in the vault and keeps its relative path in the cell. A picture
+   in a `file` cell draws as a 64px thumbnail beside its path, read only for the rows on screen
+   and shrunk by the main process before it reaches the page; a PDF, or a file that has gone from
+   the vault, shows the plain path. **Delete** removes a row.
 
 ### Import a file
 

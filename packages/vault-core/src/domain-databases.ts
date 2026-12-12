@@ -11,6 +11,7 @@ import {
   vaultPaths,
 } from "./paths.ts";
 import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
+import { MIME_BY_EXT } from "./images.ts";
 import {
   DATABASE_COLUMN_TYPES,
   DATABASE_SOT_MODES,
@@ -68,6 +69,33 @@ function sanitizeStoredFileName(raw: string): string {
     .replace(/[. ]+$/, "")
     .slice(0, 100);
   return cleaned || "file";
+}
+
+/**
+ * The two segments a `file` cell may point at, or null when the value is not
+ * one of our own attachments.
+ *
+ * A stored attachment is exactly `domains/<slug>/data/files/<folder>/<name>`:
+ * two segments after the prefix, each a safe vault segment, so `.`, `..` and
+ * anything carrying a separator, a drive letter or a reserved character is
+ * refused before a byte is read or written.
+ *
+ * One parser serves both sides on purpose — `validateCells`'s `file` branch and
+ * `readDatabaseFile` — because a second copy of this rule is how a path the
+ * validator refuses becomes a path a reader happily serves.
+ */
+function databaseFileSegments(slug: string, value: unknown): [string, string] | null {
+  if (typeof value !== "string" || path.isAbsolute(value)) return null;
+  const prefix = `domains/${slug}/data/files/`;
+  if (!value.startsWith(prefix)) return null;
+  const tail = value.slice(prefix.length).split("/");
+  if (tail.length !== 2) return null;
+  try {
+    for (const segment of tail) assertSafeSegment(segment, "file path segment");
+  } catch {
+    return null;
+  }
+  return [tail[0]!, tail[1]!];
 }
 
 function validateColumnName(name: string): Result<true> {
@@ -523,17 +551,7 @@ export function validateCells(
         if (typeof val !== "string") {
           return { ok: false, error: `Column ${col.name} expects file path string` };
         }
-        const prefix = `domains/${slug}/data/files/`;
-        if (path.isAbsolute(val) || !val.startsWith(prefix)) {
-          return { ok: false, error: `Column ${col.name} invalid file path` };
-        }
-        const tail = val.slice(prefix.length).split("/");
-        if (tail.length !== 2) {
-          return { ok: false, error: `Column ${col.name} invalid file path` };
-        }
-        try {
-          for (const segment of tail) assertSafeSegment(segment, "file path segment");
-        } catch {
+        if (!databaseFileSegments(slug, val)) {
           return { ok: false, error: `Column ${col.name} invalid file path` };
         }
         break;
@@ -1488,6 +1506,52 @@ export async function saveDatabaseFile(
     return { ok: true, value: { relPath, fileId } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * The bytes of one stored attachment, for the renderer to draw.
+ *
+ * `saveDatabaseFile` bounds what can be in `domains/<slug>/data/files/`; this is
+ * the matching read door, and the only one. It widens nothing that already
+ * exists: `readImage` stays closed to database files on purpose, and its guard
+ * (`images/files/<uuid>.<ext>` and nothing else) is untouched.
+ *
+ * The path is checked by the same parser `validateCells` uses for a `file` cell
+ * — one rule, one prefix, exactly two segments, each a safe vault segment — so
+ * a path the writer would refuse can never be read back. Containment and the
+ * symlinked-leaf check run before the open, as every other read does.
+ *
+ * Only the picture types the library already knows are served: a PDF or a
+ * spreadsheet has no business being turned into a blob URL and drawn, and the
+ * caller renders the plain path instead of a broken image.
+ */
+export async function readDatabaseFile(
+  root: string,
+  slug: string,
+  relPath: string,
+): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
+  const segments = databaseFileSegments(slug, relPath);
+  if (!segments) {
+    return { ok: false, error: `Invalid database file path: ${String(relPath)}` };
+  }
+  const [folder, name] = segments;
+  const ext = path.extname(name).slice(1).toLowerCase();
+  const mime = MIME_BY_EXT[ext];
+  if (!mime) {
+    return { ok: false, error: `Unsupported file type: ${ext || "none"}` };
+  }
+  try {
+    const fullPath = vaultPaths(root).domainFile(slug, folder, name);
+    await assertPhysicalContainment(root, fullPath, "read");
+    await assertNoSymlinkLeaf(fullPath);
+    const bytes = await fs.readFile(fullPath);
+    return { ok: true, value: { bytes: new Uint8Array(bytes), mime } };
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      return { ok: false, error: "That file is missing from the vault." };
+    }
+    return { ok: false, error: `Could not read that file: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
 

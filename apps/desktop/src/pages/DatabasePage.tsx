@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type {
   DatabaseColumn,
@@ -14,6 +14,7 @@ import { api } from "@/lib/ipc";
 import { useVault } from "@/state/VaultProvider";
 import { useLiveData } from "@/state/LiveDataProvider";
 import { Button } from "@/components/ui/Button";
+import { useDatabaseFileThumbs, type FileThumbs } from "@/components/data/useDatabaseFileThumbs";
 
 async function loadBatches(slug: string, id: string, setBatches: (b: IngestBatch[]) => void, setErr: (e: string | null) => void) {
   const res = await api().ingestListBatches(slug, id);
@@ -63,6 +64,12 @@ export default function DatabasePage() {
   const { snapshot } = useVault();
   /** The vault's live revision: the ledger table re-reads when a row lands. */
   const live = useLiveData();
+  /**
+   * A `file` cell's picture. The table is not paginated, so this is what keeps
+   * opening a 314-row table from reading 314 files: nothing is fetched until a
+   * cell is in view, four at a time.
+   */
+  const fileThumbs = useDatabaseFileThumbs(slug);
 
   const [meta, setMeta] = useState<DatabaseMeta | null>(null);
   const [rows, setRows] = useState<DatabaseRow[]>([]);
@@ -467,7 +474,7 @@ export default function DatabasePage() {
             <tr key={row.id} data-row-id={row.id}>
               {meta.columns.map((col) => (
                 <td key={col.id}>
-                  <CellEditor column={col} value={row.cells[col.id]} onChange={(val) => onCellChange(row, col, val)} onFile={(file) => onFileUpload(row, col.id, file)} />
+                  <CellEditor column={col} value={row.cells[col.id]} thumbs={fileThumbs} onChange={(val) => onCellChange(row, col, val)} onFile={(file) => onFileUpload(row, col.id, file)} />
                 </td>
               ))}
               <td>
@@ -611,11 +618,14 @@ function CellEditor({
   value,
   onChange,
   onFile,
+  thumbs,
 }: {
   column: DatabaseColumn;
   value: unknown;
   onChange: (val: string | boolean) => void;
   onFile?: (file: File) => void;
+  /** The pictures behind `file` cells; unused by every other column type. */
+  thumbs?: FileThumbs;
 }) {
   if (column.type === "checkbox") {
     return (
@@ -628,13 +638,11 @@ function CellEditor({
   }
   if (column.type === "file") {
     return (
-      <div>
-        {value ? <span className="muted">{String(value)}</span> : null}
-        <input type="file" onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f && onFile) onFile(f);
-        }} />
-      </div>
+      <FileCell
+        relPath={value ? String(value) : null}
+        onFile={onFile}
+        thumbs={thumbs}
+      />
     );
   }
   return (
@@ -644,5 +652,51 @@ function CellEditor({
       onChange={(e) => onChange(e.target.value)}
       className="data-cell-input"
     />
+  );
+}
+
+/**
+ * A `file` cell: the stored picture, the path it lives under, and the picker.
+ *
+ * The rows table is not paginated — every row renders — so the picture is asked
+ * for only when this cell is in view inside the table's scroll box, four reads
+ * at a time and once per path (see `useDatabaseFileThumbs`). Main answers with a
+ * resized JPEG, never the original.
+ *
+ * An empty cell is the bare picker it has always been. So is a filled cell whose
+ * picture cannot be drawn: a file deleted from the vault, a PDF, bytes that will
+ * not decode. Those fall back to the plain muted path, silently — a column of
+ * error banners would be worse than the path it already had.
+ */
+function FileCell({
+  relPath,
+  onFile,
+  thumbs,
+}: {
+  relPath: string | null;
+  onFile?: (file: File) => void;
+  thumbs?: FileThumbs;
+}) {
+  const holder = useRef<HTMLDivElement | null>(null);
+  const observe = thumbs?.observe;
+  useEffect(() => {
+    const el = holder.current;
+    if (!el || !relPath || !observe) return;
+    return observe(el, relPath);
+  }, [observe, relPath]);
+  const thumb = relPath && thumbs ? thumbs.urlFor(relPath) : undefined;
+  return (
+    <div className="data-cell-file" ref={holder}>
+      {thumb ? <img className="data-cell-file__thumb" src={thumb} alt="" /> : null}
+      {relPath ? (
+        <span className="data-cell-file__path muted" title={relPath}>
+          {relPath}
+        </span>
+      ) : null}
+      <input type="file" onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f && onFile) onFile(f);
+      }} />
+    </div>
   );
 }

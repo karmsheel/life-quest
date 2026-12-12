@@ -70,7 +70,10 @@ const IMAGE_REL_PATH =
   /^images\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(png|jpg|gif|webp)$/i;
 const BLOCK_KINDS = ["text", "heading", "bullets", "image"] as const;
 
-const MIME_BY_EXT: Record<string, ImageMimeType> = {
+/** The mime a stored picture carries, by its extension. Exported because the
+ * database file door sniffs its attachment the same way, rather than growing a
+ * second table that could disagree about what `.webp` is. */
+export const MIME_BY_EXT: Record<string, ImageMimeType> = {
   png: "image/png",
   jpg: "image/jpeg",
   gif: "image/gif",
