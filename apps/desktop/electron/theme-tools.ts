@@ -251,9 +251,12 @@ async function writeTheme(args: Record<string, unknown>): Promise<unknown> {
   const written = await saveThemeFile(file, JSON.stringify(theme, null, 2));
   if (!written.ok) return malformed(written.error);
   const keptFile = await readKeptFile();
+  // No absolute path on the wire: the same rule the door's refusals keep
+  // (DOOR-10). `written` is all the agent needs to name the file again, and a
+  // profile path in a tool result is the operator's home directory echoed into
+  // a transcript they may paste elsewhere.
   return {
     written: written.file,
-    path: path.join(themesDirectory(), written.file),
     keptFile,
     preview:
       "Written. The operator's window now wears it as a 10-second preview with Keep and Revert; it is not kept until they press Keep.",
