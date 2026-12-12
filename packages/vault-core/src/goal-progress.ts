@@ -1,4 +1,5 @@
 import { todayLocalIso as localIsoDate } from "./calendar-date.ts";
+import { UPCOMING_EVENTS_WINDOW_DAYS } from "./map/queries.ts";
 import type { Goal } from "./types.ts";
 
 export type GoalPace = {
@@ -99,6 +100,6 @@ export function deadlinePressureGoals<T extends {
     if (goal.status !== "open") return false;
     if (!goal.deadline) return false;
     const days = daysUntilDeadline(goal.deadline, now);
-    return days <= 7;
+    return days <= UPCOMING_EVENTS_WINDOW_DAYS;
   });
 }

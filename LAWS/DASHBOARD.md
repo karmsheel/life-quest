@@ -57,3 +57,9 @@ A tick on the Today's practices card MUST be idempotent: a second tick on the sa
 A locked Dashboard MUST draw the Today's practices card with no tick, because a tick is a write.
 
 The Today's practices card MUST NOT be a saved view: a view is a read-only projection and carries no row identity for a tick to write back to.
+
+The deadline card MUST list open goal deadlines and Life Map events from today forward, soonest first, each with the area it belongs to.
+
+The deadline card MUST exclude an event dated before today, and MUST draw nothing at all when nothing is due.
+
+The deadline card MUST NOT write to the vault.

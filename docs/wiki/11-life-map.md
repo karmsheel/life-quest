@@ -2,7 +2,7 @@
 
 The Life Map is the year canvas: one page that shows a year as four quarters and twelve month grids, opens any month as a Monday–Sunday calendar, and keeps the year's events. It is the place a single date lives — a deadline, a trip, a launch, a birthday — with notes, an optional area, and an optional link to a Goal. Months also carry their own short text and a Main Objectives / Notes pair.
 
-The Life Map draws events, not tasks and not goal records. Tasks are on the [Task Manager](./14-task-manager.md), [Daily Schedule](./13-daily-schedule.md), and the Dashboard's **Today & this week** card. A goal's deadline pressure is a Dashboard banner; an event linked to a goal is how a goal's date appears on the calendar. Weeks as a rhythm belong to [Blueprints](./08-blueprints.md).
+The Life Map draws events, not tasks and not goal records. Tasks are on the [Task Manager](./14-task-manager.md), [Daily Schedule](./13-daily-schedule.md), and the Dashboard's **Today & this week** card. A goal's deadline pressure and this week's events are the Dashboard's **Deadline pressure** card; an event linked to a goal is how a goal's date appears on the calendar. Weeks as a rhythm belong to [Blueprints](./08-blueprints.md).
 
 ## Where it lives
 

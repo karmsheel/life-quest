@@ -8,8 +8,8 @@ calendar. They are the "what" that tasks, projects, and Life Map events can
 point at.
 
 You manage goals on the **Goals** page. The same records appear on the
-**Dashboard** (`/home`) as a **Goals** card and, when a deadline is close, a
-**Deadline pressure** banner.
+**Dashboard** (`/home`) as a **Goals** card and, when a date is close, in the
+**Deadline pressure** card beside the Life Map events due that week.
 
 ## Where it lives
 
@@ -110,7 +110,7 @@ must be given together.
 |---|---|
 | This page | The full record, with the status filter |
 | Dashboard **Goals** card | A count of open goals in the lens; each goal names the area it is filed under (or **No area**), with its current value, pace and a progress bar for a metric goal |
-| Dashboard **Deadline pressure** banner | Open goals due in the next seven days (or already overdue), as a dismissible banner |
+| Dashboard **Deadline pressure** card | Open goals due in the next seven days (or already overdue), each with its date and area, in the same soonest-first list as the Life Map events due in that week |
 | Life Map event editor | The event's optional **Goal** picker; open goals are listed |
 | Task Manager and Projects | Their own optional goal links, in their own pages |
 
@@ -181,12 +181,20 @@ area's name, or **No area** for an unassigned goal:
 - Empty state: `No open goals in this lens.` The card ends with **Open Goals
   →**, which opens this page.
 
-**The Deadline pressure banner.** It is a separate card. When an open goal in
-the lens has a deadline within the next seven days — including goals already
-overdue — it shows **Deadline pressure**, the first goal's name (or that name
-and "N others"), and a **Dismiss** button whose tooltip is `Dismiss until
-tomorrow`. Dismissing hides it for the rest of the local day. It is a banner,
-not a link: it does not open the goal.
+**The Deadline pressure card.** It is a separate card, and it is the board's one
+forward reading: what falls due from today through the next seven days. Two
+record kinds share the list — an open goal in the lens whose deadline is inside
+that window (goals already overdue included, because a missed date is pressure
+too), and every Life Map event from today forward. Rows are sorted soonest
+first; a goal and an event on the same day list the goal first. Each row reads
+the date (`15 Dec`), the goal or event title, and the area it is filed under, or
+**No area**. A goal's deadline is a date, not an event: the row appears because
+of the deadline, not because anything was added to the Life Map.
+
+When nothing is due the card draws nothing at all — no empty list, no heading.
+**Dismiss**'s tooltip is `Dismiss until tomorrow` and dismissing hides the whole
+card, goals and events alike, for the rest of the local day. The card is
+read-only: it never writes a goal, a map event or the board.
 
 **The board's lock is in its page menu.** Because both goal cards are cards,
 they can be moved, resized, removed, and added back from the Dashboard's pin

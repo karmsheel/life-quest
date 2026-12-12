@@ -61,6 +61,8 @@ export {
   dashboardDays,
   eventsInMonth,
   eventsOnDate,
+  upcomingEvents,
+  UPCOMING_EVENTS_WINDOW_DAYS,
   PALETTE,
   COLOR_IDS,
   todayLocalIso,
@@ -527,7 +529,7 @@ export {
   SCRIPT_TOOL_DEFS,
   executeScriptTool,
 } from "./script-tools.ts";
-export type { MapStoreState, MapCommand, MapActor, MapDomainError, YearRecord, MapEvent, Task, TaskColumn, ColorId, DayType, DetachedWeek, ResolvedWeek } from "./map/public.ts";
+export type { MapStoreState, MapCommand, MapActor, MapDomainError, YearRecord, MapEvent, Task, TaskColumn, ColorId, DayType, DetachedWeek, ResolvedWeek, UpcomingEvent } from "./map/public.ts";
 export { DATABASE_TOOL_DEFS, executeDatabaseTool } from "./database-tools.ts";
 export type {
   DatabaseToolResult,
