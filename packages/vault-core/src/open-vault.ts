@@ -122,8 +122,30 @@ export async function openVault(rootPath: string): Promise<Result<VaultSnapshot>
         .filter((e) => e.isDirectory())
         .map((e) => e.name)
         .sort();
+      // One unusable folder must not cost the operator the vault.
+      //
+      // `domains/` is a folder the operator syncs, copies, restores from a backup
+      // and checks out of git, so the names in it are not only ones this app
+      // minted. Two failures used to come out of this loop:
+      //
+      //  - a name the segment fence refuses (`..` inside it, over 128 characters,
+      //    a reserved character) threw from `vaultPaths`, and that threw out of the
+      //    whole open: every area, the decision inbox, the map and the chat were
+      //    gone, with `Invalid domain slug: "…"` as the only answer — a slug the
+      //    operator never typed and cannot see in the app;
+      //  - a folder with no `domain.json`, or a torn one, threw ENOENT, which the
+      //    handler below swallows. The loop then stopped where it stood, so every
+      //    area sorting AFTER the stray folder silently disappeared.
+      //
+      // So one folder that cannot be read is skipped and left exactly as it is on
+      // disk — it is the operator's data, and renaming or deleting it is their
+      // decision. The decision inbox reads an unreadable record the same way.
       for (const slug of slugs) {
-        domains.push(await loadDomain(paths.root, slug));
+        try {
+          domains.push(await loadDomain(paths.root, slug));
+        } catch {
+          continue;
+        }
       }
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;

@@ -133,6 +133,14 @@ The four doctrine files are created empty and unlocked for every area, locked or
 doctrine file is missing when a vault opens, it is recreated with its title; the other files
 are written as the features that own them are used.
 
+**A folder the app cannot read is skipped, not fatal.** `domains/` is an ordinary folder you
+sync, copy, restore and commit, so the names in it are not only ones the app minted. One
+directory that cannot be read as an area — a name the app may not address (a `..` in the
+middle, more than 128 characters, or a character Windows reserves such as `: ? * " < > |`), a
+folder with no `domain.json`, or a `domain.json` that is not valid JSON — is left exactly as
+it is on disk and left out of the app, and every other area still opens. Rename or remove the
+folder and the area comes back.
+
 ### The rest of the root
 
 | Path | What it holds |
