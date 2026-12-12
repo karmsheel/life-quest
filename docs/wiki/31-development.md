@@ -213,6 +213,42 @@ the benchmark and the CLI's E2E, writing to `.scratch/agent-cli/`;
 `scripts/agent-cli-refresh.timer` runs it on Mondays, `--check` reports its state,
 and the last summary is `/var/log/agent-cli-refresh/latest.md`.
 
+## Mounting the agent door as a filesystem
+
+The door advertises every vault tool — 100 schemas on this revision — and an agent
+that fronts them all pays for all of them before it reads a page. `bin/mcpfs-mount`
+mounts the running door through [`openai/mcpfs`](https://github.com/openai/mcpfs),
+so each tool is an executable script an agent discovers on demand:
+
+```bash
+bin/mcpfs-mount --build        # once: clone + cargo build into .scratch/mcpfs-src
+bin/mcpfs-mount                # mount the local door (8643) on /tmp/lifequest-mcp
+bin/mcpfs-mount --status       # door, token source, binary, mount state
+bin/mcpfs-mount --umount
+```
+
+```bash
+ls /tmp/lifequest-mcp/tools                     # every tool, one name per line
+/tmp/lifequest-mcp/tools/get_state --help       # one schema, only when used
+/tmp/lifequest-mcp/tools/list_projects '{}' | jq .   # no-arg calls still take `{}`
+```
+
+It reads the companion bearer from the profile's `pairing-secrets/` (set
+`LIFEQUEST_USER_DATA` on WSL, where the app runs on the Windows side) and never
+prints it. Two things to know before relying on it:
+
+- **Linux only, and the tool scripts need `mcpfs` on `PATH`.** mcpfs is a FUSE view
+  with no Windows backend, and each mounted tool shells out to the `mcpfs` helper
+  beside the daemon — the mount says so when the directory is missing from `PATH`.
+- **Not a safety boundary.** The mount is read-only; the tools it runs are not. A
+  call still writes through the same locks and Decisions as the companion.
+
+The proof is `tests/mcpfs-mount-e2e.test.ts`: the real main process opens a
+throwaway vault, the helper mounts that door, and the rig asserts the mounted
+names equal the door's `tools/list` and that one real call returns the same value
+through the mount as over HTTP. Report and transcript:
+`.scratch/mcpfs/verify.{json,md}`.
+
 ## The wiki is part of the product
 
 The operator-facing wiki is `docs/wiki/` and is published at
