@@ -189,7 +189,20 @@ export async function listDomains(rootPath: string): Promise<Result<DomainRecord
     }
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      domains.push(await loadDomainRecord(paths.root, entry.name));
+      // One unusable folder must not cost the caller the whole list.
+      //
+      // `domains/` is a folder the operator syncs, copies, restores and commits,
+      // so a directory in it may be a name this app may not address (a `..` in
+      // the middle, over 128 characters, a reserved character), or a folder with
+      // no `domain.json`, or a torn one. Letting that out of the loop turned every
+      // caller — search, the map, reviews, the goals' area names, the agent tools —
+      // into a whole-vault failure over one stray folder. The folder is skipped and
+      // left exactly as it is on disk, the same rule the decision inbox follows.
+      try {
+        domains.push(await loadDomainRecord(paths.root, entry.name));
+      } catch {
+        continue;
+      }
     }
     domains.sort((a, b) => {
       if (a.meta.sortOrder !== b.meta.sortOrder) return a.meta.sortOrder - b.meta.sortOrder;
