@@ -750,10 +750,17 @@ async function doorLeg(mod) {
       headers: { Cookie: `${cookie.slice(0, -1)}${cookie.endsWith("A") ? "B" : "A"}` },
     });
     const stateRes = await fetch(`${door.url}/api/phone/state`, { headers: stateHeaders });
+    // Not even a greeting: the door used to answer `GET /api/phone/hello` with
+    // the vault's name to whoever could reach it, which put that name on a
+    // tailnet peer's screen for the price of one unauthenticated request.
+    const anonymousHello = await fetch(`${door.url}/api/phone/hello`);
     check(
       "auth is required",
-      noCookie.status === 401 && badCookie.status === 401 && stateRes.status === 200,
-      `none ${noCookie.status} / tampered ${badCookie.status} / cookie ${stateRes.status}`,
+      noCookie.status === 401 &&
+        badCookie.status === 401 &&
+        anonymousHello.status === 401 &&
+        stateRes.status === 200,
+      `none ${noCookie.status} / tampered ${badCookie.status} / hello ${anonymousHello.status} / cookie ${stateRes.status}`,
     );
 
     // 5b — a row planted in the vault is a list entry, not a phone. Anything

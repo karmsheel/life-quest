@@ -278,14 +278,6 @@ export async function createPhoneDoor(
     return device;
   }
 
-  async function hello(res: ServerResponse): Promise<void> {
-    sendJson(res, 200, {
-      apiVersion: 1,
-      vaultName: setVaultName(),
-      serverTime: new Date().toISOString(),
-    });
-  }
-
   async function pair(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readJsonBody(req);
     if (!body.ok) {
@@ -592,10 +584,6 @@ export async function createPhoneDoor(
     const route = pathname.slice(PHONE_API_PREFIX.length);
     if (method === "OPTIONS") {
       sendJson(res, 405, { error: "method_not_allowed" });
-      return;
-    }
-    if (method === "GET" && route === "/hello") {
-      await hello(res);
       return;
     }
     if (method === "POST") {

@@ -96,6 +96,27 @@ export async function writePhoneMetric(
 
 // ── devices ─────────────────────────────────────────────────────────────────
 
+/**
+ * Roster writes are serialised per process, and the read is inside the section.
+ *
+ * The door touches the caller's own row on every authenticated request, so a
+ * touch can land between a pairing's read and its write, or between a Forget's.
+ * Each writer replaces the whole file, so unserialised the last one wins: a
+ * touch writes back the list it read before the Forget and puts the removed row
+ * back, or drops the row a pairing had only just added and leaves that phone
+ * holding a cookie no roster lists. The read is in here for the same reason —
+ * outside, it is the same stale snapshot.
+ */
+let deviceTail: Promise<unknown> = Promise.resolve();
+function serialisedDeviceWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const run = deviceTail.then(fn, fn);
+  deviceTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 type DevicesFile = { schemaVersion: 1; devices: PhoneDevice[] };
 
 function isDevice(value: unknown): value is PhoneDevice {
@@ -140,47 +161,53 @@ export async function addPhoneDevice(
   if (!input.tokenHash.trim()) {
     return { ok: false, error: "A device token hash is required" };
   }
-  const file = await readDevicesFile(root);
-  if (file.devices.length >= PHONE_MAX_DEVICES) {
-    return {
-      ok: false,
-      error: `too_many_devices: the vault allows ${PHONE_MAX_DEVICES} phones`,
+  return serialisedDeviceWrite(async () => {
+    const file = await readDevicesFile(root);
+    if (file.devices.length >= PHONE_MAX_DEVICES) {
+      return {
+        ok: false,
+        error: `too_many_devices: the vault allows ${PHONE_MAX_DEVICES} phones`,
+      };
+    }
+    const now = new Date().toISOString();
+    const device: PhoneDevice = {
+      id: input.id && input.id.trim() ? input.id : randomUUID(),
+      name,
+      tokenHash: input.tokenHash,
+      createdAt: now,
+      lastSeenAt: now,
     };
-  }
-  const now = new Date().toISOString();
-  const device: PhoneDevice = {
-    id: input.id && input.id.trim() ? input.id : randomUUID(),
-    name,
-    tokenHash: input.tokenHash,
-    createdAt: now,
-    lastSeenAt: now,
-  };
-  file.devices.push(device);
-  await writeDevicesFile(root, file.devices);
-  return { ok: true, value: device };
+    file.devices.push(device);
+    await writeDevicesFile(root, file.devices);
+    return { ok: true, value: device };
+  });
 }
 
 export async function removePhoneDevice(
   root: string,
   id: string,
 ): Promise<Result<{ removed: boolean }>> {
-  const file = await readDevicesFile(root);
-  const next = file.devices.filter((device) => device.id !== id);
-  const removed = next.length !== file.devices.length;
-  if (removed) await writeDevicesFile(root, next);
-  return { ok: true, value: { removed } };
+  return serialisedDeviceWrite(async () => {
+    const file = await readDevicesFile(root);
+    const next = file.devices.filter((device) => device.id !== id);
+    const removed = next.length !== file.devices.length;
+    if (removed) await writeDevicesFile(root, next);
+    return { ok: true, value: { removed } };
+  });
 }
 
 export async function touchPhoneDevice(
   root: string,
   id: string,
 ): Promise<Result<PhoneDevice | null>> {
-  const file = await readDevicesFile(root);
-  const device = file.devices.find((row) => row.id === id);
-  if (!device) return { ok: true, value: null };
-  device.lastSeenAt = new Date().toISOString();
-  await writeDevicesFile(root, file.devices);
-  return { ok: true, value: device };
+  return serialisedDeviceWrite(async () => {
+    const file = await readDevicesFile(root);
+    const device = file.devices.find((row) => row.id === id);
+    if (!device) return { ok: true, value: null };
+    device.lastSeenAt = new Date().toISOString();
+    await writeDevicesFile(root, file.devices);
+    return { ok: true, value: device };
+  });
 }
 
 // ── drafts ──────────────────────────────────────────────────────────────────
