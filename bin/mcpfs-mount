@@ -1,0 +1,349 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * mcpfs-mount — mount a running LifeQuest agent door as a filesystem.
+ *
+ * The door advertises every vault tool (95 on this revision). An agent that
+ * fronts them all pays their schemas before it reads a single page. openai/mcpfs
+ * mounts the door instead: each tool becomes an executable script, so the agent
+ * lists, reads one `--help`, and composes with `jq`/`rg` like any other file.
+ *
+ *   bin/mcpfs-mount                    mount on /tmp/lifequest-mcp and report
+ *   bin/mcpfs-mount [mountpoint]       mount somewhere else
+ *   bin/mcpfs-mount --umount [mount]   unmount
+ *   bin/mcpfs-mount --status           door, token, binary, mount — one read
+ *   bin/mcpfs-mount --build            clone + cargo build openai/mcpfs into .scratch/mcpfs
+ *
+ * Linux only: mcpfs is a FUSE view and has no Windows backend. From WSL, point
+ * LIFEQUEST_USER_DATA at the Windows profile (`.../AppData/Roaming/LifeQuest`)
+ * and LIFEQUEST_MCP_PORT at the door; the app keeps running on Windows.
+ *
+ * Env
+ *   LIFEQUEST_MCP_PORT     door port (default 8643, the app's local door)
+ *   LIFEQUEST_MCP_TOKEN    companion bearer; else read from the profile below
+ *   LIFEQUEST_USER_DATA    Electron userData (default: this OS's LifeQuest profile)
+ *   LIFEQUEST_VAULT_ID     which vault's token to use when the profile holds several
+ *   MCPFS_BIN              path to mcpfs-fusefs
+ *   MCPFS_MOUNT            default mountpoint (default /tmp/lifequest-mcp)
+ *
+ * The bearer is never printed and never passed in argv: it rides the mount's
+ * environment and the HTTP header, because `ps` is world-readable.
+ *
+ * Exit: 0 ok, 1 runtime failure, 2 usage.
+ */
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+
+const ROOT = process.env.MCPFS_REPO_ROOT || path.dirname(path.dirname(fs.realpathSync(__filename)));
+const PORT = Number(process.env.LIFEQUEST_MCP_PORT || 8643);
+const URL = `http://127.0.0.1:${PORT}/mcp`;
+const DEFAULT_MOUNT = process.env.MCPFS_MOUNT || "/tmp/lifequest-mcp";
+const SCRATCH = path.join(ROOT, ".scratch", "mcpfs");
+const BUILD_DIR = path.join(ROOT, ".scratch", "mcpfs-src");
+
+const fail = (message) => {
+  console.error(`mcpfs-mount: ${message}`);
+  process.exit(1);
+};
+
+// ── the door's credential ────────────────────────────────────────────────────
+
+/** Electron's userData for this OS, as the app itself resolves it. */
+function resolveUserData() {
+  if (process.env.LIFEQUEST_USER_DATA) return process.env.LIFEQUEST_USER_DATA;
+  if (process.platform === "win32") {
+    return path.join(process.env.APPDATA || "", "LifeQuest");
+  }
+  if (process.platform === "darwin") {
+    return path.join(os.homedir(), "Library", "Application Support", "LifeQuest");
+  }
+  const linux = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "LifeQuest");
+  if (fs.existsSync(linux)) return linux;
+  // WSL: the app runs on the Windows side, so its profile is under /mnt/c.
+  const users = "/mnt/c/Users";
+  if (fs.existsSync(users)) {
+    for (const name of fs.readdirSync(users)) {
+      const candidate = path.join(users, name, "AppData", "Roaming", "LifeQuest");
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return linux;
+}
+
+/**
+ * The companion bearer for the open vault. The profile keeps one token per
+ * vault, next to — never inside — the vault, because a copied vault must not
+ * carry its credential.
+ */
+function resolveToken() {
+  if (process.env.LIFEQUEST_MCP_TOKEN) {
+    return { token: process.env.LIFEQUEST_MCP_TOKEN, source: "LIFEQUEST_MCP_TOKEN" };
+  }
+  const file = path.join(resolveUserData(), "pairing-secrets", "connected-agent-secrets.json");
+  if (!fs.existsSync(file)) return { token: null, source: null, file };
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    return { token: null, source: null, file, error: `unreadable: ${error.message}` };
+  }
+  const vaults = parsed && typeof parsed.vaults === "object" && parsed.vaults ? parsed.vaults : {};
+  const wanted = process.env.LIFEQUEST_VAULT_ID;
+  const entries = Object.entries(vaults).filter(
+    ([id, value]) =>
+      (!wanted || id === wanted) &&
+      value &&
+      typeof value.companionToken === "string" &&
+      value.companionToken.length > 0,
+  );
+  if (entries.length === 0) return { token: null, source: null, file };
+  if (entries.length > 1 && !wanted) {
+    return {
+      token: null,
+      source: null,
+      file,
+      error: `${entries.length} vaults hold a token; set LIFEQUEST_VAULT_ID to one of ${entries
+        .map(([id]) => id)
+        .join(", ")}`,
+    };
+  }
+  return { token: entries[0][1].companionToken, source: file };
+}
+
+// ── the door's own answer ────────────────────────────────────────────────────
+
+/** One JSON-RPC call to the door, over the SDK's streamable-HTTP shape. */
+async function doorCall(token, method, params = {}) {
+  const headers = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    authorization: `Bearer ${token}`,
+  };
+  let res;
+  try {
+    res = await fetch(URL, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    return { ok: false, error: `no door on ${URL} (${error.cause?.code || error.message})` };
+  }
+  const raw = await res.text();
+  const frame = raw.split("\n").find((line) => line.startsWith("data: "));
+  let json;
+  try {
+    json = JSON.parse(frame ? frame.slice(6) : raw);
+  } catch {
+    return { ok: false, error: `the door answered ${res.status} with something that is not JSON` };
+  }
+  if (json.error) {
+    return { ok: false, error: json.error.message || JSON.stringify(json.error), status: res.status };
+  }
+  return { ok: true, result: json.result, status: res.status };
+}
+
+async function doorTools(token) {
+  const reply = await doorCall(token, "tools/list");
+  if (!reply.ok) return reply;
+  const tools = reply.result && Array.isArray(reply.result.tools) ? reply.result.tools : [];
+  return { ok: true, tools };
+}
+
+// ── the binary ───────────────────────────────────────────────────────────────
+
+function findBinary() {
+  if (process.env.MCPFS_BIN) return process.env.MCPFS_BIN;
+  const which = spawnSync("sh", ["-c", "command -v mcpfs-fusefs"], { encoding: "utf8" });
+  if (which.status === 0 && which.stdout.trim()) return which.stdout.trim();
+  for (const candidate of [
+    path.join(SCRATCH, "target", "release", "mcpfs-fusefs"),
+    path.join(BUILD_DIR, "target", "release", "mcpfs-fusefs"),
+  ]) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function build() {
+  if (!fs.existsSync(path.join(BUILD_DIR, ".git"))) {
+    const clone = spawnSync("git", ["clone", "--depth", "1", "https://github.com/openai/mcpfs.git", BUILD_DIR], {
+      stdio: "inherit",
+    });
+    if (clone.status !== 0) fail("could not clone openai/mcpfs");
+  }
+  const cargo = process.env.CARGO || path.join(os.homedir(), ".cargo", "bin", "cargo");
+  if (!fs.existsSync(cargo)) fail("no cargo; install Rust (https://rustup.rs) or set CARGO");
+  const built = spawnSync(cargo, ["build", "--workspace", "--locked", "--release"], {
+    cwd: BUILD_DIR,
+    stdio: "inherit",
+  });
+  if (built.status !== 0) fail("cargo build failed");
+  return path.join(BUILD_DIR, "target", "release", "mcpfs-fusefs");
+}
+
+// ── mount state ──────────────────────────────────────────────────────────────
+
+function isMounted(mountpoint) {
+  try {
+    return fs.readFileSync("/proc/self/mounts", "utf8").includes(` ${mountpoint} `);
+  } catch {
+    return false;
+  }
+}
+
+const pidFile = (mountpoint) => `${mountpoint}.pid`;
+
+async function waitForTools(mountpoint, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      return fs.readdirSync(path.join(mountpoint, "tools"));
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  return null;
+}
+
+// ── commands ─────────────────────────────────────────────────────────────────
+
+async function mount(mountpoint) {
+  if (process.platform !== "linux") fail("mcpfs is a FUSE filesystem: Linux only (use WSL from Windows)");
+  const binary = findBinary();
+  if (!binary) fail("no mcpfs-fusefs; run `bin/mcpfs-mount --build` or set MCPFS_BIN");
+
+  const { token, source, error } = resolveToken();
+  if (!token) fail(error || `no companion token in ${path.dirname(source || resolveUserData())}; open a vault in LifeQuest`);
+
+  const door = await doorTools(token);
+  if (!door.ok) fail(door.error);
+  if (door.tools.length === 0) fail("the door advertises no tools");
+
+  fs.mkdirSync(mountpoint, { recursive: true });
+  if (isMounted(mountpoint)) fail(`${mountpoint} is already a mount; --umount it first`);
+
+  const log = path.join(SCRATCH, `mount-${PORT}.log`);
+  fs.mkdirSync(SCRATCH, { recursive: true });
+  const out = fs.openSync(log, "a");
+  const child = spawn(binary, ["mount", URL, mountpoint], {
+    detached: true,
+    stdio: ["ignore", out, out],
+    env: { ...process.env, MCPFS_BEARER_TOKEN: token },
+  });
+  child.unref();
+  fs.writeFileSync(pidFile(mountpoint), String(child.pid));
+
+  const tools = await waitForTools(mountpoint);
+  if (!tools) {
+    fail(`mount did not come up; see ${log}`);
+  }
+  if (tools.length !== door.tools.length) {
+    console.error(
+      `mcpfs-mount: the mount lists ${tools.length} tools, the door advertises ${door.tools.length}`,
+    );
+  }
+
+  console.log(`mcpfs-mount: ${door.tools.length} tools mounted on ${mountpoint}`);
+  console.log(`  door    ${URL}`);
+  console.log(`  token   ${source === "LIFEQUEST_MCP_TOKEN" ? "LIFEQUEST_MCP_TOKEN" : source}`);
+  console.log(`  binary  ${binary}`);
+  const binDir = path.dirname(binary);
+  const onPath = (process.env.PATH || "").split(path.delimiter).includes(binDir);
+  if (!onPath) {
+    // The scripts are Bash and shell out to the `mcpfs` helper beside the daemon.
+    console.log(`  path    ${binDir} is not on PATH — the tool scripts need it, so:`);
+    console.log(`          export PATH="${binDir}:$PATH"`);
+  }
+  console.log("");
+  console.log("  ls " + path.join(mountpoint, "tools"));
+  console.log(`  ${path.join(mountpoint, "tools", "get_state")} --help`);
+  console.log(`  ${path.join(mountpoint, "tools", "list_projects")} '{}' | jq .`);
+  console.log("");
+  console.log(`  bin/mcpfs-mount --umount ${mountpoint}`);
+}
+
+function umount(mountpoint) {
+  if (!isMounted(mountpoint)) {
+    console.log(`mcpfs-mount: ${mountpoint} is not mounted`);
+  } else {
+    const unmounted = spawnSync("fusermount3", ["-u", "--", mountpoint], { encoding: "utf8" });
+    if (unmounted.status !== 0) {
+      const fallback = spawnSync("umount", [mountpoint], { encoding: "utf8" });
+      if (fallback.status !== 0) {
+        fail(`could not unmount ${mountpoint}: ${(unmounted.stderr || fallback.stderr || "").trim()}`);
+      }
+    }
+    console.log(`mcpfs-mount: unmounted ${mountpoint}`);
+  }
+  const file = pidFile(mountpoint);
+  if (fs.existsSync(file)) {
+    const pid = Number(fs.readFileSync(file, "utf8").trim());
+    try {
+      process.kill(pid, 0);
+      process.kill(pid, "SIGTERM");
+    } catch {
+      /* already gone */
+    }
+    fs.rmSync(file, { force: true });
+  }
+}
+
+async function status() {
+  const mountpoint = process.env.MCPFS_MOUNT || DEFAULT_MOUNT;
+  const userData = resolveUserData();
+  const { token, source, error } = resolveToken();
+  const binary = findBinary();
+  const line = (label, value) => console.log(`${label.padEnd(9)} ${value}`);
+  line("door", URL);
+  line("userData", userData);
+  line("token", token ? (source === "LIFEQUEST_MCP_TOKEN" ? "LIFEQUEST_MCP_TOKEN" : source) : error || "none found");
+  line("binary", binary || "missing (--build)");
+  line("mount", isMounted(mountpoint) ? `${mountpoint} (mounted)` : `${mountpoint} (not mounted)`);
+  if (!token) return;
+  const door = await doorTools(token);
+  line("tools", door.ok ? `${door.tools.length} advertised` : door.error);
+  if (door.ok && isMounted(mountpoint)) {
+    const tools = await waitForTools(mountpoint, 2_000);
+    line("mounted", tools ? `${tools.length} on disk` : "unreadable");
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const flag = args.find((arg) => arg.startsWith("--"));
+  const positional = args.filter((arg) => !arg.startsWith("--"));
+  switch (flag) {
+    case "--help":
+    case "-h":
+      console.log(
+        "usage: mcpfs-mount [--build | --status | --umount] [mountpoint]   (port: LIFEQUEST_MCP_PORT, default 8643)",
+      );
+      return;
+    case "--build": {
+      const binary = build();
+      console.log(`mcpfs-mount: built ${binary}`);
+      return;
+    }
+    case "--status":
+      await status();
+      return;
+    case "--umount":
+    case "--unmount":
+      umount(positional[0] || DEFAULT_MOUNT);
+      return;
+    case undefined:
+      await mount(positional[0] || DEFAULT_MOUNT);
+      return;
+    default:
+      console.error(`mcpfs-mount: unknown flag ${flag}`);
+      process.exit(2);
+  }
+}
+
+main().catch((error) => fail(error && error.message ? error.message : String(error)));
