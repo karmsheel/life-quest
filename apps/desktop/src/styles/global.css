@@ -5768,26 +5768,22 @@ a {
 
 .deadline-banner {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-direction: column;
+  gap: 0.4rem;
   padding: 0.7rem 0.85rem;
   background: color-mix(in srgb, var(--blue) 10%, var(--bg-panel));
   border: 1px solid color-mix(in srgb, var(--blue) 35%, var(--border));
   border-radius: var(--home-card-radius);
 }
 
-.deadline-banner__content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-/* The banner's first row: the label and the built-in marker beside it, on one
-   line. The banner is a built-in card with a different shape, and this is where
-   its heading sits. */
+/* The banner's first row: the label, the built-in marker beside it, and Dismiss
+   pushed to the far end. The rows below run the card's full width, so the
+   dismiss sits up here rather than in a column of its own — a strip with
+   Dismiss at the right of the list would put it shoulder to shoulder with the
+   last row's area. This is also where the banner's heading sits, which is why
+   the label carries the class the card-name reader looks for. */
 .deadline-banner__row {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.35rem;
 }
@@ -5798,13 +5794,63 @@ a {
   letter-spacing: 0.05em;
 }
 
-.deadline-banner__text {
+/* What is due, one line each: the date, the thing due, and the area it belongs
+   to. A list rather than a count, because "Ben's wedding in Work" is what the
+   operator acts on and "and 2 others" is not. The rows are metadata: no
+   underline, no pointer, no hover — this card is read, never pressed. */
+.deadline-banner__list {
+  list-style: none;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.deadline-banner__item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
   font-size: 0.85rem;
+}
+
+/* The date column is fixed so the titles line up: a list of dates that wander
+   left and right is a list nobody scans. `tabular-nums` keeps `1 Dec` and
+   `15 Dec` on the same grid. */
+.deadline-banner__when {
+  flex: 0 0 auto;
+  min-width: 3.6rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.deadline-banner__title {
+  min-width: 0;
   color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deadline-banner__area {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* "No area" keeps the column but steps back: it is the absence of a filing, not
+   a filing, and it must not read as one of the area names beside it. */
+.deadline-banner__area.is-unassigned {
+  opacity: 0.7;
 }
 
 .deadline-banner__dismiss {
   appearance: none;
+  margin-left: auto;
   background: var(--background);
   border: 1px solid var(--border);
   border-radius: var(--home-radius);

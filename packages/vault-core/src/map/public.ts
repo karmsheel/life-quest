@@ -47,7 +47,8 @@ export {
   updateRecurring,
 } from "./recurring.ts";
 export type { RecurrenceUnit, RecurringState } from "./recurring.ts";
-export { dashboardDays, eventsInMonth, eventsOnDate } from "./queries.ts";
+export { dashboardDays, eventsInMonth, eventsOnDate, upcomingEvents, UPCOMING_EVENTS_WINDOW_DAYS } from "./queries.ts";
+export type { UpcomingEvent } from "./queries.ts";
 export { PALETTE, COLOR_IDS } from "./palette.ts";
 export {
   todayLocalIso,
