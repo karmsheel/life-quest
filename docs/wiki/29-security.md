@@ -211,7 +211,7 @@ through the companion's `post_phone_draft`, after a chat turn.
 |---|---|
 | Binds | `127.0.0.1` only |
 | To reach anything | A device cookie minted at pairing, plus the operator's own `https://` tunnel in front of it |
-| Routes | `/api/phone/hello`, `/pair`, `/state`, `/studio`, `/chat`, `/drafts`, `/drafts/:id/withdraw`, `/decisions/:id/resolve`, `/unpair` |
+| Routes | `/pair`, `/state`, `/studio`, `/chat`, `/drafts`, `/drafts/:id/withdraw`, `/decisions/:id/resolve`, `/unpair` |
 | Static | The built phone shell under `/phone/`, contained to its own directory |
 
 - **A device is authorised twice.** The vault's `.lifequest/phone/devices.json`

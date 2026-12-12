@@ -61,12 +61,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
-export type Hello = {
-  apiVersion: number;
-  vaultName: string;
-  serverTime: string;
-};
-
 export type QueueDraftInput = {
   clientId: string;
   text: string;
@@ -75,8 +69,6 @@ export type QueueDraftInput = {
 };
 
 export const phoneApi = {
-  hello: () => request<Hello>("/hello"),
-
   state: () => request<PhoneState>("/state"),
 
   pair: (code: string, deviceName: string) =>
