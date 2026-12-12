@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +10,7 @@ import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { useShelfGeometry } from "@/components/shell/useShelfGeometry";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { asHeld, sameNote } from "@/lib/note-body";
 import { api } from "@/lib/ipc";
@@ -257,71 +257,8 @@ export default function IdealStatePage() {
     void loadDocument(linkedDoc);
   }, [linkedDoc, documents, loadDocument]);
 
-  /**
-   * The mini sidebar hangs off the rail: its top is the wing switcher's top and
-   * its bottom is the divider above the Log. Those are rail facts the page
-   * cannot express in CSS from inside the sheet, so they are measured once per
-   * layout and written as custom properties the sheet reads. A rail that folds,
-   * a window that resizes or a chats list that grows re-measures.
-   */
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    let frame = 0;
-    let tries = 0;
-    let resizeObserver: ResizeObserver | null = null;
-    let mutationObserver: MutationObserver | null = null;
-
-    // The rail's chrome resolves after the first commit (the wing switcher and
-    // the foot's dividers arrive with it), so the first read can find nothing.
-    // Retry on frames until both landmarks exist, then watch the rail for later
-    // changes (a fold, a chat list, a footer edit).
-    const apply = (): boolean => {
-      const content = root.closest(".shell__content");
-      const wings = document.querySelector(".nav-rail__wings");
-      const dividers = document.querySelectorAll(
-        ".nav-rail__section--bottom .nav-rail__divider",
-      );
-      const last = dividers[dividers.length - 1];
-      if (!content || !wings || !last) return false;
-      const contentBox = content.getBoundingClientRect();
-      const wingBox = wings.getBoundingClientRect();
-      const dividerBox = last.getBoundingClientRect();
-      root.style.setProperty("--shelf-left", `${Math.round(contentBox.left)}px`);
-      root.style.setProperty("--shelf-top", `${Math.round(wingBox.top)}px`);
-      root.style.setProperty(
-        "--shelf-height",
-        `${Math.round(dividerBox.top - wingBox.top)}px`,
-      );
-      return true;
-    };
-    const ensure = () => {
-      if (apply() || tries++ > 120) return;
-      frame = requestAnimationFrame(ensure);
-    };
-    ensure();
-
-    const relayout = () => {
-      void apply();
-    };
-    window.addEventListener("resize", relayout);
-    const rail = document.querySelector(".nav-rail");
-    if (rail) {
-      resizeObserver = new ResizeObserver(relayout);
-      resizeObserver.observe(rail);
-      mutationObserver = new MutationObserver(relayout);
-      mutationObserver.observe(rail, { childList: true, subtree: true });
-    }
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", relayout);
-      resizeObserver?.disconnect();
-      mutationObserver?.disconnect();
-    };
-    // The page only renders its root once the vault snapshot is in, and the
-    // ref is what the measurement writes to: run it when that snapshot lands,
-    // not on the first commit before it.
-  }, [snapshot]);
+  /** The mini sidebar's (the library's) geometry, measured against the rail. */
+  useShelfGeometry(rootRef, snapshot);
 
   useEffect(() => {
     if (focusTitleTick > 0) titleRef.current?.focus();

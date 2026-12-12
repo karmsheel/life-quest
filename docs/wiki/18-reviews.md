@@ -44,9 +44,9 @@ matrix — and the period itself is the page's one heading, centred over the
 prose. A week's heading names both of its
 ends and its calendar-week number, for example
 `21-27 Sep '26 (W39)`. A calendar key beside the heading
-jumps to any period whose window has opened, and the **Reviews** index beside the
-page lists the periods that already have a review, newest first. The cadence is
-never repeated as a second title.
+jumps to any period whose window has opened, and the **Reviews** mini sidebar
+beside the page lists the periods that already have a review, newest first. The
+cadence is never repeated as a second title.
 
 **Daily is one general review of the day.** It has no tabs and no area sections,
 and the area lens does not narrow it: a day is reviewed as a day, because a day
@@ -117,17 +117,20 @@ without a navigation; a write to a page you are not looking at updates that tab'
 status.
 
 The page is one block: the eyebrow and the period heading with its calendar key
-sit across the top of the reading column, and on the page's leading edge — its cap
-on the checklist's cap line — is the **Reviews** index. On a monitor wide enough
-for gutters either side of the reading column the index sits in the leading one,
-flush with the page's edge, and the document stays exactly where the centred
-column was; on a narrower sheet it takes a column of its own beside the document
-and the two are centred together. Under the heading the deck and the document
-share the sheet. Where the sheet has room the block opens to 80rem and the
-document keeps its 64rem reading measure with the deck as a 21rem rail on its
-right; where it does not, the deck sits above the document and the column simply
-takes the room the sheet has. On Daily, which has no deck, the column is the
-64rem measure alone.
+sit across the top of the reading column, and the **Reviews** index is a mini
+sidebar standing against the nav rail — the same arrangement the **Ideal State**
+page's document library wears. It hangs from the top of the wing switcher to the
+divider above the Log, one hairline edge facing the page, and the page column
+starts after it, centred in the room the sidebar leaves. Its toggle folds the
+column away entirely; a narrow **Reviews** tab on the rail's edge brings it back.
+On a sheet too narrow to hold both (a chat dock open on a small window) the index
+becomes one bordered card above the deck instead. Under the heading the deck and
+the document share the sheet. Where the sheet has room the block opens to 80rem
+and the document keeps its 64rem reading measure with the deck as a 21rem rail on
+its right; where it does not, the deck sits above the document and the column
+simply takes the room the sheet has. On Daily, which has no deck, the column is
+the 64rem measure alone — and Daily keeps the same Reviews sidebar, listing the
+days.
 
 ### Starting, completing and unlocking a page
 

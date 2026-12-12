@@ -192,6 +192,8 @@ const RAIL_MAX_WIDTH = 420;
 const RAIL_GAP_MIN = 16;
 /** The index's column: 10.5rem while it is open, one toggle when it is folded. */
 const INDEX_GAP_MIN = 16;
+/** The mini sidebar's column: `--review-shelf-width` in the review stylesheet. */
+const SHELF_WIDTH = 13.5 * 16;
 const INDEX_WIDTH_MIN = 120;
 
 /** The rail's rows, in order: the life review first, then the live areas. */
@@ -610,6 +612,17 @@ const SAMPLE = `(() => {
             }
           : null,
         layout: rect(layoutEl),
+        // The rail's landmarks: the index's mini sidebar hangs between the wing
+        // switcher's top and the divider above the Log, so where it sits is a
+        // claim about the rail and not about the page's own grid.
+        wings: rect(document.querySelector(".nav-rail__wings")),
+        railDivider: (() => {
+          const divs = document.querySelectorAll(
+            ".nav-rail__section--bottom .nav-rail__divider",
+          );
+          return rect(divs[divs.length - 1]);
+        })(),
+        sidebarTab: rect(document.querySelector('[data-testid="review-history-tab"]')),
         // The inner grid's own computed shape: the tracks the layout solved to,
         // so a claim about where the index and the column sit can be read
         // against what the stylesheet actually produced.
@@ -1223,13 +1236,15 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
  * width when it does not, with the same margin on both sides.
  */
 /**
- * Claim the page is the one centred reading column it now is.
+ * Claim the page is the one centred reading column it now is, with the past
+ * reviews hanging off the rail beside it.
  *
- * The tab row replaced the checklist rail, so the old two-column claims are
- * gone: there is no second column to sit beside the prose, and nothing to stack
- * on a narrow sheet. What must still hold is the measure — 64rem, never wider,
- * the sheet's width when the sheet is narrower — and the same margin on both
- * sides, so the prose is centred rather than run from the leading edge.
+ * The index is the page's mini sidebar — the same arrangement the Ideal State
+ * library wears — so what must hold on any sheet is: the reading column never
+ * exceeds its measure, it is centred in the room the sidebar leaves, and the
+ * sidebar either IS a column against the rail (flush with the sheet's leading
+ * edge, ending before the column starts) or, on a sheet too narrow for both, a
+ * card above the column and no wider than it.
  */
 function assertColumn(layout, when) {
   const report = layoutReport(layout);
@@ -1245,16 +1260,6 @@ function assertColumn(layout, when) {
     failure(`${when}: the page's side padding could not be read`);
     return report;
   }
-  if (!(report.layoutPadLeft >= 8) || !(report.layoutPadRight >= 8)) {
-    failure(
-      `${when}: the page's side padding is ${report.layoutPadLeft}px leading, ${report.layoutPadRight}px trailing`,
-    );
-  }
-  if (Math.abs(report.layoutPadRight - report.layoutPadLeft) > 2) {
-    failure(
-      `${when}: the page's side padding is lopsided — ${report.layoutPadLeft}px leading, ${report.layoutPadRight}px trailing`,
-    );
-  }
   if (report.pageWidth > READING_MEASURE + 1) {
     failure(
       `${when}: the reading column is ${report.pageWidth}px wide, past its ${READING_MEASURE}px measure`,
@@ -1264,62 +1269,82 @@ function assertColumn(layout, when) {
     failure(`${when}: the period index beside the page could not be measured`);
     return report;
   }
+  // The sidebar is a column while the sheet can hold it and its prose: it starts
+  // on the sheet's leading edge and ends before the column begins.
+  const stacked =
+    report.indexTop !== null &&
+    report.indexHeight !== null &&
+    report.indexTop + report.indexHeight <= report.pageTop + 1;
   const innerWidth =
     report.innerLeft !== null && report.innerRight !== null
       ? report.innerRight - report.innerLeft
       : null;
-  if (innerWidth !== null && innerWidth > 0) {
-    // The index is a COLUMN beside the page while the sheet can hold both, and a
-    // strip above it when it cannot — so the page's share is the sheet's padding
-    // box minus the index and the gap, or the whole box when the index stacked.
-    const stacked =
-      report.indexTop !== null &&
-      report.indexHeight !== null &&
-      report.indexTop + report.indexHeight <= report.pageTop + 1;
-    // The gap is read off the boxes, not assumed: the stylesheet owns it, and a
-    // claim written against a guessed gap fails the day someone tunes it.
-    const gap = report.indexGap ?? INDEX_GAP_MIN;
-    const available = stacked
-      ? innerWidth
-      : innerWidth - report.indexWidth - gap;
-    const wanted = Math.min(READING_MEASURE, Math.max(0, available));
-    if (Math.abs(report.pageWidth - wanted) > 3) {
+  if (!stacked) {
+    if (
+      report.indexLeft !== null &&
+      report.contentLeft !== null &&
+      Math.abs(report.indexLeft - report.contentLeft) > 2
+    ) {
       failure(
-        `${when}: the reading column is ${report.pageWidth}px wide where the sheet could give it ${wanted}px beside the index`,
+        `${when}: the index starts at ${report.indexLeft}, not on the sheet's leading edge ${report.contentLeft}`,
       );
     }
-    if (stacked) {
-      if (Math.abs(report.pageLeft - report.innerLeft) > 2) {
-        failure(
-          `${when}: with the index stacked above it the column starts at ${report.pageLeft}, not at the page's edge ${report.innerLeft}`,
-        );
-      }
-    } else {
-      if (report.indexWidth < INDEX_WIDTH_MIN) {
-        failure(`${when}: the index's column is only ${report.indexWidth}px wide`);
-      }
-      if (report.indexLeft !== null && report.indexLeft < report.innerLeft - 1) {
-        failure(
-          `${when}: the index starts at ${report.indexLeft}, before the page's leading edge ${report.innerLeft}`,
-        );
-      }
-      if (report.indexGap !== null && report.indexGap < INDEX_GAP_MIN) {
-        failure(
-          `${when}: the index ends ${report.indexGap}px from the column — it is not a column of its own`,
-        );
-      }
-      // The index and the column are one block: the empty page either side of it
-      // is split evenly, so the pair sits centred in the sheet's padding box
-      // rather than hung off the leading edge with all the slack on the right.
-      const before = report.indexLeft - report.innerLeft;
-      const after = report.innerRight - (report.pageRight ?? innerWidth);
-      if (Math.abs(before - after) > 2) {
-        failure(
-          `${when}: the index+column block is off centre — ${before}px before it, ${after}px after it`,
-        );
-      }
+    if (Math.abs(report.indexWidth - SHELF_WIDTH) > 2) {
+      failure(
+        `${when}: the index's sidebar is ${report.indexWidth}px wide, not the ${SHELF_WIDTH}px column it is drawn as`,
+      );
+    }
+  } else if (innerWidth !== null && innerWidth > 0) {
+    if (Math.abs(report.indexWidth - report.pageWidth) > 3) {
+      failure(
+        `${when}: the stacked index is ${report.indexWidth}px wide beside a ${report.pageWidth}px column — it is not the same column`,
+      );
     }
   }
+  // The column is centred in the room the sidebar leaves, not in the whole sheet:
+  // the two gutters either side of it are the same width.
+  if (report.pageLeft !== null && report.pageRight !== null && report.innerLeft !== null && report.innerRight !== null) {
+    const before = report.pageLeft - report.innerLeft;
+    const after = report.innerRight - report.pageRight;
+    if (Math.abs(before - after) > 2) {
+      failure(
+        `${when}: the reading column is off centre in its room — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
+      );
+    }
+  }
+  // Every part of the page rides the column: a centred title over a body run
+  // from the leading edge would be a page divided against itself.
+  for (const [part, left] of [
+    ["header", report.headerLeft],
+    ["editor", report.editorLeft],
+    ["actions", report.actionsLeft],
+    ["daily notes", report.notesLeft],
+  ]) {
+    if (left === null) continue;
+    if (Math.abs(left - report.pageLeft) > 1) {
+      failure(
+        `${when}: the ${part} starts at ${left}, ${left - report.pageLeft}px off the column's ${report.pageLeft}`,
+      );
+    }
+  }
+  // The numbers the layout claims are made of, kept in the report: a failure that
+  // names only two of them is a failure nobody can diagnose.
+  checks[`${when}:block`] = {
+    innerLeft: report.innerLeft,
+    innerRight: report.innerRight,
+    indexLeft: report.indexLeft,
+    indexRight: report.indexRight,
+    pageLeft: report.pageLeft,
+    pageRight: report.pageRight,
+    layoutLeft: report.layoutLeft,
+    layoutWidth: report.layoutWidth,
+    padLeft: report.layoutPadLeft,
+    padRight: report.layoutPadRight,
+    pageWidth: report.pageWidth,
+    indexWidth: report.indexWidth,
+    stacked,
+    inner: layout?.inner ?? null,
+  };
   return report;
 }
 
@@ -1791,11 +1816,36 @@ async function main() {
         `the index runs into the reading column: it ends at ${index.right}, the column starts at ${index.pageLeft}`,
       );
     }
-    if (index.deckCapTop !== null && index.capTop !== null) {
-      if (Math.abs(index.capTop - index.deckCapTop) > 2) {
-        failure(
-          `the index's cap sits at ${index.capTop}, ${index.capTop - index.deckCapTop}px off the checklist's cap at ${index.deckCapTop}`,
-        );
+    // The index is the page's mini sidebar: it hangs off the rail, from the wing
+    // switcher's top to the divider above the Log, and the reading column starts
+    // after it. A sheet too narrow for both stacks it above the column instead.
+    const wings = opened.layout?.wings ?? null;
+    const railDivider = opened.layout?.railDivider ?? null;
+    checks.indexShelf = { wings, railDivider, index };
+    if (index.height > 240) {
+      if (!wings || !railDivider) {
+        failure("the index's rail landmarks could not be read");
+      } else {
+        if (Math.abs(index.left - (opened.layout?.content?.left ?? -1)) > 2) {
+          failure(
+            `the index starts at ${index.left}, not on the rail's edge ${opened.layout?.content?.left}`,
+          );
+        }
+        if (Math.abs(index.top - wings.top) > 2) {
+          failure(
+            `the index's top is ${index.top}, not the wing switcher's ${wings.top}`,
+          );
+        }
+        if (Math.abs(index.top + index.height - railDivider.top) > 2) {
+          failure(
+            `the index ends at ${index.top + index.height}, not at the divider above the Log ${railDivider.top}`,
+          );
+        }
+        if (Math.abs(index.width - SHELF_WIDTH) > 2) {
+          failure(
+            `the index's sidebar is ${index.width}px wide, not the ${SHELF_WIDTH}px column it is drawn as`,
+          );
+        }
       }
     }
   }
@@ -1837,6 +1887,14 @@ async function main() {
         failure(
           `folding the index did not narrow its column: ${beforeFold.index?.width}px -> ${shut.index?.width}px`,
         );
+      }
+      // Folded on a wide sheet the column leaves entirely, and one narrow tab on
+      // the rail's edge is the way back in.
+      if ((beforeFold.layout?.sidebarTab?.width ?? 0) > 0) {
+        failure("the open index also draws its rail tab");
+      }
+      if (!(shut.layout?.sidebarTab?.width > 0)) {
+        failure("the folded index left no tab on the rail's edge");
       }
       if (
         beforeFold.index &&
@@ -1928,10 +1986,10 @@ async function main() {
   checks.wideCentering = assertDeckRail(wide.layout, "in a wide window");
   await shot(win, "review-wide.png");
 
-  // ── 2b. a monitor with gutters: the index goes flush into the leading one ──
-  // Past 104rem the sheet has empty page either side of the reading column, and
-  // that gutter is where the index belongs: flush with the page's leading edge,
-  // its cap on the checklist's cap line, and the document exactly where it was.
+  // ── 2b. a monitor with room: the column opens to 80rem beside the sidebar ──
+  // The sidebar is 13.5rem of every wide sheet; past that the reading column has
+  // its 80rem measure, and what is left over is empty page split evenly either
+  // side of it.
   win.setContentSize(GUTTER_SIZE.width, GUTTER_SIZE.height);
   await waitFor(
     win,
@@ -1944,17 +2002,24 @@ async function main() {
   const gutterLayout = layoutReport(gutter.layout);
   checks.gutterBlock = gutterLayout;
   const gutterFlush =
-    gutterLayout.indexLeft !== null && gutterLayout.innerLeft !== null
-      ? gutterLayout.indexLeft - gutterLayout.innerLeft
+    gutterLayout.indexLeft !== null && gutterLayout.contentLeft !== null
+      ? gutterLayout.indexLeft - gutterLayout.contentLeft
       : null;
   if (gutterFlush === null) {
-    failure("on a wide monitor: the index and the sheet's padding could not be measured");
+    failure("on a wide monitor: the index and the sheet's leading edge could not be measured");
   } else {
     if (gutterFlush < -1 || gutterFlush > 2) {
       failure(
-        `on a wide monitor the index starts ${gutterFlush}px in from the page's leading edge — not flush with it`,
+        `on a wide monitor the index starts ${gutterFlush}px in from the sheet's leading edge — not flush with it`,
       );
     }
+    if (Math.abs((gutterLayout.indexWidth ?? 0) - SHELF_WIDTH) > 2) {
+      failure(
+        `on a wide monitor the index's sidebar is ${gutterLayout.indexWidth}px wide, not the ${SHELF_WIDTH}px column it is drawn as`,
+      );
+    }
+    // The reading column is centred in the room the sidebar leaves — not in the
+    // whole sheet, which the sidebar stands outside of.
     const pageCentre =
       gutterLayout.pageLeft !== null && gutterLayout.pageRight !== null
         ? (gutterLayout.pageLeft + gutterLayout.pageRight) / 2
@@ -1965,13 +2030,14 @@ async function main() {
       Math.abs(pageCentre - gutterLayout.innerCentre) > 2
     ) {
       failure(
-        `on a wide monitor the index pushed the reading column off the sheet's centre (${pageCentre} vs ${gutterLayout.innerCentre})`,
+        `on a wide monitor the reading column is off the centre of its room (${pageCentre} vs ${gutterLayout.innerCentre})`,
       );
     }
-    if (gutter.index?.capTop !== null && gutter.index?.deckCapTop !== null) {
-      if (Math.abs(Number(gutter.index?.capTop) - Number(gutter.index?.deckCapTop)) > 2) {
-        failure("on a wide monitor the index's cap left the checklist's cap line");
-      }
+    // With the room, the measure opens to 80rem beside the sidebar.
+    if (!((gutterLayout.pageWidth ?? 0) > READING_MEASURE)) {
+      failure(
+        `on a wide monitor the reading column is ${gutterLayout.pageWidth}px — it did not open past its ${READING_MEASURE}px measure`,
+      );
     }
   }
   await shot(win, "review-index-flush.png");
@@ -3768,7 +3834,7 @@ async function main() {
       card.innerHTML =
         '<button type="button" role="tab" class="review-deck__tile-main">' +
         '<span class="review-deck__mark" aria-hidden></span>' +
-        '<span class="review-deck__tile-name">Extraordinarily long area review name ' + i + '</span>' +
+        '<span class="review-deck__tile-name">An extraordinarily long area review name that could never fit inside one card ' + i + '</span>' +
         "</button>";
       tiles.append(card);
       return card;

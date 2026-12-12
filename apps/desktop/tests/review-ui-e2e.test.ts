@@ -36,6 +36,10 @@ const desktopRoot = path.resolve(
 const require = createRequire(import.meta.url);
 const electron = require("electron") as string;
 
+/** The reading column's measure: `--review-column-max` at its default, 64rem. */
+const READING_MEASURE = 64 * 16;
+/** The mini sidebar's column: `--review-shelf-width` in the review stylesheet. */
+const SHELF_WIDTH = 13.5 * 16;
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/review.json");
 const SHOTS = [
@@ -702,18 +706,22 @@ describe("review ui e2e", () => {
       index.rows.some((row) => row.status === "draft" || row.status === "done"),
       "no index row carries the state of its review",
     );
-    assert.ok(
-      index.deckCapTop !== null && index.capTop !== null,
-      "the index's cap line and the checklist's could not be measured",
-    );
-    assert.ok(
-      Math.abs(index.capTop - index.deckCapTop) <= 2,
-      `the index's cap is ${index.capTop - index.deckCapTop}px off the checklist's cap line`,
-    );
+    // The index is the page's mini sidebar, as the Ideal State library is: it
+    // stands against the nav rail, flush with the sheet's leading edge, and the
+    // reading column starts after it.
     assert.ok(index.pageLeft !== null, "the reading column's leading edge could not be read");
     assert.ok(
       index.right < index.pageLeft,
       `the index runs into the reading column (index ends ${index.right}, column starts ${index.pageLeft})`,
+    );
+    assert.ok(
+      Math.abs(index.width - SHELF_WIDTH) <= 2,
+      `the index's sidebar is ${index.width}px wide, not the ${SHELF_WIDTH}px column it is drawn as`,
+    );
+    assert.ok(
+      opened.layout.content !== null &&
+        Math.abs(index.left - opened.layout.content.left) <= 2,
+      `the index starts at ${index.left}, not on the rail's edge ${opened.layout.content?.left}`,
     );
     const pageBox = opened.headerParts.page;
     const blockBox = opened.headerParts.block;
@@ -981,52 +989,34 @@ describe("review ui e2e", () => {
       "the mark-done button is not the life review's form",
     );
 
-    // ── the index and one reading column, centred as one block ──────────────
+    // ── the reading column, centred in the room the sidebar leaves ──────────
     const centred = report.checks.centering;
     assert.ok(centred.pageLeft !== null, "the reading column's leading edge could not be read");
     assert.ok(centred.pageWidth !== null, "the reading column's width could not be read");
     assert.ok(centred.contentCentre !== null, "the sheet's centre could not be read");
     assert.ok(centred.indexWidth !== null, "the index's column could not be measured");
-    const centredInner =
-      Number(centred.innerRight) - Number(centred.innerLeft);
-    // The sheet gives the index its column and the page the rest of the box; the
-    // gap between them is the stylesheet's, measured rather than assumed.
-    const centredWanted = Math.min(
-      64 * 16,
-      centredInner - Number(centred.indexWidth) - Number(centred.indexGap),
+    assert.ok(centred.layoutPadLeft !== null && centred.layoutPadRight !== null);
+    // The sidebar IS the leading padding: nothing else sits between the rail and
+    // the room the reading column has.
+    assert.ok(
+      Math.abs(Number(centred.layoutPadLeft) - SHELF_WIDTH) <= 2,
+      `the page's leading padding is ${centred.layoutPadLeft}px, not the ${SHELF_WIDTH}px sidebar`,
     );
     assert.ok(
-      Number(centred.pageWidth) <= centredWanted + 1,
-      `the reading column is ${centred.pageWidth}px wide, past its 64rem measure beside the index`,
+      Number(centred.pageWidth) <= READING_MEASURE + 1,
+      `the reading column is ${centred.pageWidth}px wide, past its 64rem measure`,
     );
-    assert.ok(
-      Number(centred.pageWidth) >= centredWanted - 1,
-      `the reading column is ${centred.pageWidth}px wide where the sheet could give it ${centredWanted}px beside the index`,
-    );
-    assert.ok(
-      Number(centred.layoutPadLeft) >= 8,
-      `the page has only ${centred.layoutPadLeft}px of leading padding`,
-    );
-    assert.ok(
-      Number(centred.layoutPadRight) >= 8,
-      `the page has only ${centred.layoutPadRight}px of trailing padding`,
-    );
-    assert.ok(
-      Math.abs(Number(centred.layoutPadLeft) - Number(centred.layoutPadRight)) <= 2,
-      `the page's side padding is lopsided: ${centred.layoutPadLeft}px leading, ${centred.layoutPadRight}px trailing`,
-    );
-    // The index AND the column are the block: the empty page either side of them
-    // is split evenly, so the index is flush with the sheet's leading edge rather
-    // than the column being centred with the index hung off it.
-    const centredBefore = Number(centred.indexLeft) - Number(centred.innerLeft);
+    // The column is centred in its room — the same gutter either side of it —
+    // rather than hung off the sidebar with all the slack on the right.
+    const centredBefore = Number(centred.pageLeft) - Number(centred.innerLeft);
     const centredAfter = Number(centred.innerRight) - Number(centred.pageRight);
     assert.ok(
-      Math.abs(centredBefore - centredAfter) <= 2,
-      `the index+column block is off centre — ${centredBefore}px before it, ${centredAfter}px after it`,
+      centredBefore >= -2,
+      `the reading column starts ${-centredBefore}px inside the sidebar`,
     );
     assert.ok(
-      Number(centred.indexGap) >= 16,
-      `the index ends ${centred.indexGap}px from the column — it is not its own column`,
+      Math.abs(centredBefore - centredAfter) <= 2,
+      `the reading column is off the centre of its room — ${centredBefore}px before it, ${centredAfter}px after it`,
     );
     for (const [part, left] of [
       ["header", centred.headerLeft],
@@ -1055,44 +1045,36 @@ describe("review ui e2e", () => {
       Number(wide.gap) >= 15,
       `in a wide window the deck starts ${wide.gap}px after the document — it is not a rail beside it`,
     );
-    // ── a monitor with gutters: the index is flush in the leading one ───────
+    // ── a monitor with the room: the column opens to 80rem ─────────────────
     const gutterBlock = report.checks.gutterBlock;
     assert.ok(gutterBlock, "the wide-monitor layout could not be read");
-    const gutterFlush = Number(gutterBlock.indexLeft) - Number(gutterBlock.innerLeft);
+    const gutterFlush = Number(gutterBlock.indexLeft) - Number(gutterBlock.contentLeft);
     assert.ok(
       gutterFlush >= -1 && gutterFlush <= 2,
-      `on a wide monitor the index starts ${gutterFlush}px in from the page's leading edge`,
+      `on a wide monitor the index starts ${gutterFlush}px in from the sheet's leading edge`,
+    );
+    assert.ok(
+      Math.abs(Number(gutterBlock.indexWidth) - SHELF_WIDTH) <= 2,
+      `on a wide monitor the sidebar is ${gutterBlock.indexWidth}px wide, not ${SHELF_WIDTH}px`,
     );
     const gutterPageCentre = (Number(gutterBlock.pageLeft) + Number(gutterBlock.pageRight)) / 2;
     assert.ok(
       Math.abs(gutterPageCentre - Number(gutterBlock.innerCentre)) <= 2,
-      "on a wide monitor the index pushed the reading column off the sheet's centre",
+      "on a wide monitor the reading column is off the centre of its room",
     );
     assert.ok(
-      Number(gutterBlock.indexGap) >= 16,
-      "on a wide monitor the index sits on the column instead of in the gutter",
+      Number(gutterBlock.pageWidth) > READING_MEASURE,
+      `on a wide monitor the reading column is ${gutterBlock.pageWidth}px — it did not open past its 64rem measure`,
     );
 
-    // The index is on the page's leading edge and the block is on the sheet's
-    // centre line: either the index is the leading gutter (and the column is
-    // centred between the gutters), or the two are centred together.
+    // The wide window keeps the same shape: the column is the centre of its own
+    // room, and what is left over is empty page on both sides of it.
     const wideLayout = report.checks.wideBlock;
-    const wideFlush = Number(wideLayout.indexLeft) - Number(wideLayout.innerLeft);
+    const wideBefore = Number(wideLayout.pageLeft) - Number(wideLayout.innerLeft);
+    const wideAfter = Number(wideLayout.innerRight) - Number(wideLayout.pageRight);
     assert.ok(
-      Number.isFinite(wideFlush) && wideFlush >= -1,
-      `in a wide window the index starts ${wideFlush}px before the page`,
-    );
-    assert.ok(
-      Number(wideLayout.indexGap) >= 16,
-      `in a wide window the index ends ${wideLayout.indexGap}px from the column — not a column of its own`,
-    );
-    const wideCentre =
-      wideFlush <= 2
-        ? (Number(wideLayout.pageLeft) + Number(wideLayout.pageRight)) / 2
-        : (Number(wideLayout.indexLeft) + Number(wideLayout.pageRight)) / 2;
-    assert.ok(
-      Math.abs(wideCentre - Number(wideLayout.innerCentre)) <= 2,
-      `in a wide window the index+column block is off the sheet's centre by ${wideCentre - Number(wideLayout.innerCentre)}px`,
+      Math.abs(wideBefore - wideAfter) <= 2,
+      `in a wide window the reading column is off the centre of its room by ${wideBefore - wideAfter}px`,
     );
 
     // ── the dock open: the sheet is cramped, so the column narrows ──────────
@@ -1105,30 +1087,21 @@ describe("review ui e2e", () => {
         ? cramped.innerRight - cramped.innerLeft
         : null;
     assert.ok(crampedInner !== null, "with the dock open the page's padded box could not be read");
-    // Cramped, the index may have stacked above the page: then the document has
-    // the whole padded box, and the block is the page alone.
-    const crampedStacked =
-      cramped.indexTop !== null &&
-      cramped.pageTop !== null &&
-      cramped.indexTop + (cramped.indexHeight ?? 0) <= cramped.pageTop + 1;
-    const crampedWanted = Math.min(
-      64 * 16,
-      Number(crampedInner) -
-        (crampedStacked
-          ? 0
-          : Number(cramped.indexWidth) + Number(cramped.indexGap)),
+    // The sidebar leaves the column whatever room there is, up to its measure:
+    // the column is never narrower than that room and never wider than 64rem.
+    assert.ok(
+      Number(cramped.pageWidth) <= crampedInner + 1,
+      `with the dock open the reading column is ${cramped.pageWidth}px wide in a ${crampedInner}px room`,
     );
     assert.ok(
-      Number(cramped.pageWidth) >= crampedWanted - 2,
-      `with the dock open the reading column is ${cramped.pageWidth}px wide, narrower than the ${crampedWanted}px the sheet can give it`,
+      Number(cramped.pageWidth) <= READING_MEASURE + 1,
+      `with the dock open the reading column is ${cramped.pageWidth}px wide, past its 64rem measure`,
     );
-    const crampedBefore =
-      (crampedStacked ? Number(cramped.pageLeft) : Number(cramped.indexLeft)) -
-      Number(cramped.innerLeft);
+    const crampedBefore = Number(cramped.pageLeft) - Number(cramped.innerLeft);
     const crampedAfter = Number(cramped.innerRight) - Number(cramped.pageRight);
     assert.ok(
       Math.abs(crampedBefore - crampedAfter) <= 2,
-      `with the dock open the block is off centre — ${crampedBefore}px before it, ${crampedAfter}px after it`,
+      `with the dock open the column is off the centre of its room — ${crampedBefore}px before it, ${crampedAfter}px after it`,
     );
 
     // ── a narrow window: the one column takes the room it has ───────────────
