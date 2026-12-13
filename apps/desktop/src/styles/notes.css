@@ -1951,65 +1951,59 @@
    one block centred in whatever room the sheet gives it. The tab row's hairline
    is the document's top edge, and its actions sit under the editor.
 
-   THE INDEX SITS IN ITS OWN COLUMN, on the page's leading edge, in the same grid
-   row as the page itself: its cap lines up with the checklist's on the wide
-   arrangement, and it starts at the sheet's left edge rather than inside the
-   reading column. Folded, that column narrows to the toggle and the document
-   takes the room back.
+   THE INDEX IS A MINI SIDEBAR. It does not sit in a column of the page's own
+   grid: it stands against the nav rail as a second, thinner sidebar — the same
+   mat, one hairline-less trailing edge, rounded on the side that faces the page —
+   hung between the wing switcher and the divider above the Log. The page column
+   starts after it. Those are rail facts the page cannot express in CSS, so the
+   placement reads the measured `--shelf-top`, `--shelf-height` and `--shelf-left`
+   that `useShelfGeometry` writes (see `IdealStatePage`, which wears the same
+   arrangement for its document library). Folded on a wide page the column leaves
+   entirely and one narrow tab on the rail's edge reopens it; under the shelf's
+   own breakpoint it stops being a column and becomes a card above the page.
 
    DAILY IS THE SAME COLUMN without a checklist or tabs: a day is one general
    review and has no pages to choose between. */
 .review-page-layout {
-  /* One number for the index's column, read by the grid and by the index itself,
-     so folding it is one flag rather than two sizes to keep in step. */
-  --review-index-width: 10.5rem;
-  --review-index-gap: 1.5rem;
+  /* The mini sidebar's column: one number the layout and the sidebar share, so
+     the sheet starts exactly where the column ends. */
+  --review-shelf-width: 13.5rem;
   /* The reading column's measure: 64rem, opened to 80rem where the sheet has
      that much room (the wide rule below). */
   --review-column-max: 64rem;
   width: 100%;
-  /* The page is its own container so the deck can choose an arrangement from the
-     room the sheet has — not from the window, which the chat dock shares. */
+  /* The page is its own container so the deck and the sidebar can choose an
+     arrangement from the room the sheet has — not from the window, which the
+     chat dock shares. The sidebar's own padding is inside it, so the thresholds
+     below are the sheet's width with the sidebar standing: the reading column is
+     that much narrower. */
   container-type: inline-size;
 }
 
-.review-page-layout[data-history="collapsed"] {
-  --review-index-width: 2.1rem;
-}
-
+/* The sheet's own page padding is escaped here so the sidebar can stand against
+   the rail; the page column is then centred in the room the sidebar leaves. */
 .review-page-layout__inner {
-  display: grid;
-  grid-template-columns: var(--review-index-width) minmax(0, var(--review-column-max));
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    ". header"
-    "aside page";
-  align-items: start;
-  justify-content: center;
-  column-gap: var(--review-index-gap);
-  row-gap: 1rem;
+  position: relative;
   box-sizing: border-box;
-  padding-inline: 1.4rem;
-  transition: grid-template-columns 160ms ease;
+  margin: calc(-1 * var(--density-pad-page-y))
+    calc(-1 * var(--density-pad-page-x)) calc(-1 * var(--density-pad-page-bottom));
+  padding: var(--density-pad-page-y) 0 var(--density-pad-page-bottom)
+    var(--review-shelf-width);
+  min-height: calc(100vh - var(--window-titlebar-height));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .review-page-layout__inner {
-    transition: none;
-  }
+.review-page-layout[data-history="collapsed"] .review-page-layout__inner {
+  padding-left: 0;
 }
 
-.review-page-layout__inner > .review-page__header {
-  grid-area: header;
-  justify-self: stretch;
-  width: 100%;
-  max-width: 64rem;
-  min-width: 0;
-}
-
+.review-page-layout__inner > .review-page__header,
 .review-page-layout__inner > .review-page {
-  grid-area: page;
-  width: 100%;
+  width: min(
+    var(--review-column-max),
+    calc(100% - 2 * var(--density-pad-page-x))
+  );
+  max-width: none;
+  margin-inline: auto;
   min-width: 0;
 }
 
@@ -2017,10 +2011,9 @@
 
    The mini sidebar on the page's leading edge: every period this cadence has a
    review for, newest first, so a week is reached by name instead of by stepping
-   through the ones in between. It lives in the layout's own left column, in the
-   same grid row as the page, which is what makes its cap line up with the
-   checklist's cap on the wide arrangement — a nav hung off the page's top-left
-   corner would float above that line instead.
+   through the ones in between. It is fixed to the rail's own landmarks, so a
+   folded rail or a shorter window keeps it hanging there instead of guessing at
+   the geometry, and the page column starts after it.
 
    Its labels are compact on purpose (`W49 '26`, not `30 Nov-6 Dec '26 (W49)`);
    the full period is the row's tooltip, and the column is a list of
@@ -2029,18 +2022,26 @@
    a ring for a period nobody opened. */
 
 .review-history {
-  grid-area: aside;
+  position: fixed;
+  left: var(--shelf-left, 0px);
+  top: var(--shelf-top, var(--window-titlebar-height));
+  z-index: 12;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  /* Its own column's width, not the track's: in the wide arrangement the track is
-     the whole gutter and the index hugs its leading edge. */
-  width: var(--review-index-width);
-  max-width: 100%;
-  min-width: 0;
-  align-self: start;
-  position: sticky;
-  top: 0.5rem;
+  width: var(--review-shelf-width);
+  height: var(--shelf-height, calc(100vh - var(--window-titlebar-height)));
+  overflow: auto;
+  margin: 0;
+  padding: 0.85rem 0.55rem 1rem;
+  border: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+  box-shadow: none;
 }
 
 .review-history__cap {
@@ -2096,10 +2097,10 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  /* A year of days is a long list; the index scrolls rather than pushing the
-     page's sticky column past the window. */
-  max-height: min(60vh, 32rem);
-  overflow: auto;
+  /* The sidebar itself is the scroller: it is a full-height column, so the list
+     runs its length rather than capping itself inside it. */
+  max-height: none;
+  overflow: visible;
   scrollbar-width: thin;
 }
 
@@ -2522,55 +2523,71 @@
   }
 }
 
-/* The index needs room to be an index, and the document needs its measure beside
-   it. When the sheet cannot give both, the index stacks above the page — folded
-   it is one toggle, so it costs the document a row rather than a column. */
-@container (max-width: 58rem) {
+/* The sidebar needs the sheet to have room for it AND a reading column beside
+   it: below 48rem of sheet the 13.5rem column would eat the prose, so it stops
+   being a column and becomes one bordered card above the page — the same retreat
+   the Ideal State library makes. */
+@container (max-width: 48rem) {
   .review-page-layout__inner {
-    grid-template-columns: minmax(0, 64rem);
-    grid-template-areas:
-      "header"
-      "aside"
-      "page";
-  }
-}
-
-/* A sheet wide enough to have gutters either side of the reading measure puts the
-   index IN the leading gutter: flush with the page's left edge, its cap on the
-   checklist's cap line, and the document exactly where the centred column was.
-   The threshold is arithmetic, not taste: 80rem of column plus two gaps plus two
-   index columns (80 + 2x1.5 + 2x10.5 = 104rem). Narrower than that and the gutter
-   could not hold the index, so the index takes a column beside the column instead
-   — the two together centred, which is what a laptop window gets. */
-@container (min-width: 104rem) {
-  .review-page-layout__inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--review-column-max)) minmax(0, 1fr);
-    /* The index starts on the PAGE's row, not the header's: its cap is the
-       checklist's cap line, and the header row above it is spare. */
-    grid-template-areas:
-      ". header ."
-      "aside page .";
-  }
-
-  .review-history {
-    justify-self: start;
-  }
-}
-
-@container (min-width: 90rem) {
-  .review-page-layout__inner {
-    --review-column-max: 80rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-board-gap);
+    padding-left: 0;
+    min-height: 0;
   }
 
   .review-page-layout__inner > .review-page__header {
-    max-width: 80rem;
+    order: 1;
+    padding-top: 0;
+  }
+
+  .review-history {
+    order: 2;
+    position: static;
+    width: min(
+      var(--review-column-max),
+      calc(100% - 2 * var(--density-pad-page-x))
+    );
+    height: auto;
+    max-height: none;
+    margin-inline: auto;
+    padding: 0.55rem 0.6rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+  }
+
+  .review-page-layout__inner > .review-page {
+    order: 3;
+  }
+
+  .review-history-rail {
+    display: none;
+  }
+}
+
+/* Folded on a wide page, the column leaves entirely: the document takes the whole
+   sheet and re-centres, and one narrow tab on the rail's edge reopens it. */
+@container (min-width: 48rem) {
+  .review-page-layout[data-history="collapsed"] .review-history {
+    display: none;
+  }
+}
+
+/* The sheet has the room for the wide measure: the reading column opens to 80rem
+   where it can — the sidebar's 13.5rem comes out of the same sheet, so the column
+   takes whatever is left. */
+@container (min-width: 90rem) {
+  .review-page-layout__inner > .review-page,
+  .review-page-layout__inner > .review-page__header {
+    --review-column-max: 80rem;
   }
 
   .review-page {
     grid-template-columns: minmax(0, 1fr) 21rem;
     column-gap: 1.75rem;
-    /* The rail is the page's own column now: the 64rem reading measure belongs
-       to the document inside it, not to the whole block. */
+    /* The rail is the page's own column now: the reading measure belongs to the
+       document inside it, not to the whole block. */
     max-width: none;
   }
 
@@ -2593,6 +2610,54 @@
     gap: 0.45rem;
     padding: 0.6rem 0.9rem;
   }
+}
+
+/* The folded sidebar's tab: the rail's own mat with a hairline on its trailing
+   edge and rounded corners, so it reads as a small flap of the sidebar rather
+   than a control floating over the page. */
+.review-history-rail {
+  position: fixed;
+  left: var(--shelf-left, 0px);
+  top: var(--shelf-top, var(--window-titlebar-height));
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  padding: 0.9rem 0;
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* The word turns a quarter to the left and reads bottom-to-top: the tab's whole
+   width is one line of chrome. */
+.review-history-rail span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.review-history-rail:hover {
+  color: var(--fg);
+}
+
+.review-history-rail:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 /* The page's one panel: the conflict banner, the editor, its status line, the

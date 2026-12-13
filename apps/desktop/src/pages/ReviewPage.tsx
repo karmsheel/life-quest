@@ -36,6 +36,7 @@ import { ReviewChecklist } from "@/components/reviews/ReviewChecklist";
 import { ReviewHistory, type ReviewHistoryRow } from "@/components/reviews/ReviewHistory";
 import { ReviewPeriodPicker } from "@/components/reviews/ReviewPeriodPicker";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { useShelfGeometry } from "@/components/shell/useShelfGeometry";
 import type { EyebrowPage } from "@/components/shell/wing-eyebrow";
 
 const VALID_CADENCES: ReviewCadence[] = [
@@ -198,6 +199,15 @@ function ReviewPageFor() {
   const [conflict, setConflict] = useState(false);
   /** The history index beside the page: open until the operator folds it. */
   const [historyOpen, setHistoryOpen] = useState(true);
+  /** The page root, where the measured mini-sidebar offsets are written. */
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  /** The rail-side tab that reopens the index when its column is folded. */
+  const historyTabRef = useRef<HTMLButtonElement | null>(null);
+
+  // The index hangs off the rail as a mini sidebar, so its top and bottom are
+  // the rail's landmarks rather than the page's: the same measurement the Ideal
+  // State library uses.
+  useShelfGeometry(rootRef, snapshot);
 
   // The latest period whose window is open — where the page lands and the wall
   // the pager cannot pass. Memoised on the availability object so a settings
@@ -1221,6 +1231,13 @@ function ReviewPageFor() {
     [],
   );
 
+  // Folding the column away unmounts the toggle that had the focus; hand it to
+  // the rail-side tab that took its place.
+  useEffect(() => {
+    if (historyOpen) return;
+    historyTabRef.current?.focus();
+  }, [historyOpen]);
+
   const onTabKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
       let nextIndex: number | null = null;
@@ -1272,6 +1289,7 @@ function ReviewPageFor() {
 
   return (
     <div
+      ref={rootRef}
       className="review-page-layout"
       data-testid="review-layout"
       data-history={historyOpen ? "open" : "collapsed"}
@@ -1584,6 +1602,19 @@ function ReviewPageFor() {
           </div>
         </div>
       </div>
+      {!historyOpen ? (
+        <button
+          ref={historyTabRef}
+          type="button"
+          className="review-history-rail"
+          data-testid="review-history-tab"
+          aria-label="Show past reviews"
+          title="Show past reviews"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <span>Reviews</span>
+        </button>
+      ) : null}
     </div>
   );
 }
