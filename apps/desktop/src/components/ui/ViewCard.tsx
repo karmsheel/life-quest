@@ -150,14 +150,21 @@ export function ViewCard({
         if (!alive) return;
         if (!meta.ok) {
           // A deleted view file is not a crash: the card names it and can go.
+          // Anything the view's own query failed on is NOT this: it stays a
+          // card that says what broke, which is the difference between "unpin
+          // this stale card" and "your block is wrong".
           setRun({ state: "missing" });
           return;
         }
-        armChanged(JSON.stringify({ view: meta.value.view, result: meta.value.result }));
+        if (!meta.value.run.ok) {
+          setRun({ state: "error", error: meta.value.run.error });
+          return;
+        }
+        armChanged(JSON.stringify({ view: meta.value.view, result: meta.value.run.value }));
         setRun({
           state: "run",
           view: meta.value.view,
-          result: meta.value.result,
+          result: meta.value.run.value,
           db: meta.value.db,
         });
         return;

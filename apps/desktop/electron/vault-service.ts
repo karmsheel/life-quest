@@ -394,6 +394,11 @@ function pumpVaultQueue(): void {
         head.start();
         return; // One writer: the rest of the queue waits for it.
       }
+      // A read may share the lane with other reads, never with a write. Without
+      // this the loop would fall through from the write branch above and start
+      // this read while a writer is still running — the very race the lane split
+      // exists to prevent. The running writer's `settle` pumps the queue again.
+      if (writeRunning) return;
       vaultTickets.shift();
       activeReads += 1;
       head.start();
@@ -1657,7 +1662,16 @@ export async function viewRunSavedWithMeta(
 ): Promise<
   Result<{
     view: import("@lifequest/vault-core").SavedView;
-    result: import("@lifequest/vault-core").ComposedViewRunResult;
+    /**
+     * The run's own Result, not a flattened one.
+     *
+     * "The view file is gone" and "the query the view names failed" are two
+     * different answers to the operator: the first unpins a stale card, the
+     * second tells them the block is broken. Returning `runRes` intact is what
+     * lets the card tell them apart; an `ok: false` here means only the view
+     * could not be read.
+     */
+    run: Result<import("@lifequest/vault-core").ComposedViewRunResult>;
     db: import("@lifequest/vault-core").DatabaseMeta | null;
   }>
 > {
@@ -1667,11 +1681,10 @@ export async function viewRunSavedWithMeta(
     const view = viewRes.value;
     const { id: _id, createdAt: _c, updatedAt: _u, ...spec } = view;
     const runRes = await runViewBlocks(root, slug, spec, new Date());
-    if (!runRes.ok) return runRes;
     const dbRes = await getDatabase(root, slug, view.databaseId);
     return {
       ok: true,
-      value: { view, result: runRes.value, db: dbRes.ok ? dbRes.value : null },
+      value: { view, run: runRes, db: dbRes.ok ? dbRes.value : null },
     };
   });
 }

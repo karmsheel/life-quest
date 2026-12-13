@@ -1268,7 +1268,14 @@ type LifequestApi = {
   viewRunSavedWithMeta: (
     slug: string,
     viewId: string,
-  ) => Promise<Result<{ view: SavedView; result: ComposedViewRunResult; db: DatabaseMeta | null }>>;
+  ) => Promise<
+    Result<{
+      view: SavedView;
+      /** The run's own Result: `ok: false` here is a broken query, not a deleted view. */
+      run: Result<ComposedViewRunResult>;
+      db: DatabaseMeta | null;
+    }>
+  >;
   // KAR-61 finance kit
   kitInstallFinance: () => Promise<Result<unknown>>;
   kitList: (slug: string) => Promise<Result<unknown>>;

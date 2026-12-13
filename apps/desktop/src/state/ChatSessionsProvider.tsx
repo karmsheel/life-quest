@@ -2771,8 +2771,19 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       off();
-      // Nothing buffered here belongs to a later mount (or a later vault).
+      // Nothing buffered here belongs to a later mount (or a later vault), and a
+      // scheduled frame or backstop timer would otherwise fire against a provider
+      // that is gone — committing deltas into state that has been unmounted, or
+      // (worse) draining a queue for a vault nobody is looking at any more.
       deltaFrames.current.clear();
+      if (deltaFrameHandle.current !== null) {
+        cancelAnimationFrame(deltaFrameHandle.current);
+        deltaFrameHandle.current = null;
+      }
+      if (deltaTimerHandle.current !== null) {
+        clearTimeout(deltaTimerHandle.current);
+        deltaTimerHandle.current = null;
+      }
     };
   }, [drainQueue, ensureTab, flushDeltas, foldEvent, ownsSession, refresh, scheduleDeltaFlush, setLivePinIds, updateRun]);
 
