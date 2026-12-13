@@ -411,6 +411,8 @@ export function supportsAmendment(
 ): boolean {
   const target = decision.target;
   if (target.type === "agent-pairing" || target.type === "kit-install") return false;
+  // An asset deletion has nothing to correct: the proposal IS the removal.
+  if (target.type === "asset") return false;
   if (target.type === "project") {
     const parsed = parseProposalText(target, decision.proposedBodyMarkdown);
     if (parsed.kind === "json" && parsed.body.type === "closeProject") return false;

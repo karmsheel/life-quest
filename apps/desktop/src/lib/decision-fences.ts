@@ -52,7 +52,7 @@ function summaryFor(parsed: Record<string, unknown>): string {
   const kind = typeof parsed.kind === "string" ? parsed.kind : null;
 
   if (kind === "library") {
-    return named("Library note", oneLine(parsed.title));
+    return named("Note", oneLine(parsed.title));
   }
 
   if (kind === "doctrine") {

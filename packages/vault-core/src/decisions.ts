@@ -160,6 +160,8 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
           : { type: "project" };
     } else if (t.type === "day-template") {
       target = { type: "day-template" };
+    } else if (t.type === "asset") {
+      target = { type: "asset", assetId: String(t.assetId) };
     } else if (t.type === "database-row") {
       // Without this branch a persisted database-row target falls through to the
       // legacy library path and rehydrates as { type: "library", id: "undefined" }.
@@ -753,6 +755,12 @@ export async function createDecision(
       if (!input.target.pageId.trim()) {
         return { ok: false, error: "pageId is required" };
       }
+    } else if (input.target.type === "asset") {
+      // An asset deletion is not a document: the store's own reference check is
+      // what the approval runs, so this door only checks the shape it was given.
+      if (!input.target.assetId.trim()) {
+        return { ok: false, error: "assetId is required" };
+      }
     } else if (input.target.type === "pins") {
       // domainSlug null = overview, or a string. Both valid.
     } else if (input.target.type === "mapping") {
@@ -1015,6 +1023,14 @@ export async function createDecision(
       // needs the domain named, which the shape validation already confirmed.
       docLocked = false;
       domainSlugForLog = input.target.domainSlug;
+    } else if (input.target.type === "asset") {
+      // Not a lockable document and not a note: the store's reference check is
+      // the gate, and the approval runs it. The asset must exist to be proposed.
+      const { getAsset } = await import("./assets.ts");
+      const asset = await getAsset(rootPath, input.target.assetId);
+      if (!asset.ok) return { ok: false, error: asset.error };
+      docLocked = false;
+      domainSlugForLog = asset.value.areaSlugs[0] ?? null;
     } else {
       const noteRes = await libraryGet(rootPath, input.target.id);
       if (!noteRes.ok) {
@@ -1633,6 +1649,16 @@ async function applyApprovedBody(
         target: { type: "view"; domainSlug: string; viewId: string };
       });
       if (!applied.ok) return applied;
+      return { ok: true, value: undefined };
+    }
+    if (decision.target.type === "asset") {
+      // The operator approved removing the bytes. The store re-checks the
+      // citations, because a record may have started citing the asset while the
+      // card sat in the inbox: that refusal is permanent for this Decision, so a
+      // reference can never be torn out from under a record.
+      const { deleteAsset } = await import("./assets.ts");
+      const removed = await deleteAsset(rootPath, decision.target.assetId);
+      if (!removed.ok) return { ok: false, error: removed.error, terminal: true };
       return { ok: true, value: undefined };
     }
     if (decision.target.type === "review") {

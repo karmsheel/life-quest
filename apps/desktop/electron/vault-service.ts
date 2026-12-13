@@ -50,7 +50,8 @@ import {
   getReviewNotebook,
   getReviewPageBody,
   getRow,
-  getVisionBoard,
+  getAsset,
+  getAssetBoard,
   hireAgent,
   libraryCreate,
   libraryDelete,
@@ -64,6 +65,7 @@ import {
   listDecisions,
   listIdealStates,
   listImages,
+  listAssets,
   listManualDecisions,
   listPages,
   listPinBoard,
@@ -90,7 +92,12 @@ import {
   saveDocument,
   saveDocumentMedia,
   saveImage,
-  saveVisionBoard,
+  saveAsset,
+  saveAssetBoard,
+  readAsset,
+  updateAsset,
+  deleteAsset,
+  linkAssetArea,
   setDocumentLocked,
   setLibraryLocked,
   setPins,
@@ -193,6 +200,10 @@ import {
   type IdealStateUpdatePatch,
   type ImageSaveInput,
   type ImageUpdatePatch,
+  type Asset,
+  type AssetFilter,
+  type AssetSaveInput,
+  type AssetUpdatePatch,
   type VisionBoard,
   type VaultImage,
   type ImpliedChange,
@@ -260,7 +271,7 @@ import { readChatImage } from "./chat-image.js";
 import { prepareReceipt } from "./receipt-image.js";
 import { pendingReceipt } from "./pending-receipt.js";
 import {
-  attachmentAbsolutePath,
+  storedAttachmentAbsolutePath,
   storeAttachment,
   type AttachmentKind,
 } from "./attachment-store.js";
@@ -2552,14 +2563,61 @@ export async function imagesDelete(id: string): Promise<Result<{ id: string }>> 
 
 /** The one vision document beside the library. Missing reads as empty. */
 export async function imagesBoardGet(): Promise<Result<VisionBoard>> {
-  return withVaultRead((root) => getVisionBoard(root));
+  return withVaultRead((root) => getAssetBoard(root));
 }
 
 /** Replace the vision document's blocks. */
 export async function imagesBoardSave(input: {
   blocks: unknown;
 }): Promise<Result<VisionBoard>> {
-  return withVault((root) => saveVisionBoard(root, input));
+  return withVault((root) => saveAssetBoard(root, input));
+}
+
+// ── The Library: the unified asset store ────────────────────────────────────
+//
+// Every file the operator keeps — a picture, a PDF, a document, a video, a
+// recording, a link — goes through these six doors. The bytes never cross to
+// the renderer as a path: `assetsRead` answers with the bytes and the page
+// draws them from a blob URL, which keeps the CSP's `file:` door shut.
+
+/** Every asset in the store, optionally filtered by kind, area or tag. */
+export async function assetsList(filter?: AssetFilter): Promise<Result<Asset[]>> {
+  return withVaultRead((root) => listAssets(root, filter ?? {}));
+}
+
+/** One asset's record. Still returned when its bytes have gone. */
+export async function assetsGet(id: string): Promise<Result<Asset>> {
+  return withVaultRead((root) => getAsset(root, id));
+}
+
+/** Store one uploaded file, or a link. The bytes decide the kind. */
+export async function assetsSave(input: AssetSaveInput): Promise<Result<Asset>> {
+  return withVault((root) => saveAsset(root, input));
+}
+
+/** The bytes of one asset, drawn from a blob URL by the renderer. */
+export async function assetsRead(
+  id: string,
+): Promise<Result<{ bytes: Uint8Array; mime: string; name: string }>> {
+  return withVaultRead((root) => readAsset(root, id));
+}
+
+/** Rewrite an asset's words: caption, name, areas, tags, a link's URL. */
+export async function assetsUpdate(
+  id: string,
+  patch: AssetUpdatePatch,
+): Promise<Result<Asset>> {
+  return withVault((root) => updateAsset(root, id, patch));
+}
+
+/** Tag one asset with a live area, keeping the areas it already has. */
+export async function assetsLinkArea(id: string, areaSlug: string): Promise<Result<Asset>> {
+  return withVault((root) => linkAssetArea(root, id, areaSlug));
+}
+
+/** Remove an asset and its bytes, unless another record still cites it. */
+export async function assetsDelete(id: string): Promise<Result<{ id: string }>> {
+  return withVault((root) => deleteAsset(root, id));
 }
 
 /** A cadence's standing review rules, defaulted when the file is not there. */
@@ -2823,10 +2881,10 @@ export async function chatImageRead(
  * turn that silently drops one of the operator's files is a turn that reads
  * as though the attachment was ignored.
  */
-function resolveTurnAttachments(
+async function resolveTurnAttachments(
   root: string,
   requested: TurnAttachmentRequest[],
-): Result<TurnAttachment[]> {
+): Promise<Result<TurnAttachment[]>> {
   const ids = requested.map((value) => value.id);
   const found = pendingAttachments.take(ids);
   const missing = ids.filter((id) => !found.some((value) => value.id === id));
@@ -2836,9 +2894,9 @@ function resolveTurnAttachments(
       error: "Attach that file again.",
     };
   }
-  return {
-    ok: true,
-    value: found.map((value) => ({
+  const resolved: TurnAttachment[] = [];
+  for (const value of found) {
+    resolved.push({
       id: value.id,
       kind: value.kind,
       relPath: value.relPath,
@@ -2846,9 +2904,10 @@ function resolveTurnAttachments(
       size: value.size,
       mime: value.mime,
       dataUrl: value.dataUrl,
-      absolutePath: attachmentAbsolutePath(root, value.relPath),
-    })),
-  };
+      absolutePath: await storedAttachmentAbsolutePath(root, value.relPath),
+    });
+  }
+  return { ok: true, value: resolved };
 }
 
 /** How long assistant deltas are batched before one IPC frame. */
@@ -2889,7 +2948,7 @@ export async function companionChatStreamWithPack(
       mime: "image/jpeg",
       dataUrl: taken.dataUrl,
       absolutePath: currentRoot
-        ? attachmentAbsolutePath(currentRoot, taken.relPath)
+        ? await storedAttachmentAbsolutePath(currentRoot, taken.relPath)
         : taken.relPath,
     };
   }
@@ -2901,7 +2960,7 @@ export async function companionChatStreamWithPack(
     if (!currentRoot) {
       return { ok: false, error: "No vault is open" };
     }
-    const resolved = resolveTurnAttachments(currentRoot, attachmentRequests);
+    const resolved = await resolveTurnAttachments(currentRoot, attachmentRequests);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     attachments = resolved.value;
   }

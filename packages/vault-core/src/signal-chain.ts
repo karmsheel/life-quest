@@ -15,7 +15,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
+import { atomicWriteFile } from "./atomic-write.ts";
 import {
   IMAGE_MAX_BYTES,
   imageDisplayName,
@@ -28,7 +28,7 @@ import {
   vaultPaths,
 } from "./paths.ts";
 import {
-  IMAGE_MIME_EXT,
+  IMAGE_MIME_TYPES,
   SIGNAL_PRIORITIES,
   SIGNAL_SOURCES,
   SIGNAL_STATUSES,
@@ -47,6 +47,13 @@ import {
   type SignalType,
   type SignalUpdatePatch,
 } from "./types.ts";
+import {
+  assetRef,
+  deleteAsset,
+  parseAssetRef,
+  readAsset,
+  saveAsset,
+} from "./assets.ts";
 
 /** A link is one line, not a document. */
 export const SIGNAL_LINK_MAX = 2048;
@@ -201,6 +208,11 @@ function mimeBase(raw: unknown): string {
   return raw.split(";")[0]!.trim().toLowerCase();
 }
 
+/** One of the four picture types the page can draw. */
+function isImageMime(value: string): value is ImageMimeType {
+  return (IMAGE_MIME_TYPES as readonly string[]).includes(value);
+}
+
 /**
  * Keep only a type/subtype token. A declared type the vault does not recognise
  * is stored as `application/octet-stream` rather than trusted: the renderer
@@ -340,6 +352,36 @@ function parseSignalAttachment(
     return url ? { ok: true, value: { kind: "link", url } } : { ok: false };
   }
   if (a.kind === "image") {
+    // A capture's picture is named by the asset store now, and a record written
+    // before the store still names `.lifequest/signal-chain/files/`. Both are
+    // read; both are checked the same way — the reference must be ours and the
+    // MIME must be one of the four the page can draw.
+    const assetId =
+      typeof a.relPath === "string" ? parseAssetRef(a.relPath) : null;
+    if (assetId) {
+      const mime = typeof a.mime === "string" && isImageMime(a.mime) ? a.mime : null;
+      if (!mime) return { ok: false };
+      if (typeof a.name !== "string") return { ok: false };
+      const width = canvasEdge(a.width);
+      const height = canvasEdge(a.height);
+      if (
+        (a.width !== null && a.width !== undefined && width === null) ||
+        (a.height !== null && a.height !== undefined && height === null)
+      ) {
+        return { ok: false };
+      }
+      return {
+        ok: true,
+        value: {
+          kind: "image",
+          relPath: assetRef(assetId),
+          name: imageDisplayName(a.name),
+          mime,
+          width,
+          height,
+        },
+      };
+    }
     const match =
       typeof a.relPath === "string" ? SIGNAL_IMAGE_REL_PATH.exec(a.relPath) : null;
     if (!match) return { ok: false };
@@ -369,6 +411,32 @@ function parseSignalAttachment(
     };
   }
   if (a.kind === "file") {
+    const assetId =
+      typeof a.relPath === "string" ? parseAssetRef(a.relPath) : null;
+    if (assetId) {
+      if (typeof a.mime !== "string") return { ok: false };
+      const mime = mimeBase(a.mime);
+      if (!SIGNAL_MIME_SHAPE.test(mime) || FORBIDDEN_MIMES.has(mime)) return { ok: false };
+      if (typeof a.name !== "string") return { ok: false };
+      if (
+        typeof a.size !== "number" ||
+        !Number.isInteger(a.size) ||
+        a.size < 0 ||
+        a.size > SIGNAL_FILE_MAX_BYTES
+      ) {
+        return { ok: false };
+      }
+      return {
+        ok: true,
+        value: {
+          kind: "file",
+          relPath: assetRef(assetId),
+          name: fileDisplayName(a.name),
+          mime,
+          size: a.size,
+        },
+      };
+    }
     const match =
       typeof a.relPath === "string" ? SIGNAL_FILE_REL_PATH.exec(a.relPath) : null;
     if (!match) return { ok: false };
@@ -622,21 +690,22 @@ async function storeAttachment(
     if (refused) {
       return fail(`That file type cannot be kept in the vault: ${refused}`);
     }
-    const ext = fileExtension(file.name);
-    const id = randomUUID();
-    const filePath = signalAttachmentPath(rootPath, id, ext);
-    try {
-      await assertPhysicalContainment(rootPath, filePath, "write");
-      await atomicWriteBytes(filePath, file.bytes);
-    } catch (e) {
-      return fail(`Could not save that file: ${asError(e)}`);
-    }
+    // The bytes land in the one asset store; the record keeps its reference.
+    // The store applies the same sniff/active-content/size rules this door
+    // always applied, so a capture's file is safe for the same reasons.
+    const saved = await saveAsset(rootPath, {
+      bytes: file.bytes,
+      mime: sanitizeMime(file.mime),
+      name: fileDisplayName(file.name),
+      source: { kind: "signal" },
+    });
+    if (!saved.ok) return fail(`Could not save that file: ${saved.error}`);
     return ok({
       kind: "file",
-      relPath: signalFileRelPath(id, ext),
+      relPath: assetRef(saved.value.id),
       name: fileDisplayName(file.name),
       mime: sanitizeMime(file.mime),
-      size: file.bytes.byteLength,
+      size: saved.value.bytes,
     });
   }
   if (input.kind !== "image") return fail("Unknown attachment kind");
@@ -652,18 +721,18 @@ async function storeAttachment(
   }
   const mime = sniffImageMime(image.bytes);
   if (!mime) return fail("Images must be PNG, JPEG, GIF or WebP.");
-  const ext = IMAGE_MIME_EXT[mime];
-  const id = randomUUID();
-  const filePath = vaultPaths(rootPath).signalChainFile(id, ext);
-  try {
-    await assertPhysicalContainment(rootPath, filePath, "write");
-    await atomicWriteBytes(filePath, image.bytes);
-  } catch (e) {
-    return fail(`Could not save that image: ${asError(e)}`);
-  }
+  const saved = await saveAsset(rootPath, {
+    bytes: image.bytes,
+    mime,
+    name: imageDisplayName(image.name),
+    width: canvasEdge(image.width),
+    height: canvasEdge(image.height),
+    source: { kind: "signal" },
+  });
+  if (!saved.ok) return fail(`Could not save that image: ${saved.error}`);
   return ok({
     kind: "image",
-    relPath: `.lifequest/signal-chain/files/${id}.${ext}`,
+    relPath: assetRef(saved.value.id),
     name: imageDisplayName(image.name),
     mime,
     width: canvasEdge(image.width),
@@ -680,6 +749,14 @@ async function removeStoredAttachment(
   rootPath: string,
   attachment: SignalAttachment,
 ): Promise<void> {
+  if (attachment.kind === "link") return;
+  // A store asset was written by this call and is not yet cited by the record,
+  // so removing it is the same best-effort cleanup the flat files get.
+  const assetId = parseAssetRef(attachment.relPath);
+  if (assetId) {
+    await deleteAsset(rootPath, assetId).catch(() => undefined);
+    return;
+  }
   let target: string | null = null;
   if (attachment.kind === "image") {
     const match = SIGNAL_IMAGE_REL_PATH.exec(attachment.relPath);
@@ -910,6 +987,15 @@ export async function readSignalImage(
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: ImageMimeType }>> {
   try {
+    const assetId = parseAssetRef(relPath);
+    if (assetId) {
+      const asset = await readAsset(rootPath, assetId);
+      if (!asset.ok) return fail("That image is missing from the vault.");
+      if (!isImageMime(asset.value.mime)) {
+        return fail(`Unsupported image type: ${asset.value.mime}`);
+      }
+      return ok({ bytes: asset.value.bytes, mime: asset.value.mime });
+    }
     const match =
       typeof relPath === "string" ? SIGNAL_IMAGE_REL_PATH.exec(relPath) : null;
     if (!match || !SIGNAL_ATTACHMENT_ID.test(match[1]!)) {
@@ -945,6 +1031,15 @@ export async function readSignalFile(
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
   try {
+    const assetId = parseAssetRef(relPath);
+    if (assetId) {
+      const asset = await readAsset(rootPath, assetId);
+      if (!asset.ok) return fail("That file is missing from the vault.");
+      if (asset.value.mime.startsWith("text/html") || asset.value.mime === "image/svg+xml") {
+        return fail(`That file type cannot be kept in the vault: ${asset.value.mime}`);
+      }
+      return ok({ bytes: asset.value.bytes, mime: asset.value.mime });
+    }
     const match =
       typeof relPath === "string" ? SIGNAL_FILE_REL_PATH.exec(relPath) : null;
     if (!match || !SIGNAL_ATTACHMENT_ID.test(match[1]!)) {

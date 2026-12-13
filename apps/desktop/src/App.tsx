@@ -45,7 +45,7 @@ const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
 const DreamPage = lazy(() => import("@/pages/DreamPage"));
 const VisionPage = lazy(() => import("@/pages/VisionPage"));
 const IdealStatePage = lazy(() => import("@/pages/IdealStatePage"));
-const ImagesPage = lazy(() => import("@/pages/ImagesPage"));
+const LibraryPage = lazy(() => import("@/pages/LibraryPage"));
 const GoalsPage = lazy(() => import("@/pages/GoalsPage"));
 const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
 const ProjectPage = lazy(() => import("@/pages/ProjectPage"));
@@ -149,7 +149,10 @@ function AppRoutes() {
               element={<DoctrineEditorPage backTo="/vision" />}
             />
             <Route path="/ideal-state" element={<IdealStatePage />} />
-            <Route path="/images" element={<ImagesPage />} />
+            <Route path="/library" element={<LibraryPage />} />
+            {/* The page's old address. Saved rail pins and stored links kept it
+                alive; the redirect keeps them working without the old route. */}
+            <Route path="/images" element={<Navigate to="/library" replace />} />
             <Route path="/goals" element={<GoalsPage />} />
             <Route path="/skills" element={<SkillsPage />} />
             <Route path="/projects" element={<ProjectsPage />} />

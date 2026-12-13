@@ -29,6 +29,7 @@ export type EyebrowPage =
   | "About Me"
   | "Agents"
   | "Images"
+  | "Library"
   // Define
   | "Dream"
   | "Vision"

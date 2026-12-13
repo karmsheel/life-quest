@@ -506,7 +506,7 @@ export default function DocumentsPage() {
     ask({
       title: library ? "Delete note" : "Delete document",
       message: library
-        ? "The note is hidden from the library. Its file stays in the vault."
+        ? "The note is hidden from Documents. Its file stays in the vault."
         : "This Ideal State document is removed.",
       confirmLabel: library ? "Delete note" : "Delete document",
       destructive: true,

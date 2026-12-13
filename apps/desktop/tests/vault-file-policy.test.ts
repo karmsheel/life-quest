@@ -30,6 +30,7 @@ import {
   activeContentRefusal,
   createVault,
   isActiveContentName,
+  parseAssetRef,
   saveDatabaseFile,
   unlockDomain,
 } from "@lifequest/vault-core";
@@ -44,6 +45,24 @@ const PNG = new Uint8Array([
 const PDF = new Uint8Array(Buffer.from("%PDF-1.4\n% e2e fixture\n"));
 
 type Check = Record<string, unknown>;
+
+/**
+ * The real file a writer's reference names.
+ *
+ * Both writers now answer with the asset store's `asset:<id>`; a vault written
+ * before the store still holds a plain path. The assertions below are about the
+ * bytes on disk, so this resolves either shape to the file they name.
+ */
+function storedFile(root: string, relPath: string): string {
+  const id = parseAssetRef(relPath);
+  if (!id) return path.join(root, ...relPath.split("/"));
+  const index = JSON.parse(
+    fs.readFileSync(path.join(root, "assets", "index.json"), "utf8"),
+  ) as { assets: Array<{ id: string; relPath: string | null }> };
+  const asset = index.assets.find((entry) => entry.id === id);
+  assert.ok(asset?.relPath, `asset ${id} is in the store's index`);
+  return path.join(root, ...asset!.relPath!.split("/"));
+}
 
 describe("vault file policy", () => {
   it("refuses active content by name at both writers and stores ordinary files", async () => {
@@ -110,9 +129,7 @@ describe("vault file policy", () => {
         name: "photo.png",
       });
       assert.equal(pngStored.ok, true, pngStored.ok ? "" : pngStored.error);
-      const pngPath = pngStored.ok
-        ? path.join(root, ...pngStored.value.relPath.split("/"))
-        : "";
+      const pngPath = pngStored.ok ? storedFile(root, pngStored.value.relPath) : "";
       assert.equal(fs.existsSync(pngPath), true, "the stored picture is on disk");
 
       const pdfStored = await storeAttachment(root, {
@@ -121,9 +138,7 @@ describe("vault file policy", () => {
         name: "statement.pdf",
       });
       assert.equal(pdfStored.ok, true, pdfStored.ok ? "" : pdfStored.error);
-      const pdfPath = pdfStored.ok
-        ? path.join(root, ...pdfStored.value.relPath.split("/"))
-        : "";
+      const pdfPath = pdfStored.ok ? storedFile(root, pdfStored.value.relPath) : "";
       assert.deepEqual(
         new Uint8Array(fs.readFileSync(pdfPath)),
         PDF,
@@ -163,7 +178,7 @@ describe("vault file policy", () => {
       });
       assert.equal(cellStored.ok, true, cellStored.ok ? "" : cellStored.error);
       const cellPath = cellStored.ok
-        ? path.join(root, ...cellStored.value.relPath.split("/"))
+        ? storedFile(root, cellStored.value.relPath)
         : "";
       assert.deepEqual(
         new Uint8Array(fs.readFileSync(cellPath)),

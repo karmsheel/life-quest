@@ -1243,11 +1243,11 @@ function attachmentsInstructions(attachments?: TurnAttachment[] | null): string 
 function pictureInstructions(vaultRoot?: string | null): string {
   const root = vaultRoot ? vaultRoot.replace(/[\\/]+$/, "") : "";
   return [
-    "The chat draws a picture only when it is a file in the vault: save it inside the vault first, then write ![short caption](vault-relative-path) in your reply — for example ![floor plan](attachments/chat/floor-plan.png).",
+    "The chat draws a picture only when it is an asset in the vault: call create_asset with the file (or its URL), then write ![short caption](asset:<id>) in your reply using the id create_asset returned — for example ![floor plan](asset:8f14e45f-ceea-467a-9f0f-1b2c3d4e5f60).",
     root
-      ? `The vault's root on this machine is ${root}; save the file under it (for example ${root}/attachments/chat/name.png) and then write ![short caption](attachments/chat/name.png).`
-      : "",
-    "A remote URL or a data URL is never drawn, so download a generated picture into the vault before you reference it.",
+      ? `The vault's root on this machine is ${root}. Do not save loose files into attachments/chat/; create_asset stores the file in the vault's Library and gives you the reference the chat can draw.`
+      : "Do not save loose files into the vault's folders; create_asset stores the file in the Library and gives you the reference the chat can draw.",
+    "A remote URL or a data URL is never drawn, so download a generated picture into the vault with create_asset before you reference it.",
   ]
     .filter(Boolean)
     .join(" ");

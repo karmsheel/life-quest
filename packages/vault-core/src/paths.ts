@@ -509,6 +509,25 @@ export function vaultPaths(root: string) {
         "files",
         assertSafeSegment(id, "image id") + "." + assertSafeSegment(ext, "image extension"),
       ),
+    // The unified asset store: one vault-level library for every file the
+    // operator keeps. Bytes live under `assets/files/<uuid>/<name>` (a
+    // directory per asset so the operator's own name is kept), and one JSON
+    // index names them. The board is the vision document that reads the store.
+    get assetsDir(): string {
+      return build("assets");
+    },
+    get assetsFilesDir(): string {
+      return build("assets", "files");
+    },
+    get assetsIndexJson(): string {
+      return build("assets", "index.json");
+    },
+    get assetsBoardJson(): string {
+      return build("assets", "board.json");
+    },
+    assetDir: (id: string) => build("assets", "files", assertSafeSegment(id, "asset id")),
+    assetFile: (id: string, name: string) =>
+      build("assets", "files", assertSafeSegment(id, "asset id"), assertSafeSegment(name, "asset name")),
     // KAR-55 domain database paths
     domainDataDir: (slug: string) => build("domains", assertDomainSlug(slug), "data"),
     domainSqlite: (slug: string) =>

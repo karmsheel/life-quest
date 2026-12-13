@@ -2,6 +2,10 @@
 
 import type {
   AgentHire,
+  Asset,
+  AssetFilter,
+  AssetSaveInput,
+  AssetUpdatePatch,
   ConnectedAgent,
   DatabaseListEntry,
   DatabaseMeta,
@@ -1105,6 +1109,20 @@ type LifequestApi = {
   imagesBoardSave: (input: {
     blocks: VisionBoardBlock[];
   }) => Promise<Result<VisionBoard>>;
+  /**
+   * The Library: the unified asset store. Every file the vault keeps — a
+   * picture, a PDF, a document, a video, a recording, a link — is an asset, and
+   * the renderer names it by id, never by path.
+   */
+  assetsList: (filter?: AssetFilter) => Promise<Result<Asset[]>>;
+  assetsGet: (id: string) => Promise<Result<Asset>>;
+  assetsSave: (input: AssetSaveInput) => Promise<Result<Asset>>;
+  assetsRead: (
+    id: string,
+  ) => Promise<Result<{ bytes: Uint8Array; mime: string; name: string }>>;
+  assetsUpdate: (id: string, patch: AssetUpdatePatch) => Promise<Result<Asset>>;
+  assetsLinkArea: (id: string, areaSlug: string) => Promise<Result<Asset>>;
+  assetsDelete: (id: string) => Promise<Result<{ id: string }>>;
   deadlineDismiss: () => Promise<Result<true>>;
   deadlineGetDismissed: () => Promise<Result<string | null>>;
   deadlineMaybeNotify: () => Promise<

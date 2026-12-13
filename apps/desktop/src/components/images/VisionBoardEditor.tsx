@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { VaultImage, VisionBoardBlock } from "@lifequest/vault-core";
+import type { Asset, VisionBoardBlock } from "@lifequest/vault-core";
 import { newBlockId } from "./block-id.ts";
 import { looksLikeImage } from "./image-files.ts";
 
@@ -30,14 +30,14 @@ export type VisionBoardEditorProps = {
   /** One line under the heading, naming where pictures come from. */
   lead?: string;
   blocks: VisionBoardBlock[];
-  /** The library, for image blocks and the picture picker. */
-  images: VaultImage[];
-  /** relPath → blob URL; a block whose picture has none is drawn as missing. */
+  /** The library's pictures, for image blocks and the picture picker. */
+  images: Asset[];
+  /** asset id → blob URL; a block whose picture has none is drawn as missing. */
   urls: Record<string, string>;
   missingImages: Record<string, true>;
   status: BoardStatus;
   /** Uploads the files and answers with the library rows that were stored. */
-  onUploadFiles: (files: File[]) => Promise<VaultImage[]>;
+  onUploadFiles: (files: File[]) => Promise<Asset[]>;
   onChange: (next: VisionBoardBlock[]) => void;
 };
 
@@ -106,7 +106,7 @@ export function VisionBoardEditor({
   blocksRef.current = blocks;
 
   const imagesById = useMemo(() => {
-    const map = new Map<string, VaultImage>();
+    const map = new Map<string, Asset>();
     for (const image of images) map.set(image.id, image);
     return map;
   }, [images]);
@@ -217,7 +217,7 @@ export function VisionBoardEditor({
     setFocusRequest({ blockId: block.id, item: 0 });
   }
 
-  function addImage(image: VaultImage) {
+  function addImage(image: Asset) {
     const block: VisionBoardBlock = {
       id: newBlockId(),
       kind: "image",
@@ -489,8 +489,8 @@ export function VisionBoardEditor({
     }
 
     const image = imagesById.get(block.imageId);
-    const url = image ? urls[image.relPath] : undefined;
-    const gone = !image || (image ? Boolean(missingImages[image.relPath]) : true);
+    const url = image ? urls[image.id] : undefined;
+    const gone = !image || (image ? Boolean(missingImages[image.id]) : true);
     return (
       <div
         key={block.id}
@@ -630,8 +630,8 @@ export function VisionBoardEditor({
                   data-testid={`picker-image-${image.id}`}
                   onClick={() => addImage(image)}
                 >
-                  {urls[image.relPath] ? (
-                    <img src={urls[image.relPath]} alt="" />
+                  {urls[image.id] ? (
+                    <img src={urls[image.id]} alt="" />
                   ) : (
                     <span>{image.name}</span>
                   )}

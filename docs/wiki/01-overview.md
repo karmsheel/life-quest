@@ -126,7 +126,7 @@ the window title bar — is the data filter for area-scoped lists.
 
 | Wing | Pages | The question it answers |
 |---|---|---|
-| **Home** | Dashboard, Data, Pages, Documents (the library and the Daily Journal inside it), Agents, Images | What is happening now, and what do I have? |
+| **Home** | Dashboard, Data, Pages, Documents (the library and the Daily Journal inside it), Agents, Library | What is happening now, and what do I have? |
 | **Define** | Dream, Vision, Ideal State | What do I believe, want and aim for? |
 | **Plan** | Goals, Skills, Life Map, Blueprints | What am I reaching for, by when, and in what shape? |
 | **Act** | Projects, Daily Schedule, Task Manager | What am I actually doing? |
@@ -135,7 +135,8 @@ the window title bar — is the data filter for area-scoped lists.
 The wing whose id is `execute` reads **Act**; its routes and the companion's
 question scopes stay `execute`, so saved links and prompts keep working.
 **Personnel** is renamed **Agents**, the Act page is renamed **Task Manager**, and
-**Images** moved from Define to Home (route `/images`).
+**Images** moved from Define to Home (route `/images`), and it is now the
+**Library** at `/library` — the vault's one asset store.
 
 **Notebox**, **Decisions**, **Daily Journal** and **Automations** are pinned
 above the **Log** because they are governance, not a wing: they belong to no area
@@ -194,8 +195,9 @@ the side switch and **Collapse chat**. See
   that made them. The vault is the profile the app loads: switching vaults swaps
   the chat rail, the tab strip and the agent, so one vault's chats never appear
   in another.
-- Images is a Home-wing library at `/images`; the vision board itself is a
-  document on **Vision**, not on Images. See [Doctrine](./07-doctrine.md).
+- The Library is a Home-wing store at `/library` (its old address `/images`
+  redirects there); the vision board itself is a document on **Vision**, not on
+  the Library. See [Doctrine](./07-doctrine.md).
 - Hermes remains a first-class companion on a machine that already has it
   working; a vault adds a Hermes agent at any time from Settings → Hermes, and
   the dock switches between the agents that vault has.

@@ -881,6 +881,45 @@ const lifequest = {
   imagesBoardSave: (input: { blocks: unknown[] }) =>
     ipcRenderer.invoke("images:boardSave", input) as Promise<Result<unknown>>,
 
+  // The Library: the unified asset store. Same rule — bytes in, ids out.
+  assetsList: (filter?: {
+    kind?: string;
+    areaSlug?: string;
+    tag?: string;
+    limit?: number;
+  }) => ipcRenderer.invoke("assets:list", filter) as Promise<Result<unknown>>,
+  assetsGet: (id: string) =>
+    ipcRenderer.invoke("assets:get", id) as Promise<Result<unknown>>,
+  assetsSave: (input: {
+    bytes?: Uint8Array;
+    url?: string;
+    name?: string;
+    mime?: string;
+    caption?: string;
+    areaSlugs?: string[];
+    projectIds?: string[];
+    tags?: string[];
+    width?: number | null;
+    height?: number | null;
+  }) => ipcRenderer.invoke("assets:save", input) as Promise<Result<unknown>>,
+  assetsRead: (id: string) =>
+    ipcRenderer.invoke("assets:read", id) as Promise<Result<unknown>>,
+  assetsUpdate: (
+    id: string,
+    patch: {
+      name?: string;
+      caption?: string;
+      areaSlugs?: string[];
+      projectIds?: string[];
+      tags?: string[];
+      url?: string;
+    },
+  ) => ipcRenderer.invoke("assets:update", id, patch) as Promise<Result<unknown>>,
+  assetsLinkArea: (id: string, areaSlug: string) =>
+    ipcRenderer.invoke("assets:linkArea", id, areaSlug) as Promise<Result<unknown>>,
+  assetsDelete: (id: string) =>
+    ipcRenderer.invoke("assets:delete", id) as Promise<Result<unknown>>,
+
   deadlineDismiss: () =>
     ipcRenderer.invoke("deadline:dismiss") as Promise<Result<true>>,
 

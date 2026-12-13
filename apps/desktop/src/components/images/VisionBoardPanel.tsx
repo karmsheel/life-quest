@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { VaultImage, VisionBoardBlock } from "@lifequest/vault-core";
+import type { Asset, VisionBoardBlock } from "@lifequest/vault-core";
 import { VisionBoardEditor, type BoardStatus } from "./VisionBoardEditor";
 import { looksLikeImage, prepareImageFile } from "./image-files";
-import { useImageUrls } from "./useImageUrls";
+import { useAssetUrls } from "@/components/library/useAssetUrls";
 import { api } from "@/lib/ipc";
 
 /** How long the page waits after the last change before it writes the document. */
@@ -24,28 +24,28 @@ const AUTOSAVE_DELAY_MS = 700;
  * through the same library call the Images page uses, then inserted as a block.
  */
 export function VisionBoardPanel() {
-  const [images, setImages] = useState<VaultImage[] | null>(null);
+  const [images, setImages] = useState<Asset[] | null>(null);
   const [blocks, setBlocks] = useState<VisionBoardBlock[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<BoardStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
-  const imagesRef = useRef<VaultImage[] | null>(null);
+  const imagesRef = useRef<Asset[] | null>(null);
   imagesRef.current = images;
   const blocksRef = useRef<VisionBoardBlock[]>([]);
   blocksRef.current = blocks;
   const dirty = useRef(false);
   const saveTimer = useRef<number | null>(null);
 
-  const { urls, missing } = useImageUrls(images);
+  const { urls, missing } = useAssetUrls(images);
 
-  // ── load the library and the document once ────────────────────────────────
+  // ── load the pictures and the document once ───────────────────────────────
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
         const [library, board] = await Promise.all([
-          api().imagesList(),
+          api().assetsList({ kind: "image" }),
           api().imagesBoardGet(),
         ]);
         if (cancelled) return;
@@ -144,15 +144,15 @@ export function VisionBoardPanel() {
   }, [loaded, writeBoard]);
 
   /** Pictures dropped or pasted into the document go into the library first. */
-  const uploadFiles = useCallback(async (files: File[]): Promise<VaultImage[]> => {
+  const uploadFiles = useCallback(async (files: File[]): Promise<Asset[]> => {
     const list = files.filter(looksLikeImage);
     if (list.length === 0) return [];
-    const saved: VaultImage[] = [];
+    const saved: Asset[] = [];
     let lastError: string | null = null;
     for (const file of list) {
       try {
         const prepared = await prepareImageFile(file);
-        const result = await api().imagesSave({
+        const result = await api().assetsSave({
           bytes: prepared.bytes,
           mime: prepared.mime,
           name: prepared.name,

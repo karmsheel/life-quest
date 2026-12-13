@@ -1,0 +1,1241 @@
+/**
+ * The vault's one asset store.
+ *
+ * Every file the operator keeps — a photograph, a PDF, a document, a video, a
+ * recording, a link — is an ASSET. The bytes are files under
+ * `assets/files/<uuid>/<name>`; one JSON index (`assets/index.json`) names them
+ * with their display name, kind, size, hash, caption, areas and tags. A `link`
+ * carries a URL instead of bytes.
+ *
+ * WHY FILES AND AN INDEX, NOT A DATABASE:
+ *
+ * The vault is a folder the operator syncs, copies and commits. A picture the
+ * operator uploaded must still be openable without this app, so the bytes stay
+ * where they landed and the index is a cache beside them — the same rule the
+ * Images library kept. An index row whose file has gone is STILL LISTED and
+ * returned, so the page can draw it as missing instead of it vanishing from the
+ * operator's library with no explanation.
+ *
+ * WHY THE BYTES DECIDE THE KIND:
+ *
+ * The name and the declared mime are both strings an operator (or an agent)
+ * controls. So a leading-bytes sniff decides the kind wherever a signature
+ * exists, an extension decides only the formats that have none, and active
+ * content — HTML, SVG, script, executables — is refused by BOTH the sniffed
+ * bytes and the extension the file keeps, because a stored `.html` inside a
+ * shared vault is a thing that runs somewhere later.
+ *
+ * The caption, areas and tags are the operator's words about the asset, so they
+ * are bounded and normalized rather than trusted: a tag is lowercased and
+ * short, an area is checked against the live domains, and nothing here is ever
+ * used as a path.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
+import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
+import {
+  assertNoSymlinkLeaf,
+  assertPhysicalContainment,
+  vaultPaths,
+} from "./paths.ts";
+import { IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
+import type {
+  Asset,
+  AssetFilter,
+  AssetKind,
+  AssetSaveInput,
+  AssetSource,
+  AssetUpdatePatch,
+  Result,
+  VisionBoard,
+  VisionBoardBlock,
+} from "./types.ts";
+
+/** The unified ceiling, matching the database file door's 25 MB. */
+export const ASSET_MAX_BYTES = 25 * 1024 * 1024;
+/** A display name is a label, not a path and not a paragraph. */
+export const ASSET_NAME_MAX = 200;
+export const ASSET_CAPTION_MAX = 2000;
+export const ASSET_TAG_MAX = 32;
+export const ASSET_TAGS_MAX = 50;
+/** The stored file's own segment, bounded by the vault's segment rule. */
+const ASSET_FILE_NAME_MAX = 100;
+
+/** The ids this module mints and the ids it will accept back. */
+const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A stored asset path: ours only, one directory per asset. */
+const ASSET_REL_PATH =
+  /^assets\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([^/\\]+)$/i;
+/** The reference another record stores when it points at an asset. */
+export const ASSET_REF_PREFIX = "asset:";
+const ASSET_REF = /^asset:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
+ * Mimes the store refuses whatever the bytes are.
+ *
+ * This is the list the database file door and the composer's attachment store
+ * keep, because the reason is the same: these formats execute or render
+ * themselves. The byte sniff below catches the ones that announce themselves;
+ * this list catches a caller that DECLARED one.
+ */
+export const ASSET_FORBIDDEN_MIMES: ReadonlySet<string> = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "application/javascript",
+  "text/javascript",
+  "application/x-javascript",
+  "application/x-sh",
+  "application/x-msdownload",
+  "application/x-executable",
+  "application/vnd.microsoft.portable-executable",
+  "application/x-msdos-program",
+  "text/x-shellscript",
+]);
+
+/** Extensions a document-kind asset may keep. Everything else is `other`. */
+const DOCUMENT_EXTENSIONS: Readonly<Record<string, string>> = {
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+  log: "text/plain",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  json: "application/json",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  doc: "application/msword",
+  xls: "application/vnd.ms-excel",
+  ppt: "application/vnd.ms-powerpoint",
+  rtf: "application/rtf",
+  epub: "application/epub+zip",
+};
+
+/** The sniffed identity of some bytes: what it is, and what to call the file. */
+export type SniffedAsset = {
+  mime: string;
+  kind: AssetKind;
+  ext: string;
+};
+
+type IndexFile = { version: 1; assets: Asset[] };
+type BoardFile = { version: 1; blocks: VisionBoardBlock[]; updatedAt: string };
+
+const BOARD_MAX_BLOCKS = 1000;
+const BOARD_TEXT_MAX = 20_000;
+const BOARD_HEADING_MAX = 500;
+const BOARD_ITEMS_MAX = 200;
+const BOARD_ITEM_MAX = 2000;
+const BOARD_IMAGE_CAPTION_MAX = 2000;
+const BOARD_MAX_BYTES = 2 * 1024 * 1024;
+const BLOCK_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const BLOCK_KINDS = ["text", "heading", "bullets", "image"] as const;
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function isMissing(e: unknown): boolean {
+  return (e as NodeJS.ErrnoException).code === "ENOENT";
+}
+
+function starts(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
+  if (bytes.length < offset + signature.length) return false;
+  return signature.every((byte, i) => bytes[offset + i] === byte);
+}
+
+function startsWithText(bytes: Uint8Array, text: string): boolean {
+  const head = Buffer.from(bytes.subarray(0, text.length + 8)).toString("latin1");
+  return head.trimStart().toLowerCase().startsWith(text);
+}
+
+function containsText(bytes: Uint8Array, text: string, window = 1024): boolean {
+  const head = Buffer.from(bytes.subarray(0, window)).toString("latin1").toLowerCase();
+  return head.includes(text);
+}
+
+/**
+ * Active content, read from the bytes.
+ *
+ * A file the operator renames to `.png` is still what it is, so the payloads
+ * that execute or render themselves are named here by their own signature.
+ * This runs BEFORE the kind sniff: an HTML document that happens to start with
+ * whitespace is refused rather than stored as `other`.
+ */
+export function sniffActiveContent(bytes: Uint8Array): string | null {
+  if (bytes.length === 0) return null;
+  if (starts(bytes, [0x7f, 0x45, 0x4c, 0x46])) return "elf";
+  if (starts(bytes, [0x4d, 0x5a])) return "pe";
+  if (
+    starts(bytes, [0xfe, 0xed, 0xfa, 0xce]) ||
+    starts(bytes, [0xce, 0xfa, 0xed, 0xfe]) ||
+    starts(bytes, [0xfe, 0xed, 0xfa, 0xcf]) ||
+    starts(bytes, [0xcf, 0xfa, 0xed, 0xfe]) ||
+    starts(bytes, [0xca, 0xfe, 0xba, 0xbe])
+  ) {
+    return "macho";
+  }
+  if (startsWithText(bytes, "#!")) return "shebang";
+  if (startsWithText(bytes, "<!doctype html") || startsWithText(bytes, "<html")) return "html";
+  if (containsText(bytes, "<svg") && (startsWithText(bytes, "<?xml") || startsWithText(bytes, "<svg"))) {
+    return "svg";
+  }
+  if (containsText(bytes, "<script") && startsWithText(bytes, "<?xml")) return "xml-script";
+  return null;
+}
+
+/**
+ * The kind and mime, read from the bytes.
+ *
+ * Images, PDF, video and audio each carry a cheap signature. Everything else
+ * answers null and is classified by its extension in `classifyByExtension`,
+ * because a `.md` or a `.docx` has no leading bytes worth trusting.
+ */
+export function sniffAssetMime(bytes: Uint8Array): SniffedAsset | null {
+  const image = sniffImageKind(bytes);
+  if (image) return image;
+
+  if (bytes.length >= 5 && startsWithText(bytes, "%pdf-")) {
+    return { mime: "application/pdf", kind: "pdf", ext: "pdf" };
+  }
+
+  if (bytes.length >= 12 && starts(bytes, [0x52, 0x49, 0x46, 0x46]) && starts(bytes, [0x57, 0x41, 0x56, 0x45], 8)) {
+    return { mime: "audio/wav", kind: "audio", ext: "wav" };
+  }
+  if (bytes.length >= 4 && starts(bytes, [0x4f, 0x67, 0x67, 0x53])) {
+    return { mime: "audio/ogg", kind: "audio", ext: "ogg" };
+  }
+  if (bytes.length >= 3 && starts(bytes, [0x49, 0x44, 0x33])) {
+    return { mime: "audio/mpeg", kind: "audio", ext: "mp3" };
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0 && bytes.length >= 3) {
+    // An MPEG frame header (`0xFF Ex/Fx`), which is what an `.mp3` starts with
+    // when it carries no ID3 tag.
+    return { mime: "audio/mpeg", kind: "audio", ext: "mp3" };
+  }
+  if (bytes.length >= 4 && starts(bytes, [0x1a, 0x45, 0xdf, 0xa3])) {
+    // EBML — WebM and Matroska share the container.
+    return { mime: "video/webm", kind: "video", ext: "webm" };
+  }
+  if (bytes.length >= 12 && starts(bytes, [0x66, 0x74, 0x79, 0x70], 4)) {
+    const brand = Buffer.from(bytes.subarray(8, 12)).toString("latin1").toLowerCase();
+    if (brand.startsWith("qt")) {
+      return { mime: "video/quicktime", kind: "video", ext: "mov" };
+    }
+    if (brand.startsWith("m4a") || brand.startsWith("m4b")) {
+      return { mime: "audio/mp4", kind: "audio", ext: "m4a" };
+    }
+    return { mime: "video/mp4", kind: "video", ext: "mp4" };
+  }
+  return null;
+}
+
+/** The image formats the store sniffs, which are the four the page can draw. */
+function sniffImageKind(bytes: Uint8Array): SniffedAsset | null {
+  const mime = sniffImageMimeBytes(bytes);
+  if (!mime) return null;
+  return { mime, kind: "image", ext: IMAGE_MIME_EXT[mime] };
+}
+
+/**
+ * The four image signatures, shared with every door that needs to know whether
+ * bytes are a picture without trusting the name.
+ */
+function sniffImageMimeBytes(bytes: Uint8Array): ImageMimeType | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (starts(bytes, png)) return "image/png";
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+  if (
+    bytes.length >= 12 &&
+    starts(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    starts(bytes, [0x57, 0x45, 0x42, 0x50], 8)
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+/** The extension of a name, lowercased, or "" when it has none. */
+function extensionOf(name: string): string {
+  const base = String(name ?? "")
+    .trim()
+    .replace(/[. ]+$/, "");
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return "";
+  return base.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * The kind of a format that has no cheap signature, decided by its extension.
+ *
+ * Only the formats a person actually keeps are documents; everything else is
+ * `other` — a safe bucket that is stored, listed and downloadable, and never
+ * drawn as a picture it is not.
+ */
+export function classifyByExtension(name: string): SniffedAsset {
+  const ext = extensionOf(name);
+  const documentMime = ext ? DOCUMENT_EXTENSIONS[ext] : undefined;
+  if (documentMime) return { mime: documentMime, kind: "document", ext };
+  return { mime: "application/octet-stream", kind: "other", ext: ext || "bin" };
+}
+
+/**
+ * A label a page may show: one path segment's worth, no control characters.
+ * The display name never becomes a path — the stored file has its own reduced
+ * name — so the only bound here is what a card can draw.
+ */
+export function assetDisplayName(raw: unknown, fallback = "File"): string {
+  const source = typeof raw === "string" ? raw : "";
+  const base = source.split(/[/\\]/).pop() ?? "";
+  const cleaned = base
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, ASSET_NAME_MAX)
+    .trim();
+  return cleaned || fallback;
+}
+
+/**
+ * The stored file's own name: the display name reduced to one safe segment.
+ *
+ * Separators and reserved characters become `_`, `..` collapses, a leading dot
+ * and a trailing dot/space are stripped (Windows ignores them, so a name can
+ * reappear as something else), and the whole thing is bounded so the vault's
+ * 128-character segment rule can never be tripped by an operator's file name.
+ */
+export function assetFileName(raw: unknown): string {
+  const base = path.basename(String(raw ?? "").trim());
+  const cleaned = base
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, "_")
+    .replace(/\.\.+/g, "_")
+    .replace(/^[. ]+/, "")
+    .replace(/[. ]+$/, "")
+    .slice(0, ASSET_FILE_NAME_MAX)
+    .replace(/[. ]+$/, "");
+  return cleaned || "file";
+}
+
+function captionOf(raw: unknown): string {
+  return typeof raw === "string" ? raw.slice(0, ASSET_CAPTION_MAX) : "";
+}
+
+/** A tag is a short lowercase label; duplicates and empties are dropped. */
+export function normalizeTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const tag = entry.trim().toLowerCase().slice(0, ASSET_TAG_MAX).trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+    if (out.length >= ASSET_TAGS_MAX) break;
+  }
+  return out;
+}
+
+function normalizeProjects(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const id = entry.trim().slice(0, 128);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+function normalizeAreas(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const slug = entry.trim();
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push(slug);
+  }
+  return out;
+}
+
+/** An absolute `http:`/`https:` URL, normalized, or null. */
+export function normalizeAssetUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  return parsed.toString();
+}
+
+function sha256Of(bytes: Uint8Array): string {
+  return createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+}
+
+/** `asset:<uuid>` for a record that points at an asset. */
+export function assetRef(id: string): string {
+  return `${ASSET_REF_PREFIX}${id}`;
+}
+
+/** The asset id inside an `asset:<uuid>` reference, or null. */
+export function parseAssetRef(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = ASSET_REF.exec(value.trim());
+  return match ? match[1]!.toLowerCase() : null;
+}
+
+/**
+ * One library mutation at a time.
+ *
+ * Save, update and delete are read-modify-write over one JSON file, and the
+ * doors above them (a composer drop, an agent tool, a database cell) can be in
+ * flight together. Without this the later write would silently drop the
+ * earlier one. The chain holds no state beyond ordering.
+ */
+let assetChain: Promise<unknown> = Promise.resolve();
+function serialized<T>(work: () => Promise<T>): Promise<T> {
+  const next = assetChain.then(work, work);
+  assetChain = next.catch(() => undefined);
+  return next;
+}
+
+/** Read the index. A missing file is an empty store, not an error. */
+async function readIndex(rootPath: string): Promise<Result<IndexFile>> {
+  const paths = vaultPaths(rootPath);
+  let raw: string;
+  try {
+    await assertPhysicalContainment(rootPath, paths.assetsIndexJson, "read");
+    await assertNoSymlinkLeaf(paths.assetsIndexJson);
+    raw = await fs.readFile(paths.assetsIndexJson, "utf8");
+  } catch (e) {
+    if (isMissing(e)) return { ok: true, value: { version: 1, assets: [] } };
+    return { ok: false, error: `Could not read the asset index: ${message(e)}` };
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as IndexFile).assets)) {
+      return { ok: false, error: "The asset index is malformed" };
+    }
+    const assets: Asset[] = [];
+    for (const entry of (parsed as IndexFile).assets) {
+      const asset = normalizeStoredAsset(entry);
+      if (!asset) return { ok: false, error: "The asset index is malformed" };
+      assets.push(asset);
+    }
+    return { ok: true, value: { version: 1, assets } };
+  } catch (e) {
+    return { ok: false, error: `Could not read the asset index: ${message(e)}` };
+  }
+}
+
+/** An index entry as the page expects it, or null when it is not ours. */
+function normalizeStoredAsset(raw: unknown): Asset | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  if (typeof entry.id !== "string" || !ASSET_ID.test(entry.id)) return null;
+  if (!(typeof entry.kind === "string" && isAssetKind(entry.kind))) return null;
+  const kind = entry.kind;
+  let relPath: string | null = null;
+  if (kind !== "link") {
+    if (typeof entry.relPath !== "string" || !ASSET_REL_PATH.test(entry.relPath)) return null;
+    relPath = entry.relPath;
+  }
+  const url = kind === "link" ? normalizeAssetUrl(entry.url) : null;
+  if (kind === "link" && !url) return null;
+  const source = normalizeSource(entry.source);
+  return {
+    id: entry.id.toLowerCase(),
+    relPath,
+    name: assetDisplayName(entry.name),
+    mime: typeof entry.mime === "string" && entry.mime ? entry.mime : "application/octet-stream",
+    kind,
+    bytes: typeof entry.bytes === "number" && entry.bytes >= 0 ? entry.bytes : 0,
+    sha256: typeof entry.sha256 === "string" && entry.sha256 ? entry.sha256 : null,
+    width: canvasEdge(entry.width),
+    height: canvasEdge(entry.height),
+    caption: captionOf(entry.caption),
+    url,
+    areaSlugs: normalizeAreas(entry.areaSlugs),
+    projectIds: normalizeProjects(entry.projectIds),
+    tags: normalizeTags(entry.tags),
+    source,
+    createdAt:
+      typeof entry.createdAt === "string" && entry.createdAt
+        ? entry.createdAt
+        : new Date(0).toISOString(),
+  };
+}
+
+function isAssetKind(value: string): value is AssetKind {
+  return ["image", "pdf", "document", "video", "audio", "link", "other"].includes(value);
+}
+
+function normalizeSource(raw: unknown): AssetSource {
+  const entry = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const kinds = ["upload", "database", "signal", "chat", "agent", "migration"] as const;
+  const kind = typeof entry.kind === "string" && (kinds as readonly string[]).includes(entry.kind)
+    ? (entry.kind as (typeof kinds)[number])
+    : "upload";
+  const source: AssetSource = { kind };
+  if (typeof entry.refId === "string" && entry.refId) source.refId = entry.refId.slice(0, 200);
+  return source;
+}
+
+/** A finite positive integer canvas edge, or null when the caller did not say. */
+function canvasEdge(raw: unknown): number | null {
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || raw > 100_000) {
+    return null;
+  }
+  return raw;
+}
+
+async function writeIndex(rootPath: string, assets: Asset[]): Promise<void> {
+  const paths = vaultPaths(rootPath);
+  await assertPhysicalContainment(rootPath, paths.assetsIndexJson, "write");
+  const body: IndexFile = { version: 1, assets };
+  await atomicWriteFile(paths.assetsIndexJson, `${JSON.stringify(body, null, 2)}\n`);
+}
+
+/**
+ * Keep only the areas that are live right now.
+ *
+ * An area can be archived after an asset was tagged with it; the tag then names
+ * something the lens cannot show. Dropping it at read time keeps the page
+ * honest without rewriting the operator's record on every list.
+ */
+/**
+ * The refused areas in a requested list: a slug that is not a live area is a
+ * typo or a stale thought, and storing it would make the asset invisible to
+ * every lens. The caller is told which one, rather than having it dropped.
+ */
+async function checkAreas(rootPath: string, slugs: string[]): Promise<Result<true>> {
+  if (slugs.length === 0) return { ok: true, value: true };
+  const { isDomainLive } = await import("./domain-databases.ts");
+  for (const slug of slugs) {
+    if (!(await isDomainLive(rootPath, slug))) {
+      return { ok: false, error: `Unknown area: ${slug}` };
+    }
+  }
+  return { ok: true, value: true };
+}
+
+/** Every asset in the store, in save order, optionally filtered. */
+export async function listAssets(
+  rootPath: string,
+  filter: AssetFilter = {},
+): Promise<Result<Asset[]>> {
+  const index = await readIndex(rootPath);
+  if (!index.ok) return index;
+  let assets = index.value.assets;
+  if (filter.kind) assets = assets.filter((asset) => asset.kind === filter.kind);
+  if (filter.areaSlug) {
+    const slug = filter.areaSlug;
+    assets = assets.filter((asset) => asset.areaSlugs.includes(slug));
+  }
+  if (filter.tag) {
+    const tag = filter.tag.trim().toLowerCase();
+    assets = assets.filter((asset) => asset.tags.includes(tag));
+  }
+  if (filter.limit !== undefined && Number.isInteger(filter.limit) && filter.limit > 0) {
+    assets = assets.slice(0, filter.limit);
+  }
+  return { ok: true, value: assets };
+}
+
+/** One asset by id. Still returned when its bytes have gone. */
+export async function getAsset(rootPath: string, id: string): Promise<Result<Asset>> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) {
+    return { ok: false, error: "Invalid asset id" };
+  }
+  const index = await readIndex(rootPath);
+  if (!index.ok) return index;
+  const asset = index.value.assets.find((entry) => entry.id === id.toLowerCase());
+  return asset ? { ok: true, value: asset } : { ok: false, error: "Asset not found" };
+}
+
+/** Whether an id names an asset in the index. Used by the `file` cell validator. */
+export async function assetExists(rootPath: string, id: string): Promise<boolean> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) return false;
+  const index = await readIndex(rootPath);
+  return index.ok && index.value.assets.some((asset) => asset.id === id.toLowerCase());
+}
+
+/**
+ * Store one asset: bytes, or a link.
+ *
+ * The bytes are written BEFORE the index, so a crash between the two leaves an
+ * orphan file rather than an index row that points at nothing. A refused save
+ * leaves the store exactly as it was, and a save whose `sha256` already exists
+ * (with its bytes still on disk) returns that asset and merges the new
+ * areas/tags/projects into it instead of duplicating the bytes.
+ */
+export async function saveAsset(
+  rootPath: string,
+  input: AssetSaveInput,
+): Promise<Result<Asset>> {
+  // ── a link ────────────────────────────────────────────────────────────────
+  if (input.url !== undefined && input.bytes === undefined) {
+    const url = normalizeAssetUrl(input.url);
+    if (!url) return { ok: false, error: "Links must be an absolute http or https URL." };
+    return serialized(async () => {
+      try {
+        const index = await readIndex(rootPath);
+        if (!index.ok) return index;
+        const duplicate = index.value.assets.find(
+          (asset) => asset.kind === "link" && asset.url === url,
+        );
+        if (duplicate) {
+          const merged = mergeAsset(duplicate, input);
+          await writeIndex(rootPath, replaceAsset(index.value.assets, merged));
+          return { ok: true, value: merged };
+        }
+        const areas = await checkAreas(rootPath, normalizeAreas(input.areaSlugs));
+        if (!areas.ok) return areas;
+        const asset: Asset = {
+          id: randomUUID(),
+          relPath: null,
+          name: assetDisplayName(input.name || url, "Link"),
+          mime: "text/uri-list",
+          kind: "link",
+          bytes: 0,
+          sha256: null,
+          width: null,
+          height: null,
+          caption: captionOf(input.caption),
+          url,
+          areaSlugs: normalizeAreas(input.areaSlugs),
+          projectIds: normalizeProjects(input.projectIds),
+          tags: normalizeTags(input.tags),
+          source: input.source ?? { kind: "upload" },
+          createdAt: new Date().toISOString(),
+        };
+        await writeIndex(rootPath, [...index.value.assets, asset]);
+        return { ok: true, value: asset };
+      } catch (e) {
+        return { ok: false, error: `Could not save that link: ${message(e)}` };
+      }
+    });
+  }
+
+  // ── bytes ─────────────────────────────────────────────────────────────────
+  const bytes = input.bytes;
+  if (!(bytes instanceof Uint8Array)) {
+    return { ok: false, error: "Invalid asset bytes" };
+  }
+  if (bytes.byteLength === 0) return { ok: false, error: "That file is empty." };
+  if (bytes.byteLength > ASSET_MAX_BYTES) {
+    return {
+      ok: false,
+      error: `That file is larger than ${Math.round(ASSET_MAX_BYTES / (1024 * 1024))} MB.`,
+    };
+  }
+
+  const declared = typeof input.mime === "string" ? input.mime.trim().toLowerCase() : "";
+  if (declared && ASSET_FORBIDDEN_MIMES.has(declared.split(";")[0]!.trim())) {
+    return { ok: false, error: `Files of type ${declared} are not stored in the vault.` };
+  }
+
+  // The bytes decide wherever a signature exists; the extension decides only
+  // the formats that have none. Active content is refused by both.
+  const active = sniffActiveContent(bytes);
+  if (active) return { ok: false, error: `Files of type .${active} are not stored in the vault.` };
+
+  const displayName = assetDisplayName(input.name);
+  if (isActiveContentName(displayName)) {
+    return { ok: false, error: activeContentRefusal(displayName) };
+  }
+
+  const sniffed = sniffAssetMime(bytes);
+  const fallback = classifyByExtension(displayName);
+  const kind = sniffed?.kind ?? fallback.kind;
+  const mime = sniffed?.mime ?? fallback.mime;
+  const ext = sniffed?.ext ?? fallback.ext;
+  const fileName = ensureExtension(assetFileName(displayName), ext);
+  if (isActiveContentName(fileName)) {
+    return { ok: false, error: activeContentRefusal(fileName) };
+  }
+  const id = randomUUID();
+  const relPath = `assets/files/${id}/${fileName}`;
+  const sha256 = sha256Of(bytes);
+
+  return serialized(async () => {
+    try {
+      const index = await readIndex(rootPath);
+      if (!index.ok) return index;
+
+      // De-duplicate first: a re-upload of the same bytes is the same asset,
+      // and the caller's new areas/tags are merged into it rather than lost.
+      const duplicate = index.value.assets.find(
+        (asset) =>
+          asset.sha256 === sha256 && asset.relPath !== null && asset.kind === kind,
+      );
+      if (duplicate && (await bytesExist(rootPath, duplicate))) {
+        const merged = mergeAsset(duplicate, input);
+        await writeIndex(rootPath, replaceAsset(index.value.assets, merged));
+        return { ok: true, value: merged };
+      }
+
+      const areas = await checkAreas(rootPath, normalizeAreas(input.areaSlugs));
+      if (!areas.ok) return areas;
+
+      const asset: Asset = {
+        id,
+        relPath,
+        name: displayName,
+        mime,
+        kind,
+        bytes: bytes.byteLength,
+        sha256,
+        width: canvasEdge(input.width),
+        height: canvasEdge(input.height),
+        caption: captionOf(input.caption),
+        url: null,
+        areaSlugs: normalizeAreas(input.areaSlugs),
+        projectIds: normalizeProjects(input.projectIds),
+        tags: normalizeTags(input.tags),
+        source: input.source ?? { kind: "upload" },
+        createdAt: new Date().toISOString(),
+      };
+
+      const paths = vaultPaths(rootPath);
+      const filePath = paths.assetFile(id, fileName);
+      await assertPhysicalContainment(rootPath, filePath, "write");
+      await assertNoSymlinkLeaf(path.dirname(filePath));
+      await atomicWriteBytes(filePath, bytes);
+      try {
+        await writeIndex(rootPath, [...index.value.assets, asset]);
+      } catch (e) {
+        await fs.rm(path.dirname(filePath), { recursive: true, force: true }).catch(() => undefined);
+        throw e;
+      }
+      return { ok: true, value: asset };
+    } catch (e) {
+      return { ok: false, error: `Could not save that file: ${message(e)}` };
+    }
+  });
+}
+
+/**
+ * Import a local file into the store.
+ *
+ * The read is bounded, the bytes are sniffed exactly as an upload is, and the
+ * file's own name becomes the display name. This is the door an agent uses for
+ * `create_asset({ sourcePath })`: it reads one regular file, never a directory,
+ * a device or a fifo, and never more than the store's ceiling.
+ */
+export async function saveAssetFromPath(
+  rootPath: string,
+  sourcePath: string,
+  input: Omit<AssetSaveInput, "bytes"> = {},
+): Promise<Result<Asset>> {
+  if (typeof sourcePath !== "string" || !sourcePath.trim()) {
+    return { ok: false, error: "sourcePath is required" };
+  }
+  const resolved = path.resolve(sourcePath.trim());
+  try {
+    const stat = await fs.stat(resolved);
+    if (!stat.isFile()) return { ok: false, error: "sourcePath must name a regular file" };
+    if (stat.size === 0) return { ok: false, error: "That file is empty." };
+    if (stat.size > ASSET_MAX_BYTES) {
+      return {
+        ok: false,
+        error: `That file is larger than ${Math.round(ASSET_MAX_BYTES / (1024 * 1024))} MB.`,
+      };
+    }
+    const bytes = new Uint8Array(await fs.readFile(resolved));
+    return saveAsset(rootPath, { ...input, bytes, name: input.name ?? path.basename(resolved) });
+  } catch (e) {
+    if (isMissing(e)) return { ok: false, error: `File not found: ${resolved}` };
+    return { ok: false, error: `Could not read that file: ${message(e)}` };
+  }
+}
+
+/** Whether the bytes an index row names are still on disk. */
+async function bytesExist(rootPath: string, asset: Asset): Promise<boolean> {
+  if (!asset.relPath) return true;
+  const match = ASSET_REL_PATH.exec(asset.relPath);
+  if (!match) return false;
+  try {
+    const filePath = vaultPaths(rootPath).assetFile(match[1]!, match[2]!);
+    await assertPhysicalContainment(rootPath, filePath, "read");
+    const stat = await fs.stat(filePath);
+    return stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Force the sniffed extension onto the stored name, so a card can tell the kind. */
+function ensureExtension(name: string, ext: string): string {
+  if (!ext) return name;
+  const current = extensionOf(name);
+  if (current === ext) return name;
+  const stem = current ? name.slice(0, name.length - current.length - 1) : name;
+  const next = `${stem}.${ext}`;
+  return next.length <= ASSET_FILE_NAME_MAX ? next : `${next.slice(0, ASSET_FILE_NAME_MAX - ext.length - 1)}.${ext}`;
+}
+
+function replaceAsset(assets: Asset[], next: Asset): Asset[] {
+  return assets.map((asset) => (asset.id === next.id ? next : asset));
+}
+
+/** Fold a duplicate save's areas, tags, projects (and a blank caption) into one. */
+function mergeAsset(existing: Asset, input: AssetSaveInput): Asset {
+  const areas = new Set(existing.areaSlugs);
+  for (const slug of normalizeAreas(input.areaSlugs)) areas.add(slug);
+  const tags = new Set(existing.tags);
+  for (const tag of normalizeTags(input.tags)) tags.add(tag);
+  const projects = new Set(existing.projectIds);
+  for (const id of normalizeProjects(input.projectIds)) projects.add(id);
+  return {
+    ...existing,
+    areaSlugs: [...areas],
+    tags: [...tags],
+    projectIds: [...projects],
+    caption: existing.caption || captionOf(input.caption),
+  };
+}
+
+/**
+ * The bytes of one asset, for the renderer to draw from a blob URL, and for any
+ * other reader that holds an `asset:<id>` reference.
+ */
+export async function readAsset(
+  rootPath: string,
+  id: string,
+): Promise<Result<{ bytes: Uint8Array; mime: string; name: string }>> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) {
+    return { ok: false, error: "Invalid asset id" };
+  }
+  const found = await getAsset(rootPath, id);
+  if (!found.ok) return found;
+  const asset = found.value;
+  if (!asset.relPath) {
+    return { ok: false, error: "That asset is a link; it has no bytes." };
+  }
+  const match = ASSET_REL_PATH.exec(asset.relPath);
+  if (!match) return { ok: false, error: "That asset path is not ours." };
+  try {
+    const filePath = vaultPaths(rootPath).assetFile(match[1]!, match[2]!);
+    await assertPhysicalContainment(rootPath, filePath, "read");
+    await assertNoSymlinkLeaf(filePath);
+    const bytes = await fs.readFile(filePath);
+    return {
+      ok: true,
+      value: { bytes: new Uint8Array(bytes), mime: asset.mime, name: asset.name },
+    };
+  } catch (e) {
+    if (isMissing(e)) return { ok: false, error: "That asset is missing from the vault." };
+    return { ok: false, error: `Could not read that asset: ${message(e)}` };
+  }
+}
+
+/** Rewrite an asset's words: caption, name, areas, tags, projects. */
+export async function updateAsset(
+  rootPath: string,
+  id: string,
+  patch: AssetUpdatePatch,
+): Promise<Result<Asset>> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) {
+    return { ok: false, error: "Invalid asset id" };
+  }
+  return serialized(async () => {
+    try {
+      const index = await readIndex(rootPath);
+      if (!index.ok) return index;
+      const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
+      if (!existing) return { ok: false, error: "Asset not found" };
+
+      let areaSlugs = existing.areaSlugs;
+      if (patch.areaSlugs !== undefined) {
+        const requested = normalizeAreas(patch.areaSlugs);
+        const allowed = await checkAreas(rootPath, requested);
+        if (!allowed.ok) return allowed;
+        areaSlugs = requested;
+      }
+
+      let url = existing.url ?? null;
+      if (patch.url !== undefined) {
+        if (existing.kind !== "link") {
+          return { ok: false, error: "Only a link's URL can be changed" };
+        }
+        url = normalizeAssetUrl(patch.url);
+        if (!url) return { ok: false, error: "Links must be an absolute http or https URL." };
+      }
+
+      const next: Asset = {
+        ...existing,
+        name: patch.name === undefined ? existing.name : assetDisplayName(patch.name, existing.name),
+        caption: patch.caption === undefined ? existing.caption : captionOf(patch.caption),
+        areaSlugs,
+        projectIds:
+          patch.projectIds === undefined
+            ? existing.projectIds
+            : normalizeProjects(patch.projectIds),
+        tags: patch.tags === undefined ? existing.tags : normalizeTags(patch.tags),
+        url,
+      };
+      await writeIndex(rootPath, replaceAsset(index.value.assets, next));
+      return { ok: true, value: next };
+    } catch (e) {
+      return { ok: false, error: `Could not update that asset: ${message(e)}` };
+    }
+  });
+}
+
+/** Tag one asset with a live area, appending it to whatever it already has. */
+export async function linkAssetArea(
+  rootPath: string,
+  id: string,
+  areaSlug: string,
+): Promise<Result<Asset>> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) {
+    return { ok: false, error: "Invalid asset id" };
+  }
+  const slug = typeof areaSlug === "string" ? areaSlug.trim() : "";
+  if (!slug) return { ok: false, error: "areaSlug is required" };
+  const allowed = await checkAreas(rootPath, [slug]);
+  if (!allowed.ok) return allowed;
+  return serialized(async () => {
+    try {
+      const index = await readIndex(rootPath);
+      if (!index.ok) return index;
+      const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
+      if (!existing) return { ok: false, error: "Asset not found" };
+      if (existing.areaSlugs.includes(slug)) return { ok: true, value: existing };
+      const next: Asset = { ...existing, areaSlugs: [...existing.areaSlugs, slug] };
+      await writeIndex(rootPath, replaceAsset(index.value.assets, next));
+      return { ok: true, value: next };
+    } catch (e) {
+      return { ok: false, error: `Could not link that area: ${message(e)}` };
+    }
+  });
+}
+
+/**
+ * What still points at an asset, in the operator's words, or null.
+ *
+ * Deletion is refused while anything cites the asset, because a reference that
+ * silently starts drawing "missing" is worse than a refusal: the operator is
+ * told which record holds it and can go and change it. Four records can cite
+ * one: a database `file` cell, a vision board block, a signal-chain record, and
+ * a doctrine document's markdown.
+ */
+async function assetReference(rootPath: string, id: string): Promise<string | null> {
+  const ref = assetRef(id);
+
+  // 1. A database `file` cell.
+  const { listDatabases, listRows } = await import("./domain-databases.ts");
+  const databases = await listDatabases(rootPath);
+  if (databases.ok) {
+    for (const entry of databases.value) {
+      const fileColumns = entry.database.columns.filter((column) => column.type === "file");
+      if (fileColumns.length === 0) continue;
+      const rows = await listRows(rootPath, entry.domainSlug, entry.database.id);
+      if (!rows.ok) continue;
+      for (const row of rows.value) {
+        for (const column of fileColumns) {
+          if (parseAssetRef(row.cells[column.name]) === id) {
+            return `the ${entry.database.name} row in ${entry.domainSlug} (${column.name})`;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. The vision board.
+  const board = await getAssetBoard(rootPath);
+  if (board.ok) {
+    const block = board.value.blocks.find(
+      (entry) => entry.kind === "image" && entry.imageId === id,
+    );
+    if (block) return "the vision board";
+  }
+
+  // 3. A signal-chain record.
+  const signals = await signalReference(rootPath, id);
+  if (signals) return signals;
+
+  // 4. A doctrine document.
+  const documents = await documentReference(rootPath, ref);
+  if (documents) return documents;
+
+  return null;
+}
+
+/** Whether any capture record carries `asset:<id>`. */
+async function signalReference(rootPath: string, id: string): Promise<string | null> {
+  const dir = vaultPaths(rootPath).signalChainDir;
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch {
+    return null;
+  }
+  const needle = `"asset:${id}"`;
+  for (const entry of entries) {
+    if (!entry.endsWith(".json")) continue;
+    try {
+      const raw = await fs.readFile(path.join(dir, entry), "utf8");
+      if (raw.includes(needle)) return `a signal capture (${entry.replace(/\.json$/, "")})`;
+    } catch {
+      // A torn record cannot cite anything; skip it.
+    }
+  }
+  return null;
+}
+
+/** Whether any doctrine document's markdown names `asset:<id>`. */
+async function documentReference(rootPath: string, ref: string): Promise<string | null> {
+  const paths = vaultPaths(rootPath);
+  let slugs: string[];
+  try {
+    slugs = (await fs.readdir(paths.domainsDir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return null;
+  }
+  for (const slug of slugs) {
+    for (const kind of ["premise", "what", "why", "how"]) {
+      try {
+        const filePath = paths.documentMd(slug, kind);
+        const raw = await fs.readFile(filePath, "utf8");
+        if (raw.includes(ref)) return `the ${slug} ${kind} document`;
+      } catch {
+        // No such document.
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Remove an asset and its bytes — unless something cites it.
+ *
+ * The refusal names the record, so the operator knows what to change rather
+ * than being told "in use" by a machine that knows more than it says.
+ */
+export async function deleteAsset(
+  rootPath: string,
+  id: string,
+): Promise<Result<{ id: string }>> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) {
+    return { ok: false, error: "Invalid asset id" };
+  }
+  const referenced = await assetReference(rootPath, id.toLowerCase());
+  if (referenced) {
+    return { ok: false, error: `That asset is still used by ${referenced}.` };
+  }
+  return serialized(async () => {
+    try {
+      const index = await readIndex(rootPath);
+      if (!index.ok) return index;
+      const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
+      if (!existing) return { ok: false, error: "Asset not found" };
+      await writeIndex(
+        rootPath,
+        index.value.assets.filter((asset) => asset.id !== existing.id),
+      );
+      const match = existing.relPath ? ASSET_REL_PATH.exec(existing.relPath) : null;
+      if (match) {
+        const dir = vaultPaths(rootPath).assetDir(match[1]!);
+        await assertPhysicalContainment(rootPath, dir, "write");
+        await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
+      return { ok: true, value: { id: existing.id } };
+    } catch (e) {
+      return { ok: false, error: `Could not remove that asset: ${message(e)}` };
+    }
+  });
+}
+
+// ── The vision board ────────────────────────────────────────────────────────
+//
+// The board is the one long document written beside the assets: text, heading,
+// bullets, and a picture block naming an asset id. It lives at
+// `assets/board.json`; a vault that still has the pre-consolidation
+// `images/board.json` is read from there until the migration moves it, so the
+// Vision page works across the cutover with no operator step.
+
+async function readBoardFile(rootPath: string): Promise<Result<BoardFile>> {
+  const paths = vaultPaths(rootPath);
+  for (const candidate of [paths.assetsBoardJson, paths.imagesBoardJson]) {
+    let raw: string;
+    try {
+      await assertPhysicalContainment(rootPath, candidate, "read");
+      await assertNoSymlinkLeaf(candidate);
+      raw = await fs.readFile(candidate, "utf8");
+    } catch (e) {
+      if (isMissing(e)) continue;
+      return { ok: false, error: `Could not read the vision document: ${message(e)}` };
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object") {
+        return { ok: false, error: "The vision document is malformed" };
+      }
+      const file = parsed as BoardFile;
+      const checked = validateBlocks(file.blocks);
+      if (!checked.ok) {
+        return { ok: false, error: `The vision document is malformed: ${checked.error}` };
+      }
+      return {
+        ok: true,
+        value: {
+          version: 1,
+          blocks: checked.value,
+          updatedAt:
+            typeof file.updatedAt === "string" && file.updatedAt
+              ? file.updatedAt
+              : new Date(0).toISOString(),
+        },
+      };
+    } catch (e) {
+      return { ok: false, error: `Could not read the vision document: ${message(e)}` };
+    }
+  }
+  return {
+    ok: true,
+    value: { version: 1, blocks: [], updatedAt: new Date(0).toISOString() },
+  };
+}
+
+/** The vision document. A vault that has never saved one reads as empty. */
+export async function getAssetBoard(rootPath: string): Promise<Result<VisionBoard>> {
+  const file = await readBoardFile(rootPath);
+  if (!file.ok) return file;
+  return { ok: true, value: { blocks: file.value.blocks, updatedAt: file.value.updatedAt } };
+}
+
+/** Replace the vision document. The whole block list is the write. */
+export async function saveAssetBoard(
+  rootPath: string,
+  input: { blocks: unknown },
+): Promise<Result<VisionBoard>> {
+  const checked = validateBlocks(input?.blocks);
+  if (!checked.ok) return checked;
+  try {
+    const paths = vaultPaths(rootPath);
+    await assertPhysicalContainment(rootPath, paths.assetsBoardJson, "write");
+    const value: VisionBoard = {
+      blocks: checked.value,
+      updatedAt: new Date().toISOString(),
+    };
+    const body: BoardFile = { version: 1, blocks: value.blocks, updatedAt: value.updatedAt };
+    await atomicWriteFile(paths.assetsBoardJson, `${JSON.stringify(body, null, 2)}\n`);
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: `Could not save the vision document: ${message(e)}` };
+  }
+}
+
+/**
+ * Validate blocks on their way into the vault. Unknown kinds are refused rather
+ * than dropped: a document the page cannot draw is a bug, not a silent edit.
+ */
+function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
+  if (!Array.isArray(raw)) return { ok: false, error: "blocks must be an array" };
+  if (raw.length > BOARD_MAX_BLOCKS) {
+    return { ok: false, error: `A vision document holds at most ${BOARD_MAX_BLOCKS} blocks` };
+  }
+  const blocks: VisionBoardBlock[] = [];
+  const ids = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") {
+      return { ok: false, error: "A block must be an object" };
+    }
+    const block = entry as Record<string, unknown>;
+    if (typeof block.id !== "string" || !BLOCK_ID.test(block.id)) {
+      return { ok: false, error: "A block needs a safe id" };
+    }
+    if (ids.has(block.id)) return { ok: false, error: `Duplicate block id: ${block.id}` };
+    ids.add(block.id);
+    const kind = block.kind;
+    if (typeof kind !== "string" || !(BLOCK_KINDS as readonly string[]).includes(kind)) {
+      return { ok: false, error: `Unknown block kind: ${String(kind)}` };
+    }
+    if (kind === "text" || kind === "heading") {
+      if (typeof block.text !== "string") {
+        return { ok: false, error: `${kind} block requires text` };
+      }
+      const max = kind === "text" ? BOARD_TEXT_MAX : BOARD_HEADING_MAX;
+      if (block.text.length > max) {
+        return { ok: false, error: `${kind} block is longer than ${max} characters` };
+      }
+      blocks.push(
+        kind === "text"
+          ? { id: block.id, kind: "text", text: block.text }
+          : { id: block.id, kind: "heading", text: block.text },
+      );
+      continue;
+    }
+    if (kind === "bullets") {
+      if (!Array.isArray(block.items)) {
+        return { ok: false, error: "bullets block requires items" };
+      }
+      if (block.items.length > BOARD_ITEMS_MAX) {
+        return { ok: false, error: `bullets block holds at most ${BOARD_ITEMS_MAX} lines` };
+      }
+      const items: string[] = [];
+      for (const item of block.items) {
+        if (typeof item !== "string") return { ok: false, error: "a bullet must be text" };
+        if (item.length > BOARD_ITEM_MAX) {
+          return { ok: false, error: `a bullet is longer than ${BOARD_ITEM_MAX} characters` };
+        }
+        items.push(item);
+      }
+      blocks.push({ id: block.id, kind: "bullets", items });
+      continue;
+    }
+    // image
+    if (typeof block.imageId !== "string" || !ASSET_ID.test(block.imageId)) {
+      return { ok: false, error: "image block requires an image id" };
+    }
+    if (block.caption !== undefined && typeof block.caption !== "string") {
+      return { ok: false, error: "image caption must be text" };
+    }
+    if (typeof block.caption === "string" && block.caption.length > BOARD_IMAGE_CAPTION_MAX) {
+      return { ok: false, error: "image caption is too long" };
+    }
+    blocks.push({
+      id: block.id,
+      kind: "image",
+      imageId: block.imageId.toLowerCase(),
+      caption: typeof block.caption === "string" ? block.caption : "",
+    });
+  }
+  const size = JSON.stringify(blocks).length;
+  if (size > BOARD_MAX_BYTES) {
+    return { ok: false, error: "A vision document is larger than 2 MB" };
+  }
+  return { ok: true, value: blocks };
+}

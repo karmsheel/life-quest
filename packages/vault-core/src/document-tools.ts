@@ -23,12 +23,12 @@ import { projectGet } from "./projects.ts";
 export const DOCUMENT_TOOL_DEFS: MapToolDef[] = [
   {
     name: "list_documents",
-    description: "List all library documents plus one representative item per live doctrine",
+    description: "List all notes plus one representative item per live doctrine",
     parameters: { type: "object", properties: {} },
   },
   {
     name: "get_document",
-    description: "Read a library document by id or a doctrine document by domainSlug + kind",
+    description: "Read a note by id or a doctrine document by domainSlug + kind",
     parameters: {
       type: "object",
       properties: {
@@ -40,7 +40,7 @@ export const DOCUMENT_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "create_library_document",
-    description: "Create a new library note",
+    description: "Create a new note",
     parameters: {
       type: "object",
       properties: {
@@ -53,7 +53,7 @@ export const DOCUMENT_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "update_document",
-    description: "Update a library document by id (title, body, domain slugs), or a doctrine document by domainSlug + kind (locked → pending decision)",
+    description: "Update a note by id (title, body, domain slugs), or a doctrine document by domainSlug + kind (locked → pending decision)",
     parameters: {
       type: "object",
       properties: {

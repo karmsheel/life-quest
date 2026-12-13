@@ -10,8 +10,8 @@ import {
   assertSafeSegment,
   vaultPaths,
 } from "./paths.ts";
-import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
 import { MIME_BY_EXT } from "./images.ts";
+import { assetExists, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
 import {
   DATABASE_COLUMN_TYPES,
   DATABASE_SOT_MODES,
@@ -59,17 +59,13 @@ const DATABASE_FILE_FORBIDDEN_MIMES = new Set([
   "text/x-shellscript",
 ]);
 
-/** Reduce an operator filename to one safe vault segment, keeping it readable. */
-function sanitizeStoredFileName(raw: string): string {
-  const base = path.basename(raw.trim());
-  const cleaned = base
-    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, "_")
-    .replace(/\.\.+/g, "_")
-    .replace(/^[. ]+/, "")
-    .replace(/[. ]+$/, "")
-    .slice(0, 100);
-  return cleaned || "file";
-}
+/** The picture types a thumbnail door may serve, matching the library's four. */
+const IMAGE_MIMES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
 
 /**
  * The two segments a `file` cell may point at, or null when the value is not
@@ -660,6 +656,13 @@ export function validateCells(
         if (typeof val !== "string") {
           return { ok: false, error: `Column ${col.name} expects file path string` };
         }
+        // A `file` cell names an attachment one of two ways: the unified
+        // asset store's `asset:<uuid>` (what every new save writes), or the
+        // legacy `domains/<slug>/data/files/<folder>/<name>` path a vault
+        // written before the store still holds. Both are accepted here; the
+        // asset's existence is checked by `checkFileCellsExist`, which has the
+        // vault root this synchronous validator does not.
+        if (parseAssetRef(val)) break;
         if (!databaseFileSegments(slug, val)) {
           return { ok: false, error: `Column ${col.name} invalid file path` };
         }
@@ -680,10 +683,40 @@ export async function validateRowCells(
 ): Promise<Result<true>> {
   try {
     const registry = await readRegistry(vaultPaths(root).domainRegistry(slug));
-    return validateCells(registry, dbId, slug, cells);
+    const typed = validateCells(registry, dbId, slug, cells);
+    if (!typed.ok) return typed;
+    return checkFileCellsExist(root, registry, dbId, cells);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Every `asset:<uuid>` a row names must really be in the store.
+ *
+ * `validateCells` is synchronous and rootless — a dozen call sites hold a
+ * registry and nothing else — so it can only check the SHAPE of a file cell.
+ * This is the async half the write funnels call: an `asset:` reference that
+ * points at nothing is refused before a row is written, exactly as an unknown
+ * column is, rather than stored and drawn as a broken thumbnail later.
+ */
+export async function checkFileCellsExist(
+  root: string,
+  registry: DomainDatabaseRegistry,
+  dbId: string,
+  cells: Record<string, unknown>,
+): Promise<Result<true>> {
+  const database = registry.databases.find((entry) => entry.id === dbId);
+  if (!database) return { ok: true, value: true };
+  for (const column of database.columns) {
+    if (column.type !== "file") continue;
+    const id = parseAssetRef(cells[column.name]);
+    if (!id) continue;
+    if (!(await assetExists(root, id))) {
+      return { ok: false, error: `Column ${column.name} names an asset that is not in the store` };
+    }
+  }
+  return { ok: true, value: true };
 }
 
 /**
@@ -1221,6 +1254,8 @@ export async function upsertRow(
     // Validate cells against registry
     const validation = validateCells(registry, dbId, slug, cells);
     if (!validation.ok) return validation;
+    const assetsCheck = await checkFileCellsExist(root, registry, dbId, cells);
+    if (!assetsCheck.ok) return assetsCheck;
 
     const id = input.id ?? randomUUID();
     const now = new Date().toISOString();
@@ -1277,6 +1312,8 @@ export async function insertRows(
       const normalised = await normaliseFinancePayeeCells(root, slug, dbId, row.cells);
       const validation = validateCells(registry, dbId, slug, normalised.cells);
       if (!validation.ok) return validation;
+      const assetsCheck = await checkFileCellsExist(root, registry, dbId, normalised.cells);
+      if (!assetsCheck.ok) return assetsCheck;
       for (const issue of normalised.issues) warnings.add(PAYEE_ISSUE_TEXT[issue]);
       normalisedRows.push({ id: row.id, cells: normalised.cells, normalised });
     }
@@ -1377,6 +1414,8 @@ export async function insertMovedRows(
         }
         const validation = validateCells(registry, targetDbId, slug, row.cells);
         if (!validation.ok) return validation;
+        const assetsCheck = await checkFileCellsExist(root, registry, targetDbId, row.cells);
+        if (!assetsCheck.ok) return assetsCheck;
       }
     }
 
@@ -1576,25 +1615,20 @@ export async function saveDatabaseFile(
     if (!rawName || path.isAbsolute(rawName) || /^[a-zA-Z]:/.test(rawName)) {
       return { ok: false, error: "Invalid file name" };
     }
-    const safeName = sanitizeStoredFileName(rawName);
-    // The declared MIME above is the caller's claim; this is the extension the
-    // file actually keeps, which is what decides how the OS opens it later.
-    if (isActiveContentName(safeName)) {
-      return { ok: false, error: activeContentRefusal(safeName) };
-    }
 
-    const fileId = randomUUID();
-    const paths = vaultPaths(root);
-    const fullPath = paths.domainFile(slug, fileId, safeName);
-    // Physical containment before any mkdir/write: a symlinked `data`/`files`
-    // directory inside the vault must not redirect a save outside the vault.
-    await assertPhysicalContainment(root, fullPath, "write");
-    await fs.mkdir(path.dirname(fullPath), { recursive: true });
-    await assertNoSymlinkLeaf(path.dirname(fullPath));
-    await fs.writeFile(fullPath, input.bytes);
-
-    const relPath = `domains/${slug}/data/files/${fileId}/${safeName}`;
-    return { ok: true, value: { relPath, fileId } };
+    // Every NEW database file lands in the one asset store, and the cell keeps
+    // the store's reference. The store applies the same bounds (25 MB, a byte
+    // sniff, active-content refusal by bytes AND by name) that this door always
+    // applied, so the cell value changes and nothing about the safety does.
+    const saved = await saveAsset(root, {
+      bytes: input.bytes,
+      mime,
+      name: rawName,
+      areaSlugs: [slug],
+      source: { kind: "database", refId: slug },
+    });
+    if (!saved.ok) return saved;
+    return { ok: true, value: { relPath: `asset:${saved.value.id}`, fileId: saved.value.id } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -1603,15 +1637,12 @@ export async function saveDatabaseFile(
 /**
  * The bytes of one stored attachment, for the renderer to draw.
  *
- * `saveDatabaseFile` bounds what can be in `domains/<slug>/data/files/`; this is
- * the matching read door, and the only one. It widens nothing that already
- * exists: `readImage` stays closed to database files on purpose, and its guard
- * (`images/files/<uuid>.<ext>` and nothing else) is untouched.
- *
- * The path is checked by the same parser `validateCells` uses for a `file` cell
- * — one rule, one prefix, exactly two segments, each a safe vault segment — so
- * a path the writer would refuse can never be read back. Containment and the
- * symlinked-leaf check run before the open, as every other read does.
+ * Two references are accepted: the unified store's `asset:<uuid>` (what every
+ * new file cell holds) and the legacy `domains/<slug>/data/files/<folder>/<name>`
+ * a vault written before the store still holds. The legacy path is checked by
+ * the same parser `validateCells` uses — one rule, one prefix, exactly two
+ * segments, each a safe vault segment — so a path the writer would refuse can
+ * never be read back.
  *
  * Only the picture types the library already knows are served: a PDF or a
  * spreadsheet has no business being turned into a blob URL and drawn, and the
@@ -1622,6 +1653,15 @@ export async function readDatabaseFile(
   slug: string,
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
+  const assetId = parseAssetRef(relPath);
+  if (assetId) {
+    const asset = await readAsset(root, assetId);
+    if (!asset.ok) return asset;
+    if (!IMAGE_MIMES.has(asset.value.mime)) {
+      return { ok: false, error: `Unsupported file type: ${asset.value.mime}` };
+    }
+    return { ok: true, value: { bytes: asset.value.bytes, mime: asset.value.mime } };
+  }
   const segments = databaseFileSegments(slug, relPath);
   if (!segments) {
     return { ok: false, error: `Invalid database file path: ${String(relPath)}` };
