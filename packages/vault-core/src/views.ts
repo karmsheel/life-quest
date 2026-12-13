@@ -2219,10 +2219,19 @@ export async function listViews(
     }
     const views: SavedView[] = [];
     for (const name of names) {
+      const id = name.slice(0, -".json".length);
+      let file: string;
       try {
-        const parsed = JSON.parse(
-          await fs.readFile(`${dir}/${name}`, "utf8"),
-        ) as SavedView;
+        // The name comes from `readdir`, not from a caller: a sync client or
+        // an archive can put anything here. Read it through the same builder
+        // as `getView`, so the segment grammar and the symlink walk apply, and
+        // skip a bad entry rather than failing the whole list.
+        file = vaultPaths(root).domainView(slug, id);
+      } catch {
+        continue;
+      }
+      try {
+        const parsed = JSON.parse(await fs.readFile(file, "utf8")) as SavedView;
         if (parsed && typeof parsed === "object" && parsed.id && parsed.title) {
           views.push(parsed);
         }
