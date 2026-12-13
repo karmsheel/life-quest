@@ -89,7 +89,7 @@ const IN_RANGE_DATES = ["2026-10-12", "2026-10-14", "2026-10-16"];
 const OUT_OF_RANGE_DATES = ["2026-10-03", "2026-10-08", "2026-10-21"];
 /** …and by the payee each carries, so a misread date cannot hide a row. */
 const OUT_OF_RANGE_PAYEES = ["Grocer", "Fuel", "Books"];
-const HEADERS = ["Date", "Payee", "Amount", "Actions"];
+const HEADERS = ["Date", "Payee", "Amount"];
 
 const errors = [];
 /**
@@ -134,30 +134,23 @@ function waitFor(win, expression, label, timeoutMs = 10_000) {
 const SAMPLE = `(() => {
   const text = (el) => (el && el.textContent !== undefined ? el.textContent.trim() : null);
   const tid = (id) => document.querySelector('[data-testid="' + id + '"]');
-  const rowsPanel = Array.from(
-    document.querySelectorAll(".database-page .data-studio__panel"),
-  ).find((section) => text(section.querySelector(".data-studio__panel-head h2")) === "Rows");
-  const table = rowsPanel ? rowsPanel.querySelector("table.data-table") : null;
+  // The sheet is one table: an index column, the database's own columns, and the
+  // row's delete key. The headers are read from the columns themselves (marker
+  // and sort glyph excluded), and the dates/payees from the cells in that order.
+  const table = document.querySelector(".database-page table.db-sheet");
   const headers = table
-    ? Array.from(table.querySelectorAll("thead th")).map((el) => text(el))
+    ? Array.from(table.querySelectorAll("thead th[data-column-id] .db-sheet__col-name")).map(
+        (el) => text(el),
+      )
     : [];
   const rows = table
-    ? Array.from(table.querySelectorAll("tbody tr")).map((tr) =>
-        Array.from(tr.querySelectorAll("td"))
-          .slice(0, Math.max(headers.length - 1, 0))
-          .map((td) => {
-            const input = td.querySelector("input");
-            return input ? (input.value ?? "") : text(td);
-          }),
+    ? Array.from(table.querySelectorAll("tbody tr[data-row-id]")).map((tr) =>
+        Array.from(tr.querySelectorAll("td.db-sheet__cell")).map((td) => text(td)),
       )
     : [];
   const chip = tid("db-period-filter");
   const range = chip ? chip.querySelector(".data-studio__period-filter-range") : null;
-  const addRow = rowsPanel
-    ? Array.from(rowsPanel.querySelectorAll(".data-studio__panel-head button")).find(
-        (button) => text(button) === "Add row",
-      )
-    : null;
+  const addRow = document.querySelector(".database-page [data-new-row]");
   return {
     location: window.databasePeriodLocation ?? null,
     page: Boolean(document.querySelector(".database-page")),
@@ -209,19 +202,10 @@ function clickTestId(win, testId) {
   );
 }
 
-/** Press the Rows panel's "Add row" button, found by its own label. */
+/** Press the sheet's own "+ New row" key, the one the foot carries. */
 function clickAddRow(win) {
   return win.webContents.executeJavaScript(`(() => {
-    const panel = Array.from(
-      document.querySelectorAll(".database-page .data-studio__panel"),
-    ).find(
-      (section) =>
-        (section.querySelector(".data-studio__panel-head h2")?.textContent ?? "").trim() === "Rows",
-    );
-    if (!panel) return false;
-    const button = Array.from(panel.querySelectorAll(".data-studio__panel-head button")).find(
-      (el) => (el.textContent ?? "").trim() === "Add row",
-    );
+    const button = document.querySelector(".database-page [data-new-row]");
     if (!button) return false;
     button.scrollIntoView({ block: "nearest", inline: "nearest" });
     button.click();
@@ -342,7 +326,7 @@ async function main() {
   if (deepLink.error) failure(`the page paints its error state on arrival: ${deepLink.error}`);
   if (!same(deepLink.headers, HEADERS)) {
     failure(
-      `the Rows table's columns are ${JSON.stringify(deepLink.headers)}, expected ${JSON.stringify(HEADERS)}`,
+      `the sheet's columns are ${JSON.stringify(deepLink.headers)}, expected ${JSON.stringify(HEADERS)}`,
     );
   }
   if (deepLink.rowsServed !== ALL_DATES.length) {
@@ -400,7 +384,7 @@ async function main() {
   // ── 2. create still writes while the period is showing ────────────────────
   const beforeAdd = await sample(win);
   if (!(await clickAddRow(win))) {
-    failure("the Rows panel's Add row button was not found");
+    failure("the sheet's + New row key was not found");
   } else {
     const deadline = Date.now() + 10_000;
     let added = false;
@@ -450,7 +434,7 @@ async function main() {
     try {
       await waitFor(
         win,
-        `!document.querySelector('[data-testid="db-period-filter"]') && document.querySelectorAll(".database-page table.data-table tbody tr").length === ${ALL_DATES.length + 1}`,
+        `!document.querySelector('[data-testid="db-period-filter"]') && document.querySelectorAll(".database-page table.db-sheet tbody tr[data-row-id]").length === ${ALL_DATES.length + 1}`,
         "the cleared page (chip gone, all seven rows)",
       );
       // React Router runs a navigation in a transition, so the router's own

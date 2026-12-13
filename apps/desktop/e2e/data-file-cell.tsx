@@ -461,7 +461,7 @@ const ready = new Promise<void>((resolve) => {
 const waitForPage = () => {
   const rail = document.querySelector(".nav-rail");
   const page = document.querySelector(".database-page");
-  const table = page ? page.querySelector("table.data-table") : null;
+  const table = page ? page.querySelector("table.db-sheet") : null;
   const drawn = table ? table.querySelectorAll("tbody tr").length === ROWS.length : false;
   if (!rail || !page || !table || !drawn) {
     requestAnimationFrame(waitForPage);

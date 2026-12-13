@@ -111,10 +111,12 @@ const ROUTES = [
     route: "/data",
     slug: "data",
     root: ".data-studio",
-    container: ".database-list",
-    card: ".database-list__item",
+    container: ".database-grid",
+    card: ".database-card",
     minCards: 2,
-    spacing: "ruled",
+    // The board's card grid is a 12px grid; the page's own 20px lives in the
+    // `.data-studio` stack between the header, toolbar, strip and sections.
+    spacing: "compact",
   },
   {
     route: "/pages",

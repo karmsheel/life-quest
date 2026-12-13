@@ -859,6 +859,7 @@ function registerIpcHandlers() {
   ipcMain.handle("db:list", (_e, domainSlug: string | null) => vault.dbList(domainSlug));
   ipcMain.handle("db:get", (_e, slug: string, dbId: string) => vault.dbGet(slug, dbId));
   ipcMain.handle("db:create", (_e, slug: string, input: { name: string }) => vault.dbCreate(slug, input));
+  ipcMain.handle("db:setIcon", (_e, slug: string, dbId: string, icon: string | null) => vault.dbSetIcon(slug, dbId, icon));
   ipcMain.handle("db:addColumn", (_e, slug: string, dbId: string, input: Parameters<typeof vault.dbAddColumn>[2]) => vault.dbAddColumn(slug, dbId, input));
   ipcMain.handle("db:listRows", (_e, slug: string, dbId: string) => vault.dbListRows(slug, dbId));
   ipcMain.handle("db:getRow", (_e, slug: string, dbId: string, rowId: string) => vault.dbGetRow(slug, dbId, rowId));

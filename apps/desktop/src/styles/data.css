@@ -9,11 +9,30 @@
   gap: var(--space-board-gap);
 }
 
+/* The page opens on its actions, not on a sidebar: the four things you can do
+   to the shelf sit on the right of the title, and everything below is the
+   catalogue. The lead is capped so a wide window widens the grid, not the line. */
 .data-studio__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.data-studio__headline {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.2rem;
+  min-width: 0;
+}
+
+.data-studio__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 .data-studio__title {
@@ -97,7 +116,8 @@
   margin-bottom: 0.7rem;
 }
 
-.data-studio__panel-head h2,
+.data-studio .data-studio__panel-head h2,
+.data-dialog .data-studio__panel-head h2,
 .data-studio .ingest-section h2,
 .data-studio .conflicts-list h3 {
   margin: 0;
@@ -108,7 +128,8 @@
   color: var(--muted-foreground);
 }
 
-.data-studio .data-studio__panel-actions {
+.data-studio .data-studio__panel-actions,
+.data-dialog .data-studio__panel-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -163,24 +184,28 @@
 /* The USD→ZAR source: a short stack of fields, an action row, and what the last
    read actually said. The state block is pushed below the buttons on purpose —
    it answers "did that work?", so it belongs after the thing that asked. */
-.data-studio .data-rail__fx {
+.data-studio .data-rail__fx,
+.data-dialog .data-rail__fx {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
 }
 
-.data-studio .data-rail__fx .data-studio__hint {
+.data-studio .data-rail__fx .data-studio__hint,
+.data-dialog .data-rail__fx .data-studio__hint {
   margin: 0;
 }
 
-.data-studio .data-rail__fx-actions {
+.data-studio .data-rail__fx-actions,
+.data-dialog .data-rail__fx-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.1rem;
 }
 
-.data-studio .data-rail__fx-state {
+.data-studio .data-rail__fx-state,
+.data-dialog .data-rail__fx-state {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -189,14 +214,16 @@
   border-top: 1px solid var(--border-soft);
 }
 
-.data-studio .data-rail__fx-state > div {
+.data-studio .data-rail__fx-state > div,
+.data-dialog .data-rail__fx-state > div {
   display: grid;
   grid-template-columns: 5.5rem minmax(0, 1fr);
   gap: 0.5rem;
   align-items: baseline;
 }
 
-.data-studio .data-rail__fx-state dt {
+.data-studio .data-rail__fx-state dt,
+.data-dialog .data-rail__fx-state dt {
   margin: 0;
   font-size: 0.7rem;
   font-weight: 600;
@@ -205,7 +232,8 @@
   color: var(--muted-foreground);
 }
 
-.data-studio .data-rail__fx-state dd {
+.data-studio .data-rail__fx-state dd,
+.data-dialog .data-rail__fx-state dd {
   margin: 0;
   font-size: 0.78rem;
   color: var(--foreground);
@@ -213,7 +241,8 @@
   overflow-wrap: anywhere;
 }
 
-.data-studio .btn {
+.data-studio .btn,
+.data-dialog .btn {
   border-radius: var(--radius-control);
 }
 
@@ -221,7 +250,8 @@
   width: 100%;
 }
 
-.data-studio .input-field {
+.data-studio .input-field,
+.data-dialog .input-field {
   appearance: none;
   width: 100%;
   margin: 0;
@@ -232,7 +262,8 @@
   line-height: 1.35;
 }
 
-.data-studio select.input-field {
+.data-studio select.input-field,
+.data-dialog select.input-field {
   padding-right: 1.75rem;
   background-image:
     linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%),
@@ -245,25 +276,29 @@
 }
 
 .data-studio .input-field:focus-visible,
+.data-dialog .input-field:focus-visible,
 .data-studio .drop-zone:focus-visible,
-.data-studio .database-list__open:focus-visible,
+.data-dialog .drop-zone:focus-visible,
 .data-studio .data-cell-input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-.data-studio .input-field:focus-visible {
+.data-studio .input-field:focus-visible,
+.data-dialog .input-field:focus-visible {
   border-color: var(--ring);
 }
 
-.data-studio .data-field {
+.data-studio .data-field,
+.data-dialog .data-field {
   display: flex;
   flex-direction: column;
   gap: 0.28rem;
   min-width: 0;
 }
 
-.data-studio .data-field__label {
+.data-studio .data-field__label,
+.data-dialog .data-field__label {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
@@ -271,13 +306,17 @@
 
 .data-studio .data-new-form,
 .data-studio .ingest-drop-zone,
-.data-studio .ingest-mapping-form {
+.data-studio .ingest-mapping-form,
+.data-dialog .data-new-form,
+.data-dialog .ingest-drop-zone,
+.data-dialog .ingest-mapping-form {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
 }
 
-.data-studio .ingest-mapping-form {
+.data-studio .ingest-mapping-form,
+.data-dialog .ingest-mapping-form {
   margin-top: 0.15rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border-soft);
@@ -287,7 +326,8 @@
   display: none;
 }
 
-.data-studio .drop-zone {
+.data-studio .drop-zone,
+.data-dialog .drop-zone {
   appearance: none;
   display: flex;
   flex-direction: column;
@@ -308,111 +348,668 @@
 }
 
 .data-studio .drop-zone:hover,
-.data-studio .drop-zone.is-hot {
+.data-studio .drop-zone.is-hot,
+.data-dialog .drop-zone:hover,
+.data-dialog .drop-zone.is-hot {
   border-style: solid;
   border-color: var(--accent);
   background: var(--accent-tint);
   color: var(--foreground);
 }
 
-.data-studio .drop-zone__title {
+.data-studio .drop-zone__title,
+.data-dialog .drop-zone__title {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--foreground);
 }
 
-.data-studio .drop-zone__hint {
+.data-studio .drop-zone__hint,
+.data-dialog .drop-zone__hint {
   font-size: 0.75rem;
 }
 
-.data-studio .database-list {
-  list-style: none;
-  margin: 0 -0.95rem;
-  padding: 0;
+.data-studio.database-page {
+  gap: 0.85rem;
 }
 
-.data-studio .database-list__item + .database-list__item {
-  border-top: 1px solid var(--border-soft);
+/* ── The opened database: a reading-first sheet ─────────────────────────────
+   The page header is the `/data` page's header one level in: a breadcrumb, the
+   same 38px pixel glyph (clickable, so the mark is changed where it is seen),
+   the name with its source badge, the `rows · cols` shape, and the four acts.
+   The two admin forms that used to sit here are dialogs now, so Row 1 is one
+   heading below the top of the sheet instead of halfway down it. */
+.db-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
-.data-studio .database-list__open {
-  appearance: none;
+.db-head__crumbs {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.db-head__back {
+  appearance: none;
+  margin: 0;
+  padding: 0.15rem 0.35rem 0.15rem 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.db-head__back:hover {
+  color: var(--foreground);
+}
+
+.db-head__back:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.db-head__sep {
+  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+
+.db-head__area {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-head__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.85rem;
+  min-width: 0;
+}
+
+.db-head__glyph-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.db-head__glyph {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.db-head__glyph:hover,
+.db-head__glyph:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--accent-tint);
+  color: var(--primary);
+}
+
+.db-head__glyph:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.db-head__glyph .database-glyph {
+  width: 20px;
+  height: 20px;
+}
+
+/* The picker hangs off the tile it changes; here the tile is the first column
+   of the page, so the popover starts at its leading edge. */
+.db-head__glyph-wrap .database-glyph-popover {
+  top: 2.6rem;
+  left: 0;
+}
+
+.db-head__title-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.db-head__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.db-head__title {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.db-head__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-head__badge {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.db-head__sub {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+/* A pending conflict is state, so it is the one coloured mark in the header:
+   a quiet amber dot on the button that resolves it. */
+.db-head__dot {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-right: 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--amber);
+}
+
+.db-dialog__linked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.db-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* ── The slim toolbar ─────────────────────────────────────────────────────── */
+.db-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+}
+
+.db-toolbar__search {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+  min-width: 10rem;
+}
+
+.db-toolbar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.db-toolbar__count {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.db-chip:hover {
+  border-color: color-mix(in srgb, var(--muted-foreground) 40%, var(--border));
+}
+
+.db-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* ── The sheet ────────────────────────────────────────────────────────────────
+   One bordered card: a sticky header, the rows, and a foot with the one act that
+   adds to them. The box scrolls inside itself so the header stays put, and the
+   rows are cut where the operator can still see them. */
+.db-sheet-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.data-studio__table-scroll.db-sheet__scroll {
+  max-height: min(70vh, 46rem);
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.data-studio .db-sheet {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+  table-layout: auto;
+}
+
+.data-studio .db-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-studio .db-sheet__index {
+  width: 44px;
+  padding: 0 0.5rem 0 0.6rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+  text-align: right;
+  user-select: none;
+}
+
+.data-studio .db-sheet__sort {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   width: 100%;
   margin: 0;
-  padding: 0.7rem 0.95rem 0.7rem 0.85rem;
+  padding: 0.42rem 0.6rem;
   border: 0;
-  border-left: 2px solid transparent;
-  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   text-align: left;
   cursor: pointer;
 }
 
-.data-studio .database-list__open:hover {
-  border-left-color: var(--accent);
-  background: var(--bg-subtle);
+.data-studio .db-sheet__sort:hover {
+  color: var(--foreground);
 }
 
-.data-studio .database-list__copy {
+.data-studio .db-sheet__sort:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.data-studio .db-sheet th[data-column-type="number"] .db-sheet__sort {
+  justify-content: flex-end;
+}
+
+.data-studio .db-sheet th[data-column-type="checkbox"] .db-sheet__sort {
+  justify-content: center;
+}
+
+.db-sheet__type {
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+
+.db-sheet__col-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-sheet__sort-dir {
+  color: var(--primary);
+  font-size: 0.7rem;
+}
+
+/* The add-column key is the sheet's trailing edge, so it stays at that edge when
+   the columns run wider than the pane: a `+` that scrolls away is a key the
+   operator has to hunt for. It is the one cell pinned horizontally. */
+.data-studio .db-sheet__add {
+  position: sticky;
+  right: 0;
+  z-index: 3;
+  width: 42px;
+  background: var(--muted-surface);
+  box-shadow: -1px 0 0 var(--border);
+  text-align: center;
+}
+
+.db-sheet__add-key {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.db-sheet__add-key:hover {
+  border-color: var(--border);
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.db-sheet__add-key:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.data-studio .db-sheet tbody td {
+  padding: 0;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.data-studio .db-sheet tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-studio .db-sheet tbody tr:hover td {
+  background: color-mix(in srgb, var(--muted-surface) 55%, transparent);
+}
+
+/* A cell at rest is text. The whole cell is the target, so the ring in edit mode
+   lands on the box the operator just clicked. */
+.db-cell {
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0.38rem 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.db-cell:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.db-cell--number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.db-cell--date {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+
+.db-cell--select {
+  cursor: pointer;
+}
+
+.db-cell__text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-cell__empty {
+  color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+.db-cell__input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.34rem 0.55rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.db-cell__input:focus {
+  outline: none;
+}
+
+.db-cell__input--select {
+  appearance: none;
+  cursor: pointer;
+}
+
+/* A select cell's value is a pill, and only its state words take colour. */
+.db-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-pill--green {
+  border-color: var(--green-border);
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.db-pill--amber {
+  border-color: color-mix(in srgb, var(--amber) 40%, var(--border));
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.db-pill--blue {
+  border-color: var(--blue-border);
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.db-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.db-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* The delete key is a hover's worth of chrome, not a column of red buttons. */
+.data-studio .db-sheet__row-action {
+  width: 42px;
+  text-align: center;
+}
+
+.db-sheet__delete {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.db-sheet tbody tr:hover .db-sheet__delete,
+.db-sheet tbody tr:focus-within .db-sheet__delete,
+.db-sheet__delete:focus-visible {
+  opacity: 1;
+}
+
+.db-sheet__delete:hover {
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
+
+.db-sheet__delete:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* A touch screen has no hover to reveal the key, so it is simply drawn. */
+@media (hover: none) {
+  .db-sheet__delete {
+    opacity: 1;
+  }
+}
+
+.db-sheet__empty {
   display: flex;
   flex-direction: column;
-  gap: 0.12rem;
-  min-width: 0;
-  flex: 1;
-}
-
-.data-studio .database-list__name {
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.data-studio .database-list__sub {
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.25rem 1rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
+  text-align: center;
 }
 
-.data-studio .database-list__domain {
-  flex-shrink: 0;
-  max-width: 9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0.12rem 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: var(--data-radius);
-  background: var(--bg-subtle);
-  color: var(--foreground);
-  font-size: 0.72rem;
+.db-sheet__empty p {
+  margin: 0;
 }
 
-.data-studio .database-list__chevron {
-  flex-shrink: 0;
-  width: 0.9rem;
-  height: 0.9rem;
-  color: var(--text-soft);
+.data-studio .db-sheet__empty-row td {
+  border-bottom: 0;
 }
 
-.data-studio.database-page {
-  gap: var(--space-board-gap);
+.db-sheet__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.4rem 0.55rem;
+  border-top: 1px solid var(--border);
+  background: var(--background);
 }
 
-.data-studio .database-page__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: var(--space-board-gap);
-  align-items: start;
+.db-sheet__new-row {
+  appearance: none;
+  margin: 0;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
 }
 
-.data-studio .adapter-linked,
+.db-sheet__new-row:hover {
+  border-color: var(--border);
+  background: var(--muted-surface);
+  color: var(--primary);
+}
+
+.db-sheet__new-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.db-sheet__hint {
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+}
+
 .data-studio .conflict-item,
 .data-studio .ingest-batch__actions {
   display: flex;
@@ -421,7 +1018,6 @@
   gap: 0.45rem;
 }
 
-.data-studio .adapter-linked p,
 .data-studio .conflict-item p,
 .data-studio .ingest-batch > .muted {
   flex: 1 1 100%;
@@ -512,23 +1108,21 @@
   background: var(--background);
 }
 
-.data-studio input[type="file"]:not(.data-studio__file) {
-  max-width: 14rem;
-  font-size: 0.75rem;
-}
-
 /*
  * A `file` cell: the stored picture beside the path it lives under, and the
- * picker that replaces it. The thumbnail is what makes the column scannable — a
- * column of vault paths tells the operator nothing about which receipt is which
- * — so it is a fixed square with the picture cropped to fill it, and the path
- * gives up its width first (truncated, full value on hover through `title`).
+ * quiet key that replaces it. The thumbnail is what makes the column scannable —
+ * a column of vault paths tells the operator nothing about which receipt is
+ * which — so it is a fixed square with the picture cropped to fill it, and the
+ * path gives up its width first (truncated, full value on hover through
+ * `title`).
  */
 .data-cell-file {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
+  padding: 0.2rem 0.5rem;
 }
 
 .data-cell-file__thumb {
@@ -555,15 +1149,678 @@
   white-space: nowrap;
 }
 
-/* The picker keeps its own width: a squeezed native control shows half a word,
-   and the path above is the thing that can lose characters without harm. */
-.data-cell-file input[type="file"] {
+/* The native picker's own chrome in every row was the loudest thing the table
+   had, so the input is clipped and a quiet key presses it instead. It stays a
+   real file input in the cell, which is what the cell's contract reads. */
+.data-cell-file__pick {
+  appearance: none;
   flex: 0 0 auto;
+  margin: 0;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.data-cell-file__pick:hover {
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.data-cell-file__pick:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.data-cell-file__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The toolbar is the catalogue's one control row: a hairline under it separates
+   what you can do to the shelf from what is on it. The search takes the room the
+   chips do not, the sort sits at the trailing end, and the view toggle is one
+   pill-shaped key so `Cards` / `List` reads as a single control, not two. */
+.data-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.data-toolbar__search {
+  flex: 1 1 14rem;
+  min-width: 10rem;
+}
+
+.data-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.data-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.data-chip:hover {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--muted-foreground) 40%, var(--border));
+}
+
+.data-chip[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  color: var(--foreground);
+}
+
+.data-chip__count {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.data-chip[aria-pressed="true"] .data-chip__count {
+  color: var(--foreground);
+}
+
+.data-toolbar__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.data-toolbar__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.data-toolbar__sort .input-field {
+  width: auto;
+  padding: 0.32rem 1.6rem 0.32rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.data-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.data-toggle__key {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.34rem 0.6rem;
+  cursor: pointer;
+}
+
+.data-toggle__key + .data-toggle__key {
+  border-left: 1px solid var(--border);
+}
+
+.data-toggle__key:hover {
+  color: var(--foreground);
+}
+
+.data-toggle__key[aria-pressed="true"] {
+  background: var(--accent-tint);
+  color: var(--foreground);
+}
+
+/* A daily driver strip: the four databases the operator actually opens, above
+   the areas, one row of the same cards the sections draw. */
+.data-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.data-strip__title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.data-strip__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+/* An area section: its head is the fold and the way to add into it, and the
+   grid under it is the page's own catalogue. */
+.data-area {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.data-area__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.data-area__toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: -0.25rem;
+  padding: 0.2rem 0.45rem 0.2rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.data-area__toggle:hover {
+  background: var(--muted-surface);
+}
+
+.data-area__chevron {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+
+.data-area__name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.data-area__count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The quiet door into a section. It is always drawn — a `+ New` that appears on
+   hover is a control an operator has to find twice — and it sits at the head's
+   trailing end so the section reads name, count, add. */
+.data-area__new {
+  appearance: none;
+  margin-left: auto;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.data-area__new:hover {
+  color: var(--foreground);
+  border-color: var(--border);
+  background: var(--muted-surface);
+}
+
+.database-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+/* One database: a tile, a name, its shape. The glyph is the only thing that
+   takes colour, and only as a hover lift — the card itself stays on the card
+   surface so a board of fifty does not read as fifty accents. */
+.database-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.875rem 0.9375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.database-card:hover,
+.database-card:focus-within {
+  border-color: color-mix(in srgb, var(--muted-foreground) 35%, var(--border));
+}
+
+.database-card__top {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.database-card__glyph {
+  appearance: none;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.database-card:hover .database-card__glyph,
+.database-card__glyph:focus-visible {
+  background: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  color: var(--primary);
+}
+
+.database-card__marks {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.database-card__badge {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The pin is quiet until the card is looked at: always visible when it is on,
+   and faded in on hover/focus when it is not, so the common case (unpinned) is
+   not a row of pins competing with the names. */
+.database-card__pin {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.database-card:hover .database-card__pin,
+.database-card:focus-within .database-card__pin,
+.database-card__pin:focus-visible {
+  opacity: 1;
+}
+
+.database-card__pin:hover {
+  color: var(--foreground);
+}
+
+.database-card__pin[aria-pressed="true"] {
+  opacity: 1;
+  color: var(--primary);
+}
+
+/* A touch screen has no hover to reveal the pin, so it is simply drawn. */
+@media (hover: none) {
+  .database-card__pin {
+    opacity: 1;
+  }
+}
+
+.database-card__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 3.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.database-card__open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.database-card__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+
+.database-card__open:hover .database-card__name {
+  color: var(--primary);
+}
+
+.database-card__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: auto 0 0;
+}
+
+.database-card__count {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.database-card__date {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+/* List mode: the same cards, read as rows. It is a preference, not a second
+   page — the strip, the sections and the pins all keep working. */
+.data-studio[data-view-mode="list"] .database-grid,
+.data-studio[data-view-mode="list"] .data-strip__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.database-card--row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.7rem;
+}
+
+.database-card--row .database-card__top {
+  flex: 1 1 auto;
+  align-items: center;
+}
+
+.database-card--row .database-card__marks {
+  position: static;
+  margin-left: auto;
+}
+
+.database-card--row .database-card__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0;
+}
+
+.database-card--row .database-card__glyph {
+  width: 26px;
+  height: 26px;
+}
+
+.database-card--row .database-card__glyph .database-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.database-card--row .database-card__open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.database-card--row .database-card__name {
+  -webkit-line-clamp: 1;
+}
+
+.database-card--row .database-card__foot {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+/* The glyph picker: a compact grid hung under the tile it changes. It is a
+   popover, not a dialog — it belongs to the card, and it closes on Escape, an
+   outside press, or a pick. */
+.database-glyph {
+  display: block;
+}
+
+.database-glyph-popover {
+  position: absolute;
+  top: 2.85rem;
+  left: 0.9375rem;
+  z-index: 20;
+  width: 14.5rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+}
+
+.database-glyph-popover__title {
+  margin: 0 0 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.database-glyph-popover__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.2rem;
+}
+
+.database-glyph-popover__option {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.database-glyph-popover__option:hover {
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.database-glyph-popover__option[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: var(--accent-tint);
+  color: var(--primary);
+}
+
+.database-glyph-popover__reset {
+  appearance: none;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.28rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.database-glyph-popover__reset:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--muted-surface);
+}
+
+.database-glyph-popover__reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.database-glyph-popover__hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.68rem;
+  color: var(--muted-foreground);
+}
+
+/* ── The header dialogs ─────────────────────────────────────────────────────
+   `New database`, `Import CSV / PDF` and `Data settings` share one frame. It
+   is portalled to `document.body`, so its scrim is the app's own (the confirm
+   dialog's veil and blur) and it orders itself in the window's stack, not in
+   the page column's. */
+.data-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--canvas-base) 38%, transparent);
+  -webkit-backdrop-filter: blur(7px) saturate(0.94);
+  backdrop-filter: blur(7px) saturate(0.94);
+}
+
+.data-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(30rem, 100%);
+  max-height: min(42rem, 100%);
+  overflow: auto;
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+}
+
+.data-dialog--wide {
+  width: min(40rem, 100%);
+}
+
+.data-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.data-dialog__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.data-dialog__close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.data-dialog__close:hover {
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.data-dialog__hint {
+  margin: -0.35rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.data-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.data-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* The settings dialog's three blocks read as one column of panels; the fx
+   panel already owns its own chrome inside the rail's rule above. */
+.data-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
 }
 
 @container (max-width: 720px) {
-  .data-studio__layout,
-  .data-studio .database-page__grid {
+  .data-studio__layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }

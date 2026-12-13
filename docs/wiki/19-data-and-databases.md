@@ -12,15 +12,21 @@ posts from an import until you accept it.
 **Home** wing → **Data** (route `/data`). It opens in the centre pane as a page, with the
 grey eyebrow **Data** and the title **Databases**.
 
-- The area lens in the window title bar filters the list: **Life** shows every database in
-  every live area; an area lens shows that area's databases.
-- **New database** creates into the area lens when one is active. On **Life** it lands in the
-  vault's base area, **Life**, with no area selector. A legacy vault with no base area keeps
-  the area selector it always had.
-- Clicking a database opens `/data/:slug/:dbId` — the database page.
-- **Install Finance kit**, the **Capture** default-account selector and the **Exchange rate**
-  panel also live on this page when the **Finance** area is live; the kit itself is covered in
-  [Finance kit](./20-finance-kit.md).
+- The area lens in the window title bar filters the catalogue: **Life** shows every database in
+  every live area, grouped into **Area** sections; an area lens shows that area's databases
+  without a section head.
+- The page is a board of cards, not a list: each card carries a 16×16 monochrome pixel
+  **glyph**, the database name, its `N rows · N cols` shape, the short updated date, and — when
+  the database is not local — a **Linked**, **Mirror** or **Kit** badge.
+- **New database** in the header creates into the area lens when one is active. On **Life** it
+  lands in the vault's base area, **Life**, with no area selector; a section's own
+  **+ New in *Area*** pre-selects that area. A legacy vault with no base area keeps the area
+  selector it always had.
+- Clicking a database opens `/data/:slug/:dbId` — the database page. Opening one is
+  remembered, so the **RECENT** strip can offer it again.
+- **Data settings** in the header holds **Install Finance kit**, the **Capture**
+  default-account selector and the **Exchange rate** panel when the **Finance** area is live;
+  the kit itself is covered in [Finance kit](./20-finance-kit.md).
 
 Back to [Wiki home](./index.md).
 
@@ -34,26 +40,49 @@ same tables through its tools; the rules about what lands are the app's, not the
 
 ## How to use it
 
+### Find, filter and pin a database
+
+The toolbar under the header is how you read a catalogue of fifty without scrolling it:
+
+- **Filter *N* databases…** narrows the board by database name and area name as you type, and
+  the **PINNED** / **RECENT** strip steps out of the way while a query is active.
+- The **area chips** — **All**, then one per area with a count — appear on **Life** when more
+  than one area holds databases. Choosing one shows that area's cards without the section
+  head; **All** brings the sections back.
+- **Sort** reads **Recently updated** (the default), **A–Z**, or **Most rows**.
+- **Cards** / **List** swaps the grid for the same cards as compact rows.
+- A section's chevron folds that area away; the fold, the view mode and both strips are
+  remembered per vault on this computer, not in the vault.
+- **PINNED** shows up to four pinned databases; with nothing pinned, **RECENT** shows the last
+  four you opened. The pin sits on the card, quiet until you hover or focus it.
+- Clicking a card's glyph opens the pixel-glyph picker: choose any of the 28 marks, or
+  **Reset to auto** to hand the choice back to the database's name. The choice is stored on the
+  database, so it survives a reload and travels with `registry.json`.
+
 ### Create a database
 
-1. Open **Data**. With **Life** selected, the **New database** panel asks only for a **Name**
-   and creates into the base area; an area lens creates into that area.
-2. Type a **Name** and choose **New database**. The database is created empty with no columns
-   and opens from the **Databases** list.
-3. Open the database. In **Columns**, type a **New column name**, choose a type, and choose
-   **Add column**:
+1. Open **Data** and choose **+ New database** in the header. With **Life** selected the dialog
+   asks only for a **Name** and creates into the base area; an area lens creates into that area.
+   **+ New in *Area*** on a section head pre-selects that area.
+2. Type a **Name** and submit. The database is created empty with no columns and appears as a
+   card in its area.
+3. Open the database. Choose **+ Column** in the header (or **+** at the trailing edge of the
+   table header), type a **Column name**, choose a type, and submit:
    - `text`, `number`, `date`, `checkbox`, `file`
    - `select` — also give **Options (comma-separated)**
    - `relation` — also choose an existing database in the same area from **Select database…**
-4. In **Rows**, choose **Add row**, then type into each cell. A cell saves when it changes; a
-   `file` cell stores the file in the vault and keeps its relative path in the cell. A picture
-   in a `file` cell draws as a 64px thumbnail beside its path, read only for the rows on screen
-   and shrunk by the main process before it reaches the page; a PDF, or a file that has gone from
-   the vault, shows the plain path. **Delete** removes a row.
+4. Choose **+ New row** in the header or at the bottom of the sheet. Cells read calmly at rest;
+   click any cell to edit inline (**Enter** or blur saves, **Escape** cancels). `select` cells
+   display as pills and open a dropdown of options; `checkbox` cells toggle in one click; `file`
+   cells keep their 64px thumbnail beside the path and expose **Attach** / **Replace** on hover
+   (shrunk by the main process before it reaches the page; a PDF or missing file shows the plain
+   path). Use the toolbar above the sheet to search rows or click a column header to sort; hover
+   a row to reveal its **×** delete button.
 
 ### Import a file
 
-1. In **Import**, choose the **Target database** from the current area's databases.
+1. In the header, choose **Import CSV / PDF**, then choose the **Target database** — every
+   database in the current lens, so with **Life** showing you can import into any area's table.
 2. Drop a `.csv` or `.pdf` on **Drop a .csv or .pdf file**, or click it to choose a file. The
    original is copied into the vault under `data/files/` before it is parsed, and columns are
    fingerprinted from their names.
@@ -83,17 +112,17 @@ a PDF is accepted by the engine only when the caller supplies the extracted rows
 
 ### Link an outside source
 
-1. Open a database and use **Adapter**.
+1. Open a database and choose **Link & sync** in the header.
 2. Choose **Google Sheet**, **Notion** or **Operator URL**, supply the binding id and token
    (or the URL), choose the source-of-truth mode, and choose **Link**:
    - **Linked canonical** — the remote is the book; the local rows are a replica.
    - **Local canonical (mirror)** — the local book is authoritative; the adapter pushes to
      the remote.
-3. A linked database shows `Linked: <kind> · <mode> · last synced: <date or never>` with
-   **Refresh** and **Unlink**. **Refresh** pulls now.
+3. A linked database shows a **Linked** or **Mirror** badge in its header and adds a **Sync**
+   action beside **Link & sync**; opening **Link & sync** shows `Linked: <kind> · <mode> · last synced: <date or never>` with **Sync now**, **Unlink**, and any **Conflicts** to resolve.
 4. If both sides changed the same row, **Conflicts** appears on the database page; resolve
    each with **Keep local**, **Keep remote** or **Skip**.
-5. The Data list's **Refresh linked** pulls linked databases in the active area.
+5. The Data page's **Refresh linked** pulls linked databases in the active area.
 
 ### Export and restore the book
 
@@ -146,7 +175,7 @@ The companion refuses to file the Decision, and names the reason, when:
 Two databases with the same name are what invited the duplicates in the first place, so the
 companion will not create a second database whose name (trimmed, case-insensitive) already
 exists in the area. It reuses the one that exists, or asks for a different name. The **New
-database** panel on this page is your own control and still allows a duplicate name.
+database** dialog on this page is your own control and still allows a duplicate name.
 
 ## The screen
 
@@ -154,24 +183,32 @@ Data page (`/data`)
 
 | Part | What it does |
 |---|---|
-| Header | Eyebrow **Data**, title **Databases**, lead "Area books in this vault. Create one here, or import rows from a file." |
-| **Databases** | The list for the active lens, with a count. Each row shows the name, `N columns · Local/Linked/Mirror · updated date`, the area name under **Life**, and opens the database. Empty: **No databases yet.** |
+| Header | Eyebrow **Data**, title **Databases**, lead "*N* books across *M* areas" on **Life** (or "*N* books in *Area*" on an area lens), and the four header actions. |
 | **Refresh linked** | Syncs linked databases in the active area. |
-| **New database** | **Name** field (placeholder **New database name**), **Area** select (only in a legacy vault with no base area), **New database**. |
-| **Import** | **Target database** select, **Drop a .csv or .pdf file** drop zone, the mapping form when a mapping is needed. |
-| **Finance** | **Install Finance kit**, shown only when the **Finance** area is live and the kit is not installed. |
-| **Capture** | **Default capture account** — shown once the kit is installed. **Ask each time** or one of the transactional accounts. |
-| **Exchange rate** | The finance rate panel, described on [Finance kit](./20-finance-kit.md). |
+| **Data settings** | Opens the settings dialog: **Install Finance kit** (when the **Finance** area is live and the kit is not installed), **Capture** — **Default capture account**, **Ask each time** or one of the transactional accounts — and the **Exchange rate** panel. |
+| **Import CSV / PDF** | Opens the import dialog: **Target database** select, **Drop a .csv or .pdf file** drop zone, and the mapping form when a mapping is needed. |
+| **+ New database** | Opens the create dialog: **Name** field (placeholder **New database name**), **Area** select (a legacy vault with no base area, or a section's **+ New in *Area***), and **New database**. |
+| Toolbar | **Filter *N* databases…** search, the **area chips** on **Life**, **Sort** (**Recently updated** / **A–Z** / **Most rows**), and the **Cards** / **List** view toggle. |
+| **PINNED** / **RECENT** | Up to four cards for the databases you pinned, or the last four you opened. Hidden while searching. |
+| Area sections | One collapsible section per area with a count pill and **+ New in *Area***; the card grid draws three to four columns of cards, each with its pixel glyph, name, `N rows · N cols` and short date. Empty: **No databases yet.** |
 
 Database page (`/data/:slug/:dbId`)
 
+Reading comes first, editing second: the page opens on the sheet, not on forms.
+
 | Part | What it does |
 |---|---|
-| Header | **← Back to Data**, database name, `Area name · slug`. |
-| **Adapter** | Link form, linked state, **Refresh**, **Unlink**, and **Conflicts**. |
-| **Columns** | **New column name**, the seven types, options or relation target, **Add column**. |
-| **Rows** | The table: every column, then **Actions**. **Add row**; **Delete** per row. |
-| **Ingest** | One block per batch with a fingerprint prefix and source kind; proposed rows editable, **Duplicate** column, **Accept** / **Reject**, **Accept all** / **Reject all**. Empty: **No ingest rows.** |
+| Breadcrumb | **← Databases** back to the catalogue, then **/ *Area***. |
+| Glyph | The database's 38×38 pixel mark. Click it to change it; the choice is stored on the database. |
+| Header | The database name, a **Linked** / **Mirror** / **Kit** badge when it is not local (a local database wears none), and `N rows · N columns`. |
+| Actions | **Sync** (linked databases only), **Link & sync**, **+ Column**, **+ New row**. |
+| **Link & sync** | A dialog. Linked: `Linked: <kind> · <mode> · last synced: <date or never>` with **Sync now**, **Unlink**, and any **Conflicts** to resolve. Not linked: the adapter form. |
+| **+ Column** | A dialog: **Name**, **Type** (seven types), options for `select` or the target database for `relation`, then **Add column**. The same dialog opens from **+** at the trailing edge of the sheet's header. |
+| Toolbar | Row search (`Search N rows…`), the active period chip with **Clear** when a link filtered the rows, the active sort chip (click to clear), and the row count. |
+| Sheet | Sticky header of monochrome type markers — `Aa` text, `#` number, `◷` date, `▾` select, `☑` checkbox, `⊞` file, `↗` relation — with the column name; click one to sort ascending, again for descending, again to clear. A quiet `#` index on the left, the cells, then a **×** delete key on the right that appears on hover. |
+| Foot | **+ New row** and the keyboard hint (*click a cell to edit · Enter saves · Esc cancels*). |
+| Empty states | No columns: **No columns yet** with **+ Add first column**. No rows: **No rows yet** with **+ New row**. A search with no match: **No rows match “…”** with **Clear search**. |
+| Ingest | Only drawn when a batch is staged. One block per batch with a fingerprint prefix and source kind; proposed rows editable, **Duplicate** column, **Accept** / **Reject**, **Accept all** / **Reject all**. |
 
 ## Rules and behaviour
 
@@ -348,7 +385,7 @@ export.
 
 ## Tips and edge cases
 
-- A database has no rename or delete control in the studio. The list and the column set are
+- A database has no rename or delete control in the studio. The catalogue and the column set are
   managed through the app and the companion; a whole database is merged or deleted only through
   a Decision the companion files — see **Collapse duplicates or delete a database** above. The
   SQLite file is not meant to be edited with an external SQLite browser while the app is open.

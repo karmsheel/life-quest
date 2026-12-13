@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>LifeQuest databases grid harness</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+      /* The page must be measured at the sheet's own width: a per-sample
+         scrollbar would narrow the grid and make the column claim a lie. */
+      .shell__content {
+        overflow: visible;
+        flex: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./databases-grid.tsx"></script>
+  </body>
+</html>
