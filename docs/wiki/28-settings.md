@@ -306,10 +306,12 @@ the companion itself and the vault's own agent choice:
   its profile name and offers **Use Hermes**, **Change agent** and **Remove from
   this vault** (the vault falls back to Pi; the profile stays on disk). Switching
   is fast and does not take the studio away.
-- **Agents by area**: each agent's **Shown in** and **Default in** chips. No areas
-  selected means every area; a narrowed agent is absent from the dock's switcher
-  outside its areas, not greyed; the default for an area is selected when you enter
-  it. The scopes live in the vault's `settings.json` under `agentScopes`.
+- **Agents by area**: each agent's custom profile picture (**Choose picture** /
+  **Change picture** and **Reset**, stored in the app profile) plus its **Shown in**
+  and **Default in** chips. No areas selected means every area; a narrowed agent is
+  absent from the dock's switcher outside its areas, not greyed; the default for an
+  area is selected when you enter it. The scopes live in the vault's `settings.json`
+  under `agentScopes`.
 - **Built-in endpoint** (Pi only): **Endpoint**, **Model**, **Name** and **API
   key**, then **Save and connect**. A local server needs no key; the key is sealed
   by the OS, never written into the vault, and kept for the session only on a

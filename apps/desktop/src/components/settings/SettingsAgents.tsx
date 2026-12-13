@@ -1,7 +1,96 @@
+import { useRef, useState } from "react";
+import { ImagePlus, RotateCcw } from "lucide-react";
 import { unlockedAreas, type AgentScope } from "@lifequest/vault-core/pure";
 import { AgentMark } from "@/components/ui/AgentMark";
+import { Button } from "@/components/ui/Button";
+import {
+  clearAgentAvatar,
+  prepareAgentAvatarFile,
+  useAgentAvatar,
+  writeAgentAvatar,
+} from "@/lib/agent-avatars";
 import { useOptionalAgents, type AgentEntry } from "@/state/AgentsProvider";
 import { useVault } from "@/state/VaultProvider";
+
+function AgentAvatarControls({
+  agentId,
+  agentName,
+}: {
+  agentId: string;
+  agentName: string;
+}) {
+  const customAvatar = useAgentAvatar(agentId);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Clear the input so picking the same file again still triggers onChange.
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setAvatarError(null);
+    try {
+      const result = await prepareAgentAvatarFile(file);
+      if (!result.ok) {
+        setAvatarError(result.error);
+        return;
+      }
+      writeAgentAvatar(agentId, result.dataUrl);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="settings-agent__avatar-controls">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="settings-agent__avatar-input"
+        aria-label={`${agentName}: choose profile picture`}
+        data-testid={`agent-avatar-input-${agentId}`}
+        onChange={(event) => void onFileChange(event)}
+      />
+      <div className="settings-agent__avatar-actions">
+        <Button
+          type="button"
+          variant="outline"
+          className="settings-agent__avatar-btn"
+          disabled={busy}
+          data-testid={`agent-avatar-pick-${agentId}`}
+          onClick={() => inputRef.current?.click()}
+        >
+          <ImagePlus size={13} aria-hidden />
+          <span>{customAvatar ? "Change picture" : "Choose picture"}</span>
+        </Button>
+        {customAvatar ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="settings-agent__avatar-btn"
+            disabled={busy}
+            data-testid={`agent-avatar-reset-${agentId}`}
+            onClick={() => {
+              setAvatarError(null);
+              clearAgentAvatar(agentId);
+            }}
+          >
+            <RotateCcw size={13} aria-hidden />
+            <span>Reset</span>
+          </Button>
+        ) : null}
+      </div>
+      {avatarError ? (
+        <span className="settings-agent__avatar-error" role="alert">
+          {avatarError}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * Which areas each agent is offered in, and where entering an area selects it.
@@ -81,6 +170,7 @@ export function SettingsAgents() {
                 <strong>{agent.name}</strong>
                 <span className="muted">{agent.blurb}</span>
               </div>
+              <AgentAvatarControls agentId={agent.id} agentName={agent.name} />
             </div>
 
             <div className="settings-agent__group">

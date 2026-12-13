@@ -1,8 +1,9 @@
+import { useAgentAvatar } from "@/lib/agent-avatars";
 import { agentMark } from "@/lib/agent-icons";
 
 /**
- * An agent's block mark: artwork as an image, or a black-and-white glyph drawn
- * in the theme's ink.
+ * An agent's block mark: an operator-picked custom picture, shipped artwork as
+ * an image, or a black-and-white glyph drawn in the theme's ink.
  *
  * Both the switcher's blocks and the Settings roster draw through this, so the
  * answering agent wears the same mark wherever it is listed. An agent with no
@@ -21,6 +22,19 @@ export function AgentMark({
   className: string;
   initialClassName?: string;
 }) {
+  const customAvatar = useAgentAvatar(id);
+  if (customAvatar) {
+    return (
+      <img
+        className={className}
+        src={customAvatar}
+        alt=""
+        draggable={false}
+        data-agent-mark={id}
+        data-custom-avatar="true"
+      />
+    );
+  }
   const mark = agentMark(id);
   if (!mark) {
     return (

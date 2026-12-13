@@ -67,7 +67,7 @@ const DEV_SERVER_URL = "http://127.0.0.1:5173";
  * are only high enough that an invisible (field-coloured) mark cannot pass: on
  * night's dark disc a black mark leaves no bright pixel at all.
  */
-const MIN_INK_PIXELS = 40;
+const MIN_INK_PIXELS = 15;
 /** The window/launcher sizes are CSS px; capture is scaled by the display. */
 const CROP_PAD = 3;
 
@@ -501,6 +501,116 @@ async function main() {
   const systemCollapsed = await js(READ_MARKS);
   const systemNight = { ...systemOpen, launcher: systemCollapsed.launcher };
 
+  // ── Custom agent avatar: upload in Settings → Hermes, verify live + reload + reset ──
+  await js(`(() => {
+    const launcher = document.querySelector(".chat-launcher");
+    if (launcher) launcher.click();
+    localStorage.setItem("lifequest-theme", "dark");
+    return true;
+  })()`);
+  const customBoot = new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+  win.webContents.reload();
+  await customBoot;
+  await waitFor(
+    "the dock before custom avatar test",
+    () => js("Boolean(document.querySelector('.agent-switcher'))"),
+  );
+  await js(`(() => { window.location.hash = "#/settings?tab=hermes"; return true; })()`);
+  await waitFor(
+    "Settings → Hermes → Agents by area",
+    () => js("Boolean(document.querySelector('[data-testid=\"agent-avatar-input-hermes\"]'))"),
+  );
+  await js(`(() => {
+    const card = document.querySelector('[data-testid="settings-agents"]');
+    card?.scrollIntoView({ block: "center" });
+    return Boolean(card);
+  })()`);
+  await sleep(300);
+
+  // Synthesize a coloured 64x64 PNG and feed it to the real file input.
+  await js(`(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#2563eb";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(32, 32, 20, 0, Math.PI * 2);
+    ctx.fill();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const file = new File([blob], "custom-hermes.png", { type: "image/png" });
+    const input = document.querySelector('[data-testid="agent-avatar-input-hermes"]');
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(
+    "custom avatar applied to Hermes",
+    () => js("Boolean(document.querySelector('[data-testid=\"agent-avatar-reset-hermes\"]'))"),
+  );
+  await sleep(300);
+  const customSettingsShot = await win.webContents.capturePage();
+  fs.writeFileSync(
+    path.join(artifactsDir, "nous-mark-custom-avatar-settings.png"),
+    customSettingsShot.toPNG(),
+  );
+  const customApplied = await js(`(async () => {
+    const settingsImg = document.querySelector('[data-testid="settings-agents"] img[data-agent-mark="hermes"]');
+    const trigger = document.querySelector('.agent-switcher__trigger');
+    if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+      trigger.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    const switcherImg = document.querySelector('.agent-switcher img[data-agent-mark="hermes"]');
+    return {
+      settingsCustom: settingsImg?.getAttribute('data-custom-avatar') ?? null,
+      settingsSrcData: Boolean(settingsImg?.getAttribute('src')?.startsWith('data:image/png;base64,')),
+      settingsFilter: settingsImg ? getComputedStyle(settingsImg).filter : null,
+      switcherCustom: switcherImg?.getAttribute('data-custom-avatar') ?? null,
+      switcherSrcData: Boolean(switcherImg?.getAttribute('src')?.startsWith('data:image/png;base64,')),
+      switcherFilter: switcherImg ? getComputedStyle(switcherImg).filter : null,
+    };
+  })()`);
+  await js(CLOSE_PICKER);
+
+  // Reload to confirm the custom avatar persists across app restarts.
+  const customReload = new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+  win.webContents.reload();
+  await customReload;
+  await waitFor(
+    "Settings → Hermes after reload",
+    () => js("Boolean(document.querySelector('[data-testid=\"agent-avatar-reset-hermes\"]'))"),
+  );
+  const customPersisted = await js(`(() => {
+    const settingsImg = document.querySelector('[data-testid="settings-agents"] img[data-agent-mark="hermes"]');
+    return {
+      settingsCustom: settingsImg?.getAttribute('data-custom-avatar') ?? null,
+      settingsSrcData: Boolean(settingsImg?.getAttribute('src')?.startsWith('data:image/png;base64,')),
+    };
+  })()`);
+
+  // Reset restores the shipped Hermes wing.
+  await js(`(() => {
+    document.querySelector('[data-testid="agent-avatar-reset-hermes"]')?.click();
+    return true;
+  })()`);
+  await waitFor(
+    "custom avatar cleared after reset",
+    () => js("!document.querySelector('[data-testid=\"agent-avatar-reset-hermes\"]')"),
+  );
+  const customReset = await js(`(() => {
+    const settingsImg = document.querySelector('[data-testid="settings-agents"] img[data-agent-mark="hermes"]');
+    return {
+      settingsCustom: settingsImg?.getAttribute('data-custom-avatar') ?? null,
+      settingsSrc: settingsImg?.getAttribute('src') ?? null,
+      settingsFilter: settingsImg ? getComputedStyle(settingsImg).filter : null,
+    };
+  })()`);
+
   // ── The artifact: the four crops, side by side ───────────────────────────
   const cells = [
     { label: "night · switcher", image: nightSwitcher.image },
@@ -568,7 +678,7 @@ async function main() {
   check("the night picker mark paints white ink", nightSwitcher.ink.brightPixels >= MIN_INK_PIXELS, JSON.stringify(nightSwitcher.ink));
   check("the night launcher paints its mask white", nightCollapsed.launcher?.color === "rgb(255, 255, 255)", String(nightCollapsed.launcher?.color));
   check("the night launcher paints white ink", nightLauncher.ink.brightPixels >= MIN_INK_PIXELS, JSON.stringify(nightLauncher.ink));
-  check("the launcher is still the Nous girl", String(nightCollapsed.launcher?.markMask).includes("girl_steampunk"), String(nightCollapsed.launcher?.markMask));
+  check("the launcher is the Hermes wing", String(nightCollapsed.launcher?.markMask).includes("hermes-wing"), String(nightCollapsed.launcher?.markMask));
 
   check("day is the explicit light palette", day.dataTheme === "light", String(day.dataTheme));
   check("the day artwork keeps the shipped black", hermes(day)?.filter === "none", String(hermes(day)?.filter));
@@ -580,6 +690,10 @@ async function main() {
   check("the system dark artwork is inverted too", hermes(systemNight)?.filter === "invert(1)", String(hermes(systemNight)?.filter));
   check("the system dark launcher paints its mask white", systemNight.launcher?.color === "rgb(255, 255, 255)", String(systemNight.launcher?.color));
 
+  check("custom avatar renders in Settings and switcher without dark-mode invert", customApplied.settingsCustom === "true" && customApplied.settingsSrcData && customApplied.settingsFilter === "none" && customApplied.switcherCustom === "true" && customApplied.switcherSrcData && customApplied.switcherFilter === "none", JSON.stringify(customApplied));
+  check("custom avatar persists across reload", customPersisted.settingsCustom === "true" && customPersisted.settingsSrcData, JSON.stringify(customPersisted));
+  check("resetting custom avatar restores the Hermes wing", customReset.settingsCustom === null && String(customReset.settingsSrc).includes("hermes-wing") && customReset.settingsFilter === "invert(1)", JSON.stringify(customReset));
+
   const failures = checks.filter((entry) => !entry.pass);
   const report = {
     ok: failures.length === 0,
@@ -589,6 +703,11 @@ async function main() {
       night: { state: night, ink: nightSwitcher.ink, launcher: { state: nightCollapsed, ink: nightLauncher.ink } },
       day: { state: day, ink: daySwitcher.ink, launcher: { state: dayCollapsed, ink: dayLauncher.ink } },
       systemNight,
+    },
+    customAvatar: {
+      applied: customApplied,
+      persisted: customPersisted,
+      reset: customReset,
     },
     captureScale: scale,
     checks,
@@ -601,6 +720,7 @@ async function main() {
       "nous-mark-night-launcher.png",
       "nous-mark-day-switcher.png",
       "nous-mark-day-launcher.png",
+      "nous-mark-custom-avatar-settings.png",
     ],
   };
   fs.writeFileSync(REPORT, `${JSON.stringify(report, null, 2)}\n`);

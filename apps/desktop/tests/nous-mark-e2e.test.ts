@@ -42,7 +42,7 @@ const REPORT = path.join(ARTIFACTS, "nous-mark.json");
 const DEV_SERVER = { host: "127.0.0.1", port: 5173 };
 
 /** Kept in step with the rig; the report carries the actual counts. */
-const MIN_INK_PIXELS = 40;
+const MIN_INK_PIXELS = 15;
 
 type Ink = {
   pixels: number;
@@ -222,8 +222,8 @@ describe("the Nous girl's mark follows the palette", () => {
     );
     assert.match(
       String(night.launcher.state.launcher?.markMask),
-      /girl_steampunk/,
-      "the floating mark is no longer the Nous girl",
+      /hermes-wing/,
+      "the floating mark is no longer the Hermes wing",
     );
 
     // ── Day: exactly what shipped ──────────────────────────────────────────

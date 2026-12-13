@@ -9789,8 +9789,8 @@ a.home-mini-list__link:hover {
   width: 2.35rem;
   height: 2.35rem;
   background-color: currentColor;
-  -webkit-mask-image: url("../assets/girl_steampunk.svg");
-  mask-image: url("../assets/girl_steampunk.svg");
+  -webkit-mask-image: url("../assets/hermes-wing.png");
+  mask-image: url("../assets/hermes-wing.png");
   -webkit-mask-size: contain;
   mask-size: contain;
   -webkit-mask-repeat: no-repeat;
@@ -16923,18 +16923,18 @@ button.chat-panel__activity-line:hover {
   outline-offset: 2px;
 }
 
-/* The Nous girl's artwork is one black ink on nothing — a black-and-white
+/* The Hermes wing artwork is one black ink on nothing — a black-and-white
    treatment with no palette of its own. On night's disc and in the Settings
    roster that black sinks into the dark card it sits on, so at night the same
    artwork is inverted to its white version; the day themes keep the artwork's
-   own black. Only a mark already drawn as one ink takes this: a brand-coloured
-   image would lose its palette. */
-[data-theme="dark"] img[data-agent-mark="hermes"] {
+   own black. Custom operator-picked avatars carry their own palette and are
+   never inverted. */
+[data-theme="dark"] img[data-agent-mark="hermes"]:not([data-custom-avatar="true"]) {
   filter: invert(1);
 }
 
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme]) img[data-agent-mark="hermes"] {
+  html:not([data-theme]) img[data-agent-mark="hermes"]:not([data-custom-avatar="true"]) {
     filter: invert(1);
   }
 }
@@ -16944,7 +16944,7 @@ button.chat-panel__activity-line:hover {
    whole drawing stays inside the circle — its corners sit inside the ring with
    a little air — and reads as a peer of the full-bleed portraits. The same rule
    repeats on the Settings roster (`.settings-agent__mark-icon--pi`). */
-.agent-switcher__mark--pi {
+.agent-switcher__mark--pi:not([data-custom-avatar="true"]) {
   width: 110%;
   height: 110%;
 }
@@ -16999,7 +16999,7 @@ button.chat-panel__activity-line:hover {
 }
 
 /* See the Pi rule under `.agent-switcher__mark--pi` above. */
-.settings-agent__mark .settings-agent__mark-icon--pi {
+.settings-agent__mark .settings-agent__mark-icon--pi:not([data-custom-avatar="true"]) {
   width: 110%;
   height: 110%;
 }
@@ -17009,6 +17009,47 @@ button.chat-panel__activity-line:hover {
   flex-direction: column;
   gap: 0.05rem;
   font-size: 0.82rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-agent__avatar-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.settings-agent__avatar-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.settings-agent__avatar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.settings-agent__avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.74rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.settings-agent__avatar-error {
+  font-size: 0.72rem;
+  color: var(--destructive);
 }
 
 .settings-agent__group {
