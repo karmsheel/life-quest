@@ -8,8 +8,12 @@ rewrites — by you or by the companion.
 
 ## Where it lives
 
-**Home** wing → **Documents** (route `/documents`). The page is a file tree on
-the left and one editor on the right.
+**Home** wing → **Documents** (route `/documents`). The page uses the same
+collapsible rail mini-sidebar and centred `48rem` document viewer as Ideal State:
+the filter and file list hang off the nav rail on the left, and the open file
+sits on a single centred paper sheet whose outer padding grows as the window
+widens. When the page narrows, the main nav rail collapses to its icon strip so
+the mini-sidebar stays beside the viewer rather than stacking above it.
 
 - The row is a section, not a single page. Pressing **Documents** opens the library
   *and* unfolds the pages that live in its space; the chevron beside the row folds
@@ -27,7 +31,7 @@ the left and one editor on the right.
   Premise, Vision & Desire, Purpose, Strategy (How)).
 - The **area lens** filters notes, projects, and doctrine. Ideal State stays on
   every lens. A note with no tags appears only on **Life**.
-- **+** creates a library note titled **Untitled**. Ideal State, projects, and
+- **+ New** in the mini-sidebar creates a library note titled **Untitled**. Ideal State, projects, and
   doctrine appear here when they are created on their own pages. Opening one
   edits that same file.
 - There is no per-note route. The Daily Journal and About Me are pages in the
@@ -51,8 +55,9 @@ vault-wide material.
 
 ### Create a note
 
-1. Open **Documents**. The tree is on the left. **Filter** narrows it by title.
-2. Choose **+**. A note titled **Untitled** opens in the editor, tagged with the
+1. Open **Documents**. The mini-sidebar sits beside the rail and can be folded
+   away from its **Documents** heading. **Filter** narrows the list by title.
+2. Choose **+ New**. A note titled **Untitled** opens in the document viewer, tagged with the
    area lens when one is on.
 3. Edit the title and the body in the one editor. The markdown renders as you
    leave a paragraph. The editor is cut square at every corner: a document is a
@@ -60,9 +65,9 @@ vault-wide material.
    document surface in the app uses. There is no second preview and no **Save**
    button: the file writes itself shortly after you stop typing. An empty title is
    not written.
-4. Tick **Areas** under the title, or tick none to keep the note in **Life**
-   only. If no area is unlocked the picker says **No live areas. Leave unassigned
-   to keep this note in Life**.
+4. Use the area tab on the top-right edge above the paper to tick **Areas**, or
+   leave none ticked to keep the note in **Life** only. If no area is unlocked
+   the dropdown says **No live areas. Leave unassigned to keep this note in Life**.
 5. Click any other file in the tree to open it in the same editor.
 
 Empty states: **No notes yet. Create one with +.**, **No notes in this area.

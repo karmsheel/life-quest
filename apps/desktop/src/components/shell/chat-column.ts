@@ -25,14 +25,13 @@
 export const CHAT_COLUMN_MIN_PX = 300;
 
 /**
- * The dock's ceiling as a share of the frame.
+ * The dock's ceiling as a share of the page+dock workspace.
  *
- * Two thirds is not a floor and not a half-but-not-really: past this the page is
- * the minority pane, and a dock that has taken most of the window is what the
- * dock's own collapse control is for. Harness caps its right panel at 0.7 of the
- * frame for the same reason.
+ * At most half: the docked chat bar and the main page can reach an equal 50/50
+ * split, never squeezing the page into the minority pane. When the operator
+ * wants more room for chat, full-screen focus mode is one click away.
  */
-export const CHAT_COLUMN_MAX_RATIO = 0.7;
+export const CHAT_COLUMN_MAX_RATIO = 0.5;
 
 /**
  * The room the page keeps for itself, in px.
@@ -84,8 +83,9 @@ export type ChatColumnRange = {
  */
 export function chatColumnRange(frame: ChatColumnFrame): ChatColumnRange {
   const min = CHAT_COLUMN_MIN_PX;
-  const share = Math.round(frame.viewport * CHAT_COLUMN_MAX_RATIO);
-  const room = Math.round(frame.viewport - frame.nav - CHAT_COLUMN_PAGE_MIN_PX);
+  const workspace = Math.max(0, frame.viewport - frame.nav);
+  const share = Math.round(workspace * CHAT_COLUMN_MAX_RATIO);
+  const room = Math.round(workspace - CHAT_COLUMN_PAGE_MIN_PX);
   return { min, max: Math.max(min, Math.min(share, room)) };
 }
 

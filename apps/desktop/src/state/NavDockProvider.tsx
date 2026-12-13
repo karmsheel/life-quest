@@ -49,3 +49,8 @@ export function useNavDock(): NavDockContextValue {
   }
   return ctx;
 }
+
+/** Optional read for pages rendered inside standalone harnesses without AppShell. */
+export function useOptionalNavDock(): NavDockContextValue | null {
+  return useContext(NavDockContext);
+}

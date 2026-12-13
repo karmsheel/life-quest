@@ -101,6 +101,12 @@ const bridge: Record<string, unknown> = {
   companionSessionMessages: () =>
     ok([{ role: "assistant" as const, content: "Chat divider harness turn" }]),
   onCompanionStream: () => () => {},
+  // The theme bridge: the provider lists the vault's theme files on mount and
+  // subscribes for changes. A stub that answered `null` to both threw inside
+  // the provider (`answer.value is not iterable`, `unsubscribe is not a
+  // function`) and took the whole shell down, so the rig never saw a divider.
+  themesList: () => ok([]),
+  onThemesChanged: () => () => {},
   // Mirrors the shipped window: overlay caption buttons, so the titlebar shows
   // its trailing cluster (theme, settings, switch, collapse) and the driver can
   // reach the side switch and the collapse control.

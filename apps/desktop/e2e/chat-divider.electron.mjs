@@ -698,8 +698,9 @@ async function main() {
     );
     check(
       "ceiling: the dock never takes more than the ratio allows",
-      ceiling.dockTrack <= Math.round(ceiling.shell.clientWidth * 0.7),
-      `column ${ceiling.dockTrack}px vs 70% of ${ceiling.shell.clientWidth}px`,
+      ceiling.dockTrack <=
+        Math.round((ceiling.shell.clientWidth - (ceiling.rail?.box.width ?? 0)) * 0.5),
+      `column ${ceiling.dockTrack}px vs 50% of ${ceiling.shell.clientWidth - (ceiling.rail?.box.width ?? 0)}px workspace`,
     );
     screenshots.push(await shot("chat-divider-right-ceiling.png"));
 

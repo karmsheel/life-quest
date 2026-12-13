@@ -1052,6 +1052,14 @@ const bridge: Record<string, unknown> = {
   },
   viewGet: () => ok(VIEW_WEEKLY),
   viewRunSaved: () => ok(VIEW_RUN),
+  /**
+   * The combined read ViewCard prefers. The Proxy would otherwise answer it with
+   * `ok(null)`, and the card would read `.run` off null — which is exactly the
+   * unhandled rejection this rig used to fail `/home` on. Modelled from the same
+   * two fixtures the three-call path answers, so both paths say the same thing.
+   */
+  viewRunSavedWithMeta: () =>
+    ok({ view: VIEW_WEEKLY, run: ok(VIEW_RUN), db: TX_DATABASE }),
   dbGet: (_slug: unknown, dbId: unknown) =>
     ok(dbId === WORKOUT_DATABASE.id ? WORKOUT_DATABASE : TX_DATABASE),
   dbList: () => {
