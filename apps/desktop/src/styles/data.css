@@ -801,11 +801,12 @@
 }
 
 .database-card__marks {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
   display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.35rem;
-  margin-left: auto;
+  align-items: flex-start;
+  gap: 0.25rem;
 }
 
 .database-card__badge {
@@ -867,6 +868,7 @@
 .database-card__open {
   flex: 1 1 auto;
   min-width: 0;
+  padding-right: 3.75rem;
   color: inherit;
   text-decoration: none;
 }
@@ -932,6 +934,17 @@
 .database-card--row .database-card__top {
   flex: 1 1 auto;
   align-items: center;
+}
+
+.database-card--row .database-card__marks {
+  position: static;
+  margin-left: auto;
+}
+
+.database-card--row .database-card__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0;
 }
 
 .database-card--row .database-card__glyph {

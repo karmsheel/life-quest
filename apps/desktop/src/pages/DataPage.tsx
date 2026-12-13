@@ -566,11 +566,6 @@ export default function DataPage() {
             <span className="database-card__name">{entry.database.name}</span>
           </Link>
           <div className="database-card__marks">
-            {badge ? (
-              <span className="database-card__badge" data-badge={badge}>
-                {badge}
-              </span>
-            ) : null}
             <button
               type="button"
               className="database-card__pin"
@@ -585,6 +580,11 @@ export default function DataPage() {
                 />
               </svg>
             </button>
+            {badge ? (
+              <span className="database-card__badge" data-badge={badge}>
+                {badge}
+              </span>
+            ) : null}
           </div>
           {glyphPickerFor === key ? (
             <DatabaseGlyphPicker
