@@ -57,8 +57,12 @@ const SHOT = path.join(artifactsDir, "database-detail.png");
 const EDIT_SHOT = path.join(artifactsDir, "database-detail-edit.png");
 const BASE = process.env.LIFEQUEST_E2E_URL ?? "http://127.0.0.1:5173/e2e/database-detail.html";
 
-/** Wide enough for seven columns and tall enough for the header and the sheet. */
-const SIZE = { width: 1440, height: 950 };
+/**
+ * Wide enough that the seven-column fixture, the row index and the delete key all
+ * fit beside the dock — the shot is the handover, and a sheet cut at its third
+ * column would not show what shipped.
+ */
+const SIZE = { width: 1760, height: 1000 };
 
 const errors = [];
 const failure = (message) => {
