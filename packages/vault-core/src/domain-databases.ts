@@ -304,6 +304,46 @@ export async function createDatabase(
   }
 }
 
+/**
+ * Every listed database's row count, in one query per area book.
+ *
+ * The Data page prints `42 rows` on every card, so a count PER CARD would open
+ * the area's SQLite file once per database — fifty opens to draw one page, each
+ * one re-reading the schema. `GROUP BY database_id` answers the whole area in
+ * one statement, and the page reads a plain number per entry. A book that will
+ * not open (or was never created) answers no counts rather than failing the
+ * list: a database with no rows and a database whose file is unreadable both
+ * read `0 rows`, and neither should take the page down.
+ */
+async function countRowsByDatabase(
+  root: string,
+  slug: string,
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const paths = vaultPaths(root);
+  const sqlitePath = paths.domainSqlite(slug);
+  try {
+    await assertPhysicalContainment(root, sqlitePath, "read");
+    await fs.access(sqlitePath);
+  } catch {
+    return counts;
+  }
+  try {
+    const sqlite = await openSqlite(root, slug);
+    try {
+      const rows = sqlite
+        .prepare("SELECT database_id, COUNT(*) AS n FROM rows GROUP BY database_id")
+        .all() as Array<{ database_id: string; n: number }>;
+      for (const row of rows) counts.set(row.database_id, Number(row.n ?? 0));
+    } finally {
+      sqlite.close();
+    }
+  } catch {
+    return counts;
+  }
+  return counts;
+}
+
 export async function listDatabases(
   root: string,
   domainSlug?: string | null,
@@ -332,8 +372,13 @@ export async function listDatabases(
     for (const slug of slugs) {
       const registryPath = paths.domainRegistry(slug);
       const registry = await readRegistry(registryPath);
+      const rowCounts = await countRowsByDatabase(root, slug);
       for (const db of registry.databases) {
-        entries.push({ domainSlug: slug, database: db });
+        entries.push({
+          domainSlug: slug,
+          database: db,
+          rowCount: rowCounts.get(db.id) ?? 0,
+        });
       }
     }
 
@@ -355,6 +400,43 @@ export async function getDatabase(
     const db = registry.databases.find((d) => d.id === dbId);
     if (!db) return { ok: false, error: `Database not found: ${dbId}` };
     return { ok: true, value: db };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * A database's own mark: the glyph the operator picked on the Data page.
+ *
+ * The id is opaque to the vault — the catalog lives in the renderer and may
+ * retire an icon without a migration, because a stored id the catalog no longer
+ * knows falls back to the name-matched glyph. What the vault does enforce is the
+ * shape: a bounded lowercase slug, so `registry.json` (which is git-portable and
+ * hand-readable) cannot collect markup, a URL or a novel-length string through
+ * this door. `null` clears the override and hands the choice back to the name.
+ */
+export async function setDatabaseIcon(
+  root: string,
+  slug: string,
+  dbId: string,
+  icon: string | null,
+): Promise<Result<DatabaseMeta>> {
+  try {
+    if (icon !== null && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(icon)) {
+      return { ok: false, error: `Unknown database icon: ${String(icon)}` };
+    }
+    const paths = vaultPaths(root);
+    const registryPath = paths.domainRegistry(slug);
+    return await withRegistryLock(registryPath, async () => {
+      const registry = await readRegistry(registryPath);
+      const db = registry.databases.find((d) => d.id === dbId);
+      if (!db) return { ok: false as const, error: `Database not found: ${dbId}` };
+      if (icon === null) delete db.icon;
+      else db.icon = icon;
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      return { ok: true as const, value: db };
+    });
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

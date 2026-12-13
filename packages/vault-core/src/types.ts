@@ -1772,6 +1772,13 @@ export type DatabaseMeta = {
   sotMode: DatabaseSotMode;
   adapter: null | DatabaseAdapterBinding;
   columns: DatabaseColumn[];
+  /**
+   * The operator's own mark for the database, picked from the app's glyph
+   * catalog. Absent means "let the page choose one from the name" — a stored id
+   * the catalog no longer knows falls back the same way, so retiring an icon is
+   * never a migration.
+   */
+  icon?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -1889,6 +1896,12 @@ export type DatabaseRow = {
 export type DatabaseListEntry = {
   domainSlug: string;
   database: DatabaseMeta;
+  /**
+   * How many rows the database holds, counted in the same pass that lists it.
+   * A card prints it as `42 rows`; a caller that needs it exact can still call
+   * `countRows`, which this is derived from.
+   */
+  rowCount?: number;
 };
 
 // KAR-60 pages and pins

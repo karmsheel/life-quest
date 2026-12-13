@@ -1144,6 +1144,7 @@ type LifequestApi = {
   dbList: (domainSlug: string | null) => Promise<Result<DatabaseListEntry[]>>;
   dbGet: (slug: string, dbId: string) => Promise<Result<DatabaseMeta>>;
   dbCreate: (slug: string, input: { name: string }) => Promise<Result<DatabaseMeta>>;
+  dbSetIcon: (slug: string, dbId: string, icon: string | null) => Promise<Result<DatabaseMeta>>;
   dbAddColumn: (slug: string, dbId: string, input: {
     name: string;
     type: string;

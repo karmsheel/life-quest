@@ -51,19 +51,16 @@ const url =
 const WIDE = { width: 1280, height: 900 };
 const NARROW = { width: 700, height: 900 };
 
-/** Fields that must be identical on both surfaces — the parity contract. */
-const PARITY_KEYS = [
-  "eyebrow",
-  "title",
-  "lead",
-  "panel",
-  "head2",
-  "count",
-  "row",
-  "sub",
-  "input",
-  "list",
-];
+/**
+ * Fields that must be identical on both surfaces — the parity contract.
+ *
+ * It is deliberately the *header and the field chrome* now. `/data` became a
+ * board in the redesign (Area sections, a card grid, a toolbar), so the two
+ * pages no longer share a panel, a rail or a list row — claiming otherwise
+ * would be asserting a layout that no longer exists. What must still match is
+ * what the operator reads first: the eyebrow, the title, the lead and the field.
+ */
+const PARITY_KEYS = ["eyebrow", "title", "lead", "input"];
 
 const PAGES_CFG = `{
   row: ".page-list__open",
@@ -81,12 +78,12 @@ const PAGES_CFG = `{
 }`;
 
 const DATA_CFG = `{
-  row: ".database-list__open",
-  list: ".database-list",
-  sub: ".database-list__sub",
-  name: ".database-list__name",
-  chevron: ".database-list__chevron",
-  chip: ".database-list__domain",
+  row: ".database-card",
+  list: ".database-grid",
+  sub: ".database-card__count",
+  name: ".database-card__name",
+  chevron: ".data-area__chevron",
+  chip: ".data-chip",
   input: ".data-studio .input-field",
   submit: ".data-studio__submit",
   empty: ".data-studio__empty",
@@ -283,8 +280,8 @@ async function main() {
 
   await waitFor(
     win,
-    'document.querySelectorAll("#data-sample .database-list__item").length === 2',
-    "the data list to settle",
+    'document.querySelectorAll("#data-sample .database-card").length === 2',
+    "the data board to settle",
   );
 
   const checks = {};
@@ -363,12 +360,10 @@ async function main() {
   if (!(baseline.pages.layout.list > baseline.pages.layout.rail)) {
     failure(`the list column (${baseline.pages.layout.list}px) is not wider than the rail (${baseline.pages.layout.rail}px)`);
   }
-  checks.dataLayoutMatches =
-    JSON.stringify(baseline.pages.layout.columns) === JSON.stringify(baseline.data.layout.columns) &&
-    Math.abs(baseline.pages.layout.rail - baseline.data.layout.rail) <= 1;
-  if (!checks.dataLayoutMatches) {
+  checks.dataBoard = baseline.data.rowCount === 2 && Boolean(baseline.data.input);
+  if (!checks.dataBoard) {
     failure(
-      `the two-column geometry differs from Data: pages ${JSON.stringify(baseline.pages.layout)} vs data ${JSON.stringify(baseline.data.layout)}`,
+      `the Data sample did not settle as a board: ${JSON.stringify({ rows: baseline.data.rowCount, input: baseline.data.input })}`,
     );
   }
 
