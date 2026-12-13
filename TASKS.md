@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-13 · master (the 0.4.7 release merge)
+Last updated: 2026-12-13 · master `bebda295`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
