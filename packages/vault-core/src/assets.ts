@@ -778,6 +778,124 @@ export async function saveAssetFromPath(
   }
 }
 
+/** The store's hash, for a caller that must compare bytes before moving them. */
+export function assetSha256(bytes: Uint8Array): string {
+  return sha256Of(bytes);
+}
+
+/** One asset the consolidation has already moved into the store. */
+export type AssetAdoption = {
+  /** The id minted for it; its bytes must already sit at `assets/files/<id>/<fileName>`. */
+  id: string;
+  fileName: string;
+  name: string;
+  mime: string;
+  kind: AssetKind;
+  bytes: number;
+  sha256: string;
+  caption?: string;
+  width?: number | null;
+  height?: number | null;
+  createdAt?: string;
+  areaSlugs?: string[];
+  projectIds?: string[];
+  tags?: string[];
+  source: AssetSource;
+};
+
+/**
+ * Index one asset whose bytes are ALREADY in the store.
+ *
+ * This is `saveAsset` minus the byte write, and it exists for exactly one
+ * caller: the consolidation, which MOVES the operator's legacy files rather
+ * than copying them. A move cannot go through `saveAsset` (it would mint a
+ * second id and copy the bytes), and doing the index write by hand in the
+ * migration would mean a second copy of the dedupe rule, the area check and the
+ * merge — three things that must not have two versions.
+ *
+ * A `sha256` that already exists in the store (with its bytes still on disk) is
+ * the same file arriving by another route: the areas and tags it brings are
+ * merged into the asset that is already there, and the caller is told so it can
+ * drop the copy it moved. That is what makes two identical pictures in two
+ * legacy stores cost one asset, not two.
+ */
+export async function adoptAsset(
+  rootPath: string,
+  input: AssetAdoption,
+): Promise<Result<{ asset: Asset; deduped: boolean }>> {
+  if (!ASSET_ID.test(input.id)) return { ok: false, error: "Invalid asset id" };
+  const fileName = assetFileName(input.fileName);
+  if (fileName !== input.fileName) return { ok: false, error: "Invalid asset file name" };
+  if (!Number.isInteger(input.bytes) || input.bytes < 0) {
+    return { ok: false, error: "Invalid asset size" };
+  }
+  return serialized(async () => {
+    try {
+      const index = await readIndex(rootPath);
+      if (!index.ok) return index;
+      const duplicate = index.value.assets.find(
+        (asset) =>
+          asset.sha256 === input.sha256 && asset.relPath !== null && asset.kind === input.kind,
+      );
+      if (duplicate && (await bytesExist(rootPath, duplicate))) {
+        const merged = mergeAsset(duplicate, {
+          bytes: new Uint8Array(),
+          name: input.name,
+          caption: input.caption,
+          areaSlugs: input.areaSlugs,
+          tags: input.tags,
+          projectIds: input.projectIds,
+        });
+        await writeIndex(rootPath, replaceAsset(index.value.assets, merged));
+        return { ok: true, value: { asset: merged, deduped: true } };
+      }
+
+      const areas = await checkAreas(rootPath, normalizeAreas(input.areaSlugs));
+      if (!areas.ok) return areas;
+
+      const relPath = `assets/files/${input.id}/${fileName}`;
+      const paths = vaultPaths(rootPath);
+      const filePath = paths.assetFile(input.id, fileName);
+      await assertPhysicalContainment(rootPath, filePath, "read");
+      const stat = await fs.stat(filePath);
+      if (!stat.isFile()) return { ok: false, error: "That asset's bytes are not a file" };
+
+      const asset: Asset = {
+        id: input.id.toLowerCase(),
+        relPath,
+        name: assetDisplayName(input.name),
+        mime: input.mime,
+        kind: input.kind,
+        bytes: input.bytes,
+        sha256: input.sha256,
+        width: canvasEdge(input.width),
+        height: canvasEdge(input.height),
+        caption: captionOf(input.caption),
+        url: null,
+        areaSlugs: normalizeAreas(input.areaSlugs),
+        projectIds: normalizeProjects(input.projectIds),
+        tags: normalizeTags(input.tags),
+        source: input.source,
+        createdAt:
+          typeof input.createdAt === "string" && input.createdAt
+            ? input.createdAt
+            : new Date().toISOString(),
+      };
+      await writeIndex(rootPath, [...index.value.assets, asset]);
+      return { ok: true, value: { asset, deduped: false } };
+    } catch (e) {
+      return { ok: false, error: `Could not index that file: ${message(e)}` };
+    }
+  });
+}
+
+/** Whether an asset's bytes are still on disk, by id. Used by the post-verify. */
+export async function assetBytesOnDisk(rootPath: string, id: string): Promise<boolean> {
+  const found = await getAsset(rootPath, id);
+  if (!found.ok) return false;
+  return bytesExist(rootPath, found.value);
+}
+
 /** Whether the bytes an index row names are still on disk. */
 async function bytesExist(rootPath: string, asset: Asset): Promise<boolean> {
   if (!asset.relPath) return true;
@@ -794,7 +912,7 @@ async function bytesExist(rootPath: string, asset: Asset): Promise<boolean> {
 }
 
 /** Force the sniffed extension onto the stored name, so a card can tell the kind. */
-function ensureExtension(name: string, ext: string): string {
+export function ensureExtension(name: string, ext: string): string {
   if (!ext) return name;
   const current = extensionOf(name);
   if (current === ext) return name;

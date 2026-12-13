@@ -413,6 +413,9 @@ export function supportsAmendment(
   if (target.type === "agent-pairing" || target.type === "kit-install") return false;
   // An asset deletion has nothing to correct: the proposal IS the removal.
   if (target.type === "asset") return false;
+  // A consolidation's body is a measurement of the vault, not prose or a form:
+  // there is no field to correct, only approve or reject.
+  if (target.type === "library-consolidation") return false;
   if (target.type === "project") {
     const parsed = parseProposalText(target, decision.proposedBodyMarkdown);
     if (parsed.kind === "json" && parsed.body.type === "closeProject") return false;

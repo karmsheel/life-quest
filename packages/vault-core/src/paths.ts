@@ -488,6 +488,30 @@ export function vaultPaths(root: string) {
     },
     idealStateMd: (id: string) =>
       build("notes", "ideal-state", assertSafeSegment(id, "ideal state id") + ".md"),
+    // The pre-store attachment stores. A chat attachment is
+    // `attachments/files/<uuid>/<name>` and a loose chat picture is
+    // `attachments/chat/<name>`; both are drained into the asset store by the
+    // one-time consolidation, and named here so the migration reads them through
+    // the same path helpers as every other vault write.
+    get attachmentsDir(): string {
+      return build("attachments");
+    },
+    get attachmentFilesDir(): string {
+      return build("attachments", "files");
+    },
+    get chatPicturesDir(): string {
+      return build("attachments", "chat");
+    },
+    // The consolidation's own journal: one record per moved item, so an
+    // interrupted run resumes instead of copying or indexing a file twice. It
+    // lives under `.lifequest/` because it is the app's bookkeeping, not the
+    // operator's content.
+    get migrationsDir(): string {
+      return build(".lifequest", "migrations");
+    },
+    get assetMigrationJournal(): string {
+      return build(".lifequest", "migrations", "assets-v1.json");
+    },
     // Define → Images: one vault-level picture library. The index names the
     // pictures and the board holds the operator's blocks; the pictures
     // themselves are files under `images/files/`, never encoded into JSON.

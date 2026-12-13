@@ -351,6 +351,19 @@ export {
   updateAsset,
 } from "./assets.ts";
 export type { SniffedAsset } from "./assets.ts";
+export { adoptAsset, assetBytesOnDisk, assetSha256 } from "./assets.ts";
+export type { AssetAdoption } from "./assets.ts";
+export {
+  CONSOLIDATION_STORES,
+  ASSET_MIGRATION_VERSION,
+  consolidateLibrary,
+  proposeLibraryConsolidation,
+} from "./library-consolidation.ts";
+export type {
+  ConsolidationReport,
+  ConsolidationStore,
+  ConsolidationStoreReport,
+} from "./library-consolidation.ts";
 export {
   DAILY_NOTE_TOOL_DEFS,
   executeDailyNoteTool,

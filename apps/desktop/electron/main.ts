@@ -1662,6 +1662,11 @@ function registerIpcHandlers() {
     vault.assetsLinkArea(id, areaSlug),
   );
   ipcMain.handle("assets:delete", (_e, id: string) => vault.assetsDelete(id));
+  // The one-time consolidation of the vault's older file stores (pictures,
+  // database files, doctrine media, captures, chat attachments) into `assets/`.
+  // The preview writes nothing; the second door files the Decision that runs it.
+  ipcMain.handle("library:consolidateDryRun", () => vault.libraryConsolidationPreview());
+  ipcMain.handle("library:consolidate", () => vault.libraryConsolidate());
   // A cadence's standing review rules, and the snapshot pass the review page
   // runs before it asks the agent for anything.
   ipcMain.handle(

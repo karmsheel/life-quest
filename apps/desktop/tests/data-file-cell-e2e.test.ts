@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
   createVault,
+  getAsset,
   readDatabaseFile,
   saveDatabaseFile,
   unlockDomain,
@@ -179,23 +180,39 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
       );
 
       // 2. A file the operator deleted says so, and names nothing else.
-      const folder = relPath.split("/")[4]!;
-      fs.rmSync(path.join(root, "domains", SLUG, "data", "files", folder, "shot.png"), {
-        force: true,
-      });
+      //
+      // The cell names an ASSET now, so what is deleted is that asset's bytes:
+      // the index row stays (that is what lets the table draw it as missing
+      // instead of dropping the file from the operator's record).
+      assert.match(
+        relPath,
+        /^asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+        "a database file cell does not name an asset",
+      );
+      const folder = relPath.slice("asset:".length);
+      const asset = await getAsset(root, folder);
+      assert.equal(asset.ok, true, asset.ok ? "" : asset.error);
+      assert.ok(asset.ok);
+      assert.ok(asset.value.relPath, "the stored picture is a link, not bytes");
+      fs.rmSync(path.join(root, ...(asset.value.relPath as string).split("/")), { force: true });
       const gone = await readDatabaseFile(root, SLUG, relPath);
       claims.missing = gone.ok ? "ok" : gone.error;
       assert.equal(gone.ok, false, "a deleted picture was still served");
       assert.equal(
         gone.ok ? "" : gone.error,
-        "That file is missing from the vault.",
+        "That asset is missing from the vault.",
         "a missing file does not report itself as missing",
       );
 
       // 3. Anything that is not one of the picture types is refused by type,
       //    so the table draws a path instead of a broken image.
+      // Real bytes, not a four-byte nod: the store decides a file's kind from its
+      // leading bytes, so a fixture that is not actually a PDF is stored as
+      // `application/octet-stream` and refused under that name. The point of this
+      // step is the PDF refusal, so the fixture has to be one.
+      const pdfBytes = Buffer.from("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<<>>\nendobj\n", "latin1");
       const pdf = await saveDatabaseFile(root, SLUG, {
-        bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+        bytes: new Uint8Array(pdfBytes),
         mime: "application/pdf",
         name: "statement.pdf",
       });
@@ -204,7 +221,7 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
       const refusedType = await readDatabaseFile(root, SLUG, pdf.value.relPath);
       claims.pdf = refusedType.ok ? "ok" : refusedType.error;
       assert.equal(refusedType.ok, false, "a PDF was turned into a blob URL");
-      assert.match(refusedType.ok ? "" : refusedType.error, /Unsupported file type: pdf/);
+      assert.match(refusedType.ok ? "" : refusedType.error, /Unsupported file type: application\/pdf/);
 
       // 4. A file outside the permitted directory, reachable only by traversal,
       //    must be refused by NAME before anything is opened.

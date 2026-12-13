@@ -133,10 +133,15 @@ function runDriver(): Promise<number> {
       electron,
       [path.join(desktopRoot, "e2e/images-board.electron.mjs")],
       { cwd: desktopRoot, timeout: 240_000 },
-      (error) => {
+      (error, stdout, stderr) => {
         if (error && typeof error.code !== "number") {
           reject(error);
           return;
+        }
+        if (error) {
+          // The rig's own words: without them a killed driver is just "no report
+          // artifact", which names nothing that can be fixed.
+          console.error(`[images-board rig] exit ${String(error.code)}\n${stdout}\n${stderr}`);
         }
         resolve(error ? (error.code as number) : 0);
       },
@@ -152,8 +157,8 @@ const PICTURES = [
   "images-board-narrow.png",
 ];
 
-describe("Home → Images, and the vision board on Vision", () => {
-  it("keeps the library on Images, writes the board on Vision, and keeps a removed picture's place", async (t) => {
+describe("Home → Library, and the vision board on Vision", () => {
+  it("keeps the store on Library, writes the board on Vision, and keeps a removed picture's place", async (t) => {
     if (!(await devServerUp())) {
       t.skip(
         `dev server not listening on ${DEV_PORT} — run \`lifequest-e2e\` to include this e2e`,
@@ -190,17 +195,17 @@ describe("Home → Images, and the vision board on Vision", () => {
     const { checks } = report;
 
     // It is the Home wing's page, and it is the library — not the board.
-    assert.equal(checks.activeRail, "Images");
-    assert.equal(checks.route, "/images");
-    assert.equal(checks.imagesPage.eyebrow, "Images");
-    assert.equal(checks.imagesPage.title, "Images");
+    assert.equal(checks.activeRail, "Library");
+    assert.equal(checks.route, "/library");
+    assert.equal(checks.imagesPage.eyebrow, "Library");
+    assert.equal(checks.imagesPage.title, "Library");
     assert.equal(checks.imagesPage.presence.library, true);
     assert.equal(checks.imagesPage.presence.board, 0);
     assert.equal(checks.imagesPage.presence.boardPanel, 0);
     assert.equal(checks.imagesPage.crosslink, "/vision");
     assert.ok(
-      checks.rail.some((item) => item.label === "Images" && item.href === "/images"),
-      "no Images row on the rail",
+      checks.rail.some((item) => item.label === "Library" && item.href === "/library"),
+      "no Library row on the rail",
     );
     // Vision is under Define, so its row is not in this wing's rail; the
     // page's own crosslink above is how the operator crosses over.
@@ -210,13 +215,16 @@ describe("Home → Images, and the vision board on Vision", () => {
     );
 
     // The vault starts empty, and the page says so.
-    assert.match(checks.empty.libraryEmpty ?? "", /No pictures yet/);
+    assert.match(checks.empty.libraryEmpty ?? "", /Nothing here yet/);
     assert.equal(checks.empty.count, "0");
 
     // Uploads became real library rows, and the pictures decoded (640 px wide).
     assert.equal(checks.uploaded.cards, 2);
     assert.equal(checks.uploaded.badge, "2");
-    assert.equal(checks.uploaded.summary, "2 pictures");
+    // The tab strip counts plain numbers now: the "pictures" noun was the old
+    // single-library summary, and the Library's tabs use the same count for every
+    // kind, so it cannot be a phrase.
+    assert.equal(checks.uploaded.summary, "2");
     assert.equal(checks.uploaded.pictures.length, 2);
     for (const picture of checks.uploaded.pictures) {
       assert.equal(picture.complete, true, "a library picture never finished loading");

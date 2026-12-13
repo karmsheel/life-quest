@@ -116,7 +116,7 @@ const ROUTES = [
   // spaced wrong). The 20px container claim still applies to the page stack.
   { route: "/documents", slug: "documents", minCards: 2, spacing: "ruled" },
   { route: "/personnel", slug: "personnel", minCards: 2, spacing: "compact" },
-  { route: "/images", slug: "images", minCards: 2, spacing: "cards" },
+  { route: "/library", slug: "library", minCards: 2, spacing: "cards" },
   { route: "/dream", slug: "dream", minCards: 2, spacing: "cards" },
   { route: "/vision", slug: "vision", minCards: 2, spacing: "cards" },
   { route: "/ideal-state", slug: "ideal-state", minCards: 2, spacing: "ruled" },

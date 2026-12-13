@@ -162,9 +162,12 @@ function kindLabel(target: DecisionRecord["target"]): string {
     // its title, so the kind label only has to say what class of change it is.
     case "metric-definition":
       return "Metric definition";
-    // The Library's one Decision: removing an asset the operator approved.
+    // The Library's two Decisions: removing an asset the operator approved, and
+    // running the one-time consolidation of the vault's older file stores.
     case "asset":
       return "Library asset";
+    case "library-consolidation":
+      return "Library consolidation";
   }
 }
 

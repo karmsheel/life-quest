@@ -710,7 +710,10 @@ export async function checkFileCellsExist(
   if (!database) return { ok: true, value: true };
   for (const column of database.columns) {
     if (column.type !== "file") continue;
-    const id = parseAssetRef(cells[column.name]);
+    // The cells object is keyed by column ID, not by column name — reading the
+    // name here meant the value was never found and this guard never ran, so a
+    // cell could name an asset the store had never held.
+    const id = parseAssetRef(cells[column.id]);
     if (!id) continue;
     if (!(await assetExists(root, id))) {
       return { ok: false, error: `Column ${column.name} names an asset that is not in the store` };

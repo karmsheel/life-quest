@@ -64,7 +64,7 @@ const PAGES = [
   { route: "/pages", eyebrow: "Pages", wing: "Home", heading: "Pages" },
   { route: "/documents", eyebrow: "Documents", wing: "Home", heading: "Documents" },
   { route: "/personnel", eyebrow: "Agents", wing: "Home", heading: "Agents" },
-  { route: "/images", eyebrow: "Images", wing: "Home", heading: "Images" },
+  { route: "/library", eyebrow: "Library", wing: "Home", heading: "Library" },
   // Define
   { route: "/dream", eyebrow: "Dream", wing: "Define", heading: "Dream" },
   { route: "/vision", eyebrow: "Vision", wing: "Define", heading: "Vision" },
@@ -94,7 +94,7 @@ const PAGES = [
 
 /** The rail labels, per wing — the claim that Images moved to Home. */
 const RAILS = {
-  Home: ["Dashboard", "Data", "Pages", "Documents", "Agents", "Images"],
+  Home: ["Dashboard", "Data", "Pages", "Documents", "Agents", "Library"],
   Define: ["Dream", "Vision", "Ideal State"],
   Plan: ["Goals", "Skills", "Life Map", "Blueprints"],
   Act: ["Projects", "Daily Schedule", "Task Manager"],
@@ -370,14 +370,14 @@ async function main() {
       `rail read ${JSON.stringify(actRail)}`,
     );
     check(
-      "the Home rail carries Images",
-      homeRail.includes("Images"),
+      "the Home rail carries Library",
+      homeRail.includes("Library"),
       `rail read ${JSON.stringify(homeRail)}`,
     );
     const defineRail = states["/dream"].rail.map((link) => link.label);
     check(
-      "the Define rail does not carry Images any more",
-      !defineRail.includes("Images"),
+      "the Define rail does not carry Library any more",
+      !defineRail.includes("Library"),
       `rail read ${JSON.stringify(defineRail)}`,
     );
     // The row moved rather than being copied: it is in Home's list, and in no
@@ -385,13 +385,13 @@ async function main() {
     // counted, not the routes.
     const wingsCarryingImages = new Set(
       PAGES.filter((page) =>
-        states[page.route].rail.some((link) => link.label === "Images"),
+        states[page.route].rail.some((link) => link.label === "Library"),
       ).map((page) => page.wing),
     );
     check(
-      "Images is in exactly one wing's rail",
+      "Library is in exactly one wing's rail",
       wingsCarryingImages.size === 1 && wingsCarryingImages.has("Home"),
-      `Images found under ${JSON.stringify([...wingsCarryingImages])}`,
+      `Library found under ${JSON.stringify([...wingsCarryingImages])}`,
     );
 
     // One picture per wing, so the artifact shows the convention on every

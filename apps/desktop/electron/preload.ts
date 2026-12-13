@@ -919,6 +919,12 @@ const lifequest = {
     ipcRenderer.invoke("assets:linkArea", id, areaSlug) as Promise<Result<unknown>>,
   assetsDelete: (id: string) =>
     ipcRenderer.invoke("assets:delete", id) as Promise<Result<unknown>>,
+  // The one-time consolidation: a preview that writes nothing, and the door
+  // that files the Decision an approval runs.
+  libraryConsolidateDryRun: () =>
+    ipcRenderer.invoke("library:consolidateDryRun") as Promise<Result<unknown>>,
+  libraryConsolidate: () =>
+    ipcRenderer.invoke("library:consolidate") as Promise<Result<unknown>>,
 
   deadlineDismiss: () =>
     ipcRenderer.invoke("deadline:dismiss") as Promise<Result<true>>,

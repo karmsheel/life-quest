@@ -126,6 +126,10 @@ export type DocumentTarget =
   // record that started citing the asset while the card waited refuses instead
   // of having a reference torn out from under it.
   | { type: "asset"; assetId: string }
+  // The one-time consolidation of the pre-store file stores into `assets/`. The
+  // target names no document: approving it runs the migration the proposal's
+  // dry run measured, which is the only way it is ever allowed to run.
+  | { type: "library-consolidation" }
   // KAR-64: an agent row write, in any domain, under any sotMode. rowId is null
   // for a create; a `database` target names the database the proposal mutates
   // (for a create_database the id is minted at propose time).
@@ -2098,6 +2102,14 @@ export type PageListEntry = {
  * trying to express a tick as a view. The pin carries no payload: the card
  * finds its two databases from the board's own area.
  */
+/**
+ * The cards a board can carry that no view defines.
+ *
+ * `library-store` is the Library itself on the Dashboard: what the vault keeps,
+ * by kind, and the newest few files with the areas they belong to. It is a
+ * system card rather than a saved view because it reads the asset index, which
+ * is not a database a view can query.
+ */
 export const SYSTEM_PIN_KINDS = [
   "goal-progress",
   "deadline",
@@ -2105,6 +2117,7 @@ export const SYSTEM_PIN_KINDS = [
   "recent-log",
   "companion-brief",
   "today-practices",
+  "library-store",
 ] as const;
 export type SystemPinKind = (typeof SYSTEM_PIN_KINDS)[number];
 

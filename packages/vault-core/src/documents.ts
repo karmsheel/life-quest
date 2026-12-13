@@ -56,6 +56,10 @@ export function documentTargetLabel(
   if (target.type === "project") return "Project";
   if (target.type === "day-template") return "Day template";
   if (target.type === "asset") return fallbackTitle || "Asset";
+  if (target.type === "library-consolidation") {
+    // Not a document: the card asks the operator to approve moving their files.
+    return "Library consolidation";
+  }
   if (target.type === "database-row") {
     // A row write is reviewed by row label where the proposer named one, else by
     // the database it lands in. Never empty: the inbox renders this subject.

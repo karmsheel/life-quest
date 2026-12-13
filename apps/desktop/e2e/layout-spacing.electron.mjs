@@ -144,8 +144,8 @@ const ROUTES = [
     spacing: "compact",
   },
   {
-    route: "/images",
-    slug: "images",
+    route: "/library",
+    slug: "library",
     root: ".images-studio",
     container: ".images-library__grid",
     card: ".image-card",

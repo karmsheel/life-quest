@@ -98,6 +98,9 @@ import {
   updateAsset,
   deleteAsset,
   linkAssetArea,
+  // The one-time consolidation of the pre-store file stores into `assets/`.
+  consolidateLibrary,
+  proposeLibraryConsolidation,
   setDocumentLocked,
   setLibraryLocked,
   setPins,
@@ -203,6 +206,7 @@ import {
   type Asset,
   type AssetFilter,
   type AssetSaveInput,
+  type ConsolidationReport,
   type AssetUpdatePatch,
   type VisionBoard,
   type VaultImage,
@@ -2618,6 +2622,31 @@ export async function assetsLinkArea(id: string, areaSlug: string): Promise<Resu
 /** Remove an asset and its bytes, unless another record still cites it. */
 export async function assetsDelete(id: string): Promise<Result<{ id: string }>> {
   return withVault((root) => deleteAsset(root, id));
+}
+
+/**
+ * What consolidating the vault's older file stores would do, measured and
+ * written nowhere.
+ *
+ * The dry run is a read in every sense that matters: no journal, no index row,
+ * no byte moved. It is the preview the operator approves, and it is the only
+ * thing the renderer can ask for without a Decision.
+ */
+export async function libraryConsolidationPreview(): Promise<Result<ConsolidationReport>> {
+  return withVaultRead((root) => consolidateLibrary(root, { dryRun: true }));
+}
+
+/**
+ * Ask the operator to run the consolidation.
+ *
+ * This files a Decision and moves nothing: the migration is the one change in
+ * this app that rewrites the operator's own files, so the approval is the
+ * consent, not a confirmation of a button that already ran.
+ */
+export async function libraryConsolidate(): Promise<
+  Result<{ decisionId: string; report: ConsolidationReport }>
+> {
+  return withVault((root) => proposeLibraryConsolidation(root, USER_ACTOR));
 }
 
 /** A cadence's standing review rules, defaulted when the file is not there. */

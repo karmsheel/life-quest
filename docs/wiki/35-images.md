@@ -144,6 +144,42 @@ library and the document it feeds are one click apart in either direction.
 | **Add** toolbar | **Text**, **Heading**, **Bullets**, **Picture**. |
 | **Add a picture** | The picture picker, with **Close**. |
 
+### Bring an older vault's files across
+
+A vault written before the Library keeps its files in five older places — the
+picture library, a database's `data/files/`, a doctrine's `media/`, a capture's
+own attachments, and the chat's `attachments/`. **Consolidate the library**
+(`library:consolidateDryRun` / `library:consolidate`) moves them in, once:
+
+1. The **preview** is a dry run: it writes nothing at all — no journal, no index
+   row, no byte moved — and reports, per store, the file count and the bytes, the
+   duplicate sets a hash finds, the paths it cannot parse, and the references
+   that already point at a missing file.
+2. Filing **Consolidate N file(s) into the Library** puts that preview in
+   Decisions. Nothing moves until you approve it; approving runs the migration.
+3. It drains one store at a time and appends each finished file to
+   `.lifequest/migrations/assets-v1.json`. A run that stops halfway (a closed
+   laptop, a crash) resumes where it stopped: nothing already moved is copied or
+   indexed twice.
+4. Every reference is rewritten: a vision-board block's picture id, a database
+   `file` cell, a doctrine document's `media/<name>`, a capture's attachment, and
+   the chat picture paths in the vault's session journals.
+5. It refuses before writing, naming the item, on a symlink that leaves the
+   vault, a legacy JSON file that does not parse, or a hash that collides with an
+   asset whose file has gone. A file that is simply missing is reported as a
+   warning, not a refusal, so one deleted picture cannot block the vault.
+6. After it runs, every rewritten reference is re-read and its bytes proved on
+   disk; the report carries the counts. A second run moves nothing.
+
+## The Dashboard card
+
+**Library** (`library-store`) is a built-in Dashboard card: the store by kind —
+**Images**, **PDFs**, **Documents**, **Links**, **Other** with their counts — and
+the five newest files by name with the areas they belong to. It is text only (no
+thumbnails on the board) and its link opens `/library`. Add it from **Add pin**;
+it is offered rather than seeded, so an update never rearranges a board you
+arranged.
+
 ## Rules and behaviour
 
 Files are the assets; JSON is the index and the document.

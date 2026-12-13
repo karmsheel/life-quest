@@ -90,7 +90,7 @@ function runDriver(): Promise<number> {
 const labels = (links: Link[]) => links.map((link) => link.label);
 
 describe("wing eyebrow (every wing page opens with its own name)", () => {
-  it("opens every wing page with its page name, and keeps Images under Home", async (t) => {
+  it("opens every wing page with its page name, and keeps the Library under Home", async (t) => {
     if (!(await devServerUp())) {
       t.skip(
         `dev server not listening on ${DEV_PORT} — run \`npm run dev\` to include this e2e`,
@@ -174,8 +174,8 @@ describe("wing eyebrow (every wing page opens with its own name)", () => {
       "the Act rail does not carry Task Manager",
     );
     assert.ok(
-      !labels(report.states["/dream"].rail).includes("Images"),
-      "the Define rail still carries Images",
+      !labels(report.states["/dream"].rail).includes("Library"),
+      "the Define rail still carries the Library",
     );
 
     for (const file of report.screenshots) {

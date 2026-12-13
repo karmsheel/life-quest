@@ -33,8 +33,14 @@ export const COMPANION_BRIEF_PIN: Pin = {
   system: "companion-brief",
 };
 
-/** The order a brand-new board starts in: the brief, then the rest of the
- * furniture in the order the vault has always seeded it. */
+/**
+ * The order a brand-new board starts in: the brief, then the rest of the
+ * furniture in the order the vault has always seeded it.
+ *
+ * A kind added later is OFFERED rather than seeded (`library-store` is the
+ * latest): an update that appended a card would rearrange a board the operator
+ * has arranged, and a board is theirs.
+ */
 const DEFAULT_PIN_ORDER: SystemPinKind[] = [
   "companion-brief",
   ...SYSTEM_PIN_KINDS.filter((kind) => kind !== "companion-brief"),
