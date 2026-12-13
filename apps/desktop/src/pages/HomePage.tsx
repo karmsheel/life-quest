@@ -356,7 +356,7 @@ export default function HomePage() {
   const load = useCallback(async () => {
     const boardSlug = lens.kind === "domain" ? lens.slug : null;
     try {
-      const [decResult, logResult, pinsRes, pagesRes, viewsRes] = await Promise.all([
+      const [decResult, logResult, pinsRes, pagesRes, viewsRes, kitRes] = await Promise.all([
         api().decisionList(),
         api().logList(),
         api().pinsList(boardSlug),
@@ -364,6 +364,10 @@ export default function HomePage() {
         // Views exist per area; Life lists every live area's views so a card
         // can be pinned there from any lens. Each one is tagged with the area
         // it came from, because that is what its pin has to name.
+        //
+        // The areas are read TOGETHER rather than one after another: the vault
+        // accepts concurrent reads now, and a board on Life used to pay a full
+        // round trip per area before it could draw a single card.
         lens.kind === "domain"
           ? api()
               .viewList(lens.slug)
@@ -372,13 +376,19 @@ export default function HomePage() {
               const slugs = liveAreas(snapshot?.domains ?? []).map(
                 (d) => d.slug,
               );
-              const all: BoardView[] = [];
-              for (const s of slugs) {
-                const res = await api().viewList(s);
-                if (res.ok) all.push(...(res.value as SavedView[]).map((v) => ({ ...v, domainSlug: s })));
-              }
-              return all;
+              const lists = await Promise.all(
+                slugs.map(async (s) => {
+                  const res = await api().viewList(s);
+                  return res.ok
+                    ? (res.value as SavedView[]).map((v) => ({ ...v, domainSlug: s }))
+                    : [];
+                }),
+              );
+              return lists.flat();
             })(),
+        // The installed-kit read rides the same burst: it was awaited on its own
+        // after the five above had already resolved.
+        api().kitList("financial"),
       ]);
       const allDecisions = decResult.ok ? decResult.value : [];
       const allEvents = logResult.ok ? logResult.value : [];
@@ -393,7 +403,6 @@ export default function HomePage() {
       setLocked(pinsRes.ok ? pinsRes.value.locked : false);
       setPages(pagesRes.ok ? (pagesRes.value as PageListEntry[]) : []);
       setViews(viewsRes);
-      const kitRes = await api().kitList("financial");
       setInstalledKits(kitRes.ok ? (kitRes.value as string[]) : []);
     } catch {
       setDecisions([]);

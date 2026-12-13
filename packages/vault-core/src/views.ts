@@ -5,8 +5,14 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { mondayOnOrBefore, todayLocalIso } from "./map/dates.ts";
 import { isoWeekOf } from "./period.ts";
-import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import { isDomainLive, getDatabase, rowDisplayLabel, readRegistry } from "./domain-databases.ts";
+import { vaultPaths } from "./paths.ts";
+import {
+  isDomainLive,
+  getDatabase,
+  openDomainSqliteReadOnly,
+  rowDisplayLabel,
+  readRegistry,
+} from "./domain-databases.ts";
 import {
   FINANCE_DB_IDS,
   USER_ACTOR,
@@ -1246,12 +1252,14 @@ function parseCells(raw: string): Record<string, unknown> | null {
  * row API uses: a `domain.sqlite` symlinked at an outside database must not be
  * read through a card either. Read-only keeps SQLite from creating anything,
  * but it still opens, locks and queries whatever file the path names.
+ *
+ * The handle is the pool's (`domain-databases.ts`): a card re-runs on every
+ * revision bump, and opening a fresh connection per card per repaint was the
+ * bulk of what a repaint cost. `null` means the book does not exist yet, which
+ * every caller already treats as "nothing to read" rather than as an error.
  */
-async function openBookReadOnly(root: string, slug: string): Promise<DatabaseSync> {
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
-  await assertPhysicalContainment(root, sqlitePath, "read");
-  await assertNoSymlinkLeaf(sqlitePath);
-  return new DatabaseSync(sqlitePath, { readOnly: true });
+async function openBookReadOnly(root: string, slug: string): Promise<DatabaseSync | null> {
+  return openDomainSqliteReadOnly(root, slug);
 }
 
 /**
@@ -1279,26 +1287,19 @@ async function buildRelationLabels(
     return labels;
   }
   const sqlite = await openBookReadOnly(root, slug);
-  try {
-    for (const targetId of targetIds) {
-      const target = registry.databases.find((d) => d.id === targetId);
-      if (!target) continue;
-      const rows = sqlite
-        .prepare(
-          "SELECT id, cells FROM rows WHERE database_id = ? ORDER BY created_at ASC, id ASC",
-        )
-        .all(targetId) as Array<{ id: string; cells: string }>;
-      for (const r of rows) {
-        const cells = parseCells(r.cells);
-        if (!cells) continue;
-        labels.set(`${targetId}::${r.id}`, rowDisplayLabel(target, cells) || r.id);
-      }
-    }
-  } finally {
-    try {
-      sqlite.close();
-    } catch {
-      // already closed
+  if (!sqlite) return labels;
+  for (const targetId of targetIds) {
+    const target = registry.databases.find((d) => d.id === targetId);
+    if (!target) continue;
+    const rows = sqlite
+      .prepare(
+        "SELECT id, cells FROM rows WHERE database_id = ? ORDER BY created_at ASC, id ASC",
+      )
+      .all(targetId) as Array<{ id: string; cells: string }>;
+    for (const r of rows) {
+      const cells = parseCells(r.cells);
+      if (!cells) continue;
+      labels.set(`${targetId}::${r.id}`, rowDisplayLabel(target, cells) || r.id);
     }
   }
   return labels;
@@ -1326,22 +1327,15 @@ async function readAccountCurrenciesMap(
     return out;
   }
   const sqlite = await openBookReadOnly(root, slug);
-  try {
-    for (const acctId of accountRowIds) {
-      const r = sqlite
-        .prepare("SELECT cells FROM rows WHERE database_id = ? AND id = ?")
-        .get(accountsDbId, acctId) as { cells: string } | undefined;
-      if (!r) continue;
-      const cells = parseCells(r.cells);
-      const cur = cells ? cells[currencyColId] : undefined;
-      if (typeof cur === "string" && cur) out.set(acctId, cur);
-    }
-  } finally {
-    try {
-      sqlite.close();
-    } catch {
-      // already closed
-    }
+  if (!sqlite) return out;
+  for (const acctId of accountRowIds) {
+    const r = sqlite
+      .prepare("SELECT cells FROM rows WHERE database_id = ? AND id = ?")
+      .get(accountsDbId, acctId) as { cells: string } | undefined;
+    if (!r) continue;
+    const cells = parseCells(r.cells);
+    const cur = cells ? cells[currencyColId] : undefined;
+    if (typeof cur === "string" && cur) out.set(acctId, cur);
   }
   return out;
 }
@@ -1625,14 +1619,10 @@ async function runBlock(
   } else {
     const { sql, params } = buildReadSql(spec, timeColId, start, end);
     const sqlite = await openBookReadOnly(root, slug);
-    try {
+    if (!sqlite) {
+      warnings.push("No database for this domain yet.");
+    } else {
       rawRows = sqlite.prepare(sql).all(...params) as Array<{ id: string; cells: string }>;
-    } finally {
-      try {
-        sqlite.close();
-      } catch {
-        // already closed
-      }
     }
   }
 

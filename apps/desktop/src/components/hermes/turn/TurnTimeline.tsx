@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { Check, ChevronRight, Copy, ImagePlus } from "lucide-react";
 import { formatMessageWhen } from "../../../../electron/companion-client.ts";
 import { parseChatImages } from "@/lib/chat-images";
@@ -66,79 +66,134 @@ export function TurnTimeline({
 }) {
   return (
     <>
-      {turns.map((turn) => {
-        const latest = turn.turnId === latestTurnId;
-        const open =
-          turn.foldOpen ??
-          !(turn.settled && turn.status === "completed" && hasWorkLog(turn));
-        return (
-          <div
-            key={turn.turnId}
-            className="chat-panel__turn"
-            data-testid="turn"
-            data-turn-id={turn.turnId}
-            data-turn-status={turn.status}
-          >
-            {turn.user ? (
-              <TurnBubble
-                id={`${turn.turnId}:user`}
-                role="user"
-                content={turn.user.text}
-                at={turn.user.at ?? turn.startedAt}
-                receipt={turn.user.receipt}
-                images={turn.user.images}
-                steer={turn.user.steer === true}
-                companionName={companionName}
-                copied={copied}
-                onCopy={onCopy}
-              />
-            ) : null}
-            {(turn.steers ?? []).map((steer, index) => (
-              <TurnBubble
-                key={`${turn.turnId}:steer:${index}`}
-                id={`${turn.turnId}:steer:${index}`}
-                role="user"
-                content={steer.text}
-                at={steer.at}
-                steer
-                companionName={companionName}
-                copied={copied}
-                onCopy={onCopy}
-              />
-            ))}
-            <TurnProcess
-              turn={turn}
-              open={open}
-              capabilities={capabilities}
-              onToggleFold={(next) => onToggleFold(turn.turnId, next)}
-            />
-            {turn.answer.trim() ? (
-              <TurnBubble
-                id={`${turn.turnId}:answer`}
-                role="assistant"
-                content={turn.answer}
-                at={turn.answerAt ?? turn.endedAt}
-                companionName={companionName}
-                copied={copied}
-                onCopy={onCopy}
-                decisionIds={turn.decisionIds}
-                onDecision={onDecision}
-              />
-            ) : null}
-            {turn.decisionIds && turn.decisionIds.length > 0 ? (
-              <TurnProposals
-                decisionIds={turn.decisionIds}
-                goalName={goalName}
-                domainName={domainName}
-              />
-            ) : null}
-            <TurnFooter turn={turn} capabilities={capabilities} latest={latest} />
-          </div>
-        );
-      })}
+      {turns.map((turn) => (
+        <TurnRow
+          key={turn.turnId}
+          turn={turn}
+          latest={turn.turnId === latestTurnId}
+          capabilities={capabilities}
+          companionName={companionName}
+          copied={copied}
+          onCopy={onCopy}
+          onToggleFold={onToggleFold}
+          onDecision={onDecision}
+          goalName={goalName}
+          domainName={domainName}
+        />
+      ))}
     </>
   );
 }
+
+/**
+ * One turn, memoized.
+ *
+ * A thread is mostly history: on a long chat the live turn is the only one whose
+ * props change, and every streamed delta used to re-render all of them — a
+ * hundred turns re-parsed and re-diffed per token. Memoised on `turn` (which the
+ * store replaces only for the turn that received the frame), the operator's
+ * scrollback is skipped entirely while the agent is talking.
+ *
+ * `copied` is shared state on purpose: a copy confirmation is one bubble's, and
+ * comparing the object identity means only the rows whose props actually moved
+ * re-render.
+ */
+const TurnRow = memo(function TurnRow({
+  turn,
+  latest,
+  capabilities,
+  companionName,
+  copied,
+  onCopy,
+  onToggleFold,
+  onDecision,
+  goalName,
+  domainName,
+}: {
+  turn: TurnRecord;
+  latest: boolean;
+  capabilities: HarnessTurnCapabilities;
+  companionName: string;
+  copied: TurnCopyState;
+  onCopy: (bubbleId: string, content: string, label: string) => void;
+  onToggleFold: (turnId: string, open: boolean) => void;
+  onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
+  goalName?: (id: string) => string | null;
+  domainName?: (slug: string) => string;
+}) {
+  const open =
+    turn.foldOpen ??
+    !(turn.settled && turn.status === "completed" && hasWorkLog(turn));
+  // Stable per row, so `TurnProcess`'s own memo is not defeated by a fresh
+  // closure on every render of this turn.
+  const toggleFold = useCallback(
+    (next: boolean) => onToggleFold(turn.turnId, next),
+    [onToggleFold, turn.turnId],
+  );
+  return (
+    <div
+      className="chat-panel__turn"
+      data-testid="turn"
+      data-turn-id={turn.turnId}
+      data-turn-status={turn.status}
+    >
+      {turn.user ? (
+        <TurnBubble
+          id={`${turn.turnId}:user`}
+          role="user"
+          content={turn.user.text}
+          at={turn.user.at ?? turn.startedAt}
+          receipt={turn.user.receipt}
+          images={turn.user.images}
+          steer={turn.user.steer === true}
+          companionName={companionName}
+          copied={copied}
+          onCopy={onCopy}
+        />
+      ) : null}
+      {(turn.steers ?? []).map((steer, index) => (
+        <TurnBubble
+          key={`${turn.turnId}:steer:${index}`}
+          id={`${turn.turnId}:steer:${index}`}
+          role="user"
+          content={steer.text}
+          at={steer.at}
+          steer
+          companionName={companionName}
+          copied={copied}
+          onCopy={onCopy}
+        />
+      ))}
+      <TurnProcess
+        turn={turn}
+        open={open}
+        capabilities={capabilities}
+        onToggleFold={toggleFold}
+      />
+      {turn.answer.trim() ? (
+        <TurnBubble
+          id={`${turn.turnId}:answer`}
+          role="assistant"
+          content={turn.answer}
+          at={turn.answerAt ?? turn.endedAt}
+          companionName={companionName}
+          copied={copied}
+          onCopy={onCopy}
+          decisionIds={turn.decisionIds}
+          onDecision={onDecision}
+        />
+      ) : null}
+      {turn.decisionIds && turn.decisionIds.length > 0 ? (
+        <TurnProposals
+          decisionIds={turn.decisionIds}
+          goalName={goalName}
+          domainName={domainName}
+        />
+      ) : null}
+      <TurnFooter turn={turn} capabilities={capabilities} latest={latest} />
+    </div>
+  );
+});
 
 /**
  * One message of a turn: the operator's bubble or the companion's answer.
@@ -149,7 +204,7 @@ export function TurnTimeline({
  * surface live in the CSS: the operator sits right in the accent-tinted bubble,
  * the companion rests on the panel as plain prose.
  */
-function TurnBubble({
+const TurnBubble = memo(function TurnBubble({
   id,
   role,
   content,
@@ -365,4 +420,4 @@ function TurnBubble({
       </div>
     </div>
   );
-}
+});

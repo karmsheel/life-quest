@@ -950,6 +950,12 @@ function registerIpcHandlers() {
   ipcMain.handle("view:delete", (_e, slug: string, viewId: string) => vault.viewDelete(slug, viewId));
   ipcMain.handle("view:run", (_e, slug: string, spec: Parameters<typeof vault.viewRun>[1]) => vault.viewRun(slug, spec));
   ipcMain.handle("view:runSaved", (_e, slug: string, viewId: string) => vault.viewRunSaved(slug, viewId));
+  // One round trip for a dashboard card's whole repaint: the view, its run and
+  // the database it draws from. Three invokes used to answer one card, and every
+  // revision bump paid all three.
+  ipcMain.handle("view:runSavedWithMeta", (_e, slug: string, viewId: string) =>
+    vault.viewRunSavedWithMeta(slug, viewId),
+  );
 
   // KAR-53 ingest
   ipcMain.handle("ingest:file", (_e, slug: string, input: { databaseId: string; bytes: Uint8Array; mime: string; name: string; extractedRows?: Record<string, string>[] }) => vault.ingestFile(slug, input));
@@ -2479,7 +2485,28 @@ async function createWindow() {
   // focus is also the moment a Decision file changed by a sync client or a hand
   // repair becomes visible: it is invalidated here for the same reason, and the
   // read that follows draws the vault as it is now.
+  /**
+   * How close together two focus refreshes may be before the second is dropped.
+   *
+   * A return to the window is worth re-reading the vault for; a NATIVE DIALOG,
+   * a menu or an Alt-Tab that comes straight back is not a return from anywhere
+   * — the window never stopped being the one the operator was working in, and
+   * the vault it would re-read is the one already painted. Each of those costs
+   * a decision-list invalidation, a change signal to every provider and a
+   * doctrine sweep, so a flicker was a board-wide repaint storm.
+   *
+   * The window is measured between REFRESHES rather than between blur and focus
+   * on purpose: a rig (or an operator) that blurs for 300 ms after a long idle
+   * still gets its refresh, and only a genuine burst is coalesced.
+   */
+  const FOCUS_REFRESH_MIN_MS = 1_500;
+  let lastFocusRefreshAt = 0;
   win.on("focus", () => {
+    const now = Date.now();
+    if (lastFocusRefreshAt !== 0 && now - lastFocusRefreshAt < FOCUS_REFRESH_MIN_MS) {
+      return;
+    }
+    lastFocusRefreshAt = now;
     invalidateDecisionList();
     noteDataChanged();
     void (async () => {
@@ -2728,6 +2755,14 @@ app.on("before-quit", (event) => {
     .finally(() => stopMcp())
     .finally(() => phone.stopPhone())
     .finally(() => {
+      // Every open domain book is released before the process goes: a WAL file
+      // left behind by a connection nobody closed is one SQLite has to recover
+      // on the next launch, and on Windows a handle can hold a lock past exit.
+      try {
+        vault.releaseVaultHandles();
+      } catch {
+        // A failed release must not stop the quit it is part of.
+      }
       clearTimeout(deadline);
       app.exit(0);
     });

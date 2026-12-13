@@ -1,11 +1,10 @@
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive, openDomainSqliteReadOnly } from "./domain-databases.ts";
 import { toSqlBindable } from "./sql-bind.ts";
 import { EGRESS_MAX_BODY_BYTES, fetchPublicText } from "./egress.ts";
 import type {
@@ -238,7 +237,24 @@ async function runQueries(
   }
 
   const out: ScriptQueryResult[] = [];
-  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  /**
+   * The pool's read-only handle (`domain-databases.ts`), not a connection of
+   * this call's own.
+   *
+   * A script block runs on every render of the page that holds it, and opening a
+   * fresh connection per run — with the file existence check, the symlink walk
+   * and the WAL header read that came with it — was most of what a block cost.
+   * The pool already refused a symlinked book before handing the handle over, so
+   * the guards above stay for the miss and the handle is reused after it.
+   *
+   * Crucially this is NOT closed below: the handle belongs to the pool, and a
+   * caller that closes "its" connection closes every later script block's too.
+   */
+  const db = await openDomainSqliteReadOnly(root, domainSlug);
+  if (!db) {
+    warnings.push("No database for this domain yet.");
+    return { ok: true, value: [] };
+  }
   try {
     for (const q of queries) {
       const stmt = db.prepare(q.sql);
@@ -267,12 +283,6 @@ async function runQueries(
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  } finally {
-    try {
-      db.close();
-    } catch {
-      // already closed
-    }
   }
   return { ok: true, value: out };
 }
