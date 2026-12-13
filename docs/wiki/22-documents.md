@@ -8,8 +8,11 @@ rewrites — by you or by the companion.
 
 ## Where it lives
 
-**Home** wing → **Documents** (route `/documents`). The page is a file tree on
-the left and one editor on the right.
+**Home** wing → **Documents** (route `/documents`). The page uses the same
+collapsible rail mini-sidebar and centred `48rem` document viewer as Ideal State:
+the filter and file list hang off the nav rail on the left, and the open file
+sits on a single centred paper sheet whose outer padding grows as the window
+widens.
 
 - The row is a section, not a single page. Pressing **Documents** opens the library
   *and* unfolds the pages that live in its space; the chevron beside the row folds
@@ -27,7 +30,7 @@ the left and one editor on the right.
   Premise, Vision & Desire, Purpose, Strategy (How)).
 - The **area lens** filters notes, projects, and doctrine. Ideal State stays on
   every lens. A note with no tags appears only on **Life**.
-- **+** creates a library note titled **Untitled**. Ideal State, projects, and
+- **+ New** in the mini-sidebar creates a library note titled **Untitled**. Ideal State, projects, and
   doctrine appear here when they are created on their own pages. Opening one
   edits that same file.
 - There is no per-note route. The Daily Journal and About Me are pages in the
@@ -51,8 +54,9 @@ vault-wide material.
 
 ### Create a note
 
-1. Open **Documents**. The tree is on the left. **Filter** narrows it by title.
-2. Choose **+**. A note titled **Untitled** opens in the editor, tagged with the
+1. Open **Documents**. The mini-sidebar sits beside the rail and can be folded
+   away from its **Documents** heading. **Filter** narrows the list by title.
+2. Choose **+ New**. A note titled **Untitled** opens in the document viewer, tagged with the
    area lens when one is on.
 3. Edit the title and the body in the one editor. The markdown renders as you
    leave a paragraph. The editor is cut square at every corner: a document is a

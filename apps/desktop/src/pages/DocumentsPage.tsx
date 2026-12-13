@@ -6,6 +6,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { ChevronRight } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
   DOCUMENT_KIND_LABELS,
@@ -16,7 +17,9 @@ import {
   type LibraryDocument,
 } from "@lifequest/vault-core/pure";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
+import { useShelfGeometry } from "@/components/shell/useShelfGeometry";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { createWikiResolver } from "@/lib/wiki-links";
 import { api } from "@/lib/ipc";
@@ -90,6 +93,13 @@ export default function DocumentsPage() {
   const [body, setBody] = useState("");
   const [domainSlugs, setDomainSlugs] = useState<string[]>([]);
   const [proposeOpen, setProposeOpen] = useState(false);
+  /** Whether the mini sidebar's document list is folded away. */
+  const [libraryOpen, setLibraryOpen] = useState(true);
+
+  /** The page root, where the measured rail offsets are written as CSS vars. */
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  /** The rail-side tab that reopens the library when its column is folded. */
+  const libraryTabRef = useRef<HTMLButtonElement | null>(null);
 
   const openRef = useRef<OpenDoc | null>(null);
   const titleRef = useRef(title);
@@ -422,6 +432,16 @@ export default function DocumentsPage() {
     void select({ kind: "library", id: linkedNote });
   }, [linkedNote, notes, select]);
 
+  /** The mini sidebar's geometry, measured against the rail. */
+  useShelfGeometry(rootRef, snapshot);
+
+  // Folding the column away unmounts the toggle that had focus; hand it to
+  // the rail-side tab that took its place, when that tab is on screen.
+  useEffect(() => {
+    if (libraryOpen) return;
+    libraryTabRef.current?.focus();
+  }, [libraryOpen]);
+
   async function createNote() {
     await flush();
     setError(null);
@@ -600,219 +620,280 @@ export default function DocumentsPage() {
     tree.length === 0;
 
   return (
-    <div className="documents-page">
-      <header className="documents-page__header">
-        <div className="documents-page__intro">
-          <WingEyebrow page="Documents" />
-          <h1 className="stub-page__title">Documents</h1>
-          <p className="stub-page__desc muted">
-            Notes, Ideal State, projects, and doctrine. One file, edited here.
-          </p>
-        </div>
-        {showMenu && open ? (
-          <div className="page-corner" data-testid="documents-page-corner">
-            <DocumentLockBadge locked={locked} />
-            <PageMenu
-              label={menuLabel}
-              testId="note-page-menu"
-              lock={{
-                testId: "note-lock-toggle",
-                locked,
-                busy,
-                label: lockLabel,
-                onToggle: () => void toggleLock(),
-              }}
-              actions={[
-                ...(locked && proposeTarget
-                  ? [
-                      {
-                        testId: "note-propose",
-                        label: "Propose change",
-                        onSelect: () => setProposeOpen(true),
-                      },
-                    ]
-                  : []),
-                ...(open.ref.kind === "library"
-                  ? [
-                      {
-                        testId: "note-delete",
-                        label: "Delete note",
-                        danger: true,
-                        disabled: busy,
-                        onSelect: () => void deleteOpen(),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </div>
-        ) : null}
-      </header>
-
-      {skipped > 0 ? (
-        <p className="form-error" role="status">
-          {skipped} note file(s) could not be read.
-        </p>
-      ) : null}
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {emptyLibrary ? (
-        <p className="muted">No notes yet. Create one with +.</p>
-      ) : null}
-
-      <div className="documents-page__split">
-        <aside className="doc-tree" aria-label="Documents">
-          <div className="doc-tree__bar">
-            <input
-              className="doc-tree__query"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter"
-              aria-label="Filter documents"
-            />
-            <button
-              type="button"
-              className="btn btn-primary doc-tree__new"
-              onClick={() => void createNote()}
-              disabled={busy}
-              aria-label="New note"
-            >
-              +
-            </button>
-          </div>
-          {loading ? (
-            <p className="muted doc-tree__empty">Loading notes…</p>
-          ) : tree.length === 0 ? (
-            <p className="muted doc-tree__empty">
-              {notes.length === 0
-                ? "No notes yet."
-                : "No notes in this area. Unassigned notes stay in Life."}
+    <div
+      ref={rootRef}
+      className={
+        libraryOpen
+          ? "documents-shelf studio-sheet"
+          : "documents-shelf studio-sheet documents-shelf--library-closed"
+      }
+    >
+      <div className="documents-page">
+        <header className="documents-page__header studio-sheet__head">
+          <div className="documents-page__intro">
+            <WingEyebrow page="Documents" />
+            <h1 className="studio-sheet__title">Documents</h1>
+            <p className="studio-sheet__lead">
+              Notes, Ideal State, projects, and doctrine. One file, edited here.
             </p>
-          ) : (
-            tree.map((group) => (
-              <section key={group.id} className="doc-tree__group">
-                <h2 className="doc-tree__label">{group.label}</h2>
-                {group.files.length > 0 ? (
-                  <div className="doc-tree__files">
-                    {group.files.map((file) => (
-                      <button
-                        key={file.key}
-                        type="button"
-                        className={
-                          open?.key === file.key
-                            ? "doc-tree__file is-selected"
-                            : "doc-tree__file"
-                        }
-                        data-kind={file.ref.kind}
-                        onClick={() => void select(file.ref)}
-                      >
-                        {file.title}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  group.areas.map((area) => (
-                    <div key={area.slug} className="doc-tree__area">
-                      <p className="doc-tree__area-name">{area.name}</p>
-                      <div className="doc-tree__files">
-                        {area.files.map((file) => (
-                          <button
-                            key={file.key}
-                            type="button"
-                            className={
-                              open?.key === file.key
-                                ? "doc-tree__file is-selected"
-                                : "doc-tree__file"
-                            }
-                            data-kind={file.ref.kind}
-                            onClick={() => void select(file.ref)}
-                          >
-                            {file.title}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </section>
-            ))
-          )}
-        </aside>
-
-        <div className="doc-editor" onClick={onEditorClick}>
-          {open ? (
-            <>
-              <input
-                className="doc-editor__title"
-                value={title}
-                readOnly={titleReadOnly}
-                aria-label="Title"
-                onChange={(event) => setTitle(event.target.value)}
+          </div>
+          {showMenu && open ? (
+            <div className="page-corner" data-testid="documents-page-corner">
+              <DocumentLockBadge locked={locked} />
+              <PageMenu
+                label={menuLabel}
+                testId="note-page-menu"
+                lock={{
+                  testId: "note-lock-toggle",
+                  locked,
+                  busy,
+                  label: lockLabel,
+                  onToggle: () => void toggleLock(),
+                }}
+                actions={[
+                  ...(locked && proposeTarget
+                    ? [
+                        {
+                          testId: "note-propose",
+                          label: "Propose change",
+                          onSelect: () => setProposeOpen(true),
+                        },
+                      ]
+                    : []),
+                  ...(open.ref.kind === "library"
+                    ? [
+                        {
+                          testId: "note-delete",
+                          label: "Delete note",
+                          danger: true,
+                          disabled: busy,
+                          onSelect: () => void deleteOpen(),
+                        },
+                      ]
+                    : []),
+                ]}
               />
-              {open.ref.kind === "library" ? (
-                <fieldset className="library-tag-picker" disabled={locked}>
-                  <legend className="muted">Areas</legend>
-                  {picker.length === 0 ? (
-                    <span className="muted">
-                      No live areas. Leave unassigned to keep this note in Life.
-                    </span>
-                  ) : (
-                    picker.map((area) => (
-                      <label key={area.slug}>
-                        <input
-                          type="checkbox"
-                          checked={domainSlugs.includes(area.slug)}
-                          disabled={locked}
-                          onChange={(event) => {
-                            setDomainSlugs((current) =>
-                              event.target.checked
-                                ? [...current, area.slug]
-                                : current.filter((slug) => slug !== area.slug),
-                            );
-                          }}
-                        />
-                        {area.meta.name}
-                      </label>
-                    ))
-                  )}
-                </fieldset>
-              ) : null}
-              {locked ? (
-                <p className="muted library-lock-hint">Unlock to edit, or propose a change.</p>
-              ) : null}
-              <div
-                data-testid="doc-editor"
-                data-readonly={locked ? "true" : "false"}
-              >
-                <LiveMarkdownEditor
-                  key={open.key}
-                  value={body}
-                  onChange={setBody}
-                  slug={mediaSlug}
-                  ariaLabel="Document"
-                  readOnly={locked}
-                  resolveWiki={resolveWiki}
-                />
+            </div>
+          ) : null}
+        </header>
+
+        {skipped > 0 ? (
+          <p className="form-error" role="status">
+            {skipped} note file(s) could not be read.
+          </p>
+        ) : null}
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {emptyLibrary ? (
+          <p className="muted">No notes yet. Create one with +.</p>
+        ) : null}
+
+        <div className="documents-page__workspace">
+          <div className="doc-editor" onClick={onEditorClick}>
+            {open ? (
+              <div className="doc-editor__paper">
+                <div className="doc-editor__title-field">
+                  <input
+                    className="doc-editor__title"
+                    value={title}
+                    readOnly={titleReadOnly}
+                    aria-label="Title"
+                    onChange={(event) => setTitle(event.target.value)}
+                  />
+                </div>
+                {open.ref.kind === "library" ? (
+                  <fieldset className="library-tag-picker" disabled={locked}>
+                    <legend className="muted">Areas</legend>
+                    {picker.length === 0 ? (
+                      <span className="muted">
+                        No live areas. Leave unassigned to keep this note in Life.
+                      </span>
+                    ) : (
+                      picker.map((area) => (
+                        <label key={area.slug}>
+                          <input
+                            type="checkbox"
+                            checked={domainSlugs.includes(area.slug)}
+                            disabled={locked}
+                            onChange={(event) => {
+                              setDomainSlugs((current) =>
+                                event.target.checked
+                                  ? [...current, area.slug]
+                                  : current.filter((slug) => slug !== area.slug),
+                              );
+                            }}
+                          />
+                          {area.meta.name}
+                        </label>
+                      ))
+                    )}
+                  </fieldset>
+                ) : null}
+                {locked ? (
+                  <p className="muted library-lock-hint">Unlock to edit, or propose a change.</p>
+                ) : null}
+                <div
+                  className="doc-editor__body"
+                  data-testid="doc-editor"
+                  data-readonly={locked ? "true" : "false"}
+                >
+                  <LiveMarkdownEditor
+                    key={open.key}
+                    value={body}
+                    onChange={setBody}
+                    slug={mediaSlug}
+                    ariaLabel="Document"
+                    readOnly={locked}
+                    resolveWiki={resolveWiki}
+                  />
+                </div>
+                {showDelete && open.ref.kind === "ideal" ? (
+                  <div className="doc-editor__footer">
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      disabled={busy}
+                      onClick={() => void deleteOpen()}
+                    >
+                      Delete document
+                    </button>
+                  </div>
+                ) : null}
               </div>
-              {showDelete && open.ref.kind === "ideal" ? (
+            ) : (
+              <div className="doc-editor__paper doc-editor__paper--empty">
+                <p className="muted doc-editor__blank">Choose a file, or start a note.</p>
+              </div>
+            )}
+          </div>
+
+          <aside
+            className="doc-tree"
+            aria-label="Documents"
+            data-testid="documents-library"
+          >
+            <div className="doc-tree__heading studio-panel__head">
+              <h2 className="doc-tree__library-heading">
                 <button
                   type="button"
-                  className="btn btn-danger"
-                  disabled={busy}
-                  onClick={() => void deleteOpen()}
+                  className="doc-tree__library-toggle"
+                  data-testid="documents-library-toggle"
+                  aria-expanded={libraryOpen}
+                  onClick={() => setLibraryOpen((isOpen) => !isOpen)}
                 >
-                  Delete document
+                  <ChevronRight
+                    size={12}
+                    aria-hidden
+                    className={
+                      libraryOpen
+                        ? "doc-tree__library-caret doc-tree__library-caret--open"
+                        : "doc-tree__library-caret"
+                    }
+                  />
+                  <span>Documents</span>
                 </button>
-              ) : null}
-            </>
-          ) : (
-            <p className="muted doc-editor__blank">Choose a file, or start a note.</p>
-          )}
+              </h2>
+              <Button
+                variant="outline"
+                className="doc-tree__new"
+                onClick={() => void createNote()}
+                disabled={busy}
+                aria-label="New note"
+                title="New note"
+              >
+                + New
+              </Button>
+            </div>
+            {libraryOpen ? (
+              <>
+                <div className="doc-tree__bar">
+                  <input
+                    className="doc-tree__query"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Filter"
+                    aria-label="Filter documents"
+                  />
+                </div>
+                {loading ? (
+                  <p className="muted doc-tree__empty">Loading notes…</p>
+                ) : tree.length === 0 ? (
+                  <p className="muted doc-tree__empty">
+                    {notes.length === 0
+                      ? "No notes yet."
+                      : "No notes in this area. Unassigned notes stay in Life."}
+                  </p>
+                ) : (
+                  tree.map((group) => (
+                    <section key={group.id} className="doc-tree__group">
+                      <h2 className="doc-tree__label">{group.label}</h2>
+                      {group.files.length > 0 ? (
+                        <div className="doc-tree__files">
+                          {group.files.map((file) => (
+                            <button
+                              key={file.key}
+                              type="button"
+                              className={
+                                open?.key === file.key
+                                  ? "doc-tree__file is-selected"
+                                  : "doc-tree__file"
+                              }
+                              data-kind={file.ref.kind}
+                              onClick={() => void select(file.ref)}
+                            >
+                              {file.title}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        group.areas.map((area) => (
+                          <div key={area.slug} className="doc-tree__area">
+                            <p className="doc-tree__area-name">{area.name}</p>
+                            <div className="doc-tree__files">
+                              {area.files.map((file) => (
+                                <button
+                                  key={file.key}
+                                  type="button"
+                                  className={
+                                    open?.key === file.key
+                                      ? "doc-tree__file is-selected"
+                                      : "doc-tree__file"
+                                  }
+                                  data-kind={file.ref.kind}
+                                  onClick={() => void select(file.ref)}
+                                >
+                                  {file.title}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </section>
+                  ))
+                )}
+              </>
+            ) : null}
+          </aside>
         </div>
       </div>
+
+      {!libraryOpen ? (
+        <button
+          ref={libraryTabRef}
+          type="button"
+          className="documents-shelf__tab"
+          data-testid="documents-library-tab"
+          aria-label="Show documents"
+          title="Show documents"
+          onClick={() => setLibraryOpen(true)}
+        >
+          <span>Documents</span>
+        </button>
+      ) : null}
 
       {proposeTarget ? (
         <ProposeChangeDialog
