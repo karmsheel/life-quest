@@ -3,8 +3,9 @@ import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { readOrCreateDoctrineFile } from "./domain-documents.ts";
 import { serializeFrontmatter } from "./frontmatter.ts";
+import { closeDomainSqlite } from "./domain-databases.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
+import { clearVaultPathCache, vaultPaths } from "./paths.ts";
 import {
   AREA_SEEDS,
   BASE_AREA_SLUG,
@@ -485,6 +486,11 @@ export async function deleteDomain(
     const name =
       typeof meta.name === "string" && meta.name.trim() ? meta.name : slug;
 
+    // The area's book goes with the folder: release it first, so a handle does
+    // not keep the file alive (Windows refuses the unlink outright) and the
+    // verified-prefix cache does not vouch for a tree that is about to vanish.
+    closeDomainSqlite(rootPath, slug);
+    clearVaultPathCache();
     await fs.rm(dir, { recursive: true, force: false });
 
     const logRes = await appendLog(paths.root, {

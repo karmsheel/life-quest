@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import {
   HashRouter,
   Navigate,
@@ -10,36 +10,50 @@ import { AppShell } from "@/components/shell/AppShell";
 import { SplashGate } from "@/components/shell/SplashGate";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import { DoctrineEditorPage } from "@/components/doctrine/DoctrineEditorPage";
-import ActPage from "@/pages/ActPage";
-import AboutMePage from "@/pages/AboutMePage";
-import AnalyticsPage from "@/pages/AnalyticsPage";
-import AutomationsPage from "@/pages/AutomationsPage";
-import CustomizationsPage from "@/pages/CustomizationsPage";
-import DailyNotePage from "@/pages/DailyNotePage";
-import DailySchedulePage from "@/pages/DailySchedulePage";
-import BlueprintsPage from "@/pages/BlueprintsPage";
-import ChainPage from "@/pages/ChainPage";
-import ChartPage from "@/pages/ChartPage";
-import DataPage from "@/pages/DataPage";
-import DatabasePage from "@/pages/DatabasePage";
-import PagesPage from "@/pages/PagesPage";
-import PageCanvasPage from "@/pages/PageCanvasPage";
-import DecisionsPage from "@/pages/DecisionsPage";
-import DocumentsPage from "@/pages/DocumentsPage";
-import DreamPage from "@/pages/DreamPage";
-import VisionPage from "@/pages/VisionPage";
-import IdealStatePage from "@/pages/IdealStatePage";
-import ImagesPage from "@/pages/ImagesPage";
-import GoalsPage from "@/pages/GoalsPage";
-import SkillsPage from "@/pages/SkillsPage";
-import ProjectPage from "@/pages/ProjectPage";
-import ProjectsPage from "@/pages/ProjectsPage";
 import HomePage from "@/pages/HomePage";
-import LogPage from "@/pages/LogPage";
-import PersonnelPage from "@/pages/PersonnelPage";
-import SettingsPage from "@/pages/SettingsPage";
-import ReviewPage from "@/pages/ReviewPage";
 import WelcomePage from "@/pages/WelcomePage";
+/**
+ * The first paint's own pages, and everything else.
+ *
+ * `HomePage`, `WelcomePage` and the shell are imported eagerly because they are
+ * what the operator sees before they do anything: a chunk fetch between the
+ * splash and the board would be the one delay this change must not add.
+ *
+ * Every other route is one click away and never on the first screen, so each is
+ * a chunk of its own. The initial bundle used to carry all ~30 pages, including
+ * the review notebook, the Data Studio and Settings — code the launch does not
+ * run. `Suspense fallback={null}` rather than a spinner: the sheet and the page
+ * behind it paint empty for one frame instead of flashing a placeholder, and the
+ * routes that mattered at launch were never lazy.
+ */
+const ActPage = lazy(() => import("@/pages/ActPage"));
+const AboutMePage = lazy(() => import("@/pages/AboutMePage"));
+const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"));
+const AutomationsPage = lazy(() => import("@/pages/AutomationsPage"));
+const CustomizationsPage = lazy(() => import("@/pages/CustomizationsPage"));
+const DailyNotePage = lazy(() => import("@/pages/DailyNotePage"));
+const DailySchedulePage = lazy(() => import("@/pages/DailySchedulePage"));
+const BlueprintsPage = lazy(() => import("@/pages/BlueprintsPage"));
+const ChainPage = lazy(() => import("@/pages/ChainPage"));
+const ChartPage = lazy(() => import("@/pages/ChartPage"));
+const DataPage = lazy(() => import("@/pages/DataPage"));
+const DatabasePage = lazy(() => import("@/pages/DatabasePage"));
+const PagesPage = lazy(() => import("@/pages/PagesPage"));
+const PageCanvasPage = lazy(() => import("@/pages/PageCanvasPage"));
+const DecisionsPage = lazy(() => import("@/pages/DecisionsPage"));
+const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
+const DreamPage = lazy(() => import("@/pages/DreamPage"));
+const VisionPage = lazy(() => import("@/pages/VisionPage"));
+const IdealStatePage = lazy(() => import("@/pages/IdealStatePage"));
+const ImagesPage = lazy(() => import("@/pages/ImagesPage"));
+const GoalsPage = lazy(() => import("@/pages/GoalsPage"));
+const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
+const ProjectPage = lazy(() => import("@/pages/ProjectPage"));
+const ProjectsPage = lazy(() => import("@/pages/ProjectsPage"));
+const LogPage = lazy(() => import("@/pages/LogPage"));
+const PersonnelPage = lazy(() => import("@/pages/PersonnelPage"));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const ReviewPage = lazy(() => import("@/pages/ReviewPage"));
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { DecisionInboxAutoOpen } from "@/components/decisions/DecisionInboxAutoOpen";
 import { QuickJournalSheet } from "@/components/notes/QuickJournalSheet";
@@ -100,112 +114,118 @@ function AppRoutes() {
 
   return (
     <PageCoverProvider covered={sheetOverBackground}>
-      <Routes location={background}>
-        <Route path="/welcome" element={<WelcomePage />} />
-        <Route
-          element={
-            <RequireVault>
-              <AppShell />
-            </RequireVault>
-          }
-        >
-          <Route path="/home" element={<HomePage />} />
-          <Route path="/data" element={<DataPage />} />
-          <Route path="/data/:slug/:dbId" element={<DatabasePage />} />
-          <Route path="/pages" element={<PagesPage />} />
-          <Route path="/pages/:slug/:pageId" element={<PageCanvasPage />} />
+      {/* Every route below the launch screen is a lazy chunk, so the tree needs
+          one boundary. `fallback={null}` keeps the pane empty for the frame or
+          two a chunk takes instead of flashing a placeholder over a page the
+          operator can already see. */}
+      <Suspense fallback={null}>
+        <Routes location={background}>
+          <Route path="/welcome" element={<WelcomePage />} />
           <Route
-            path="/domains"
-            element={<Navigate to="/settings?tab=domains" replace />}
-          />
-          <Route path="/chain" element={<ChainPage />} />
-          <Route path="/dream" element={<DreamPage />} />
+            element={
+              <RequireVault>
+                <AppShell />
+              </RequireVault>
+            }
+          >
+            <Route path="/home" element={<HomePage />} />
+            <Route path="/data" element={<DataPage />} />
+            <Route path="/data/:slug/:dbId" element={<DatabasePage />} />
+            <Route path="/pages" element={<PagesPage />} />
+            <Route path="/pages/:slug/:pageId" element={<PageCanvasPage />} />
+            <Route
+              path="/domains"
+              element={<Navigate to="/settings?tab=domains" replace />}
+            />
+            <Route path="/chain" element={<ChainPage />} />
+            <Route path="/dream" element={<DreamPage />} />
+            <Route
+              path="/dream/:slug/:kind"
+              element={<DoctrineEditorPage backTo="/dream" />}
+            />
+            <Route path="/vision" element={<VisionPage />} />
+            <Route
+              path="/vision/:slug/:kind"
+              element={<DoctrineEditorPage backTo="/vision" />}
+            />
+            <Route path="/ideal-state" element={<IdealStatePage />} />
+            <Route path="/images" element={<ImagesPage />} />
+            <Route path="/goals" element={<GoalsPage />} />
+            <Route path="/skills" element={<SkillsPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:id" element={<ProjectPage />} />
+            <Route path="/chart" element={<ChartPage />} />
+            <Route path="/blueprints" element={<BlueprintsPage />} />
+            <Route
+              path="/blueprints/:slug/:kind"
+              element={<DoctrineEditorPage backTo="/blueprints" />}
+            />
+            {/* The Plan page's old address. Pins and stored page links kept it
+                alive; the redirect keeps them working without the old route. */}
+            <Route path="/track" element={<Navigate to="/blueprints" replace />} />
+            <Route
+              path="/track/:slug/:kind"
+              element={<Navigate to="/blueprints" replace />}
+            />
+            <Route path="/act" element={<ActPage />} />
+            {/* The journal's full page — the editor, the pager and the earlier
+                notes — is a page inside Documents now, and its address says so.
+                The shelf's Daily Journal row is quick access to the day: its
+                `/notes/focus` address is a sheet path, so the page the operator
+                was on stays behind the paper and closing returns to it. This
+                route is the cold-start fallback for that address — nothing is
+                remembered behind it, so the day's own focus mode opens over the
+                journal instead of a blank pane. */}
+            <Route path="/documents/daily-journal" element={<DailyNotePage />} />
+            {/* The note about the operator, where documents live: it used to be
+                a Settings tab, and a page inside Documents is both easier to find
+                and the shape every other piece of writing in the vault has. */}
+            <Route path="/documents/about-me" element={<AboutMePage />} />
+            <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
+            {/* The journal's old address. Pins, chat context and stored page links
+                kept /notes alive; the redirect keeps them working. */}
+            <Route
+              path="/notes"
+              element={<Navigate to="/documents/daily-journal" replace />}
+            />
+            <Route path="/automations" element={<AutomationsPage />} />
+            <Route path="/customizations" element={<CustomizationsPage />} />
+            {/* The old address. Pins and bookmarks kept /extensions alive; the
+                redirect keeps them working without keeping the old name in the UI. */}
+            <Route path="/extensions" element={<Navigate to="/customizations" replace />} />
+            <Route path="/daily" element={<DailySchedulePage />} />
+            {/* The literal route sits beside the cadence parameter; React Router
+                ranks the static segment higher, so /review/analytics is the
+                matrix and never the "analytics" cadence. */}
+            <Route path="/review/analytics" element={<AnalyticsPage />} />
+            <Route path="/review/:cadence" element={<ReviewPage />} />
+            <Route path="/documents" element={<DocumentsPage />} />
+            <Route path="/decisions" element={<DecisionsPage />} />
+            <Route path="/log" element={<LogPage />} />
+            <Route path="/personnel" element={<PersonnelPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
           <Route
-            path="/dream/:slug/:kind"
-            element={<DoctrineEditorPage backTo="/dream" />}
+            path="/"
+            element={<Navigate to={snapshot ? "/home" : "/welcome"} replace />}
           />
-          <Route path="/vision" element={<VisionPage />} />
           <Route
-            path="/vision/:slug/:kind"
-            element={<DoctrineEditorPage backTo="/vision" />}
+            path="*"
+            element={<Navigate to={snapshot ? "/home" : "/welcome"} replace />}
           />
-          <Route path="/ideal-state" element={<IdealStatePage />} />
-          <Route path="/images" element={<ImagesPage />} />
-          <Route path="/goals" element={<GoalsPage />} />
-          <Route path="/skills" element={<SkillsPage />} />
-          <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/projects/:id" element={<ProjectPage />} />
-          <Route path="/chart" element={<ChartPage />} />
-          <Route path="/blueprints" element={<BlueprintsPage />} />
-          <Route
-            path="/blueprints/:slug/:kind"
-            element={<DoctrineEditorPage backTo="/blueprints" />}
-          />
-          {/* The Plan page's old address. Pins and stored page links kept it
-              alive; the redirect keeps them working without the old route. */}
-          <Route path="/track" element={<Navigate to="/blueprints" replace />} />
-          <Route
-            path="/track/:slug/:kind"
-            element={<Navigate to="/blueprints" replace />}
-          />
-          <Route path="/act" element={<ActPage />} />
-          {/* The journal's full page — the editor, the pager and the earlier
-              notes — is a page inside Documents now, and its address says so.
-              The shelf's Daily Journal row is quick access to the day: its
-              `/notes/focus` address is a sheet path, so the page the operator
-              was on stays behind the paper and closing returns to it. This
-              route is the cold-start fallback for that address — nothing is
-              remembered behind it, so the day's own focus mode opens over the
-              journal instead of a blank pane. */}
-          <Route path="/documents/daily-journal" element={<DailyNotePage />} />
-          {/* The note about the operator, where documents live: it used to be
-              a Settings tab, and a page inside Documents is both easier to find
-              and the shape every other piece of writing in the vault has. */}
-          <Route path="/documents/about-me" element={<AboutMePage />} />
-          <Route path="/notes/focus" element={<DailyNotePage initialFocus />} />
-          {/* The journal's old address. Pins, chat context and stored page links
-              kept /notes alive; the redirect keeps them working. */}
-          <Route
-            path="/notes"
-            element={<Navigate to="/documents/daily-journal" replace />}
-          />
-          <Route path="/automations" element={<AutomationsPage />} />
-          <Route path="/customizations" element={<CustomizationsPage />} />
-          {/* The old address. Pins and bookmarks kept /extensions alive; the
-              redirect keeps them working without keeping the old name in the UI. */}
-          <Route path="/extensions" element={<Navigate to="/customizations" replace />} />
-          <Route path="/daily" element={<DailySchedulePage />} />
-          {/* The literal route sits beside the cadence parameter; React Router
-              ranks the static segment higher, so /review/analytics is the
-              matrix and never the "analytics" cadence. */}
-          <Route path="/review/analytics" element={<AnalyticsPage />} />
-          <Route path="/review/:cadence" element={<ReviewPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
-          <Route path="/decisions" element={<DecisionsPage />} />
-          <Route path="/log" element={<LogPage />} />
-          <Route path="/personnel" element={<PersonnelPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Route>
-        <Route
-          path="/"
-          element={<Navigate to={snapshot ? "/home" : "/welcome"} replace />}
-        />
-        <Route
-          path="*"
-          element={<Navigate to={snapshot ? "/home" : "/welcome"} replace />}
-        />
-      </Routes>
-      {sheetOverBackground && sheet === "settings" ? <SettingsPage /> : null}
-      {sheetOverBackground && sheet === "decisions" ? <DecisionsPage /> : null}
-      {/* The shelf's Daily Journal: today's note as a page of paper over the
-          page the operator was on. It is drawn here, above the routes, so
-          opening it is quick access rather than a navigation — the background
-          stays exactly where it was, and closing hands it back. */}
-      {sheetOverBackground && sheet === "focus" ? <QuickJournalSheet /> : null}
-      {/* Inside the router and the vault, outside every page: a filing has to be
-          able to open the inbox from wherever the operator happens to be, and
-          the sheet it opens must sit over the page they were already reading. */}
-      <DecisionInboxAutoOpen />
+        </Routes>
+        {sheetOverBackground && sheet === "settings" ? <SettingsPage /> : null}
+        {sheetOverBackground && sheet === "decisions" ? <DecisionsPage /> : null}
+        {/* The shelf's Daily Journal: today's note as a page of paper over the
+            page the operator was on. It is drawn here, above the routes, so
+            opening it is quick access rather than a navigation — the background
+            stays exactly where it was, and closing hands it back. */}
+        {sheetOverBackground && sheet === "focus" ? <QuickJournalSheet /> : null}
+        {/* Inside the router and the vault, outside every page: a filing has to be
+            able to open the inbox from wherever the operator happens to be, and
+            the sheet it opens must sit over the page they were already reading. */}
+        <DecisionInboxAutoOpen />
+      </Suspense>
     </PageCoverProvider>
   );
 }

@@ -189,6 +189,38 @@ export async function assertSafeVaultWrite(rootPath: string, targetPath: string)
 }
 
 /**
+ * How long a verified component stays verified, and how many are remembered.
+ *
+ * The walk below runs on EVERY path a builder hands back, and a burst of reads
+ * (a board of cards, a loop over domains, a page of Decisions) rebuilds the same
+ * few prefixes hundreds of times — hundreds of `lstatSync` calls on the main
+ * process's only thread, which is time the operator's click is waiting on.
+ *
+ * Two seconds is the compromise the design asks for: long enough to absorb a
+ * burst, short enough that a directory that became a symlink is refused almost
+ * immediately. The window is a *performance* bound, never a security one that
+ * a caller could widen: a hit only skips an `lstat` for a path that was already
+ * walked and found to be a real directory.
+ */
+const VERIFIED_COMPONENT_TTL_MS = 2_000;
+/** Bounded so a vault with thousands of folders cannot grow this map forever. */
+const VERIFIED_COMPONENT_CAP = 2_048;
+
+/** Path → expiry timestamp (epoch ms), for components verified as non-symlinks. */
+const verifiedComponents = new Map<string, number>();
+
+/**
+ * Forget every verified component.
+ *
+ * Called on vault switch/close and before destructive file work: after a folder
+ * tree is deleted or replaced, a remembered prefix says nothing true about what
+ * is on disk now, and the next walk must look again.
+ */
+export function clearVaultPathCache(): void {
+  verifiedComponents.clear();
+}
+
+/**
  * Synchronous belt to `assertPhysicalContainment`'s braces.
  *
  * The path builders below are synchronous by contract (they are called from
@@ -199,11 +231,20 @@ export async function assertSafeVaultWrite(rootPath: string, targetPath: string)
  * first link it finds. That closes the sinks that build a path and never ask the
  * async guard, including destructive ones (`deleteDomain`'s recursive rm through
  * a symlinked `domains/`).
+ *
+ * A component that lstat says is a real directory (or file) is remembered for
+ * `VERIFIED_COMPONENT_TTL_MS`, so the same prefix is not re-walked on every
+ * builder call inside one burst. `ENOENT` and symlink hits are never cached:
+ * the first means the rest is about to be created, and the second is a refusal
+ * that has to be made every time.
  */
 function assertNoSymlinkComponentsSync(rootPath: string, segments: readonly string[]): void {
+  const now = Date.now();
   let current = rootPath;
   for (const segment of segments) {
     current = path.join(current, segment);
+    const verifiedUntil = verifiedComponents.get(current);
+    if (verifiedUntil !== undefined && verifiedUntil > now) continue;
     let stat: import("node:fs").Stats;
     try {
       stat = fsSync.lstatSync(current);
@@ -214,6 +255,8 @@ function assertNoSymlinkComponentsSync(rootPath: string, segments: readonly stri
     if (stat.isSymbolicLink()) {
       throw new VaultSymlinkError(`Vault path contains a symlink: ${current}`);
     }
+    if (verifiedComponents.size >= VERIFIED_COMPONENT_CAP) verifiedComponents.clear();
+    verifiedComponents.set(current, now + VERIFIED_COMPONENT_TTL_MS);
   }
 }
 

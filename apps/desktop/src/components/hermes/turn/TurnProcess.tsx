@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import {
   currentActivity,
@@ -28,7 +28,12 @@ import { ToolRunGroup } from "./ToolRunGroup";
  * The answer bubble is outside this component entirely: the reply is never
  * behind a disclosure.
  */
-export function TurnProcess({
+/**
+ * Memoised: the work log of a turn that has settled cannot change, and a
+ * timeline of a hundred turns must not re-render every fold because the live
+ * turn received a token. `turn` is the only prop that moves.
+ */
+export const TurnProcess = memo(function TurnProcess({
   turn,
   open,
   capabilities,
@@ -103,7 +108,7 @@ export function TurnProcess({
       ) : null}
     </div>
   );
-}
+});
 
 function ProcessBlock({
   block,

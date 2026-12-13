@@ -12,6 +12,17 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - dist-phone/**/*
+# The window icon at runtime. `build/` lives outside app.asar, so the packaged
+# app gets its own copy beside the executable: a taskbar button whose AUMID
+# resolves to no registered shortcut — a copy run from the portable zip, or one
+# pinned before the installer's Start Menu shortcut existed — falls back to the
+# shell's generic "unknown application" glyph unless the window carries an icon
+# itself. Stamped exe icons cannot cover that; a window icon can.
+extraResources:
+  - from: build/icon.ico
+    to: icon.ico
+  - from: build/icon.png
+    to: icon.png
 asar: true
 npmRebuild: false
 forceCodeSigning: false

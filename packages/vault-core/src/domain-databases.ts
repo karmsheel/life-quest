@@ -140,21 +140,101 @@ export async function readRegistry(
 }
 
 /**
- * Open the domain database.
+ * A domain's SQLite book, kept open for the life of the vault.
+ *
+ * Every row read, every row write and every dashboard card query used to open
+ * its own `DatabaseSync`, run `PRAGMA journal_mode=WAL` and `CREATE TABLE`, query
+ * once, and close — three full connection setups per card repaint. A board of
+ * eight cards therefore paid twenty-four opens for eight queries, and each open
+ * took the WAL header lock. On this process's only thread that is the pause the
+ * operator feels when the sheet repaints.
+ *
+ * So the handles are pooled by resolved `sqlitePath`. Two connections per book,
+ * never one: a read-write handle for the row API, and a read-only handle for the
+ * view/script readers, which must never create a missing file and must never see
+ * a half-applied transaction.
+ *
+ * The pool is keyed on the absolute path, so a second vault is a second entry
+ * rather than a surprise; `closeAllDomainSqlites` drops them when the vault
+ * changes, and `closeDomainSqlite` when one domain's book is about to be deleted
+ * or overwritten.
+ *
+ * The symlink and containment guards run ONCE, on the cache miss that actually
+ * opens the file. A pooled handle already points at the inode those guards
+ * cleared, so re-walking the path on every query would add the syscalls back
+ * without adding a check: nothing can retarget an open descriptor.
+ */
+type DomainSqliteEntry = {
+  /** The row API's connection: creates the file and the `rows` table on demand. */
+  readWrite: DatabaseSync | null;
+  /** The view/script reader's connection: opened only when the file already exists. */
+  readOnly: DatabaseSync | null;
+};
+
+const domainSqlites = new Map<string, DomainSqliteEntry>();
+
+function closeEntry(entry: DomainSqliteEntry): void {
+  for (const handle of [entry.readOnly, entry.readWrite]) {
+    if (!handle) continue;
+    try {
+      handle.close();
+    } catch {
+      // Already closed: nothing left to release.
+    }
+  }
+}
+
+/**
+ * Release one domain's handles, before the file is deleted or replaced.
+ *
+ * Windows will not unlink a file another handle holds, and a restore that
+ * replaces `domain.sqlite` under an open connection would keep writing into the
+ * unlinked inode. Both are why this is called *before* the destructive step.
+ */
+export function closeDomainSqlite(root: string, slug: string): void {
+  let sqlitePath: string;
+  try {
+    sqlitePath = vaultPaths(root).domainSqlite(slug);
+  } catch {
+    return; // An unparseable slug names no book this pool could hold.
+  }
+  const entry = domainSqlites.get(sqlitePath);
+  if (!entry) return;
+  domainSqlites.delete(sqlitePath);
+  closeEntry(entry);
+}
+
+/** Release every open book: a vault switch/close, or the app quitting. */
+export function closeAllDomainSqlites(): void {
+  for (const entry of domainSqlites.values()) closeEntry(entry);
+  domainSqlites.clear();
+}
+
+/**
+ * The pooled read-write handle, opening it on first use.
  *
  * The caller passes the vault root and slug (not a pre-built path) so this can
  * verify the file physically sits inside the vault before SQLite touches it: a
  * `domain.sqlite` symlinked at an outside database used to mean a plain
  * `listRows` ran `PRAGMA journal_mode=WAL` and `CREATE TABLE` against a file
- * outside the vault. `readOnly` is used by the view/script readers; this is the
- * read-write connection the row API needs.
+ * outside the vault. The read-only reader is `openDomainSqliteReadOnly`.
+ *
+ * `PRAGMA synchronous=NORMAL` is the WAL-mode pairing: a committed transaction
+ * survives a process crash, and an OS crash costs the last commit rather than
+ * this app never finishing a query. `busy_timeout` keeps a concurrent reader
+ * (the pooled read-only handle, or a rig's own connection) from turning a
+ * millisecond of write lock into an immediate SQLITE_BUSY.
  */
-async function openSqlite(root: string, slug: string): Promise<DatabaseSync> {
+export async function openDomainSqlite(root: string, slug: string): Promise<DatabaseSync> {
   const sqlitePath = vaultPaths(root).domainSqlite(slug);
+  const cached = domainSqlites.get(sqlitePath);
+  if (cached?.readWrite) return cached.readWrite;
   await assertPhysicalContainment(root, sqlitePath, "write");
   await assertNoSymlinkLeaf(sqlitePath);
   const db = new DatabaseSync(sqlitePath);
   db.exec("PRAGMA journal_mode=WAL;");
+  db.exec("PRAGMA synchronous=NORMAL;");
+  db.exec("PRAGMA busy_timeout=5000;");
   db.exec(`CREATE TABLE IF NOT EXISTS rows (
     database_id TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -163,6 +243,35 @@ async function openSqlite(root: string, slug: string): Promise<DatabaseSync> {
     cells TEXT NOT NULL,
     PRIMARY KEY (database_id, id)
   );`);
+  domainSqlites.set(sqlitePath, { ...(cached ?? { readOnly: null }), readWrite: db });
+  return db;
+}
+
+/**
+ * The pooled read-only handle, for a view or a script block.
+ *
+ * A read must never create the file, so this refuses ENOENT the way the callers
+ * did and opens `readOnly: true` — SQLite itself then refuses anything that would
+ * write. The guards run on the miss, so a symlinked book is still refused before
+ * it is read, exactly as when every query opened its own connection.
+ */
+export async function openDomainSqliteReadOnly(
+  root: string,
+  slug: string,
+): Promise<DatabaseSync | null> {
+  const sqlitePath = vaultPaths(root).domainSqlite(slug);
+  const cached = domainSqlites.get(sqlitePath);
+  if (cached?.readOnly) return cached.readOnly;
+  await assertPhysicalContainment(root, sqlitePath, "read");
+  await assertNoSymlinkLeaf(sqlitePath);
+  try {
+    await fs.access(sqlitePath);
+  } catch {
+    return null; // No book yet: the caller answers "nothing", never a new file.
+  }
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  db.exec("PRAGMA busy_timeout=5000;");
+  domainSqlites.set(sqlitePath, { ...(cached ?? { readWrite: null }), readOnly: db });
   return db;
 }
 
@@ -280,9 +389,9 @@ export async function createDatabase(
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
     });
 
-    // Open sqlite to create rows table
-    const sqlite = await openSqlite(root, slug);
-    sqlite.close();
+    // Open the book so the rows table exists before the first row write; the
+    // pooled handle then stays open for the life of the vault.
+    await openDomainSqlite(root, slug);
 
     // Cache dir
     await fs.mkdir(paths.cacheDir, { recursive: true });
@@ -791,8 +900,8 @@ export async function listRows(
       opts?.offset !== undefined && Number.isInteger(opts.offset) && opts.offset > 0
         ? opts.offset
         : 0;
-    const sqlite = await openSqlite(root, slug);
-    try {
+    const sqlite = await openDomainSqlite(root, slug);
+    {
       // Deterministic order, always: paged and unpaged reads must agree.
       const base =
         "SELECT id, database_id, created_at, updated_at, cells FROM rows " +
@@ -816,8 +925,6 @@ export async function listRows(
         cells: JSON.parse(r.cells),
       }));
       return { ok: true, value: result };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -843,14 +950,12 @@ export async function countRows(
     } catch {
       return { ok: true, value: 0 };
     }
-    const sqlite = await openSqlite(root, slug);
-    try {
+    const sqlite = await openDomainSqlite(root, slug);
+    {
       const row = sqlite
         .prepare("SELECT COUNT(*) AS n FROM rows WHERE database_id = ?")
         .get(dbId) as { n: number } | undefined;
       return { ok: true, value: row?.n ?? 0 };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -872,8 +977,8 @@ export async function getRow(
     } catch {
       return { ok: false, error: `Row not found: ${rowId}` };
     }
-    const sqlite = await openSqlite(root, slug);
-    try {
+    const sqlite = await openDomainSqlite(root, slug);
+    {
       const stmt = sqlite.prepare(
         "SELECT id, database_id, created_at, updated_at, cells FROM rows WHERE database_id = ? AND id = ?",
       );
@@ -892,8 +997,6 @@ export async function getRow(
           cells: JSON.parse(r.cells),
         },
       };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1153,7 +1256,7 @@ export async function updateRowCellsBulk(
     if (updates.length === 0) return { ok: true, value: { updated: 0 } };
     const paths = vaultPaths(root);
     await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
-    const sqlite = await openSqlite(root, slug);
+    const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
       const stmt = sqlite.prepare(
@@ -1174,8 +1277,6 @@ export async function updateRowCellsBulk(
         // The transaction is already closed.
       }
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1206,8 +1307,8 @@ export async function upsertRow(
     const id = input.id ?? randomUUID();
     const now = new Date().toISOString();
 
-    const sqlite = await openSqlite(root, slug);
-    try {
+    const sqlite = await openDomainSqlite(root, slug);
+    {
       // Check if row exists
       const existing = sqlite
         .prepare("SELECT created_at FROM rows WHERE database_id = ? AND id = ?")
@@ -1235,8 +1336,6 @@ export async function upsertRow(
             : {}),
         },
       };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1265,7 +1364,7 @@ export async function insertRows(
     }
 
     const now = new Date().toISOString();
-    const sqlite = await openSqlite(root, slug);
+    const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
       const existing = sqlite.prepare(
@@ -1300,8 +1399,6 @@ export async function insertRows(
         // The transaction is already closed.
       }
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1366,7 +1463,7 @@ export async function insertMovedRows(
     }
 
     await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
-    const sqlite = await openSqlite(root, slug);
+    const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
       const countStmt = sqlite.prepare("SELECT COUNT(*) AS n FROM rows WHERE database_id = ?");
@@ -1413,8 +1510,6 @@ export async function insertMovedRows(
         // The transaction is already closed.
       }
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1430,8 +1525,8 @@ export async function deleteRow(
   try {
     const paths = vaultPaths(root);
     await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
-    const sqlite = await openSqlite(root, slug);
-    try {
+    const sqlite = await openDomainSqlite(root, slug);
+    {
       const info = sqlite
         .prepare("DELETE FROM rows WHERE database_id = ? AND id = ?")
         .run(dbId, rowId);
@@ -1439,8 +1534,6 @@ export async function deleteRow(
         return { ok: false, error: `Row not found: ${rowId}` };
       }
       return { ok: true, value: { id: rowId } };
-    } finally {
-      sqlite.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1492,14 +1585,12 @@ export async function deleteDatabase(
         hasSqlite = false;
       }
       if (hasSqlite) {
-        const sqlite = await openSqlite(root, slug);
-        try {
+        const sqlite = await openDomainSqlite(root, slug);
+        {
           const info = sqlite
             .prepare("DELETE FROM rows WHERE database_id = ?")
             .run(dbId);
           rowCount = Number(info.changes ?? 0);
-        } finally {
-          sqlite.close();
         }
       }
 

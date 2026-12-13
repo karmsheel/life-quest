@@ -1517,7 +1517,10 @@ async function applyViewDecision(
     rootPath,
     decision.target.domainSlug,
     spec as Parameters<typeof saveView>[2],
-    { id: decision.target.viewId || undefined },
+    // Fort-Knox AGENT-09: the approved write names the principal that proposed
+    // it. `saveView` defaults to the operator when `actor` is absent, which
+    // would make an agent's approved card look like the operator's own typing.
+    { id: decision.target.viewId || undefined, actor: decision.actor ?? undefined },
   );
   if (!save.ok) return { ok: false, error: save.error, terminal: false };
 

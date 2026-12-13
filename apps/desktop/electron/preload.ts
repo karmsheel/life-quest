@@ -257,6 +257,9 @@ const lifequest = {
     ipcRenderer.invoke("view:run", slug, spec) as Promise<Result<unknown>>,
   viewRunSaved: (slug: string, viewId: string) =>
     ipcRenderer.invoke("view:runSaved", slug, viewId) as Promise<Result<unknown>>,
+  // One card repaint in one round trip: the view, its run and the database meta.
+  viewRunSavedWithMeta: (slug: string, viewId: string) =>
+    ipcRenderer.invoke("view:runSavedWithMeta", slug, viewId) as Promise<Result<unknown>>,
   // The composer's receipt: a picture the operator attached is promoted into
   // the finance file store, so the turn that follows carries the receipt.
   receiptPromote: (input: { id: string }) =>

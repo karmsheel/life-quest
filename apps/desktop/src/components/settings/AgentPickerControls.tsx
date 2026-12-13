@@ -29,7 +29,7 @@ import {
  * the words, the "custom carries its recipe" rule and the test ids cannot drift
  * between the full panel and the card.
  *
- * The mode row names the three shipped modes — presets over the four axes — and
+ * The mode row names the four shipped modes — presets over the four axes — and
  * `custom`, the author's own point in the same space. A mode is *data, never
  * code*: every axis is a closed enum the renderer already knows how to draw, so
  * a theme can be wrong about the picker's look but can never ship a stylesheet,
@@ -269,7 +269,7 @@ export function AgentPickerControls({
             {controlled ? (
               <>
                 The dock&rsquo;s agent picker, as the file&rsquo;s{" "}
-                <code>chrome.agentPicker</code>: one of three shipped modes, or
+                <code>chrome.agentPicker</code>: one of four shipped modes, or
                 your own combination of four closed axes — data the renderer
                 already draws, never code. The studio paints the draft, so the
                 picker in the dock behind changes as you pick; that is the
@@ -277,7 +277,7 @@ export function AgentPickerControls({
               </>
             ) : (
               <>
-                A theme proposes the dock&rsquo;s agent picker — one of three
+                A theme proposes the dock&rsquo;s agent picker — one of four
                 shipped modes, or a combination of four closed axes, which is
                 data, never code. A pick marked &ldquo;yours&rdquo; outranks the
                 theme and survives swapping it; <strong>Reset to theme</strong>{" "}

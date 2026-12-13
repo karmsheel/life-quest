@@ -1,8 +1,12 @@
 import fs from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { assertPhysicalContainment, vaultPaths, assertSafeSegment } from "./paths.ts";
+import {
+  assertPhysicalContainment,
+  clearVaultPathCache,
+  vaultPaths,
+  assertSafeSegment,
+} from "./paths.ts";
 import {
   DATABASE_COLUMN_TYPES,
   DATABASE_SOT_MODES,
@@ -16,9 +20,11 @@ import {
   type Result,
 } from "./types.ts";
 import {
+  closeDomainSqlite,
   countRows,
   isDomainLive,
   listRows,
+  openDomainSqlite,
   readRegistry,
   validateCells,
 } from "./domain-databases.ts";
@@ -31,6 +37,10 @@ export async function exportDomainBooks(
     if (!(await isDomainLive(root, slug))) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
+    // Reading the books closes the open handles first: an export is usually the
+    // step before an operator moves or restores the folder, and a file a
+    // connection still holds is a file they cannot touch on Windows.
+    closeDomainSqlite(root, slug);
     const paths = vaultPaths(root);
     const registryPath = paths.domainRegistry(slug);
     const registry = await readRegistry(registryPath);
@@ -320,7 +330,10 @@ export async function restoreDomainBooks(
       }
     }
 
-    // Close + unlink sqlite + wal + shm if present
+    // The book is about to be replaced on disk: release the pool's handles first,
+    // or Windows refuses the unlink and a POSIX unlink leaves the old inode open
+    // underneath the connection that is still holding it.
+    closeDomainSqlite(root, slug);
     for (const p of [sqlitePath, walPath, shmPath]) {
       try {
         await fs.unlink(p);
@@ -328,18 +341,12 @@ export async function restoreDomainBooks(
         // may not exist
       }
     }
+    // The tree below this domain just changed shape; verified prefixes are stale.
+    clearVaultPathCache();
 
-    // Recreate sqlite with the rows table
-    const sqlite = new DatabaseSync(sqlitePath);
-    sqlite.exec("PRAGMA journal_mode=WAL;");
-    sqlite.exec(`CREATE TABLE IF NOT EXISTS rows (
-      database_id TEXT NOT NULL,
-      id TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      cells TEXT NOT NULL,
-      PRIMARY KEY (database_id, id)
-    );`);
+    // Recreate the book with the rows table, through the pool, so the handle
+    // that inserts the restored rows is the one the rest of the app will use.
+    const sqlite = await openDomainSqlite(root, slug);
 
     // Write updated registry
     await assertPhysicalContainment(root, registryPath, "write");
@@ -362,7 +369,6 @@ export async function restoreDomainBooks(
         restored++;
       }
     }
-    sqlite.close();
 
     const databaseCount = exported.length;
     await appendLog(root, {

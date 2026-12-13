@@ -10,6 +10,7 @@ import {
   getDatabase,
   isDomainLive,
   listRows,
+  openDomainSqlite,
   saveDatabaseFile,
   upsertRow,
 } from "./domain-databases.ts";
@@ -165,9 +166,19 @@ function splitCsvLine(line: string): string[] {
   return out;
 }
 
-async function ensureIngestTables(sqlitePath: string): Promise<void> {
-  const db = new DatabaseSync(sqlitePath);
-  try {
+/**
+ * Connections whose ingest tables this process has already created.
+ *
+ * The connection is the pool's now (`domain-databases.ts`), so it outlives a
+ * single call: `CREATE TABLE IF NOT EXISTS` still parses and plans on every
+ * statement, and a batch is staged, edited, accepted and rejected through
+ * separate calls. A WeakSet makes the DDL a once-per-connection cost.
+ */
+const ingestTablesReady = new WeakSet<DatabaseSync>();
+
+function ensureIngestTables(db: DatabaseSync): void {
+  if (ingestTablesReady.has(db)) return;
+  {
     db.exec(`CREATE TABLE IF NOT EXISTS ingest_batches (
       id TEXT PRIMARY KEY,
       database_id TEXT NOT NULL,
@@ -191,9 +202,8 @@ async function ensureIngestTables(sqlitePath: string): Promise<void> {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );`);
-  } finally {
-    db.close();
   }
+  ingestTablesReady.add(db);
 }
 
 async function readMappingFile(
@@ -271,11 +281,15 @@ export async function lookupExternalId(
   });
 }
 
+/**
+ * The pooled read-write handle with the ingest tables in place.
+ *
+ * The handle — and its WAL mode — is the pool's; this only guarantees the two
+ * ingest tables exist on it.
+ */
 async function openIngestSqlite(root: string, slug: string): Promise<DatabaseSync> {
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
-  await ensureIngestTables(sqlitePath);
-  const db = new DatabaseSync(sqlitePath);
-  db.exec("PRAGMA journal_mode=WAL;");
+  const db = await openDomainSqlite(root, slug);
+  ensureIngestTables(db);
   return db;
 }
 
@@ -453,7 +467,7 @@ export async function ingestFile(
 
       // Persist batch + rows to sqlite
       const sqlite = await openIngestSqlite(root, slug);
-      try {
+      {
         sqlite.prepare(
           "INSERT INTO ingest_batches (id, database_id, mapping_id, file_id, file_rel_path, source_kind, fingerprint, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).run(
@@ -484,8 +498,6 @@ export async function ingestFile(
             r.updatedAt,
           );
         }
-      } finally {
-        sqlite.close();
       }
 
       return { ok: true, value: { kind: "staged", batch, rows } };
@@ -532,7 +544,7 @@ export async function ingestFile(
       createdAt: now,
     };
     const sqlite = await openIngestSqlite(root, slug);
-    try {
+    {
       sqlite.prepare(
         "INSERT INTO ingest_batches (id, database_id, mapping_id, file_id, file_rel_path, source_kind, fingerprint, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       ).run(
@@ -546,8 +558,6 @@ export async function ingestFile(
         "awaiting-mapping",
         now,
       );
-    } finally {
-      sqlite.close();
     }
 
     return {
@@ -681,9 +691,8 @@ export async function listIngestBatches(
     } catch {
       return { ok: true, value: [] };
     }
-    await ensureIngestTables(sqlitePath);
-    const db = new DatabaseSync(sqlitePath);
-    try {
+    const db = await openIngestSqlite(root, slug);
+    {
       const rows = databaseId
         ? (db.prepare("SELECT id, database_id, mapping_id, file_id, file_rel_path, source_kind, fingerprint, status, created_at FROM ingest_batches WHERE database_id = ?").all(databaseId) as Array<{
             id: string;
@@ -721,8 +730,6 @@ export async function listIngestBatches(
       }));
       batches.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       return { ok: true, value: batches };
-    } finally {
-      db.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -741,9 +748,8 @@ export async function listIngestRows(
     } catch {
       return { ok: true, value: [] };
     }
-    await ensureIngestTables(sqlitePath);
-    const db = new DatabaseSync(sqlitePath);
-    try {
+    const db = await openIngestSqlite(root, slug);
+    {
       const rows = db.prepare(
         "SELECT id, batch_id, cells, source_cells, external_id, provenance, duplicate, status, created_at, updated_at FROM ingest_rows WHERE batch_id = ?",
       ).all(batchId) as Array<{
@@ -772,8 +778,6 @@ export async function listIngestRows(
       }));
       result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       return { ok: true, value: result };
-    } finally {
-      db.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -788,10 +792,8 @@ export async function editIngestRow(
   cells: Record<string, unknown>,
 ): Promise<Result<IngestRow>> {
   try {
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
-    await ensureIngestTables(sqlitePath);
-    const db = new DatabaseSync(sqlitePath);
-    try {
+    const db = await openIngestSqlite(root, slug);
+    {
       const existing = db.prepare("SELECT id, batch_id, cells, source_cells, external_id, provenance, duplicate, status, created_at, updated_at FROM ingest_rows WHERE batch_id = ? AND id = ?").get(batchId, rowId) as
         | {
             id: string;
@@ -836,8 +838,6 @@ export async function editIngestRow(
           updatedAt: now,
         },
       };
-    } finally {
-      db.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -887,10 +887,8 @@ export async function acceptIngestRows(
   actor?: Actor | null,
 ): Promise<Result<IngestAcceptResult>> {
   try {
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
-    await ensureIngestTables(sqlitePath);
-    const db = new DatabaseSync(sqlitePath);
-    try {
+    const db = await openIngestSqlite(root, slug);
+    {
       // Get batch
       const batch = db
         .prepare("SELECT id, database_id, mapping_id, file_id, source_kind FROM ingest_batches WHERE id = ?")
@@ -1007,8 +1005,6 @@ export async function acceptIngestRows(
       });
 
       return { ok: true, value: { accepted: postedIds.length, postedIds, failed } };
-    } finally {
-      db.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1028,10 +1024,8 @@ export async function rejectIngestRows(
   actor?: Actor | null,
 ): Promise<Result<{ rejected: number }>> {
   try {
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
-    await ensureIngestTables(sqlitePath);
-    const db = new DatabaseSync(sqlitePath);
-    try {
+    const db = await openIngestSqlite(root, slug);
+    {
       let rows: Array<{ id: string; status: string }>;
       if (rowIds && rowIds.length > 0) {
         const placeholders = rowIds.map(() => "?").join(",");
@@ -1079,8 +1073,6 @@ export async function rejectIngestRows(
       }
 
       return { ok: true, value: { rejected: rows.length } };
-    } finally {
-      db.close();
     }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

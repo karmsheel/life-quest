@@ -7,6 +7,7 @@ import {
   ensureVaultDatabaseGitignore,
   isDomainLive,
   listRows,
+  openDomainSqlite,
   readRegistry,
   withRegistryLock,
 } from "./domain-databases.ts";
@@ -588,20 +589,9 @@ export async function applyFinanceKitInstall(
   // Write registry (merge with existing to preserve operator-created generic DBs)
   await writeRegistry(root, merged);
 
-  // Open/create sqlite to ensure rows table exists
-  const { DatabaseSync } = await import("node:sqlite");
-  const sqlitePath = paths.domainSqlite(slug);
-  const sqlite = new DatabaseSync(sqlitePath);
-  sqlite.exec("PRAGMA journal_mode=WAL;");
-  sqlite.exec(`CREATE TABLE IF NOT EXISTS rows (
-    database_id TEXT NOT NULL,
-    id TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    cells TEXT NOT NULL,
-    PRIMARY KEY (database_id, id)
-  );`);
-  sqlite.close();
+  // Open/create the book so the rows table exists, through the pool: the install
+  // and the first ledger write then share one connection instead of racing two.
+  await openDomainSqlite(root, slug);
 
   // Gitignore
   await ensureVaultDatabaseGitignore(root);

@@ -6,12 +6,13 @@
  * operator is allowed to disagree with*: a dense two-badge strip is right for
  * someone who switches agents ten times an hour and wrong for someone who has
  * picked one agent and wants the composer quiet. So the picker's shape is not
- * hard-coded; it is a **recipe** — four closed axes — and the app ships three
+ * hard-coded; it is a **recipe** — four closed axes — and the app ships four
  * *named modes* that are presets over those axes:
  *
  *   one-mark     menu + no label + accent ring      the default, quietest
  *   named-chip   menu + the agent's name + accent   explicit about who answers
  *   quiet-stack  inline roster + no label + hairline  both marks, under the box
+ *   side-rail    rail roster + no label + accent    a strip on the dock's edge
  *
  * A theme may name any of those, or `custom` and set the axes itself. That is
  * what "creating your own mechanism" means here, and it is deliberate that the
@@ -25,9 +26,10 @@
  * Why the axes are these four:
  *
  *  - `roster`  whether the agents are laid out in the open (inline, on a row
- *              under the composer) or folded into one trigger that opens a menu.
- *              This is the one axis that changes behaviour, not just pixels: a
- *              menu costs a second click.
+ *              under the composer), folded into one trigger that opens a menu,
+ *              or set on a slim rail on the dock's outer edge. This is the one
+ *              axis that changes behaviour, not just pixels: a menu costs a
+ *              second click. A rail leaves the composer wholly clean.
  *  - `labels`  how much of the agent is named. `none` is a mark; `agent` names
  *              the answering one; `all` names every row of an inline roster.
  *  - `ring`    how the active choice is marked: the accent (brand) ring, or a
@@ -46,7 +48,12 @@
  */
 
 /** The modes the app ships. Their order is the order the Studio offers. */
-export const AGENT_PICKER_MODES = ["one-mark", "named-chip", "quiet-stack"] as const;
+export const AGENT_PICKER_MODES = [
+  "one-mark",
+  "named-chip",
+  "quiet-stack",
+  "side-rail",
+] as const;
 export type AgentPickerMode = (typeof AGENT_PICKER_MODES)[number];
 
 /**
@@ -57,7 +64,7 @@ export type AgentPickerMode = (typeof AGENT_PICKER_MODES)[number];
 export const AGENT_PICKER_CHOICES = [...AGENT_PICKER_MODES, "custom"] as const;
 export type AgentPickerChoiceMode = (typeof AGENT_PICKER_CHOICES)[number];
 
-export const AGENT_PICKER_ROSTERS = ["menu", "inline"] as const;
+export const AGENT_PICKER_ROSTERS = ["menu", "inline", "rail"] as const;
 export type AgentPickerRoster = (typeof AGENT_PICKER_ROSTERS)[number];
 
 export const AGENT_PICKER_LABELS = ["none", "agent", "all"] as const;
@@ -106,6 +113,12 @@ export const AGENT_PICKER_PRESETS: Readonly<
     ring: "hairline",
     size: "default",
   },
+  "side-rail": {
+    roster: "rail",
+    labels: "none",
+    ring: "accent",
+    size: "default",
+  },
 };
 
 /**
@@ -139,6 +152,7 @@ export const AGENT_PICKER_MODE_LABELS: Readonly<
   "one-mark": "One mark",
   "named-chip": "Named chip",
   "quiet-stack": "Quiet stack",
+  "side-rail": "Side rail",
   custom: "Custom",
 };
 
@@ -151,13 +165,15 @@ export const AGENT_PICKER_MODE_BLURBS: Readonly<
     "The same trigger, with the agent's name beside it — the picker says who answers.",
   "quiet-stack":
     "Both marks on their own row under the composer, no capsule: one hairline each, the active one marked. One click to switch.",
+  "side-rail":
+    "A slim vertical strip on the chat dock's outer edge. One click to switch agents and a clean composer.",
   custom: "Your own combination of the four axes below.",
 };
 
 export const AGENT_PICKER_AXIS_LABELS: Readonly<
   Record<keyof AgentPickerRecipe, Record<string, string>>
 > = {
-  roster: { menu: "Menu", inline: "Inline" },
+  roster: { menu: "Menu", inline: "Inline", rail: "Rail" },
   labels: { none: "None", agent: "Agent", all: "All" },
   ring: { accent: "Accent", hairline: "Hairline" },
   size: { compact: "Compact", default: "Default", large: "Large" },

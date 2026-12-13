@@ -57,6 +57,10 @@
  *     beside the field with one disc of air between them (on a window wide
  *     enough to lend the mode that column), clears the field with the form's own
  *     inset on one that is not, and is never clipped by the dock.
+ * 17. `side-rail-lives-on-the-dock-edge` — picking `side-rail` mounts the
+ *     `.agent-switcher--rail` strip on the dock's outer edge (outside any
+ *     composer, with both composers empty), and clicking the rail's other
+ *     (non-active) agent switches in one click, one invoke.
  *
  * The world is hermetic and throwaway, copied from `agent-switch.electron.mjs`:
  * a throwaway Electron profile and vault (made with the real `createVault`), a
@@ -88,6 +92,7 @@
  *   e2e/artifacts/agent-picker-studio-components.png   studio → Components (cropped)
  *   e2e/artifacts/agent-picker-page-card.png           the page's Components card, open (cropped)
  *   e2e/artifacts/agent-picker-full-screen.png         the trigger beside the field in full-screen chat
+ *   e2e/artifacts/agent-picker-side-rail.png           the rail strip on the dock's outer edge (cropped)
  *
  * Run by `tests/agent-picker-modes-e2e.test.ts`, through the shared bench wrapper
  * (the rig loads the renderer that wrapper puts on 127.0.0.1:5173):
@@ -138,6 +143,7 @@ const SHOT = {
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
   focus: "agent-picker-full-screen.png",
+  sideRail: "agent-picker-side-rail.png",
 };
 
 /**
@@ -781,6 +787,59 @@ const READ_SURFACE = `(async () => {
     studioRect: box(document.querySelector('[data-testid="customization-studio"]')),
     componentsRect: box(document.querySelector('[data-testid="studio-components"]')),
     pickerRect: box(picker),
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+  };
+})()`;
+
+/**
+ * The rail roster, as the side-rail mode draws it: the `.agent-switcher--rail`
+ * strip as a direct child of `.chat-panel[data-agent-rail="true"]` — outside
+ * any composer — with the option buttons, the manage door, and the boxes the
+ * picture crops.
+ */
+const READ_RAIL = `(() => {
+  const box = (el) => {
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return {
+      x: Math.round(b.x),
+      y: Math.round(b.y),
+      left: Math.round(b.left),
+      top: Math.round(b.top),
+      right: Math.round(b.right),
+      bottom: Math.round(b.bottom),
+      width: Math.round(b.width),
+      height: Math.round(b.height),
+    };
+  };
+  const rail = document.querySelector(".agent-switcher--rail");
+  const panel = document.querySelector(".chat-panel");
+  const options = [...document.querySelectorAll(".agent-switcher--rail .agent-switcher__option")].map(
+    (el) => ({
+      agent: el.getAttribute("data-agent"),
+      checked: el.getAttribute("aria-checked") === "true",
+      disabled: el.disabled === true,
+      testid: el.getAttribute("data-testid"),
+    }),
+  );
+  const manage = document.querySelector('[data-testid="agent-rail-manage"]');
+  return {
+    present: Boolean(rail),
+    railContainer: Boolean(panel && panel.getAttribute("data-agent-rail") === "true"),
+    railClass: rail ? rail.className : null,
+    railInsidePanel: Boolean(rail && rail.closest(".chat-panel")),
+    railInsideComposer: Boolean(rail && rail.closest(".chat-panel__composer")),
+    composerHasSwitcher: Boolean(document.querySelector(".chat-panel__composer .agent-switcher")),
+    rootRole: rail ? rail.getAttribute("role") : null,
+    rootRoster: rail ? rail.getAttribute("data-roster") : null,
+    addPresent: Boolean(manage),
+    addLabel: manage ? manage.getAttribute("aria-label") : null,
+    options,
+    optionCount: options.length,
+    checkedCount: options.filter((row) => row.checked).length,
+    railRect: box(rail),
+    panelRect: box(panel),
+    composerBoxRect: box(document.querySelector(".chat-panel__composer-box")),
     viewport: { width: window.innerWidth, height: window.innerHeight },
   };
 })()`;
@@ -2841,9 +2900,112 @@ async function main() {
     },
   );
 
+  // ── 17. side-rail-lives-on-the-dock-edge ─────────────────────────────────
+  // The card leg left an operator override (quiet-stack, size large). Clear it
+  // through Settings' real reset so the theme's mode wins again, then keep a
+  // side-rail theme. The picker moves out of the composer onto a strip on the
+  // dock's outer edge; the two composers must mount no agent-switcher at all.
+  await js(`(() => { location.hash = "#/home"; return window.location.hash; })()`);
+  await requireGate(
+    "window.location.hash",
+    (hash) => hash === "#/home",
+    "the dashboard before the rail leg",
+    20_000,
+  );
+  const railResetOpened = await openSettingsAppearance();
+  const railReset = railResetOpened
+    ? await pressAndWaitFor(
+        "chrome-reset",
+        (picker) => picker.size === "default",
+        "the reset before the rail leg",
+      )
+    : { pressed: false, attempts: 0, presses: [], picker: null };
+  await js(`(() => { location.hash = "#/home"; return window.location.hash; })()`);
+  await requireGate(
+    "window.location.hash",
+    (hash) => hash === "#/home",
+    "the dashboard after the rail-leg reset",
+    20_000,
+  );
+
+  const sideRailFile = "rig-modes-side-rail.json";
+  writeTheme(sideRailFile, {
+    name: "rig-modes-side-rail",
+    label: "Rig Modes Side Rail",
+    description: "The picker as a slim vertical strip on the dock's outer edge.",
+    chrome: { agentPicker: { mode: "side-rail" } },
+  });
+  const sideRailKeep = await keepThemeThroughTheApp(sideRailFile);
+  measured.themeKeeps.push(sideRailKeep);
+  await reloadDocument();
+  const sideRailPicker = await waitForDockPicker("the side-rail picker after a reload", "side-rail");
+  const sideRailRead = await js(READ_RAIL);
+  // The active agent at this point is whichever the earlier legs left answering
+  // (the inline leg left Pi); switch to the *other* one so the click is a real
+  // one-click, one-invoke switch rather than a no-op on the mark already lit.
+  const railActiveBefore = sideRailRead.options.find((row) => row.checked)?.agent ?? null;
+  const railTarget = railActiveBefore === "hermes" ? "pi" : "hermes";
+  const railTargetTitles = railTarget === "hermes" ? HERMES_TITLES : PI_TITLES;
+  const sideRailInvokesBefore = switchInvokes.length;
+  const railSwitch = await js(chooseAgentScript(railTarget, railTargetTitles));
+  const sideRailInvokes = switchInvokes.slice(sideRailInvokesBefore);
+  measured.switches.push({ roster: "rail", invokes: sideRailInvokes, result: railSwitch });
+  const sideRailAfter = await js(READ_RAIL);
+  captures.sideRail = await shot(
+    SHOT.sideRail,
+    cropAround([sideRailAfter.railRect, sideRailAfter.composerBoxRect], sideRailAfter.viewport, 18),
+  );
+  check(
+    "side-rail-lives-on-the-dock-edge",
+    sideRailKeep.kept === sideRailFile &&
+      sideRailPicker.mode === "side-rail" &&
+      sideRailPicker.roster === "rail" &&
+      sideRailPicker.triggerCount === 0 &&
+      sideRailPicker.markCount === 2 &&
+      sideRailRead.present === true &&
+      sideRailRead.railContainer === true &&
+      sideRailRead.railInsidePanel === true &&
+      sideRailRead.railInsideComposer === false &&
+      sideRailRead.composerHasSwitcher === false &&
+      sideRailRead.addPresent === true &&
+      sideRailRead.addLabel === "Manage agents" &&
+      sideRailRead.rootRole === "radiogroup" &&
+      sideRailRead.rootRoster === "rail" &&
+      sideRailRead.optionCount === 2 &&
+      sideRailRead.checkedCount === 1 &&
+      railSwitch.clicked === true &&
+      railSwitch.timedOut === false &&
+      railSwitch.openedRoster === false &&
+      sideRailInvokes.length === 1 &&
+      sideRailInvokes[0].target === railTarget &&
+      sideRailAfter.options.some((row) => row.agent === railTarget && row.checked === true),
+    {
+      keep: sideRailKeep,
+      reset: { opened: railResetOpened, pressed: railReset.pressed },
+      picker: {
+        mode: sideRailPicker.mode,
+        roster: sideRailPicker.roster,
+        triggerCount: sideRailPicker.triggerCount,
+        markCount: sideRailPicker.markCount,
+      },
+      read: sideRailRead,
+      target: railTarget,
+      switch: {
+        invokes: sideRailInvokes,
+        switchMs: railSwitch.switchMs,
+        pendingSeen: railSwitch.pendingSeen,
+      },
+      after: {
+        options: sideRailAfter.options,
+        checkedCount: sideRailAfter.checkedCount,
+        composerHasSwitcher: sideRailAfter.composerHasSwitcher,
+      },
+    },
+  );
+
   // ── The report ───────────────────────────────────────────────────────────
   const consoleErrorsFiltered = consoleErrors.filter((row) => !KNOWN_NOISE.test(row.message));
-  const ok = failures.length === 0 && checks.length === 16;
+  const ok = failures.length === 0 && checks.length === 17;
   const report = {
     ranAt: new Date().toISOString(),
     pass: ok,
@@ -2859,9 +3021,26 @@ async function main() {
       gutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.gutter)),
       namedChipGutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.namedChipGutter)),
       focus: path.relative(desktopRoot, path.join(artifactsDir, SHOT.focus)),
+      sideRail: path.relative(desktopRoot, path.join(artifactsDir, SHOT.sideRail)),
     },
     wideDock,
     focusMode,
+    sideRail: {
+      keep: sideRailKeep,
+      reset: { opened: railResetOpened, pressed: railReset.pressed },
+      target: railTarget,
+      picker: {
+        mode: sideRailPicker.mode,
+        roster: sideRailPicker.roster,
+        labels: sideRailPicker.labels,
+        ring: sideRailPicker.ring,
+        triggerCount: sideRailPicker.triggerCount,
+        markCount: sideRailPicker.markCount,
+      },
+      read: sideRailRead,
+      after: sideRailAfter,
+      switch: { invokes: sideRailInvokes, result: railSwitch },
+    },
     captures,
     world: {
       world,
