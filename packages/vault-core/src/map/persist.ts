@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "../atomic-write.ts";
 import { listDomains } from "../domains.ts";
@@ -311,9 +312,47 @@ export async function loadMapState(rootPath: string): Promise<
   return { ok: true, value: fromFile(loaded.file, loaded.aboutMe) };
 }
 
-export async function ensureMapOnOpen(
+/**
+ * One in-process lock per map store.
+ *
+ * Every map write is a read-modify-write of the whole `map.json`: the command
+ * path reads through `ensureMapOnOpen`, applies, then writes the whole file
+ * back. The renderer's IPC path serializes behind the vault queue, but an MCP
+ * tool call reaches `applyMapCommand` directly, so two writers can overlap and
+ * the second rename silently drops the first command. An async mutex keyed by
+ * vault root is enough — the engine runs in one Electron main process — and
+ * `ensureMapOnOpen` takes the same lock because its normalization can write the
+ * file on a read path.
+ */
+const mapLocks = new Map<string, Promise<unknown>>();
+
+function withMapLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(rootPath);
+  const previous = mapLocks.get(key) ?? Promise.resolve();
+  // Chain onto the previous holder regardless of how it settled, so a failed
+  // command does not poison every later one.
+  const run = previous.then(fn, fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  mapLocks.set(key, tail);
+  void tail.then(() => {
+    if (mapLocks.get(key) === tail) mapLocks.delete(key);
+  });
+  return run;
+}
+
+export function ensureMapOnOpen(
   rootPath: string,
   today: string = todayLocalIso(),
+): Promise<Result<StoreState>> {
+  return withMapLock(rootPath, () => ensureMapOnOpenLocked(rootPath, today));
+}
+
+async function ensureMapOnOpenLocked(
+  rootPath: string,
+  today: string,
 ): Promise<Result<StoreState>> {
   const loaded = await readMapFile(rootPath);
   if (loaded.ok) {
@@ -345,14 +384,26 @@ export async function ensureMapOnOpen(
   return { ok: true, value: seeded };
 }
 
-export async function applyMapCommand(
+export function applyMapCommand(
   rootPath: string,
   command: Command,
   actor: MapActor,
   today: string = todayLocalIso(),
   vaultActor: Actor = USER_ACTOR,
 ): Promise<Result<StoreState>> {
-  const ensured = await ensureMapOnOpen(rootPath, today);
+  return withMapLock(rootPath, () =>
+    applyMapCommandLocked(rootPath, command, actor, today, vaultActor),
+  );
+}
+
+async function applyMapCommandLocked(
+  rootPath: string,
+  command: Command,
+  actor: MapActor,
+  today: string,
+  vaultActor: Actor,
+): Promise<Result<StoreState>> {
+  const ensured = await ensureMapOnOpenLocked(rootPath, today);
   if (!ensured.ok) return ensured;
   const domains = await listDomains(rootPath);
   const live = domains.ok
