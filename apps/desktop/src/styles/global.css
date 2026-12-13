@@ -4109,12 +4109,13 @@ a {
 
 .documents-page {
   position: relative;
-  display: block;
-  margin: calc(-1 * var(--density-pad-page-y))
-    calc(-1 * var(--density-pad-page-x));
-  /* The fixed mini-sidebar's column: the document column starts after it. */
-  padding-left: 13.5rem;
-  min-height: calc(100vh - var(--window-titlebar-height));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-board-gap);
+  margin: 0;
+  /* Reserve the fixed mini-sidebar's width beyond the sheet's own gutter. */
+  padding-left: max(0px, calc(13.5rem - var(--density-pad-page-x)));
+  min-height: 100%;
 }
 
 .documents-page__workspace {
@@ -4125,7 +4126,7 @@ a {
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
   margin-bottom: 0;
-  padding: var(--density-pad-page-y) 0 1.5rem;
+  padding: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -4137,7 +4138,7 @@ a {
 .documents-page > p.muted {
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0;
   padding: 0;
 }
 
@@ -4306,15 +4307,123 @@ a {
   font-size: 0.78rem;
 }
 
-.doc-editor {
+.documents-shelf .doc-editor {
   width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
   margin-inline: auto;
   padding: 0 0 var(--density-pad-page-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
   min-width: 0;
   min-height: 0;
 }
 
-/* One paper sheet: title, metadata, and prose share one bordered surface,
+/* Browser-style area picker tab seated on the top-right lip of the paper. */
+.doc-editor__tabs {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 0.75rem;
+  margin-bottom: -1px;
+}
+
+.doc-editor__area-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 16rem;
+  padding: 0.28rem 0.7rem;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--card);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.doc-editor__area-tab:hover,
+.doc-editor__area-tab--open {
+  color: var(--foreground);
+  border-color: var(--border-strong);
+  border-bottom-color: var(--card);
+}
+
+.doc-editor__area-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.doc-editor__area-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-editor__area-tab-caret {
+  flex: none;
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.doc-editor__area-tab-caret--open {
+  transform: rotate(180deg);
+}
+
+.doc-editor__area-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0.75rem;
+  z-index: 20;
+  min-width: 12.5rem;
+  max-width: 18rem;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.doc-editor__area-menu[hidden] {
+  display: none;
+}
+
+.doc-editor__area-menu-title {
+  padding: 0 0.15rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.doc-editor__area-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.25rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.doc-editor__area-option:hover {
+  background: var(--accent-fill);
+}
+
+.doc-editor__area-empty {
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+/* One paper sheet: title and prose share one bordered surface,
    matching Ideal State's viewer. */
 .doc-editor__paper {
   display: flex;
@@ -4389,14 +4498,12 @@ a {
   border-top: 1px solid var(--border);
 }
 
-@container (min-width: 70rem) {
-  .documents-shelf--library-closed .documents-page {
-    padding-left: 0;
-  }
+.documents-shelf--library-closed .documents-page {
+  padding-left: 0;
+}
 
-  .documents-shelf--library-closed .doc-tree {
-    display: none;
-  }
+.documents-shelf--library-closed .doc-tree {
+  display: none;
 }
 
 .documents-shelf__tab {
@@ -4440,57 +4547,6 @@ a {
 .documents-shelf__tab:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-
-@container (max-width: 70rem) {
-  .documents-shelf__tab {
-    display: none;
-  }
-
-  .documents-page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-board-gap);
-    margin: 0;
-    padding-left: 0;
-    min-height: 0;
-  }
-
-  .documents-page__header {
-    order: 1;
-    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
-    margin-inline: auto;
-    padding: 0;
-  }
-
-  .doc-tree {
-    order: 2;
-    position: static;
-    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
-    height: auto;
-    max-height: 18rem;
-    margin-inline: auto;
-    padding: 0.55rem 0.6rem 0.7rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--card);
-    box-shadow: none;
-  }
-
-  .documents-page > .form-error,
-  .documents-page > p.muted {
-    order: 3;
-    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
-    margin-inline: auto;
-    margin-bottom: 0;
-    padding: 0;
-  }
-
-  .doc-editor {
-    order: 4;
-    width: min(48rem, calc(100% - 2 * var(--density-pad-page-x)));
-    margin-inline: auto;
-  }
 }
 
 /* The intro is a flex item with a basis, so the page's corner shares its line:

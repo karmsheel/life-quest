@@ -12,7 +12,8 @@ rewrites — by you or by the companion.
 collapsible rail mini-sidebar and centred `48rem` document viewer as Ideal State:
 the filter and file list hang off the nav rail on the left, and the open file
 sits on a single centred paper sheet whose outer padding grows as the window
-widens.
+widens. When the page narrows, the main nav rail collapses to its icon strip so
+the mini-sidebar stays beside the viewer rather than stacking above it.
 
 - The row is a section, not a single page. Pressing **Documents** opens the library
   *and* unfolds the pages that live in its space; the chevron beside the row folds
@@ -64,9 +65,9 @@ vault-wide material.
    document surface in the app uses. There is no second preview and no **Save**
    button: the file writes itself shortly after you stop typing. An empty title is
    not written.
-4. Tick **Areas** under the title, or tick none to keep the note in **Life**
-   only. If no area is unlocked the picker says **No live areas. Leave unassigned
-   to keep this note in Life**.
+4. Use the area tab on the top-right edge above the paper to tick **Areas**, or
+   leave none ticked to keep the note in **Life** only. If no area is unlocked
+   the dropdown says **No live areas. Leave unassigned to keep this note in Life**.
 5. Click any other file in the tree to open it in the same editor.
 
 Empty states: **No notes yet. Create one with +.**, **No notes in this area.
