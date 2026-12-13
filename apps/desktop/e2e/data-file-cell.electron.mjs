@@ -104,7 +104,7 @@ function waitFor(win, expression, label, timeoutMs = 20_000) {
 /** Everything this driver reads off the page, in one sample. */
 const SAMPLE = `(() => {
   const text = (el) => (el && el.textContent !== undefined ? el.textContent.trim() : null);
-  const table = document.querySelector(".database-page table.data-table");
+  const table = document.querySelector(".database-page table.db-sheet");
   const trs = table ? Array.from(table.querySelectorAll("tbody tr")) : [];
   // The box that actually clips the rows — the same walk the page does, because
   // the table's own scroller has no vertical overflow in this sheet.

@@ -142,11 +142,12 @@ const isZero = (value: string | undefined) => parseFloat(value ?? "0") === 0;
 function expectedRange(state: State) {
   const viewport = state.shell.clientWidth;
   const nav = state.rail ? state.rail.box.width : 0;
+  const workspace = Math.max(0, viewport - nav);
   return {
     min: 300,
     max: Math.max(
       300,
-      Math.min(Math.round(viewport * 0.7), Math.round(viewport - nav - 400)),
+      Math.min(Math.round(workspace * 0.5), Math.round(workspace - 400)),
     ),
     viewport,
     nav,
@@ -454,14 +455,14 @@ describe("chat dock divider", () => {
     assert.equal(ceiling.dockTrack, ceiling.shell.chatMax, "the drag went over the ceiling");
     assert.equal(ceiling.divider.valueMax, ceiling.shell.chatMax);
     assert.equal(
-      ceiling.dockTrack <= Math.round(range.viewport * 0.7),
+      ceiling.dockTrack <= Math.round((range.viewport - range.nav) * 0.5),
       true,
-      `the dock took ${ceiling.dockTrack}px, more than 70% of the ${range.viewport}px frame`,
+      `the dock took ${ceiling.dockTrack}px, more than 50% of the ${range.viewport - range.nav}px workspace`,
     );
     assert.equal(
-      ceiling.main!.box.width,
-      400,
-      `the ceiling did not land the page exactly on its floor (${ceiling.main!.box.width}px)`,
+      ceiling.main!.box.width >= 400,
+      true,
+      `the ceiling squeezed the page below its 400px floor (${ceiling.main!.box.width}px)`,
     );
 
     // A drag away from a bound moves the column again: the range is a clamp, not

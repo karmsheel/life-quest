@@ -182,6 +182,8 @@ const lifequest = {
     ipcRenderer.invoke("db:get", slug, dbId) as Promise<Result<unknown>>,
   dbCreate: (slug: string, input: { name: string }) =>
     ipcRenderer.invoke("db:create", slug, input) as Promise<Result<unknown>>,
+  dbSetIcon: (slug: string, dbId: string, icon: string | null) =>
+    ipcRenderer.invoke("db:setIcon", slug, dbId, icon) as Promise<Result<unknown>>,
   dbAddColumn: (slug: string, dbId: string, input: { name: string; type: string; options?: string[]; relationDatabaseId?: string }) =>
     ipcRenderer.invoke("db:addColumn", slug, dbId, input) as Promise<Result<unknown>>,
   dbListRows: (slug: string, dbId: string) =>

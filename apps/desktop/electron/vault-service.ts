@@ -103,6 +103,7 @@ import {
   proposeLibraryConsolidation,
   setDocumentLocked,
   setLibraryLocked,
+  setDatabaseIcon,
   setPins,
   setPinBoardLocked,
   isAreaLive,
@@ -1356,6 +1357,19 @@ export async function dbGet(slug: string, dbId: string): Promise<Result<import("
 
 export async function dbCreate(slug: string, input: { name: string }): Promise<Result<import("@lifequest/vault-core").DatabaseMeta>> {
   return withVault((root) => createDatabase(root, slug, input));
+}
+
+/**
+ * The glyph an operator picked for a database. Writes `registry.json` through
+ * the same serialized queue as every other vault write, and `null` clears the
+ * override so the page falls back to the name-matched glyph.
+ */
+export async function dbSetIcon(
+  slug: string,
+  dbId: string,
+  icon: string | null,
+): Promise<Result<import("@lifequest/vault-core").DatabaseMeta>> {
+  return withVault((root) => setDatabaseIcon(root, slug, dbId, icon));
 }
 
 export async function dbAddColumn(

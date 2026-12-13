@@ -392,6 +392,7 @@ export {
   createDatabase,
   listDatabases,
   getDatabase,
+  setDatabaseIcon,
   addDatabaseColumn,
   updateDatabaseColumnOptions,
   listRows,

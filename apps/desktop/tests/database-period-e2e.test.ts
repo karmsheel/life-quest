@@ -48,7 +48,7 @@ const ALL_DATES = [
 ];
 const IN_RANGE_DATES = ["2026-10-12", "2026-10-14", "2026-10-16"];
 const OUT_OF_RANGE_DATES = ["2026-10-03", "2026-10-08", "2026-10-21"];
-const HEADERS = ["Date", "Payee", "Amount", "Actions"];
+const HEADERS = ["Date", "Payee", "Amount"];
 
 type Chip = { text: string | null; range: string | null; clear: boolean } | null;
 
@@ -172,7 +172,7 @@ describe("database period deep link (Data page filtered to an Analytics period)"
     );
     assert.equal(deepLink.title, "Transactions");
     assert.equal(deepLink.error, null, "the page paints an error on the deep link");
-    assert.deepEqual(deepLink.headers, HEADERS, "the Rows table is not the shipping one");
+    assert.deepEqual(deepLink.headers, HEADERS, "the sheet's columns are not the shipping ones");
     assert.deepEqual(deepLink.dates, IN_RANGE_DATES, "the page does not draw exactly the in-range rows");
     for (const date of OUT_OF_RANGE_DATES) {
       assert.equal(

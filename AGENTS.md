@@ -141,6 +141,11 @@ For the human test the bench opens the operator's real profile and vault, so a b
 migrates storage changes real data when it is put there. Say so before the handover and test
 that branch against a copy.
 
+## Delegating to subagents
+
+- Default implementation subagent: **Hermes Agent** (`--provider acp-hermes-agent`) on **OpenCode Go · DeepSeek 4.1 Flash** (`--model opencode-go:deepseek-v4.1-flash`). Do not use the `nous:` prefix unless explicitly requested.
+- **Only delegate if this thread is not already running DeepSeek 4.1 Flash.** If you are already on DeepSeek 4.1 Flash, do the implementation directly instead of spawning a redundant subagent.
+
 ## When in doubt
 
 - A user-visible change updates its wiki page, and its law if behavior changed.

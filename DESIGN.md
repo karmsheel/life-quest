@@ -158,7 +158,7 @@ Stacks come from `tokens.css:4-7`: `--font-sans: ui-sans-serif, system-ui, -appl
 | Window strip | `32px` | `--window-titlebar-height`, `tokens.css:26` |
 | Rail width | `16rem` default; `13.5` / `16` / `19rem` by theme | `tokens.css:12`; `theme-file.ts:41-45` |
 | Rail collapsed | `3.5rem` icon column | `tokens.css:18` |
-| Dock width | `22.5rem` default; floor `300px`, ceiling the smaller of 70% and the page's 400px; arrow step 16px | `tokens.css:28`; `chat-column.ts` |
+| Dock width | `22.5rem` default; floor `300px`, ceiling the smaller of 50% of the workspace and the page's 400px; arrow step 16px | `tokens.css:28`; `chat-column.ts` |
 | Page margins | `2rem` sides, `1.25rem` top, `1.5rem` bottom | `--density-pad-page-*`, `tokens.css:161-163` |
 | Page measure (a page, not a board) | `72rem`, centred; every pixel past it becomes padding | `.shell__content[data-page-measure="page"]`, `global.css:1159`; `page-measure.ts` |
 | Board gap | `1.25rem` | `--space-board-gap`, `tokens.css:167` |
