@@ -722,8 +722,16 @@
   font-size: 0.7rem;
 }
 
+/* The add-column key is the sheet's trailing edge, so it stays at that edge when
+   the columns run wider than the pane: a `+` that scrolls away is a key the
+   operator has to hunt for. It is the one cell pinned horizontally. */
 .data-studio .db-sheet__add {
+  position: sticky;
+  right: 0;
+  z-index: 3;
   width: 42px;
+  background: var(--muted-surface);
+  box-shadow: -1px 0 0 var(--border);
   text-align: center;
 }
 
