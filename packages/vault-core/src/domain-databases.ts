@@ -429,24 +429,16 @@ async function countRowsByDatabase(
   slug: string,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
-  const paths = vaultPaths(root);
-  const sqlitePath = paths.domainSqlite(slug);
   try {
-    await assertPhysicalContainment(root, sqlitePath, "read");
-    await fs.access(sqlitePath);
-  } catch {
-    return counts;
-  }
-  try {
-    const sqlite = await openSqlite(root, slug);
-    try {
-      const rows = sqlite
-        .prepare("SELECT database_id, COUNT(*) AS n FROM rows GROUP BY database_id")
-        .all() as Array<{ database_id: string; n: number }>;
-      for (const row of rows) counts.set(row.database_id, Number(row.n ?? 0));
-    } finally {
-      sqlite.close();
-    }
+    // The pooled read-only handle: it runs the containment guards on the miss,
+    // answers `null` for a book that was never created, and is never closed here
+    // — the pool owns it for the life of the vault.
+    const sqlite = await openDomainSqliteReadOnly(root, slug);
+    if (!sqlite) return counts;
+    const rows = sqlite
+      .prepare("SELECT database_id, COUNT(*) AS n FROM rows GROUP BY database_id")
+      .all() as Array<{ database_id: string; n: number }>;
+    for (const row of rows) counts.set(row.database_id, Number(row.n ?? 0));
   } catch {
     return counts;
   }
