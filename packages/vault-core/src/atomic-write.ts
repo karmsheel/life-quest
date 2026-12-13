@@ -49,7 +49,24 @@ async function writeAtomic(filePath: string, data: string | Uint8Array): Promise
     // reported by the rename that follows if the file is actually unusable.
   }
   try {
-    await fs.rename(tmp, filePath);
+    // Windows can refuse the rename while a reader still holds the target open
+    // (antivirus scanners do this too). The write is already complete in the
+    // temp file, so retrying the rename is safe; a permanent permission error
+    // still surfaces after the last attempt.
+    const transient = new Set(["EPERM", "EBUSY", "EACCES"]);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await fs.rename(tmp, filePath);
+        break;
+      } catch (e) {
+        const code = (e as { code?: string }).code ?? "";
+        if (!transient.has(code) || attempt >= 4) {
+          await fs.rm(tmp, { force: true }).catch(() => undefined);
+          throw e;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
+      }
+    }
   } catch (e) {
     await fs.rm(tmp, { force: true }).catch(() => undefined);
     throw e;

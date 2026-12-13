@@ -36,6 +36,27 @@ export class EgressError extends Error {
   }
 }
 
+/**
+ * The URL as it may appear in an error the vault stores.
+ *
+ * `assertAllowedHttpsUrl` refuses a URL carrying credentials, and that refusal
+ * is valid; but its sentence is persisted by callers (the FX refresh writes
+ * `lastError` into `registry.json`), so echoing the raw URL would put the very
+ * secret the guard just refused into a synced file. Keep the shape, drop the
+ * userinfo.
+ */
+function withoutCredentials(raw: string): string {
+  try {
+    const url = new URL(raw);
+    if (!url.username && !url.password) return raw;
+    url.username = url.username ? "***" : "";
+    url.password = "";
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
 /** Hostnames that only ever mean "this machine" or a private namespace. */
 const PRIVATE_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa", ".lan"];
 
@@ -136,16 +157,16 @@ export function assertAllowedHttpsUrl(raw: string): URL {
   try {
     url = new URL(raw);
   } catch {
-    throw new EgressError(`Not a URL: ${raw}`);
+    throw new EgressError(`Not a URL: ${withoutCredentials(raw)}`);
   }
   if (url.protocol !== "https:") {
-    throw new EgressError(`Only https is allowed: ${raw}`);
+    throw new EgressError(`Only https is allowed: ${withoutCredentials(raw)}`);
   }
   if (url.username || url.password) {
-    throw new EgressError(`URL must not carry credentials: ${raw}`);
+    throw new EgressError(`URL must not carry credentials: ${withoutCredentials(raw)}`);
   }
   const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!hostname) throw new EgressError(`URL has no host: ${raw}`);
+  if (!hostname) throw new EgressError(`URL has no host: ${withoutCredentials(raw)}`);
   if (hostname === "localhost" || PRIVATE_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
     throw new EgressError(`Refusing a private hostname: ${hostname}`);
   }
@@ -255,10 +276,11 @@ export async function fetchPublicText(
       });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
+      const shown = withoutCredentials(current.toString());
       throw new EgressError(
         /abort|timed out|timeout/i.test(message)
-          ? `${current.toString()} did not answer within ${Math.round(timeoutMs / 1000)}s`
-          : `${current.toString()} could not be reached: ${message}`,
+          ? `${shown} did not answer within ${Math.round(timeoutMs / 1000)}s`
+          : `${shown} could not be reached: ${message}`,
       );
     }
 

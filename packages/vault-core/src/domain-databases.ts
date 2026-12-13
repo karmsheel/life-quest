@@ -221,7 +221,7 @@ async function ensureVaultDatabaseGitignore(root: string): Promise<void> {
  */
 const registryLocks = new Map<string, Promise<unknown>>();
 
-async function withRegistryLock<T>(registryPath: string, fn: () => Promise<T>): Promise<T> {
+export async function withRegistryLock<T>(registryPath: string, fn: () => Promise<T>): Promise<T> {
   const previous = registryLocks.get(registryPath) ?? Promise.resolve();
   // Chain onto the previous holder regardless of how it settled, so a rejected
   // critical section does not poison every later one.
