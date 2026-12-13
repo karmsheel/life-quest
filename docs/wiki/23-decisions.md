@@ -226,8 +226,9 @@ documents, library notes (title, body and areas), reviews, projects (create,
 update, close), goals, Blueprint templates (day types, default week, default
 weekly items), dashboard pin boards, ingest mappings, assumption sets, row
 updates and deletes, column additions and new select options, database merges and whole-database
-deletions, agent-built dashboard views, and the agent-pairing request a new MCP
-caller files on first contact.
+deletions, agent-built dashboard views, the one-time **Library consolidation**
+that moves an older vault's files into the asset store, and the agent-pairing
+request a new MCP caller files on first contact.
 
 Adding data is the exception. `create_database`, `insert_rows`, and `upsert_row`
 without an `id` write immediately after the confirmation in the chat — that

@@ -56,7 +56,7 @@ Full detail: [Areas](./05-areas.md).
    page stays open and read-only behind it.
 4. **Define → Vision**: open **Vision & Desire**, write, **Save**, then lock it the
    same way. The **Vision board** sits below the doctrine cards; see
-   [Images](./35-images.md) for writing it.
+   [Library](./35-images.md) for writing it.
 5. To change a locked document, choose **Unlock** in the same menu and edit, or
    choose **Propose change** from the menu while it stays locked. The proposal
    waits in **Decisions**.

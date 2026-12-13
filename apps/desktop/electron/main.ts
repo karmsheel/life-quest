@@ -1642,6 +1642,32 @@ function registerIpcHandlers() {
     (_e, input: Parameters<typeof vault.imagesBoardSave>[0]) =>
       vault.imagesBoardSave(input),
   );
+
+  // The Library: the unified asset store. Every file the vault keeps goes
+  // through these seven doors, and the renderer never names a path — it hands
+  // over bytes or a URL and gets back an asset id.
+  ipcMain.handle("assets:list", (_e, filter: Parameters<typeof vault.assetsList>[0]) =>
+    vault.assetsList(filter),
+  );
+  ipcMain.handle("assets:get", (_e, id: string) => vault.assetsGet(id));
+  ipcMain.handle("assets:save", (_e, input: Parameters<typeof vault.assetsSave>[0]) =>
+    vault.assetsSave(input),
+  );
+  ipcMain.handle("assets:read", (_e, id: string) => vault.assetsRead(id));
+  ipcMain.handle(
+    "assets:update",
+    (_e, id: string, patch: Parameters<typeof vault.assetsUpdate>[1]) =>
+      vault.assetsUpdate(id, patch),
+  );
+  ipcMain.handle("assets:linkArea", (_e, id: string, areaSlug: string) =>
+    vault.assetsLinkArea(id, areaSlug),
+  );
+  ipcMain.handle("assets:delete", (_e, id: string) => vault.assetsDelete(id));
+  // The one-time consolidation of the vault's older file stores (pictures,
+  // database files, doctrine media, captures, chat attachments) into `assets/`.
+  // The preview writes nothing; the second door files the Decision that runs it.
+  ipcMain.handle("library:consolidateDryRun", () => vault.libraryConsolidationPreview());
+  ipcMain.handle("library:consolidate", () => vault.libraryConsolidate());
   // A cadence's standing review rules, and the snapshot pass the review page
   // runs before it asks the agent for anything.
   ipcMain.handle(

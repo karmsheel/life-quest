@@ -15,7 +15,12 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { assertPhysicalContainment, type Result } from "@lifequest/vault-core";
+import {
+  assertPhysicalContainment,
+  parseAssetRef,
+  readAsset,
+  type Result,
+} from "@lifequest/vault-core";
 
 /**
  * The face of a 4K photo at full size.
@@ -98,7 +103,26 @@ export async function readChatImage(input: {
   const raw = typeof input.ref === "string" ? input.ref.trim() : "";
   // NUL is not part of a path, it is where one ends; a scheme is not a path at
   // all. Both are refused before anything touches the filesystem.
-  if (!raw || raw.includes("\u0000") || hasScheme(raw)) return refuse();
+  if (!raw || raw.includes("\u0000")) return refuse();
+
+  // The unified asset store's reference is not a path and not a fetch: it names
+  // an asset by id, and the store's own guarded read answers with the bytes.
+  // That is what a picture attached to a chat turn is called now, so it is
+  // accepted before the scheme check would refuse it.
+  const assetId = parseAssetRef(raw);
+  if (assetId) {
+    const vaultRoot = input.vaultRoot || null;
+    if (!vaultRoot) return refuse();
+    const asset = await readAsset(vaultRoot, assetId);
+    if (!asset.ok) return refuse();
+    if (!asset.value.mime.startsWith("image/")) return refuse();
+    if (asset.value.bytes.byteLength > CHAT_IMAGE_MAX_BYTES) return refuse();
+    return magicMatches(asset.value.mime, asset.value.bytes)
+      ? { ok: true, value: { bytes: asset.value.bytes, mime: asset.value.mime } }
+      : refuse();
+  }
+
+  if (hasScheme(raw)) return refuse();
 
   const vaultRoot = input.vaultRoot || null;
   const profileHome = input.profileHome || null;

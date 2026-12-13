@@ -42,7 +42,7 @@ import DataPage from "@/pages/DataPage";
 import PagesPage from "@/pages/PagesPage";
 import DocumentsPage from "@/pages/DocumentsPage";
 import PersonnelPage from "@/pages/PersonnelPage";
-import ImagesPage from "@/pages/ImagesPage";
+import LibraryPage from "@/pages/LibraryPage";
 import DreamPage from "@/pages/DreamPage";
 import VisionPage from "@/pages/VisionPage";
 import IdealStatePage from "@/pages/IdealStatePage";
@@ -175,7 +175,9 @@ const bridge: Record<string, unknown> = {
   onCompanionStream: () => () => {},
   documentGet: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" }),
   libraryList: () => ok({ records: [], skipped: 0 }),
-  imagesList: () => ok([]),
+  // The Library's own shape: an empty store, so the page draws its empty state.
+  assetsList: () => ok([]),
+  assetsRead: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" }),
   // The vision board's own shape: the blocks it is drawn from.
   imagesBoardGet: () => ok({ blocks: [] }),
   idealStateList: () => ok([]),
@@ -304,7 +306,7 @@ createRoot(root).render(
                       <Route path="/pages" element={<PagesPage />} />
                       <Route path="/documents" element={<DocumentsPage />} />
                       <Route path="/personnel" element={<PersonnelPage />} />
-                      <Route path="/images" element={<ImagesPage />} />
+                      <Route path="/library" element={<LibraryPage />} />
                       <Route path="/dream" element={<DreamPage />} />
                       <Route path="/vision" element={<VisionPage />} />
                       <Route path="/ideal-state" element={<IdealStatePage />} />

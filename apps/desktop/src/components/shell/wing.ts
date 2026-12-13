@@ -52,9 +52,11 @@ const PATH_WING: Record<string, WingId> = {
   "/documents/daily-journal": "home",
   "/documents/about-me": "home",
   "/personnel": "home",
-  // Images moved from Define to Home: the picture library is part of what the
-  // operator already has, not part of what they are defining. The route is
-  // unchanged — only the wing it opens under.
+  // The Library moved from Define to Home: the asset store is part of what the
+  // operator already has, not part of what they are defining. `/images` stays
+  // mapped because it is still a live redirect to `/library` — a wing lookup that
+  // only knew the old path left every wing unselected on the new one.
+  "/library": "home",
   "/images": "home",
   "/dream": "define",
   "/vision": "define",

@@ -2305,7 +2305,7 @@ async function main() {
             "Pages",
             "Documents",
             "Agents",
-            "Images",
+            "Library",
           ]),
       `active ${JSON.stringify(homeAgain.wingSwitcher?.active)}, rows ${JSON.stringify(homeAgain.wingRows?.map((row) => row.label))}`,
     );

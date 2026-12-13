@@ -121,6 +121,15 @@ export type DocumentTarget =
   // (create), so a project's Decisions can be collated back onto it. Decisions
   // filed before this field existed carry no id and still read.
   | { type: "project"; id?: string }
+  // Deleting an asset from the Library. Reaching this target means the operator
+  // approved removing the bytes; the apply re-checks the citations first, so a
+  // record that started citing the asset while the card waited refuses instead
+  // of having a reference torn out from under it.
+  | { type: "asset"; assetId: string }
+  // The one-time consolidation of the pre-store file stores into `assets/`. The
+  // target names no document: approving it runs the migration the proposal's
+  // dry run measured, which is the only way it is ever allowed to run.
+  | { type: "library-consolidation" }
   // KAR-64: an agent row write, in any domain, under any sotMode. rowId is null
   // for a create; a `database` target names the database the proposal mutates
   // (for a create_database the id is minted at propose time).
@@ -1117,6 +1126,109 @@ export type ImageUpdatePatch = {
   caption?: string;
 };
 
+// ── The unified asset store ─────────────────────────────────────────────────
+//
+// One vault-level library for every file the operator keeps: pictures, PDFs,
+// documents, video, audio, links — and, in a later migration, the pictures the
+// Images library and the doctrine/Notebox/attachment stores already hold. The
+// bytes live as files under `assets/files/<uuid>/<name>` and one JSON index
+// names them, so the vault stays readable without the app.
+//
+// The kind is decided by the BYTES where a signature exists (an HTML file
+// renamed `.png` never becomes a picture), by the extension only for formats
+// that have no cheap signature, and `link` is a URL rather than bytes.
+export const ASSET_KINDS = [
+  "image",
+  "pdf",
+  "document",
+  "video",
+  "audio",
+  "link",
+  "other",
+] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+/** Where an asset came from. `refId` names the record that asked for it. */
+export const ASSET_SOURCE_KINDS = [
+  "upload",
+  "database",
+  "signal",
+  "chat",
+  "agent",
+  "migration",
+] as const;
+export type AssetSourceKind = (typeof ASSET_SOURCE_KINDS)[number];
+
+export type AssetSource = {
+  kind: AssetSourceKind;
+  refId?: string;
+};
+
+/** One asset, as the Library page and the tools draw it. */
+export type Asset = {
+  id: string;
+  /**
+   * `assets/files/<uuid>/<name>`, or null for a `link` (which has no bytes).
+   * Never absolute. An asset whose file has gone is still listed.
+   */
+  relPath: string | null;
+  /** The display name: one sanitized segment, at most 200 characters. */
+  name: string;
+  mime: string;
+  kind: AssetKind;
+  /** 0 for a link, which stores no bytes. */
+  bytes: number;
+  /** null for a link. */
+  sha256: string | null;
+  width?: number | null;
+  height?: number | null;
+  caption: string;
+  /** An absolute http(s) URL. Required for `link`, null otherwise. */
+  url?: string | null;
+  /** Live area slugs; an empty list means the asset is vault-level. */
+  areaSlugs: string[];
+  /** Reserved for project tagging; empty today. */
+  projectIds: string[];
+  /** Free labels: lowercased, trimmed, at most 32 characters each. */
+  tags: string[];
+  source: AssetSource;
+  createdAt: string;
+};
+
+export type AssetSaveInput = {
+  /** The bytes, for anything but a link. */
+  bytes?: Uint8Array;
+  /** An absolute http(s) URL, for a link. */
+  url?: string;
+  name?: string;
+  /** Declared by the caller; the sniffed bytes are authoritative. */
+  mime?: string;
+  caption?: string;
+  areaSlugs?: string[];
+  projectIds?: string[];
+  tags?: string[];
+  width?: number | null;
+  height?: number | null;
+  source?: AssetSource;
+};
+
+export type AssetUpdatePatch = {
+  name?: string;
+  caption?: string;
+  areaSlugs?: string[];
+  projectIds?: string[];
+  tags?: string[];
+  url?: string;
+};
+
+export type AssetFilter = {
+  kind?: AssetKind;
+  /** Only assets tagged with this live area slug. Omit for every asset. */
+  areaSlug?: string;
+  tag?: string;
+  limit?: number;
+};
+
 export type AgentHire = {
   id: string;
   hermesAgentId: string;
@@ -2003,6 +2115,14 @@ export type PageListEntry = {
  * trying to express a tick as a view. The pin carries no payload: the card
  * finds its two databases from the board's own area.
  */
+/**
+ * The cards a board can carry that no view defines.
+ *
+ * `library-store` is the Library itself on the Dashboard: what the vault keeps,
+ * by kind, and the newest few files with the areas they belong to. It is a
+ * system card rather than a saved view because it reads the asset index, which
+ * is not a database a view can query.
+ */
 export const SYSTEM_PIN_KINDS = [
   "goal-progress",
   "deadline",
@@ -2010,6 +2130,7 @@ export const SYSTEM_PIN_KINDS = [
   "recent-log",
   "companion-brief",
   "today-practices",
+  "library-store",
 ] as const;
 export type SystemPinKind = (typeof SYSTEM_PIN_KINDS)[number];
 

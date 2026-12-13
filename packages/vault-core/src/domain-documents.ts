@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
+import { atomicWriteFile } from "./atomic-write.ts";
+import { assetRef, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
 import {
   actorDisplayName,
   assertEditable,
@@ -279,11 +279,18 @@ export async function saveDocumentMedia(
       }
       throw e;
     }
-    const name = `${randomUUID()}.${kind.ext}`;
-    const filePath = paths.domainMediaFile(slug, name);
-    await assertPhysicalContainment(rootPath, filePath, "write");
-    await atomicWriteBytes(filePath, input.bytes);
-    return { ok: true, value: { relPath: `media/${name}` } };
+    // The picture lands in the one asset store and the markdown cites its
+    // reference. The store sniffs the bytes, so the declared mime is a hint
+    // here rather than the decision.
+    const saved = await saveAsset(rootPath, {
+      bytes: input.bytes,
+      mime: kind.mime,
+      name: `document-${slug}.${kind.ext}`,
+      areaSlugs: [slug],
+      source: { kind: "database", refId: slug },
+    });
+    if (!saved.ok) return { ok: false, error: saved.error };
+    return { ok: true, value: { relPath: assetRef(saved.value.id) } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -295,6 +302,15 @@ export async function readDocumentMedia(
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
   try {
+    const assetId = parseAssetRef(relPath);
+    if (assetId) {
+      const asset = await readAsset(rootPath, assetId);
+      if (!asset.ok) return { ok: false, error: asset.error };
+      if (!asset.value.mime.startsWith("image/")) {
+        return { ok: false, error: `Unsupported image type: ${asset.value.mime}` };
+      }
+      return { ok: true, value: { bytes: asset.value.bytes, mime: asset.value.mime } };
+    }
     if (!DOCUMENT_MEDIA_REL.test(relPath)) {
       return { ok: false, error: `Invalid media path: ${relPath}` };
     }

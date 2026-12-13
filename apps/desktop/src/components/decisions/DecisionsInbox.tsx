@@ -122,7 +122,7 @@ function kindLabel(target: DecisionRecord["target"]): string {
     case "doctrine":
       return DOCUMENT_KIND_LABELS[target.kind];
     case "library":
-      return "Library note";
+      return "Note";
     case "review":
       return "Review";
     case "review-page":
@@ -162,6 +162,12 @@ function kindLabel(target: DecisionRecord["target"]): string {
     // its title, so the kind label only has to say what class of change it is.
     case "metric-definition":
       return "Metric definition";
+    // The Library's two Decisions: removing an asset the operator approved, and
+    // running the one-time consolidation of the vault's older file stores.
+    case "asset":
+      return "Library asset";
+    case "library-consolidation":
+      return "Library consolidation";
   }
 }
 

@@ -37,6 +37,12 @@ import {
   executePageTool,
   SIGNAL_TOOL_DEFS,
   executeSignalTool,
+  ASSET_TOOL_DEFS,
+  executeAssetTool,
+  getAsset,
+  listAssets,
+  type Asset,
+  type AssetKind,
   commandForProjectTool,
   executeProjectReadTool,
   isProjectReadTool,
@@ -51,6 +57,7 @@ import {
   connectedReviewVisible,
   connectedLibraryVisible,
   connectedSignalVisible,
+  projectConnectedAsset,
   connectedBoardAllowed,
   connectedWriteDomainsAllowed,
   connectedWriteKind,
@@ -329,6 +336,14 @@ async function executeToolInner(
     return executeSignalTool(root, actor, name, rec);
   }
 
+  // list_assets, get_asset, create_asset, update_asset, link_area, delete_asset
+  // — the Library. Five apply at once and the delete files a Decision, all
+  // through the same store the Library page writes, so the tool door cannot
+  // produce a second opinion about what the vault holds.
+  if (ASSET_TOOL_DEFS.some((t) => t.name === name)) {
+    return executeAssetTool(root, actor, name, rec);
+  }
+
   // get_companion_brief, set_companion_brief — the companion brief. The write
   // tool is companion-only, and `setCompanionBrief` enforces that itself; a
   // connected agent is refused both tools by name in `toolAllowed` (the record
@@ -550,6 +565,34 @@ async function executeConnectedTool(
     return signal && connectedSignalVisible(signal, grant)
       ? { signal }
       : grantRefusal("NOT_FOUND");
+  }
+
+  // The Library. An asset is visible only from an assigned area, and the record
+  // the agent gets names only the areas it may see: the same projection every
+  // other read here makes, so a caption cannot leak what the grant excludes.
+  if (name === "list_assets") {
+    const listed = await listAssets(root, {
+      ...(typeof rec.kind === "string" ? { kind: rec.kind as AssetKind } : {}),
+      ...(typeof rec.areaSlug === "string" ? { areaSlug: rec.areaSlug } : {}),
+      ...(typeof rec.tag === "string" ? { tag: rec.tag } : {}),
+      limit:
+        typeof rec.limit === "number" && Number.isInteger(rec.limit) && rec.limit > 0
+          ? Math.min(rec.limit, 500)
+          : 100,
+    });
+    if (!listed.ok) return { error: { code: "FAILED", message: listed.error } };
+    return {
+      assets: listed.value
+        .map((asset) => projectConnectedAsset(asset, grant))
+        .filter((asset): asset is Record<string, unknown> => asset !== null),
+    };
+  }
+  if (name === "get_asset") {
+    const id = typeof rec.id === "string" ? rec.id : "";
+    const found = id ? await getAsset(root, id) : null;
+    if (!found || !found.ok) return grantRefusal("NOT_FOUND");
+    const projected = projectConnectedAsset(found.value, grant);
+    return projected ? { asset: projected } : grantRefusal("NOT_FOUND");
   }
 
   if (name === "get_review" || name === "list_reviews") {
@@ -940,6 +983,36 @@ async function connectedWriteRefusal(
    */
   const namedDomain = (): (string | null)[] =>
     rec.domainSlug === undefined ? [] : [rec.domainSlug as string | null];
+
+  // ── the Library ──────────────────────────────────────────────────────────
+  //
+  // An asset is visible when it is tagged with an assigned area. Adding one
+  // names its areas (empty = vault-level, which no grant contains), and editing
+  // or tagging one is judged on both the areas it carries and the ones it would
+  // pick up, so a re-tag cannot move an asset out of its grant.
+  if (name === "create_asset") {
+    const slugs = Array.isArray(rec.areaSlugs) ? (rec.areaSlugs as string[]) : [];
+    return allow(slugs);
+  }
+  if (name === "update_asset") {
+    const id = typeof rec.id === "string" ? rec.id : "";
+    if (!id) return null; // the tool answers the miss in its own words
+    const found = await getAsset(root, id);
+    if (!found.ok) return null;
+    const current = found.value.areaSlugs;
+    if (!current.some((slug) => grant.domainSlugs.includes(slug))) {
+      return grantRefusal("FORBIDDEN");
+    }
+    if (Array.isArray(rec.areaSlugs)) {
+      return connectedWriteDomainsAllowed(rec.areaSlugs as string[], grant)
+        ? null
+        : grantRefusal("FORBIDDEN");
+    }
+    return null;
+  }
+  if (name === "link_area") {
+    return allow([rec.areaSlug as string | null | undefined]);
+  }
 
   // ── documents ────────────────────────────────────────────────────────────
   if (name === "update_document") {

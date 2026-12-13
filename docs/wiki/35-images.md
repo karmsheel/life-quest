@@ -1,69 +1,99 @@
-# Images
+# Library
 
-Images is the vault's picture library: the photographs, reference shots and
-mood-board pictures you want to keep, stored as real files in the vault with a
-JSON index beside them. It is the place pictures live; the **vision board** on
-the Vision page is the document that writes with them. The single idea: a picture
-is a file in your vault, not an attachment inside a note, and the library can be
-browsed and pruned without touching the document that cites it.
+The Library is the vault's one asset store. Every file you keep — a photograph,
+a PDF, a scanned document, a video, a voice recording, a web link — is an
+**asset** with a display name, a caption, the areas it belongs to and your own
+tags. The single idea: a file is a file in your vault, not an attachment inside
+a note, and one store means the picture you upload here is the picture the vision
+board can cite, the file a database row can attach, and the file an agent can
+find again.
 
 ## Where it lives
 
-- **Home** wing → **Images**, rail label **Images**, icon Image, route `/images`.
-  It opens in the centre pane as a page, and the area lens does not filter it —
-  the library belongs to the whole vault, not one area.
+- **Home** wing → **Library**, rail label **Library**, icon Image, route
+  `/library`. It opens in the centre pane as a page, and the area lens does not
+  filter it — the store belongs to the whole vault, not one area.
+- `/images` is the page's old address. It redirects to `/library`, so a saved
+  rail pin or a stored link still lands here.
 - **Define** wing → **Vision** (`/vision`) carries the **Vision board** below its
   doctrine cards. That is where pictures are composed into a vision document.
-- The files live at the vault root: `images/files/`, `images/library.json` and
-  `images/board.json`.
+- The files live at the vault root: `assets/files/<uuid>/<name>`,
+  `assets/index.json` and `assets/board.json`.
 
 Back to [Wiki home](./index.md).
 
 ## What it is for
 
-A vision is often a picture before it is a sentence, and doctrine documents only
-accept pictures by pasting one into a markdown box. The library gives those
-pictures a home: upload once, caption them, keep them across documents, and
-delete the ones you no longer want. The Vision board is the one document that
-reads the library; keeping the gallery and the document on separate pages means
-you can prune pictures without scrolling past a vision, and write the vision
-without the gallery taking half the screen.
+A file is often the point: a photograph of the flat, the signed contract, the
+recording of the call, the link you keep meaning to read. Before the Library
+those files went four different ways — a picture library, a doctrine's `media/`
+folder, a capture's own attachments, a database's `data/files/` — and nothing
+could list them together. The Library is that list. It keeps the bytes as files,
+classifies them by their bytes rather than their names, and lets you caption,
+tag, file and delete them in one place.
 
 ## How to use it
 
-### Upload pictures
+### Add files
 
-1. Open **Images**. Choose **Upload pictures** in the **Library** header, or drop
-   pictures anywhere on the page. The picker accepts several files at once, and
-   the drop overlay says **Drop pictures to upload them** while a drag is over
+1. Open **Library**. Choose **Upload files** in the Library header, or drop files
+   anywhere on the page. The picker accepts any file, several at once; the drop
+   overlay says **Drop files to add them to the library** while a drag is over
    the page.
-2. The vault sniffs each file's leading bytes and stores only PNG, JPEG, GIF or
-   WebP, up to 8 MB. A refused file is named in the banner: **Images must be PNG,
-   JPEG, GIF or WebP.** or **That image is larger than 8 MB.**
-3. A successful upload adds the picture to the grid and reports it:
-   `"<name>" added to the library.` for one, `N pictures added to the library.`
-   for several. While the upload is running the button reads **Uploading…**.
-4. The library header shows the count and, once there are pictures, the same
-   number as `N pictures` / `1 picture`.
+2. The vault sniffs each file's leading bytes and stores it. Pictures (PNG,
+   JPEG, GIF, WebP), PDFs, video (MP4, MOV, WebM) and audio (MP3, WAV, OGG, M4A)
+   are recognised by their own signature; a document (`.md`, `.txt`, `.csv`,
+   `.json`, `.docx`, `.xlsx`, `.pptx`) is classified by its extension; anything
+   else is **Other**. A file larger than 25 MB is refused, and so is active
+   content — an HTML page, an SVG, a script, an executable — by both its bytes
+   and the extension it keeps.
+3. A successful upload reports it: `"<name>" added to the library.` for one,
+   `N files added to the library.` for several. While it runs the button reads
+   **Uploading…**.
+4. Adding the same file twice does not duplicate the bytes: the store recognises
+   the content hash and folds the new areas and tags into the asset it already
+   has.
 
-### Caption and remove pictures
+### Add a link
 
-1. Each card shows the picture, a caption field (placeholder **Add a caption**),
-   the file's display name and size, and **Remove**.
-2. Type a caption. It saves about a second after you stop typing, and when the
-   field loses focus, so you do not have to press anything.
-3. Choose **Remove** to take the bytes out of the vault. It asks first:
-   **Remove this picture?** — `"<name>" will be removed from the vault. The vision
-   board keeps its block, and the picture shows as missing there.` — with the
-   confirm labelled **Remove picture**.
-4. A removed picture leaves the library; a vision-board block that cites it stays
-   where it was and draws **This picture is no longer in the library.**
+Choose **Add link**, type the address (an `http` or `https` URL) and, if you
+like, a name, then **Save link**. A link stores no bytes; its card shows the URL
+and opens it in your browser.
+
+### Caption, tag and file
+
+1. Each card has a caption field (placeholder **Add a caption**), the file's
+   name and size, an **Area** picker and a **Tags** field.
+2. A caption or a tag saves about a second after you stop typing, and when the
+   field loses focus, so you do not have to press anything. Tags are lowercased,
+   trimmed, and comma-separated.
+3. The **Area** picker files the asset under a live area, or leaves it at
+   **Vault** — the default, meaning it belongs to the whole vault rather than one
+   area. Picking an area adds it; the asset keeps the areas it already had.
+
+### Filter the grid
+
+- The kind tabs — **All**, **Images**, **PDFs**, **Documents**, **Links**,
+  **Other** — each carry a count. **Documents** is the documents alone; **Other**
+  is video, audio and anything the store could not classify, so a tab never
+  hides a file with no home.
+- **Area** narrows to one area, **Vault** to the assets with no area, **All** to
+  everything.
+- **Tag** narrows to one of the labels already in the library.
+
+### Remove an asset
+
+Choose **Remove**. It asks first: **Remove this asset?** — `"<name>" will be
+removed from the vault. A record that still cites it will refuse the removal.` —
+with the confirm labelled **Remove asset**. The refusal names the record that
+holds the asset (a database row, a vision-board block, a capture, a doctrine
+document), so you know what to change rather than being told "in use".
 
 ### Write the vision board
 
 1. Open **Vision** from the Define wing. Below the doctrine cards is the **Vision
-   board** panel: *Write the vision as blocks. Pictures come from the Images
-   library — add one with Picture, or drop one straight into the document.*
+   board** panel: *Write the vision as blocks. Pictures come from the Library —
+   add one with Picture, or drop one straight into the document.*
 2. Use the **Add** toolbar at the foot of the document: **Text**, **Heading**,
    **Bullets** or **Picture**.
 3. Type in a text block: **Enter** splits the block at the caret and starts the
@@ -73,7 +103,7 @@ without the gallery taking half the screen.
 4. Choose **Picture** to open **Add a picture**, the library picker, and choose a
    picture; **Close** dismisses it. With no pictures yet it says **Upload a
    picture from the library first.**
-5. Or drop or paste a picture straight into the document: it is uploaded to the
+5. Or drop or paste a picture straight into the document: it is added to the
    library and inserted as an image block in one step. Each picture block has its
    own caption field.
 6. The document autosaves about a second after the last change; Ctrl/Cmd+S saves
@@ -84,22 +114,25 @@ without the gallery taking half the screen.
 
 ### Open the document from the library
 
-The Images header carries one cross-link: **Open the Vision page**, so the
+The Library header carries one cross-link: **Open the Vision page**, so the
 library and the document it feeds are one click apart in either direction.
 
 ## The screen
 
-**Images** (`/images`)
+**Library** (`/library`)
 
 | Part | What it does |
 |---|---|
-| Header | Eyebrow **Images**, title **Images**, the library's purpose, and **Open the Vision page**. |
-| **Library** | Count, `N pictures` summary, and **Upload pictures**. |
-| Library hint | *Drag pictures anywhere on this page, or use Upload. Caption them here; the Vision board reads this library.* |
-| Grid | One card per picture: preview, caption field, name and size, **Remove**. |
-| Empty / loading | **No pictures yet.** with the upload hint, or **Loading the library…** |
-| Banners | Upload and removal notices, or the vault's refusal. |
-| Drop overlay | **Drop pictures to upload them**. |
+| Header | Eyebrow **Library**, title **Library**, the store's purpose, and **Open the Vision page**. |
+| Library bar | Count, **Upload files**, **Add link**. |
+| Add link form | URL, an optional name, **Save link**, **Cancel**. |
+| Kind tabs | **All**, **Images**, **PDFs**, **Documents**, **Links**, **Other**, each with its count. |
+| Filters | **Area** (All / Vault / live areas) and **Tag**. |
+| Grid | One card per asset: a picture preview or a kind badge with the name and size, a link's URL, the caption field, name and size, the area picker and the tags field, and **Remove**. |
+| Empty / loading | **Nothing here yet.** with the upload hint, **Nothing matches these filters.**, or **Loading the library…** |
+| Missing file | **Missing from the vault** on a picture card whose bytes have gone. |
+| Banners | Upload, link and removal notices, or the vault's refusal. |
+| Drop overlay | **Drop files to add them to the library**. |
 
 **Vision board** (on `/vision`)
 
@@ -109,89 +142,128 @@ library and the document it feeds are one click apart in either direction.
 | Blocks | Text, heading, bullets and picture blocks, each with move-up, move-down and remove controls. |
 | Picture block | The picture, its caption field, and **This picture is no longer in the library.** when it is gone. |
 | **Add** toolbar | **Text**, **Heading**, **Bullets**, **Picture**. |
-| **Add a picture** | The library picker, with **Close**. |
+| **Add a picture** | The picture picker, with **Close**. |
+
+### Bring an older vault's files across
+
+A vault written before the Library keeps its files in five older places — the
+picture library, a database's `data/files/`, a doctrine's `media/`, a capture's
+own attachments, and the chat's `attachments/`. **Consolidate the library**
+(`library:consolidateDryRun` / `library:consolidate`) moves them in, once:
+
+1. The **preview** is a dry run: it writes nothing at all — no journal, no index
+   row, no byte moved — and reports, per store, the file count and the bytes, the
+   duplicate sets a hash finds, the paths it cannot parse, and the references
+   that already point at a missing file.
+2. Filing **Consolidate N file(s) into the Library** puts that preview in
+   Decisions. Nothing moves until you approve it; approving runs the migration.
+3. It drains one store at a time and appends each finished file to
+   `.lifequest/migrations/assets-v1.json`. A run that stops halfway (a closed
+   laptop, a crash) resumes where it stopped: nothing already moved is copied or
+   indexed twice.
+4. Every reference is rewritten: a vision-board block's picture id, a database
+   `file` cell, a doctrine document's `media/<name>`, a capture's attachment, and
+   the chat picture paths in the vault's session journals.
+5. It refuses before writing, naming the item, on a symlink that leaves the
+   vault, a legacy JSON file that does not parse, or a hash that collides with an
+   asset whose file has gone. A file that is simply missing is reported as a
+   warning, not a refusal, so one deleted picture cannot block the vault.
+6. After it runs, every rewritten reference is re-read and its bytes proved on
+   disk; the report carries the counts. A second run moves nothing.
+
+## The Dashboard card
+
+**Library** (`library-store`) is a built-in Dashboard card: the store by kind —
+**Images**, **PDFs**, **Documents**, **Links**, **Other** with their counts — and
+the five newest files by name with the areas they belong to. It is text only (no
+thumbnails on the board) and its link opens `/library`. Add it from **Add pin**;
+it is offered rather than seeded, so an update never rearranges a board you
+arranged.
 
 ## Rules and behaviour
 
-Files are the pictures; JSON is the index and the document.
+Files are the assets; JSON is the index and the document.
 
 | Path | What it is |
 |---|---|
-| `images/files/<uuid>.<ext>` | The original bytes, kept exactly as uploaded |
-| `images/library.json` | The index: id, display name, caption, mime, bytes, canvas, createdAt |
-| `images/board.json` | The vision document: ordered typed blocks and its update time |
+| `assets/files/<uuid>/<name>` | The original bytes, kept exactly as uploaded, under the asset's own directory |
+| `assets/index.json` | The index: id, name, kind, mime, bytes, sha256, caption, areas, tags, source, createdAt |
+| `assets/board.json` | The vision document: ordered typed blocks and its update time (a vault that still has `images/board.json` is read from there until the migration) |
 
 The index is a cache beside the source of truth: an index row whose file has
 gone is still listed and drawn as missing rather than silently dropped, so you
 can see what happened.
 
-Format and size are decided by the bytes. The kind is sniffed from the
-leading bytes (PNG, JPEG, GIF, WebP); the file name and the declared type never
-decide. An SVG or anything else is refused before it can become an image. The
-original may be up to 8 MB (`IMAGE_MAX_BYTES`). The display name is reduced to
-one label — last path segment, control characters stripped, 200 characters — and
-is never used as a path; the stored name is the vault's own `<uuid>.<ext>`.
+Format and size are decided by the bytes. A picture, a PDF, a video or a
+recording is recognised by its own signature; the file name and the declared
+type never decide, and active content is refused by the bytes as well as by the
+extension. The name is reduced to one label and never used as a path; the file
+keeps its operator-facing name inside the asset's own directory. The ceiling is
+25 MB (`ASSET_MAX_BYTES`), the same as a database attachment.
 
 Every read and write is guarded. Reads and writes go through the vault's
 physical-containment check, and reads also refuse a symlinked leaf. The page never
-receives a filesystem path: pictures come back as bytes over the bridge and are
-drawn from `blob:` URLs, which keeps the CSP's `file:` door shut.
+receives a filesystem path: bytes come back over the bridge and are drawn from
+`blob:` URLs, which keeps the CSP's `file:` door shut.
 
-Library edits are serialized. Upload, caption and delete are read-modify-write
+Store edits are serialized. Save, caption, tag and delete are read-modify-write
 over one JSON file, so a concurrent upload and caption edit cannot drop each
-other; the engine holds one chain per library.
+other; the engine holds one chain per store.
 
-The board is a document, not rich text. Its block kinds are `text`,
-`heading`, `bullets` and `image`. Validation on write bounds it: at most 1,000
-blocks, unique safe ids, known kinds, 20,000 characters of text, 500 for a
-heading, 200 bullet lines of 2,000 characters, 2,000 for a caption, and 2 MB
-serialized for the whole document. A block that names a picture no longer in the
-library is kept — the operator may mean to replace it, and a document that
-refused to save because one picture went away would be worse than a gap to fix.
+A deletion is reference-checked. The store refuses while a database `file` cell
+(`asset:<id>`), a vision-board block, a signal-chain capture, or a doctrine
+document still cites the asset, and the refusal names which one.
 
-Images is deliberately separate from the other ways pictures move through the app:
+The board is a document, not rich text. Its block kinds are `text`, `heading`,
+`bullets` and `image`; an image block names an asset id, and a block whose
+picture has gone is kept and drawn as missing rather than silently removed.
+Validation on write bounds it: at most 1,000 blocks, unique safe ids, known
+kinds, 20,000 characters of text, 500 for a heading, 200 bullet lines of 2,000
+characters, 2,000 for a caption, and 2 MB serialized for the whole document.
 
-- Not Finance receipts. A receipt attached to a chat turn is stored by the
-  Finance kit under `domains/financial/data/files/` and cited by the transaction's
-  `source_file` cell. Receipts are evidence attached to a ledger row; Images is a
-  library you browse.
-- Not doctrine media. A picture pasted into a doctrine document is stored
-  under that area's `domains/<slug>/media/` and referenced as `media/<name>` in
-  the markdown. That path resolves inside the doctrine editor, not here.
-- Not Notebox attachments. A picture logged with a Notebox capture is
-  written under `.lifequest/signal-chain/files/` and belongs to that capture.
-- Not the companion's. There is no MCP tool for the Images library or the
-  vision board in this build: the companion can read and change documents, but
-  it cannot upload, caption or remove a picture, and it cannot write the board.
+The Library is the destination for every new attachment in the app:
+
+- A database `file` cell stores `asset:<id>`; a cell written before the store
+  still holds its `domains/<slug>/data/files/...` path and still reads.
+- A chat or composer attachment lands here and rides the turn as `asset:<id>`.
+- A capture's picture or file lands here from the Notebox.
+- A picture pasted into a doctrine document lands here and the markdown cites
+  `asset:<id>`.
+- An agent imports a file with `create_asset` rather than saving loose files.
+
+The companion's tools are `list_assets`, `get_asset`, `create_asset`,
+`update_asset`, `link_area` and `delete_asset`. Five of them write at once, as
+they do for you; `delete_asset` files a Decision, and the approval runs the same
+reference check.
 
 ## Tips and edge cases
 
-- Images belongs to the vault, not an area. Switching the area lens changes
-  nothing here, and moving a picture between areas is not a concept: it is one
-  library, and a vision board that uses a picture can cite it whichever area's
-  Vision page it is on.
-- A deletion is permanent — the bytes are removed from `images/files/` — but a
+- The store belongs to the vault, not an area. Switching the area lens changes
+  nothing here; the **Area** filter is how you narrow it.
+- A deletion is permanent — the bytes are removed from `assets/files/` — but a
   vision board that cited the picture still holds its block and its place, so the
   sentence around it survives. Replace it from the picker.
-- A library row that has lost its file draws **Missing from the vault** on the
-  card. You can still caption it or remove the row; the bytes are already gone.
-- Captions save on their own. There is no Save button on Images, and typing a
-  caption and immediately closing the app is the one way to lose the last edit.
-- Uploading the same picture twice creates two rows. The library does not
-  de-duplicate and does not re-encode; the two files are separate.
-- The vision board is autosaved but has no draft state outside the vault. Ctrl/Cmd+S
-  is the same write, and a refusal stays on screen until it is retried.
-- Pasting a picture into a text block uploads and inserts it; it does not embed
-  the bytes in the block. Every picture on the board is a library row, which is
-  why removing it from Images marks the block missing.
-- The board's files are unchanged from the first cut of the feature: same
-  `images/board.json`, same block kinds. Nothing migrates when the board moves
-  between pages.
+- A card that has lost its file draws **Missing from the vault**. You can still
+  caption or remove the row; the bytes are already gone.
+- Captions and tags save on their own. There is no Save button on the Library,
+  and typing a caption and immediately closing the app is the one way to lose the
+  last edit.
+- Uploading the same file twice keeps one asset: the content hash is matched and
+  the new areas and tags are merged into the existing row.
+- The vision board is autosaved but has no draft state outside the vault.
+  Ctrl/Cmd+S is the same write, and a refusal stays on screen until it is
+  retried.
+- Pasting a picture into a text block adds it to the library and inserts it; it
+  does not embed the bytes in the block. Every picture on the board is a library
+  asset, which is why removing it from the Library marks the block missing.
+- A picture library from an older vault still reads: its pictures are listed
+  from `images/library.json` until the migration moves them into `assets/`, and
+  the board reads `images/board.json` until then too.
 
 ## Related
 
 - [Doctrine](./07-doctrine.md) — the Vision page the board sits under
-- [The vault](./04-the-vault.md) — where `images/` sits in the folder layout
+- [The vault](./04-the-vault.md) — where `assets/` sits in the folder layout
 - [Pages](./21-pages.md) — the other block canvas, built from live queries
 - [Notebox](./15-quick-notes.md) — picture captures, kept with the capture
 - [Finance kit](./20-finance-kit.md) — receipt images, attached to ledger rows

@@ -84,6 +84,8 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
       isDatabaseExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isDatabaseBatchExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isViewExplicitTarget(explicitTarget as Record<string, unknown>) ||
+      isAssetExplicitTarget(explicitTarget as Record<string, unknown>) ||
+      isLibraryConsolidationExplicitTarget(explicitTarget as Record<string, unknown>) ||
       isAgentPairingExplicitTarget(explicitTarget as Record<string, unknown>))
   ) {
     const t = explicitTarget as Record<string, unknown>;
@@ -160,6 +162,10 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
           : { type: "project" };
     } else if (t.type === "day-template") {
       target = { type: "day-template" };
+    } else if (t.type === "asset") {
+      target = { type: "asset", assetId: String(t.assetId) };
+    } else if (t.type === "library-consolidation") {
+      target = { type: "library-consolidation" };
     } else if (t.type === "database-row") {
       // Without this branch a persisted database-row target falls through to the
       // legacy library path and rehydrates as { type: "library", id: "undefined" }.
@@ -249,6 +255,9 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
   } else if (target.type === "metric-definition") {
     // A definition belongs to its area, so its Decision is shown under that lens.
     domainSlugs = [target.domainSlug];
+  } else if (target.type === "library-consolidation") {
+    // The subject is the whole vault, so the card belongs to no one lens.
+    domainSlugs = [];
   } else {
     domainSlugs = [];
   }
@@ -479,6 +488,25 @@ function isDatabaseRowExplicitTarget(raw: Record<string, unknown>): boolean {
 
 function isAgentPairingExplicitTarget(raw: Record<string, unknown>): boolean {
   return raw.type === "agent-pairing" && typeof raw.agentId === "string" && raw.agentId.length > 0;
+}
+
+/**
+ * The Library's two targets.
+ *
+ * `asset` was added with the store and `library-consolidation` with the one-time
+ * migration, and both were written into `DocumentTarget` without being added to
+ * this reader's whitelist — so the record was persisted correctly and then
+ * dropped on the way back in: an agent's "delete this asset" Decision never
+ * reached the inbox, and an approval could never be offered. A target this build
+ * knows is exactly what this list is for.
+ */
+function isAssetExplicitTarget(raw: Record<string, unknown>): boolean {
+  return raw.type === "asset" && typeof raw.assetId === "string" && raw.assetId.length > 0;
+}
+
+/** A consolidation proposal names no path: its whole shape is the type. */
+function isLibraryConsolidationExplicitTarget(raw: Record<string, unknown>): boolean {
+  return raw.type === "library-consolidation";
 }
 
 function isViewExplicitTarget(raw: Record<string, unknown>): boolean {
@@ -753,6 +781,12 @@ export async function createDecision(
       if (!input.target.pageId.trim()) {
         return { ok: false, error: "pageId is required" };
       }
+    } else if (input.target.type === "asset") {
+      // An asset deletion is not a document: the store's own reference check is
+      // what the approval runs, so this door only checks the shape it was given.
+      if (!input.target.assetId.trim()) {
+        return { ok: false, error: "assetId is required" };
+      }
     } else if (input.target.type === "pins") {
       // domainSlug null = overview, or a string. Both valid.
     } else if (input.target.type === "mapping") {
@@ -792,10 +826,12 @@ export async function createDecision(
     } else if (
       input.target.type === "goal" ||
       input.target.type === "day-template" ||
-      input.target.type === "project"
+      input.target.type === "project" ||
+      input.target.type === "library-consolidation"
     ) {
-      // Goals, day templates, and projects are not lockable documents.
-      // No shape to validate beyond the type.
+      // Goals, day templates, projects and the Library consolidation are not
+      // lockable documents: the proposal names no path, so there is no segment
+      // to fence and nothing to validate beyond the type.
     } else {
       return { ok: false, error: "Invalid target type" };
     }
@@ -1015,6 +1051,21 @@ export async function createDecision(
       // needs the domain named, which the shape validation already confirmed.
       docLocked = false;
       domainSlugForLog = input.target.domainSlug;
+    } else if (input.target.type === "asset") {
+      // Not a lockable document and not a note: the store's reference check is
+      // the gate, and the approval runs it. The asset must exist to be proposed.
+      const { getAsset } = await import("./assets.ts");
+      const asset = await getAsset(rootPath, input.target.assetId);
+      if (!asset.ok) return { ok: false, error: asset.error };
+      docLocked = false;
+      domainSlugForLog = asset.value.areaSlugs[0] ?? null;
+    } else if (input.target.type === "library-consolidation") {
+      // The migration is not a document: there is no lock to read and no note to
+      // load, and the proposal's body already carries the measured vault. It is
+      // never "already approved" either — a second proposal after a partly run
+      // migration is exactly how the operator finishes one.
+      docLocked = false;
+      domainSlugForLog = null;
     } else {
       const noteRes = await libraryGet(rootPath, input.target.id);
       if (!noteRes.ok) {
@@ -1636,6 +1687,25 @@ async function applyApprovedBody(
         target: { type: "view"; domainSlug: string; viewId: string };
       });
       if (!applied.ok) return applied;
+      return { ok: true, value: undefined };
+    }
+    if (decision.target.type === "asset") {
+      // The operator approved removing the bytes. The store re-checks the
+      // citations, because a record may have started citing the asset while the
+      // card sat in the inbox: that refusal is permanent for this Decision, so a
+      // reference can never be torn out from under a record.
+      const { deleteAsset } = await import("./assets.ts");
+      const removed = await deleteAsset(rootPath, decision.target.assetId);
+      if (!removed.ok) return { ok: false, error: removed.error, terminal: true };
+      return { ok: true, value: undefined };
+    }
+    if (decision.target.type === "library-consolidation") {
+      // The approval IS the consent the migration needed. A refusal here (a
+      // symlink, a malformed record) stays retryable: the operator fixes the
+      // named item and approves again, and nothing was written in the meantime.
+      const { consolidateLibrary } = await import("./library-consolidation.ts");
+      const migrated = await consolidateLibrary(rootPath, { dryRun: false });
+      if (!migrated.ok) return { ok: false, error: migrated.error, terminal: false };
       return { ok: true, value: undefined };
     }
     if (decision.target.type === "review") {

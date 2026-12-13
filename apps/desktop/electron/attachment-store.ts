@@ -36,15 +36,14 @@
  * The file is written BEFORE the turn that names it is ever posted, so a path
  * the agent is told about always points at bytes on disk.
  */
-import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import {
-  assertNoSymlinkLeaf,
-  assertPhysicalContainment,
-  assertSafeSegment,
   activeContentRefusal,
+  assetRef,
+  getAsset,
   isActiveContentName,
+  parseAssetRef,
+  saveAsset,
   type Result,
 } from "@lifequest/vault-core";
 
@@ -256,33 +255,30 @@ export async function storeAttachment(
     if (isActiveContentName(safeName)) {
       return { ok: false, error: activeContentRefusal(safeName) };
     }
-    const fileId = randomUUID();
-    const relPath = attachmentRelPath(fileId, safeName);
 
-    // The full path is built by hand rather than through `vaultPaths`, because
-    // `attachments/` is a vault-level store this app owns and vault-core has no
-    // builder for it. The containment check is the same one every other vault
-    // write makes, and it is what refuses a symlinked `attachments` directory.
-    const fullPath = path.join(
-      path.resolve(root),
-      ...relPath.split("/").map((segment) => assertSafeSegment(segment, "attachment path segment")),
-    );
-    await assertPhysicalContainment(root, fullPath, "write");
-    await fs.mkdir(path.dirname(fullPath), { recursive: true });
-    await assertNoSymlinkLeaf(path.dirname(fullPath));
-    await fs.writeFile(fullPath, bytes);
-
-    const kind = attachmentKind(mime, bytes);
+    // The bytes land in the one asset store, and the turn is told the store's
+    // reference. The store re-runs the same bounds (25 MB, a byte sniff,
+    // active-content refusal by bytes AND by name), so the destination changes
+    // and the safety does not.
+    const saved = await saveAsset(root, {
+      bytes,
+      mime,
+      name: safeName,
+      source: { kind: "chat" },
+    });
+    if (!saved.ok) return saved;
+    const asset = saved.value;
+    const kind = attachmentKind(asset.mime, bytes);
     return {
       ok: true,
       value: {
-        fileId,
-        relPath,
-        name: safeName,
-        size: bytes.byteLength,
-        mime,
+        fileId: asset.id,
+        relPath: assetRef(asset.id),
+        name: asset.name,
+        size: asset.bytes,
+        mime: asset.mime,
         kind,
-        dataUrl: kind === "image" ? inlineImageDataUrl(mime, bytes) : null,
+        dataUrl: kind === "image" ? inlineImageDataUrl(asset.mime, bytes) : null,
       },
     };
   } catch (e) {
@@ -302,4 +298,26 @@ export async function storeAttachment(
  */
 export function attachmentAbsolutePath(root: string, relPath: string): string {
   return path.join(path.resolve(root), ...relPath.split("/"));
+}
+
+/**
+ * The absolute path of a stored attachment, whichever store holds it.
+ *
+ * A turn's attachment is named by the asset store's `asset:<uuid>`; a turn
+ * recorded before the consolidation still names a vault path. Both resolve to a
+ * path the agent's file tools can open, so the instruction is honest either way.
+ */
+export async function storedAttachmentAbsolutePath(
+  root: string,
+  relPath: string,
+): Promise<string> {
+  const id = parseAssetRef(relPath);
+  if (id) {
+    const asset = await getAsset(root, id);
+    if (asset.ok && asset.value.relPath) {
+      return path.join(path.resolve(root), ...asset.value.relPath.split("/"));
+    }
+    return relPath;
+  }
+  return attachmentAbsolutePath(root, relPath);
 }

@@ -488,6 +488,30 @@ export function vaultPaths(root: string) {
     },
     idealStateMd: (id: string) =>
       build("notes", "ideal-state", assertSafeSegment(id, "ideal state id") + ".md"),
+    // The pre-store attachment stores. A chat attachment is
+    // `attachments/files/<uuid>/<name>` and a loose chat picture is
+    // `attachments/chat/<name>`; both are drained into the asset store by the
+    // one-time consolidation, and named here so the migration reads them through
+    // the same path helpers as every other vault write.
+    get attachmentsDir(): string {
+      return build("attachments");
+    },
+    get attachmentFilesDir(): string {
+      return build("attachments", "files");
+    },
+    get chatPicturesDir(): string {
+      return build("attachments", "chat");
+    },
+    // The consolidation's own journal: one record per moved item, so an
+    // interrupted run resumes instead of copying or indexing a file twice. It
+    // lives under `.lifequest/` because it is the app's bookkeeping, not the
+    // operator's content.
+    get migrationsDir(): string {
+      return build(".lifequest", "migrations");
+    },
+    get assetMigrationJournal(): string {
+      return build(".lifequest", "migrations", "assets-v1.json");
+    },
     // Define → Images: one vault-level picture library. The index names the
     // pictures and the board holds the operator's blocks; the pictures
     // themselves are files under `images/files/`, never encoded into JSON.
@@ -509,6 +533,25 @@ export function vaultPaths(root: string) {
         "files",
         assertSafeSegment(id, "image id") + "." + assertSafeSegment(ext, "image extension"),
       ),
+    // The unified asset store: one vault-level library for every file the
+    // operator keeps. Bytes live under `assets/files/<uuid>/<name>` (a
+    // directory per asset so the operator's own name is kept), and one JSON
+    // index names them. The board is the vision document that reads the store.
+    get assetsDir(): string {
+      return build("assets");
+    },
+    get assetsFilesDir(): string {
+      return build("assets", "files");
+    },
+    get assetsIndexJson(): string {
+      return build("assets", "index.json");
+    },
+    get assetsBoardJson(): string {
+      return build("assets", "board.json");
+    },
+    assetDir: (id: string) => build("assets", "files", assertSafeSegment(id, "asset id")),
+    assetFile: (id: string, name: string) =>
+      build("assets", "files", assertSafeSegment(id, "asset id"), assertSafeSegment(name, "asset name")),
     // KAR-55 domain database paths
     domainDataDir: (slug: string) => build("domains", assertDomainSlug(slug), "data"),
     domainSqlite: (slug: string) =>

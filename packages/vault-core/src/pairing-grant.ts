@@ -22,6 +22,7 @@ import {
 } from "./map/dates.ts";
 import { resolveWeek } from "./map/weeks.ts";
 import type {
+  Asset,
   DecisionRecord,
   DocumentTarget,
   Goal,
@@ -95,6 +96,11 @@ export const CONNECTED_READ_TOOLS: ReadonlySet<string> = new Set([
   "get_page",
   "list_signals",
   "get_signal",
+  // The Library (asset store): reading what the vault holds is a read of the
+  // areas an asset is tagged with. An asset with no area belongs to the studio,
+  // not to any grant, so a connected agent sees only assets inside its areas.
+  "list_assets",
+  "get_asset",
 ]);
 
 /**
@@ -214,6 +220,9 @@ export const CONNECTED_DECISION_WRITE_TOOLS: ReadonlySet<string> = new Set([
   // checked later, inside the tool.
   "save_view",
   "arrange_dashboard",
+  // Deleting an asset takes bytes out of the vault, so it waits for the
+  // operator exactly as a document change does.
+  "delete_asset",
 ]);
 
 /**
@@ -250,6 +259,12 @@ export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "insert_rows",
   "create_signal",
   "update_signal",
+  // The Library: adding an asset or captioning/tagging one is working the
+  // operator's own store, not changing doctrine, so it applies at once — the
+  // per-call area check is what keeps it inside the grant.
+  "create_asset",
+  "update_asset",
+  "link_area",
   // Creating a metric DEFINITION and logging one dated metric event both apply
   // immediately (spec §10.6): creating is the "define it now" act, and a logged
   // event is adding data, the same rule `insert_rows` follows. Editing or
@@ -436,6 +451,39 @@ export function connectedLibraryVisible(
 ): boolean {
   if (domainSlugs.length === 0) return false;
   return domainSlugs.every((slug) => grant.domainSlugs.includes(slug));
+}
+
+/**
+ * The Library record a connected agent may see, or null.
+ *
+ * An asset is visible when at least one of its areas is assigned, and the
+ * record then names only the assigned areas — a caption or a tag that says
+ * which area an asset came from is the asset's own content, so the same rule
+ * the note projection follows applies here. An asset with no area is
+ * vault-level by design, which is the studio's, not any one hire's.
+ */
+export function projectConnectedAsset(
+  asset: Asset,
+  grant: ConnectedGrant,
+): Record<string, unknown> | null {
+  const areaSlugs = asset.areaSlugs.filter((slug) => grant.domainSlugs.includes(slug));
+  if (areaSlugs.length === 0) return null;
+  return {
+    id: asset.id,
+    ref: `asset:${asset.id}`,
+    relPath: asset.relPath,
+    name: asset.name,
+    kind: asset.kind,
+    mime: asset.mime,
+    bytes: asset.bytes,
+    width: asset.width ?? null,
+    height: asset.height ?? null,
+    caption: asset.caption,
+    url: asset.url ?? null,
+    areaSlugs,
+    tags: asset.tags,
+    createdAt: asset.createdAt,
+  };
 }
 
 /**

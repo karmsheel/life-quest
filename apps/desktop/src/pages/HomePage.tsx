@@ -30,6 +30,7 @@ import { TodayWeekCard } from "@/pages/home-pins/TodayWeekCard";
 import { RecentLogCard } from "@/pages/home-pins/RecentLogCard";
 import { CompanionBriefCard } from "@/pages/home-pins/CompanionBriefCard";
 import { TodayPracticesCard } from "@/pages/home-pins/TodayPracticesCard";
+import { LibraryStoreCard } from "@/pages/home-pins/LibraryStoreCard";
 import { PinChrome } from "@/components/home/PinChrome";
 import { cardNameIn } from "@/components/home/card-name";
 import {
@@ -213,6 +214,8 @@ export default function HomePage() {
         return "Companion brief";
       case "today-practices":
         return "Today's practices";
+      case "library-store":
+        return "Library";
       default:
         return "This card";
     }
@@ -817,6 +820,11 @@ export default function HomePage() {
           );
         case "recent-log":
           return <RecentLogCard key={pin.id} events={events} />;
+        case "library-store":
+          // The card reads the asset index itself and re-reads on the board's
+          // own liveness, so it needs neither the page's data nor the page lock:
+          // it draws no control that writes.
+          return <LibraryStoreCard key={pin.id} />;
         case "companion-brief":
           return <CompanionBriefCard key={pin.id} />;
         default:

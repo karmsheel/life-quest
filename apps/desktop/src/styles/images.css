@@ -1,9 +1,10 @@
-/* Define → Images and the Vision board.
-   Images is the vault's picture library: one full-width surface with the
-   studio's chrome — 2px corners, the shared eyebrow/title/lead type scale — so
-   it reads as Ideal State's sibling rather than a new kind of page. The vision
-   board itself sits on the Vision page below the doctrine cards, and the
-   `.vision-board*` rules at the foot of this file dress it there. */
+/* Home → Library and the Vision board.
+   The Library is the vault's one asset store: pictures, PDFs, documents, video,
+   recordings and links in one surface with the studio's chrome — 2px corners,
+   the shared eyebrow/title/lead type scale — so it reads as Ideal State's
+   sibling rather than a new kind of page. The vision board itself sits on the
+   Vision page below the doctrine cards, and the `.vision-board*` rules at the
+   foot of this file dress it there. */
 
 .images-studio {
   --images-radius: 2px;
@@ -262,6 +263,193 @@
 .image-card__action--quiet {
   color: var(--muted-foreground);
   font-weight: 500;
+}
+
+/* ── the library's filters, link form and non-picture cards ──────────────── */
+
+.library-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  margin: 0.5rem 0 0.35rem;
+}
+
+.library-filters__tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.library-filters__tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.18rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--images-radius);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.library-filters__tab:hover {
+  border-color: var(--accent);
+  color: var(--foreground);
+}
+
+.library-filters__tab[data-active="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.library-filters__tab-count {
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-filters__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.library-filters__field select {
+  padding: 0.15rem 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.78rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.library-link-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.1rem 0 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--images-radius);
+  background: var(--background);
+}
+
+.library-link-form__url {
+  flex: 2 1 16rem;
+  min-width: 10rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--foreground);
+  font-size: 0.82rem;
+}
+
+.library-link-form__name {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--foreground);
+  font-size: 0.82rem;
+}
+
+.image-card__file {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 6rem;
+  padding: 0.7rem 0.6rem;
+  border-bottom: 1px solid var(--border-soft);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--bg-subtle));
+}
+
+.image-card__badge {
+  align-self: flex-start;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--images-radius);
+  background: var(--bg-panel);
+  color: var(--muted-foreground);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.image-card__filename {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-card__link {
+  overflow: hidden;
+  color: var(--accent);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.image-card__link:hover {
+  text-decoration: underline;
+}
+
+.image-card__filesize {
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+}
+
+.image-card__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.15rem;
+}
+
+.image-card__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.image-card__field select,
+.image-card__field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.1rem 0.25rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--foreground);
+  font-size: 0.72rem;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 /* ── the vision document ─────────────────────────────────────────────────── */

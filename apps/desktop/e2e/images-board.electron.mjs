@@ -87,8 +87,8 @@ const SAMPLE = `(() => {
       height: Math.round(r.height),
     };
   };
-  const library = q('[data-testid="images-library"]');
-  const grid = q('[data-testid="images-grid"]');
+  const library = q('[data-testid="library"]');
+  const grid = q('[data-testid="library-grid"]');
   const blocks = all('[data-testid="vision-board"] .vblock').map((el) => ({
     kind: el.getAttribute("data-kind"),
     text: el.querySelector('[data-testid="block-text"]')?.value ?? null,
@@ -105,7 +105,11 @@ const SAMPLE = `(() => {
   }));
   const wings = all(".nav-rail__wings .ui-segmented__option").map((el) => ({
     label: text(el),
-    selected: el.getAttribute("aria-selected") === "true",
+    // The control is a radio group: the option it has selected carries
+    // aria-checked="true" (and data-checked). Reading aria-selected here meant
+    // no option ever looked selected, on any page.
+    selected:
+      el.getAttribute("aria-checked") === "true" || el.hasAttribute("data-checked"),
   }));
   const doctrineCard = q(".doctrine-index__card");
   const crosslink = q(".images-studio__crosslink a");
@@ -125,23 +129,25 @@ const SAMPLE = `(() => {
       loading: all('[data-testid="vision-board-loading"]').length,
     },
     counts: {
-      cards: all('[data-testid^="image-card-"]').length,
-      badge: text(q('[data-testid="images-count"]')),
-      summary: text(q(".images-library__summary")),
+      cards: all('[data-testid^="library-card-"]').length,
+      badge: text(q('[data-testid="library-count"]')),
+      // The Images tab's own count is what used to be the library's summary
+      // line: the page counts by kind now, and the number must follow an upload.
+      summary: text(q('[data-testid="library-tab-image"] .library-filters__tab-count')),
       blocks: blocks.length,
       picker: all('[data-testid="image-picker"]').length,
       doctrineCards: all(".doctrine-index__card").length,
     },
     states: {
-      libraryEmpty: text(q('[data-testid="images-empty"]')),
-      libraryLoading: text(q('[data-testid="images-loading"]')),
+      libraryEmpty: text(q('[data-testid="library-empty"]')),
+      libraryLoading: text(q('[data-testid="library-loading"]')),
       boardEmpty: text(q('[data-testid="vision-board-empty"]')),
       boardHeading: text(q("#vision-board-heading")),
       status: text(q('[data-testid="vision-board-status"]')),
       statusValue: q('[data-testid="vision-board-status"]')?.getAttribute("data-status") ?? null,
-      error: text(q('[data-testid="images-error"]')),
+      error: text(q('[data-testid="library-error"]')),
       boardError: text(q('[data-testid="vision-board-error"]')),
-      notice: text(q('[data-testid="images-notice"]')),
+      notice: text(q('[data-testid="library-notice"]')),
       pickerOptions: all('[data-testid^="picker-image-"]').length,
       doctrineHeading: text(q(".doctrine-index__heading")),
       doctrineCardTitle: text(doctrineCard?.querySelector(".doctrine-index__card-title")),
@@ -150,7 +156,7 @@ const SAMPLE = `(() => {
     blocks,
     bulletBlocks,
     pictures: {
-      inLibrary: all('[data-testid^="image-card-"] img').map((img) => ({
+      inLibrary: all('[data-testid^="library-card-"] img').map((img) => ({
         complete: img.complete,
         width: img.naturalWidth,
       })),
@@ -334,16 +340,69 @@ async function openWindow(size) {
   });
   win.setContentSize(size.width, size.height);
   win.showInactive();
+
+  // Diagnose the renderer BEFORE it loads: a crash during boot is exactly what
+  // leaves a window painted `backgroundColor` and nothing else, and a listener
+  // attached afterwards hears nothing.
+  win.webContents.on("console-message", (event) => {
+    if (event.level === "error") process.stderr.write(`[rig console] ${event.message}\n`);
+  });
+  win.webContents.on("render-process-gone", (_event, details) => {
+    process.stderr.write(`[rig] the renderer is gone: ${JSON.stringify(details)}\n`);
+  });
+  win.webContents.on("did-fail-load", (_event, code, description, failedUrl) => {
+    process.stderr.write(`[rig] load failed ${code} ${description} ${failedUrl}\n`);
+  });
+
   await win.loadURL(url);
-  await waitFor(win, "Boolean(window.imagesBoardReady)", "imagesBoardReady", 30_000);
+  const ready = await waitFor(win, "Boolean(window.imagesBoardReady)", "imagesBoardReady", 30_000);
+  if (!ready) {
+    const state = await win.webContents
+      .executeJavaScript(
+        "JSON.stringify({ ready: document.readyState, body: document.body?.innerHTML?.slice(0, 1200) ?? null })",
+        true,
+      )
+      .catch((error) => `could not read the page: ${error}`);
+    process.stderr.write(`[rig] page state: ${String(state)}\n`);
+  }
   return win;
 }
 
 async function capture(win, name) {
   fs.mkdirSync(artifactsDir, { recursive: true });
   const file = path.join(artifactsDir, `images-board-${name}.png`);
-  fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
-  return file;
+  const image = await win.webContents.capturePage();
+  const png = image.toPNG();
+  fs.writeFileSync(file, png);
+
+  // A renderer that threw on mount still captures — a perfect solid rectangle.
+  // Measure the frame so a blank one is a named failure, not a passing artifact.
+  const bitmap = image.toBitmap();
+  const colours = new Set();
+  for (let index = 0; index + 3 < bitmap.length; index += 4 * 97) {
+    colours.add(`${bitmap[index]},${bitmap[index + 1]},${bitmap[index + 2]}`);
+  }
+  if (png.length < 20_000 || colours.size < 8) {
+    failures.push(
+      `the ${name} screenshot is a flat frame (${png.length} bytes, ${colours.size} colour(s)) — the page drew nothing`,
+    );
+  }
+  return { file, bytes: png.length, colours: colours.size, width: image.getSize().width, height: image.getSize().height };
+}
+
+function writeReport(checks, consoleErrors) {
+  const report = {
+    pass: failures.length === 0,
+    failures,
+    checks,
+    consoleErrors: consoleErrors ?? [],
+    generatedAt: new Date().toISOString(),
+  };
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(artifactsDir, "images-board.json"),
+    `${JSON.stringify(report, null, 2)}\n`,
+  );
 }
 
 async function main() {
@@ -352,8 +411,23 @@ async function main() {
   const win = await openWindow(WIDE);
   const consoleErrors = [];
   win.webContents.on("console-message", (event) => {
-    if (event.level === "error") consoleErrors.push(event.message);
+    if (event.level === "error") {
+      consoleErrors.push(event.message);
+      // Written through to stderr as well: when a renderer dies, the next
+      // `executeJavaScript` never settles and the rig is killed with no report at
+      // all — the console line is then the only evidence of what went wrong.
+      process.stderr.write(`[rig console] ${event.message}\n`);
+    }
   });
+
+  // A watchdog, because "the driver was killed" is not a diagnosis. If the run has
+  // not finished in time, write the report with what it has and exit non-zero.
+  const watchdog = setTimeout(() => {
+    fail("the rig did not finish within 120s — see the console lines above");
+    writeReport(checks, consoleErrors);
+    app.exit(1);
+  }, 120_000);
+  watchdog.unref();
   const js = (expression) => win.webContents.executeJavaScript(expression, true);
   const sample = () => js(SAMPLE);
 
@@ -371,7 +445,7 @@ async function main() {
   };
   check(
     "images rail row",
-    first.rail.some((item) => item.label === "Images" && item.href === "/images"),
+    first.rail.some((item) => item.label === "Library" && item.href === "/library"),
     `no Images row at /images in ${JSON.stringify(first.rail)}`,
   );
   // Images is under Home, and Vision is under Define: the two pages are in
@@ -382,8 +456,8 @@ async function main() {
     !first.rail.some((item) => item.label === "Vision"),
     `the Home rail carried Vision: ${JSON.stringify(first.rail)}`,
   );
-  check("active rail row", first.activeRail === "Images", `active row is ${JSON.stringify(first.activeRail)}`);
-  check("images route", first.route === "/images", `route is ${JSON.stringify(first.route)}`);
+  check("active rail row", first.activeRail === "Library", `active row is ${JSON.stringify(first.activeRail)}`);
+  check("images route", first.route === "/library", `route is ${JSON.stringify(first.route)}`);
   check(
     "home wing",
     first.wings.some((wing) => wing.label === "Home" && wing.selected),
@@ -391,10 +465,10 @@ async function main() {
   );
   check(
     "images eyebrow",
-    first.eyebrow === "Images",
+    first.eyebrow === "Library",
     `eyebrow read ${JSON.stringify(first.eyebrow)}`,
   );
-  check("images title", first.imagesTitle === "Images", `title read ${JSON.stringify(first.imagesTitle)}`);
+  check("images title", first.imagesTitle === "Library", `title read ${JSON.stringify(first.imagesTitle)}`);
   check("library on images", first.presence.library, "the Images page drew no library");
   check(
     "board is NOT on images",
@@ -405,21 +479,21 @@ async function main() {
 
   // ── 2. an empty vault has its own empty state ────────────────────────────
   checks.empty = { ...first.states, count: first.counts.badge };
-  check("empty library", /No pictures yet/.test(first.states.libraryEmpty ?? ""), `library said ${JSON.stringify(first.states.libraryEmpty)}`);
+  check("empty library", /Nothing here yet/.test(first.states.libraryEmpty ?? ""), `library said ${JSON.stringify(first.states.libraryEmpty)}`);
   check("empty count", first.counts.badge === "0", `count badge read ${JSON.stringify(first.counts.badge)}`);
   await capture(win, "empty");
 
   // ── 3. two dropped pictures upload and decode ────────────────────────────
-  const dropped = await js(dropPictures('[data-testid="images-studio"]', [MORNING, HILLS]));
+  const dropped = await js(dropPictures('[data-testid="library-studio"]', [MORNING, HILLS]));
   check("drop reached the library", dropped === 2, `the drop expression returned ${JSON.stringify(dropped)}`);
   await waitFor(
     win,
-    `document.querySelectorAll('[data-testid^="image-card-"]').length === 2`,
+    `document.querySelectorAll('[data-testid^="library-card-"]').length === 2`,
     "two picture cards",
   );
   await waitFor(
     win,
-    `[...document.querySelectorAll('[data-testid^="image-card-"] img')].length === 2 && [...document.querySelectorAll('[data-testid^="image-card-"] img')].every((img) => img.complete && img.naturalWidth > 0)`,
+    `[...document.querySelectorAll('[data-testid^="library-card-"] img')].length === 2 && [...document.querySelectorAll('[data-testid^="library-card-"] img')].every((img) => img.complete && img.naturalWidth > 0)`,
     "both library pictures to decode",
   );
   const uploaded = await sample();
@@ -434,7 +508,7 @@ async function main() {
   };
   check("two cards", uploaded.counts.cards === 2, `cards ${uploaded.counts.cards}`);
   check("count badge follows", uploaded.counts.badge === "2", `badge ${JSON.stringify(uploaded.counts.badge)}`);
-  check("summary follows", uploaded.counts.summary === "2 pictures", `summary ${JSON.stringify(uploaded.counts.summary)}`);
+  check("the Images tab counts them", uploaded.counts.summary === "2", `the Images tab read ${JSON.stringify(uploaded.counts.summary)}`);
   check(
     "library pictures decoded",
     uploaded.pictures.inLibrary.length === 2 && uploaded.pictures.inLibrary.every((img) => img.width === 640),
@@ -444,8 +518,8 @@ async function main() {
   await capture(win, "library");
 
   // ── 4. a caption reaches the library ─────────────────────────────────────
-  await js(setValue(`[data-testid="image-caption-${firstId}"]`, "Light before the house wakes."));
-  await js(blur(`[data-testid="image-caption-${firstId}"]`));
+  await js(setValue(`[data-testid="library-caption-${firstId}"]`, "Light before the house wakes."));
+  await js(blur(`[data-testid="library-caption-${firstId}"]`));
   await waitFor(
     win,
     `(window.imagesBoardSnapshot().images.find((image) => image.id === ${JSON.stringify(firstId)}) ?? {}).caption === "Light before the house wakes."`,
@@ -459,7 +533,7 @@ async function main() {
   check("caption stored", captioned.store?.images[0]?.caption === "Light before the house wakes.", `stored ${JSON.stringify(captioned.store?.images[0]?.caption)}`);
 
   // ── 5. removing a picture asks first ─────────────────────────────────────
-  const secondRemove = `[data-testid="image-card-${secondId}"] .image-card__action--quiet`;
+  const secondRemove = `[data-testid="library-card-${secondId}"] .image-card__action--quiet`;
   await js(click(secondRemove));
   await waitFor(win, `Boolean(document.querySelector(".confirm-dialog"))`, "the remove question");
   const asked = await sample();
@@ -485,11 +559,11 @@ async function main() {
   await sleep(250);
   await capture(win, "delete-question");
   await js(click(".confirm-dialog__cancel"));
-  await waitFor(win, `document.querySelectorAll('[data-testid^="image-card-"]').length === 2`, "Cancel to keep the picture");
+  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === 2`, "Cancel to keep the picture");
   await js(click(secondRemove));
   await waitFor(win, `Boolean(document.querySelector(".confirm-dialog"))`, "the remove question again");
   await js(click(".confirm-dialog__confirm"));
-  await waitFor(win, `document.querySelectorAll('[data-testid^="image-card-"]').length === 1`, "Confirm to remove the picture");
+  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === 1`, "Confirm to remove the picture");
   const removed = await sample();
   checks.removed = {
     cards: removed.counts.cards,
@@ -723,13 +797,13 @@ async function main() {
   // row: move to the Home wing, then click Images there.
   await js(clickWing("Home"));
   await waitFor(win, `window.imagesBoardRoute !== "/vision"`, "the Home wing to take over");
-  await js(clickRail("Images"));
-  await waitFor(win, `window.imagesBoardRoute === "/images"`, "the Images route again");
-  await waitFor(win, `document.querySelectorAll('[data-testid^="image-card-"]').length === 2`, "the library after the board drop");
-  await js(click(`[data-testid="image-card-${firstId}"] .image-card__action--quiet`));
+  await js(clickRail("Library"));
+  await waitFor(win, `window.imagesBoardRoute === "/library"`, "the Images route again");
+  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === 2`, "the library after the board drop");
+  await js(click(`[data-testid="library-card-${firstId}"] .image-card__action--quiet`));
   await waitFor(win, `Boolean(document.querySelector(".confirm-dialog"))`, "the remove question for the used picture");
   await js(click(".confirm-dialog__confirm"));
-  await waitFor(win, `document.querySelectorAll('[data-testid^="image-card-"]').length === 1`, "the used picture to leave the library");
+  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === 1`, "the used picture to leave the library");
 
   await js(clickVisionCrosslink);
   await waitFor(win, `window.imagesBoardRoute === "/vision"`, "the Vision route after the delete");
@@ -767,9 +841,9 @@ async function main() {
   // ── 15. the narrow window keeps the library, still no board ─────────────
   const narrowWin = await openWindow(NARROW);
   const narrowJs = (expression) => narrowWin.webContents.executeJavaScript(expression, true);
-  await narrowJs(dropPictures('[data-testid="images-studio"]', [MORNING]));
-  await waitFor(narrowWin, `document.querySelectorAll('[data-testid^="image-card-"]').length === 1`, "the narrow library picture");
-  await waitFor(narrowWin, `Boolean(document.querySelector('[data-testid="images-grid"]'))`, "the narrow gallery");
+  await narrowJs(dropPictures('[data-testid="library-studio"]', [MORNING]));
+  await waitFor(narrowWin, `document.querySelectorAll('[data-testid^="library-card-"]').length === 1`, "the narrow library picture");
+  await waitFor(narrowWin, `Boolean(document.querySelector('[data-testid="library-grid"]'))`, "the narrow gallery");
   const narrow = await narrowJs(SAMPLE);
   checks.narrow = {
     columns: narrow.layout.gridColumns,
@@ -790,17 +864,8 @@ async function main() {
   await capture(narrowWin, "narrow");
 
   // ── report ───────────────────────────────────────────────────────────────
-  const report = {
-    pass: failures.length === 0,
-    failures,
-    checks,
-    consoleErrors,
-    generatedAt: new Date().toISOString(),
-  };
-  fs.writeFileSync(
-    path.join(artifactsDir, "images-board.json"),
-    `${JSON.stringify(report, null, 2)}\n`,
-  );
+  clearTimeout(watchdog);
+  writeReport(checks, consoleErrors);
 
   win.destroy();
   narrowWin.destroy();

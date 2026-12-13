@@ -55,12 +55,12 @@ import type {
   AgentHire,
   BriefItem,
   ComposedViewRunResult,
+  Asset,
   ConnectedAgent,
   DatabaseMeta,
   DoctrineDocument,
   DocumentKind,
   Goal,
-  ImageMimeType,
   LibraryDocument,
   LifeEvent,
   PageListEntry,
@@ -68,7 +68,6 @@ import type {
   PinBoardRead,
   Project,
   SavedView,
-  VaultImage,
   VaultSnapshot,
   VisionBoard,
 } from "@lifequest/vault-core";
@@ -97,7 +96,7 @@ import DreamPage from "@/pages/DreamPage";
 import GoalsPage from "@/pages/GoalsPage";
 import HomePage from "@/pages/HomePage";
 import IdealStatePage from "@/pages/IdealStatePage";
-import ImagesPage from "@/pages/ImagesPage";
+import LibraryPage from "@/pages/LibraryPage";
 import PagesPage from "@/pages/PagesPage";
 import PersonnelPage from "@/pages/PersonnelPage";
 import ProjectsPage from "@/pages/ProjectsPage";
@@ -430,27 +429,65 @@ const LIBRARY: LibraryDocument[] = [
   },
 ];
 
-const IMAGES: VaultImage[] = [
+/**
+ * The Library's fixture: three assets with the ids the store mints, so the page's
+ * cards, kind tabs and area filter all have real shapes to draw. The bytes are
+ * not on this disk — `assetsRead` refuses, which is the page's own missing
+ * branch, and it still draws one card per asset.
+ */
+const ASSETS: Asset[] = [
   {
-    id: "img-1",
-    relPath: "images/files/img-1.png",
+    id: "11111111-1111-4111-8111-111111111111",
+    relPath: "assets/files/11111111-1111-4111-8111-111111111111/studio-morning.png",
     name: "studio-morning.png",
     caption: "The studio in morning light",
-    mime: "image/png" as ImageMimeType,
+    mime: "image/png",
+    kind: "image",
     bytes: 128_000,
+    sha256: "a".repeat(64),
     width: 1600,
     height: 1000,
+    url: null,
+    areaSlugs: ["health"],
+    projectIds: [],
+    tags: [],
+    source: { kind: "upload" },
     createdAt: NOW,
   },
   {
-    id: "img-2",
-    relPath: "images/files/img-2.png",
+    id: "22222222-2222-4222-8222-222222222222",
+    relPath: "assets/files/22222222-2222-4222-8222-222222222222/trail-run.png",
     name: "trail-run.png",
     caption: "The trail the long run follows",
-    mime: "image/png" as ImageMimeType,
+    mime: "image/png",
+    kind: "image",
     bytes: 96_000,
+    sha256: "b".repeat(64),
     width: 1400,
     height: 900,
+    url: null,
+    areaSlugs: [],
+    projectIds: [],
+    tags: [],
+    source: { kind: "upload" },
+    createdAt: NOW,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333333",
+    relPath: null,
+    name: "the long run",
+    caption: "",
+    mime: "text/uri-list",
+    kind: "link",
+    bytes: 0,
+    sha256: null,
+    width: null,
+    height: null,
+    url: "https://example.com/long-run",
+    areaSlugs: [],
+    projectIds: [],
+    tags: [],
+    source: { kind: "upload" },
     createdAt: NOW,
   },
 ];
@@ -1118,14 +1155,25 @@ const bridge: Record<string, unknown> = {
     return ok({ records: LIBRARY, skipped: 0 });
   },
 
-  // ── Images / Vision board ────────────────────────────────────────────────
-  imagesList: () => {
-    mark("imagesList");
-    return ok(IMAGES);
+  // ── Library / Vision board ───────────────────────────────────────────────
+  assetsList: () => {
+    mark("assetsList");
+    return ok(ASSETS);
   },
+  assetsGet: (id: string) => {
+    const found = ASSETS.find((asset) => asset.id === id);
+    return Promise.resolve(found ? ok(found) : { ok: false as const, error: "NOT_FOUND" });
+  },
+  assetsSave: (input: { name?: string }) => {
+    mark("assetsSave");
+    return ok({ ...ASSETS[0]!, id: "44444444-4444-4444-8444-444444444444", name: input.name ?? "upload.png" });
+  },
+  assetsUpdate: (id: string) => ok({ ...ASSETS[0]!, id }),
+  assetsLinkArea: (id: string) => ok({ ...ASSETS[0]!, id }),
+  assetsDelete: (id: string) => ok({ id }),
   // The fixture files do not exist on this disk, and the page's own missing
-  // branch is the honest answer — it still draws one card per picture.
-  imagesRead: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" }),
+  // branch is the honest answer — it still draws one card per asset.
+  assetsRead: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" }),
   imagesBoardGet: () => {
     mark("imagesBoardGet");
     return ok(VISION_BOARD);
@@ -1290,7 +1338,7 @@ const ROUTES: { path: string; element: ReactNode }[] = [
   { path: "/pages", element: <PagesPage /> },
   { path: "/documents", element: <DocumentsPage /> },
   { path: "/personnel", element: <PersonnelPage /> },
-  { path: "/images", element: <ImagesPage /> },
+  { path: "/library", element: <LibraryPage /> },
   { path: "/dream", element: <DreamPage /> },
   { path: "/vision", element: <VisionPage /> },
   { path: "/ideal-state", element: <IdealStatePage /> },

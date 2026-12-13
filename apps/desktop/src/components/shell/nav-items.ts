@@ -215,12 +215,14 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
-    // The pictures a vision is made of, and the one document they are written
-    // beside. Under Home, not Define: the library is part of what the operator
-    // already has, not part of what they are defining.
+    // The vault's one asset store: the pictures a vision is made of, the PDFs
+    // and documents the operator keeps, the recordings and the links — and the
+    // one document they are written beside. Under Home, not Define: the library
+    // is part of what the operator already has, not part of what they define.
+    // `id` stays "images" so a saved rail pin keeps pointing here.
     id: "images",
-    href: "/images",
-    label: "Images",
+    href: "/library",
+    label: "Library",
     icon: ImageIcon,
     section: "main",
     wing: "home",

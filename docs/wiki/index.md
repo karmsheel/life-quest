@@ -50,7 +50,7 @@ wants to know what is on disk and what runs where.
 | [21 · Pages](./21-pages.md) | Operator-built pages, blocks, script blocks, wiki links, pins |
 | [22 · Documents](./22-documents.md) | The library, markdown editing, locks, proposed changes, wiki links |
 | [25 · Agents](./25-agents.md) | The roster, hiring, area-scoped agents, MCP pairing, connected agents |
-| [35 · Images](./35-images.md) | The vault picture library, and the vision board it feeds |
+| [35 · Library](./35-images.md) | The vault's asset store — pictures, PDFs, documents, video, audio and links — and the vision board it feeds |
 
 ### Define
 

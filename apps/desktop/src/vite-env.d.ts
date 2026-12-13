@@ -2,7 +2,12 @@
 
 import type {
   AgentHire,
+  Asset,
+  AssetFilter,
+  AssetSaveInput,
+  AssetUpdatePatch,
   ConnectedAgent,
+  ConsolidationReport,
   DatabaseListEntry,
   DatabaseMeta,
   DatabaseRow,
@@ -1105,6 +1110,31 @@ type LifequestApi = {
   imagesBoardSave: (input: {
     blocks: VisionBoardBlock[];
   }) => Promise<Result<VisionBoard>>;
+  /**
+   * The Library: the unified asset store. Every file the vault keeps — a
+   * picture, a PDF, a document, a video, a recording, a link — is an asset, and
+   * the renderer names it by id, never by path.
+   */
+  assetsList: (filter?: AssetFilter) => Promise<Result<Asset[]>>;
+  assetsGet: (id: string) => Promise<Result<Asset>>;
+  assetsSave: (input: AssetSaveInput) => Promise<Result<Asset>>;
+  assetsRead: (
+    id: string,
+  ) => Promise<Result<{ bytes: Uint8Array; mime: string; name: string }>>;
+  assetsUpdate: (id: string, patch: AssetUpdatePatch) => Promise<Result<Asset>>;
+  assetsLinkArea: (id: string, areaSlug: string) => Promise<Result<Asset>>;
+  assetsDelete: (id: string) => Promise<Result<{ id: string }>>;
+  /**
+   * The one-time consolidation of the vault's older file stores into the
+   * Library. The dry run writes nothing (no journal, no index, no byte moved);
+   * `libraryConsolidate` files the Decision whose approval runs it, because a
+   * migration that rewrote the operator's files on a button press would not be
+   * gated at all.
+   */
+  libraryConsolidateDryRun: () => Promise<Result<ConsolidationReport>>;
+  libraryConsolidate: () => Promise<
+    Result<{ decisionId: string; report: ConsolidationReport }>
+  >;
   deadlineDismiss: () => Promise<Result<true>>;
   deadlineGetDismissed: () => Promise<Result<string | null>>;
   deadlineMaybeNotify: () => Promise<

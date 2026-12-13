@@ -100,6 +100,12 @@ export {
   executeDocumentTool,
 } from "./document-tools.ts";
 export {
+  ASSET_TOOL_DEFS,
+  ASSET_TOOL_LIMIT_DEFAULT,
+  ASSET_TOOL_LIMIT_MAX,
+  executeAssetTool,
+} from "./asset-tools.ts";
+export {
   ONBOARDING_TOOL_DEFS,
   executeOnboardingTool,
 } from "./onboarding-tools.ts";
@@ -315,6 +321,49 @@ export {
   sniffImageMime,
   updateImage,
 } from "./images.ts";
+export {
+  ASSET_MAX_BYTES,
+  ASSET_NAME_MAX,
+  ASSET_CAPTION_MAX,
+  ASSET_TAG_MAX,
+  ASSET_TAGS_MAX,
+  ASSET_FORBIDDEN_MIMES,
+  ASSET_REF_PREFIX,
+  assetDisplayName,
+  assetExists,
+  assetFileName,
+  assetRef,
+  classifyByExtension,
+  deleteAsset,
+  getAsset,
+  getAssetBoard,
+  linkAssetArea,
+  listAssets,
+  normalizeAssetUrl,
+  normalizeTags,
+  parseAssetRef,
+  readAsset,
+  saveAsset,
+  saveAssetBoard,
+  saveAssetFromPath,
+  sniffActiveContent,
+  sniffAssetMime,
+  updateAsset,
+} from "./assets.ts";
+export type { SniffedAsset } from "./assets.ts";
+export { adoptAsset, assetBytesOnDisk, assetSha256 } from "./assets.ts";
+export type { AssetAdoption } from "./assets.ts";
+export {
+  CONSOLIDATION_STORES,
+  ASSET_MIGRATION_VERSION,
+  consolidateLibrary,
+  proposeLibraryConsolidation,
+} from "./library-consolidation.ts";
+export type {
+  ConsolidationReport,
+  ConsolidationStore,
+  ConsolidationStoreReport,
+} from "./library-consolidation.ts";
 export {
   DAILY_NOTE_TOOL_DEFS,
   executeDailyNoteTool,
@@ -573,6 +622,7 @@ import { DAILY_NOTE_TOOL_DEFS } from "./daily-note-tools.ts";
 import { COMPANION_BRIEF_TOOL_DEFS } from "./companion-brief-tools.ts";
 import { PAGE_TOOL_DEFS } from "./pages-tools.ts";
 import { SIGNAL_TOOL_DEFS } from "./signal-tools.ts";
+import { ASSET_TOOL_DEFS } from "./asset-tools.ts";
 import { ONBOARDING_TOOL_DEFS } from "./onboarding-tools.ts";
 import { PHONE_TOOL_DEFS } from "./phone-tools.ts";
 import type { MapToolDef } from "./map/tools.ts";
@@ -596,6 +646,7 @@ export const ALL_TOOL_DEFS: MapToolDef[] = [
   ...DAILY_NOTE_TOOL_DEFS,
   ...PAGE_TOOL_DEFS,
   ...SIGNAL_TOOL_DEFS,
+  ...ASSET_TOOL_DEFS,
   ...COMPANION_BRIEF_TOOL_DEFS,
   ...ONBOARDING_TOOL_DEFS,
   ...PHONE_TOOL_DEFS,
