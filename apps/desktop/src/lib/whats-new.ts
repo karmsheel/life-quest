@@ -85,6 +85,117 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.7": {
+    version: "0.4.7",
+    date: "2026-12-13T00:00:00Z",
+    deck: "Every file in the vault lives in one Library, Data browses as a gallery that reads before it edits, and the vault opens faster.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.7",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layers",
+            title: "The Library holds every file",
+            detail:
+              "Pictures, PDFs, documents, video, audio and links are one asset store at Library: each file carries a display name, a caption, the areas it belongs to and your own tags, and the older picture, doctrine, capture and database stores are consolidated into it once when the vault opens.",
+          },
+          {
+            icon: "layout",
+            title: "Data browses as a gallery",
+            detail:
+              "The Data page is a board of cards, each with its own pixel glyph, row and column shape and link badge, and a database opens as a sheet that reads at full width and edits where you click instead of a form of inputs.",
+          },
+          {
+            icon: "notebook",
+            title: "A file cell draws its picture",
+            detail:
+              "A database cell holding a file shows the file — a thumbnail for a picture, its own glyph for a document — rather than the path it was stored at, and opening it goes through the row's guarded read door.",
+          },
+          {
+            icon: "rows",
+            title: "Past reviews hang off the rail",
+            detail:
+              "The Reviews page keeps its earlier periods in a mini sidebar beside the current one, in the same shape Ideal State and Documents use, so moving between a cadence's reviews is one click and the page does not reload underneath you.",
+          },
+          {
+            icon: "calendar",
+            title: "The deadline card reads the Life Map",
+            detail:
+              "The Dashboard's deadline card lists what is actually coming from the Life Map, nearest first, instead of only the deadlines typed into the card.",
+          },
+          {
+            icon: "sparkles",
+            title: "Documents wear the studio's own chrome",
+            detail:
+              "A document opens under a browser-style area tab with the document at 48rem, the rail folds itself away for a wide read, and the chat dock can no longer grow past half the window.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "gauge",
+            title: "The vault opens faster",
+            detail:
+              "Each area's book is pooled and reused, a verified path is remembered rather than re-fenced, a read never starts beside a write, the home board loads its cards in one round trip, routes load on demand and chat deltas are coalesced — so opening a vault and moving between pages costs a fraction of what it did.",
+          },
+          {
+            icon: "wand",
+            title: "The agent picker takes a side rail",
+            detail:
+              "The picker can wear the roster as a rail beside the chat instead of a popover over it, agents carry their own avatars, and the wing replaces the Hermes glyph so a hired agent reads as itself.",
+          },
+          {
+            icon: "palette",
+            title: "The window carries the app icon",
+            detail:
+              "The window sets the product icon itself, so Windows can no longer fall back to Electron's placeholder in the taskbar.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Two commands cannot collide",
+            detail:
+              "Map writes and the Finance registry now serialize as whole-store writes, so a second command waits for the first instead of reading a half-written file, and the FX panel refuses a credential instead of storing it where a rate lookup would read it.",
+          },
+          {
+            icon: "shield",
+            title: "An approved write names its view",
+            detail:
+              "A view's name is fenced before it reaches a query, and a write approved through a view is attributed to the caller that approved it.",
+          },
+          {
+            icon: "bug",
+            title: "A broken query is not a missing view",
+            detail:
+              "A query that fails reports its own error instead of claiming the view does not exist, and one unreadable area folder no longer takes the whole vault down with it.",
+          },
+          {
+            icon: "smartphone",
+            title: "A greeting is not a route",
+            detail:
+              "The phone client no longer treats a greeting as a navigation target, and the roster is written one agent at a time so two saves cannot overwrite each other.",
+          },
+          {
+            icon: "wrench",
+            title: "The theme result keeps the profile path off the wire",
+            detail:
+              "Writing a theme no longer hands the agent the profile's absolute path in its result.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.6": {
     version: "0.4.6",
     date: "2026-12-10T20:34:46Z",
