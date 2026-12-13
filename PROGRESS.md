@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10 · master `f62a5f16`
+Last updated: 2026-12-13 · master (`chore/release-0.4.7` branch during the bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,53 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.6**, tagged 2026-12-10 |
-| Released since | 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27), 0.3.4 (11-25) |
-| Master | `f62a5f16` (the 0.4.6 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.7**, tagged 2026-12-13 |
+| Released since | 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
+| Master | the 0.4.7 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on master; the packaged smoke and live update feed are green for 0.4.6 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.7 |
 
 ## Release history
+
+### 0.4.7 — 2026-12-13
+
+The Library is the vault's one asset store. Every file the vault keeps — a picture, a PDF, a
+document, a video, a recording, a link — is an **asset** with a display name, a caption, the
+areas it belongs to and the operator's own tags, stored at `assets/files/<uuid>/<name>` beside
+`assets/index.json` and `assets/board.json`. The page is **Home → Library** (`/library`, with
+`/images` redirected), it is not filtered by the area lens, and the four stores that came before
+it — the picture library, a doctrine's `media/`, a capture's own attachments, a database's
+`data/files/` — are consolidated into it once on open, resumably, with the Dashboard pin that
+reports what moved.
+
+Data browses as a gallery and a database reads before it edits. The Data page is a board of
+cards, each with a 16×16 monochrome pixel glyph, the `N rows · N cols` shape, a short updated
+date and a **Linked**, **Mirror** or **Kit** badge, created into the area lens and grouped by
+area under **Life**. A database opens at `/data/:slug/:dbId` as a sheet that reads at full width
+and edits where you click, its add-column key pinned to the sheet's trailing edge and its status
+badge in the top-right corner; a file cell draws the file — a thumbnail for a picture, its own
+glyph for a document — rather than the path it was stored at, and opening it goes through the
+row's guarded read door.
+
+The rest of the shell caught up. Reviews hangs its earlier periods off the rail as a mini
+sidebar; the Dashboard's deadline card lists what the Life Map has coming, nearest first; a
+document opens under a browser-style area tab at 48rem with the ideal-state mini sidebar, the
+rail folding itself away for a wide read and the chat dock capped at half the window; and the
+agent picker can wear the roster as a side rail, with a hire's own avatar and the wing in place
+of the Hermes glyph. The window sets the product icon itself, so Windows can no longer fall back
+to Electron's placeholder in the taskbar.
+
+The vault got faster because its I/O changed shape: each area's book is pooled and reused, a
+verified path is cached instead of re-fenced, a fair read/write lock means a read cannot start
+beside a write, the home board's cards load in one round trip, routes load on demand, drafts are
+split and chat deltas are coalesced.
+
+Fixed: map writes and Finance's registry serialize as whole-store writes, and the FX panel
+refuses a credential instead of storing it; a view name is fenced before it reaches a query and
+a write approved through a view is attributed to the caller that approved it; a query that fails
+reports its own error instead of claiming the view is missing; `write_theme` no longer hands the
+agent the profile's path; one unreadable area folder no longer costs the vault; and the phone
+client no longer treats a greeting as a route, with the roster written one agent at a time.
 
 ### 0.4.6 — 2026-12-10
 
