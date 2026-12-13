@@ -2384,28 +2384,41 @@ export async function bootForE2e(): Promise<BrowserWindow> {
 }
 
 /**
- * The window icon for the runs that read it off the window instead of off a
- * packaged executable: development, and Linux in general.
+ * The window icon: the mark the taskbar button wears when the shell cannot
+ * resolve one from the executable.
  *
- * A packaged Windows build is the exception twice over — the taskbar, the
- * shortcuts and the installer take the icon electron-builder stamped into the
- * executable from `build/icon.ico`, and `build/` is not inside app.asar. So this
- * resolves the committed master PNG from the source tree and only while the app
- * is unpackaged; a packaged window does not ask for it.
+ * Windows draws an executable's own icon for a taskbar button only while that
+ * button's AppUserModelID resolves to a registered shortcut. A copy launched
+ * from the portable zip, or pinned before the installer's Start Menu shortcut
+ * existed, resolves to nothing and the button falls back to the generic
+ * "unknown application" glyph. Setting the icon on the window instead makes the
+ * button carry the mark itself, whatever the shell knows about the app.
+ *
+ * `build/icon.ico` and `build/icon.png` are copied beside the app by
+ * electron-builder's `extraResources`, because `build/` is not inside app.asar;
+ * Windows takes the ICO (the multi-size file the shell wants) and the other
+ * platforms take the PNG. Development reads the committed PNG from the source
+ * tree.
  */
-function unpackagedWindowIcon(): string | undefined {
-  if (app.isPackaged) return undefined;
+function windowIcon(): string | undefined {
+  if (app.isPackaged) {
+    const packed = path.join(
+      process.resourcesPath,
+      process.platform === "win32" ? "icon.ico" : "icon.png",
+    );
+    return fs.existsSync(packed) ? packed : undefined;
+  }
   const icon = path.join(__dirname, "..", "build", "icon.png");
   return fs.existsSync(icon) ? icon : undefined;
 }
 
 async function createWindow() {
   const overlay = usesTitleBarOverlay();
-  const windowIcon = unpackagedWindowIcon();
+  const windowIconPath = windowIcon();
   const win = new BrowserWindow({    width: 1280,
     height: 800,
     titleBarStyle: "hidden",
-    ...(windowIcon ? { icon: windowIcon } : {}),
+    ...(windowIconPath ? { icon: windowIconPath } : {}),
     ...(overlay
       ? {
           titleBarOverlay: {

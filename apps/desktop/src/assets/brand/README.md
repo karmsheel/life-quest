@@ -58,6 +58,14 @@ The PNG-extracted art is one flat warm cream: **`#F9E5C8`**. The emblem keeps
 that cream on its own black tile, which is how the source logo is presented and
 what keeps the app icon legible on light and dark taskbars. The supplied
 lockups take their ink from the theme tokens above instead of a baked colour.
+The taskbar is the one surface this pairing loses: a black tile has no silhouette
+on a dark taskbar at 16–24px, so the packaged window passes its own icon
+(`resources/icon.ico`, shipped by `extraResources`) and a pinned button cannot
+fall back to the shell's placeholder glyph.
+
+`build/icon.ico` carries 16/24/32/48/64 as uncompressed 32-bit DIB frames and
+128/256 as PNG: the shell prefers DIB at taskbar sizes, and a PNG-only ICO
+renders blank in some Windows shell paths.
 
 ## Provenance
 
@@ -81,5 +89,6 @@ removed so the app's CSS owns the fills and the accessible name.
   splash — the app's own chrome. Both the lockup and the extracted logo: external
   material.
 - Leave a lockup at least half its cap height of clear space on all sides.
-- Do not recolour the emblem's tile or stretch any file; every SVG carries its
-  own aspect ratio in the `viewBox`.
+- Do not recolour the app icon's tile or stretch any file; every SVG carries its
+  own aspect ratio in the `viewBox`. The tile is the brand's black with the emblem
+  in cream — that is the mark, and it is not a theme surface.

@@ -100,7 +100,7 @@ type Report = {
   icon?: {
     png: { width: number; height: number } | null;
     ico: { signature: number; type: number; count: number; sizes: number[] };
-    builder: { masterNamed: boolean; windowsNamed: boolean };
+    builder: { masterNamed: boolean; windowsNamed: boolean; runtimeIconShipped: boolean };
   };
   screenshots: string[];
 };
@@ -263,7 +263,7 @@ describe("brand logo (rail lockup, Developer pick, splash, app icon)", () => {
         icon: expanded.tokens.icon.toLowerCase(),
         uest: expanded.tokens.uest.toLowerCase(),
       },
-      { life: "#f8e5c8", icon: "#c66a3d", uest: "#f8e5c8" },
+      { life: "#f8e5c8", icon: "#ffb56b", uest: "#f8e5c8" },
       "the forge night palette does not draw both words cream and the emblem ember",
     );
 
@@ -276,7 +276,7 @@ describe("brand logo (rail lockup, Developer pick, splash, app icon)", () => {
         icon: day?.tokens.icon.toLowerCase(),
         uest: day?.tokens.uest.toLowerCase(),
       },
-      { life: "#1e1e22", icon: "#b4532a", uest: "#1e1e22" },
+      { life: "#1b1917", icon: "#b4471f", uest: "#1b1917" },
       "the day palette did not derive dark logo inks",
     );
     assert.deepEqual(
@@ -401,6 +401,11 @@ describe("brand logo (rail lockup, Developer pick, splash, app icon)", () => {
     );
     assert.equal(icon?.builder.masterNamed, true, "electron-builder.yml does not name build/icon.png");
     assert.equal(icon?.builder.windowsNamed, true, "electron-builder.yml does not name build/icon.ico");
+    assert.equal(
+      icon?.builder.runtimeIconShipped,
+      true,
+      "electron-builder.yml does not copy build/icon.ico beside the packaged app, so a window cannot carry its own icon",
+    );
 
     // The screenshots: the wide rail's centred header, the thin rail's topband
     // (where the expand emblem replaces the lockup and the square control), the
