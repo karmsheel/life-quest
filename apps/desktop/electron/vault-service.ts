@@ -8,6 +8,8 @@ import {
   assertPhysicalContainment,
   archiveDomain,
   buildSearchIndex,
+  clearVaultPathCache,
+  closeAllDomainSqlites,
   collectImpliedTurn,
   COMPANION_ACTOR,
   createDatabase,
@@ -110,6 +112,7 @@ import {
   getView,
   deleteView,
   runView,
+  runViewBlocks,
   runSavedView,
   updateSettings,
   updateSignal,
@@ -338,7 +341,127 @@ import {
 let currentRoot: string | null = null;
 let currentVaultId: string | null = null;
 let currentLens: string | null = null;
-let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * The vault's fair read/write lock.
+ *
+ * It used to be one lane: a single FIFO `queue` that every read AND every write
+ * went through, ~163 call sites deep. That was correct and it was also the
+ * biggest pause in the app: a board of cards asks for eight things at once, and
+ * the eight answers were served strictly one at a time, behind whatever
+ * background scan (`captureDoctrineBaseline`, `detectExternalDoctrineChanges`)
+ * had just been queued. The renderer's own `Promise.all` bought it nothing.
+ *
+ * The rule now:
+ *
+ *  - **reads run together** — every read reachable from a burst starts at once,
+ *    because two readers of the same JSON file cannot disagree with each other;
+ *  - **writes never race** — one writer at a time, and it waits for every read
+ *    already in flight to drain, exactly as the single queue did;
+ *  - **the queue is FIFO across both** — a read queued behind a write starts
+ *    after it, never before it. That is what keeps "a read always sees the
+ *    write that was queued before it" true now that reads are concurrent, and it
+ *    is also what stops a steady stream of reads from starving a write.
+ *
+ * `enqueue`/`withVault` are the WRITE lane, unchanged in meaning, because a
+ * default that is wrong for a read is a stale answer and a default that is wrong
+ * for a write is a corrupted vault: the safe default stays. Read-only work asks
+ * for the read lane by name (`enqueueRead`/`withVaultRead`).
+ */
+type VaultTicket = { kind: "read" | "write"; start: () => void };
+const vaultTickets: VaultTicket[] = [];
+let activeReads = 0;
+let writeRunning = false;
+let pumping = false;
+
+/**
+ * Start everything at the head of the queue that may start now.
+ *
+ * The head decides: a write waits for the readers and then runs alone; a read
+ * starts, and so does the next ticket if that is a read too. `pumping` guards
+ * re-entry, since settling a ticket calls back in here.
+ */
+function pumpVaultQueue(): void {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (vaultTickets.length > 0) {
+      const head = vaultTickets[0]!;
+      if (head.kind === "write") {
+        if (writeRunning || activeReads > 0) return;
+        vaultTickets.shift();
+        writeRunning = true;
+        head.start();
+        return; // One writer: the rest of the queue waits for it.
+      }
+      vaultTickets.shift();
+      activeReads += 1;
+      head.start();
+    }
+  } finally {
+    pumping = false;
+  }
+}
+
+function scheduleVault<T>(kind: "read" | "write", fn: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const settle = (): void => {
+      if (kind === "write") writeRunning = false;
+      else activeReads -= 1;
+      pumpVaultQueue();
+    };
+    vaultTickets.push({
+      kind,
+      start: () => {
+        // A task that throws has already changed what it changed; the queue
+        // moves on either way, because a rejected ticket is the caller's
+        // business and not a reason to wedge every later read.
+        fn().then(
+          (value) => {
+            settle();
+            resolve(value);
+          },
+          (error: unknown) => {
+            settle();
+            reject(error);
+          },
+        );
+      },
+    });
+    pumpVaultQueue();
+  });
+}
+
+/** The write lane: strictly serialized. */
+function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  return scheduleVault("write", fn);
+}
+
+/** The read lane: concurrent with other reads, never with a write. */
+function enqueueRead<T>(fn: () => Promise<T>): Promise<T> {
+  return scheduleVault("read", fn);
+}
+
+function withVault<T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> {
+  return enqueue(async () => {
+    if (!currentRoot) return noVaultError<T>();
+    return fn(currentRoot);
+  });
+}
+
+/**
+ * A handler that only reads.
+ *
+ * The root is captured when the task actually starts, not when it was queued,
+ * so a read that waited behind a vault switch reads the vault that is open now.
+ */
+function withVaultRead<T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> {
+  return enqueueRead(async () => {
+    if (!currentRoot) return noVaultError<T>();
+    return fn(currentRoot);
+  });
+}
+
 /**
  * What the open vault's tracked files looked like when the app last read them.
  *
@@ -367,22 +490,6 @@ function pairingSecretsDir(): string {
   return getPairingSecretsDir();
 }
 
-function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  // Keep queue alive even if this task fails.
-  queue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
-function withVault<T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> {
-  return enqueue(async () => {
-    if (!currentRoot) return noVaultError<T>();
-    return fn(currentRoot);
-  });
-}
 
 /**
  * The cold decision-list read currently in flight, if any.
@@ -512,6 +619,17 @@ async function fingerprintFile(filePath: string): Promise<DoctrineFingerprint | 
 }
 
 /**
+ * How many tracked files are read and hashed at once.
+ *
+ * The baseline is taken on every open, every refresh and after every write the
+ * app makes, and it reads each tracked file whole to hash it. One at a time that
+ * is a chain of N sequential reads on the main process; sixteen at a time is one
+ * pass the OS can issue in parallel, and the map is rebuilt from the results so
+ * the order the files were read in still does not matter.
+ */
+const DOCTRINE_SCAN_CHUNK = 16;
+
+/**
  * Read the tracked files as the vault on disk is now: every area's doctrine
  * markdown, the Map store and About me, and Goals.
  *
@@ -539,9 +657,17 @@ async function captureDoctrineBaseline(root: string): Promise<void> {
   // Watch the Map store and Goals files so external edits surface in the
   // focus reload prompt.
   tracks.push(paths.mapJson, paths.aboutMd, paths.goalsJson);
-  for (const filePath of tracks) {
-    const fingerprint = await fingerprintFile(filePath);
-    if (fingerprint) next.set(filePath, fingerprint);
+  for (let i = 0; i < tracks.length; i += DOCTRINE_SCAN_CHUNK) {
+    const batch = tracks.slice(i, i + DOCTRINE_SCAN_CHUNK);
+    const fingerprints = await Promise.all(
+      batch.map(async (filePath) => ({
+        filePath,
+        fingerprint: await fingerprintFile(filePath),
+      })),
+    );
+    for (const { filePath, fingerprint } of fingerprints) {
+      if (fingerprint) next.set(filePath, fingerprint);
+    }
   }
   doctrineBaseline = next;
 }
@@ -575,32 +701,44 @@ export function rebaselineVaultFiles(): void {
  * lost a document, and the operator is the one who can put it back.
  *
  * Does not update the baseline, so the notice stays up until the operator
- * reloads or dismisses it. Runs on the vault write queue so the reads do not
- * race in-flight writes.
+ * reloads or dismisses it. Runs on the vault READ lane: it writes nothing, and
+ * the old write-queue placement meant a window focus could put a whole-vault
+ * stat sweep ahead of the operator's own card reads.
+ *
+ * `DOCTRINE_SCAN_CHUNK` at a time, not file by file: this is a stat per tracked
+ * doctrine file across every area, and on a vault with twenty areas that is 100+
+ * sequential stats on the thread that paints the window.
  */
 export async function detectExternalDoctrineChanges(): Promise<
   { path: string }[]
 > {
-  return enqueue(async () => {
+  return enqueueRead(async () => {
     if (!currentRoot || doctrineBaseline.size === 0) return [];
+    const entries = [...doctrineBaseline.entries()];
     const changed: { path: string }[] = [];
-    for (const [filePath, previous] of doctrineBaseline) {
-      let stat: Awaited<ReturnType<typeof fs.stat>>;
-      try {
-        stat = await fs.stat(filePath);
-      } catch {
-        changed.push({ path: filePath });
-        continue;
-      }
-      // The cheap half: an untouched mtime and size cannot hide an edit.
-      if (stat.mtimeMs === previous.mtimeMs && stat.size === previous.size) {
-        continue;
-      }
-      // The half that decides: bytes this app already read are not news.
-      const fingerprint = await fingerprintFile(filePath);
-      if (!fingerprint || fingerprint.digest !== previous.digest) {
-        changed.push({ path: filePath });
-      }
+    for (let i = 0; i < entries.length; i += DOCTRINE_SCAN_CHUNK) {
+      const batch = entries.slice(i, i + DOCTRINE_SCAN_CHUNK);
+      const results = await Promise.all(
+        batch.map(async ([filePath, previous]): Promise<{ path: string } | null> => {
+          let stat: Awaited<ReturnType<typeof fs.stat>>;
+          try {
+            stat = await fs.stat(filePath);
+          } catch {
+            return { path: filePath };
+          }
+          // The cheap half: an untouched mtime and size cannot hide an edit.
+          if (stat.mtimeMs === previous.mtimeMs && stat.size === previous.size) {
+            return null;
+          }
+          // The half that decides: bytes this app already read are not news.
+          const fingerprint = await fingerprintFile(filePath);
+          if (!fingerprint || fingerprint.digest !== previous.digest) {
+            return { path: filePath };
+          }
+          return null;
+        }),
+      );
+      for (const hit of results) if (hit) changed.push(hit);
     }
     return changed;
   });
@@ -612,6 +750,14 @@ async function rememberOpen(snapshot: VaultSnapshot): Promise<void> {
   // but a vault close followed by a re-open of the same folder must not carry
   // the previous open's answer either.
   invalidateDecisionList();
+  // The previous vault's handles are released here, before the new root is
+  // published: an open SQLite connection would keep that vault's book locked
+  // (and on Windows unremovable) long after the operator left it, and the
+  // verified-prefix cache would vouch for directories under the old root.
+  if (currentRoot !== snapshot.rootPath) {
+    closeAllDomainSqlites();
+    clearVaultPathCache();
+  }
   currentRoot = snapshot.rootPath;
   currentVaultId = snapshot.lifequest.id;
   // The vault is now current, and that includes everything keyed by it: the
@@ -887,6 +1033,19 @@ export function getCurrentRoot(): string | null {
   return currentRoot;
 }
 
+/**
+ * Release every file handle the open vault keeps: the pooled SQLite books and
+ * the verified-prefix cache.
+ *
+ * Called when the app quits. A domain book left open leaves its `-wal`/`-shm`
+ * beside the vault for SQLite to recover on the next launch, and on Windows an
+ * open handle can outlive the process's own exit.
+ */
+export function releaseVaultHandles(): void {
+  closeAllDomainSqlites();
+  clearVaultPathCache();
+}
+
 export function getCurrentVaultId(): string | null {
   return currentVaultId;
 }
@@ -1090,15 +1249,15 @@ export async function ingestProposeMapping(slug: string, input: {
 }
 
 export async function ingestListMappings(slug: string, databaseId?: string): Promise<Result<import("@lifequest/vault-core").IngestMapping[]>> {
-  return withVault((root) => listMappings(root, slug, databaseId));
+  return withVaultRead((root) => listMappings(root, slug, databaseId));
 }
 
 export async function ingestListBatches(slug: string, databaseId?: string): Promise<Result<import("@lifequest/vault-core").IngestBatch[]>> {
-  return withVault((root) => listIngestBatches(root, slug, databaseId));
+  return withVaultRead((root) => listIngestBatches(root, slug, databaseId));
 }
 
 export async function ingestListRows(slug: string, batchId: string): Promise<Result<import("@lifequest/vault-core").IngestRow[]>> {
-  return withVault((root) => listIngestRows(root, slug, batchId));
+  return withVaultRead((root) => listIngestRows(root, slug, batchId));
 }
 
 export async function ingestEditRow(slug: string, batchId: string, rowId: string, cells: Record<string, unknown>): Promise<Result<import("@lifequest/vault-core").IngestRow>> {
@@ -1168,11 +1327,11 @@ export async function domainGetActive(): Promise<string | null> {
 
 // KAR-55 domain databases
 export async function dbList(domainSlug: string | null): Promise<Result<import("@lifequest/vault-core").DatabaseListEntry[]>> {
-  return withVault((root) => listDatabases(root, domainSlug));
+  return withVaultRead((root) => listDatabases(root, domainSlug));
 }
 
 export async function dbGet(slug: string, dbId: string): Promise<Result<import("@lifequest/vault-core").DatabaseMeta>> {
-  return withVault((root) => getDatabase(root, slug, dbId));
+  return withVaultRead((root) => getDatabase(root, slug, dbId));
 }
 
 export async function dbCreate(slug: string, input: { name: string }): Promise<Result<import("@lifequest/vault-core").DatabaseMeta>> {
@@ -1188,11 +1347,11 @@ export async function dbAddColumn(
 }
 
 export async function dbListRows(slug: string, dbId: string): Promise<Result<import("@lifequest/vault-core").DatabaseRow[]>> {
-  return withVault((root) => listRows(root, slug, dbId));
+  return withVaultRead((root) => listRows(root, slug, dbId));
 }
 
 export async function dbGetRow(slug: string, dbId: string, rowId: string): Promise<Result<import("@lifequest/vault-core").DatabaseRow>> {
-  return withVault((root) => getRow(root, slug, dbId, rowId));
+  return withVaultRead((root) => getRow(root, slug, dbId, rowId));
 }
 
 export async function dbUpsertRow(
@@ -1226,7 +1385,7 @@ export async function dbFileRead(
   slug: string,
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
-  return withVault((root) => readDatabaseFile(root, slug, relPath));
+  return withVaultRead((root) => readDatabaseFile(root, slug, relPath));
 }
 
 /**
@@ -1374,11 +1533,11 @@ export async function dbRestoreBooks(
 
 // KAR-60 pages and pins
 export async function pageList(domainSlug: string | null): Promise<Result<import("@lifequest/vault-core").PageListEntry[]>> {
-  return withVault((root) => listPages(root, domainSlug));
+  return withVaultRead((root) => listPages(root, domainSlug));
 }
 
 export async function pageGet(slug: string, pageId: string): Promise<Result<import("@lifequest/vault-core").PageRecord>> {
-  return withVault((root) => getPage(root, slug, pageId));
+  return withVaultRead((root) => getPage(root, slug, pageId));
 }
 
 export async function pageCreate(slug: string, input: { title: string }): Promise<Result<import("@lifequest/vault-core").PageRecord>> {
@@ -1414,13 +1573,13 @@ export async function scriptRun(input: {
   domainSlug: string;
   source: string;
 }): Promise<Result<import("@lifequest/vault-core").ScriptRunResult>> {
-  return withVault((root) => runScriptBlock(root, { domainSlug: input.domainSlug, source: input.source }));
+  return withVaultRead((root) => runScriptBlock(root, { domainSlug: input.domainSlug, source: input.source }));
 }
 
 export async function pinsList(
   domainSlug: string | null,
 ): Promise<Result<import("@lifequest/vault-core").PinBoardRead>> {
-  return withVault((root) => listPinBoard(root, domainSlug));
+  return withVaultRead((root) => listPinBoard(root, domainSlug));
 }
 
 export async function pinsSet(
@@ -1444,11 +1603,11 @@ export async function pinsSetLocked(
 
 // Agent-built dashboard views (plan.md design)
 export async function viewList(slug: string) {
-  return withVault((root) => listViews(root, slug));
+  return withVaultRead((root) => listViews(root, slug));
 }
 
 export async function viewGet(slug: string, viewId: string) {
-  return withVault((root) => getView(root, slug, viewId));
+  return withVaultRead((root) => getView(root, slug, viewId));
 }
 
 export async function viewSave(
@@ -1467,18 +1626,61 @@ export async function viewRun(
   slug: string,
   spec: import("@lifequest/vault-core").ViewSpec,
 ) {
-  return withVault((root) => runView(root, slug, spec));
+  return withVaultRead((root) => runView(root, slug, spec));
 }
 
 export async function viewRunSaved(slug: string, viewId: string) {
-  return withVault((root) => runSavedView(root, slug, viewId));
+  return withVaultRead((root) => runSavedView(root, slug, viewId));
+}
+
+/**
+ * A dashboard card's whole repaint, in one round trip.
+ *
+ * The card used to ask for three things — the view, its run, and the database
+ * meta it draws with — across three invokes, and each of those is a round trip
+ * through the bridge plus a file read on the main side. Every live revision
+ * bump re-ran all three for every pinned card, which is the flicker the operator
+ * sees when the vault changes.
+ *
+ * The view file is read ONCE here and the run is given the spec from it, so the
+ * second read `runSavedView` would have done is gone too. `db` is null rather
+ * than an error when the database cannot be read: the card draws prose and
+ * numbers without it, and a card that refused to paint because its database
+ * meta was stale would be a worse answer than the one it used to give.
+ *
+ * `view:get`/`view:runSaved`/`db:get` stay registered: a harness that models
+ * only those still works, and `ViewCard` falls back to them.
+ */
+export async function viewRunSavedWithMeta(
+  slug: string,
+  viewId: string,
+): Promise<
+  Result<{
+    view: import("@lifequest/vault-core").SavedView;
+    result: import("@lifequest/vault-core").ComposedViewRunResult;
+    db: import("@lifequest/vault-core").DatabaseMeta | null;
+  }>
+> {
+  return withVaultRead(async (root) => {
+    const viewRes = await getView(root, slug, viewId);
+    if (!viewRes.ok) return viewRes;
+    const view = viewRes.value;
+    const { id: _id, createdAt: _c, updatedAt: _u, ...spec } = view;
+    const runRes = await runViewBlocks(root, slug, spec, new Date());
+    if (!runRes.ok) return runRes;
+    const dbRes = await getDatabase(root, slug, view.databaseId);
+    return {
+      ok: true,
+      value: { view, result: runRes.value, db: dbRes.ok ? dbRes.value : null },
+    };
+  });
 }
 
 export async function documentGet(
   slug: string,
   kind: DocumentKind,
 ): Promise<Result<DoctrineDocument>> {
-  return withVault((root) => getDocument(root, slug, kind));
+  return withVaultRead((root) => getDocument(root, slug, kind));
 }
 
 export async function documentSave(
@@ -1526,7 +1728,7 @@ export async function documentMediaRead(
   slug: string,
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
-  return withVault((root) => readDocumentMedia(root, slug, relPath));
+  return withVaultRead((root) => readDocumentMedia(root, slug, relPath));
 }
 
 // KAR-61 finance kit
@@ -1535,7 +1737,7 @@ export async function kitInstallFinance(): Promise<Result<unknown>> {
 }
 
 export async function kitList(slug: string): Promise<Result<string[]>> {
-  return withVault((root) => listInstalledKits(root, slug));
+  return withVaultRead((root) => listInstalledKits(root, slug));
 }
 
 /**
@@ -1548,11 +1750,11 @@ export async function kitList(slug: string): Promise<Result<string[]>> {
  * one place is what keeps the offer and the press from disagreeing.
  */
 export async function receiptReady(): Promise<Result<boolean>> {
-  return withVault(async (root) => ({ ok: true, value: await isReceiptStoreReady(root) }));
+  return withVaultRead(async (root) => ({ ok: true, value: await isReceiptStoreReady(root) }));
 }
 
 export async function kitFinanceSettings(): Promise<Result<unknown>> {
-  return withVault(async (root) => {
+  return withVaultRead(async (root) => {
     const res = await getFinanceKitSettings(root);
     if (!res.ok || !res.value) return res;
     // The operator is shown the source IN FORCE, not the absence of a setting: a
@@ -1643,17 +1845,21 @@ export async function searchVault(
   query: string,
   refresh = false,
 ): Promise<Result<SearchHit[]>> {
+  // A cache hit answers without touching the vault at all; a miss builds the
+  // index on the read lane, so a rename the app just wrote is never missing from
+  // the palette and a write is never held behind a full-vault title scan.
   const root = currentRoot;
   if (root === null) return noVaultError<SearchHit[]>();
   const fresh =
     !refresh &&
     searchCache?.root === root &&
     Date.now() - searchCache.at < SEARCH_TTL_MS;
-  if (!fresh) {
-    const entries = await buildSearchIndex(root);
-    searchCache = { root, at: Date.now(), entries };
-  }
-  return { ok: true, value: searchEntries(searchCache!.entries, query) };
+  if (fresh) return { ok: true, value: searchEntries(searchCache!.entries, query) };
+  return withVaultRead(async (openRoot) => {
+    const entries = await buildSearchIndex(openRoot);
+    searchCache = { root: openRoot, at: Date.now(), entries };
+    return { ok: true, value: searchEntries(entries, query) };
+  });
 }
 
 export async function decisionList(): Promise<Result<DecisionRecord[]>> {
@@ -1746,11 +1952,11 @@ export async function manualDecisionCreate(
 }
 
 export async function logList(): Promise<Result<LifeEvent[]>> {
-  return withVault((root) => readLog(root));
+  return withVaultRead((root) => readLog(root));
 }
 
 export async function signalChainList(): Promise<Result<SignalChainListResult>> {
-  return withVault((root) => listSignals(root));
+  return withVaultRead((root) => listSignals(root));
 }
 
 export async function signalChainCreate(
@@ -1775,18 +1981,18 @@ export async function signalChainDelete(
 export async function signalChainReadImage(
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: import("@lifequest/vault-core").ImageMimeType }>> {
-  return withVault((root) => readSignalImage(root, relPath));
+  return withVaultRead((root) => readSignalImage(root, relPath));
 }
 
 /** A capture's non-image file, read back so the renderer can save a copy. */
 export async function signalChainReadFile(
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
-  return withVault((root) => readSignalFile(root, relPath));
+  return withVaultRead((root) => readSignalFile(root, relPath));
 }
 
 export async function libraryListCall(): Promise<Result<LibraryListResult>> {
-  return withVault((root) => libraryList(root));
+  return withVaultRead((root) => libraryList(root));
 }
 
 export async function libraryCreateCall(
@@ -1798,7 +2004,7 @@ export async function libraryCreateCall(
 export async function libraryGetCall(
   id: string,
 ): Promise<Result<LibraryDocument>> {
-  return withVault((root) => libraryGet(root, id));
+  return withVaultRead((root) => libraryGet(root, id));
 }
 
 export async function libraryUpdateCall(
@@ -1816,13 +2022,13 @@ export async function libraryDeleteCall(
 
 // KAR-7: operator project writes are direct. No Decision.
 export async function projectsList(): Promise<Result<ProjectListResult>> {
-  return withVault((root) => projectList(root));
+  return withVaultRead((root) => projectList(root));
 }
 
 export async function projectsGet(
   id: string,
 ): Promise<Result<Project>> {
-  return withVault((root) => projectGet(root, id));
+  return withVaultRead((root) => projectGet(root, id));
 }
 
 export async function projectsCreate(
@@ -1839,7 +2045,7 @@ export async function projectsUpdate(
 }
 
 export async function agentsList(): Promise<Result<AgentHire[]>> {
-  return withVault((root) => listAgents(root));
+  return withVaultRead((root) => listAgents(root));
 }
 
 export async function agentsHire(input: {
@@ -2054,7 +2260,7 @@ export async function goalsApply(
 }
 
 export async function careerGet(): Promise<Result<CareerBook>> {
-  return withVault((root) => readCareerBook(root));
+  return withVaultRead((root) => readCareerBook(root));
 }
 
 export async function careerApply(command: unknown): Promise<Result<CareerBook>> {
@@ -2063,7 +2269,7 @@ export async function careerApply(command: unknown): Promise<Result<CareerBook>>
 
 /** The vault's automation shelf, defaults included when the store is absent. */
 export async function automationList(): Promise<Result<AutomationRecord[]>> {
-  return withVault((root) => loadAutomations(root));
+  return withVaultRead((root) => loadAutomations(root));
 }
 
 export async function automationCreate(
@@ -2100,7 +2306,7 @@ export async function reviewGet(
   cadence: ReviewCadence,
   period: string,
 ): Promise<Result<ReviewRecord>> {
-  return withVault((root) => getReview(root, cadence, period));
+  return withVaultRead((root) => getReview(root, cadence, period));
 }
 
 export async function reviewEnsure(
@@ -2141,7 +2347,7 @@ export async function reviewNotebookGet(
   cadence: ReviewCadence,
   period: string,
 ): Promise<Result<ReviewNotebook>> {
-  return withVault((root) => getReviewNotebook(root, cadence, period));
+  return withVaultRead((root) => getReviewNotebook(root, cadence, period));
 }
 
 /** One page's body and rev, for the page the operator is reading. */
@@ -2150,7 +2356,7 @@ export async function reviewPageGet(
   period: string,
   scope: "overall" | string,
 ): Promise<Result<ReviewPageBody>> {
-  return withVault((root) => getReviewPageBody(root, cadence, period, scope));
+  return withVaultRead((root) => getReviewPageBody(root, cadence, period, scope));
 }
 
 /**
@@ -2213,12 +2419,12 @@ export async function reviewPeriodPack(
   period: string,
   scope: "overall" | string,
 ): Promise<Result<PeriodPack>> {
-  return withVault((root) => getPeriodPack(root, { cadence, period, scope }));
+  return withVaultRead((root) => getPeriodPack(root, { cadence, period, scope }));
 }
 
 /** The day's note, or `Daily note not found` for a day never written. */
 export async function dailyNoteGet(date: string): Promise<Result<DailyNote>> {
-  return withVault((root) => getDailyNote(root, date));
+  return withVaultRead((root) => getDailyNote(root, date));
 }
 
 /**
@@ -2230,7 +2436,7 @@ export async function dailyNoteGet(date: string): Promise<Result<DailyNote>> {
 export async function companionBriefGet(): Promise<
   Result<import("@lifequest/vault-core").CompanionBriefRead>
 > {
-  return withVault((root) => readCompanionBrief(root));
+  return withVaultRead((root) => readCompanionBrief(root));
 }
 
 /**
@@ -2254,7 +2460,7 @@ export async function dailyNoteWrite(
 
 /** Every date that holds a note, oldest first. */
 export async function dailyNoteList(): Promise<Result<DailyNoteIndexEntry[]>> {
-  return withVault((root) => listDailyNotes(root));
+  return withVaultRead((root) => listDailyNotes(root));
 }
 
 /** The notes inside an inclusive date window — what a review period reads. */
@@ -2262,19 +2468,19 @@ export async function dailyNoteWindow(
   start: string,
   end: string,
 ): Promise<Result<DailyNote[]>> {
-  return withVault((root) => dailyNotesInWindow(root, { start, end }));
+  return withVaultRead((root) => dailyNotesInWindow(root, { start, end }));
 }
 
 /** One titled Ideal State document. Missing is `Ideal state document not found`. */
 export async function idealStateGet(
   id: string,
 ): Promise<Result<IdealStateDocument>> {
-  return withVault((root) => getIdealState(root, id));
+  return withVaultRead((root) => getIdealState(root, id));
 }
 
 /** Every titled Ideal State document, newest first. */
 export async function idealStateList(): Promise<Result<IdealStateIndexEntry[]>> {
-  return withVault((root) => listIdealStates(root));
+  return withVaultRead((root) => listIdealStates(root));
 }
 
 /** Create a titled document. The operator names it; the vault mints the id. */
@@ -2301,7 +2507,7 @@ export async function idealStateDelete(
 
 /** Define → Images: every picture in the vault-level library, in upload order. */
 export async function imagesList(): Promise<Result<VaultImage[]>> {
-  return withVault((root) => listImages(root));
+  return withVaultRead((root) => listImages(root));
 }
 
 /** Store one uploaded picture; the bytes decide the kind, not the name. */
@@ -2315,7 +2521,7 @@ export async function imagesSave(
 export async function imagesRead(
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: import("@lifequest/vault-core").ImageMimeType }>> {
-  return withVault((root) => readImage(root, relPath));
+  return withVaultRead((root) => readImage(root, relPath));
 }
 
 /** Rename or caption a picture. The stored file never moves. */
@@ -2333,7 +2539,7 @@ export async function imagesDelete(id: string): Promise<Result<{ id: string }>> 
 
 /** The one vision document beside the library. Missing reads as empty. */
 export async function imagesBoardGet(): Promise<Result<VisionBoard>> {
-  return withVault((root) => getVisionBoard(root));
+  return withVaultRead((root) => getVisionBoard(root));
 }
 
 /** Replace the vision document's blocks. */
@@ -2347,7 +2553,7 @@ export async function imagesBoardSave(input: {
 export async function reviewSkillGet(
   cadence: ReviewCadence,
 ): Promise<Result<ReviewSkill>> {
-  return withVault((root) => getReviewSkill(root, cadence));
+  return withVaultRead((root) => getReviewSkill(root, cadence));
 }
 
 export async function reviewSkillWrite(
@@ -2391,7 +2597,7 @@ export async function analyticsMatrix(input: {
   if (!isReviewCadence(input.cadence)) {
     return { ok: false, error: `Unknown review cadence: ${String(input.cadence)}` };
   }
-  return withVault((root) =>
+  return withVaultRead((root) =>
     getAnalyticsMatrix(root, {
       cadence: input.cadence as ReviewCadence,
       lens: typeof input.lens === "string" && input.lens ? input.lens : null,
@@ -2411,7 +2617,7 @@ export async function metricEvents(input: {
   start: string;
   end: string;
 }): Promise<Result<MetricEvents>> {
-  return withVault((root) =>
+  return withVaultRead((root) =>
     listMetricEvents(root, {
       area: input.area,
       metricId: input.metricId,
@@ -2481,7 +2687,7 @@ export async function metricGet(input: {
   area: string;
   metricId: string;
 }): Promise<Result<MetricDefinition>> {
-  return withVault(async (root) => {
+  return withVaultRead(async (root) => {
     const read = await getMetric(root, input.area, input.metricId);
     if (!read.ok) return { ok: false, error: read.error };
     return { ok: true, value: read.value };
@@ -2587,7 +2793,7 @@ export async function chatImageRead(
   ref: string,
   profileHome: string | null,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
-  return withVault((root) => readChatImage({ vaultRoot: root, profileHome, ref }));
+  return withVaultRead((root) => readChatImage({ vaultRoot: root, profileHome, ref }));
 }
 
 /**
@@ -2957,7 +3163,7 @@ export async function dbSync(slug: string, dbId?: string): Promise<Result<SyncRe
 }
 
 export async function dbListConflicts(slug: string, dbId?: string): Promise<Result<SyncConflict[]>> {
-  return withVault((root) => listSyncConflicts(root, slug, dbId));
+  return withVaultRead((root) => listSyncConflicts(root, slug, dbId));
 }
 
 export async function dbResolveConflict(

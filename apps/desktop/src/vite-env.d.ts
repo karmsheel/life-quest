@@ -1257,6 +1257,18 @@ type LifequestApi = {
   viewDelete: (slug: string, viewId: string) => Promise<Result<{ id: string }>>;
   viewRun: (slug: string, spec: Record<string, unknown>) => Promise<Result<ComposedViewRunResult>>;
   viewRunSaved: (slug: string, viewId: string) => Promise<Result<ComposedViewRunResult>>;
+  /**
+   * A card's whole repaint in one round trip.
+   *
+   * The three reads a `ViewCard` needs — the saved view, its run, and the
+   * database meta it draws with — answered once instead of three times. A
+   * harness that stubs only `viewGet`/`viewRunSaved` still works: the card
+   * detects the missing method and falls back to the three calls.
+   */
+  viewRunSavedWithMeta: (
+    slug: string,
+    viewId: string,
+  ) => Promise<Result<{ view: SavedView; result: ComposedViewRunResult; db: DatabaseMeta | null }>>;
   // KAR-61 finance kit
   kitInstallFinance: () => Promise<Result<unknown>>;
   kitList: (slug: string) => Promise<Result<unknown>>;
