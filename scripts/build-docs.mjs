@@ -31,6 +31,27 @@ function copyMarkdown(from, to) {
   }
 }
 
+const REPO_BLOB = "https://github.com/karmsheel/life-quest/blob/master/";
+
+/**
+ * The plan-pack docs are deliberately not part of the site — they are written
+ * for whoever is changing the repo, not for the operator reading the wiki — so
+ * a staged page that links one of them (`VISION.md` points at `DESIGN.md`)
+ * points at a file MkDocs will never hold, and `mkdocs build --strict` fails the
+ * whole deploy on that one warning. Send those links to the file on GitHub
+ * instead: the reader still reaches it, and the build stays strict.
+ */
+const REPO_DOCS = [
+  "PRD.md",
+  "ARCHITECTURE.md",
+  "DESIGN.md",
+  "RULES.md",
+  "TASKS.md",
+  "PROGRESS.md",
+  "AGENTS.md",
+  "CONTRIBUTING.md",
+];
+
 function rewriteStagedLinks(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const target = path.join(dir, entry.name);
@@ -46,6 +67,12 @@ function rewriteStagedLinks(dir) {
     // Every other link into the repo root becomes a sibling inside the staged tree.
     text = text.replaceAll("](../../LAWS/", "](LAWS/");
     text = text.replaceAll("](../../VISION.md)", "](VISION.md)");
+    // A plan-pack doc stays in the repo; the staged page links it on GitHub.
+    for (const doc of REPO_DOCS) {
+      text = text.replaceAll(`](../../${doc})`, `](${REPO_BLOB}${doc})`);
+      text = text.replaceAll(`](../${doc})`, `](${REPO_BLOB}${doc})`);
+      text = text.replaceAll(`](${doc})`, `](${REPO_BLOB}${doc})`);
+    }
     if (text !== before) fs.writeFileSync(target, text);
   }
 }
