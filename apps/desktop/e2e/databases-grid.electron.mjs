@@ -214,7 +214,11 @@ const SAMPLE = `(() => {
 const allCards = (n) =>
   `document.querySelectorAll(".data-area .database-card").length === ${n}`;
 
-function shotOf(win) {
+async function shotOf(win) {
+  await win.webContents.executeJavaScript(
+    "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))",
+  );
+  await settle(150);
   return win.webContents.capturePage();
 }
 
