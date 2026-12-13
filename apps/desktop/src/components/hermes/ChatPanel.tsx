@@ -78,6 +78,8 @@ import { useOptionalCompanion } from "@/state/CompanionProvider";
 import { AgentSwitcher, useAgentPicker } from "@/components/hermes/AgentSwitcher";
 import {
   ChatSessionsProvider,
+  useChatDraft,
+  useChatDrafts,
   useChatSessions,
   useChatSessionsOptional,
   type ChatAttachment,
@@ -288,7 +290,15 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const runId = run.runId;
   const approval = run.approval;
   const error = run.error ?? chat.listError;
-  const draft = sessionId ? chat.draftOf(sessionId) : "";
+  /**
+   * The draft is its own subscription.
+   *
+   * It used to be a field on the sessions value, which made every keystroke
+   * re-render the sidebar, the tab strip and every historical turn. Now only
+   * this composer and the drafts context move.
+   */
+  const { draft, setDraft } = useChatDraft(sessionId);
+  const drafts = useChatDrafts();
   const receipt = chat.receiptOf(sessionId);
   /** The files waiting to ride this chat's next turn. */
   const attachments = sessionId ? chat.attachmentsOf(sessionId) : [];
@@ -370,13 +380,6 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    */
   const [onboardingBusy, setOnboardingBusy] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const setDraft = useCallback(
-    (text: string) => {
-      if (sessionId) chat.setDraftFor(sessionId, text);
-    },
-    [chat, sessionId],
-  );
 
   /**
    * The phone's queue, refreshed by the two signals that can change it: a vault
@@ -468,12 +471,60 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    * Copy one bubble's text as the operator sees it. A receipt-only turn has no
    * typed text, so the attached file's name is the content there.
    */
-  async function copyMessage(id: string, content: string) {
+  /**
+   * The thread's callbacks, held still.
+   *
+   * `TurnTimeline` memoises a row per turn, and a memo is only as good as its
+   * props: a fresh arrow on every render of this panel would hand every historical
+   * row a new `onCopy` and defeat the memo entirely. These are the three that
+   * reach the rows, so they are the three that are stabilised.
+   */
+  const copyMessage = useCallback(async (id: string, content: string) => {
     const ok = await copyText(content);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopied({ id, ok });
     copyTimerRef.current = setTimeout(() => setCopied(null), 1600);
-  }
+  }, []);
+
+  const handleCopy = useCallback(
+    (id: string, content: string) => void copyMessage(id, content),
+    [copyMessage],
+  );
+  const handleToggleFold = useCallback(
+    (turnId: string, open: boolean) => {
+      if (sessionId) chat.setTurnFoldOpen(sessionId, turnId, open);
+    },
+    [chat, sessionId],
+  );
+  /**
+   * The inbox's two lookups, held still for the same reason as the callbacks
+   * above: they reach every memoised row, so a new closure per render would make
+   * the memo do nothing at all.
+   */
+  const goalNameOf = useCallback(
+    (id: string) => snapshot?.goals.find((goal) => goal.id === id)?.name ?? null,
+    [snapshot?.goals],
+  );
+  const domainNameOf = useCallback(
+    (slug: string) =>
+      snapshot?.domains.find((domain) => domain.slug === slug)?.meta.name ?? slug,
+    [snapshot?.domains],
+  );
+
+  const handleDecision = useCallback(
+    (decisionId: string, resolution: "approved" | "rejected") => {
+      // One record, several doors: the card in the turn resolves through the
+      // same call the Decisions sheet makes.
+      void api()
+        .decisionResolve(decisionId, resolution)
+        .then((result) => {
+          if (result.ok) return;
+          chatRef.current.reportError(result.error);
+        })
+        .catch(() => undefined);
+    },
+    [],
+  );
 
   /**
    * Whether one attachment's chip may offer to become this turn's receipt.
@@ -1428,7 +1479,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
       // frame it can hold it — the composer's value comes from the store, so
       // the field is still empty at this point in the same tick.
       if (draft?.trim()) {
-        chatRef.current.setDraftFor(targetId, draft);
+        // The handover text lands in the NEW chat's composer, so it goes through
+        // the drafts store rather than this panel's own setter.
+        drafts?.setDraftFor(targetId, draft);
         requestAnimationFrame(() => focusComposer());
       }
       if (cancelled) return;
@@ -2817,28 +2870,11 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   companionName={companionName}
                   latestTurnId={turns[turns.length - 1]?.turnId ?? null}
                   copied={copied}
-                  onCopy={(id, content) => void copyMessage(id, content)}
-                  onToggleFold={(turnId, open) => {
-                    if (sessionId) chat.setTurnFoldOpen(sessionId, turnId, open);
-                  }}
-                  onDecision={(decisionId, resolution) => {
-                    // One record, several doors: the card in the turn resolves
-                    // through the same call the Decisions sheet makes.
-                    void api()
-                      .decisionResolve(decisionId, resolution)
-                      .then((result) => {
-                        if (result.ok) return;
-                        chat.reportError(result.error);
-                      })
-                      .catch(() => undefined);
-                  }}
-                  goalName={(id) =>
-                    snapshot?.goals.find((goal) => goal.id === id)?.name ?? null
-                  }
-                  domainName={(slug) =>
-                    snapshot?.domains.find((domain) => domain.slug === slug)?.meta.name ??
-                    slug
-                  }
+                  onCopy={handleCopy}
+                  onToggleFold={handleToggleFold}
+                  onDecision={handleDecision}
+                  goalName={goalNameOf}
+                  domainName={domainNameOf}
                 />
               </div>
             )}

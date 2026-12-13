@@ -39,6 +39,7 @@ import {
 import { useOptionalCompanion } from "@/state/CompanionProvider";
 import { useVault } from "@/state/VaultProvider";
 import type {
+  ChatStreamEvent,
   CompanionRuntimeOverride,
   CompanionStreamFrame,
   HarnessId,
@@ -377,8 +378,6 @@ type ChatSessionsContextValue = {
   runOf: (id: string | null | undefined) => SessionRun;
   updateRun: (id: string, update: (run: SessionRun) => SessionRun) => void;
 
-  draftOf: (id: string | null | undefined) => string;
-  setDraftFor: (id: string, text: string) => void;
   /** The single finance receipt waiting for one chat's next turn. */
   receiptOf: (id: string | null | undefined) => ChatReceipt | null;
   /** Replace (or drop) that single receipt, preserving its chip semantics. */
@@ -466,6 +465,24 @@ type ChatSessionsContextValue = {
 };
 
 const ChatSessionsContext = createContext<ChatSessionsContextValue | null>(null);
+
+/**
+ * The composer's per-chat text, on its own context.
+ *
+ * Typing is the highest-frequency state in the app and it lives here for a
+ * mechanical reason: `ChatsSidebar`, `ShortcutRunner`, `TurnTimeline` and every
+ * other consumer of the sessions value used to re-render once per keystroke,
+ * because the draft was one more field on that one value. A draft belongs to the
+ * composer and to nothing else, so it gets its own context and its own
+ * subscribers — the sidebar's list and a historical turn do not move because
+ * somebody is typing.
+ */
+type ChatDraftsContextValue = {
+  draftOf: (id: string | null | undefined) => string;
+  setDraftFor: (id: string, text: string) => void;
+};
+
+const ChatDraftsContext = createContext<ChatDraftsContextValue | null>(null);
 
 export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const { snapshot, refresh } = useVault();
@@ -2515,6 +2532,96 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     [updateRun],
   );
 
+  /* ——— the stream's fold and its delta buffer ——————————————————————
+   *
+   * `foldEvent` is the one place a non-`run.started` frame is applied, so the
+   * buffered and the immediate paths cannot drift apart: a delta flushed from
+   * the buffer goes through exactly the code a delta that arrived alone did.
+   */
+  const foldEvent = useCallback(
+    (id: string, evt: ChatStreamEvent) => {
+      updateRun(id, (current) => {
+        const live = liveTurnOf(current);
+        const terminal =
+          evt.type === "run.completed" ||
+          evt.type === "run.stopped" ||
+          evt.type === "run.incomplete" ||
+          evt.type === "error";
+        // A terminal or an app note can trail the turn's own end through IPC, so
+        // when nothing is live it still lands on the newest turn instead of
+        // opening a phantom one. Content without a send is the one case where a
+        // turn has to be created: the frame is evidence something ran.
+        const appNote =
+          evt.type === "decisions.filed" || evt.type === "decisions.problem";
+        let target: TurnRecord | null = live;
+        let turns = current.turns;
+        if (!target && (terminal || appNote)) target = lastTurnOf(current);
+        if (!target) {
+          const opened = openTurn({
+            sessionId: id,
+            ...(harnessRef.current ? { harness: harnessRef.current } : {}),
+          });
+          turns = [...turns, opened];
+          target = opened;
+        }
+        const next = applyTurnEvent(target, evt, capabilitiesRef.current);
+        if (next === target) return current;
+        return { ...current, turns: replaceTurn(turns, target.turnId, next) };
+      });
+    },
+    [updateRun],
+  );
+
+  /** Deltas waiting for the next frame, by session. */
+  const deltaFrames = useRef(new Map<string, ChatStreamEvent[]>());
+  const deltaFrameHandle = useRef<number | null>(null);
+  const deltaTimerHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /**
+   * Fold everything buffered, then clear the buffer.
+   *
+   * Called by the frame, by the backstop timer, and by every non-delta frame —
+   * the last of those is what makes the stream lossless: a terminal can never be
+   * applied before the text that came with it.
+   */
+  const flushDeltas = useCallback(() => {
+    if (deltaFrameHandle.current !== null) {
+      cancelAnimationFrame(deltaFrameHandle.current);
+      deltaFrameHandle.current = null;
+    }
+    if (deltaTimerHandle.current !== null) {
+      clearTimeout(deltaTimerHandle.current);
+      deltaTimerHandle.current = null;
+    }
+    if (deltaFrames.current.size === 0) return;
+    const drained = [...deltaFrames.current.entries()];
+    deltaFrames.current.clear();
+    for (const [id, events] of drained) {
+      for (const evt of events) foldEvent(id, evt);
+    }
+  }, [foldEvent]);
+
+  /**
+   * One flush per animation frame, with a timer backstop.
+   *
+   * The frame is the natural boundary — it is the rate the screen can show. The
+   * timer exists because a hidden or background window is throttled to the point
+   * where `requestAnimationFrame` may not fire at all, and a chat whose text
+   * waited for a frame that never came would look stalled. Fifty milliseconds is
+   * still a fifth of the commit rate a per-token stream would have produced.
+   */
+  const scheduleDeltaFlush = useCallback(() => {
+    if (deltaFrameHandle.current !== null || deltaTimerHandle.current !== null) return;
+    deltaFrameHandle.current = requestAnimationFrame(() => {
+      deltaFrameHandle.current = null;
+      flushDeltas();
+    });
+    deltaTimerHandle.current = setTimeout(() => {
+      deltaTimerHandle.current = null;
+      flushDeltas();
+    }, 50);
+  }, [flushDeltas]);
+
   /* ——— the stream ————————————————————————————————————————————————
    *
    * Installed once, for the provider's whole life, and routed by the frame's
@@ -2546,6 +2653,8 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       const onThisAgent = ownsSession(id);
 
       if (evt.type === "run.started") {
+        // A turn boundary sees everything that streamed before it.
+        flushDeltas();
         // A new turn is a new reason to show the chat: a tab the operator closed
         // after the last run belongs to that run, not to this one. (The marks
         // exist only to keep the frames still on the wire from resurrecting it.)
@@ -2595,6 +2704,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (evt.type === "approval.request") {
+        flushDeltas();
         updateRun(id, (current) => ({
           ...current,
           approval: {
@@ -2611,30 +2721,32 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         evt.type === "run.stopped" ||
         evt.type === "run.incomplete" ||
         evt.type === "error";
-      const appNote =
-        evt.type === "decisions.filed" || evt.type === "decisions.problem";
 
-      updateRun(id, (current) => {
-        const live = liveTurnOf(current);
-        // A terminal or an app note can trail the turn's own end through IPC, so
-        // when nothing is live it still lands on the newest turn instead of
-        // opening a phantom one. Content without a send is the one case where a
-        // turn has to be created: the frame is evidence something ran.
-        let target: TurnRecord | null = live;
-        let turns = current.turns;
-        if (!target && (terminal || appNote)) target = lastTurnOf(current);
-        if (!target) {
-          const opened = openTurn({
-            sessionId: id,
-            ...(harnessRef.current ? { harness: harnessRef.current } : {}),
-          });
-          turns = [...turns, opened];
-          target = opened;
-        }
-        const next = applyTurnEvent(target, evt, capabilitiesRef.current);
-        if (next === target) return current;
-        return { ...current, turns: replaceTurn(turns, target.turnId, next) };
-      });
+      /*
+       * The token stream is coalesced before it reaches state.
+       *
+       * A model streams a delta per token — dozens a second, each one a frame
+       * through the bridge and a React commit for the whole dock. The text of a
+       * delta is only ever APPENDED, so nothing is lost by holding a few of them
+       * for one frame and folding them together: the turn's own answer string
+       * ends up identical, character for character.
+       *
+       * The ordering rule is the one that matters: a non-delta frame is applied
+       * only after the buffered deltas have been applied, so `assistant.final`
+       * still wins over the partial it replaces and a terminal still sees the
+       * text that preceded it.
+       */
+      if (evt.type === "assistant.delta" || evt.type === "reasoning.delta") {
+        const buffered = deltaFrames.current.get(id);
+        if (buffered) buffered.push(evt);
+        else deltaFrames.current.set(id, [evt]);
+        scheduleDeltaFlush();
+        return;
+      }
+
+      // Anything that is not a delta is applied in order, after the deltas.
+      flushDeltas();
+      foldEvent(id, evt);
 
       if (!terminal) return;
       closedTabs.current.delete(id);
@@ -2657,8 +2769,12 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       if (evt.type === "run.completed") void refresh();
       void drainQueue(id);
     });
-    return off;
-  }, [drainQueue, ensureTab, ownsSession, refresh, setLivePinIds, updateRun]);
+    return () => {
+      off();
+      // Nothing buffered here belongs to a later mount (or a later vault).
+      deltaFrames.current.clear();
+    };
+  }, [drainQueue, ensureTab, flushDeltas, foldEvent, ownsSession, refresh, scheduleDeltaFlush, setLivePinIds, updateRun]);
 
   /**
    * The dock's landing is the provider's to arrange: the sidebar lists chats
@@ -2750,8 +2866,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       markSessionIcon,
       runOf,
       updateRun,
-      draftOf,
-      setDraftFor,
       receiptOf,
       setReceiptFor,
       attachmentsOf,
@@ -2840,9 +2954,16 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  const draftsValue = useMemo<ChatDraftsContextValue>(
+    () => ({ draftOf, setDraftFor }),
+    [draftOf, setDraftFor],
+  );
+
   return (
     <ChatSessionsContext.Provider value={value}>
-      {children}
+      <ChatDraftsContext.Provider value={draftsValue}>
+        {children}
+      </ChatDraftsContext.Provider>
     </ChatSessionsContext.Provider>
   );
 }
@@ -2853,6 +2974,35 @@ export function useChatSessions(): ChatSessionsContextValue {
     throw new Error("useChatSessions must be used within ChatSessionsProvider");
   }
   return ctx;
+}
+
+/**
+ * One chat's composer text, and the way to change it.
+ *
+ * A composer subscribes to exactly this: its own draft and its own setter. That
+ * is the whole point of the split — a keystroke updates this one subscriber.
+ */
+export function useChatDraft(sessionId: string | null | undefined): {
+  draft: string;
+  setDraft: (text: string) => void;
+} {
+  const ctx = useContext(ChatDraftsContext);
+  if (!ctx) {
+    throw new Error("useChatDraft must be used within ChatSessionsProvider");
+  }
+  const draft = sessionId ? ctx.draftOf(sessionId) : "";
+  const setDraft = useCallback(
+    (text: string) => {
+      if (sessionId) ctx.setDraftFor(sessionId, text);
+    },
+    [ctx, sessionId],
+  );
+  return { draft, setDraft };
+}
+
+/** The drafts store itself, for a surface that moves text between chats. */
+export function useChatDrafts(): ChatDraftsContextValue | null {
+  return useContext(ChatDraftsContext);
 }
 
 /** The provider, or null — for a panel that may be mounted on its own. */

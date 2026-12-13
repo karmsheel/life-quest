@@ -131,6 +131,37 @@ export function ViewCard({
   useEffect(() => {
     let alive = true;
     void (async () => {
+      /**
+       * One round trip, not three.
+       *
+       * A card used to ask for its view, then its run and its database meta —
+       * three bridge round trips and three file reads on the main side, re-paid
+       * on every live revision bump (which includes every window focus). The
+       * combined channel answers all three from one read of the view file.
+       *
+       * `viewRunSavedWithMeta` is optional at runtime: some harnesses mount this
+       * card against a stub bridge that models only the older methods, and a
+       * card that threw there would be a card a rig cannot draw. When the method
+       * is missing the three-call path runs exactly as it always did.
+       */
+      const combined = api().viewRunSavedWithMeta;
+      if (typeof combined === "function") {
+        const meta = await combined.call(api(), domainSlug, viewId);
+        if (!alive) return;
+        if (!meta.ok) {
+          // A deleted view file is not a crash: the card names it and can go.
+          setRun({ state: "missing" });
+          return;
+        }
+        armChanged(JSON.stringify({ view: meta.value.view, result: meta.value.result }));
+        setRun({
+          state: "run",
+          view: meta.value.view,
+          result: meta.value.result,
+          db: meta.value.db,
+        });
+        return;
+      }
       const get = await api().viewGet(domainSlug, viewId);
       if (!alive) return;
       if (!get.ok) {
