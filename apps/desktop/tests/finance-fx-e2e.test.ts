@@ -13,6 +13,7 @@ import {
   applyFinanceKitInstall,
   createVault,
   getFinanceKitSettings,
+  projectFinance,
   refreshFxRate,
   runViewBlocks,
   setFxRateSource,
@@ -361,6 +362,7 @@ describe("finance fx rate e2e", () => {
       for (const [label, input, expect] of [
         ["a file path", { url: "file:///etc/passwd", path: "rates.ZAR" }, /http or https URL/],
         ["a bare word", { url: "not-a-url", path: "rates.ZAR" }, /http or https URL/],
+        ["a URL with credentials", { url: "https://user:pass@example.com/rates", path: "rates.ZAR" }, /must not carry credentials/],
         ["an empty path", { url: `${source.url}/rates`, path: "  " }, /rate path is required/],
       ] as const) {
         const res = await setFxRateSource(vaultRoot, input, ACTOR);
@@ -409,6 +411,79 @@ describe("finance fx rate e2e", () => {
     }
 
     fs.rmSync(workDir, { recursive: true, force: true });
+  });
+
+  it("keeps a concurrent projection and source write", async () => {
+    // A projection is a read, but the first call after an upgrade also adds the
+    // transfer column to registry.json. That write and `setFxRateSource` both
+    // load-then-save the registry, so without one per-path lock the later save
+    // silently drops the other's change. Simulate the upgrade by removing the
+    // column, then run both calls together.
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "lq-fx-lock-"));
+    const vaultRoot = path.join(workDir, "vault");
+    try {
+      const created = await createVault(vaultRoot, "E2E");
+      assert.equal(created.ok, true, `createVault failed: ${created.ok ? "" : created.error}`);
+      assert.equal((await unlockDomain(vaultRoot, "financial")).ok, true);
+      assert.equal((await applyFinanceKitInstall(vaultRoot)).ok, true);
+
+      const registryPath = path.join(
+        vaultRoot,
+        "domains",
+        "financial",
+        "data",
+        "registry.json",
+      );
+      const rounds = 10;
+      for (let i = 0; i < rounds; i += 1) {
+        const registry = JSON.parse(fs.readFileSync(registryPath, "utf8")) as {
+          databases: Array<{ id: string; columns: Array<{ id: string }> }>;
+        };
+        const txns = registry.databases.find((db) => db.id === "finance:transactions");
+        assert.ok(txns, "the finance kit did not install the transactions database");
+        txns.columns = txns.columns.filter((column) => column.id !== "transfer_id");
+        fs.writeFileSync(registryPath, JSON.stringify(registry, null, 2) + "\n");
+
+        const url = `https://example.invalid/race-${i}`;
+        const [projection, setting] = await Promise.all([
+          projectFinance(vaultRoot, { asOf: "2026-10-01", horizonMonths: 12, deltas: [] }),
+          setFxRateSource(vaultRoot, { url, path: "rates.ZAR" }, ACTOR),
+        ]);
+        assert.equal(projection.ok, true, `projection ${i} failed: ${projection.ok ? "" : projection.error}`);
+        assert.equal(setting.ok, true, `setting ${i} failed: ${setting.ok ? "" : setting.error}`);
+
+        const after = JSON.parse(fs.readFileSync(registryPath, "utf8")) as {
+          databases: Array<{ id: string; columns: Array<{ id: string }> }>;
+          finance?: { fxSource?: { url?: string } };
+        };
+        assert.equal(after.finance?.fxSource?.url, url, `round ${i} lost the source setting`);
+        assert.equal(
+          after.databases
+            .find((db) => db.id === "finance:transactions")
+            ?.columns.some((column) => column.id === "transfer_id"),
+          true,
+          `round ${i} lost the transfer column`,
+        );
+      }
+
+      fs.mkdirSync(path.dirname(ARTIFACT), { recursive: true });
+      fs.writeFileSync(
+        path.join(desktopRoot, "e2e/artifacts/finance-fx-registry-lock.json"),
+        `${JSON.stringify(
+          {
+            pass: true,
+            what: "a finance projection and a rate-source save both land in registry.json",
+            command: "npm test  (this file: tests/finance-fx-e2e.test.ts)",
+            rounds,
+            generatedAt: new Date().toISOString(),
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
   });
 
   it("reads the real default source when the network is available", async (t) => {

@@ -2,12 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
 import {
   ensureVaultDatabaseGitignore,
   isDomainLive,
   listRows,
   readRegistry,
+  withRegistryLock,
 } from "./domain-databases.ts";
 import { defineMetric, type DefineMetricInput } from "./metrics.ts";
 import {
@@ -178,15 +179,24 @@ function buildRegistryForWrite(registry: DomainDatabaseRegistry): DomainDatabase
 }
 
 async function writeRegistry(root: string, registry: DomainDatabaseRegistry): Promise<void> {
-  const paths = vaultPaths(root);
-  const existing = await readRegistry(paths.domainRegistry(FINANCE_DOMAIN_SLUG));
-  const merged: DomainDatabaseRegistry = {
-    schemaVersion: 1,
-    databases: registry.databases,
-    installedKits: Array.from(new Set([...existing.installedKits, ...registry.installedKits])),
-    finance: registry.finance ?? existing.finance,
-  };
-  await atomicWriteFile(paths.domainRegistry(FINANCE_DOMAIN_SLUG), JSON.stringify(merged, null, 2) + "\n");
+  const registryPath = vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG);
+  // A kit install is a read-modify-write, but the caller's copy can be older
+  // than a concurrent database, settings or FX write. Re-read inside the lock
+  // and merge by id so the install adds its own rows without dropping theirs.
+  await withRegistryLock(registryPath, async () => {
+    const existing = await readRegistry(registryPath);
+    const databases = new Map(existing.databases.map((db) => [db.id, db]));
+    for (const db of registry.databases) databases.set(db.id, db);
+    const merged: DomainDatabaseRegistry = {
+      schemaVersion: 1,
+      databases: Array.from(databases.values()),
+      installedKits: Array.from(new Set([...existing.installedKits, ...registry.installedKits])),
+      // Existing settings are newer than the snapshot the install started from.
+      finance: existing.finance ?? registry.finance,
+    };
+    await assertPhysicalContainment(root, registryPath, "write");
+    await atomicWriteFile(registryPath, JSON.stringify(merged, null, 2) + "\n");
+  });
 }
 
 async function writeStarterPages(root: string): Promise<void> {
@@ -728,13 +738,29 @@ export async function setFinanceCaptureAccount(
 
   // 2. null clears the setting
   if (accountRowId === null) {
-    if (!registry.finance) {
-      registry.finance = { homeCurrency: "ZAR", usdZarRate: null, usdZarAsOf: null, defaultCaptureAccountId: null };
-    } else {
-      registry.finance.defaultCaptureAccountId = null;
-    }
-    await atomicWriteFile(paths.domainRegistry(slug), JSON.stringify(registry, null, 2) + "\n");
-    return { ok: true, value: registry.finance };
+    const registryPath = paths.domainRegistry(slug);
+    let applied: FinanceKitSettings = registry.finance ?? {
+      homeCurrency: "ZAR",
+      usdZarRate: null,
+      usdZarAsOf: null,
+      defaultCaptureAccountId: null,
+    };
+    await withRegistryLock(registryPath, async () => {
+      const fresh = await readRegistry(registryPath);
+      fresh.finance = {
+        ...(fresh.finance ?? {
+          homeCurrency: "ZAR",
+          usdZarRate: null,
+          usdZarAsOf: null,
+          defaultCaptureAccountId: null,
+        }),
+        defaultCaptureAccountId: null,
+      };
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, JSON.stringify(fresh, null, 2) + "\n");
+      applied = fresh.finance;
+    });
+    return { ok: true, value: applied };
   }
 
   // 3. Validate: row must exist, be in accounts DB, be transactional
@@ -752,11 +778,27 @@ export async function setFinanceCaptureAccount(
   }
 
   // 4. Write
-  if (!registry.finance) {
-    registry.finance = { homeCurrency: "ZAR", usdZarRate: null, usdZarAsOf: null, defaultCaptureAccountId: accountRowId };
-  } else {
-    registry.finance.defaultCaptureAccountId = accountRowId;
-  }
-  await atomicWriteFile(paths.domainRegistry(slug), JSON.stringify(registry, null, 2) + "\n");
-  return { ok: true, value: registry.finance };
+  const registryPath = paths.domainRegistry(slug);
+  let applied: FinanceKitSettings = registry.finance ?? {
+    homeCurrency: "ZAR",
+    usdZarRate: null,
+    usdZarAsOf: null,
+    defaultCaptureAccountId: accountRowId,
+  };
+  await withRegistryLock(registryPath, async () => {
+    const fresh = await readRegistry(registryPath);
+    fresh.finance = {
+      ...(fresh.finance ?? {
+        homeCurrency: "ZAR",
+        usdZarRate: null,
+        usdZarAsOf: null,
+        defaultCaptureAccountId: accountRowId,
+      }),
+      defaultCaptureAccountId: accountRowId,
+    };
+    await assertPhysicalContainment(root, registryPath, "write");
+    await atomicWriteFile(registryPath, JSON.stringify(fresh, null, 2) + "\n");
+    applied = fresh.finance;
+  });
+  return { ok: true, value: applied };
 }

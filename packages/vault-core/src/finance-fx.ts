@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
-import { readRegistry } from "./domain-databases.ts";
+import { readRegistry, withRegistryLock } from "./domain-databases.ts";
 import { fetchPublicText } from "./egress.ts";
 import { appendLog } from "./log.ts";
 import { todayLocalIso } from "./map/dates.ts";
@@ -258,18 +258,36 @@ export async function refreshFxRate(
   const now = opts?.now ?? new Date();
 
   const fail = async (error: string): Promise<Result<FxRefreshResult>> => {
-    registry.finance = {
-      ...settings,
-      fxSource: { ...source, lastFetchedAt: now.toISOString(), lastError: error },
-    };
-    await assertPhysicalContainment(root, registryPath, "write");
-    await atomicWriteFile(registryPath, `${JSON.stringify(registry, null, 2)}\n`);
+    let applied: FinanceKitSettings = settings;
+    await withRegistryLock(registryPath, async () => {
+      const fresh = await readRegistry(registryPath);
+      const freshSettings = financeBlock(fresh.finance);
+      const current = fxSourceOf(freshSettings);
+      // The source changed while this read was in flight; this failure says
+      // nothing about the new one, and a newer read has already answered.
+      if (
+        current.url !== source.url ||
+        current.path !== source.path ||
+        (current.lastFetchedAt !== null &&
+          new Date(current.lastFetchedAt).getTime() > now.getTime())
+      ) {
+        applied = freshSettings;
+        return;
+      }
+      fresh.finance = {
+        ...freshSettings,
+        fxSource: { ...current, lastFetchedAt: now.toISOString(), lastError: error },
+      };
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, `${JSON.stringify(fresh, null, 2)}\n`);
+      applied = fresh.finance;
+    });
     return {
       ok: true,
       value: {
-        settings: registry.finance,
-        rate: settings.usdZarRate,
-        asOf: settings.usdZarAsOf,
+        settings: applied,
+        rate: applied.usdZarRate,
+        asOf: applied.usdZarAsOf,
         refreshed: false,
       },
     };
@@ -298,15 +316,43 @@ export async function refreshFxRate(
     ? (parseAsOf(readJsonPath(body, source.asOfPath)) ?? todayLocalIso(now))
     : todayLocalIso(now);
 
-  registry.finance = {
-    ...settings,
-    usdZarRate: rate,
-    usdZarAsOf: asOf,
-    fxSource: { ...source, lastFetchedAt: now.toISOString(), lastError: null },
+  let applied: FinanceKitSettings = settings;
+  let didApply = false;
+  await withRegistryLock(registryPath, async () => {
+    const fresh = await readRegistry(registryPath);
+    const freshSettings = financeBlock(fresh.finance);
+    const current = fxSourceOf(freshSettings);
+    // A read that finished after this one already answered: never replace a
+    // newer rate (or a newer source) with this one's older answer.
+    if (
+      current.url !== source.url ||
+      current.path !== source.path ||
+      (current.lastFetchedAt !== null &&
+        new Date(current.lastFetchedAt).getTime() > now.getTime())
+    ) {
+      applied = freshSettings;
+      return;
+    }
+    fresh.finance = {
+      ...freshSettings,
+      usdZarRate: rate,
+      usdZarAsOf: asOf,
+      fxSource: { ...current, lastFetchedAt: now.toISOString(), lastError: null },
+    };
+    await assertPhysicalContainment(root, registryPath, "write");
+    await atomicWriteFile(registryPath, `${JSON.stringify(fresh, null, 2)}\n`);
+    applied = fresh.finance;
+    didApply = true;
+  });
+  return {
+    ok: true,
+    value: {
+      settings: applied,
+      rate: applied.usdZarRate,
+      asOf: applied.usdZarAsOf,
+      refreshed: didApply,
+    },
   };
-  await assertPhysicalContainment(root, registryPath, "write");
-  await atomicWriteFile(registryPath, `${JSON.stringify(registry, null, 2)}\n`);
-  return { ok: true, value: { settings: registry.finance, rate, asOf, refreshed: true } };
 }
 
 /**
@@ -327,52 +373,70 @@ export async function setFxRateSource(
 
   const paths = vaultPaths(root);
   const registryPath = paths.domainRegistry(FINANCE_DOMAIN_SLUG);
-  await assertPhysicalContainment(root, registryPath, "read");
-  const registry = await readRegistry(registryPath);
-  const settings = financeBlock(registry.finance);
 
-  if (input.url === null) {
+  // Read-modify-write under the same per-path lock as every other registry
+  // writer, re-reading inside it. A kit install, a capture-account change or a
+  // projection's column migration must not be lost because this call loaded the
+  // registry before any of them wrote.
+  return await withRegistryLock(registryPath, async () => {
+    await assertPhysicalContainment(root, registryPath, "read");
+    const registry = await readRegistry(registryPath);
+    const settings = financeBlock(registry.finance);
+
+    if (input.url === null) {
+      registry.finance = {
+        ...settings,
+        fxSource: { ...DEFAULT_FX_SOURCE, lastFetchedAt: settings.fxSource?.lastFetchedAt ?? null },
+      };
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, `${JSON.stringify(registry, null, 2)}\n`);
+      return { ok: true, value: registry.finance };
+    }
+
+    const url = (input.url ?? "").trim();
+    if (url.length > 2048 || !/^https?:\/\/\S+$/i.test(url)) {
+      return { ok: false, error: "The rate source must be an http or https URL" };
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return { ok: false, error: "The rate source must be an http or https URL" };
+    }
+    // The fetch guard refuses userinfo; refusing it here means the credential is
+    // never written to registry.json or the life log in the first place.
+    if (parsed.username || parsed.password) {
+      return { ok: false, error: "The rate source must not carry credentials" };
+    }
+    const path = (input.path ?? "").trim();
+    if (!path) {
+      return { ok: false, error: "The rate path is required, e.g. rates.ZAR" };
+    }
+    const asOfPath = input.asOfPath === undefined ? settings.fxSource?.asOfPath ?? null : (input.asOfPath?.trim() || null);
+
+    const previous = fxSourceOf(settings);
     registry.finance = {
       ...settings,
-      fxSource: { ...DEFAULT_FX_SOURCE, lastFetchedAt: settings.fxSource?.lastFetchedAt ?? null },
+      fxSource: {
+        url,
+        path,
+        asOfPath,
+        // A new source has not been read yet, so its own history starts empty.
+        lastFetchedAt: url === previous.url && path === previous.path ? previous.lastFetchedAt : null,
+        lastError: url === previous.url && path === previous.path ? previous.lastError : null,
+      },
     };
     await assertPhysicalContainment(root, registryPath, "write");
     await atomicWriteFile(registryPath, `${JSON.stringify(registry, null, 2)}\n`);
+
+    await appendLog(root, {
+      domainSlug: FINANCE_DOMAIN_SLUG,
+      type: "finance.fx_source_changed",
+      summary: `Set the USD→ZAR rate source to ${url} (${path}) in ${FINANCE_DOMAIN_SLUG}`,
+      payload: { url, path, asOfPath },
+      actor,
+    });
+
     return { ok: true, value: registry.finance };
-  }
-
-  const url = (input.url ?? "").trim();
-  if (url.length > 2048 || !/^https?:\/\/\S+$/i.test(url)) {
-    return { ok: false, error: "The rate source must be an http or https URL" };
-  }
-  const path = (input.path ?? "").trim();
-  if (!path) {
-    return { ok: false, error: "The rate path is required, e.g. rates.ZAR" };
-  }
-  const asOfPath = input.asOfPath === undefined ? settings.fxSource?.asOfPath ?? null : (input.asOfPath?.trim() || null);
-
-  const previous = fxSourceOf(settings);
-  registry.finance = {
-    ...settings,
-    fxSource: {
-      url,
-      path,
-      asOfPath,
-      // A new source has not been read yet, so its own history starts empty.
-      lastFetchedAt: url === previous.url && path === previous.path ? previous.lastFetchedAt : null,
-      lastError: url === previous.url && path === previous.path ? previous.lastError : null,
-    },
-  };
-  await assertPhysicalContainment(root, registryPath, "write");
-  await atomicWriteFile(registryPath, `${JSON.stringify(registry, null, 2)}\n`);
-
-  await appendLog(root, {
-    domainSlug: FINANCE_DOMAIN_SLUG,
-    type: "finance.fx_source_changed",
-    summary: `Set the USD→ZAR rate source to ${url} (${path}) in ${FINANCE_DOMAIN_SLUG}`,
-    payload: { url, path, asOfPath },
-    actor,
   });
-
-  return { ok: true, value: registry.finance };
 }

@@ -5,10 +5,11 @@ import {
   normaliseFinancePayeeCells,
   readRegistry,
   updateRowCellsBulk,
+  withRegistryLock,
 } from "./domain-databases.ts";
 import { rebaseSyncBaselines } from "./adapters.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
 import { PAYEE_SANITISER_VERSION } from "./payee.ts";
 import {
   FINANCE_DB_IDS,
@@ -117,15 +118,18 @@ export async function normaliseFinancePayeeHistory(
       );
     }
 
-    // Re-read before writing the marker: a concurrent writer must not be
+    // Re-read inside the per-path lock: a concurrent writer must not be
     // clobbered by this read-modify-write of the registry.
-    const fresh = await readRegistry(registryPath);
-    fresh.finance = {
-      ...EMPTY_SETTINGS,
-      ...(fresh.finance ?? {}),
-      payeeSanitiserVersion: PAYEE_SANITISER_VERSION,
-    };
-    await atomicWriteFile(registryPath, JSON.stringify(fresh, null, 2) + "\n");
+    await withRegistryLock(registryPath, async () => {
+      const fresh = await readRegistry(registryPath);
+      fresh.finance = {
+        ...EMPTY_SETTINGS,
+        ...(fresh.finance ?? {}),
+        payeeSanitiserVersion: PAYEE_SANITISER_VERSION,
+      };
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, JSON.stringify(fresh, null, 2) + "\n");
+    });
 
     await appendLog(root, {
       domainSlug: FINANCE_DOMAIN_SLUG,

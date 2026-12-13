@@ -1,5 +1,5 @@
 import { atomicWriteFile } from "./atomic-write.ts";
-import { vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
 import {
   FINANCE_DB_IDS,
   FINANCE_DOMAIN_SLUG,
@@ -17,7 +17,7 @@ import {
   type ScenarioCompareReport,
 } from "./types.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
-import { readRegistry } from "./domain-databases.ts";
+import { readRegistry, withRegistryLock } from "./domain-databases.ts";
 
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_MONTH = /^(\d{4})-(\d{2})$/;
@@ -53,17 +53,21 @@ async function checkKitInstalled(root: string): Promise<Result<true>> {
 }
 
 async function ensureFinanceTransferColumn(root: string): Promise<void> {
-  const paths = vaultPaths(root);
-  const registry = await readRegistry(paths.domainRegistry(FINANCE_DOMAIN_SLUG));
-  const txnDb = registry.databases.find((d) => d.id === FINANCE_DB_IDS.transactions);
-  if (!txnDb) return;
-  if (txnDb.columns.some((c) => c.id === "transfer_id")) return;
-  txnDb.columns.push({ id: "transfer_id", name: "transfer_id", type: "text" });
-  txnDb.updatedAt = new Date().toISOString();
-  await atomicWriteFile(
-    paths.domainRegistry(FINANCE_DOMAIN_SLUG),
-    JSON.stringify(registry, null, 2) + "\n",
-  );
+  const registryPath = vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG);
+  // A projection is a read, but adding the transfer column is a registry write.
+  // It takes the same per-path lock every other registry writer uses, and
+  // re-reads inside it, so a concurrent FX refresh or settings write cannot be
+  // clobbered by the copy this function loaded before the lock.
+  await withRegistryLock(registryPath, async () => {
+    const registry = await readRegistry(registryPath);
+    const txnDb = registry.databases.find((d) => d.id === FINANCE_DB_IDS.transactions);
+    if (!txnDb) return;
+    if (txnDb.columns.some((c) => c.id === "transfer_id")) return;
+    txnDb.columns.push({ id: "transfer_id", name: "transfer_id", type: "text" });
+    txnDb.updatedAt = new Date().toISOString();
+    await assertPhysicalContainment(root, registryPath, "write");
+    await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+  });
 }
 
 /**
