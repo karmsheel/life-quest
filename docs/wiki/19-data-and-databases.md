@@ -66,16 +66,18 @@ The toolbar under the header is how you read a catalogue of fifty without scroll
    **+ New in *Area*** on a section head pre-selects that area.
 2. Type a **Name** and submit. The database is created empty with no columns and appears as a
    card in its area.
-3. Open the database. In **Columns**, type a **New column name**, choose a type, and choose
-   **Add column**:
+3. Open the database. Choose **+ Column** in the header (or **+** at the trailing edge of the
+   table header), type a **Column name**, choose a type, and submit:
    - `text`, `number`, `date`, `checkbox`, `file`
    - `select` — also give **Options (comma-separated)**
    - `relation` — also choose an existing database in the same area from **Select database…**
-4. In **Rows**, choose **Add row**, then type into each cell. A cell saves when it changes; a
-   `file` cell stores the file in the vault and keeps its relative path in the cell. A picture
-   in a `file` cell draws as a 64px thumbnail beside its path, read only for the rows on screen
-   and shrunk by the main process before it reaches the page; a PDF, or a file that has gone from
-   the vault, shows the plain path. **Delete** removes a row.
+4. Choose **+ New row** in the header or at the bottom of the sheet. Cells read calmly at rest;
+   click any cell to edit inline (**Enter** or blur saves, **Escape** cancels). `select` cells
+   display as pills and open a dropdown of options; `checkbox` cells toggle in one click; `file`
+   cells keep their 64px thumbnail beside the path and expose **Attach** / **Replace** on hover
+   (shrunk by the main process before it reaches the page; a PDF or missing file shows the plain
+   path). Use the toolbar above the sheet to search rows or click a column header to sort; hover
+   a row to reveal its **×** delete button.
 
 ### Import a file
 
@@ -110,14 +112,14 @@ a PDF is accepted by the engine only when the caller supplies the extracted rows
 
 ### Link an outside source
 
-1. Open a database and use **Adapter**.
+1. Open a database and choose **Link & sync** in the header.
 2. Choose **Google Sheet**, **Notion** or **Operator URL**, supply the binding id and token
    (or the URL), choose the source-of-truth mode, and choose **Link**:
    - **Linked canonical** — the remote is the book; the local rows are a replica.
    - **Local canonical (mirror)** — the local book is authoritative; the adapter pushes to
      the remote.
-3. A linked database shows `Linked: <kind> · <mode> · last synced: <date or never>` with
-   **Refresh** and **Unlink**. **Refresh** pulls now.
+3. A linked database shows a **Linked** or **Mirror** badge in its header and adds a **Sync**
+   action beside **Link & sync**; opening **Link & sync** shows `Linked: <kind> · <mode> · last synced: <date or never>` with **Sync now**, **Unlink**, and any **Conflicts** to resolve.
 4. If both sides changed the same row, **Conflicts** appears on the database page; resolve
    each with **Keep local**, **Keep remote** or **Skip**.
 5. The Data page's **Refresh linked** pulls linked databases in the active area.
@@ -192,13 +194,21 @@ Data page (`/data`)
 
 Database page (`/data/:slug/:dbId`)
 
+Reading comes first, editing second: the page opens on the sheet, not on forms.
+
 | Part | What it does |
 |---|---|
-| Header | **← Back to Data**, database name, `Area name · slug`. |
-| **Adapter** | Link form, linked state, **Refresh**, **Unlink**, and **Conflicts**. |
-| **Columns** | **New column name**, the seven types, options or relation target, **Add column**. |
-| **Rows** | The table: every column, then **Actions**. **Add row**; **Delete** per row. |
-| **Ingest** | One block per batch with a fingerprint prefix and source kind; proposed rows editable, **Duplicate** column, **Accept** / **Reject**, **Accept all** / **Reject all**. Empty: **No ingest rows.** |
+| Breadcrumb | **← Databases** back to the catalogue, then **/ *Area***. |
+| Glyph | The database's 38×38 pixel mark. Click it to change it; the choice is stored on the database. |
+| Header | The database name, a **Linked** / **Mirror** / **Kit** badge when it is not local (a local database wears none), and `N rows · N columns`. |
+| Actions | **Sync** (linked databases only), **Link & sync**, **+ Column**, **+ New row**. |
+| **Link & sync** | A dialog. Linked: `Linked: <kind> · <mode> · last synced: <date or never>` with **Sync now**, **Unlink**, and any **Conflicts** to resolve. Not linked: the adapter form. |
+| **+ Column** | A dialog: **Name**, **Type** (seven types), options for `select` or the target database for `relation`, then **Add column**. The same dialog opens from **+** at the trailing edge of the sheet's header. |
+| Toolbar | Row search (`Search N rows…`), the active period chip with **Clear** when a link filtered the rows, the active sort chip (click to clear), and the row count. |
+| Sheet | Sticky header of monochrome type markers — `Aa` text, `#` number, `◷` date, `▾` select, `☑` checkbox, `⊞` file, `↗` relation — with the column name; click one to sort ascending, again for descending, again to clear. A quiet `#` index on the left, the cells, then a **×** delete key on the right that appears on hover. |
+| Foot | **+ New row** and the keyboard hint (*click a cell to edit · Enter saves · Esc cancels*). |
+| Empty states | No columns: **No columns yet** with **+ Add first column**. No rows: **No rows yet** with **+ New row**. A search with no match: **No rows match “…”** with **Clear search**. |
+| Ingest | Only drawn when a batch is staged. One block per batch with a fingerprint prefix and source kind; proposed rows editable, **Duplicate** column, **Accept** / **Reject**, **Accept all** / **Reject all**. |
 
 ## Rules and behaviour
 

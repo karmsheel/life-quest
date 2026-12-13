@@ -370,17 +370,638 @@
 }
 
 .data-studio.database-page {
-  gap: var(--space-board-gap);
+  gap: 0.85rem;
 }
 
-.data-studio .database-page__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: var(--space-board-gap);
-  align-items: start;
+/* ── The opened database: a reading-first sheet ─────────────────────────────
+   The page header is the `/data` page's header one level in: a breadcrumb, the
+   same 38px pixel glyph (clickable, so the mark is changed where it is seen),
+   the name with its source badge, the `rows · cols` shape, and the four acts.
+   The two admin forms that used to sit here are dialogs now, so Row 1 is one
+   heading below the top of the sheet instead of halfway down it. */
+.db-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
-.data-studio .adapter-linked,
+.db-head__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.db-head__back {
+  appearance: none;
+  margin: 0;
+  padding: 0.15rem 0.35rem 0.15rem 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.db-head__back:hover {
+  color: var(--foreground);
+}
+
+.db-head__back:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.db-head__sep {
+  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+
+.db-head__area {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-head__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.85rem;
+  min-width: 0;
+}
+
+.db-head__glyph-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.db-head__glyph {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.db-head__glyph:hover,
+.db-head__glyph:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--accent-tint);
+  color: var(--primary);
+}
+
+.db-head__glyph:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.db-head__glyph .database-glyph {
+  width: 20px;
+  height: 20px;
+}
+
+/* The picker hangs off the tile it changes; here the tile is the first column
+   of the page, so the popover starts at its leading edge. */
+.db-head__glyph-wrap .database-glyph-popover {
+  top: 2.6rem;
+  left: 0;
+}
+
+.db-head__title-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.db-head__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.db-head__title {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.db-head__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-head__badge {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.db-head__sub {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+/* A pending conflict is state, so it is the one coloured mark in the header:
+   a quiet amber dot on the button that resolves it. */
+.db-head__dot {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-right: 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--amber);
+}
+
+.db-dialog__linked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.db-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* ── The slim toolbar ─────────────────────────────────────────────────────── */
+.db-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+}
+
+.db-toolbar__search {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+  min-width: 10rem;
+}
+
+.db-toolbar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.db-toolbar__count {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.db-chip:hover {
+  border-color: color-mix(in srgb, var(--muted-foreground) 40%, var(--border));
+}
+
+.db-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* ── The sheet ────────────────────────────────────────────────────────────────
+   One bordered card: a sticky header, the rows, and a foot with the one act that
+   adds to them. The box scrolls inside itself so the header stays put, and the
+   rows are cut where the operator can still see them. */
+.db-sheet-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.data-studio__table-scroll.db-sheet__scroll {
+  max-height: min(70vh, 46rem);
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.data-studio .db-sheet {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+  table-layout: auto;
+}
+
+.data-studio .db-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-studio .db-sheet__index {
+  width: 44px;
+  padding: 0 0.5rem 0 0.6rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+  text-align: right;
+  user-select: none;
+}
+
+.data-studio .db-sheet__sort {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.42rem 0.6rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.data-studio .db-sheet__sort:hover {
+  color: var(--foreground);
+}
+
+.data-studio .db-sheet__sort:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.data-studio .db-sheet th[data-column-type="number"] .db-sheet__sort {
+  justify-content: flex-end;
+}
+
+.data-studio .db-sheet th[data-column-type="checkbox"] .db-sheet__sort {
+  justify-content: center;
+}
+
+.db-sheet__type {
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+
+.db-sheet__col-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-sheet__sort-dir {
+  color: var(--primary);
+  font-size: 0.7rem;
+}
+
+.data-studio .db-sheet__add {
+  width: 42px;
+  text-align: center;
+}
+
+.db-sheet__add-key {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.db-sheet__add-key:hover {
+  border-color: var(--border);
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.db-sheet__add-key:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.data-studio .db-sheet tbody td {
+  padding: 0;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.data-studio .db-sheet tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-studio .db-sheet tbody tr:hover td {
+  background: color-mix(in srgb, var(--muted-surface) 55%, transparent);
+}
+
+/* A cell at rest is text. The whole cell is the target, so the ring in edit mode
+   lands on the box the operator just clicked. */
+.db-cell {
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0.38rem 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.db-cell:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.db-cell--number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.db-cell--date {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+
+.db-cell--select {
+  cursor: pointer;
+}
+
+.db-cell__text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-cell__empty {
+  color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+.db-cell__input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.34rem 0.55rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.db-cell__input:focus {
+  outline: none;
+}
+
+.db-cell__input--select {
+  appearance: none;
+  cursor: pointer;
+}
+
+/* A select cell's value is a pill, and only its state words take colour. */
+.db-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-pill--green {
+  border-color: var(--green-border);
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.db-pill--amber {
+  border-color: color-mix(in srgb, var(--amber) 40%, var(--border));
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.db-pill--blue {
+  border-color: var(--blue-border);
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.db-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.db-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* The delete key is a hover's worth of chrome, not a column of red buttons. */
+.data-studio .db-sheet__row-action {
+  width: 42px;
+  text-align: center;
+}
+
+.db-sheet__delete {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.db-sheet tbody tr:hover .db-sheet__delete,
+.db-sheet tbody tr:focus-within .db-sheet__delete,
+.db-sheet__delete:focus-visible {
+  opacity: 1;
+}
+
+.db-sheet__delete:hover {
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
+
+.db-sheet__delete:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* A touch screen has no hover to reveal the key, so it is simply drawn. */
+@media (hover: none) {
+  .db-sheet__delete {
+    opacity: 1;
+  }
+}
+
+.db-sheet__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.25rem 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.db-sheet__empty p {
+  margin: 0;
+}
+
+.data-studio .db-sheet__empty-row td {
+  border-bottom: 0;
+}
+
+.db-sheet__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.4rem 0.55rem;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+
+.db-sheet__new-row {
+  appearance: none;
+  margin: 0;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.db-sheet__new-row:hover {
+  border-color: var(--border);
+  background: var(--muted-surface);
+  color: var(--primary);
+}
+
+.db-sheet__new-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.db-sheet__hint {
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+}
+
 .data-studio .conflict-item,
 .data-studio .ingest-batch__actions {
   display: flex;
@@ -389,7 +1010,6 @@
   gap: 0.45rem;
 }
 
-.data-studio .adapter-linked p,
 .data-studio .conflict-item p,
 .data-studio .ingest-batch > .muted {
   flex: 1 1 100%;
@@ -480,23 +1100,21 @@
   background: var(--background);
 }
 
-.data-studio input[type="file"]:not(.data-studio__file) {
-  max-width: 14rem;
-  font-size: 0.75rem;
-}
-
 /*
  * A `file` cell: the stored picture beside the path it lives under, and the
- * picker that replaces it. The thumbnail is what makes the column scannable — a
- * column of vault paths tells the operator nothing about which receipt is which
- * — so it is a fixed square with the picture cropped to fill it, and the path
- * gives up its width first (truncated, full value on hover through `title`).
+ * quiet key that replaces it. The thumbnail is what makes the column scannable —
+ * a column of vault paths tells the operator nothing about which receipt is
+ * which — so it is a fixed square with the picture cropped to fill it, and the
+ * path gives up its width first (truncated, full value on hover through
+ * `title`).
  */
 .data-cell-file {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
+  padding: 0.2rem 0.5rem;
 }
 
 .data-cell-file__thumb {
@@ -523,10 +1141,43 @@
   white-space: nowrap;
 }
 
-/* The picker keeps its own width: a squeezed native control shows half a word,
-   and the path above is the thing that can lose characters without harm. */
-.data-cell-file input[type="file"] {
+/* The native picker's own chrome in every row was the loudest thing the table
+   had, so the input is clipped and a quiet key presses it instead. It stays a
+   real file input in the cell, which is what the cell's contract reads. */
+.data-cell-file__pick {
+  appearance: none;
   flex: 0 0 auto;
+  margin: 0;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.data-cell-file__pick:hover {
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.data-cell-file__pick:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.data-cell-file__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The toolbar is the catalogue's one control row: a hairline under it separates
@@ -1161,8 +1812,7 @@
 }
 
 @container (max-width: 720px) {
-  .data-studio__layout,
-  .data-studio .database-page__grid {
+  .data-studio__layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
