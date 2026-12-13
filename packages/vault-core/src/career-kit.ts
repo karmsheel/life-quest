@@ -5,6 +5,7 @@ import { vaultPaths } from "./paths.ts";
 import {
   ensureVaultDatabaseGitignore,
   listRows,
+  openDomainSqlite,
   readRegistry,
   upsertRow,
 } from "./domain-databases.ts";
@@ -473,19 +474,8 @@ async function writeKitRegistry(root: string): Promise<void> {
 }
 
 async function ensureSqlite(root: string): Promise<void> {
-  const paths = vaultPaths(root);
-  const { DatabaseSync } = await import("node:sqlite");
-  const sqlite = new DatabaseSync(paths.domainSqlite(CAREER_DOMAIN_SLUG));
-  sqlite.exec("PRAGMA journal_mode=WAL;");
-  sqlite.exec(`CREATE TABLE IF NOT EXISTS rows (
-    database_id TEXT NOT NULL,
-    id TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    cells TEXT NOT NULL,
-    PRIMARY KEY (database_id, id)
-  );`);
-  sqlite.close();
+  // Through the pool: the book stays open for the writes that follow the setup.
+  await openDomainSqlite(root, CAREER_DOMAIN_SLUG);
   await ensureVaultDatabaseGitignore(root);
 }
 

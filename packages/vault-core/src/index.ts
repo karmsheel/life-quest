@@ -363,6 +363,10 @@ export {
   readDatabaseFile,
   ensureVaultDatabaseGitignore,
   invalidateDomainCache,
+  openDomainSqlite,
+  openDomainSqliteReadOnly,
+  closeDomainSqlite,
+  closeAllDomainSqlites,
 } from "./domain-databases.ts";
 export {
   MERGE_SOURCES_MAX,

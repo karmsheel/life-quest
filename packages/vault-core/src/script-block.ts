@@ -5,7 +5,7 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive, openDomainSqliteReadOnly } from "./domain-databases.ts";
 import { toSqlBindable } from "./sql-bind.ts";
 import { EGRESS_MAX_BODY_BYTES, fetchPublicText } from "./egress.ts";
 import type {
