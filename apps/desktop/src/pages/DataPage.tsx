@@ -558,6 +558,13 @@ export default function DataPage() {
               size={20}
             />
           </button>
+          <Link
+            className="database-card__open"
+            to={`/data/${entry.domainSlug}/${entry.database.id}`}
+            onClick={() => rememberOpened(entry)}
+          >
+            <span className="database-card__name">{entry.database.name}</span>
+          </Link>
           <div className="database-card__marks">
             {badge ? (
               <span className="database-card__badge" data-badge={badge}>
@@ -588,13 +595,6 @@ export default function DataPage() {
             />
           ) : null}
         </div>
-        <Link
-          className="database-card__open"
-          to={`/data/${entry.domainSlug}/${entry.database.id}`}
-          onClick={() => rememberOpened(entry)}
-        >
-          <span className="database-card__name">{entry.database.name}</span>
-        </Link>
         <p className="database-card__foot">
           <span className="database-card__count">
             {plural(rows, "row", "rows")} · {plural(cols, "col", "cols")}

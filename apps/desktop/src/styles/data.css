@@ -772,9 +772,9 @@
 
 .database-card__top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
 }
 
 .database-card__glyph {
@@ -802,8 +802,10 @@
 
 .database-card__marks {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.35rem;
+  margin-left: auto;
 }
 
 .database-card__badge {
@@ -863,6 +865,8 @@
 }
 
 .database-card__open {
+  flex: 1 1 auto;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
 }
@@ -893,7 +897,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  margin: 0;
+  margin: auto 0 0;
 }
 
 .database-card__count {
@@ -926,6 +930,7 @@
 }
 
 .database-card--row .database-card__top {
+  flex: 1 1 auto;
   align-items: center;
 }
 
@@ -950,6 +955,7 @@
 
 .database-card--row .database-card__foot {
   flex: 0 0 auto;
+  margin-top: 0;
 }
 
 /* The glyph picker: a compact grid hung under the tile it changes. It is a
