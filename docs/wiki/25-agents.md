@@ -39,7 +39,8 @@ whole vault; a hire is a record, not a grant.
 1. In the dock, the vertical **agent switcher** offers the agents your current
    area allows. Choose one and the dock switches immediately; the studio is not
    taken away while the target boots.
-2. **Settings → Hermes → Agents by area** decides where each agent appears.
+2. **Settings → Hermes → Agents by area** lets you customize each agent's profile
+   picture (**Choose picture** / **Reset**) and decides where each agent appears.
    **Shown in** is the visibility rule — **All areas**, or a set of unlocked areas.
    An agent scoped to other areas is absent from this area's switcher, not greyed
    out.

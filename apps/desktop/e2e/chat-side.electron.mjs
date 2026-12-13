@@ -1010,11 +1010,11 @@ async function main() {
       `night ink ${JSON.stringify(dockCollapsed.launcher?.color)}`,
     );
     check(
-      "left/collapsed dock: the floating mark is the Nous girl",
+      "left/collapsed dock: the floating mark is the Hermes wing",
       Boolean(dockCollapsed.launcher?.mark) &&
         dockCollapsed.launcher.markWidth > 0 &&
         dockCollapsed.launcher.markHeight > 0 &&
-        String(dockCollapsed.launcher.markMask).includes("girl_steampunk"),
+        String(dockCollapsed.launcher.markMask).includes("hermes-wing"),
       `mark ${JSON.stringify(dockCollapsed.launcher?.mark)}, ${dockCollapsed.launcher?.markWidth}x${dockCollapsed.launcher?.markHeight}, mask ${JSON.stringify(dockCollapsed.launcher?.markMask)}`,
     );
     check(

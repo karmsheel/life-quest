@@ -1,4 +1,4 @@
-import hermesIcon from "@/assets/girl_steampunk.svg";
+import hermesIcon from "@/assets/hermes-wing.png";
 
 /**
  * An agent's mark: artwork with its own colours, or a glyph drawn in the

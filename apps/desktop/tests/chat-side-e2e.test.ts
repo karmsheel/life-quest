@@ -704,9 +704,9 @@ describe("chat dock side switch", () => {
       `the floating mark names the wrong move: ${dockCollapsed.launcher?.label}`,
     );
     assert.equal(
-      dockCollapsed.launcher?.mark && String(dockCollapsed.launcher?.markMask).includes("girl_steampunk"),
+      dockCollapsed.launcher?.mark && String(dockCollapsed.launcher?.markMask).includes("hermes-wing"),
       true,
-      `the floating mark is not the Nous girl (${dockCollapsed.launcher?.mark}, ${dockCollapsed.launcher?.markMask})`,
+      `the floating mark is not the Hermes wing (${dockCollapsed.launcher?.mark}, ${dockCollapsed.launcher?.markMask})`,
     );
     assert.equal(
       dockCollapsed.launcher?.color,

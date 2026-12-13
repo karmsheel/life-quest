@@ -21,7 +21,7 @@ import { describe, it } from "node:test";
  * `chrome.agentPicker.mode` value that names the field, and the old
  * `/extensions` address redirecting to `/customizations`.
  *
- * The assertions below restate the report's fifteen named checks, so a regression
+ * The assertions below restate the report's seventeen named checks, so a regression
  * fails here by name instead of as a generic non-zero exit. The report also
  * carries the measurements (invokes counted, switch latency, pending sightings,
  * keep method per theme) and the report's own artifact list; every picture must
@@ -54,8 +54,9 @@ const SHOTS = {
   gutter: "agent-picker-gutter.png",
   namedChipGutter: "agent-picker-named-chip-gutter.png",
   focus: "agent-picker-full-screen.png",
+  sideRail: "agent-picker-side-rail.png",
 };
-/** The fifteen checks, in the order the rig runs them. */
+/** The seventeen checks, in the order the rig runs them. */
 const CHECKS = [
   "default-is-one-mark",
   "menu-lists-the-roster",
@@ -73,6 +74,7 @@ const CHECKS = [
   "trigger-mark-is-control-sized",
   "the-roster-wears-no-ring",
   "page-card-opens-and-picks",
+  "side-rail-lives-on-the-dock-edge",
 ];
 const DEV_SERVER = { host: "127.0.0.1", port: 5173 };
 
@@ -142,6 +144,36 @@ type FocusMode = {
   window: { ok: boolean } | null;
   restoredWindow: { ok: boolean };
 };
+type SideRailRead = {
+  present: boolean;
+  railContainer: boolean;
+  railInsidePanel: boolean;
+  railInsideComposer: boolean;
+  composerHasSwitcher: boolean;
+  rootRole: string | null;
+  rootRoster: string | null;
+  addPresent: boolean;
+  addLabel: string | null;
+  options: { agent: string | null; checked: boolean; disabled: boolean; testid: string | null }[];
+  optionCount: number;
+  checkedCount: number;
+};
+type SideRail = {
+  keep: Keep;
+  reset: { opened: boolean; pressed: boolean };
+  target: string | null;
+  picker: {
+    mode: string | null;
+    roster: string | null;
+    labels: string | null;
+    ring: string | null;
+    triggerCount: number;
+    markCount: number;
+  };
+  read: SideRailRead;
+  after: SideRailRead;
+  switch: { invokes: { at: number; target: string | null }[]; result: { clicked: boolean; timedOut?: boolean; switchMs?: number } };
+};
 
 type Report = {
   ranAt: string;
@@ -158,9 +190,11 @@ type Report = {
     gutter: string;
     namedChipGutter: string;
     focus: string;
+    sideRail: string;
   };
   wideDock: WideDock;
   focusMode: FocusMode;
+  sideRail: SideRail;
   captures: Record<string, { path: string; bytes: number; attempts: number }>;
   world: {
     world: string;
@@ -241,7 +275,7 @@ describe("agent picker modes", () => {
     const { code, signal, report } = await runRig();
     assert.ok(report, `the rig wrote no report${signal ? ` (killed by ${signal})` : ""}`);
 
-    // The fifteen checks, by name, in order — a missing or renamed check is a
+    // The seventeen checks, by name, in order — a missing or renamed check is a
     // change to the feature's evidence, not a detail.
     assert.deepEqual(
       report.checks.map((check) => check.label),
@@ -260,7 +294,7 @@ describe("agent picker modes", () => {
     const measured = report.world.checksMeasured;
     assert.equal(measured.seedOk, true, "the two agents' chats were not seeded");
     assert.equal(measured.harnessOnBoot, "hermes", "the world did not boot on Hermes");
-    assert.equal(measured.themeKeeps.length, 5, "the rig did not keep five theme files");
+    assert.equal(measured.themeKeeps.length, 6, "the rig did not keep six theme files");
     for (const keep of measured.themeKeeps) {
       assert.ok(keep.kept === keep.file, `theme ${keep.file} was not kept (kept=${keep.kept})`);
       assert.ok(keep.method !== null, `theme ${keep.file} took no keep path`);
@@ -393,6 +427,33 @@ describe("agent picker modes", () => {
     assert.equal(focusNarrow.geometry.insideDock, true, "the narrow full-screen trigger is clipped by the dock");
     assert.equal(report.focusMode.restored.state.focus, false, "the mode never gave the page back");
 
+    // The side rail: the fourth shipped mode. The picker leaves the composer
+    // and mounts as a strip on the dock's outer edge; both composers are empty
+    // of any agent-switcher, and the rail's options still switch in one click,
+    // one invoke.
+    assert.ok(report.sideRail, "the report has no sideRail block");
+    assert.equal(report.sideRail.picker.mode, "side-rail", "the side-rail theme did not resolve to side-rail");
+    assert.equal(report.sideRail.picker.roster, "rail", "the side-rail theme's roster is not rail");
+    assert.equal(report.sideRail.picker.triggerCount, 0, "the rail still mounts a menu trigger");
+    assert.equal(report.sideRail.picker.markCount, 2, "the rail does not show both agent marks");
+    assert.equal(report.sideRail.read.present, true, "the .agent-switcher--rail is not mounted");
+    assert.equal(report.sideRail.read.railContainer, true, "the chat panel does not advertise data-agent-rail");
+    assert.equal(report.sideRail.read.railInsidePanel, true, "the rail is not inside the chat panel");
+    assert.equal(report.sideRail.read.railInsideComposer, false, "the rail is mounted inside a composer");
+    assert.equal(report.sideRail.read.composerHasSwitcher, false, "a composer still contains an agent-switcher");
+    assert.equal(report.sideRail.read.addPresent, true, "the rail's manage door is missing");
+    assert.equal(report.sideRail.read.addLabel, "Manage agents", "the manage door is not labelled");
+    assert.equal(report.sideRail.read.rootRole, "radiogroup", "the rail is not a radiogroup");
+    assert.equal(report.sideRail.read.optionCount, 2, "the rail does not offer one option per agent");
+    assert.equal(report.sideRail.switch.invokes.length, 1, "one rail choice did not make exactly one invoke");
+    assert.equal(report.sideRail.switch.invokes[0].target, report.sideRail.target, "the rail switch did not target the other agent");
+    assert.equal(report.sideRail.switch.result.clicked, true, "the rail switch never clicked");
+    assert.equal(report.sideRail.after.checkedCount, 1, "the rail does not mark exactly one active agent");
+    assert.ok(
+      report.sideRail.after.options.some((row) => row.agent === report.sideRail.target && row.checked),
+      "the rail's other agent did not become the active one",
+    );
+
     // Every picture must exist: the shots are the feature's evidence.
     for (const [key, file] of Object.entries(SHOTS)) {
       assert.equal(
@@ -405,7 +466,7 @@ describe("agent picker modes", () => {
     // A picture that exists but is a uniform fill is not evidence: capturePage
     // can return a blank surface before the window's first paint, so the rig
     // retries and records the byte count. Hold it to that bar here too.
-    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000, focus: 20_000 })) {
+    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000, focus: 20_000, sideRail: 3_000 })) {
       const capture = report.captures?.[key];
       assert.ok(capture, `the report has no capture entry for ${key}`);
       assert.ok(
