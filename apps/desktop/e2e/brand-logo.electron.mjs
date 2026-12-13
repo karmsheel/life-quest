@@ -472,6 +472,9 @@ function iconFacts() {
     builder: {
       masterNamed: /^icon:\s*build\/icon\.png$/m.test(builderYml),
       windowsNamed: /^\s+icon:\s*build\/icon\.ico$/m.test(builderYml),
+      runtimeIconShipped:
+        /^\s*-\s*from:\s*build\/icon\.ico\s*$/m.test(builderYml) &&
+        /^\s*to:\s*icon\.ico\s*$/m.test(builderYml),
     },
   };
 }
@@ -588,7 +591,7 @@ async function main() {
     check(
       "the forge night palette draws both words cream and the emblem ember",
       expanded.tokens.life.toLowerCase() === "#f8e5c8" &&
-        expanded.tokens.icon.toLowerCase() === "#c66a3d" &&
+        expanded.tokens.icon.toLowerCase() === "#ffb56b" &&
         expanded.tokens.uest.toLowerCase() === "#f8e5c8",
       `tokens ${JSON.stringify(expanded.tokens)}`,
     );
@@ -618,9 +621,9 @@ async function main() {
         day.brand.fills.life === cssColor(day.tokens.life) &&
         day.brand.fills.icon === cssColor(day.tokens.icon) &&
         day.brand.fills.uest === cssColor(day.tokens.uest) &&
-        day.tokens.life.toLowerCase() === "#1e1e22" &&
-        day.tokens.icon.toLowerCase() === "#b4532a" &&
-        day.tokens.uest.toLowerCase() === "#1e1e22",
+        day.tokens.life.toLowerCase() === "#1b1917" &&
+        day.tokens.icon.toLowerCase() === "#b4471f" &&
+        day.tokens.uest.toLowerCase() === "#1b1917",
       `day tokens ${JSON.stringify(day.tokens)} fills ${JSON.stringify(day.brand?.fills)}`,
     );
     check(
@@ -838,6 +841,13 @@ async function main() {
     check(
       "electron-builder is told to use both icon files",
       icon.builder.masterNamed && icon.builder.windowsNamed,
+      JSON.stringify(icon.builder),
+    );
+    // The window carries the icon itself, so a taskbar button whose AUMID
+    // resolves to no shortcut cannot fall back to the shell's generic glyph.
+    check(
+      "the ICO is shipped beside the packaged app for the window's own icon",
+      icon.builder.runtimeIconShipped,
       JSON.stringify(icon.builder),
     );
 
