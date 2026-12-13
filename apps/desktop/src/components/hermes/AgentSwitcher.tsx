@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { AgentMark } from "@/components/ui/AgentMark";
 import { useOptionalTheme } from "@/components/theme/ThemeProvider";
 import {
@@ -16,22 +16,25 @@ import type { HarnessId } from "@/vite-env";
  * Which agent answers next, drawn from the picker's resolved recipe.
  *
  * The picker's *shape* is not this component's business. It is four closed axes
- * — a roster, labels, a ring and a mark size — and the app ships three named
+ * — a roster, labels, a ring and a mark size — and the app ships four named
  * modes over them (`shared/agent-picker.ts`): `one-mark` (the default: one disc
  * and a chevron, roster behind a menu), `named-chip` (the same trigger with the
- * answering agent's name beside it) and `quiet-stack` (both discs inline in the
- * composer, no capsule). A theme can also ship a `custom` combination of the
+ * answering agent's name beside it), `quiet-stack` (both discs inline in the
+ * composer, no capsule) and `side-rail` (a slim strip on the dock's outer edge,
+ * the composer left clean). A theme can also ship a `custom` combination of the
  * axes. This file only turns the resolved recipe into markup and `data-*`
  * attributes; the stylesheet owns the pixels, which is what lets a new mode be
  * a data change plus one CSS block rather than another component.
  *
- * Two rosters, one control:
+ * Three rosters, one control (two of which `ChatPanel` places):
  *
  *  - `menu` — a trigger in the composer's gutter opens a roster of names and
  *    blurbs. It costs a click, which is why the quiet modes choose it.
  *  - `inline` — one quiet option per agent in the composer's leading cluster,
  *    so switching is one click. `ChatPanel` owns *where* this mounts (it reads
  *    the same hook below); this component owns what it looks like.
+ *  - `rail` — one quiet option per agent stacked down a vertical strip that
+ *    `ChatPanel` mounts on the dock's outer edge, outside the composer.
  *
  * A switch is not a boot: the ring moves on the click and the target wears the
  * quiet pending mark until its ensure answers. Neither roster, nor the rest of
@@ -203,6 +206,76 @@ export function AgentSwitcher() {
             </button>
           );
         })}
+      </div>
+    );
+  }
+
+  if (recipe.roster === "rail") {
+    return (
+      <div
+        ref={rootRef}
+        className="agent-switcher agent-switcher--rail"
+        role="radiogroup"
+        aria-label="Agent"
+        {...attributes}
+      >
+        <div className="agent-switcher__rail-list">
+          {visibleAgents.map((agent) => {
+            const id = agent.id as HarnessId;
+            const active = isActive(agent);
+            const pending = pendingFor(agent.id);
+            /* The same `labels` rule as the inline roster: `agent` names only
+               the one who answers, `all` names every option, `none` — the
+               shipped preset — keeps the strip to marks. */
+            const named =
+              recipe.labels === "all" || (recipe.labels === "agent" && active);
+            return (
+              <button
+                key={agent.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={agentTitle(agent)}
+                aria-busy={pending || undefined}
+                title={agentTitle(agent)}
+                data-agent={agent.id}
+                data-pending={pending ? "true" : undefined}
+                data-testid={`agent-picker-option-${agent.id}`}
+                className="agent-switcher__option"
+                // Only the first connect disables a choice: a switch is the app
+                // working, and a control that goes dead under the pointer is the
+                // jitter this surface exists to avoid.
+                disabled={ensuring && !active}
+                onClick={() => {
+                  if (!active) void switchHarness(id);
+                }}
+              >
+                <AgentPickerMark id={agent.id} name={agent.name} />
+                {named ? (
+                  <span className="agent-switcher__name">{agent.name}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+        {/*
+          The manage door, at the foot of the strip: one click to /settings's
+          Hermes tab. A plain button that sets the hash, never a router Link —
+          the dock is also mounted by router-less E2E harness pages, where a
+          Link would throw.
+        */}
+        <button
+          type="button"
+          className="agent-switcher__rail-add"
+          data-testid="agent-rail-manage"
+          aria-label="Manage agents"
+          title="Manage agents"
+          onClick={() => {
+            window.location.hash = "#/settings?tab=hermes";
+          }}
+        >
+          <Plus size={15} aria-hidden />
+        </button>
       </div>
     );
   }

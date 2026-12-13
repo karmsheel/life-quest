@@ -29,7 +29,7 @@ import {
  * The card is a *toggle*, not a form that is always open: the head is one real
  * `button` with `aria-expanded` and `aria-controls`, so a keyboard operator and
  * a screen reader get the same open/closed state the chevron shows. The mode
- * row sits on the face because choosing between the three shipped modes (and
+ * row sits on the face because choosing between the four shipped modes (and
  * `custom`) is the one pick this card exists for; the axes — the "finer
  * details" — are one press away.
  *

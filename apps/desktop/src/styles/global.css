@@ -16957,6 +16957,153 @@ button.chat-panel__activity-line:hover {
   font-weight: 700;
 }
 
+/* ── the rail roster: a strip on the dock's outer edge ─────────────────── */
+
+/* In `side-rail` the picker leaves the composer and lives beside the dock: the
+   panel becomes a row — the open column (`.chat-panel__open`) takes the leading
+   space, the rail takes the trailing 2.75rem on the dock's outer edge. On a
+   leading chat the row is reversed so the rail sits on the left outer edge.
+   The rail is a direct child of `.chat-panel`, so it collapses with the dock. */
+.chat-panel[data-agent-rail="true"] {
+  display: flex;
+  flex-direction: row;
+}
+
+.chat-panel[data-agent-rail="true"] > .chat-panel__open {
+  flex: 1;
+  min-width: 0;
+}
+
+.shell--chat-left .chat-panel[data-agent-rail="true"] {
+  flex-direction: row-reverse;
+}
+
+/* The strip itself: square-cornered against the dock, one palette hairline on
+   its inner seam, the marks centred down its length and the manage door at the
+   foot. Its own height comes from the panel row (stretch), not a length. */
+.agent-switcher.agent-switcher--rail {
+  width: 2.75rem;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0;
+  background: var(--canvas-base);
+  border-left: 1px solid var(--border);
+}
+
+.shell--chat-left .agent-switcher.agent-switcher--rail {
+  border-left: none;
+  border-right: 1px solid var(--border);
+}
+
+.agent-switcher.agent-switcher--rail .agent-switcher__rail-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* One option per agent: a bare circular radio. Idle marks sit a step quieter
+   and come to full ink under the pointer or when they answer. The generic
+   option's hover fills are suppressed here — the disc is the control, not a
+   selected row. */
+.agent-switcher.agent-switcher--rail .agent-switcher__option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: 100%;
+  padding: 0.15rem;
+  border-radius: 999px;
+  background: transparent;
+  opacity: 0.72;
+}
+
+.agent-switcher.agent-switcher--rail .agent-switcher__option:hover,
+.agent-switcher.agent-switcher--rail .agent-switcher__option[aria-checked="true"] {
+  background: transparent;
+  opacity: 1;
+}
+
+.agent-switcher.agent-switcher--rail .agent-switcher__option .agent-switcher__name {
+  max-width: 2.4rem;
+}
+
+/* The active bar: a 3px accent pill on the rail's inner edge, so the answering
+   agent is legible from a glance down a strip. It rides the option, not the
+   disc, so it stays visible whichever ring axis the recipe names. */
+.agent-switcher.agent-switcher--rail .agent-switcher__option[aria-checked="true"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: -0.45rem;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.shell--chat-left
+  .agent-switcher.agent-switcher--rail
+  .agent-switcher__option[aria-checked="true"]::before {
+  left: auto;
+  right: -0.45rem;
+}
+
+/* The ring axis dresses the rail's active mark the same way it dresses the
+   inline roster: the accent ring (a border plus a quiet glow) or the hairline
+   that defers to the border and lifts only the active mark to the accent. */
+.agent-switcher--rail[data-ring="accent"] [aria-checked="true"] > .agent-switcher__disc {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-fill);
+}
+
+.agent-switcher--rail[data-ring="hairline"] .agent-switcher__disc {
+  border-color: var(--border);
+}
+
+.agent-switcher--rail[data-ring="hairline"] [aria-checked="true"] > .agent-switcher__disc {
+  border-color: var(--accent);
+}
+
+/* The manage door at the foot of the strip: a 26px dashed circle, quiet like
+   the idle marks, brightening to the foreground and the accent fill under the
+   pointer. */
+.agent-switcher.agent-switcher--rail .agent-switcher__rail-add {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin-top: 0.55rem;
+  padding: 0;
+  border: 1px dashed var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.agent-switcher.agent-switcher--rail .agent-switcher__rail-add:hover {
+  color: var(--foreground);
+  background: var(--accent-fill);
+}
+
+.agent-switcher.agent-switcher--rail .agent-switcher__rail-add:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+
 /* Agents by domain: one card per agent, chips for the shows/defaults. */
 .settings-agent {
   display: flex;
