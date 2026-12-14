@@ -595,6 +595,19 @@ async function executeConnectedTool(
     return projected ? { asset: projected } : grantRefusal("NOT_FOUND");
   }
 
+  // The Library's writes. `list_assets` and `get_asset` answered above with the
+  // area projection; these four run the same store the Library page writes. The
+  // per-call gate has already judged the asset and the areas named, and
+  // `delete_asset` files a Decision for an agent actor.
+  if (
+    name === "create_asset" ||
+    name === "update_asset" ||
+    name === "link_area" ||
+    name === "delete_asset"
+  ) {
+    return executeAssetTool(root, actor, name, rec);
+  }
+
   if (name === "get_review" || name === "list_reviews") {
     const result = await executeReviewTool(root, actor, name, rec);
     // Before the generic grant-error check, because the engine's own NOT_FOUND
@@ -991,6 +1004,13 @@ async function connectedWriteRefusal(
   // or tagging one is judged on both the areas it carries and the ones it would
   // pick up, so a re-tag cannot move an asset out of its grant.
   if (name === "create_asset") {
+    // A connected agent names bytes or a link; it does not point the app at a
+    // local path. `sourcePath` reads any file the app process can read, which a
+    // one-area hire could use to copy a credential into the vault. The
+    // companion keeps the path door for a file the operator handed it.
+    if (typeof rec.sourcePath === "string" && rec.sourcePath.trim()) {
+      return grantRefusal("FORBIDDEN");
+    }
     const slugs = Array.isArray(rec.areaSlugs) ? (rec.areaSlugs as string[]) : [];
     return allow(slugs);
   }
@@ -1011,7 +1031,33 @@ async function connectedWriteRefusal(
     return null;
   }
   if (name === "link_area") {
+    // Tagging is a move: the asset must already be visible from the grant, and
+    // the named area must be in it. Without the first half a hire granted one
+    // area adopts another area's asset and then reads it back through the
+    // projection.
+    const assetId = typeof rec.assetId === "string" ? rec.assetId : "";
+    if (assetId) {
+      const found = await getAsset(root, assetId);
+      if (!found.ok) return null; // the tool answers the miss in its own words
+      if (!found.value.areaSlugs.some((slug) => grant.domainSlugs.includes(slug))) {
+        return grantRefusal("FORBIDDEN");
+      }
+    }
     return allow([rec.areaSlug as string | null | undefined]);
+  }
+  if (name === "delete_asset") {
+    // A deletion is proposed, not applied, but the asset still has to be one
+    // the grant can see: an agent must not file a Decision about another
+    // area's file.
+    const assetId = typeof rec.id === "string" ? rec.id : "";
+    if (assetId) {
+      const found = await getAsset(root, assetId);
+      if (!found.ok) return null; // the tool answers the miss in its own words
+      if (!found.value.areaSlugs.some((slug) => grant.domainSlugs.includes(slug))) {
+        return grantRefusal("FORBIDDEN");
+      }
+    }
+    return null;
   }
 
   // ── documents ────────────────────────────────────────────────────────────
