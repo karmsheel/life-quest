@@ -141,8 +141,9 @@ taken: the welcome screen for an open, the editor's error line for a save.
 
 | Store | Path | Rules |
 |---|---|---|
-| General chat attachments | `attachments/files/<uuid>/<name>` | 25 MB; one safe segment; active content (HTML, XHTML, SVG, JS, shell scripts, executables, portables) refused by its declared type and by the extension the name keeps; containment and symlink checks |
-| Images library | `images/files/<uuid>.<ext>`, indexed by `images/library.json` | PNG, JPEG, GIF or WebP sniffed from the bytes; 8 MB; the display name is a label, never a path |
+| The Library (asset store) | `assets/files/<uuid>/<name>`, indexed by `assets/index.json` | The one store every upload, chat attachment, capture and migrated file lands in: 25 MB; a leading-byte sniff with active content (HTML, SVG, script, executables) refused by the bytes **and** by the extension the name keeps; the display name is a label, never a path; containment and symlink checks on write and read |
+| Legacy chat attachments | `attachments/files/<uuid>/<name>` | A turn recorded before the consolidation still names this path; new attachments land in the asset store above. 25 MB; active content refused by its declared type and by the extension; containment and symlink checks |
+| Images library | `images/files/<uuid>.<ext>`, indexed by `images/library.json` | A pre-consolidation store the migration drains; PNG, JPEG, GIF or WebP sniffed from the bytes; 8 MB; the display name is a label, never a path |
 | Vision board | `images/board.json` | Typed blocks; 1,000 blocks, 2 MB document cap |
 | Notebox attachments | `.lifequest/signal-chain/files/<uuid>.<ext>` | One image per capture, same sniff-and-bound rules |
 | Finance receipts | the finance area's `data/files/<uuid>/<name>` | Format sniff, 25 MB original, dimension cap, re-encoded model copy |
