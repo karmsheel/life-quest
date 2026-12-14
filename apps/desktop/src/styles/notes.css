@@ -1328,6 +1328,9 @@
   left: var(--shelf-left, 0px);
   top: var(--shelf-top, var(--window-titlebar-height));
   z-index: 12;
+  /* The same rail fact as the Review page's past-reviews column: chrome hung
+     beside the page is not part of it, so the page's zoom leaves it alone. */
+  zoom: calc(1 / var(--page-zoom, 1));
   width: 13.5rem;
   height: var(--shelf-height, calc(100vh - var(--window-titlebar-height)));
   overflow: auto;
@@ -1966,8 +1969,14 @@
    review and has no pages to choose between. */
 .review-page-layout {
   /* The mini sidebar's column: one number the layout and the sidebar share, so
-     the sheet starts exactly where the column ends. */
-  --review-shelf-width: 13.5rem;
+     the sheet starts exactly where the column ends. It is as narrow as the
+     column's own content needs — `W50 '26` and its mark, `PAST REVIEWS` and its
+     toggle — because the column is a list of destinations and every rem it takes
+     is a rem the document does not get. */
+  --review-shelf-width: 10.5rem;
+  /* The page's one corner mark: the eyebrow sits the same distance from the
+     sheet's top edge as from its leading edge. */
+  --review-corner-inset: 1.15rem;
   /* The reading column's measure: 64rem, opened to 80rem where the sheet has
      that much room (the wide rule below). */
   --review-column-max: 64rem;
@@ -2007,6 +2016,20 @@
   min-width: 0;
 }
 
+/* —— The eyebrow is the page's corner mark ——
+   `Review / Weekly` belongs to the sheet, not to the reading column: it used to
+   open the column, which put it against the column's own leading edge, a
+   sidebar's width in from the page. It now sits in the page's top-leading
+   corner — the same distance from the top edge as from the leading one — clear
+   above the mini sidebar that hangs off the rail below it. The column's own top
+   line is the period heading, which is the page's one heading. */
+.review-page__eyebrow {
+  position: absolute;
+  top: var(--review-corner-inset);
+  left: var(--review-corner-inset);
+  z-index: 1;
+}
+
 /* —— The period index ——
 
    The mini sidebar on the page's leading edge: every period this cadence has a
@@ -2026,6 +2049,13 @@
   left: var(--shelf-left, 0px);
   top: var(--shelf-top, var(--window-titlebar-height));
   z-index: 12;
+  /* The sidebar is chrome hung off the rail, not part of the page, so the page's
+     zoom must not reach it: `.shell__page` wears `zoom` from `--page-zoom`, and a
+     fixed child of a zoomed subtree is positioned and scaled in zoomed pixels —
+     at 80% the column slid under the rail and at 150% it hung over the prose.
+     Zoom multiplies down the tree, so the reciprocal cancels the page's notch and
+     leaves the column the exact size and place the rail has at 100%. */
+  zoom: calc(1 / var(--page-zoom, 1));
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -2524,7 +2554,7 @@
 }
 
 /* The sidebar needs the sheet to have room for it AND a reading column beside
-   it: below 48rem of sheet the 13.5rem column would eat the prose, so it stops
+   it: below 48rem of sheet the column would eat the prose, so it stops
    being a column and becomes one bordered card above the page — the same retreat
    the Ideal State library makes. */
 @container (max-width: 48rem) {
@@ -2536,6 +2566,18 @@
     min-height: 0;
   }
 
+  /* No column to hang beside means no corner to hang over: the corner mark goes
+     back into the flow as the page's first line, over the whole column. */
+  .review-page__eyebrow {
+    order: 0;
+    position: static;
+    width: min(
+      var(--review-column-max),
+      calc(100% - 2 * var(--density-pad-page-x))
+    );
+    margin-inline: auto;
+  }
+
   .review-page-layout__inner > .review-page__header {
     order: 1;
     padding-top: 0;
@@ -2544,6 +2586,9 @@
   .review-history {
     order: 2;
     position: static;
+    /* Back inside the page's flow, so it takes the page's size like any card:
+       the reciprocal above exists for the fixed column, not for this one. */
+    zoom: 1;
     width: min(
       var(--review-column-max),
       calc(100% - 2 * var(--density-pad-page-x))
@@ -2575,7 +2620,7 @@
 }
 
 /* The sheet has the room for the wide measure: the reading column opens to 80rem
-   where it can — the sidebar's 13.5rem comes out of the same sheet, so the column
+   where it can — the sidebar's column comes out of the same sheet, so the column
    takes whatever is left. */
 @container (min-width: 90rem) {
   .review-page-layout__inner > .review-page,
@@ -2620,6 +2665,9 @@
   left: var(--shelf-left, 0px);
   top: var(--shelf-top, var(--window-titlebar-height));
   z-index: 12;
+  /* The same rail fact as the open column: the flap is chrome, so the page's
+     zoom leaves it alone (see `.review-history`). */
+  zoom: calc(1 / var(--page-zoom, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;

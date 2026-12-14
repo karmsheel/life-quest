@@ -66,6 +66,10 @@ function compactLabel(
  * IT FOLDS AWAY. Collapsed, the column narrows to the toggle alone and the
  * document takes the room back — the index is a convenience, never a tax on the
  * reading measure.
+ *
+ * ITS NAME SAYS WHICH SIDE OF THE PAGE IT IS. The column lists the periods
+ * already reviewed, so its cap reads `Past reviews`: `Reviews` alone named the
+ * rail and the wing, not the list, and the list is what the column is.
  */
 export function ReviewHistory({
   cadence,
@@ -84,7 +88,7 @@ export function ReviewHistory({
       aria-label="Review history"
     >
       <div className="review-history__cap">
-        {open ? <h2 className="review-history__title">Reviews</h2> : null}
+        {open ? <h2 className="review-history__title">Past reviews</h2> : null}
         <button
           type="button"
           className="review-history__toggle"

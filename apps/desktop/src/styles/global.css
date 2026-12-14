@@ -4147,6 +4147,10 @@ a {
   left: var(--shelf-left, 0px);
   top: var(--shelf-top, var(--window-titlebar-height));
   z-index: 12;
+  /* Chrome hung off the rail, like the Review page's past-reviews column: the
+     page's zoom (`--page-zoom` on `.shell__page`) must not reach it, so the
+     reciprocal cancels the notch. See `.review-history` in `notes.css`. */
+  zoom: calc(1 / var(--page-zoom, 1));
   width: 13.5rem;
   height: var(--shelf-height, calc(100vh - var(--window-titlebar-height)));
   overflow: auto;
@@ -4511,6 +4515,7 @@ a {
   left: var(--shelf-left, 0px);
   top: var(--shelf-top, var(--window-titlebar-height));
   z-index: 12;
+  zoom: calc(1 / var(--page-zoom, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
