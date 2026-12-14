@@ -39,12 +39,13 @@ const electron = require("electron") as string;
 /** The reading column's measure: `--review-column-max` at its default, 64rem. */
 const READING_MEASURE = 64 * 16;
 /** The mini sidebar's column: `--review-shelf-width` in the review stylesheet. */
-const SHELF_WIDTH = 13.5 * 16;
+const SHELF_WIDTH = 10.5 * 16;
 const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/review.json");
 const SHOTS = [
   "review-document.png",
   "review-started.png",
+  "review-zoom.png",
   "review-chat-sidebar.png",
   "review-calendar.png",
   "review-dock-open.png",
@@ -195,6 +196,25 @@ type Column = {
 
 /** One box in the review page's header, as the driver measured it. */
 type HeaderBox = { left: number; right: number; width: number };
+
+/**
+ * The page's corner mark and the column hung off the rail, as the rig reads
+ * them: rendered boxes, the column's cap, and the page's own zoom at the moment
+ * of the reading.
+ */
+type Corner = {
+  eyebrow: Rect | null;
+  inner: Rect | null;
+  index: Rect | null;
+  title: Rect | null;
+  tab: Rect | null;
+  wings: Rect | null;
+  indexTitle: string | null;
+  indexClipped: boolean | null;
+  capSize: { fontSize: number; lineHeight: number; zoom: string } | null;
+  rowSize: { fontSize: number; lineHeight: number; zoom: string } | null;
+  pageZoom: string | null;
+};
 
 /** One of the header's two step keys: its paint, and whether it has a label. */
 type HeaderKey = {
@@ -378,6 +398,18 @@ type Report = {
   checks: {
     opened: Page;
     openedRail: RailState;
+    /** The page's corner mark and the column hung off the rail, as boxes. */
+    corner: Corner;
+    cornerInsets: { insetLeft: number; insetTop: number };
+    /** The page at its 150% zoom: the page and the column, both measured. */
+    zoomSidebar: {
+      baseCorner: Corner;
+      baseLayout: Column;
+      zoomedCorner: Corner;
+      zoomedLayout: Column;
+    };
+    zoomTab: Corner;
+    zoomRestored: Corner;
     centering: Column;
     wide: Page;
     wideBlock: Column;
@@ -722,6 +754,84 @@ describe("review ui e2e", () => {
       opened.layout.content !== null &&
         Math.abs(index.left - opened.layout.content.left) <= 2,
       `the index starts at ${index.left}, not on the rail's edge ${opened.layout.content?.left}`,
+    );
+    // The column's cap names the list it is, and the narrower column still fits
+    // its own name: a cap that ellipsises means the width went too far.
+    const corner = report.checks.corner;
+    assert.equal(
+      corner.indexTitle,
+      "Past reviews",
+      "the mini sidebar's cap does not name the past reviews",
+    );
+    assert.notEqual(corner.indexClipped, true, "the column's cap is clipped by its own width");
+    // The page's name is the sheet's corner mark: the same distance from the top
+    // edge as from the leading one, and clear above the column that hangs off
+    // the rail below it.
+    assert.ok(corner.eyebrow && corner.inner, "the eyebrow or the sheet's box could not be read");
+    assert.ok(
+      Math.abs(corner.eyebrow.left - corner.inner.left - (corner.eyebrow.top - corner.inner.top)) <= 2,
+      `the eyebrow is not equidistant from the sheet's corner (${report.checks.cornerInsets.insetLeft}px / ${report.checks.cornerInsets.insetTop}px)`,
+    );
+    assert.ok(
+      corner.index !== null && corner.eyebrow.bottom < corner.index.top,
+      `the eyebrow (ends ${corner.eyebrow.bottom}) is not above the past-reviews column (starts ${corner.index?.top})`,
+    );
+    // ── the page's zoom leaves the sidebar where the rail put it ────────────
+    // The column is chrome hung off the rail: zooming the page to its 150% end
+    // moves the page and not the column, which keeps the rail's own numbers.
+    const zooming = report.checks.zoomSidebar;
+    const zoomedCorner = zooming.zoomedCorner;
+    const zoomedTab = report.checks.zoomTab;
+    assert.ok(Number(zoomedCorner.pageZoom) >= 1.45, `the page zoom is ${zoomedCorner.pageZoom}`);
+    assert.ok(
+      zoomedCorner.title !== null &&
+        zooming.baseCorner.title !== null &&
+        zoomedCorner.title.height > zooming.baseCorner.title.height * 1.2,
+      "the page's own heading did not grow with its zoom, so the zoom leg proved nothing",
+    );
+    assert.ok(
+      zoomedCorner.index !== null && zooming.zoomedLayout.contentLeft !== null,
+      "the column or the sheet's edge could not be measured at the top notch",
+    );
+    assert.ok(
+      Math.abs(zoomedCorner.index.left - Number(zooming.zoomedLayout.contentLeft)) <= 2,
+      `at 150% the column starts at ${zoomedCorner.index.left}, off the sheet's leading edge ${zooming.zoomedLayout.contentLeft}`,
+    );
+    assert.ok(
+      Math.abs(zoomedCorner.index.width - SHELF_WIDTH) <= 2,
+      `at 150% the column is ${zoomedCorner.index.width}px wide, not ${SHELF_WIDTH}px`,
+    );
+    assert.ok(
+      zoomedCorner.wings !== null && Math.abs(zoomedCorner.index.top - zoomedCorner.wings.top) <= 2,
+      `at 150% the column's top is ${zoomedCorner.index.top}, not the wing switcher's ${zoomedCorner.wings?.top}`,
+    );
+    assert.equal(
+      zoomedCorner.capSize?.fontSize,
+      zooming.baseCorner.capSize?.fontSize,
+      "the column's cap type scaled with the page's zoom",
+    );
+    assert.equal(
+      zoomedCorner.rowSize?.fontSize,
+      zooming.baseCorner.rowSize?.fontSize,
+      "the column's row type scaled with the page's zoom",
+    );
+    assert.ok(
+      zoomedCorner.eyebrow !== null &&
+        zoomedCorner.index !== null &&
+        zoomedCorner.eyebrow.bottom < zoomedCorner.index.top,
+      "at 150% the eyebrow runs onto the past-reviews column",
+    );
+    assert.ok(
+      zoomedTab.tab !== null &&
+        Math.abs(zoomedTab.tab.width - 1.55 * 16) <= 2 &&
+        zooming.zoomedLayout.contentLeft !== null &&
+        Math.abs(zoomedTab.tab.left - Number(zooming.zoomedLayout.contentLeft)) <= 2,
+      `at 150% the folded column's flap is ${zoomedTab.tab?.width}px at ${zoomedTab.tab?.left}, not the rail's 24.8px flap on its edge`,
+    );
+    assert.equal(
+      Number(report.checks.zoomRestored.pageZoom),
+      1,
+      "the zoom leg left the page zoomed",
     );
     const pageBox = opened.headerParts.page;
     const blockBox = opened.headerParts.block;
