@@ -114,7 +114,7 @@ Full detail (attacker path, prerequisites, impact, evidence, proof test) is in e
 | AGENT-07 | Destructive map tools (`delete_year`, `reset_week`, …) apply immediately, no confirmation, no undo | **Recommended**: Decision/confirmation + trash for destructive commands. |
 | AGENT-09 | Audit-trail gaps: several write modules log nothing; reads never logged; plain editable log | **Fixed for writes**: review/review-skill/pin/view writes now log with the actor. **Recommended**: hash-chained log + read logging for sensitive reads. |
 | AGENT-14 | Review lock is advisory: `unlock_review` is itself a tool, so an injected companion unlocks a finished review and rewrites it with no log | **Fixed**: `unlock_review` is user-actor-only; review writes are logged. |
-| AGENT-12 | Decision approval has no content binding/staleness guard for doctrine/library targets | **Recommended**: hash the approved body / re-check `updatedAt` at apply (DB rows already do this). |
+| AGENT-12 | Decision approval has no content binding/staleness guard for doctrine/library targets | **Fixed for the prose targets**: approval compares the document, note or page on disk with the record filled when the proposal was filed (body, title, note areas) and refuses with "changed after this proposal was filed", leaving the card pending. Database rows and metric definitions already compared. A hash of the exact body on the card remains the stronger form if a target without a filed baseline is added. |
 | AGENT-13 | Hire dispatch is a second full-power agent path with a caller-supplied actor | **Recommended**: make hires a roster concept or derive the actor in main. |
 
 ### 2.4 Low / Info (summary)
