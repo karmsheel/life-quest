@@ -159,6 +159,23 @@ export const METRICS_TOOL_DEFS: MapToolDef[] = [
 type MetricsToolError = { error: { code: string; message: string } };
 type MetricsToolResult = Record<string, unknown> | MetricsToolError;
 
+/**
+ * Options the DOOR sets, never the model. Kept out of `args` deliberately: a
+ * tool argument could be dropped by the caller, and the narrowing below is a
+ * grant boundary rather than a preference.
+ */
+export type MetricsToolOptions = {
+  /**
+   * Confine every signals metric to the area being read.
+   *
+   * A definition may say `signalScope: "vault"` (it is the default, and the six
+   * shipped Notebox metrics use it), which counts captures from every area. A
+   * connected agent's grant covers only its own areas, so the connected door
+   * sets this and the summary counts — and reports — the granted area alone.
+   */
+  areaScopedSignals?: boolean;
+};
+
 function toolError(code: string, message: string): MetricsToolError {
   return { error: { code, message } };
 }
@@ -221,6 +238,7 @@ export async function executeMetricsTool(
   actor: Actor,
   name: string,
   args: Record<string, unknown>,
+  options: MetricsToolOptions = {},
 ): Promise<MetricsToolResult> {
   switch (name) {
     case "define_metric": {
@@ -386,6 +404,7 @@ export async function executeMetricsTool(
         cadence,
         period: period.trim(),
         metricIds,
+        ...(options.areaScopedSignals ? { signalScope: "area" as const } : {}),
       });
       if (!summary.ok) return toolError(summary.code, summary.error);
       return {
