@@ -16,6 +16,7 @@ import {
   type Result,
 } from "./types.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
+import { parseScriptSource } from "./script-block.ts";
 
 // The three predicates below read a block field that arrives as `unknown` —
 // a page's blocks are operator/agent-authored JSON — so each one takes the raw
@@ -144,6 +145,42 @@ function validateBlocks(
       if (b.compareSetId !== undefined && b.compareSetId !== null) {
         if (typeof b.compareSetId !== "string" || !(b.compareSetId as string).trim()) {
           return { ok: false, error: "scenario-compare compareSetId must be a non-empty string" };
+        }
+      }
+    }
+    if (b.kind === "view-ref") {
+      if (typeof b.viewId !== "string" || !b.viewId.trim()) {
+        return { ok: false, error: "view-ref requires a non-empty viewId" };
+      }
+    }
+    if (b.kind === "html") {
+      if (typeof b.title !== "string" || !b.title.trim()) {
+        return { ok: false, error: "html block requires a non-empty title" };
+      }
+      if (typeof b.html !== "string") {
+        return { ok: false, error: "html block requires an html string" };
+      }
+      if (b.html.length > 256 * 1024) {
+        return { ok: false, error: "html block source exceeds 256 KB limit" };
+      }
+      if (b.querySource !== undefined && b.querySource !== "") {
+        if (typeof b.querySource !== "string") {
+          return { ok: false, error: "html block querySource must be a string" };
+        }
+        const parsed = parseScriptSource(b.querySource);
+        if (!parsed.ok) {
+          return { ok: false, error: `html block querySource invalid: ${parsed.error}` };
+        }
+        if (parsed.value.fetches.length > 0) {
+          return {
+            ok: false,
+            error: "html block querySource allows read-only SQL queries only (no fetches)",
+          };
+        }
+      }
+      if (b.height !== undefined) {
+        if (typeof b.height !== "number" || !Number.isFinite(b.height) || b.height < 120 || b.height > 1600) {
+          return { ok: false, error: "html block height must be a number between 120 and 1600" };
         }
       }
     }
@@ -278,7 +315,8 @@ export async function getPage(
 export async function createPage(
   root: string,
   slug: string,
-  input: { title: string },
+  input: { title: string; blocks?: PageBlock[]; icon?: string | null },
+  actor?: Actor,
 ): Promise<Result<PageRecord>> {
   try {
     const title = input.title?.trim();
@@ -287,6 +325,14 @@ export async function createPage(
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     const paths = vaultPaths(root);
+    let blocks: PageBlock[] = [];
+    if (input.blocks !== undefined) {
+      const registry = await readRegistry(paths.domainRegistry(slug));
+      const validation = validateBlocks(input.blocks, registry);
+      if (!validation.ok) return validation;
+      blocks = validation.value;
+    }
+
     const pagesDir = paths.domainPagesDir(slug);
     await fs.mkdir(pagesDir, { recursive: true });
 
@@ -295,7 +341,8 @@ export async function createPage(
       id: randomUUID(),
       domainSlug: slug,
       title,
-      blocks: [],
+      ...(input.icon !== undefined ? { icon: input.icon } : {}),
+      blocks,
       createdAt: now,
       updatedAt: now,
     };
@@ -308,7 +355,7 @@ export async function createPage(
       domainSlug: slug,
       type: "page.created",
       summary: `Created page ${title}`,
-      payload: { pageId: page.id, title },
+      payload: { pageId: page.id, title, ...(actor ? { actor } : {}) },
     });
 
     return { ok: true, value: page };
@@ -321,8 +368,9 @@ export async function updatePage(
   root: string,
   slug: string,
   pageId: string,
-  input: { title?: string; blocks?: PageBlock[] },
+  input: { title?: string; blocks?: PageBlock[]; icon?: string | null },
   actor: Actor,
+  opts?: { directApply?: boolean },
 ): Promise<Result<PageWriteResult>> {
   try {
     const paths = vaultPaths(root);
@@ -350,12 +398,13 @@ export async function updatePage(
     const updated: PageRecord = {
       ...existing,
       title,
+      ...(input.icon !== undefined ? { icon: input.icon } : {}),
       blocks,
       updatedAt: now,
     };
 
-    // Agent actor → create Decision, do NOT write
-    if (actor.type === "agent") {
+    // Agent actor → create Decision unless directApply was requested
+    if (actor.type === "agent" && !opts?.directApply) {
       const { createDecision } = await import("./decisions.ts");
       const decisionRes = await createDecision(root, {
         target: { type: "page", domainSlug: slug, pageId },
@@ -368,9 +417,17 @@ export async function updatePage(
       return { ok: true, value: { applied: false, decision: decisionRes.value } };
     }
 
-    // User actor → write file
+    // User actor or direct-apply agent write → write file
     await assertPhysicalContainment(root, filePath, "write");
     await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
+    if (actor.type === "agent") {
+      await appendLog(root, {
+        domainSlug: slug,
+        type: "page.updated",
+        summary: `Updated page ${title}`,
+        payload: { pageId, title, blockCount: blocks.length, actor },
+      });
+    }
     return { ok: true, value: { applied: true, page: updated } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

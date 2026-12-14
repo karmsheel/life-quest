@@ -1,38 +1,7 @@
 /**
- * E2E harness page for the Pages surface (`pages/PagesPage`) next to the Data
- * surface (`pages/DataPage`) it is supposed to match, driven by
- * `pages-studio.electron.mjs`.
- *
- * Why both on one page: the claim under test is *parity* — the same header type
- * scale, the same panel chrome, the same list-row anatomy as the Home wing's
- * other two surfaces. Mounting only Pages would leave the reference numbers
- * typed into the driver, and a reference typed by hand drifts the moment Data
- * changes. Here both surfaces are the shipping components with the shipping CSS,
- * and the driver deep-equals their computed styles.
- *
- * Ways this harness can lie, written down before the assertions:
- *
- *  1. The two samples do not get the same width (a stray scrollbar), so every
- *     px-valued comparison is nonsense. The driver asserts host widths first.
- *  2. The IPC stub answers a shape the real main process never returns, so a
- *     component throws and React 19 unmounts the tree: readiness still resolves
- *     and every measurement reads `undefined`. The driver records console errors
- *     for exactly this.
- *  3. The stub does not model the write. `pageCreate` therefore returns a page
- *     that the next `pageList` never reports, and "the create path still works"
- *     is asserted against the harness's own lie. So create appends to the same
- *     array `pageList` answers from, and the driver reads the call log.
- *  4. A wait resolves against a state that was already true. Every wait here is a
- *     predicate the caller names (`rows(4)`, "the banner says X") chosen so it
- *     only becomes true after the action, and never a frame: a hidden Electron
- *     window suspends rAF, so a frame-based wait never returns. Nor a generic
- *     "did React commit" probe — a probe component's effect does not re-run when
- *     a *sibling* re-renders (measured: the filter narrowed the list 3 → 1 with
- *     the counter flat), and a MutationObserver misses property-only updates
- *     (`input.value`, `button.disabled`), which is all that typing a title does.
- *  5. `setPages` mutates the stub but the component never re-fetches (its load
- *     is mount-keyed), so the empty-vault check would measure the previous
- *     render. The harness remounts the surface by bumping its React key.
+ * E2E harness page for the redesigned Pages card board (`pages/PagesPage`)
+ * mounted beside the Databases card board (`pages/DataPage`) to verify strict
+ * visual parity and full catalog interactivity.
  */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -40,6 +9,7 @@ import { MemoryRouter } from "react-router-dom";
 import PagesPage from "@/pages/PagesPage";
 import DataPage from "@/pages/DataPage";
 import { VaultProvider } from "@/state/VaultProvider";
+import { LiveDataProvider } from "@/state/LiveDataProvider";
 import "@/styles/global.css";
 
 type Harness = {
@@ -52,27 +22,24 @@ type Harness = {
 };
 
 const h = window as unknown as Harness;
-
 const ok = (value: unknown) => ({ ok: true, value });
 
 const DOMAINS = [
-  {
-    slug: "health",
-    meta: { slug: "health", name: "Health", archivedAt: null },
-    documents: {},
-  },
   {
     slug: "financial",
     meta: { slug: "financial", name: "Financial", archivedAt: null },
     documents: {},
   },
+  {
+    slug: "health",
+    meta: { slug: "health", name: "Health", archivedAt: null },
+    documents: {},
+  },
 ];
 
-// Only `lifequest.id` and `domains` are read on the paths these two surfaces
-// touch; the rest is the empty shape a fresh vault reports.
 const SNAPSHOT = {
   rootPath: "C:/fixture-vault",
-  lifequest: { id: "fixture-vault" },
+  lifequest: { id: "fixture-vault-pages-studio" },
   settings: {},
   domains: DOMAINS,
   agents: [],
@@ -87,39 +54,77 @@ const SNAPSHOT = {
   weeklyFileCount: 0,
 };
 
-const page = (
+const makePage = (
   id: string,
   domainSlug: string,
   title: string,
-  blocks: number,
+  blocks: Array<Record<string, unknown>>,
   updatedAt: string,
+  icon?: string | null,
 ) => ({
   domainSlug,
   page: {
     id,
     domainSlug,
     title,
-    blocks: Array.from({ length: blocks }, (_, i) => ({
-      id: `${id}-b${i}`,
-      kind: "markdown",
-      markdown: "…",
-    })),
+    ...(icon !== undefined ? { icon } : {}),
+    blocks,
     createdAt: "2026-08-01T09:00:00.000Z",
     updatedAt,
   },
 });
 
-// Deliberately not in updated order: the surface sorts newest-first, so a row
-// order that matches the fixture order would hide a dropped sort.
-const PAGES = [
-  page("p-sleep", "health", "Sleep log", 3, "2026-09-20T09:00:00.000Z"),
-  page("p-budget", "financial", "Budget review", 0, "2026-09-30T09:00:00.000Z"),
-  page("p-training", "health", "Training plan", 2, "2026-09-28T09:00:00.000Z"),
+const INITIAL_PAGES = [
+  makePage(
+    "finance-budget",
+    "financial",
+    "Budget",
+    [
+      { id: "b1", kind: "budget-vs-actual" },
+      { id: "b2", kind: "markdown", markdown: "Monthly budget review." },
+    ],
+    "2026-10-23T09:00:00.000Z",
+  ),
+  makePage(
+    "finance-ledger",
+    "financial",
+    "Ledger",
+    [
+      { id: "b1", kind: "markdown", markdown: "All transactions." },
+      { id: "b2", kind: "bound-table", databaseId: "db-ledger" },
+    ],
+    "2026-09-27T09:00:00.000Z",
+  ),
+  makePage(
+    "p-cashflow-artifact",
+    "financial",
+    "Cashflow simulator",
+    [
+      {
+        id: "b1",
+        kind: "html",
+        title: "Cashflow simulator",
+        html: "<div>Live cashflow simulator</div>",
+      },
+    ],
+    "2026-10-28T09:00:00.000Z",
+  ),
+  makePage(
+    "p-training",
+    "health",
+    "Training plan",
+    [
+      { id: "b1", kind: "markdown", markdown: "Weekly splits." },
+      { id: "b2", kind: "chart", chartType: "line", databaseId: "db-metrics", xColumnId: "c1", yColumnId: "c2" },
+    ],
+    "2026-09-28T09:00:00.000Z",
+  ),
 ];
 
 const DATABASES = [
   {
     domainSlug: "financial",
+    rowCount: 42,
     database: {
       id: "db-ledger",
       name: "Ledger",
@@ -130,6 +135,7 @@ const DATABASES = [
   },
   {
     domainSlug: "health",
+    rowCount: 18,
     database: {
       id: "db-metrics",
       name: "Metrics",
@@ -140,31 +146,65 @@ const DATABASES = [
   },
 ];
 
-let pages = PAGES;
-
+let pages = [...INITIAL_PAGES];
 const calls: string[] = [];
 h.pagesStudioCalls = calls;
+
+// Start clean so localStorage pins/collapsed don't leak across runs.
+try {
+  window.localStorage.removeItem("lifequest.pages.page.fixture-vault-pages-studio");
+  window.localStorage.removeItem("lifequest.data.page.fixture-vault-pages-studio");
+} catch {}
 
 const bridge = {
   vaultGetSnapshot: async () => ok(SNAPSHOT),
   vaultListRecent: async () => ok([]),
   domainGetActive: async () => ok(null),
   onVaultFileChanged: () => () => {},
+  onVaultDataChanged: () => () => {},
   pageList: async (slug: string | null) => {
     calls.push(`pageList:${slug ?? "all"}`);
-    return ok(pages);
+    return ok(slug ? pages.filter((p) => p.domainSlug === slug) : pages);
   },
-  pageCreate: async (slug: string, input: { title: string }) => {
+  pageCreate: async (
+    slug: string,
+    input: { title: string; blocks?: Array<Record<string, unknown>> },
+  ) => {
     calls.push(`pageCreate:${slug}:${input.title}`);
-    const created = page(
+    const created = makePage(
       `p-new-${pages.length + 1}`,
       slug,
       input.title,
-      0,
-      "2026-10-01T09:00:00.000Z",
+      input.blocks ?? [],
+      "2026-11-01T09:00:00.000Z",
     );
     pages = [...pages, created];
     return ok(created.page);
+  },
+  pageUpdate: async (
+    slug: string,
+    pageId: string,
+    input: { title?: string; icon?: string | null; blocks?: Array<Record<string, unknown>> },
+  ) => {
+    calls.push(`pageUpdate:${slug}:${pageId}:${input.icon ?? ""}`);
+    let updatedPage: unknown = null;
+    pages = pages.map((entry) => {
+      if (entry.domainSlug !== slug || entry.page.id !== pageId) return entry;
+      const next = {
+        ...entry.page,
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.icon !== undefined ? { icon: input.icon } : {}),
+        ...(input.blocks !== undefined ? { blocks: input.blocks } : {}),
+      };
+      updatedPage = next;
+      return { ...entry, page: next };
+    });
+    return ok({ applied: true, page: updatedPage });
+  },
+  pageDelete: async (slug: string, pageId: string) => {
+    calls.push(`pageDelete:${slug}:${pageId}`);
+    pages = pages.filter((entry) => !(entry.domainSlug === slug && entry.page.id === pageId));
+    return ok({ id: pageId });
   },
   dbList: async () => ok(DATABASES),
   kitList: async () => ok([]),
@@ -173,12 +213,11 @@ const bridge = {
   dbSync: async () => ok(null),
 };
 
-// An unlisted call must not throw: naming only the expected calls hides the
-// failure behind a bridge gap instead of reporting it as a render error.
 const stubbed = new Proxy(bridge, {
   get(target, prop) {
     const found = (target as Record<string | symbol, unknown>)[prop];
     if (found !== undefined) return found;
+    if (typeof prop === "string" && /^on[A-Z]/.test(prop)) return () => () => {};
     return () => ok(null);
   },
   has: () => true,
@@ -186,28 +225,18 @@ const stubbed = new Proxy(bridge, {
 
 (window as unknown as { lifequest: unknown }).lifequest = stubbed;
 
-// A React effect cannot be the commit probe here: a probe component only re-runs
-// its effect when *it* re-renders, and clicking the filter re-renders PagesPage
-// alone — the counter stayed flat while the filter visibly narrowed the list
-// (measured: rows 3 → 1 with `pagesStudioCommits` unchanged). A MutationObserver
-// on the harness root observes the commit itself, whoever made it, and its
-// callback runs as a microtask inside the same task as the DOM write, so a
-// driver polling at 50 ms always reads the bumped value.
 function Surface() {
   const [mountKey, setMountKey] = useState(0);
   h.pagesHarness = {
     setPages: (next) => {
-      pages = next as typeof PAGES;
+      pages = next as typeof INITIAL_PAGES;
       setMountKey((k) => k + 1);
       return true;
     },
     bumpMount: () => setMountKey((k) => k + 1),
   };
 
-  // Inline, because global.css sets `.shell__content { flex: 1; overflow: auto }`
-  // and a per-sample scrollbar would narrow one surface against the other — the
-  // one thing that would silently void every px parity claim.
-  const host = { overflow: "visible", flex: "none" } as const;
+  const host = { overflow: "visible", flex: "none", padding: "1.5rem 2rem" } as const;
 
   return (
     <>
@@ -228,7 +257,9 @@ createRoot(root).render(
   <StrictMode>
     <MemoryRouter>
       <VaultProvider>
-        <Surface />
+        <LiveDataProvider>
+          <Surface />
+        </LiveDataProvider>
       </VaultProvider>
     </MemoryRouter>
   </StrictMode>,

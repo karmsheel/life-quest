@@ -203,7 +203,7 @@ Full detail: [Finance kit](./20-finance-kit.md),
 
 ## Build a database and put it on the Dashboard
 
-1. **Home → Data**. Choose the area in the lens — **Life** for a vault-wide table,
+1. **Home → Databases**. Choose the area in the lens — **Life** for a vault-wide table,
    or an unlocked area to own it — type a **Name**, then **New database**. With
    **Life** selected the table lands in the Life area; a legacy vault with no
    base area shows an **Area** selector instead.

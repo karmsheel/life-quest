@@ -251,6 +251,8 @@ export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "update_event",
   "delete_event",
   "apply_script_block",
+  "create_page",
+  "update_page",
   "capture_transaction",
   "undo_capture",
   "correct_capture",

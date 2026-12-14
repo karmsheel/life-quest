@@ -2030,6 +2030,7 @@ export const PAGE_BLOCK_KINDS = [
   "scenario-compare",
   "script",
   "view-ref",
+  "html",
 ] as const;
 export type PageBlockKind = (typeof PAGE_BLOCK_KINDS)[number];
 
@@ -2072,7 +2073,17 @@ export type PageBlock =
   | { id: string; kind: "script"; name: string; source: string }
   // Agent-built dashboard views (plan.md design): an embedded saved view. The
   // view belongs to the page's domain; the card resolves the spec on read.
-  | { id: string; kind: "view-ref"; viewId: string };
+  | { id: string; kind: "view-ref"; viewId: string }
+  // Sandboxed, theme-injected HTML artifact block, optionally fed by read-only
+  // SQL queries against the area's SQLite book (`window.LIFEQUEST_DATA`).
+  | {
+      id: string;
+      kind: "html";
+      title: string;
+      html: string;
+      querySource?: string;
+      height?: number;
+    };
 
 // KAR-56 script block run types
 export type ScriptQueryResult = { sql: string; columns: string[]; rows: unknown[][] };
@@ -2088,6 +2099,8 @@ export type PageRecord = {
   id: string;
   domainSlug: string;
   title: string;
+  /** Optional catalog glyph id overriding the name-matched monochrome pixel icon. */
+  icon?: string | null;
   blocks: PageBlock[];
   createdAt: string;
   updatedAt: string;

@@ -1108,7 +1108,7 @@ function cardChangePath(card: FocusedCardContext): string {
     return "Read it with get_view, then change it in place with save_view carrying the same viewId and the same boardSlug — that updates the card where it already sits. save_view's reply carries the card's own rows, so explain the figures from that rather than reading them yourself.";
   }
   if (card.kind === "page") {
-    return "It is a page card, not a saved view: it has no viewId and save_view cannot change it, so read the page and edit the page instead.";
+    return "It is a page card, not a saved view: it has no viewId and save_view cannot change it. Read it with get_page and update it directly with update_page (including markdown, live database blocks, scripts, or theme-aware sandboxed 'html' artifact blocks fed by read-only SQL querySource).";
   }
   if (card.kind === "system" && card.system === "companion-brief") {
     return "It is the companion brief card, and you are its only writer: read it with get_companion_brief to see the active items and the operator's dismissals, then re-derive it with set_companion_brief (a replacement, never an append; at most five typed items with text, why, sourceRef, domainSlug, priority and an expiry). Do not offer save_view for it, and do not offer to edit it as a page. You cannot dismiss an item or mark it done: only the operator settles an item, with done / not-useful / wrong / later.";

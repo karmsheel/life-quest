@@ -162,7 +162,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: "data",
     href: "/data",
-    label: "Data",
+    label: "Databases",
     icon: Database,
     section: "main",
     wing: "home",

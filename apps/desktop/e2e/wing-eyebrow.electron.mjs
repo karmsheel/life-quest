@@ -60,7 +60,7 @@ const PAGES = [
   // The Home board is headed by the area it is showing, and the base area is
   // Life; its own name is the eyebrow above it.
   { route: "/home", eyebrow: "Dashboard", wing: "Home", heading: "Life" },
-  { route: "/data", eyebrow: "Data", wing: "Home", heading: "Databases" },
+  { route: "/data", eyebrow: "Databases", wing: "Home", heading: "Databases" },
   { route: "/pages", eyebrow: "Pages", wing: "Home", heading: "Pages" },
   { route: "/documents", eyebrow: "Documents", wing: "Home", heading: "Documents" },
   { route: "/personnel", eyebrow: "Agents", wing: "Home", heading: "Agents" },
@@ -94,7 +94,7 @@ const PAGES = [
 
 /** The rail labels, per wing — the claim that Images moved to Home. */
 const RAILS = {
-  Home: ["Dashboard", "Data", "Pages", "Documents", "Agents", "Library"],
+  Home: ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"],
   Define: ["Dream", "Vision", "Ideal State"],
   Plan: ["Goals", "Skills", "Life Map", "Blueprints"],
   Act: ["Projects", "Daily Schedule", "Task Manager"],
