@@ -14,10 +14,19 @@ export type RecentEntry = {
  * Which agent a vault runs on. `hermesProfile` names a machine-local Hermes
  * profile, which is why this lives in app prefs and never in the vault: a vault
  * copied to another machine must not drag an agent's profile with it.
+ *
+ * A vault may hold SEVERAL Hermes agents. `hermesProfiles` is that roster and
+ * `hermesProfile` is the one answering right now — always null or an element of
+ * the roster. The roster is carried only when it says something the active
+ * profile does not (two or more agents), so a vault with one agent keeps the
+ * exact record every earlier version wrote, and an older prefs file whose only
+ * fact is `hermesProfile` reads back as a one-agent roster.
  */
 export type VaultAgentPrefs = {
   harness: "hermes" | "pi";
   hermesProfile: string | null;
+  /** Every Hermes agent this vault holds; absent means "just `hermesProfile`". */
+  hermesProfiles?: string[];
 };
 
 export type UserPrefs = {
@@ -73,17 +82,40 @@ const emptyPrefs = (): UserPrefs => ({
  * harness with no usable profile is not a Hermes agent at all, so that record
  * reads back as the clean default. Only this app writes these; the check is for
  * a file that was hand-edited or written by a future version.
+ *
+ * The roster and the active profile are settled together here, which is the one
+ * place the two can be given the wrong relationship: an active profile that is
+ * not in the roster means a prefs file that disagrees with itself, so the roster
+ * wins and the first entry answers. A file with only `hermesProfile` — every
+ * file written before a vault could hold more than one agent — reads back as a
+ * one-agent roster, and one whose roster says nothing is dropped from the record
+ * so a single-agent vault keeps the shape it has always had.
  */
 function readVaultAgent(value: unknown): VaultAgentPrefs | null {
   if (!value || typeof value !== "object") return null;
-  const record = value as { harness?: unknown; hermesProfile?: unknown };
+  const record = value as {
+    harness?: unknown;
+    hermesProfile?: unknown;
+    hermesProfiles?: unknown;
+  };
   if (record.harness !== "hermes" && record.harness !== "pi") return null;
-  const profile =
+  const listed = Array.isArray(record.hermesProfiles)
+    ? record.hermesProfiles
+        .filter((name): name is string => typeof name === "string")
+        .map((name) => name.trim())
+        .filter((name) => name !== "")
+    : [];
+  const named =
     typeof record.hermesProfile === "string" && record.hermesProfile.trim()
       ? record.hermesProfile.trim()
       : null;
-  if (record.harness === "hermes" && !profile) return null;
-  return { harness: record.harness, hermesProfile: profile };
+  const roster = [...new Set(listed)];
+  if (roster.length === 0 && named) roster.push(named);
+  const active = named && roster.includes(named) ? named : (roster[0] ?? null);
+  if (record.harness === "hermes" && !active) return null;
+  return roster.length > 1
+    ? { harness: record.harness, hermesProfile: active, hermesProfiles: roster }
+    : { harness: record.harness, hermesProfile: active };
 }
 
 function readVaultAgents(value: unknown): Record<string, VaultAgentPrefs> {

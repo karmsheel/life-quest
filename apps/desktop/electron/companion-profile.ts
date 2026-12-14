@@ -171,6 +171,15 @@ export type HermesProfileInfo = {
   hasConfig: boolean;
   hasSoul: boolean;
   hasEnv: boolean;
+  /**
+   * Whether the profile carries a usable avatar picture in `assets/`.
+   *
+   * A fact, not the picture: `listHermesProfiles` is a directory read that runs
+   * on every Settings and picker load, and base64 for every agent on the machine
+   * is not something to carry through an IPC call nobody asked for. The bytes
+   * are fetched per profile by `readHermesProfileAvatar`.
+   */
+  hasAvatar: boolean;
 };
 
 /**
@@ -207,6 +216,7 @@ export async function listHermesProfiles(root: string): Promise<HermesProfileInf
       hasConfig: await fileExists(path.join(dir, "config.yaml")),
       hasSoul: await fileExists(path.join(dir, "SOUL.md")),
       hasEnv: await fileExists(path.join(dir, ".env")),
+      hasAvatar: (await avatarFileOf(dir)) !== null,
     });
   }
   out.unshift({
@@ -216,8 +226,75 @@ export async function listHermesProfiles(root: string): Promise<HermesProfileInf
     hasConfig: await fileExists(path.join(root, "config.yaml")),
     hasSoul: await fileExists(path.join(root, "SOUL.md")),
     hasEnv: await fileExists(path.join(root, ".env")),
+    hasAvatar: (await avatarFileOf(root)) !== null,
   });
   return out;
+}
+
+/** The largest avatar this app will carry to the renderer as a data URL. */
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The avatar names Hermes Desktop writes into a profile's `assets/`, in the
+ * order they win: the PNG first, then the photographic formats.
+ */
+const AVATAR_FILES: readonly { file: string; mime: string }[] = [
+  { file: "avatar.png", mime: "image/png" },
+  { file: "avatar.jpg", mime: "image/jpeg" },
+  { file: "avatar.jpeg", mime: "image/jpeg" },
+  { file: "avatar.webp", mime: "image/webp" },
+];
+
+/**
+ * The profile's avatar file and its mime, when the profile has a usable one.
+ *
+ * Usable means a regular file of a size that can honestly be handed to the
+ * renderer as a data URL: an empty file is not a picture, and a 40 MB one would
+ * be a 55 MB string crossing the IPC boundary four times a second.
+ */
+async function avatarFileOf(
+  dir: string,
+): Promise<{ file: string; mime: string; path: string } | null> {
+  for (const candidate of AVATAR_FILES) {
+    const file = path.join(dir, "assets", candidate.file);
+    try {
+      const st = await fs.stat(file);
+      if (!st.isFile() || st.size <= 0 || st.size > AVATAR_MAX_BYTES) continue;
+      return { ...candidate, path: file };
+    } catch {
+      // Not this name; the next candidate may still be there.
+    }
+  }
+  return null;
+}
+
+/**
+ * A profile's avatar, as a `data:` URL the renderer can drop into an `<img>`.
+ *
+ * Read from the profile's own `assets/` — the file Hermes Desktop shows as that
+ * agent's face — so an agent the operator already recognises in Desktop is the
+ * same agent in LifeQuest's roster. Null when the profile has none, which is the
+ * ordinary case: the roster then draws its mark instead.
+ *
+ * Pure Node on purpose. The picture is NOT downscaled here: `nativeImage` is
+ * Electron's, and this module is imported by Node tests that must not need a
+ * main process to answer a question about a directory. The caller that wants a
+ * small image (`vault-agents.ts`) resizes what this returns.
+ */
+export async function readHermesProfileAvatar(
+  root: string,
+  profileName: string,
+): Promise<string | null> {
+  if (!isSafeProfileName(profileName)) return null;
+  const found = await avatarFileOf(profileDir(root, profileName));
+  if (!found) return null;
+  try {
+    const bytes = await fs.readFile(found.path);
+    if (bytes.byteLength === 0 || bytes.byteLength > AVATAR_MAX_BYTES) return null;
+    return `data:${found.mime};base64,${bytes.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
 async function fileExists(p: string): Promise<boolean> {

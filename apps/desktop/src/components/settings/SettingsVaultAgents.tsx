@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Bot, Check, Cpu } from "lucide-react";
+import { AlertTriangle, Bot, Check, Cpu, Plus } from "lucide-react";
+import { AgentMark } from "@/components/ui/AgentMark";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/ipc";
 import { useCompanion } from "@/state/CompanionProvider";
 import { useVault } from "@/state/VaultProvider";
 import type {
+  AgentChoiceId,
   HarnessId,
   VaultAgentAddInput,
   VaultAgentProfile,
@@ -14,14 +16,20 @@ import type {
 /**
  * Settings → Hermes → Agents in this vault.
  *
- * A vault is the profile that is loaded, so its chats AND its agent belong to
+ * A vault is the profile that is loaded, so its chats AND its agents belong to
  * it, and every new vault starts with the built-in Pi companion. This section
  * replaces the app-level companion and profile pickers, and that is the point:
  * "which agent is the app?" is the question that let a fresh vault inherit the
  * previous vault's Hermes profile, with its memory, skills and knowledge.
  *
+ * A vault holds a ROSTER of Hermes agents, not one: the card in front is the
+ * agent this vault answers with, and every other agent it holds is listed beside
+ * it with its own Use and Remove. Adding a second agent is a roster change and
+ * does not move the vault off the agent it is talking to; switching to it is the
+ * Use button (or the dock's switcher), and the active flags follow.
+ *
  * The decision is drawn as data rather than a picker: Pi is always here; Hermes
- * is either bound to this vault (with the shared-memory warning when the same
+ * is either running the vault (with the shared-memory warning when the same
  * profile also works somewhere else) or absent, with the only two ways to add
  * it — a fresh agent for this vault, or an explicit reuse of an installed one.
  * Reuse is never the default, and the warning names the vaults whose memory
@@ -29,7 +37,7 @@ import type {
  */
 export function SettingsVaultAgents() {
   const { snapshot } = useVault();
-  const { harness, switchHarness, refreshHarnesses } = useCompanion();
+  const { harness, activeAgentId, switchHarness, refreshHarnesses } = useCompanion();
   const vaultId = snapshot?.lifequest.id ?? null;
 
   const [state, setState] = useState<VaultAgentsState | null>(null);
@@ -37,8 +45,8 @@ export function SettingsVaultAgents() {
   const [unavailable, setUnavailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  /** Which chooser is open: the reuse list, or Change agent's list. */
-  const [chooser, setChooser] = useState<"reuse" | "change" | null>(null);
+  /** Which chooser is open: the reuse list, Change agent's, or Add another's. */
+  const [chooser, setChooser] = useState<ChooserMode | null>(null);
   /** The operation in flight, as a label, so every control is disabled with it. */
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -92,9 +100,9 @@ export function SettingsVaultAgents() {
         // binding is what offers Hermes in the switcher.
         await load();
         await refreshHarnesses();
-        // Binding is not activation (main preserves the vault's harness), so the
+        // Binding is not activation (main preserves the vault's agent), so the
         // sentence says what happened and leaves the switch to the card's own
-        // Use Hermes action.
+        // Use action.
         setNotice(
           input.mode === "fresh"
             ? "A new Hermes agent is bound to this vault. Use Hermes to make it the agent here."
@@ -109,29 +117,45 @@ export function SettingsVaultAgents() {
     [load, refreshHarnesses],
   );
 
-  const removeAgent = useCallback(async () => {
-    setBusy("remove");
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await api().vaultAgentsRemoveHermes();
-      if (!result.ok) {
-        setError(sentenceFor(result.error));
-        return;
+  /**
+   * Take one agent out of the vault, or every one of them.
+   *
+   * Without a name the whole roster leaves and the vault falls back to Pi, which
+   * is what the single-agent card has always done; with a name only that agent
+   * leaves and the vault keeps the rest.
+   */
+  const removeAgent = useCallback(
+    async (profile?: string) => {
+      setBusy(profile ? `remove-${profile}` : "remove");
+      setError(null);
+      setNotice(null);
+      try {
+        const result = profile
+          ? await api().vaultAgentsRemoveHermes(profile)
+          : await api().vaultAgentsRemoveHermes();
+        if (!result.ok) {
+          setError(sentenceFor(result.error));
+          return;
+        }
+        setChooser(null);
+        await load();
+        await refreshHarnesses();
+        setNotice(
+          profile
+            ? `The ${profile} agent was removed from this vault.`
+            : "Hermes was removed from this vault. It is back on Pi.",
+        );
+      } catch (err) {
+        setError(sentenceFor(err));
+      } finally {
+        setBusy(null);
       }
-      setChooser(null);
-      await load();
-      await refreshHarnesses();
-      setNotice("Hermes was removed from this vault. It is back on Pi.");
-    } catch (err) {
-      setError(sentenceFor(err));
-    } finally {
-      setBusy(null);
-    }
-  }, [load, refreshHarnesses]);
+    },
+    [load, refreshHarnesses],
+  );
 
   const useAgent = useCallback(
-    async (target: HarnessId) => {
+    async (target: AgentChoiceId) => {
       setBusy(`switch-${target}`);
       setError(null);
       setNotice(null);
@@ -141,7 +165,9 @@ export function SettingsVaultAgents() {
         setNotice(
           target === "pi"
             ? "This vault now uses Pi."
-            : "This vault now uses Hermes.",
+            : target === "hermes"
+              ? "This vault now uses Hermes."
+              : `This vault now uses the ${profileOf(target)} agent.`,
         );
       } catch (err) {
         setError(sentenceFor(err));
@@ -166,26 +192,48 @@ export function SettingsVaultAgents() {
   }
 
   const binding = state?.binding ?? null;
-  const activeHarness = harness ?? binding?.harness ?? null;
-  const piActive = binding !== null && activeHarness === "pi";
-  const boundProfile = binding?.hermesProfile ?? null;
-  const bound = boundProfile
-    ? state?.installedProfiles.find((profile) => profile.name === boundProfile) ?? null
-    : null;
+  /**
+   * Which engine is running the vault. The provider knows it before the card's
+   * own read lands, so it wins; the binding is the fallback on a page that has
+   * no provider (and the rig's own stub).
+   */
+  const engine: HarnessId | null = harness ?? binding?.harness ?? null;
+  const piActive = binding !== null && engine === "pi";
+  const hermesActive = binding !== null && engine === "hermes";
+  /** Every Hermes agent this vault holds, in the order they were added. */
+  const roster = rosterOf(binding);
+  /**
+   * The agent this vault answers with, and so the one the card in front
+   * describes: main keeps `hermesProfile` pointing at it even while the vault
+   * runs on Pi, so a vault holding two agents always has one named.
+   */
+  const primaryProfile = binding?.hermesProfile ?? roster[0] ?? null;
+  const extraProfiles = roster.filter((name) => name !== primaryProfile);
+  const installed = (name: string): VaultAgentProfile | null =>
+    state?.installedProfiles.find((profile) => profile.name === name) ?? null;
+  /**
+   * Which profile is answering. The provider's exact choice wins — that is what
+   * moves on the click — and the binding's active profile is the answer when the
+   * choice is only an engine (a fresh render, or a push that named the engine).
+   */
+  const answeringProfile = profileOf(activeAgentId) ?? primaryProfile;
+  const profileIsActive = (name: string) => hermesActive && answeringProfile === name;
+  const primary = primaryProfile ? installed(primaryProfile) : null;
   // `usedBy` is main's list of the vaults already bound to this profile; the
   // warning is about the OTHER ones, so the open vault is dropped by id (main
   // may list the profile's every vault, this vault included).
-  const boundUsedBy = otherVaults(bound?.usedBy ?? [], state?.vaultId ?? null);
-  const hermesActive = binding !== null && activeHarness === "hermes";
+  const primaryUsedBy = otherVaults(primary?.usedBy ?? [], state?.vaultId ?? null);
+  const primaryActive = primaryProfile !== null && profileIsActive(primaryProfile);
   const disabled = busy !== null;
 
   return (
     <section className="settings-hermes__block" data-testid="vault-agents">
       <h3 className="settings-hermes__heading">Agents in this vault</h3>
       <p className="settings-hermes__note muted">
-        A vault has one Hermes agent. A new vault starts with Pi: add an agent
-        for this vault, or explicitly reuse one that already works on another
-        vault.
+        A vault starts with Pi. It can hold several Hermes agents: the one in use
+        answers here, and every other one waits in the dock&apos;s switcher. Reuse
+        an installed agent only when sharing its memory, skills and knowledge is
+        what you want.
       </p>
 
       {error ? (
@@ -257,17 +305,17 @@ export function SettingsVaultAgents() {
               )}
             </div>
 
-            {/* Hermes: bound, or absent with the two explicit ways to add it. */}
-            {boundProfile ? (
+            {/* Hermes: the agent in front, or absent with the two ways to add it. */}
+            {primaryProfile ? (
               <div
                 className={
-                  hermesActive
+                  primaryActive
                     ? "vault-agent-card vault-agent-card--active"
                     : "vault-agent-card"
                 }
                 data-testid="vault-agent-hermes"
                 data-bound="true"
-                data-active={hermesActive || undefined}
+                data-active={primaryActive || undefined}
               >
                 <div className="vault-agent-card__head">
                   <span className="vault-agent-card__icon" aria-hidden="true">
@@ -280,11 +328,11 @@ export function SettingsVaultAgents() {
                       {/* The id's text is the profile name and nothing else:
                           the rig reads it to name the agent. */}
                       <code data-testid="vault-agent-hermes-profile">
-                        {boundProfile}
+                        {primaryProfile}
                       </code>
                     </span>
                   </div>
-                  {hermesActive ? (
+                  {primaryActive ? (
                     <span
                       className="vault-agent-card__tag"
                       data-testid="vault-agent-hermes-active"
@@ -301,25 +349,25 @@ export function SettingsVaultAgents() {
                   Bound to this vault. Its chats are kept with the profile, not
                   in the vault folder.
                 </p>
-                {boundUsedBy.length > 0 ? (
+                {primaryUsedBy.length > 0 ? (
                   <p
                     className="vault-agent-card__warning"
                     role="alert"
                     data-testid="vault-agent-shared-warning"
                   >
                     <AlertTriangle size={12} aria-hidden="true" /> This profile is
-                    also used by {namesOf(boundUsedBy)}. Memory, skills and
+                    also used by {namesOf(primaryUsedBy)}. Memory, skills and
                     knowledge are shared between those vaults and this one.
                   </p>
                 ) : null}
                 <div className="settings-hermes__actions">
-                  {hermesActive ? null : (
+                  {primaryActive ? null : (
                     <Button
                       variant="outline"
                       data-testid="vault-agent-use-hermes"
                       aria-label="Use Hermes in this vault"
                       disabled={disabled}
-                      onClick={() => void useAgent("hermes")}
+                      onClick={() => void useAgent(`hermes:${primaryProfile}`)}
                     >
                       Use Hermes
                     </Button>
@@ -337,15 +385,40 @@ export function SettingsVaultAgents() {
                   >
                     Change agent
                   </Button>
+                  {/* A vault holds more than one Hermes agent now, so the way to
+                      add a second one is a control on the card that has one —
+                      the empty card below is only for a vault with none. */}
+                  <Button
+                    variant="ghost"
+                    data-testid="vault-agent-add-hermes"
+                    aria-label="Add another Hermes agent to this vault"
+                    disabled={disabled}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setChooser(chooser === "add" ? null : "add");
+                    }}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    Add another agent
+                  </Button>
                   <Button
                     variant="outline"
                     destructive
                     data-testid="vault-agent-remove-hermes"
-                    aria-label="Remove Hermes from this vault"
+                    aria-label={
+                      extraProfiles.length > 0
+                        ? "Remove this agent from this vault"
+                        : "Remove Hermes from this vault"
+                    }
                     disabled={disabled}
-                    onClick={() => void removeAgent()}
+                    // Every agent leaves only when this is the vault's only one;
+                    // with a roster, the card removes the agent it names.
+                    onClick={() =>
+                      void removeAgent(extraProfiles.length > 0 ? primaryProfile : undefined)
+                    }
                   >
-                    Remove from this vault
+                    {extraProfiles.length > 0 ? "Remove agent" : "Remove from this vault"}
                   </Button>
                 </div>
               </div>
@@ -404,17 +477,105 @@ export function SettingsVaultAgents() {
                 </p>
               </div>
             )}
+
+            {/*
+              The vault's other Hermes agents: the ones it holds but is not
+              answering with. Each wears its own Hermes Desktop face, says
+              whether another vault shares it, and carries the two verbs that
+              matter — use it, or take it out of this vault.
+            */}
+            {extraProfiles.map((name) => {
+              const profile = installed(name);
+              const sharedWith = otherVaults(profile?.usedBy ?? [], state?.vaultId ?? null);
+              const inUse = profileIsActive(name);
+              return (
+                <div
+                  key={name}
+                  className={
+                    inUse
+                      ? "vault-agent-card vault-agent-card--active"
+                      : "vault-agent-card"
+                  }
+                  data-testid="vault-agent-hermes-extra"
+                  data-profile={name}
+                  data-active={inUse || undefined}
+                >
+                  <div className="vault-agent-card__head">
+                    <span className="vault-agent-card__icon" aria-hidden="true">
+                      <span className="settings-agent__mark">
+                        <AgentMark
+                          id={`hermes:${name}`}
+                          name={name}
+                          className="settings-agent__mark-icon settings-agent__mark-icon--hermes"
+                          fallbackAvatarUrl={profile?.avatarDataUrl ?? null}
+                        />
+                      </span>
+                    </span>
+                    <div className="vault-agent-card__title">
+                      <span className="vault-agent-card__name">Hermes</span>
+                      <span className="vault-agent-card__desc">
+                        Profile <code data-testid="vault-agent-hermes-extra-profile">{name}</code>
+                      </span>
+                    </div>
+                    {inUse ? (
+                      <span
+                        className="vault-agent-card__tag"
+                        data-testid="vault-agent-hermes-extra-active"
+                      >
+                        <Check size={11} aria-hidden="true" />
+                        Active in this vault
+                      </span>
+                    ) : null}
+                  </div>
+                  {sharedWith.length > 0 ? (
+                    <p
+                      className="vault-agent-card__warning"
+                      role="alert"
+                      data-testid="vault-agent-hermes-extra-warning"
+                    >
+                      <AlertTriangle size={12} aria-hidden="true" /> This profile is
+                      also used by {namesOf(sharedWith)}. Memory, skills and
+                      knowledge are shared between those vaults and this one.
+                    </p>
+                  ) : null}
+                  <div className="settings-hermes__actions">
+                    {inUse ? null : (
+                      <Button
+                        variant="outline"
+                        data-testid="vault-agent-hermes-extra-use"
+                        aria-label={`Use the ${name} agent in this vault`}
+                        disabled={disabled}
+                        onClick={() => void useAgent(`hermes:${name}`)}
+                      >
+                        Use {name}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      destructive
+                      data-testid="vault-agent-hermes-extra-remove"
+                      aria-label={`Remove the ${name} agent from this vault`}
+                      disabled={disabled}
+                      onClick={() => void removeAgent(name)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {chooser ? (
             <ExistingAgentChooser
               mode={chooser}
               profiles={state.installedProfiles}
-              currentProfile={boundProfile}
+              currentProfile={primaryProfile}
+              roster={roster}
               currentVaultId={state.vaultId}
               disabled={disabled}
               onPick={(profile) =>
-                void addAgent({ mode: "existing", profile }, "reuse")
+                void addAgent({ mode: "existing", profile }, chooser === "add" ? "add" : "reuse")
               }
               onCancel={() => setChooser(null)}
             />
@@ -431,32 +592,39 @@ export function SettingsVaultAgents() {
  *
  * This list is the explicit reuse decision, so the warning is not a footnote:
  * a profile whose `usedBy` is not empty says, before it is picked, which vaults
- * would share its memory, skills and knowledge.
+ * would share its memory, skills and knowledge. A profile this vault already
+ * holds is not offered again — it is shown as already here, which is the answer
+ * to the question the operator was about to ask.
  */
 function ExistingAgentChooser({
   mode,
   profiles,
   currentProfile,
+  roster,
   currentVaultId,
   disabled,
   onPick,
   onCancel,
 }: {
-  mode: "reuse" | "change";
+  mode: ChooserMode;
   profiles: VaultAgentProfile[];
   currentProfile: string | null;
+  /** Every Hermes agent this vault holds; these are not offered again. */
+  roster: string[];
   currentVaultId: string | null;
   disabled: boolean;
   onPick: (profile: string) => void;
   onCancel: () => void;
 }) {
+  const heading =
+    mode === "change"
+      ? "Change this vault's Hermes agent"
+      : mode === "add"
+        ? "Add another Hermes agent to this vault"
+        : "Use an existing agent in this vault";
   return (
     <div className="vault-agent-chooser" data-testid="vault-agent-existing-list">
-      <h4 className="vault-agent-chooser__heading">
-        {mode === "change"
-          ? "Change this vault's Hermes agent"
-          : "Use an existing agent in this vault"}
-      </h4>
+      <h4 className="vault-agent-chooser__heading">{heading}</h4>
       <p className="vault-agent-chooser__lead muted">
         Reusing an agent is not the default: it shares that agent&apos;s memory,
         skills and knowledge with every vault it already works on.
@@ -469,6 +637,7 @@ function ExistingAgentChooser({
         <div className="vault-agent-chooser__rows">
           {profiles.map((profile) => {
             const current = profile.name === currentProfile;
+            const added = !current && roster.includes(profile.name);
             const sharedWith = otherVaults(profile.usedBy, currentVaultId);
             return (
               <button
@@ -478,19 +647,40 @@ function ExistingAgentChooser({
                 data-testid="vault-agent-existing"
                 data-profile={profile.name}
                 data-current={current || undefined}
+                data-added={added || undefined}
                 aria-label={
                   current
                     ? `${profile.name} is the agent this vault uses`
-                    : `Use the ${profile.name} agent in this vault`
+                    : added
+                      ? `${profile.name} is already in this vault`
+                      : `Use the ${profile.name} agent in this vault`
                 }
-                disabled={disabled || current}
+                disabled={disabled || current || added}
                 onClick={() => onPick(profile.name)}
               >
                 <span className="vault-agent-chooser__row-main">
                   <span className="vault-agent-chooser__name">
+                    {/* The face Hermes Desktop already has for this profile, so
+                        the operator picks the agent they know by sight. */}
+                    <span className="settings-agent__mark">
+                      <AgentMark
+                        id={`hermes:${profile.name}`}
+                        name={profile.name}
+                        className="settings-agent__mark-icon settings-agent__mark-icon--hermes"
+                        fallbackAvatarUrl={profile.avatarDataUrl}
+                      />
+                    </span>
                     {profile.name}
                     {profile.isDefault ? (
                       <span className="vault-agent-chooser__tag">default</span>
+                    ) : null}
+                    {added ? (
+                      <span
+                        className="vault-agent-chooser__tag"
+                        data-testid="vault-agent-existing-added"
+                      >
+                        Added
+                      </span>
                     ) : null}
                   </span>
                   <span className="vault-agent-chooser__path">{profile.path}</span>
@@ -499,6 +689,11 @@ function ExistingAgentChooser({
                   <span className="vault-agent-chooser__in-use">
                     <Check size={12} aria-hidden="true" />
                     In use
+                  </span>
+                ) : added ? (
+                  <span className="vault-agent-chooser__in-use">
+                    <Check size={12} aria-hidden="true" />
+                    In this vault
                   </span>
                 ) : (
                   <span className="vault-agent-chooser__pick" aria-hidden="true" />
@@ -533,6 +728,31 @@ function ExistingAgentChooser({
       </div>
     </div>
   );
+}
+
+/** Which list the chooser is showing, and therefore what a pick means. */
+type ChooserMode = "reuse" | "change" | "add";
+
+/**
+ * Every Hermes agent a vault holds.
+ *
+ * `hermesProfiles` is the roster and is absent on a one-agent vault (the record
+ * every earlier version of the app wrote), so `hermesProfile` is the roster of
+ * one. Reading both here is what lets the card show an older vault and a vault
+ * with three agents with the same markup.
+ */
+function rosterOf(binding: VaultAgentsState["binding"] | null): string[] {
+  if (!binding) return [];
+  const listed = Array.isArray(binding.hermesProfiles) ? binding.hermesProfiles : [];
+  if (listed.length > 0) return [...listed];
+  return binding.hermesProfile ? [binding.hermesProfile] : [];
+}
+
+/** The Hermes profile a choice names, or null when it names none. */
+function profileOf(id: AgentChoiceId | null): string | null {
+  if (!id || !id.startsWith("hermes:")) return null;
+  const name = id.slice("hermes:".length).trim();
+  return name || null;
 }
 
 /** The vaults other than this one, so a warning never names the open vault. */

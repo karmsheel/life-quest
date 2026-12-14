@@ -1,28 +1,54 @@
 import { useRef, useState } from "react";
-import { ImagePlus, RotateCcw } from "lucide-react";
+import { ImagePlus, RotateCcw, Sparkles } from "lucide-react";
 import { unlockedAreas, type AgentScope } from "@lifequest/vault-core/pure";
 import { AgentMark } from "@/components/ui/AgentMark";
 import { Button } from "@/components/ui/Button";
 import {
   clearAgentAvatar,
+  prepareAgentAvatarDataUrl,
   prepareAgentAvatarFile,
   useAgentAvatar,
   writeAgentAvatar,
 } from "@/lib/agent-avatars";
+import { api } from "@/lib/ipc";
 import { useOptionalAgents, type AgentEntry } from "@/state/AgentsProvider";
 import { useVault } from "@/state/VaultProvider";
 
+/**
+ * One agent's picture, and where it may come from.
+ *
+ * Two sources, in the order the operator would think of them: a picture they
+ * choose from this machine, and the one Hermes Desktop already has for that
+ * profile. The second exists because an agent is recognisable by the face it
+ * wears everywhere else — a Hermes agent with a portrait in Hermes Desktop
+ * should not arrive here as a letter. Both paths end in the same bounded store,
+ * so what is saved is at most 256px whatever was pulled.
+ */
 function AgentAvatarControls({
   agentId,
   agentName,
+  hermesProfile,
+  hermesAvatarUrl,
 }: {
   agentId: string;
   agentName: string;
+  /**
+   * The Hermes profile this row is, when the row is one agent rather than an
+   * engine. Absent for Pi, which has no Hermes Desktop face to pull.
+   */
+  hermesProfile?: string;
+  /**
+   * The picture Hermes Desktop had for that profile when the agent list was
+   * read. It only styles what the pull promises; the pull itself asks again, so
+   * a portrait added in Hermes Desktop since then is still found.
+   */
+  hermesAvatarUrl?: string | null;
 }) {
   const customAvatar = useAgentAvatar(agentId);
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
 
   async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -31,6 +57,7 @@ function AgentAvatarControls({
     if (!file) return;
     setBusy(true);
     setAvatarError(null);
+    setAvatarNotice(null);
     try {
       const result = await prepareAgentAvatarFile(file);
       if (!result.ok) {
@@ -38,6 +65,49 @@ function AgentAvatarControls({
         return;
       }
       writeAgentAvatar(agentId, result.dataUrl);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * Take the picture Hermes Desktop already has for this profile.
+   *
+   * The pull is bounded before it is written, so a profile portrait cannot
+   * arrive here at its original size. A profile with no picture says so instead
+   * of silently doing nothing: an operator who pressed the button is owed the
+   * reason it had no effect.
+   */
+  async function onPullFromHermes() {
+    if (!hermesProfile) return;
+    setBusy(true);
+    setAvatarError(null);
+    setAvatarNotice(null);
+    try {
+      const result = await api().hermesProfileAvatar(hermesProfile);
+      if (!result.ok) {
+        setAvatarError(sentenceFor(result.error));
+        return;
+      }
+      if (!result.value) {
+        setAvatarError(
+          `Hermes Desktop has no picture for the ${hermesProfile} agent.`,
+        );
+        return;
+      }
+      const bounded = await prepareAgentAvatarDataUrl(result.value);
+      if (!bounded.ok) {
+        setAvatarError(bounded.error);
+        return;
+      }
+      if (bounded.dataUrl === customAvatar) {
+        setAvatarNotice(`This agent already wears the ${hermesProfile} picture.`);
+        return;
+      }
+      writeAgentAvatar(agentId, bounded.dataUrl);
+      setAvatarNotice(`Pulled the picture Hermes Desktop has for ${hermesProfile}.`);
+    } catch (err) {
+      setAvatarError(sentenceFor(err));
     } finally {
       setBusy(false);
     }
@@ -66,6 +136,25 @@ function AgentAvatarControls({
           <ImagePlus size={13} aria-hidden />
           <span>{customAvatar ? "Change picture" : "Choose picture"}</span>
         </Button>
+        {hermesProfile ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="settings-agent__avatar-btn"
+            disabled={busy}
+            data-testid={`agent-avatar-pull-${agentId}`}
+            aria-label={`${agentName}: use the picture Hermes Desktop has`}
+            title={
+              hermesAvatarUrl
+                ? `Use the picture Hermes Desktop has for ${hermesProfile}`
+                : `Ask Hermes Desktop for ${hermesProfile}'s picture`
+            }
+            onClick={() => void onPullFromHermes()}
+          >
+            <Sparkles size={13} aria-hidden />
+            <span>Pull from Hermes</span>
+          </Button>
+        ) : null}
         {customAvatar ? (
           <Button
             type="button"
@@ -75,6 +164,7 @@ function AgentAvatarControls({
             data-testid={`agent-avatar-reset-${agentId}`}
             onClick={() => {
               setAvatarError(null);
+              setAvatarNotice(null);
               clearAgentAvatar(agentId);
             }}
           >
@@ -88,8 +178,21 @@ function AgentAvatarControls({
           {avatarError}
         </span>
       ) : null}
+      {avatarNotice ? (
+        <span className="settings-hermes__note muted" role="status">
+          {avatarNotice}
+        </span>
+      ) : null}
     </div>
   );
+}
+
+/** Every failure this panel reports is a sentence, whatever came back. */
+function sentenceFor(err: unknown): string {
+  const text =
+    typeof err === "string" ? err.trim() : err instanceof Error ? err.message.trim() : "";
+  if (!text) return "That picture could not be pulled.";
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /**
@@ -163,14 +266,20 @@ export function SettingsAgents() {
                 <AgentMark
                   id={agent.id}
                   name={agent.name}
-                  className={`settings-agent__mark-icon settings-agent__mark-icon--${agent.id}`}
+                  className={`settings-agent__mark-icon settings-agent__mark-icon--${agent.icon}`}
+                  fallbackAvatarUrl={agent.avatarDataUrl ?? null}
                 />
               </span>
               <div className="settings-agent__name">
                 <strong>{agent.name}</strong>
                 <span className="muted">{agent.blurb}</span>
               </div>
-              <AgentAvatarControls agentId={agent.id} agentName={agent.name} />
+              <AgentAvatarControls
+                agentId={agent.id}
+                agentName={agent.name}
+                hermesProfile={agent.profile}
+                hermesAvatarUrl={agent.avatarDataUrl ?? null}
+              />
             </div>
 
             <div className="settings-agent__group">

@@ -140,9 +140,9 @@ const ROUTES = [
     route: "/personnel",
     slug: "personnel",
     root: ".personnel-studio",
-    container: ".personnel-studio__list",
-    card: ".personnel-card",
-    minCards: 2,
+    container: ".agents-grid",
+    card: ".agent-card",
+    minCards: 1,
     spacing: "compact",
   },
   {

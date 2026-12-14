@@ -80,7 +80,13 @@ type ConnectedAgent = {
 };
 
 /** Which agent a vault runs on, as main stores it. */
-type VaultAgentBinding = { harness: "hermes" | "pi"; hermesProfile: string | null };
+type VaultAgentBinding = {
+  harness: "hermes" | "pi";
+  /** The Hermes agent answering right now; null while the vault has none. */
+  hermesProfile: string | null;
+  /** Every Hermes agent the vault holds; absent when it holds at most one. */
+  hermesProfiles?: string[];
+};
 
 /** One Hermes profile the operator could bind, with the vaults it already uses. */
 type VaultAgentProfile = {
@@ -90,6 +96,10 @@ type VaultAgentProfile = {
   hasSoul: boolean;
   hasConfig: boolean;
   usedBy: { vaultId: string; vaultName: string }[];
+  /** Whether Hermes Desktop has a picture for this profile. */
+  hasAvatar: boolean;
+  /** That picture as a small PNG data URL, or null when it has none. */
+  avatarDataUrl: string | null;
 };
 
 /** Settings → Agents in this vault, in one read. */
@@ -419,6 +429,8 @@ const lifequest = {
     ipcRenderer.invoke("agents:list") as Promise<Result<unknown>>,
   agentsHire: (input: Record<string, unknown>) =>
     ipcRenderer.invoke("agents:hire", input) as Promise<Result<unknown>>,
+  agentsUpdate: (id: string, patch: Record<string, unknown>) =>
+    ipcRenderer.invoke("agents:update", id, patch) as Promise<Result<unknown>>,
   agentsDismiss: (id: string) =>
     ipcRenderer.invoke("agents:dismiss", id) as Promise<Result<unknown>>,
 
@@ -469,6 +481,14 @@ const lifequest = {
     ) as Promise<Result<unknown>>,
   hermesScanAgents: () =>
     ipcRenderer.invoke("hermes:scanAgents") as Promise<Result<unknown>>,
+  /** This machine's Hermes Desktop agents, read off the disk (no gateway). */
+  hermesDiscoverProfiles: () =>
+    ipcRenderer.invoke("hermes:discoverProfiles") as Promise<Result<unknown>>,
+  /** One profile's Hermes Desktop avatar, as a small PNG data URL. */
+  hermesProfileAvatar: (profile: string) =>
+    ipcRenderer.invoke("hermes:profileAvatar", profile) as Promise<
+      Result<string | null>
+    >,
 
   mcpGetUrl: () =>
     ipcRenderer.invoke("mcp:getUrl") as Promise<string>,
@@ -525,14 +545,14 @@ const lifequest = {
    * the harness that made it, so the picker is app-level, not per chat.
    */
   companionHarnesses: () => ipcRenderer.invoke("companion:harnesses"),
-  companionUseHarness: (id: "hermes" | "pi") =>
+  companionUseHarness: (id: string) =>
     ipcRenderer.invoke("companion:useHarness", id),
   /**
    * The switch made from the open studio: it answers at once with what is
    * already known about the target (or a `switching` status), and the target's
    * ensure lands later on `companion:statusChanged`.
    */
-  companionSwitchHarness: (id: "hermes" | "pi") =>
+  companionSwitchHarness: (id: string) =>
     ipcRenderer.invoke("companion:switchHarness", id),
   /**
    * The agents in this vault. The companion choice and the Hermes agent belong
@@ -545,8 +565,8 @@ const lifequest = {
     ipcRenderer.invoke("vaultAgents:addHermes", input) as Promise<
       Result<VaultAgentBinding>
     >,
-  vaultAgentsRemoveHermes: () =>
-    ipcRenderer.invoke("vaultAgents:removeHermes") as Promise<
+  vaultAgentsRemoveHermes: (profile?: string) =>
+    ipcRenderer.invoke("vaultAgents:removeHermes", profile) as Promise<
       Result<VaultAgentBinding>
     >,
   /**

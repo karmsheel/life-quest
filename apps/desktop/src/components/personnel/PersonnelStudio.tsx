@@ -1,90 +1,167 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import type { AgentHire, ConnectedAgent } from "@lifequest/vault-core";
-import {
-  lensSlug,
-  recordVisible,
-  unlockedAreas,
-} from "@lifequest/vault-core/pure";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Download, ImagePlus, RotateCcw } from "lucide-react";
+import type { ConnectedAgent } from "@lifequest/vault-core";
+import { unlockedAreas, type AgentScope } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
-import { useDomainLens } from "@/components/shell/useActiveDomain";
+import type {
+  HarnessId,
+  VaultAgentAddInput,
+  VaultAgentProfile,
+  VaultAgentsState,
+} from "@/vite-env";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { useDomainLens } from "@/components/shell/useActiveDomain";
+import { AgentMark } from "@/components/ui/AgentMark";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Toggle } from "@/components/ui/Toggle";
+import {
+  clearAgentAvatar,
+  prepareAgentAvatarDataUrl,
+  prepareAgentAvatarFile,
+  useAgentAvatar,
+  useHermesDefaultAvatar,
+  writeAgentAvatar,
+} from "@/lib/agent-avatars";
+import { useOptionalAgents, type AgentEntry } from "@/state/AgentsProvider";
+import { useOptionalCompanion } from "@/state/CompanionProvider";
 import { useVault } from "@/state/VaultProvider";
 
-type ScannedAgent = {
-  id: string;
-  name: string;
-};
-
 /**
- * KAR-70: an invite code, shown once at the mint that produced it. Only the
- * id and the expiry survive that panel — the vault keeps a hash, so the
- * code cannot be recovered afterwards.
+ * The Agents studio.
+ *
+ * Three rosters share this page and they are deliberately drawn differently,
+ * because they are not the same kind of thing:
+ *
+ *  - **In LifeQuest** — the agents this vault holds (`pi`, then one
+ *    `hermes:<profile>` per Hermes agent bound to it). A card you edit: a
+ *    picture, the areas it is shown in, the area it is the default for.
+ *  - **Detected in Hermes Desktop** — the profiles found on this machine that
+ *    this vault does NOT hold yet. A compact pickable grid: a face, a name, one
+ *    button. Nothing there belongs to the vault until the operator adds it.
+ *  - **External MCP agents** — a register of paired callers with real grants on
+ *    them. Read down the page, not picked off a shelf.
+ *
+ * The scope chips write the vault's `agentScopes` through `AgentsProvider`, so
+ * `settings.json` is the single record and the dock's switcher and Settings →
+ * Hermes both follow the same click. No area rule is kept in this file.
  */
-type MintedInvite = { id: string; code: string; expiresAt: string };
-
-/** An invite still waiting to be used. Never carries its code. */
-type UnusedInvite = { id: string; expiresAt: string };
-
 export function PersonnelStudio() {
-  const { snapshot, refresh } = useVault();
+  const { snapshot } = useVault();
+  const vaultId = snapshot?.lifequest.id ?? null;
   const lens = useDomainLens();
   const domains = snapshot?.domains ?? [];
-  // A caller is scoped to areas; the base `life` container is not one of them,
-  // and locked areas are invisible until unlocked.
-  const liveDomains = unlockedAreas(domains);
+  // An agent is offered in areas; the base `life` container is not a choice, and
+  // a locked area is invisible until it is unlocked.
+  const liveAreas = unlockedAreas(domains);
+  const lensAreaName =
+    lens.kind === "domain"
+      ? (domains.find((domain) => domain.slug === lens.slug)?.meta.name ?? lens.slug)
+      : null;
 
-  const [hires, setHires] = useState<AgentHire[]>([]);
-  const [scanned, setScanned] = useState<ScannedAgent[]>([]);
-  const [disconnected, setDisconnected] = useState(false);
-  const [hiresLoading, setHiresLoading] = useState(true);
+  const agentsContext = useOptionalAgents();
+  const companion = useOptionalCompanion();
+
+  const [vaultState, setVaultState] = useState<VaultAgentsState | null>(null);
+  /** The Hermes Desktop profiles found on this machine; null until the read lands. */
+  const [discovered, setDiscovered] = useState<VaultAgentProfile[] | null>(null);
+  /** The bridge could not answer at all (a harness page's stub, or a failure). */
+  const [discoverUnavailable, setDiscoverUnavailable] = useState(false);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** The Hermes profile a Remove click is asking about. */
+  const [pendingRemove, setPendingRemove] = useState<string | null>(null);
 
-  // KAR-70: the roster of MCP callers. A different roster from the scanned
-  // Hermes hires below, and not merged with them.
-  const [agents, setAgents] = useState<ConnectedAgent[]>([]);
-  const [agentsLoading, setAgentsLoading] = useState(true);
+  // —— External MCP agents: a different roster, never merged with the above ——
+  const [mcpAgents, setMcpAgents] = useState<ConnectedAgent[]>([]);
+  const [mcpLoading, setMcpLoading] = useState(true);
   const [invite, setInvite] = useState<MintedInvite | null>(null);
   const [unusedInvites, setUnusedInvites] = useState<UnusedInvite[]>([]);
 
-  const domainName = useCallback(
-    (slug: string | null) => {
-      if (!slug) return null;
-      return domains.find((d) => d.slug === slug)?.meta.name ?? slug;
-    },
-    [domains],
-  );
-
-  const loadHires = useCallback(async () => {
-    setHiresLoading(true);
-    setError(null);
+  /**
+   * Read this vault's agents. The sequence guard drops an answer that arrives
+   * after a vault switch or a newer read — the binding it names belongs to the
+   * vault that asked.
+   */
+  const readSeq = useRef(0);
+  const readVaultAgents = useCallback(async () => {
+    const seq = ++readSeq.current;
     try {
-      const result = await api().agentsList();
-      if (!result.ok) {
-        setError(result.error);
-        setHires([]);
+      const next = await api().vaultAgentsGet();
+      if (seq !== readSeq.current) return;
+      if (!isVaultAgentsState(next)) {
+        // A harness page's bridge is a stub with no such read: the page says so
+        // instead of inventing a binding.
+        setVaultState(null);
         return;
       }
-      // Active roster only (dismissed stay in agents.json history).
-      setHires(result.value.filter((h) => h.status === "active"));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load personnel");
-      setHires([]);
-    } finally {
-      setHiresLoading(false);
+      setVaultState(next);
+    } catch {
+      if (seq !== readSeq.current) return;
+      // The page keeps what it already shows; the discovery list still draws.
+      setVaultState(null);
     }
   }, []);
 
-  const loadAgents = useCallback(async () => {
-    setAgentsLoading(true);
+  /**
+   * Read the Hermes Desktop profiles installed on this machine.
+   *
+   * The auto-detect call is silent (no status line) because it runs on every
+   * mount and every vault open: a page that announces itself every time the
+   * operator walks past it is noise. The header's Scan button is the loud one,
+   * and it is the only path that writes `data-testid`-visible feedback.
+   */
+  const scanHermes = useCallback(async (options?: { announce?: boolean }) => {
+    const announce = options?.announce ?? false;
+    setScanning(true);
+    if (announce) {
+      setError(null);
+      setMessage(null);
+    }
+    try {
+      const bridge = api();
+      // A stub bridge from before this read existed answers unknown methods with
+      // a promise-shaped nothing; the honest response is "not on this page".
+      if (typeof bridge.hermesDiscoverProfiles !== "function") {
+        setDiscoverUnavailable(true);
+        setDiscoverError(null);
+        setDiscovered([]);
+        return;
+      }
+      const result = await bridge.hermesDiscoverProfiles();
+      if (!result.ok) {
+        setDiscoverUnavailable(false);
+        setDiscoverError(sentenceFor(result.error));
+        setDiscovered([]);
+        return;
+      }
+      const rows = Array.isArray(result.value) ? result.value : [];
+      setDiscoverUnavailable(false);
+      setDiscoverError(null);
+      setDiscovered(rows);
+      if (announce) {
+        setMessage(`Found ${rows.length} Hermes Desktop profile(s).`);
+      }
+    } catch (err) {
+      setDiscoverUnavailable(true);
+      setDiscovered([]);
+      setDiscoverError(null);
+      if (announce) setError(sentenceFor(err));
+    } finally {
+      setScanning(false);
+    }
+  }, []);
+
+  const loadMcpAgents = useCallback(async () => {
+    setMcpLoading(true);
     try {
       const result = await api().connectedAgentsList();
-      setAgents(result.ok ? result.value : []);
+      setMcpAgents(result.ok ? result.value : []);
     } catch {
-      setAgents([]);
+      setMcpAgents([]);
     }
     // The unused-invite list is separate: it lives in userData, not the vault.
     try {
@@ -93,17 +170,106 @@ export function PersonnelStudio() {
     } catch {
       setUnusedInvites([]);
     } finally {
-      setAgentsLoading(false);
+      setMcpLoading(false);
     }
   }, []);
 
+  const refreshHarnesses = companion?.refreshHarnesses;
+  /**
+   * Detect on mount, and again whenever the open vault changes: the binding, the
+   * installed profiles and their `usedBy` vaults are all answers about one vault,
+   * so a vault switch is a new question rather than the same one.
+   */
   useEffect(() => {
-    void loadHires();
-  }, [loadHires]);
+    void scanHermes();
+    void readVaultAgents();
+    void refreshHarnesses?.();
+  }, [scanHermes, readVaultAgents, refreshHarnesses, vaultId]);
 
   useEffect(() => {
-    void loadAgents();
-  }, [loadAgents]);
+    void loadMcpAgents();
+  }, [loadMcpAgents]);
+
+  /**
+   * Add a Hermes profile to this vault — a fresh agent the companion seeds, or
+   * an installed one explicitly reused.
+   *
+   * Binding is not activation: main keeps the vault's harness, so the sentence
+   * says what happened and leaves answering to the card's own Use now.
+   */
+  const addAgent = useCallback(
+    async (input: VaultAgentAddInput) => {
+      setBusyId(input.mode === "fresh" ? "create" : `add:${input.profile}`);
+      setError(null);
+      setMessage(null);
+      try {
+        const result = await api().vaultAgentsAddHermes(input);
+        if (!result.ok) {
+          setError(sentenceFor(result.error));
+          return;
+        }
+        // The dock's pill list and Settings → Hermes read the same binding, and
+        // the discovery list is a question about what is NOT in the vault yet.
+        await companion?.refreshHarnesses();
+        await readVaultAgents();
+        await scanHermes();
+        setMessage(
+          input.mode === "fresh"
+            ? "A new Hermes agent was created for this vault. Use now to make it the agent here."
+            : `${input.profile} was added to this vault. Use now to make it the agent here.`,
+        );
+      } catch (err) {
+        setError(sentenceFor(err));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [companion, readVaultAgents, scanHermes],
+  );
+
+  const removeAgent = useCallback(
+    async (profile: string) => {
+      setBusyId(`remove:${profile}`);
+      setError(null);
+      setMessage(null);
+      try {
+        const result = await api().vaultAgentsRemoveHermes(profile);
+        if (!result.ok) {
+          setError(sentenceFor(result.error));
+          return;
+        }
+        await companion?.refreshHarnesses();
+        await readVaultAgents();
+        await scanHermes();
+        setMessage(`${profile} was removed from this vault.`);
+      } catch (err) {
+        setError(sentenceFor(err));
+      } finally {
+        setBusyId(null);
+        setPendingRemove(null);
+      }
+    },
+    [companion, readVaultAgents, scanHermes],
+  );
+
+  const useNow = useCallback(
+    async (id: string) => {
+      setBusyId(`use:${id}`);
+      setError(null);
+      setMessage(null);
+      try {
+        // The provider's signature names the two engine ids; main accepts the
+        // `hermes:<profile>` choices too, which is the cast the dock's own
+        // switcher makes for exactly this call.
+        await companion?.switchHarness(id as HarnessId);
+      } catch (err) {
+        setError(sentenceFor(err));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [companion],
+  );
 
   async function grant(
     agent: ConnectedAgent,
@@ -113,7 +279,7 @@ export function PersonnelStudio() {
       schedule?: boolean;
     },
   ) {
-    setBusyId(`agent:${agent.id}`);
+    setBusyId(`mcp:${agent.id}`);
     setError(null);
     setMessage(null);
     try {
@@ -123,7 +289,7 @@ export function PersonnelStudio() {
         return;
       }
       setMessage(`Updated ${agent.name}.`);
-      await loadAgents();
+      await loadMcpAgents();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update agent access",
@@ -133,15 +299,15 @@ export function PersonnelStudio() {
     }
   }
 
-  function toggleDomain(agent: ConnectedAgent, slug: string, on: boolean) {
+  function toggleArea(agent: ConnectedAgent, slug: string, on: boolean) {
     const next = on
       ? [...agent.domainSlugs, slug]
-      : agent.domainSlugs.filter((s) => s !== slug);
+      : agent.domainSlugs.filter((entry) => entry !== slug);
     void grant(agent, { domainSlugs: next });
   }
 
   async function revoke(agent: ConnectedAgent) {
-    setBusyId(`agent:${agent.id}`);
+    setBusyId(`mcp:${agent.id}`);
     setError(null);
     setMessage(null);
     try {
@@ -151,7 +317,7 @@ export function PersonnelStudio() {
         return;
       }
       setMessage(`Revoked ${agent.name}.`);
-      await loadAgents();
+      await loadMcpAgents();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to revoke agent");
     } finally {
@@ -175,7 +341,7 @@ export function PersonnelStudio() {
         code: result.value.code,
         expiresAt: result.value.expiresAt,
       });
-      await loadAgents();
+      await loadMcpAgents();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to mint an invite");
     } finally {
@@ -184,8 +350,8 @@ export function PersonnelStudio() {
   }
 
   async function dropInvite(id: string) {
-    // Named by id. An invite that is already used, or unknown, comes back as
-    // a failure rather than a silent success — the code is still there.
+    // Named by id. An invite that is already used, or unknown, comes back as a
+    // failure rather than a silent success — the code is still there.
     setBusyId(`invite:${id}`);
     setError(null);
     setMessage(null);
@@ -197,7 +363,7 @@ export function PersonnelStudio() {
       }
       setInvite((prev) => (prev && prev.id === id ? null : prev));
       setMessage("Dropped the unused invite.");
-      await loadAgents();
+      await loadMcpAgents();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to drop the invite");
     } finally {
@@ -205,111 +371,103 @@ export function PersonnelStudio() {
     }
   }
 
-  async function scan() {
-    setScanning(true);
-    setError(null);
-    setMessage(null);
-    setDisconnected(false);
-    try {
-      const result = await api().hermesScanAgents();
-      if (!result.ok) {
-        const err = result.error;
-        const looksDisconnected =
-          /not set|not configured|timed out|could not reach|unreachable|gateway/i.test(
-            err,
-          );
-        setDisconnected(looksDisconnected);
-        setError(err);
-        setScanned([]);
-        return;
-      }
-      setScanned(result.value);
-      if (result.value.length === 0) {
-        setMessage("Scan complete — no agents found.");
-      } else {
-        setMessage(`Found ${result.value.length} agent(s).`);
-      }
-    } catch (err) {
-      setDisconnected(true);
-      setError(err instanceof Error ? err.message : "Network error scanning Hermes");
-      setScanned([]);
-    } finally {
-      setScanning(false);
-    }
-  }
-
-  async function hire(agent: ScannedAgent) {
-    setBusyId(`hire:${agent.id}`);
-    setError(null);
-    setMessage(null);
-    try {
-      const result = await api().agentsHire({
-        hermesAgentId: agent.id,
-        name: agent.name,
-        domainSlug: lensSlug(lens),
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setMessage(`Hired ${agent.name}.`);
-      setScanned((prev) => prev.filter((a) => a.id !== agent.id));
-      await loadHires();
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to hire agent");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function dismiss(hireRow: AgentHire) {
-    setBusyId(`dismiss:${hireRow.id}`);
-    setError(null);
-    setMessage(null);
-    try {
-      const result = await api().agentsDismiss(hireRow.id);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setMessage(`Dismissed ${hireRow.name}.`);
-      await loadHires();
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to dismiss agent");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  const visibleHires = hires.filter((h) =>
-    recordVisible(lens, h.domainSlug),
+  const studioAgents = agentsContext?.agents ?? [];
+  // The agent answering is offered first: at a lens narrower than "every area" a
+  // hidden agent is still listed (it is in this vault), just ordered after the
+  // ones this area offers.
+  const orderedAgents = [...studioAgents].sort(
+    (a, b) => Number(b.visible) - Number(a.visible),
   );
-  const hiredAgentIds = new Set(hires.map((h) => h.hermesAgentId));
+  const saving = agentsContext?.saving ?? false;
+  const answeringId = companion?.harness ?? null;
+
+  const vaultProfiles = profileNamesOf(vaultState, studioAgents);
+  const detected = (discovered ?? []).filter(
+    (profile) => !vaultProfiles.has(profile.name),
+  );
+
+  function saveScopes(next: AgentEntry[]) {
+    const scopes: AgentScope[] = next.map((agent) => ({
+      agentId: agent.id,
+      domains: agent.domains,
+      defaultFor: agent.defaultFor,
+    }));
+    void agentsContext?.setScopes(scopes);
+  }
+
+  function setDomains(agent: AgentEntry, nextDomains: string[]) {
+    // A default that is no longer shown is not a default: prune it with the
+    // visibility change rather than leaving a rule that can never fire.
+    const defaultFor = agent.defaultFor.filter((slug) =>
+      nextDomains.includes(slug),
+    );
+    saveScopes(
+      studioAgents.map((row) =>
+        row.id === agent.id ? { ...row, domains: nextDomains, defaultFor } : row,
+      ),
+    );
+  }
+
+  function toggleShown(agent: AgentEntry, slug: string) {
+    // No area named is the "All areas" chip: the escape from the list, written
+    // as the empty list rather than as a member of it.
+    if (slug === "") {
+      setDomains(agent, []);
+      return;
+    }
+    if (agent.domains.length === 0) {
+      // From "every area" into a narrow list: start at this area.
+      setDomains(agent, [slug]);
+      return;
+    }
+    const next = agent.domains.includes(slug)
+      ? agent.domains.filter((entry) => entry !== slug)
+      : [...agent.domains, slug];
+    // Off the last area is "every area" again, which is what the All areas chip
+    // then lights to say.
+    setDomains(agent, next);
+  }
+
+  function toggleDefault(agent: AgentEntry, slug: string) {
+    const defaultFor = agent.defaultFor.includes(slug)
+      ? agent.defaultFor.filter((entry) => entry !== slug)
+      : [...agent.defaultFor, slug];
+    saveScopes(
+      studioAgents.map((row) =>
+        row.id === agent.id ? { ...row, defaultFor } : row,
+      ),
+    );
+  }
+
+  const busy = busyId !== null;
 
   return (
     <div className="personnel-studio">
       <header className="personnel-studio__header">
         <WingEyebrow page="Agents" />
         <h1 className="stub-page__title">Agents</h1>
-        <p className="stub-page__desc muted">
-          The companion, the agents connected over MCP, and the Hermes agents you
-          have hired.
+        <p className="personnel-studio__desc muted">
+          Detect your Hermes Desktop agents, add them to this vault, assign
+          areas, and manage pictures.
         </p>
+        <div className="personnel-studio__section-actions">
+          <Button to="/settings?tab=hermes" variant="outline">
+            Settings → Hermes
+          </Button>
+          <Button
+            variant="primary"
+            data-testid="agents-scan-btn"
+            disabled={scanning}
+            onClick={() => void scanHermes({ announce: true })}
+          >
+            {scanning ? "Scanning…" : "Scan Hermes agents"}
+          </Button>
+        </div>
       </header>
 
       {error ? (
         <p className="form-error" role="alert">
           {error}
-          {disconnected ? (
-            <>
-              {" "}
-              <Link to="/settings" className="personnel-studio__link">
-                Open Settings →
-              </Link>
-            </>
-          ) : null}
         </p>
       ) : null}
       {message ? (
@@ -318,314 +476,829 @@ export function PersonnelStudio() {
         </p>
       ) : null}
 
-      {disconnected ? (
+      {discoverUnavailable ? (
         <div className="personnel-studio__banner" role="status">
           <p className="muted">
-            Hermes is unreachable. Configure the gateway base URL and API key in
-            Settings, then try scanning again.
+            This page cannot read the Hermes Desktop profiles. Open it in the
+            app — Settings still lists the agents this vault holds.
           </p>
-          <Link to="/settings" className="btn btn-primary">
+          <Button to="/settings?tab=hermes" variant="outline">
             Go to Settings
-          </Link>
+          </Button>
         </div>
       ) : null}
 
-      <div className="personnel-studio__layout">
-      <div className="personnel-studio__main">
-      {/* KAR-70: the companion is pre-paired and keeps the whole vault. It has
-          no domain editor, no Write or Schedule switch, and no revoke — there is
-          nothing to grant it that it does not already have. */}
-      <section className="personnel-studio__section">
+      {/* —— 1. In LifeQuest: this vault's own roster —— */}
+      <section className="personnel-studio__section" data-testid="agents-in-lifequest">
         <div className="personnel-studio__section-head">
-          <h2 className="personnel-studio__section-title">Companion</h2>
+          <h2 className="personnel-studio__section-title">In LifeQuest</h2>
         </div>
-        <ul className="personnel-studio__list">
-          <li className="personnel-card">
-            <div className="personnel-card__body">
-              <strong className="personnel-card__name">Hermes</strong>
-              <p className="personnel-card__meta muted">
-                Full access · this vault
+        <p className="personnel-studio__section-note">
+          Every agent added to this vault. A lit chip is an area the agent is
+          offered in; no chip lit means every area.
+          {lensAreaName ? ` You are in ${lensAreaName}, so its agents are listed first.` : ""}
+        </p>
+
+        {!agentsContext ? (
+          <p className="personnel-studio__empty">
+            The agent list is not available on this page.
+          </p>
+        ) : orderedAgents.length === 0 ? (
+          <div className="agents-grid">
+            <article className="agent-card agent-card--empty">
+              <p className="agent-card__blurb">
+                No agents in this vault yet. Add one from the list below.
               </p>
-            </div>
-          </li>
-        </ul>
+            </article>
+          </div>
+        ) : (
+          <div className="agents-grid">
+            {orderedAgents.map((agent) => (
+              <AgentCard
+                key={agent.id}
+                agent={agent}
+                areas={liveAreas}
+                answering={agent.active || agent.id === answeringId}
+                switching={companion?.switching === agent.id}
+                saving={saving}
+                busy={busy}
+                sharedWith={sharedProfilesOf(agent, discovered, vaultState)}
+                onToggleShown={toggleShown}
+                onToggleDefault={toggleDefault}
+                onUseNow={(id) => void useNow(id)}
+                onRemove={(profile) => {
+                  setError(null);
+                  setMessage(null);
+                  setPendingRemove(profile);
+                }}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
-      <section className="personnel-studio__section">
+      {/* —— 2. Detected in Hermes Desktop: candidates, not members —— */}
+      <section className="personnel-studio__section" data-testid="agents-detected">
         <div className="personnel-studio__section-head">
-          <h2 className="personnel-studio__section-title">Connected agents</h2>
+          <h2 className="personnel-studio__section-title">
+            Detected in Hermes Desktop
+          </h2>
           <div className="personnel-studio__section-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void loadAgents()}
-              disabled={agentsLoading}
+            <Button
+              variant="primary"
+              data-testid="agents-create-fresh"
+              disabled={busy}
+              onClick={() => void addAgent({ mode: "fresh" })}
             >
-              Refresh
-            </button>
+              Create new Hermes agent
+            </Button>
           </div>
         </div>
+        <p className="personnel-studio__section-note">
+          The Hermes Desktop profiles installed on this machine that this vault
+          does not hold. Memory, skills and knowledge travel with a profile, so a
+          reused one is shared with every vault it already works on.
+        </p>
 
-        {unusedInvites.length > 0 ? (
-          <div className="personnel-studio__invites">
-            <h3 className="personnel-studio__section-subtitle muted">
-              Unused invites
-            </h3>
-            <ul className="personnel-studio__list">
-              {unusedInvites.map((row) => (
-                <li key={row.id} className="personnel-card">
-                  <div className="personnel-card__body">
-                    <p className="personnel-card__meta muted">
-                      expires {new Date(row.expiresAt).toLocaleString()}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={busyId === `invite:${row.id}`}
-                    onClick={() => void dropInvite(row.id)}
-                  >
-                    {busyId === `invite:${row.id}` ? "…" : "Drop"}
-                  </button>
-                </li>
+        {discoverError ? (
+          <p className="form-error" role="alert">
+            {discoverError}
+          </p>
+        ) : null}
+
+        {discovered === null ? (
+          <p className="personnel-studio__empty" role="status">
+            Reading the Hermes Desktop profiles on this machine…
+          </p>
+        ) : !discoverUnavailable && detected.length === 0 ? (
+          <p className="personnel-studio__empty">
+            {discovered.length === 0
+              ? "No Hermes Desktop profiles were found on this machine."
+              : "Every profile found on this machine is already in this vault."}
+          </p>
+        ) : !discoverUnavailable ? (
+          <div className="agent-discover">
+            <div className="agent-discover__head">
+              <p className="personnel-studio__section-note">
+                {detected.length} profile{detected.length === 1 ? "" : "s"} not in
+                this vault.
+              </p>
+            </div>
+            <div className="agent-discover__grid">
+              {detected.map((profile) => (
+                <DetectedCard
+                  key={profile.name}
+                  profile={profile}
+                  vaultId={vaultState?.vaultId ?? null}
+                  busy={busyId === `add:${profile.name}`}
+                  disabled={busy}
+                  onAdd={(name) =>
+                    void addAgent({ mode: "existing", profile: name })
+                  }
+                />
               ))}
-            </ul>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* —— 3. External MCP agents: a register of grants —— */}
+      <section className="personnel-studio__section" data-testid="agents-mcp">
+        <div className="personnel-studio__section-head">
+          <h2 className="personnel-studio__section-title">
+            External MCP agents
+          </h2>
+          <div className="personnel-studio__section-actions">
+            <Button
+              variant="outline"
+              disabled={mcpLoading}
+              onClick={() => void loadMcpAgents()}
+            >
+              Refresh
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busyId === "invite"}
+              onClick={() => void mint()}
+            >
+              {busyId === "invite" ? "Minting…" : "Invite an agent"}
+            </Button>
+          </div>
+        </div>
+        <p className="personnel-studio__section-note">
+          Agents paired over MCP. A caller is approved in Decisions; the grants
+          below say what it may read, write and schedule while it is here.
+        </p>
+
+        {invite ? (
+          <div
+            className="personnel-studio__invite"
+            role="status"
+            data-page-context="ignore"
+          >
+            <p className="muted">
+              Send this code to the agent. It is shown once and expires{" "}
+              {new Date(invite.expiresAt).toLocaleString()}.
+            </p>
+            <code className="personnel-studio__code">{invite.code}</code>
+            <div className="personnel-studio__section-actions">
+              <Button
+                variant="outline"
+                destructive
+                disabled={busyId === `invite:${invite.id}`}
+                onClick={() => void dropInvite(invite.id)}
+              >
+                Drop
+              </Button>
+            </div>
           </div>
         ) : null}
 
-        {agentsLoading ? (
-          <p className="muted">Loading connected agents…</p>
-        ) : agents.length === 0 ? (
-          <p className="muted personnel-studio__empty">
+        {mcpLoading ? (
+          <p className="personnel-studio__empty">Loading connected agents…</p>
+        ) : mcpAgents.length === 0 && unusedInvites.length === 0 ? (
+          <p className="personnel-studio__empty">
             No connected agents. Invite one, or open the local door with a new
             bearer and a name to file a pairing Decision.
           </p>
         ) : (
-          <ul className="personnel-studio__list">
-            {agents.map((agent) => (
-              <li key={agent.id} className="personnel-card">
-                <div className="personnel-card__body">
-                  <strong className="personnel-card__name">{agent.name}</strong>
-                  <p className="personnel-card__meta muted">
+          <div className="agent-mcp">
+            {mcpAgents.map((agent) => (
+              <div
+                key={agent.id}
+                className={
+                  agent.status === "pending"
+                    ? "agent-mcp__row agent-mcp__row--pending"
+                    : "agent-mcp__row"
+                }
+                data-testid={`mcp-agent-${agent.id}`}
+              >
+                <div className="agent-mcp__body">
+                  <div className="agent-mcp__head">
+                    <span className="agent-mcp__name">{agent.name}</span>
+                    <span className={statusClassOf(agent.status)}>
+                      {statusLabelOf(agent.status)}
+                    </span>
+                  </div>
+                  <p className="agent-mcp__meta">
                     {agent.fingerprint} · {agent.door} door
                   </p>
 
                   {agent.status === "pending" ? (
                     // The pairing Decision in Decisions is where a caller's
-                    // approval happens. There is deliberately no approve
-                    // control on this row.
-                    <p className="personnel-card__meta">Waiting for approval</p>
+                    // approval happens. There is deliberately no approve control
+                    // on this row.
+                    <p className="agent-mcp__meta">Waiting for approval</p>
                   ) : (
-                    <>
-                      <fieldset className="personnel-studio__domains">
-                        <legend className="muted">Areas</legend>
-                        {liveDomains.length === 0 ? (
-                          <p className="muted">No live areas.</p>
+                    <div className="agent-mcp__grants">
+                      <fieldset className="agent-mcp__areas">
+                        <legend className="agent-mcp__legend">Areas</legend>
+                        {liveAreas.length === 0 ? (
+                          <span className="agent-mcp__meta">No live areas.</span>
                         ) : (
-                          liveDomains.map((d) => (
+                          liveAreas.map((area) => (
                             <label
-                              key={d.slug}
-                              className="personnel-studio__check"
+                              key={area.slug}
+                              className="agent-mcp__check"
                             >
                               <input
                                 type="checkbox"
-                                checked={agent.domainSlugs.includes(d.slug)}
-                                disabled={busyId === `agent:${agent.id}`}
-                                onChange={(e) =>
-                                  toggleDomain(agent, d.slug, e.target.checked)
+                                checked={agent.domainSlugs.includes(area.slug)}
+                                disabled={busyId === `mcp:${agent.id}`}
+                                onChange={(event) =>
+                                  toggleArea(
+                                    agent,
+                                    area.slug,
+                                    event.target.checked,
+                                  )
                                 }
                               />
-                              <span>{d.meta.name}</span>
+                              <span>{area.meta.name}</span>
                             </label>
                           ))
                         )}
                       </fieldset>
 
-                      <label className="personnel-studio__switch">
-                        <input
-                          type="checkbox"
+                      <div className="agent-mcp__switch">
+                        <Toggle
                           checked={agent.access === "write"}
-                          disabled={busyId === `agent:${agent.id}`}
-                          onChange={(e) =>
-                            void grant(agent, {
-                              access: e.target.checked ? "write" : "read",
-                            })
+                          label={`${agent.name}: allow writes`}
+                          caption="Write"
+                          disabled={busyId === `mcp:${agent.id}`}
+                          onChange={(next) =>
+                            void grant(agent, { access: next ? "write" : "read" })
                           }
                         />
-                        <span>Write</span>
-                      </label>
+                      </div>
 
-                      <label className="personnel-studio__switch">
-                        <input
-                          type="checkbox"
+                      <div className="agent-mcp__switch">
+                        <Toggle
                           checked={agent.schedule}
-                          disabled={busyId === `agent:${agent.id}`}
-                          onChange={(e) =>
-                            void grant(agent, { schedule: e.target.checked })
+                          label={`${agent.name}: allow scheduling`}
+                          caption="Schedule"
+                          disabled={busyId === `mcp:${agent.id}`}
+                          onChange={(next) =>
+                            void grant(agent, { schedule: next })
                           }
                         />
-                        <span>Schedule</span>
-                      </label>
-                    </>
+                      </div>
+                    </div>
                   )}
                 </div>
 
-                {agent.status === "active" ? (
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={busyId === `agent:${agent.id}`}
-                    onClick={() => void revoke(agent)}
-                  >
-                    {busyId === `agent:${agent.id}` ? "…" : "Revoke"}
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="personnel-studio__section">
-        <div className="personnel-studio__section-head">
-          <h2 className="personnel-studio__section-title">Active hires</h2>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void loadHires()}
-            disabled={hiresLoading}
-          >
-            Refresh
-          </button>
-        </div>
-
-        {hiresLoading ? (
-          <p className="muted">Loading hires…</p>
-        ) : visibleHires.length === 0 ? (
-          <p className="muted personnel-studio__empty">
-            No active agents. Scan Hermes and hire someone to get started.
-          </p>
-        ) : (
-          <ul className="personnel-studio__list">
-            {visibleHires.map((h) => {
-              const domain = domainName(h.domainSlug);
-              return (
-                <li key={h.id} className="personnel-card">
-                  <div className="personnel-card__body">
-                    <strong className="personnel-card__name">{h.name}</strong>
-                    {h.roleLabel ? (
-                      <span className="personnel-card__role muted">
-                        {" "}
-                        · {h.roleLabel}
-                      </span>
-                    ) : null}
-                    <p className="personnel-card__meta muted">
-                      {h.hermesAgentId}
-                      {domain ? ` · ${domain}` : ""}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={busyId === `dismiss:${h.id}`}
-                    onClick={() => void dismiss(h)}
-                  >
-                    {busyId === `dismiss:${h.id}` ? "…" : "Dismiss"}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-      </div>
-      <aside className="personnel-studio__rail">
-        <section className="personnel-studio__section">
-          <div className="personnel-studio__section-head">
-            <h2 className="personnel-studio__section-title">Invite</h2>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void mint()}
-              disabled={busyId === "invite"}
-            >
-              {busyId === "invite" ? "…" : "Invite an agent"}
-            </button>
-          </div>
-          {invite ? (
-            <div
-              className="personnel-studio__invite"
-              role="status"
-              data-page-context="ignore"
-            >
-              <p className="muted">
-                Send this code to the agent. It is shown once and expires{" "}
-                {new Date(invite.expiresAt).toLocaleString()}.
-              </p>
-              <code className="personnel-studio__code">{invite.code}</code>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void dropInvite(invite.id)}
-                disabled={busyId === `invite:${invite.id}`}
-              >
-                Drop
-              </button>
-            </div>
-          ) : (
-            <p className="muted personnel-studio__empty">
-              A one-time code appears here. Pairing is approved in Decisions.
-            </p>
-          )}
-        </section>
-        <section className="personnel-studio__section">
-          <div className="personnel-studio__section-head">
-            <h2 className="personnel-studio__section-title">Scan</h2>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void scan()}
-              disabled={scanning}
-            >
-              {scanning ? "Scanning…" : "Scan Hermes agents"}
-            </button>
-          </div>
-          {scanned.length === 0 ? (
-            <p className="muted personnel-studio__empty">
-              {scanning
-                ? "Probing Hermes…"
-                : "No scan results yet. Run a scan to list available agents."}
-            </p>
-          ) : (
-            <ul className="personnel-studio__list">
-              {scanned.map((agent) => {
-                const alreadyHired = hiredAgentIds.has(agent.id);
-                return (
-                  <li key={agent.id} className="personnel-card">
-                    <div className="personnel-card__body">
-                      <strong className="personnel-card__name">{agent.name}</strong>
-                      <p className="personnel-card__meta muted">{agent.id}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={alreadyHired || busyId === `hire:${agent.id}`}
-                      onClick={() => void hire(agent)}
+                <div className="agent-mcp__actions">
+                  {agent.status === "active" ? (
+                    <Button
+                      variant="outline"
+                      destructive
+                      disabled={busyId === `mcp:${agent.id}`}
+                      onClick={() => void revoke(agent)}
                     >
-                      {alreadyHired
-                        ? "Hired"
-                        : busyId === `hire:${agent.id}`
-                          ? "…"
-                          : "Hire"}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </aside>
-      </div>
+                      {busyId === `mcp:${agent.id}` ? "…" : "Revoke"}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+
+            {unusedInvites.map((row) => (
+              <div key={row.id} className="agent-mcp__row">
+                <div className="agent-mcp__body">
+                  <div className="agent-mcp__head">
+                    <span className="agent-mcp__name">Unused invite</span>
+                    <span className="agent-card__status">Not used yet</span>
+                  </div>
+                  <p className="agent-mcp__meta">
+                    expires {new Date(row.expiresAt).toLocaleString()}
+                  </p>
+                </div>
+                <div className="agent-mcp__actions">
+                  <Button
+                    variant="outline"
+                    destructive
+                    disabled={busyId === `invite:${row.id}`}
+                    onClick={() => void dropInvite(row.id)}
+                  >
+                    {busyId === `invite:${row.id}` ? "…" : "Drop"}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title="Remove this agent from the vault?"
+        message={
+          pendingRemove
+            ? `${pendingRemove} stops being offered here. Its Hermes Desktop profile, chats, memory and skills stay on this machine, and its other vaults are untouched.`
+            : ""
+        }
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => {
+          if (pendingRemove) void removeAgent(pendingRemove);
+        }}
+        onCancel={() => setPendingRemove(null)}
+      />
     </div>
   );
+}
+
+/**
+ * One agent this vault holds.
+ *
+ * The picture is a control: pressing the disc opens the picker, and the three
+ * picture sources resolve in `AgentMark`'s order — a LifeQuest choice, then the
+ * Hermes Desktop picture, then the shipped mark. The card never names a source
+ * it cannot prove, so the meta line reads the same stores the disc does.
+ */
+function AgentCard({
+  agent,
+  areas,
+  answering,
+  switching,
+  saving,
+  busy,
+  sharedWith,
+  onToggleShown,
+  onToggleDefault,
+  onUseNow,
+  onRemove,
+}: {
+  agent: AgentEntry;
+  areas: { slug: string; meta: { name: string } }[];
+  answering: boolean;
+  switching: boolean;
+  saving: boolean;
+  busy: boolean;
+  sharedWith: { vaultId: string; vaultName: string }[];
+  onToggleShown: (agent: AgentEntry, slug: string) => void;
+  onToggleDefault: (agent: AgentEntry, slug: string) => void;
+  onUseNow: (id: string) => void;
+  onRemove: (profile: string) => void;
+}) {
+  const customAvatar = useAgentAvatar(agent.id);
+  const hermesAvatar = useHermesDefaultAvatar(agent.id);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pulling, setPulling] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const profile =
+    agent.profile ??
+    (agent.id.startsWith("hermes:") ? agent.id.slice("hermes:".length) : null);
+  const isHermesProfile = profile !== null;
+  // "Shown in" empty means every area, so the default list is every area too.
+  const shownAreas =
+    agent.domains.length === 0
+      ? areas
+      : areas.filter((area) => agent.domains.includes(area.slug));
+  const pictureSource = customAvatar
+    ? "Custom picture"
+    : hermesAvatar || agent.avatarDataUrl
+      ? "Hermes Desktop picture"
+      : "Default mark";
+  const badge = answering
+    ? { text: "Answering", cls: "agent-card__status agent-card__status--active" }
+    : !isHermesProfile
+      ? { text: "Built-in", cls: "agent-card__status" }
+      : { text: "Ready", cls: "agent-card__status" };
+
+  async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Clear the input so picking the same file again still triggers onChange.
+    event.target.value = "";
+    if (!file) return;
+    setFailed(false);
+    setNotice(null);
+    const result = await prepareAgentAvatarFile(file);
+    if (!result.ok) {
+      setFailed(true);
+      setNotice(result.error);
+      return;
+    }
+    writeAgentAvatar(agent.id, result.dataUrl);
+    setNotice("Picture saved.");
+  }
+
+  /**
+   * Copy the Hermes Desktop picture into this vault's picture store.
+   *
+   * The copy is bounded exactly like a picked file, so a 2000px portrait cannot
+   * spend the origin's storage on one round face; a profile with no picture in
+   * Hermes Desktop says so instead of clearing the one the agent wears.
+   */
+  async function pullFromHermes() {
+    if (!profile) return;
+    setPulling(true);
+    setFailed(false);
+    setNotice(null);
+    try {
+      const result = await api().hermesProfileAvatar(profile);
+      if (!result.ok) {
+        setFailed(true);
+        setNotice(sentenceFor(result.error));
+        return;
+      }
+      if (!result.value) {
+        setFailed(true);
+        setNotice(`Hermes Desktop has no picture for ${profile}.`);
+        return;
+      }
+      const prepared = await prepareAgentAvatarDataUrl(result.value);
+      if (!prepared.ok) {
+        setFailed(true);
+        setNotice(prepared.error);
+        return;
+      }
+      writeAgentAvatar(agent.id, prepared.dataUrl);
+      setNotice(`Pulled the Hermes Desktop picture for ${profile}.`);
+    } catch (err) {
+      setFailed(true);
+      setNotice(sentenceFor(err));
+    } finally {
+      setPulling(false);
+    }
+  }
+
+  return (
+    <article
+      className={answering ? "agent-card agent-card--active" : "agent-card"}
+      data-testid={`agent-card-${agent.id}`}
+      data-shown={agent.visible ? "true" : "false"}
+      data-answering={answering ? "true" : "false"}
+    >
+      <div className="agent-card__head">
+        <button
+          type="button"
+          className="agent-card__avatar-btn"
+          aria-label={`${agent.name}: change picture`}
+          data-testid={`agent-avatar-pick-${agent.id}`}
+          onClick={() => fileRef.current?.click()}
+        >
+          <span className="agent-card__avatar">
+            <AgentMark
+              id={agent.id}
+              name={agent.name}
+              fallbackAvatarUrl={agent.avatarDataUrl ?? null}
+              className=""
+            />
+          </span>
+        </button>
+
+        <div className="agent-card__names">
+          <span
+            className={agent.visible ? "agent-card__name" : "agent-card__name muted"}
+          >
+            {agent.name}
+          </span>
+          <p className="agent-card__meta">
+            {agent.id} · {pictureSource}
+          </p>
+        </div>
+
+        <span className={badge.cls}>{badge.text}</span>
+      </div>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="visually-hidden"
+        tabIndex={-1}
+        aria-label={`${agent.name}: choose profile picture`}
+        data-testid={`agent-avatar-input-${agent.id}`}
+        onChange={(event) => void onFileChange(event)}
+      />
+
+      {sharedWith.length > 0 ? (
+        <p className="agent-card__blurb" role="alert">
+          <AlertTriangle size={12} aria-hidden /> Also used by{" "}
+          {namesOf(sharedWith)}. Memory, skills and knowledge are shared between
+          those vaults and this one.
+        </p>
+      ) : null}
+
+      <div className="agent-card__group">
+        <span className="agent-card__label">Shown in</span>
+        <div className="agent-card__chips">
+          <button
+            type="button"
+            className={
+              agent.domains.length === 0 ? "agent-chip agent-chip--on" : "agent-chip"
+            }
+            aria-pressed={agent.domains.length === 0}
+            aria-label={`${agent.name}: all areas`}
+            data-testid={`agent-chip-all-${agent.id}`}
+            disabled={saving}
+            onClick={() => onToggleShown(agent, "")}
+          >
+            All areas
+          </button>
+          {areas.map((area) => (
+            <button
+              key={area.slug}
+              type="button"
+              className={
+                agent.domains.includes(area.slug)
+                  ? "agent-chip agent-chip--on"
+                  : "agent-chip"
+              }
+              aria-pressed={agent.domains.includes(area.slug)}
+              aria-label={`${agent.name}: ${area.meta.name}`}
+              data-testid={`agent-chip-${area.slug}-${agent.id}`}
+              disabled={saving}
+              onClick={() => onToggleShown(agent, area.slug)}
+            >
+              {area.meta.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="agent-card__group">
+        <span className="agent-card__label">Default in</span>
+        <div className="agent-card__chips">
+          {shownAreas.length === 0 ? (
+            <span className="agent-card__meta">No areas to default in yet.</span>
+          ) : (
+            shownAreas.map((area) => (
+              <button
+                key={area.slug}
+                type="button"
+                className={
+                  agent.defaultFor.includes(area.slug)
+                    ? "agent-chip agent-chip--on"
+                    : "agent-chip"
+                }
+                aria-pressed={agent.defaultFor.includes(area.slug)}
+                aria-label={`${agent.name}: default in ${area.meta.name}`}
+                data-testid={`agent-default-${area.slug}-${agent.id}`}
+                disabled={saving}
+                onClick={() => onToggleDefault(agent, area.slug)}
+              >
+                {area.meta.name}
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+
+      <div className="agent-card__actions">
+        <Button
+          variant="outline"
+          data-testid={`agent-avatar-choose-${agent.id}`}
+          onClick={() => fileRef.current?.click()}
+        >
+          <ImagePlus size={13} aria-hidden />
+          <span>{customAvatar ? "Change picture" : "Choose picture"}</span>
+        </Button>
+
+        {isHermesProfile ? (
+          <Button
+            variant="ghost"
+            data-testid={`agent-pull-avatar-${agent.id}`}
+            disabled={pulling}
+            onClick={() => void pullFromHermes()}
+          >
+            <Download size={13} aria-hidden />
+            <span>{pulling ? "Pulling…" : "Pull from Hermes"}</span>
+          </Button>
+        ) : null}
+
+        {customAvatar ? (
+          <Button
+            variant="ghost"
+            data-testid={`agent-avatar-reset-${agent.id}`}
+            onClick={() => {
+              setFailed(false);
+              setNotice(null);
+              clearAgentAvatar(agent.id);
+            }}
+          >
+            <RotateCcw size={13} aria-hidden />
+            <span>Reset</span>
+          </Button>
+        ) : null}
+
+        {answering ? null : (
+          <Button
+            variant="primary"
+            data-testid={`agent-use-${agent.id}`}
+            disabled={busy}
+            onClick={() => onUseNow(agent.id)}
+          >
+            {switching ? "Starting…" : "Use now"}
+          </Button>
+        )}
+
+        {isHermesProfile && profile ? (
+          <Button
+            variant="outline"
+            destructive
+            data-testid={`agent-remove-${agent.id}`}
+            disabled={busy}
+            onClick={() => onRemove(profile)}
+          >
+            Remove
+          </Button>
+        ) : null}
+      </div>
+
+      {notice ? (
+        <p
+          className={failed ? "form-error" : "form-message"}
+          role={failed ? "alert" : "status"}
+        >
+          {notice}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+/**
+ * One profile found on this machine and not in this vault.
+ *
+ * The shared-memory note is not a footnote: a profile with a non-empty `usedBy`
+ * says, before the button is pressed, which vaults would share its memory,
+ * skills and knowledge.
+ */
+function DetectedCard({
+  profile,
+  vaultId,
+  busy,
+  disabled,
+  onAdd,
+}: {
+  profile: VaultAgentProfile;
+  vaultId: string | null;
+  busy: boolean;
+  disabled: boolean;
+  onAdd: (profile: string) => void;
+}) {
+  const name = humanize(profile.name);
+  const sharedWith = otherVaults(profile.usedBy, vaultId);
+  const marks = [
+    profile.hasSoul ? "SOUL" : null,
+    profile.avatarDataUrl ? "Avatar found" : null,
+  ].filter((mark): mark is string => mark !== null);
+
+  return (
+    <div
+      className="agent-discover__card"
+      data-testid={`detected-agent-${profile.name}`}
+    >
+      <span className="agent-discover__avatar">
+        <AgentMark
+          id={`hermes:${profile.name}`}
+          name={name}
+          fallbackAvatarUrl={profile.avatarDataUrl}
+          className=""
+        />
+      </span>
+      <span className="agent-discover__names">
+        <span className="agent-discover__name">{name}</span>
+        <span className="agent-discover__id">
+          {profile.name}
+          {marks.length > 0 ? ` · ${marks.join(" · ")}` : ""}
+        </span>
+        {sharedWith.length > 0 ? (
+          <span
+            className="agent-discover__id"
+            role="alert"
+            data-testid={`detected-shared-${profile.name}`}
+          >
+            <AlertTriangle size={11} aria-hidden /> Also used by{" "}
+            {namesOf(sharedWith)}
+          </span>
+        ) : null}
+      </span>
+      <span className="agent-discover__actions">
+        <Button
+          variant="primary"
+          data-testid={`add-detected-${profile.name}`}
+          disabled={disabled}
+          onClick={() => onAdd(profile.name)}
+        >
+          {busy ? "Adding…" : "Add to LifeQuest"}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * KAR-70: an invite code, shown once at the mint that produced it. Only the id
+ * and the expiry survive that panel — the vault keeps a hash, so the code cannot
+ * be recovered afterwards.
+ */
+type MintedInvite = { id: string; code: string; expiresAt: string };
+
+/** An invite still waiting to be used. Never carries its code. */
+type UnusedInvite = { id: string; expiresAt: string };
+
+/** The Hermes profiles this vault holds, from the binding and the live list. */
+function profileNamesOf(
+  state: VaultAgentsState | null,
+  agents: AgentEntry[],
+): Set<string> {
+  const names = new Set<string>();
+  const binding = state?.binding;
+  for (const profile of binding?.hermesProfiles ?? []) names.add(profile);
+  if (binding?.hermesProfile) names.add(binding.hermesProfile);
+  // The live roster is the second witness: a binding that has not been re-read
+  // yet must not offer a profile that is already on a card.
+  for (const agent of agents) {
+    if (agent.id.startsWith("hermes:")) {
+      names.add(agent.id.slice("hermes:".length));
+    }
+  }
+  return names;
+}
+
+/** The vaults a Hermes profile shares its memory with, never including this one. */
+function sharedProfilesOf(
+  agent: AgentEntry,
+  discovered: VaultAgentProfile[] | null,
+  state: VaultAgentsState | null,
+): { vaultId: string; vaultName: string }[] {
+  if (!agent.id.startsWith("hermes:") || !discovered) return [];
+  const profile = agent.id.slice("hermes:".length);
+  const found = discovered.find((row) => row.name === profile);
+  if (!found) return [];
+  return otherVaults(found.usedBy, state?.vaultId ?? null);
+}
+
+/** The vaults other than this one, so a warning never names the open vault. */
+function otherVaults(
+  usedBy: VaultAgentProfile["usedBy"],
+  currentVaultId: string | null,
+): VaultAgentProfile["usedBy"] {
+  if (!currentVaultId) return usedBy;
+  return usedBy.filter((vault) => vault.vaultId !== currentVaultId);
+}
+
+/** "Beta", "Beta and Gamma", "Beta, Gamma and Delta". */
+function namesOf(usedBy: VaultAgentProfile["usedBy"]): string {
+  const names = usedBy.map((vault) => vault.vaultName);
+  if (names.length === 0) return "no other vault";
+  if (names.length === 1) return names[0]!;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** `night-coder` → `Night Coder`, so a profile id reads as a name. */
+function humanize(profile: string): string {
+  const words = profile
+    .replace(/[-_.]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return profile;
+  return words
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function statusLabelOf(status: ConnectedAgent["status"]): string {
+  if (status === "active") return "Active";
+  if (status === "pending") return "Pending";
+  if (status === "rejected") return "Rejected";
+  return "Revoked";
+}
+
+function statusClassOf(status: ConnectedAgent["status"]): string {
+  if (status === "active") return "agent-card__status agent-card__status--active";
+  if (status === "pending") return "agent-card__status agent-card__status--pending";
+  if (status === "rejected" || status === "revoked") {
+    return "agent-card__status agent-card__status--off";
+  }
+  return "agent-card__status";
+}
+
+/** A vault-agents answer, as opposed to a stub's `ok(null)`-shaped reply. */
+function isVaultAgentsState(value: unknown): value is VaultAgentsState {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<VaultAgentsState>;
+  return Boolean(
+    candidate.binding &&
+      typeof candidate.binding === "object" &&
+      Array.isArray(candidate.installedProfiles),
+  );
+}
+
+/** Every failure this page reports is a sentence, whatever came back. */
+function sentenceFor(err: unknown): string {
+  if (typeof err === "string" && err.trim()) {
+    const text = err.trim();
+    return /[.!?]$/.test(text) ? text : `${text}.`;
+  }
+  if (err instanceof Error && err.message.trim()) {
+    const text = err.message.trim();
+    return /[.!?]$/.test(text) ? text : `${text}.`;
+  }
+  return "The agent could not be changed.";
 }

@@ -1234,7 +1234,14 @@ export type AgentHire = {
   hermesAgentId: string;
   name: string;
   roleLabel: string | null;
+  /**
+   * The areas this agent works in. Kept beside `domainSlugs` because a hire
+   * written before an agent could hold more than one area has only this field,
+   * and every reader of the older shape would otherwise see nothing.
+   */
   domainSlug: string | null;
+  /** Every area this agent works in, deduplicated; `domainSlug` is the first. */
+  domainSlugs?: string[];
   status: "active" | "dismissed";
   createdAt: string;
   dismissedAt: string | null;
