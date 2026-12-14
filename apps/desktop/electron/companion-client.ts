@@ -1079,6 +1079,34 @@ export function formatMessageWhen(atMs: number | undefined, nowMs = Date.now()):
 }
 
 /**
+ * How much of a card's name may reach the prompt.
+ *
+ * A name is a name: the view schema already asks for one, not a sentence. But
+ * the title of a saved view is written by `save_view`, so the prompt cannot
+ * treat its length as the app's own choice. A bounded name keeps a hostile or
+ * merely careless title from crowding out the instruction it sits in.
+ */
+const CARD_NAME_MAX = 80;
+
+/**
+ * A card's name as a value, never as lines of instruction.
+ *
+ * The label is read off the card's heading, and a saved view's heading is its
+ * title — a field an agent's `save_view` can write. Spliced in raw, a title
+ * with a newline would put its own lines into the system prompt at instruction
+ * level: the same closing-marker failure `pageContextLine` defuses for the
+ * screen. Collapsing whitespace keeps the name on one line; JSON quoting then
+ * escapes any quote or control character in it, so the only text between the
+ * app's own words is a single quoted string.
+ */
+function cardNameValue(card: FocusedCardContext): string {
+  const oneLine = card.label.replace(/\s+/g, " ").trim();
+  const bounded =
+    oneLine.length > CARD_NAME_MAX ? `${oneLine.slice(0, CARD_NAME_MAX - 1)}…` : oneLine;
+  return JSON.stringify(bounded);
+}
+
+/**
  * One dashboard card, said in the terms that card can actually be changed in.
  *
  * The three kinds of card are changed three different ways, so one generic "a
@@ -1099,7 +1127,7 @@ function cardFacts(card: FocusedCardContext): string {
       : card.kind === "page"
         ? `(pinId "${card.pinId}", pageId "${card.pageId}", domainSlug "${card.domainSlug}")`
         : `(pinId "${card.pinId}", built-in card "${card.system}")`;
-  return `the card titled "${card.label}" on ${where} ${ids}`;
+  return `the card titled ${cardNameValue(card)} on ${where} ${ids}`;
 }
 
 /** How this kind of card is changed, in the words that are true for it. */
