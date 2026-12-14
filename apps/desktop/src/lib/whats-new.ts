@@ -85,6 +85,93 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.8": {
+    version: "0.4.8",
+    date: "2026-12-14T00:00:00Z",
+    deck: "Pages becomes a card-board catalog and reading-first canvas with sandboxed live HTML artifacts, Data is renamed Databases, and stale approvals and grant leaks are closed.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.8",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "Pages browses as a card board",
+            detail:
+              "Home → Pages opens as a full-width catalog of cards with clickable 16×16 pixel glyphs, block-type chips, Artifact and Kit badges, search, area filters, sort, Cards/List views, a Pinned/Recent strip and starter templates.",
+          },
+          {
+            icon: "sparkles",
+            title: "Sandboxed HTML artifacts run live",
+            detail:
+              "Pages can carry self-contained HTML, CSS and JavaScript blocks in a strict sandboxed iframe with no network or vault access, automatic live Forge/Nous theme tokens, optional read-only SQL queries and live previews inside Dashboard pins.",
+          },
+          {
+            icon: "notebook",
+            title: "The page canvas reads before it edits",
+            detail:
+              "A page opens in reading mode with inline Markdown editing, calm tabular sheets, themed charts and live artifacts, while Edit layout and a categorized + Add block picker handle binding and layout.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layers",
+            title: "Data is now Databases",
+            detail:
+              "The Home wing's Data page is renamed Databases so its name matches the tables it holds (the /data route stays the same).",
+          },
+          {
+            icon: "wand",
+            title: "The companion builds pages directly",
+            detail:
+              "Page creates and updates — including sandboxed HTML artifacts and script blocks — apply directly and name what was written, instead of queueing behind Decisions.",
+          },
+          {
+            icon: "rows",
+            title: "Past reviews and shelves ignore page zoom",
+            detail:
+              "The past-reviews column (now 10.5rem, capped Past reviews) and the Ideal State and Documents shelves keep the rail's size and position across every zoom step, and the Review cadence's eyebrow sits as the sheet's corner mark.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Stale Decisions refuse to overwrite newer edits",
+            detail:
+              "Approving a doctrine, library note or page Decision whose target changed after the proposal was filed now refuses cleanly and leaves the card pending instead of replacing your edits.",
+          },
+          {
+            icon: "shield",
+            title: "Library grants and metric summaries stay inside the area",
+            detail:
+              "Connected agents' Library tools are wired through the door with sourcePath refused and area visibility enforced on link and delete, and vault-scoped signal metrics narrow to the granted area.",
+          },
+          {
+            icon: "shield",
+            title: "Card titles stay data in the companion prompt",
+            detail:
+              "A saved view's title is collapsed to one line, length-bounded and JSON-quoted before entering the companion prompt, so hostile text cannot write prompt lines.",
+          },
+          {
+            icon: "wrench",
+            title: "Docs site links to root planning docs resolve to GitHub",
+            detail:
+              "Staged wiki links to root planning documents such as DESIGN.md rewrite to their GitHub URLs so strict wiki builds and deploys stay green.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.7": {
     version: "0.4.7",
     date: "2026-12-13T00:00:00Z",

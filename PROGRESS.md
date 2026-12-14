@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-13 · master `bebda295`
+Last updated: 2026-12-14 · master (`chore/release-0.4.8` branch during the bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,42 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.7**, tagged 2026-12-13 |
-| Released since | 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | `bebda295` (the 0.4.7 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.8**, tagged 2026-12-14 |
+| Released since | 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
+| Master | the 0.4.8 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.7 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.8 |
 
 ## Release history
+
+### 0.4.8 — 2026-12-14
+
+Pages is rebuilt as a card-board catalog and reading-first canvas with sandboxed live HTML
+artifacts. **Home → Pages** (`/pages`) opens as a full-width card grid with clickable 16×16
+monochrome pixel glyphs, block-type chips, **Artifact** and **Kit** badges, search, area chips,
+sort, Cards/List views, a **PINNED** / **RECENT** strip, collapsible **Area** sections under
+**Life**, and starter templates (**Blank canvas**, **Notes + goals**, **HTML artifact**). Opening
+a page at `/pages/:slug/:pageId` starts in reading mode — inline Markdown via
+`LiveMarkdownEditor`, calm sheets, themed charts and live artifacts — with **Edit layout** and a
+categorized **+ Add block** picker (**Content & Artifacts**, **Live Data**, **Life & Finance**).
+An **HTML artifact** block (`kind: "html"`) runs inside `<iframe sandbox="allow-scripts"
+srcdoc="...">` under `default-src 'none'` with automatic live Forge/Nous theme tokens, optional
+read-only SQL `querySource` injected into `window.LIFEQUEST_DATA`, and live compact previews
+inside Dashboard pin cards. Companion `create_page` and `update_page` calls apply directly and
+report what was written; **Home → Data** is renamed **Databases** (route `/data` unchanged).
+
+The past-reviews column (now `10.5rem`, capped **Past reviews**) and the Ideal State and
+Documents shelves ignore page zoom so they keep the rail's size and position across every zoom
+step, and the Review cadence's eyebrow sits as the sheet's corner mark (`Review / Weekly`).
+
+Fixed: approving a doctrine, library note or page Decision whose target changed after the
+proposal was filed now returns a retryable refusal and leaves the card pending instead of
+overwriting newer edits; connected agents' Library tools now dispatch over the MCP door with
+`sourcePath` refused on `create_asset` and grant visibility enforced on `link_area` and
+`delete_asset`; `get_metrics_summary` through a connected agent's door confines `signalScope:
+"vault"` metrics to the granted area; saved view titles are collapsed to one line, length-bounded
+and JSON-quoted before entering the companion prompt; and staged wiki links to root planning docs
+rewrite to GitHub so `mkdocs build --strict` deploys stay green.
 
 ### 0.4.7 — 2026-12-13
 
