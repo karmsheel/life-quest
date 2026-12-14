@@ -2301,7 +2301,7 @@ async function main() {
         JSON.stringify(homeAgain.wingRows?.map((row) => row.label)) ===
           JSON.stringify([
             "Dashboard",
-            "Data",
+            "Databases",
             "Pages",
             "Documents",
             "Agents",

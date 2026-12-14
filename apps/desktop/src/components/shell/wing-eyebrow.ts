@@ -23,7 +23,7 @@
 export type EyebrowPage =
   // Home
   | "Dashboard"
-  | "Data"
+  | "Databases"
   | "Pages"
   | "Documents"
   | "About Me"

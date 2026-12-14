@@ -11,14 +11,14 @@ locked like the other four, and the kit is installed into it once it is unlocked
 
 ## Where it lives
 
-- **Install**: **Home** wing → **Dashboard** or **Data**, right rail → **Finance**
+- **Install**: **Home** wing → **Dashboard** or **Databases**, **Data settings** → **Finance**
   card → **Install Finance kit**. Every finance page block also offers the same
   button when the kit is missing.
-- Ledgers: Home → **Data** (`/data`), **Life** or **Finance** lens; the seven
+- Ledgers: Home → **Databases** (`/data`), **Life** or **Finance** lens; the seven
   databases open at `/data/financial/<databaseId>`.
 - Starter pages: Home → **Pages** (`/pages`), **Finance** lens; each page opens
   at `/pages/financial/<pageId>`.
-- Rate and capture account: Home → **Data**, right rail — **Exchange rate**
+- Rate and capture account: Home → **Databases**, **Data settings** — **Exchange rate**
   and **Capture** panels.
 - **Receipts**: the chat dock composer's control row, at the bottom left, beside
   the add control.

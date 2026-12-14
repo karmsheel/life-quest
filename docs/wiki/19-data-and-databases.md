@@ -9,8 +9,8 @@ posts from an import until you accept it.
 
 ## Where it lives
 
-**Home** wing → **Data** (route `/data`). It opens in the centre pane as a page, with the
-grey eyebrow **Data** and the title **Databases**.
+**Home** wing → **Databases** (route `/data`). It opens in the centre pane as a board, with the
+grey eyebrow **Databases** and the title **Databases**.
 
 - The area lens in the window title bar filters the catalogue: **Life** shows every database in
   every live area, grouped into **Area** sections; an area lens shows that area's databases
@@ -61,7 +61,7 @@ The toolbar under the header is how you read a catalogue of fifty without scroll
 
 ### Create a database
 
-1. Open **Data** and choose **+ New database** in the header. With **Life** selected the dialog
+1. Open **Databases** and choose **+ New database** in the header. With **Life** selected the dialog
    asks only for a **Name** and creates into the base area; an area lens creates into that area.
    **+ New in *Area*** on a section head pre-selects that area.
 2. Type a **Name** and submit. The database is created empty with no columns and appears as a
