@@ -107,6 +107,7 @@ import ReviewPage from "@/pages/ReviewPage";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
+import { PageZoomProvider } from "@/state/PageZoomProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import { applyAppSkin } from "./apply-app-skin";
 import type { HermesSession } from "@/vite-env";
@@ -1729,16 +1730,22 @@ createRoot(root).render(
         <VaultProvider>
           <ChatDockProvider>
             <NavDockProvider>
-              <div className="app-root">
-                <WindowTitleBar />
-                <div className="app-root__body">
-                  <Routes>
-                    <Route element={<AppShell />}>
-                      <Route path="/review/:cadence" element={<ReviewPage />} />
-                    </Route>
-                  </Routes>
+              {/* The page's size is the app's, not the fixture's: the sheet wears
+                  `--page-zoom` from the provider above the shell, so a rig that
+                  wants to drive the zoom (and prove what does NOT move with it)
+                  has to mount the same provider the app does. */}
+              <PageZoomProvider>
+                <div className="app-root">
+                  <WindowTitleBar />
+                  <div className="app-root__body">
+                    <Routes>
+                      <Route element={<AppShell />}>
+                        <Route path="/review/:cadence" element={<ReviewPage />} />
+                      </Route>
+                    </Routes>
+                  </div>
                 </div>
-              </div>
+              </PageZoomProvider>
             </NavDockProvider>
           </ChatDockProvider>
         </VaultProvider>

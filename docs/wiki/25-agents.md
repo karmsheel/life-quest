@@ -148,7 +148,13 @@ memory is shared. The dock's agent switcher shows only the agents that vault has
   off, every write tool answers `FORBIDDEN`. A write is judged on the areas it
   names, not only the areas the record already sits in: re-tagging a library note
   onto an area outside the grant, or stripping its tags to none, answers
-  `FORBIDDEN` and files no Decision.
+  `FORBIDDEN` and files no Decision. The Library follows the same rule: an asset
+  tagged only with another area is invisible, so `update_asset`, `link_area` and
+  `delete_asset` answer `FORBIDDEN` for it.
+- **A connected agent imports bytes or a link, never a local path.** `create_asset`
+  accepts `bytesBase64` or `url`, and refuses `sourcePath` with `FORBIDDEN`: a
+  path argument would read any file on the operator's machine and copy it into
+  the vault. The companion keeps the path door for a file the operator hands it.
 - **Adding data applies at once**, for a connected agent exactly as for the
   companion: `create_database` and `insert_rows` write after the chat confirmation,
   and `upsert_row` without an id creates a row. Updating (`upsert_row` with an id),
@@ -185,7 +191,7 @@ Reads, inside its assigned areas: `get_doctrine`, `list_documents`,
 `list_decisions`, `list_goals`, `get_state`, `get_review`, `list_reviews`,
 `get_period_pack`, `run_script_block`, `preview_view`, `list_views`,
 `get_dashboard`, `list_projects`, `get_project`, `list_pages`, `get_page`,
-`list_signals`, `get_signal`.
+`list_signals`, `get_signal`, `list_assets`, `get_asset`.
 
 With **Schedule** on, additionally: `get_week`.
 
@@ -201,11 +207,13 @@ rather than landing on their own: `create_day_type`, `update_day_type`,
 With **Write** on, the writes that file a Decision: `update_document`,
 `create_library_document`, `create_goal`, `update_goal`, `delete_goal`,
 `create_project`, `update_project`, `close_project`, `upsert_row` (with an id),
-`delete_row`, `add_column`, `add_column_option`, `save_view`, `arrange_dashboard`.
+`delete_row`, `add_column`, `add_column_option`, `save_view`, `arrange_dashboard`,
+`delete_asset`.
 
 With **Write** on, the writes that apply immediately: `create_database`,
 `insert_rows`, `upsert_row` (without an id), `create_event`, `update_event`,
-`delete_event`, `apply_script_block`, `create_signal`, `mark_review_done`, and —
+`delete_event`, `apply_script_block`, `create_signal`, `mark_review_done`,
+`create_asset`, `update_asset`, `link_area`, and —
 with Financial assigned — `capture_transaction`, `undo_capture`,
 `correct_capture`.
 

@@ -193,7 +193,9 @@ const RAIL_GAP_MIN = 16;
 /** The index's column: 10.5rem while it is open, one toggle when it is folded. */
 const INDEX_GAP_MIN = 16;
 /** The mini sidebar's column: `--review-shelf-width` in the review stylesheet. */
-const SHELF_WIDTH = 13.5 * 16;
+const SHELF_WIDTH = 10.5 * 16;
+/** The folded column's flap: `width` on `.review-history-rail`. */
+const TAB_WIDTH = 1.55 * 16;
 const INDEX_WIDTH_MIN = 120;
 
 /** The rail's rows, in order: the life review first, then the live areas. */
@@ -972,6 +974,40 @@ function setHarness(win, expression) {
   return win.webContents.executeJavaScript(expression);
 }
 
+/**
+ * A real chord through the window's input pipeline.
+ *
+ * The page's size answers to `Ctrl` `+` / `-` / `0` as well as to the picker's
+ * stepper, and the chord is the same setting: it is driven here because a key
+ * needs no hit test, so the leg measures the zoom rather than the popover's
+ * layering.
+ */
+async function pressChord(win, keyCode, modifiers = []) {
+  await win.webContents.executeJavaScript(
+    `(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); return true; })()`,
+  );
+  // The keys follow the surface the pointer last touched, so the pointer is put
+  // on the page first: a pointer parked in the dock would resize the dock.
+  win.webContents.sendInputEvent({ type: "mouseMove", x: 900, y: 700 });
+  await frames(win);
+  win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+  await frames(win);
+  win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+  await frames(win);
+}
+
+/** The page's own size and the picker's readout, as the window holds them. */
+function pageZoomState(win) {
+  return win.webContents.executeJavaScript(`(() => {
+    const page = document.querySelector(".shell__page");
+    const readout = document.querySelector('[data-testid="layouts-zoom-value"]');
+    return {
+      pageZoom: page ? getComputedStyle(page).zoom : null,
+      readout: readout ? (readout.textContent || "").trim() : null,
+    };
+  })()`);
+}
+
 function frames(win) {
   return win.webContents.executeJavaScript(
     "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
@@ -990,6 +1026,57 @@ async function shot(win, name) {
 /** How many times a literal appears — the count, not a boolean. */
 function occurrences(haystack, needle) {
   return haystack.split(needle).length - 1;
+}
+
+/**
+ * The page's corner mark and the column it hangs over, as boxes: the eyebrow,
+ * the sheet's own box, the past-reviews column (or its flap when it is folded),
+ * the wing switcher the column is hung from, and the type sizes of the column's
+ * cap and rows. Read as boxes because every claim here is about where things
+ * sit, and a box is the only thing that reports rendered pixels — the stylesheet
+ * would say the same thing at 100% and at 150%.
+ */
+function cornerReport(win) {
+  return win.webContents.executeJavaScript(`(() => {
+    const box = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        left: Math.round(r.left),
+        top: Math.round(r.top),
+        right: Math.round(r.right),
+        bottom: Math.round(r.bottom),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      };
+    };
+    const size = (el) => {
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      return {
+        fontSize: Math.round(parseFloat(style.fontSize) * 100) / 100,
+        lineHeight: Math.round(parseFloat(style.lineHeight) * 100) / 100,
+        zoom: style.zoom,
+      };
+    };
+    const title = document.querySelector(".review-history__title");
+    const pageWrap = document.querySelector(".shell__page");
+    return {
+      eyebrow: box(document.querySelector('[data-testid="wing-eyebrow"]')),
+      inner: box(document.querySelector(".review-page-layout__inner")),
+      index: box(document.querySelector('[data-testid="review-history"]')),
+      title: box(document.querySelector(".review-page__title")),
+      tab: box(document.querySelector('[data-testid="review-history-tab"]')),
+      wings: box(document.querySelector(".nav-rail__wings")),
+      indexTitle: title ? (title.textContent || "").trim() : null,
+      // A cap whose name does not fit ellipsises: the column would be narrower
+      // than its own content, which is the one thing the narrowing must not do.
+      indexClipped: title ? title.scrollWidth > title.clientWidth + 1 : null,
+      capSize: size(title),
+      rowSize: size(document.querySelector(".review-history__row")),
+      pageZoom: pageWrap ? getComputedStyle(pageWrap).zoom : null,
+    };
+  })()`);
 }
 
 /**
@@ -1967,6 +2054,208 @@ async function main() {
   await shot(win, "review-document.png");
   await shot(win, "review-deck.png");
 
+  // ── 1b. the page's name is its corner mark ───────────────────────────────
+  // `Review / Weekly` stands in the sheet's own top-leading corner, the same
+  // distance from the top edge as from the leading one, clear above the
+  // past-reviews column that hangs off the rail below it. It used to open the
+  // reading column, which put it a sidebar's width in from the page's edge, and
+  // the column's cap named the wing rather than the list.
+  {
+    const corner = await cornerReport(win);
+    checks.corner = corner;
+    if (!corner.eyebrow || !corner.inner) {
+      failure("the page's eyebrow or the sheet's own box could not be measured");
+    } else {
+      const insetLeft = corner.eyebrow.left - corner.inner.left;
+      const insetTop = corner.eyebrow.top - corner.inner.top;
+      checks.cornerInsets = { insetLeft, insetTop };
+      if (Math.abs(insetLeft - insetTop) > 2) {
+        failure(
+          `the eyebrow is ${insetLeft}px from the leading edge and ${insetTop}px from the top — not equidistant from the corner`,
+        );
+      }
+      if (insetLeft < 8 || insetTop < 8) {
+        failure(
+          `the eyebrow is ${insetLeft}x${insetTop}px from the sheet's corner — it is not in the corner at all`,
+        );
+      }
+      if (corner.index && !(corner.eyebrow.bottom < corner.index.top)) {
+        failure(
+          `the eyebrow ends at ${corner.eyebrow.bottom}, on the past-reviews column that starts at ${corner.index.top}`,
+        );
+      }
+    }
+    if (corner.indexTitle !== "Past reviews") {
+      failure(
+        `the column's cap reads ${JSON.stringify(corner.indexTitle)}, not "Past reviews"`,
+      );
+    }
+    if (corner.indexClipped) {
+      failure("the column's cap is clipped: its own name does not fit the narrower column");
+    }
+  }
+
+  // ── 1c. the page's zoom leaves the sidebar where the rail put it ──────────
+  // The column is chrome hung off the rail, not part of the page, so the page's
+  // own zoom must move the page and leave it alone. The stepper is driven to its
+  // 150% end and the column is read back as the rail's numbers: it starts on the
+  // sheet's leading edge, keeps its width, its top and its type size, and its
+  // flap is the same width folded. The eyebrow is page furniture and does zoom,
+  // so it is claimed only to stay in its corner and clear of the column.
+  {
+    // The widest window the rig uses: at 150% a default 1440px sheet is under the
+    // 48rem the column needs beside the prose and the column would (correctly)
+    // stop being a column, so the immunity is measured where there is still a
+    // column to measure.
+    win.setContentSize(GUTTER_SIZE.width, GUTTER_SIZE.height);
+    await waitFor(
+      win,
+      `(document.querySelector(".shell__content")?.clientWidth ?? 0) > 1700`,
+      "the sheet to take the wide monitor",
+    );
+    await frames(win);
+    await frames(win);
+    const baseCorner = await cornerReport(win);
+    const baseLayout = layoutReport((await sample(win)).layout);
+    // The page's own chord, one notch at a time, sampled as it lands: a zoom
+    // that never moved is a different bug from a column that moved with it, and
+    // the report has to say which one happened.
+    const keys = [];
+    for (let press = 0; press < 6; press += 1) {
+      await pressChord(win, "=", ["control"]);
+      keys.push(await pageZoomState(win));
+      if (Number(keys[keys.length - 1].pageZoom) >= 1.5) break;
+    }
+    checks.zoomKeys = keys;
+    await waitFor(
+      win,
+      `parseFloat(getComputedStyle(document.querySelector(".shell__page")).zoom) > 1.45`,
+      "the page to reach its widest zoom",
+    );
+    await frames(win);
+    await frames(win);
+    const zoomedCorner = await cornerReport(win);
+    const zoomedLayout = layoutReport((await sample(win)).layout);
+    checks.zoomSidebar = { baseCorner, baseLayout, zoomedCorner, zoomedLayout };
+    await shot(win, "review-zoom.png");
+    if (Number(zoomedCorner.pageZoom) < 1.45) {
+      failure(
+        `the page zoom is ${JSON.stringify(zoomedCorner.pageZoom)}: the stepper did not reach its end, so nothing was proven`,
+      );
+    }
+    // The control: the page itself did scale, or a page that ignored the zoom
+    // would pass every claim below for the wrong reason.
+    if (
+      !baseCorner.title ||
+      !zoomedCorner.title ||
+      !(zoomedCorner.title.height > baseCorner.title.height * 1.2)
+    ) {
+      failure(
+        `the page's own heading is ${JSON.stringify(baseCorner.title?.height)}px tall at 100% and ${JSON.stringify(zoomedCorner.title?.height)}px at the top notch — the zoom never reached the page`,
+      );
+    }
+    if (!zoomedCorner.index || zoomedLayout.contentLeft === null) {
+      failure("at the top notch: the past-reviews column or the sheet's leading edge could not be measured");
+    } else {
+      if (Math.abs(zoomedCorner.index.left - zoomedLayout.contentLeft) > 2) {
+        failure(
+          `at the top notch the column starts at ${zoomedCorner.index.left}, not on the sheet's leading edge ${zoomedLayout.contentLeft}`,
+        );
+      }
+      if (Math.abs(zoomedCorner.index.width - SHELF_WIDTH) > 2) {
+        failure(
+          `at the top notch the column is ${zoomedCorner.index.width}px wide, not the ${SHELF_WIDTH}px column it is drawn as`,
+        );
+      }
+      if (
+        zoomedCorner.wings &&
+        Math.abs(zoomedCorner.index.top - zoomedCorner.wings.top) > 2
+      ) {
+        failure(
+          `at the top notch the column's top is ${zoomedCorner.index.top}, not the wing switcher's ${zoomedCorner.wings.top}`,
+        );
+      }
+      if (
+        Math.abs(Number(zoomedCorner.capSize?.fontSize) - Number(baseCorner.capSize?.fontSize)) > 0.5 ||
+        Math.abs(Number(zoomedCorner.rowSize?.fontSize) - Number(baseCorner.rowSize?.fontSize)) > 0.5
+      ) {
+        failure(
+          `the column's type scaled with the page: cap ${JSON.stringify(baseCorner.capSize?.fontSize)} → ${JSON.stringify(zoomedCorner.capSize?.fontSize)}, rows ${JSON.stringify(baseCorner.rowSize?.fontSize)} → ${JSON.stringify(zoomedCorner.rowSize?.fontSize)}`,
+        );
+      }
+      if (zoomedCorner.eyebrow) {
+        const insetLeft = zoomedCorner.eyebrow.left - Number(zoomedCorner.inner?.left ?? 0);
+        const insetTop = zoomedCorner.eyebrow.top - Number(zoomedCorner.inner?.top ?? 0);
+        if (Math.abs(insetLeft - insetTop) > 2) {
+          failure(
+            `at the top notch the eyebrow is ${insetLeft}px from the leading edge and ${insetTop}px from the top — not equidistant`,
+          );
+        }
+        if (!(zoomedCorner.eyebrow.bottom < zoomedCorner.index.top)) {
+          failure(
+            `at the top notch the eyebrow ends at ${zoomedCorner.eyebrow.bottom}, on the column that starts at ${zoomedCorner.index.top}`,
+          );
+        }
+      }
+    }
+    // Folded at the same zoom, the flap is the rail's too.
+    await click(win, '[data-testid="review-history-toggle"]');
+    await waitFor(
+      win,
+      `document.querySelector('[data-testid="review-history"]')?.dataset.open === "false"`,
+      "the column to fold at the top notch",
+    );
+    await frames(win);
+    const foldedCorner = await cornerReport(win);
+    checks.zoomTab = foldedCorner;
+    if (!foldedCorner.tab) {
+      failure("at the top notch the folded column left no flap on the rail's edge");
+    } else {
+      if (Math.abs(foldedCorner.tab.width - TAB_WIDTH) > 2) {
+        failure(
+          `at the top notch the flap is ${foldedCorner.tab.width}px wide, not ${TAB_WIDTH}px`,
+        );
+      }
+      if (
+        zoomedLayout.contentLeft !== null &&
+        Math.abs(foldedCorner.tab.left - zoomedLayout.contentLeft) > 2
+      ) {
+        failure(
+          `at the top notch the flap starts at ${foldedCorner.tab.left}, not on the sheet's leading edge ${zoomedLayout.contentLeft}`,
+        );
+      }
+    }
+    await click(win, '[data-testid="review-history-toggle"]');
+    await waitFor(
+      win,
+      `document.querySelector('[data-testid="review-history"]')?.dataset.open === "true"`,
+      "the column to open again at the top notch",
+    );
+    // Back to 100%: the rest of the run reads the page as the operator left it.
+    await pressChord(win, "0", ["control"]);
+    await waitFor(
+      win,
+      `parseFloat(getComputedStyle(document.querySelector(".shell__page")).zoom) === 1`,
+      "the page zoom to go back to 100%",
+    );
+    await frames(win);
+    checks.zoomRestored = await cornerReport(win);
+    if (Number(checks.zoomRestored.pageZoom) !== 1) {
+      failure(
+        `the page zoom was left at ${JSON.stringify(checks.zoomRestored.pageZoom)} after the zoom leg`,
+      );
+    }
+    // The window goes back to the default: the legs after this one size it
+    // themselves, and the shots they take are the default window's.
+    win.setContentSize(DEFAULT_SIZE.width, DEFAULT_SIZE.height);
+    await waitFor(
+      win,
+      `(document.querySelector(".shell__content")?.clientWidth ?? 0) < 1300`,
+      "the sheet to go back to the default window",
+    );
+    await frames(win);
+  }
+
   // ── 2. a wide window: the column keeps its measure and centres ────────────
   // The operator's report is about wide monitors: a page run from the leading
   // edge leaves every spare pixel on one side. The window is widened past what
@@ -1987,9 +2276,9 @@ async function main() {
   await shot(win, "review-wide.png");
 
   // ── 2b. a monitor with room: the column opens to 80rem beside the sidebar ──
-  // The sidebar is 13.5rem of every wide sheet; past that the reading column has
-  // its 80rem measure, and what is left over is empty page split evenly either
-  // side of it.
+  // The sidebar is `--review-shelf-width` (10.5rem) of every wide sheet; past
+  // that the reading column has its 80rem measure, and what is left over is
+  // empty page split evenly either side of it.
   win.setContentSize(GUTTER_SIZE.width, GUTTER_SIZE.height);
   await waitFor(
     win,

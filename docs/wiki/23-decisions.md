@@ -186,6 +186,12 @@ view**.
   that reason underneath, so it never reads as a decision you declined. An
   *amended* proposal that hits such a failure stays pending instead, because a
   proposal you can still correct is not permanently broken.
+- **An approval is for the diff you read.** If the doctrine document, library note
+  or page changed after the proposal was filed, **Approve** refuses with "changed
+  after this proposal was filed" and the card stays pending. Re-read the target and
+  propose again, or reject the card. Database rows and metric definitions already
+  refuse a proposal whose row moved, for the same reason: approving must never
+  silently replace work done after you read the card.
 - **Approve writes; nothing else does.** The apply path writes the target file
   directly, preserving what the target had before. A transient failure (a locked
   file on disk, a disk error) leaves the record pending so you can approve again.

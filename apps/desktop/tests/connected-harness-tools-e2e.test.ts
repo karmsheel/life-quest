@@ -10,9 +10,11 @@ import {
   createSignal,
   createVault,
   effectiveGrant,
+  listAssets,
   listConnectedAgents,
   listDecisions,
   listSignals,
+  saveAsset,
   projectCreate,
   resolveDecision,
   toolAllowed,
@@ -23,6 +25,7 @@ import {
 } from "@lifequest/vault-core";
 import { startPairingDoors } from "../electron/pairing-door.ts";
 import { ensureCompanionToken } from "../electron/pairing-secrets.ts";
+import { THEME_TOOL_DEFS } from "../electron/theme-tools.ts";
 
 /**
  * A connected agent's projects, pages and Life-Chain, end to end over the real
@@ -254,8 +257,10 @@ describe("connected agents read projects, pages and the Life-Chain inside their 
       const companionTools = await toolsList({ bearer: companion });
       scenario(
         "companion-surface-whole",
-        companionTools.length === ALL_TOOL_DEFS.length,
-        `the companion sees ${companionTools.length} of ${ALL_TOOL_DEFS.length} tools`,
+        companionTools.length === ALL_TOOL_DEFS.length + THEME_TOOL_DEFS.length,
+        `the companion sees ${companionTools.length} of ${
+          ALL_TOOL_DEFS.length + THEME_TOOL_DEFS.length
+        } tools`,
       );
 
       // ── pair one agent: introduce, approve, assign financial ─────────────
@@ -472,6 +477,100 @@ describe("connected agents read projects, pages and the Life-Chain inside their 
         JSON.stringify(writeTools.slice().sort()) === JSON.stringify(allowedByGrant(writeGrant)) &&
           writeTools.includes("create_signal"),
         `a write grant advertised ${JSON.stringify(writeTools.slice().sort())}`,
+      );
+
+      // ── 4b. the Library: a write grant works its store, not the machine ──
+      // Two assets the operator owns: one in the grant (financial), one outside
+      // it (health). The agent's grant is financial throughout.
+      const financialAsset = await saveAsset(vaultRoot, {
+        bytes: new TextEncoder().encode("financial asset body"),
+        name: "budget-photo.txt",
+        caption: "Financial only",
+        areaSlugs: ["financial"],
+      });
+      assert.equal(financialAsset.ok, true, "the financial asset fixture failed");
+      const financialAssetId = (financialAsset as { ok: true; value: { id: string } }).value.id;
+      const healthAsset = await saveAsset(vaultRoot, {
+        bytes: new TextEncoder().encode("health asset body"),
+        name: "sleep-log.txt",
+        caption: "Health only",
+        areaSlugs: ["health"],
+      });
+      assert.equal(healthAsset.ok, true, "the health asset fixture failed");
+      const healthAssetId = (healthAsset as { ok: true; value: { id: string } }).value.id;
+
+      // A local path is not a tool argument a connected agent may set: it would
+      // let a one-area hire read any file the app process can read. The tool
+      // still accepts the bytes or a link.
+      const outsidePath = path.join(workDir, "outside-the-vault.txt");
+      const outsideMarker = "OUTSIDE-VAULT-PROBE";
+      fs.writeFileSync(outsidePath, outsideMarker, "utf8");
+      const pathImport = await callTool({ bearer: agentBearer }, "create_asset", {
+        sourcePath: outsidePath,
+        name: "outside-the-vault.txt",
+        areaSlugs: ["financial"],
+      });
+      const assetsAfterPath = await listAssets(vaultRoot);
+      const pathHarvested = assetsAfterPath.ok
+        ? assetsAfterPath.value.some((asset) => asset.name === "outside-the-vault.txt")
+        : false;
+      scenario(
+        "create-asset-refuses-a-local-path",
+        errorCode(pathImport) === "FORBIDDEN" && !pathHarvested,
+        `create_asset(sourcePath) answered ${JSON.stringify(pathImport).slice(0, 300)}`,
+      );
+
+      const base64Import = await callTool({ bearer: agentBearer }, "create_asset", {
+        bytesBase64: Buffer.from("inline asset body").toString("base64"),
+        name: "inline.txt",
+        areaSlugs: ["financial"],
+      });
+      scenario(
+        "create-asset-still-accepts-inline-bytes",
+        asRecord(base64Import, "create_asset").asset !== undefined,
+        `create_asset(bytesBase64) answered ${JSON.stringify(base64Import).slice(0, 300)}`,
+      );
+
+      // `link_area` may not adopt an asset the grant cannot see, and it may not
+      // carry an in-grant asset into an area outside the grant.
+      const adoptOutside = await callTool({ bearer: agentBearer }, "link_area", {
+        assetId: healthAssetId,
+        areaSlug: "financial",
+      });
+      const outsideAfterAdopt = await callTool({ bearer: agentBearer }, "get_asset", {
+        id: healthAssetId,
+      });
+      scenario(
+        "link-area-cannot-adopt-an-out-of-grant-asset",
+        errorCode(adoptOutside) === "FORBIDDEN" && errorCode(outsideAfterAdopt) === "NOT_FOUND",
+        `link_area(out-of-grant) answered ${JSON.stringify(adoptOutside).slice(0, 300)}, ` +
+          `get_asset answered ${JSON.stringify(outsideAfterAdopt).slice(0, 200)}`,
+      );
+      const carryOutside = await callTool({ bearer: agentBearer }, "link_area", {
+        assetId: financialAssetId,
+        areaSlug: "health",
+      });
+      scenario(
+        "link-area-cannot-carry-an-asset-out-of-grant",
+        errorCode(carryOutside) === "FORBIDDEN",
+        `link_area(into-health) answered ${JSON.stringify(carryOutside).slice(0, 300)}`,
+      );
+      const ownAsset = await callTool({ bearer: agentBearer }, "link_area", {
+        assetId: financialAssetId,
+        areaSlug: "financial",
+      });
+      scenario(
+        "link-area-still-tags-an-in-grant-asset",
+        asRecord(ownAsset, "link_area").asset !== undefined,
+        `link_area(in-grant) answered ${JSON.stringify(ownAsset).slice(0, 300)}`,
+      );
+      const deleteOutside = await callTool({ bearer: agentBearer }, "delete_asset", {
+        id: healthAssetId,
+      });
+      scenario(
+        "delete-asset-cannot-propose-an-out-of-grant-removal",
+        errorCode(deleteOutside) === "FORBIDDEN",
+        `delete_asset(out-of-grant) answered ${JSON.stringify(deleteOutside).slice(0, 300)}`,
       );
 
       // The companion files two project Decisions: one that stays in financial
