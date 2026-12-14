@@ -918,6 +918,40 @@ describe("auto-update badge", () => {
       `the download's progress did not reach the popup: ${JSON.stringify(halfway.dialog?.progressText)}`,
     );
 
+    // The restart band has to arrive on the page that is already open, not on
+    // the next page the operator clicks to. The ready push, a stale frame that
+    // lands after it, and the quiet sync when the push never arrives are all
+    // asserted from the driver's own samples.
+    type Band = { version: string | null; text: string; buttons: string[] };
+    const bandPushed = report.states.bandPushed as unknown as Band | null;
+    const bandKept = report.states.bandKept as unknown as Band | null;
+    const bandLive = report.states.bandLive as unknown as Band | null;
+    assert.equal(
+      bandPushed?.version,
+      OFFERED,
+      `a ready decision push did not draw the band on the open page: ${JSON.stringify(bandPushed)}`,
+    );
+    assert.ok(
+      bandPushed?.buttons?.includes("Restart to update") &&
+        (bandPushed?.text ?? "").includes("is ready"),
+      `the pushed band does not offer the restart: ${JSON.stringify(bandPushed)}`,
+    );
+    assert.equal(
+      bandKept?.version,
+      OFFERED,
+      `an older still-downloading frame took the band away: ${JSON.stringify(bandKept)}`,
+    );
+    assert.equal(
+      bandLive?.version,
+      OFFERED,
+      `the band waited for a click instead of picking up the finished download: ${JSON.stringify(bandLive)}`,
+    );
+    assert.ok(
+      bandLive?.buttons?.includes("Restart to update") &&
+        (bandLive?.text ?? "").includes("is ready"),
+      `the synced band does not offer the restart: ${JSON.stringify(bandLive)}`,
+    );
+
     // A failure is reported rather than swallowed, and the popup stays escapable.
     assert.ok(
       installFailed.dialog?.error?.includes("no handler"),

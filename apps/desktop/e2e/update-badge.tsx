@@ -186,6 +186,19 @@ const calls: {
 let progressListener: ((progress: { downloaded: number; total: number }) => void) | null =
   null;
 
+/** The decision push channel, held so the driver can push a frame through it. */
+let decisionListener: ((decision: unknown) => void) | null = null;
+
+/**
+ * Whether the stub's unforced check now answers "downloaded".
+ *
+ * The `downloading` scenario starts with the installer still arriving; the
+ * driver flips this and then waits for the renderer's own quiet sync to pick
+ * the ready offer up, which is the path an open page takes when the IPC push
+ * went missing.
+ */
+let feedDownloaded = false;
+
 /**
  * The manual check the `slow` scenario holds open, so the driver can look at the
  * popup *while* the feed is being read and then decide what the answer is.
@@ -243,7 +256,9 @@ const bridge: Record<string, unknown> = {
         scenario === "current" || scenario === "slow"
           ? CURRENT
           : scenario === "downloading"
-            ? DOWNLOADING
+            ? feedDownloaded
+              ? AVAILABLE
+              : DOWNLOADING
             : AVAILABLE,
     });
   },
@@ -272,6 +287,13 @@ const bridge: Record<string, unknown> = {
     // that does not know this channel would. The provider's cleanup must not
     // call it.
     return scenario === "junk" ? null : () => {};
+  },
+  onUpdateDecision: (cb: unknown) => {
+    decisionListener =
+      typeof cb === "function" ? (cb as (decision: unknown) => void) : null;
+    return () => {
+      decisionListener = null;
+    };
   },
 
   windowChrome: {
@@ -373,6 +395,20 @@ const harness = {
   push: (downloaded: number, total: number) => {
     if (!progressListener) return false;
     progressListener({ downloaded, total });
+    return true;
+  },
+  /**
+   * Push a decision frame — a ready one or a stale "still downloading" one —
+   * through the bridge listener the provider installed.
+   */
+  pushDecision: (ready: boolean) => {
+    if (!decisionListener) return false;
+    decisionListener(ready ? AVAILABLE : DOWNLOADING);
+    return true;
+  },
+  /** Make the stub's unforced check start answering "downloaded". */
+  markDownloaded: () => {
+    feedDownloaded = true;
     return true;
   },
   /** Answer the manual check the `slow` scenario is holding open. */
