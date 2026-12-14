@@ -362,6 +362,13 @@ export async function updatePage(
         proposedTitle: title,
         previousTitle: existing.title,
         proposedBodyMarkdown: JSON.stringify({ title, blocks }, null, 2),
+        // The page as it stood when the proposal was filed: approval refuses if
+        // the blocks moved since, exactly as a doctrine document does.
+        previousBodyMarkdown: JSON.stringify(
+          { title: existing.title, blocks: existing.blocks },
+          null,
+          2,
+        ),
         actor,
       });
       if (!decisionRes.ok) return decisionRes;

@@ -97,14 +97,20 @@ available the key is kept in memory for the session, and the setup form says
 Windows the per-user ACL on `%APPDATA%\LifeQuest` is the protection around the
 `0600` file mode.
 
-### Pi transcripts
+### Pi transcripts, and the vault's chat journal
 
 The built-in companion owns its own sessions. One JSON file per chat lives in
 `%APPDATA%\LifeQuest\pi-sessions\<id>.json`, written atomically, and an id that is
 not a plain `[A-Za-z0-9_-]` segment is refused as a file name rather than sanitised
-silently. Transcripts never enter the vault: VISION keeps transcripts with the
-companion. Hermes transcripts stay with Hermes, in whatever store its profile
-uses.
+silently. That store stays with the companion; it never enters the vault.
+
+The studio's own transcripts are a separate thing. `LAWS/COMPANION.md` requires a
+chat to outlive the harness that produced it, so each chat also has a journal at
+`.lifequest/sessions/<chat id>.jsonl` inside the vault, written as each turn
+settles. Its rows carry your text, the companion's answer and reasoning, steering
+text and tool rows — so a vault that is copied, synced, or committed to git
+carries the chats with it. Hermes transcripts stay with Hermes, in whatever store
+its profile uses.
 
 ## The vault boundary
 

@@ -1297,6 +1297,27 @@ function proposalTitleFromBody(
  */
 const STRUCTURAL_BODY_KEYS = ["id", "op", "type"] as const;
 
+/**
+ * Prose equality that ignores line-ending style and trailing blank lines.
+ *
+ * A body read back from disk is not byte-identical to the string that was filed:
+ * the frontmatter writer appends the document's final newline, and an operator's
+ * editor may save CRLF. Those are the same document, and a staleness guard that
+ * called them different would refuse every approval on a Windows machine.
+ */
+function sameProse(a: string, b: string): boolean {
+  const normalize = (text: string) => text.split(String.fromCharCode(13)).join("").trimEnd();
+  return normalize(a) === normalize(b);
+}
+
+/** The same areas in a different order are the same tags. */
+function sameSlugList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...a].sort();
+  const right = [...b].sort();
+  return left.every((slug, i) => slug === right[i]);
+}
+
 function structuralBodyChange(before: unknown, after: unknown): string | null {
   if (!isRecordValue(before) || !isRecordValue(after)) return null;
   for (const key of STRUCTURAL_BODY_KEYS) {
@@ -1809,6 +1830,33 @@ async function applyApprovedBody(
       const pageRes = await getPage(rootPath, decision.target.domainSlug, decision.target.pageId);
       if (!pageRes.ok) return { ok: false, error: pageRes.error, terminal: false };
       const existing = pageRes.value;
+      // The card's diff is against the page as it was filed. If its blocks or
+      // title moved since — the operator editing the page while the proposal
+      // waited — approval replaces their newer page with the old outline.
+      const currentShape = JSON.stringify(
+        { title: existing.title, blocks: existing.blocks },
+        null,
+        2,
+      );
+      if (
+        decision.previousBodyMarkdown !== null &&
+        !sameProse(decision.previousBodyMarkdown, currentShape)
+      ) {
+        return {
+          ok: false,
+          terminal: false,
+          error:
+            "The page changed after this proposal was filed, so approving it would replace newer blocks. Re-read it and propose again.",
+        };
+      }
+      if (decision.previousTitle !== null && decision.previousTitle !== existing.title) {
+        return {
+          ok: false,
+          terminal: false,
+          error:
+            "The page was renamed after this proposal was filed. Re-read it and propose again.",
+        };
+      }
       const now = new Date().toISOString();
       const nextTitle = decision.proposedTitle !== null ? decision.proposedTitle : existing.title;
       // Parse proposedBodyMarkdown as JSON { title, blocks }
@@ -2406,6 +2454,30 @@ async function applyApprovedBody(
         typeof data.title === "string" ? data.title : DOCUMENT_KIND_LABELS[decision.target.kind];
       const now = new Date().toISOString();
 
+      // The operator's consent is for the diff they were shown. If the document
+      // moved on since it was filed — their own edit, another surface, a sync
+      // client — approving would replace newer text with prose written against
+      // the older version. Database rows and metric definitions already refuse
+      // this; the prose targets did not, so an approval could silently undo an
+      // edit made after the card was read.
+      if (
+        decision.previousBodyMarkdown !== null &&
+        !sameProse(decision.previousBodyMarkdown, body)
+      ) {
+        return {
+          ok: false,
+          terminal: false,
+          error: `${DOCUMENT_KIND_LABELS[decision.target.kind]} changed after this proposal was filed, so approving it would replace newer text. Re-read it and propose again.`,
+        };
+      }
+      if (decision.previousTitle !== null && decision.previousTitle !== existingTitle) {
+        return {
+          ok: false,
+          terminal: false,
+          error: `${DOCUMENT_KIND_LABELS[decision.target.kind]} was renamed after this proposal was filed. Re-read it and propose again.`,
+        };
+      }
+
       // Write proposed title when proposedTitle is non-null; otherwise keep existing title.
       const nextTitle = decision.proposedTitle !== null ? decision.proposedTitle : existingTitle;
 
@@ -2440,6 +2512,36 @@ async function applyApprovedBody(
         return { ok: true, value: undefined };
       }
       const existing = noteRes.value;
+
+      // Same consent rule as a doctrine document: the diff on the card is
+      // against the note as it stood when the proposal was filed. If its body,
+      // title or areas moved since, approving replaces the operator's newer
+      // version with prose written against the old one.
+      const noteChanges: string[] = [];
+      if (
+        decision.previousBodyMarkdown !== null &&
+        !sameProse(decision.previousBodyMarkdown, existing.bodyMarkdown)
+      ) {
+        noteChanges.push("body");
+      }
+      if (decision.previousTitle !== null && decision.previousTitle !== existing.title) {
+        noteChanges.push("title");
+      }
+      if (
+        decision.proposedDomainSlugs !== null &&
+        decision.previousDomainSlugs !== null &&
+        !sameSlugList(decision.previousDomainSlugs, existing.domainSlugs)
+      ) {
+        noteChanges.push("areas");
+      }
+      if (noteChanges.length > 0) {
+        return {
+          ok: false,
+          terminal: false,
+          error: `The note changed after this proposal was filed (${noteChanges.join(", ")}), so approving it would replace newer work. Re-read it and propose again.`,
+        };
+      }
+
       const now = new Date().toISOString();
       const nextTitle =
         decision.proposedTitle !== null ? decision.proposedTitle : existing.title;
