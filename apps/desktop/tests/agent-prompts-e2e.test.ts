@@ -271,6 +271,8 @@ describe("companion prompts e2e", () => {
       "create_signal",
       "list_pages",
       "get_page",
+      "create_page",
+      "update_page",
     ];
     checks.soulNamesSurfaces = {
       projects: COMPANION_SOUL.includes("PROJECTS are first-class records"),
@@ -279,7 +281,7 @@ describe("companion prompts e2e", () => {
       tools: surfaceTools.filter((tool) => COMPANION_SOUL.includes(tool)),
       notADocument: COMPANION_SOUL.includes("first-class records, not documents"),
       projectWritesFileADecision: COMPANION_SOUL.includes("close_project change nothing until the operator approves"),
-      pagesReadOnly: COMPANION_SOUL.includes("the one page change you apply yourself is a script block"),
+      pagesApplyDirectly: COMPANION_SOUL.includes("create_page and update_page write pages and their blocks"),
     };
     assert.equal(checks.soulNamesSurfaces.projects, true, "the SOUL never names Projects as first-class records");
     assert.equal(checks.soulNamesSurfaces.lifeChain, true, "the SOUL never names the Life-Chain");
@@ -296,9 +298,9 @@ describe("companion prompts e2e", () => {
       "the SOUL does not say project writes file a Decision",
     );
     assert.equal(
-      checks.soulNamesSurfaces.pagesReadOnly,
+      checks.soulNamesSurfaces.pagesApplyDirectly,
       true,
-      "the SOUL does not say pages are read-only apart from a script block",
+      "the SOUL does not say create_page and update_page apply directly",
     );
     assert.equal(
       COMPANION_SOUL.includes(SOUL_STAMP),
@@ -311,7 +313,7 @@ describe("companion prompts e2e", () => {
       tools: textSurfaceTools,
       notADocument: text.includes("a project is not a document"),
       captureAppliesAtOnce: text.includes("create_signal, which applies at once"),
-      pagesReadOnly: text.includes("read-only apart from apply_script_block"),
+      pagesApplyDirectly: text.includes("create_page and update_page apply at once"),
     };
     assert.deepEqual(
       checks.instructionsNameSurfaces.tools,
@@ -329,9 +331,9 @@ describe("companion prompts e2e", () => {
       "the instructions do not say a capture applies at once",
     );
     assert.equal(
-      checks.instructionsNameSurfaces.pagesReadOnly,
+      checks.instructionsNameSurfaces.pagesApplyDirectly,
       true,
-      "the instructions do not say pages are read-only apart from a script block",
+      "the instructions do not say create_page and update_page apply at once",
     );
     // A locked board says the other thing, and the two must not both be true.
     const lockedText = buildInstructions({ ...context, viewingBoardLocked: true });
@@ -424,7 +426,8 @@ describe("companion prompts e2e", () => {
         twoLines[1]?.includes('the card titled "Ledger" on the financial dashboard') === true &&
         twoLines[1]?.includes('pageId "ledger"') === true &&
         /page card, not a saved view/.test(twoLines[1] ?? "") &&
-        /read the page and edit the page/.test(twoLines[1] ?? "") &&
+        /get_page/.test(twoLines[1] ?? "") &&
+        /update_page/.test(twoLines[1] ?? "") &&
         !/viewId "/.test(twoLines[1] ?? ""),
       eachNamedOnce:
         (twoCardText.match(/"Weekly expenses"/g) ?? []).length === 1 &&

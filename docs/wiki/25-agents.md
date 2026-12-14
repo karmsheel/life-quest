@@ -212,7 +212,7 @@ With **Write** on, the writes that file a Decision: `update_document`,
 
 With **Write** on, the writes that apply immediately: `create_database`,
 `insert_rows`, `upsert_row` (without an id), `create_event`, `update_event`,
-`delete_event`, `apply_script_block`, `create_signal`, `mark_review_done`,
+`delete_event`, `apply_script_block`, `create_page`, `update_page`, `create_signal`, `mark_review_done`,
 `create_asset`, `update_asset`, `link_area`, and —
 with Financial assigned — `capture_transaction`, `undo_capture`,
 `correct_capture`.
