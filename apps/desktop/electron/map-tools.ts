@@ -817,7 +817,12 @@ async function executeConnectedTool(
     // A summary is a read of one area's metric values, so an ungranted area is
     // NOT_FOUND exactly like a missing one.
     if (!granted(rec.domainSlug)) return grantRefusal("NOT_FOUND");
-    return executeMetricsTool(root, actor, name, rec);
+    // A signals definition may say `signalScope: "vault"` — the default, and
+    // what the six shipped Notebox metrics use — which counts every area's
+    // captures. The grant covers this area only, so the summary is confined to
+    // it and reports the scope it actually measured. Set here, by the door, and
+    // never read from `rec`: it is a boundary, not a preference the model picks.
+    return executeMetricsTool(root, actor, name, rec, { areaScopedSignals: true });
   }
 
   // The live week belongs to no domain, so the Schedule gate has already

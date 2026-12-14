@@ -36,6 +36,7 @@ import {
   type MetricSummary,
   type Result,
   type ReviewCadence,
+  type SignalMetricScope,
   type ViewSpec,
   type WeekStartDay,
 } from "./types.ts";
@@ -1573,6 +1574,17 @@ export type GetMetricsSummaryInput = {
   period: string;
   /** Null or absent reads every definition in the area. */
   metricIds?: string[] | null;
+  /**
+   * Narrow a signals metric's own `signalScope` for this read.
+   *
+   * A connected agent's grant is its areas, but a signals definition defaults
+   * to `vault` and the shipped Notebox set uses it, so the definition's own
+   * scope can count captures filed to areas the caller was never granted. The
+   * connected door sets `"area"` here; it is a caller-only option, never a tool
+   * argument the model can set, and it changes nothing for the operator or the
+   * companion. Provenance reports the scope actually measured.
+   */
+  signalScope?: SignalMetricScope;
 };
 
 export type MetricsSummaryResult = {
@@ -1660,11 +1672,18 @@ export async function getMetricsSummary(
       if (definition.source === "signals") {
         return {
           databaseId: "signal-chain",
-          signalScope: definition.signalScope ?? "vault",
+          // The scope actually counted, not the definition's wider default: a
+          // connected read narrows it to the area it was granted.
+          signalScope: input.signalScope ?? definition.signalScope ?? "vault",
         };
       }
       return { databaseId: (definition.spec?.databaseId as string) ?? "" };
     };
+    /** The definition as this read counts it, after any caller-imposed scope. */
+    const measuredDefinition = (definition: MetricDefinition): MetricDefinition =>
+      input.signalScope !== undefined && definition.source === "signals"
+        ? { ...definition, signalScope: input.signalScope }
+        : definition;
     const failedSummary = (definition: MetricDefinition): MetricSummary => ({
       id: definition.id,
       label: definition.label,
@@ -1726,15 +1745,16 @@ export async function getMetricsSummary(
           // Zero is a genuine answer here: the chain is complete, so a window
           // with no captures held none (unlike a logged metric, where no rows
           // means "not tracked").
+          const measured = measuredDefinition(definition);
           current = {
             ok: true,
-            value: countSignalsForMetric(loaded.value, definition, slug, bounds.value),
+            value: countSignalsForMetric(loaded.value, measured, slug, bounds.value),
           };
           previous = {
             ok: true,
             value: countSignalsForMetric(
               loaded.value,
-              definition,
+              measured,
               slug,
               previousBounds.value,
             ),
