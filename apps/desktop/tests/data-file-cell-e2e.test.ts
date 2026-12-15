@@ -349,9 +349,17 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
     assert.equal(report.checks.empty?.picker, true);
 
     // 4. Nothing was read that the operator could not see.
+    // The fallback cells (a deleted file, a PDF) are read too; only the picture
+    // rows count against the table's pictures.
+    const fallbackReads = new Set(
+      (report.checks.fallbacks ?? [])
+        .map((fallback) => fallback.path?.text)
+        .filter((text): text is string => Boolean(text)),
+    );
+    const openPictureReads = top.thumbs.filter((stored) => !fallbackReads.has(stored));
     assert.ok(
-      top.thumbs.length < PICTURE_ROWS,
-      `the page read ${top.thumbs.length} of ${PICTURE_ROWS} pictures on open — nothing was lazy`,
+      openPictureReads.length < PICTURE_ROWS,
+      `the page read ${openPictureReads.length} of ${PICTURE_ROWS} pictures on open — nothing was lazy`,
     );
     assert.equal(top.unexpectedCalls.length, 0, "the page called unmodelled bridge methods");
     assert.equal(new Set(top.thumbs).size, top.thumbs.length, "a stored path was read twice");

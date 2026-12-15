@@ -107,6 +107,12 @@ const SAMPLE = `(() => {
   const tid = (id) => document.querySelector('[data-testid="' + id + '"]');
   const page = document.querySelector(".database-page");
   const sheet = page ? page.querySelector("table.db-sheet") : null;
+  const card = page ? page.querySelector(".db-sheet-card") : null;
+  const scrollBox = page ? page.querySelector(".db-sheet__scroll") : null;
+  const content = document.querySelector(".shell__content");
+  const cardBox = card ? card.getBoundingClientRect() : null;
+  const contentBox = content ? content.getBoundingClientRect() : null;
+  const contentPadBottom = content ? parseFloat(getComputedStyle(content).paddingBottom) : 0;
   const headCells = sheet ? Array.from(sheet.querySelectorAll("thead th[data-column-id]")) : [];
   const rowEls = sheet ? Array.from(sheet.querySelectorAll("tbody tr[data-row-id]")) : [];
   const glyph = page ? page.querySelector(".db-head__glyph") : null;
@@ -169,6 +175,18 @@ const SAMPLE = `(() => {
       };
     }),
     foot: page ? text(page.querySelector(".db-sheet__foot")) : null,
+    layout: cardBox && contentBox ? {
+      cardTop: Math.round(cardBox.top),
+      cardBottom: Math.round(cardBox.bottom),
+      contentTop: Math.round(contentBox.top),
+      contentBottom: Math.round(contentBox.bottom),
+      contentPadBottom: Math.round(contentPadBottom),
+      // The lowest pixel a card may legally reach: the content box minus its
+      // own bottom gutter.
+      availableBottom: Math.round(contentBox.bottom - contentPadBottom),
+      scrollClientHeight: scrollBox ? scrollBox.clientHeight : 0,
+      scrollHeight: scrollBox ? scrollBox.scrollHeight : 0,
+    } : null,
     emptyState: page ? text(page.querySelector(".db-sheet__empty")) : null,
     number: amountCell ? {
       align: getComputedStyle(amountCell).textAlign,
@@ -416,6 +434,7 @@ async function main() {
     rows: linked.rows,
     deleteKeys: linked.deleteKeys,
     foot: linked.foot,
+    layout: linked.layout,
     number: linked.number,
     dateFont: linked.dateFont,
     statusPill: linked.statusPill,
@@ -508,6 +527,20 @@ async function main() {
   }
   if (!linked.dateFont || !/monospace|Mono|Menlo|Consolas/i.test(linked.dateFont)) {
     failure(`a date cell's font is ${JSON.stringify(linked.dateFont)}, expected a monospace face`);
+  }
+  // Five rows on a 1000px pane: the card stops at its last row and leaves the
+  // rest of the page empty, with no inner scroll to hide them.
+  if (linked.layout) {
+    if (linked.layout.scrollHeight > linked.layout.scrollClientHeight + 1) {
+      failure(`five rows scroll inside the card (${linked.layout.scrollHeight}px in ${linked.layout.scrollClientHeight}px)`);
+    }
+    if (linked.layout.cardBottom > linked.layout.availableBottom - 50) {
+      failure(
+        `a five-row table stretches to ${linked.layout.cardBottom}px (page bottom ${linked.layout.availableBottom}px) instead of stopping at its rows`,
+      );
+    }
+  } else {
+    failure("the sheet card's geometry could not be measured");
   }
 
   // The page's own picture, at rest.
@@ -1006,6 +1039,30 @@ async function main() {
   }
   if (/No ingest rows/.test(String(empty.emptyState))) failure("the ingest line leaked into the empty state");
 
+  // ── 17. a tall table reaches the bottom of the page and scrolls inside ────
+  const many = await open("?case=many", "the tall database");
+  checks.tall = {
+    rows: many.rows.length,
+    subtitle: many.subtitle,
+    layout: many.layout,
+  };
+  if (many.rows.length !== 60) failure(`the tall database drew ${many.rows.length} rows, expected 60`);
+  if (!many.layout) {
+    failure("the tall sheet card's geometry could not be measured");
+  } else {
+    if (Math.abs(many.layout.cardBottom - many.layout.availableBottom) > 2) {
+      failure(
+        `the tall table stops at ${many.layout.cardBottom}px, not at the page's bottom edge (${many.layout.availableBottom}px) — ${many.layout.availableBottom - many.layout.cardBottom}px of empty page below it`,
+      );
+    }
+    if (many.layout.scrollHeight <= many.layout.scrollClientHeight + 20) {
+      failure(
+        `sixty rows do not scroll inside the card (${many.layout.scrollHeight}px of rows in a ${many.layout.scrollClientHeight}px box)`,
+      );
+    }
+  }
+  const tallShot = await shot(win, "database-detail-tall.png");
+
   // ── the run's own hygiene ────────────────────────────────────────────────
   const modelled = linked.calls.concat(empty.calls);
   checks.hygiene = {
@@ -1021,7 +1078,7 @@ async function main() {
   }
 
   // ── the artifacts ────────────────────────────────────────────────────────
-  const artifacts = [restShot, editShot].filter((file) => fs.existsSync(file));
+  const artifacts = [restShot, editShot, tallShot].filter((file) => fs.existsSync(file));
   for (const file of artifacts) {
     if (fs.statSync(file).size < 10_000) failure(`${path.basename(file)} is ${fs.statSync(file).size} bytes — a blank capture`);
   }
