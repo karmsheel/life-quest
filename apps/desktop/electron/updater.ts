@@ -686,7 +686,21 @@ export async function checkForUpdate(
         });
     }
 
-    return { ok: true, decision: await decorate(built.decision) };
+    const decorated = await decorate(built.decision);
+    // `built.decision` was assembled before the download started and before
+    // `decorate` waited on the GitHub API. A small or differential installer can
+    // finish inside that window, and a watch push carrying this stale
+    // `downloaded: false` would then land after `publishReady`'s `true` and take
+    // the restart band away with it. Re-read main's live download state so every
+    // frame this check sends agrees with the file that is actually on disk.
+    return {
+      ok: true,
+      decision: {
+        ...decorated,
+        downloaded:
+          download?.version === info.version && download.state === "ready",
+      },
+    };
   })();
 
   sessionCheck = run;
