@@ -122,10 +122,11 @@ const ROUTES = [
     route: "/pages",
     slug: "pages",
     root: ".pages-studio",
-    container: ".page-list",
-    card: ".page-list__item",
+    container: ".pages-grid",
+    card: ".page-card",
     minCards: 2,
-    spacing: "ruled",
+    // The catalog is a card board now: a 12px grid inside a 20px page stack.
+    spacing: "compact",
   },
   {
     route: "/documents",
