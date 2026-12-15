@@ -13,6 +13,8 @@ operator makes, never one a keystroke makes for them.
 
 The companion MUST know what the page the operator is looking at is showing.
 
+The operator MUST be able to reorder the dock's open chat tabs by dragging one tab onto another position in the strip, with pinned tabs staying ahead of unpinned tabs.
+
 Every page MUST be in the companion's context by default, except the five Review
 cadence pages: an interview's subject is the period's pack, and the page in front
 of the operator is the report being written, so it is not sent unless the

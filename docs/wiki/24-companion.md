@@ -159,10 +159,16 @@ vault, not to the app, so the next vault you open does not inherit it.
    under the strip as plain neutral-gray text — no box and no pencil — and the
    whole name is the **Rename chat** target: a click opens the rename field in
    place, a click anywhere outside it or **Enter** saves, and **Escape** cancels
-   and keeps the old name. The tab menu's **Rename** opens the same field. The
-   **+** right after the last tab (**New chat tab**) opens a fresh chat in a tab
-   of its own. Tabs are remembered per vault and agent: quit and reopen and every
-   tab returns in the same order, with the chat that was in front still in front.
+   and keeps the old name. The tab menu's **Rename** opens the same field.
+   The **+** right after the last tab (**New chat tab**) opens a fresh chat in a tab
+   of its own. Drag a tab sideways onto another tab’s position to reorder the strip
+   the way a browser reorders its tabs; the dragged tab lifts, swaps places live,
+   and its new order is remembered with the strip. Pinned tabs stay in the leading
+   band: a pin moves among the pins, and an unpinned tab dropped on the pins lands
+   at the head of the unpinned tabs, never above them. Escape cancels a drag in
+   flight and leaves the order as it was. Tabs are remembered per vault and agent:
+   quit and reopen and every tab returns in the same order, with the chat that was
+   in front still in front.
    A remembered chat that was archived or deleted in the meantime loses its tab.
 5. **Each tab sizes to its name, then the strip scrolls.** With room, a tab is
    as wide as its chat's name — up to about three or four words, with an ellipsis
@@ -485,7 +491,7 @@ the arrangement you left; leaving full-screen chat gives back the split.
 |---|---|
 | Agent switcher (composer's trailing margin) | A vertical strip of the agents this vault has, offered in this area; the active one is ringed, a switch in flight is marked pending. It stands in the composer's right-hand gutter on a wide dock, and rides just above the composer box on a narrow one. |
 | Chats list (rail) | **New chat**, the raised key in a fixed dark gray face with the live theme's accent as its outline; search; **View options**; one list with pinned chats first and archived rows under **Show archived**/ **Only archived**; each row leads with its chat's status mark (invisible at rest, pulsing when live, ringed when waiting) or kickoff icon, then the chat's name and time; hover archive and pin; **Chat actions** menu. |
-| Tab strip | One tab per open chat, sized to its chat's name up to a few words; pinned chats lead, their pin where a status mark would sit and their name after it, with no close control. Each tab carries the chat's status mark (invisible at rest, pulsing when live, ringed when waiting), a kickoff icon or the pin at the start of its name, and a close **×** (not on a pinned tab). When the strip fills, the tabs compress to a floor of about three characters plus an ellipsis and then scroll sideways (the wheel or its thin scrollbar), with **+** immediately after the last tab; the strip itself carries no controls of its own. |
+| Tab strip | One tab per open chat, sized to its chat's name up to a few words; pinned chats lead, their pin where a status mark would sit and their name after it, with no close control. Each tab carries the chat's status mark (invisible at rest, pulsing when live, ringed when waiting), a kickoff icon or the pin at the start of its name, and a close **×** (not on a pinned tab). Drag a tab sideways to reorder the strip like a browser, pinned and unpinned keeping their own bands. When the strip fills, the tabs compress to a floor of about three characters plus an ellipsis and then scroll sideways (the wheel or its thin scrollbar), with **+** immediately after the last tab; the strip itself carries no controls of its own. |
 | Bottom-bar toggle | **Full screen chat** / **Exit full screen chat** in the dock's bottom action bar, immediately after the **Notebox**: collapses the main page and gives the chat the workspace right of the rail, or restores the split. |
 | Chat name | The active chat's name under the tab strip, plain neutral-gray text with no box and no pencil; the whole name is the rename target, and a click opens the field in place (a click outside or **Enter** saves, **Escape** keeps the old name). Pin and archive live in the tab's right-click menu. |
 | Source chip | Beside the chat's name when the conversation started on another surface: the surface's own mark — **Telegram**'s plane, **Discord**'s controller — in the same slot the **Chats** row and the tab strip lead the name with; a surface without a mark shows the shared-conversation icon and the surface's name — **Hermes Desktop**, **Hermes CLI**, or **another surface**. The tooltip names the surface and says this is the same conversation, continued here, not copied. Absent on a chat the app started. |
