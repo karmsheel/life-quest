@@ -371,6 +371,17 @@
 
 .data-studio.database-page {
   gap: 0.85rem;
+  /* The page takes the sheet's height, so the table can reach the bottom of the
+     pane. A short table still sizes to its rows: only the card shrinks and the
+     space under it is left empty. */
+  height: 100%;
+  min-height: 0;
+}
+
+/* Everything above or below the card keeps its natural height; the card alone
+   gives way (and scrolls its rows) when the window is short. */
+.data-studio.database-page > :not(.db-sheet-card) {
+  flex: 0 0 auto;
 }
 
 /* ── The opened database: a reading-first sheet ─────────────────────────────
@@ -623,7 +634,11 @@
    rows are cut where the operator can still see them. */
 .db-sheet-card {
   display: flex;
+  /* Grow into the page's spare height only up to the rows' own height: with
+     fewer rows than the pane holds, the card stops at its last row. */
+  flex: 0 1 auto;
   flex-direction: column;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -631,7 +646,8 @@
 }
 
 .data-studio__table-scroll.db-sheet__scroll {
-  max-height: min(70vh, 46rem);
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   border: 0;
   border-radius: 0;
@@ -972,6 +988,7 @@
 
 .db-sheet__foot {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;

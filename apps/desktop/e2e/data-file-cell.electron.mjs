@@ -361,9 +361,13 @@ async function main() {
       failure(`a picture below the fold was read on open (${stored}) — the page reads the whole table`);
     }
   }
-  if (top.thumbs.length >= PICTURE_ROWS) {
+  // The fallback cells (a deleted file, a PDF) are read too; only the picture
+  // rows count against the table's pictures, or a taller window reads lazy again.
+  const fallbackReads = new Set([MISSING_PATH, PDF_PATH, THROWS_PATH]);
+  const openPictureReads = top.thumbs.filter((stored) => !fallbackReads.has(stored));
+  if (openPictureReads.length >= PICTURE_ROWS) {
     failure(
-      `the page read ${top.thumbs.length} of ${PICTURE_ROWS} pictures on open — nothing was lazy`,
+      `the page read ${openPictureReads.length} of ${PICTURE_ROWS} pictures on open — nothing was lazy`,
     );
   }
   const duplicates = duplicatePaths(top.thumbs);
