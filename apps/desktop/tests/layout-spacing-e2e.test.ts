@@ -115,7 +115,7 @@ const ROUTES = [
   // 12 zero gaps that produced were the rig accusing a shipped list of being
   // spaced wrong). The 20px container claim still applies to the page stack.
   { route: "/documents", slug: "documents", minCards: 2, spacing: "ruled" },
-  { route: "/personnel", slug: "personnel", minCards: 2, spacing: "compact" },
+  { route: "/personnel", slug: "personnel", minCards: 1, spacing: "compact" },
   { route: "/library", slug: "library", minCards: 2, spacing: "cards" },
   { route: "/dream", slug: "dream", minCards: 2, spacing: "cards" },
   { route: "/vision", slug: "vision", minCards: 2, spacing: "cards" },

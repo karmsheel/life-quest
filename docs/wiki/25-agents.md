@@ -1,36 +1,40 @@
 # Agents
 
 Agents is where you see who works on your vault. It holds three different things
-that all answer to the word "agent": the companion that answers in the dock, the
-external MCP agents you have connected over the pairing doors, and the Hermes
-agents you have hired from a scan. It also holds the grant switches — which areas
-a connected agent may reach, whether it may write, and whether it may touch the
-Schedule — so the roster is not a list of names but the place authority is given
-and taken away. See also [Wiki home](./index.md).
+that all answer to the word "agent": the Hermes agents you have added from this
+machine, the external MCP agents you have connected over the pairing doors, and
+the companion that answers in the dock. It also holds the grant switches — which
+areas a connected agent may reach, whether it may write, and whether it may touch
+the Schedule — so the roster is not a list of names but the place authority is
+given and taken away. See also [Wiki home](./index.md).
 
 ## Where it lives
 
 - Rail: the Home wing, label **Agents**, people icon. The route is `/personnel`.
-- It is a page, not a sheet. The area lens filters the **Active hires** list.
-- The page's own summary line reads: "The companion, the agents connected over
-  MCP, and the Hermes agents you have hired."
+- It is a page, not a sheet. The area lens filters the roster of agents added to
+  this vault.
 - The two **MCP doors** that connected agents arrive through are reported at the
   top of **Settings → Hermes**, under the **MCP doors** heading.
 - Pairing approvals happen in [Decisions](./23-decisions.md), not here.
 - The agents that can answer in the dock are chosen there too: the dock's **agent
   switcher**, and **Settings → Hermes → Agents by area**.
+- Every agent's picture can be changed in two places: on its card here, and in
+  **Settings → Hermes → Agents by area**.
 
 ## What it is for
 
 LifeQuest separates two questions that a single "agent" feature usually merges:
 *who is doing the work* and *what may they touch*. The companion — **Pi** or
-**Hermes** — is the one that answers a chat, and each chat belongs to it. A hire
-records who is working on which area, for the operator's own roster. A connected
-agent is a different roster with a real grant, because an MCP caller from another
-machine reaches the vault through a socket and must be named before it is trusted.
+**Hermes** — is the one that answers a chat, and each chat belongs to it. An agent
+added to the vault is a Hermes Desktop profile bound to a set of areas, so a vault
+can hold several of them: a writer, a planner, a reviewer, each offered in the
+areas it is scoped to and each wearing its own face. A connected agent is a
+different roster with a real grant, because an MCP caller from another machine
+reaches the vault through a socket and must be named before it is trusted.
 
 Only the connected-agent roster carries real permissions. The companion keeps the
-whole vault; a hire is a record, not a grant.
+whole vault; an added agent is a binding to a profile plus an area scope, not a
+grant on the MCP surface.
 
 ## How to use it
 
@@ -50,10 +54,60 @@ whole vault; a hire is a record, not a grant.
    rule follows the vault folder. With no scopes at all, every agent is offered
    everywhere.
 
+### Add Hermes agents to this vault
+
+1. Choose **Scan Hermes agents**. The scan reads the Hermes Desktop profiles on
+   this machine directly — no gateway URL, no API key, nothing sent anywhere. A
+   scan in flight reads **Scanning…** and the block reads "Probing Hermes…".
+2. Every profile the scan finds appears in the discover grid with its name and its
+   agent id, and with the picture Hermes Desktop already has for it.
+3. Press **Add** on a card to bind that profile to the vault. It joins the roster
+   above, and its card reads **Added** from then on — the same profile is never
+   added twice.
+4. Add as many as you need. Each one is a separate agent, with its own picture,
+   its own area scope and its own place in the dock's switcher.
+5. The roster lives with the vault, so opening the same vault on another machine
+   offers the same agents there.
+
+Adding is one press, not a form: the agent takes its own name and id from the
+profile, and the area it is assigned is the lens you are looking through — the
+Life lens assigns none. Bind a profile to the vault only once; adding an agent
+does not copy its memory, skills or knowledge into the vault, those stay in the
+Hermes profile.
+
+Pi and Hermes are not added agents. They are the companion agents the studio
+itself offers; you do not scan for them. **Pi** is built in and every vault has
+it, **Hermes** is the external sidekick, and the choice is made per vault in
+**Settings → Hermes → Agents in this vault**: a fresh Hermes agent for the vault,
+or an existing profile reused with a warning that its memory is shared. The dock's
+agent switcher shows only the agents that vault has.
+
+### Give an agent a picture
+
+An agent's face has three layers, and the first one that exists is the one you see:
+
+1. A picture you picked in LifeQuest. It wins over everything.
+2. The picture Hermes Desktop already has for that profile. It is read from this
+   machine on every launch, and it is never copied into the vault.
+3. The shipped mark — Hermes' artwork for the companion, and the agent's initial
+   letter for each named profile, so two profiles are distinguishable before
+   either has a face.
+
+- **Pull from Hermes Desktop** copies the profile's current picture into
+  LifeQuest, so it stays put even if the profile later changes its own.
+- **Choose picture** stores one of your own — PNG, JPEG, WebP or GIF, at most 5 MB.
+  Either way the picture is downscaled to 256px on its long edge before it is
+  stored, so a roster of ten agents never fills the app's storage.
+- **Reset** drops your copy and returns the agent to the Hermes Desktop picture,
+  or to its shipped mark when the profile has none.
+- Pictures are profile state, not vault state: they live in the app's own storage
+  for this machine, and a copied vault carries no pictures. An agent's areas,
+  though, are the vault's — those travel with `settings.json`.
+
 ### Invite an agent over MCP
 
-1. Choose **Invite an agent** on the **Invite** rail. A one-time code appears
-   there: "Send this code to the agent. It is shown once and expires <time>."
+1. Choose **Invite an agent**. A one-time code appears: "Send this code to the
+   agent. It is shown once and expires <time>."
 2. Give the code to the agent's operator. It is 128 bits, single-use, and expires
    24 hours after it was minted; unused codes are listed under **Unused invites**
    and can be removed with **Drop**.
@@ -71,66 +125,39 @@ whole vault; a hire is a record, not a grant.
    approval**, with the name, fingerprint and door, and no grant controls.
 6. Approve it in [Decisions](./23-decisions.md). The row becomes active,
    read-only, with no areas and Schedule off.
-7. Grant what the agent may reach on the card: tick areas under **Areas**, turn
+7. Grant what the agent may reach on the row: tick areas under **Areas**, turn
    on **Write**, turn on **Schedule**. The change applies immediately.
 8. **Revoke** ends the agent's access. The row keeps its fingerprint so the same
    bearer reconnects as the same agent instead of introducing itself again.
 
-An active card shows `<fingerprint> · <door> door`. The fingerprint is the first
+An active row shows `<fingerprint> · <door> door`. The fingerprint is the first
 12 characters of the SHA-256 of the agent's bearer; the raw bearer and the raw
 invite code are never stored in the vault, the Log, or an error message.
 
 ### Work with the roster
 
-- **Refresh** re-reads the connected-agent roster or the hire list.
+- **Refresh** re-reads the roster of agents added to this vault, or the
+  connected-agent register.
 - **Companion** is a fixed card. It reads **Hermes**, "Full access · this vault",
   and has no area editor, no **Write** switch, no **Schedule** switch and no
   revoke: there is nothing to grant the companion that it does not already have.
   The card names Hermes even when the built-in **Pi** is the companion answering;
   the active companion is set in **Settings → Hermes → Companion**.
-- Hires appear under **Active hires** with their Hermes agent id and, when the
-  record carries one, a role label and an assigned area. **Dismiss** moves the hire
-  out of the active roster; the record stays in the vault's history.
-- The area lens filters the hire list, so the Agents page under an area's lens
-  shows the hires assigned to that area. The connected-agent roster is not
+- The area lens filters the roster, so the Agents page under an area's lens shows
+  the agents scoped to that area. The connected-agent register is not
   lens-filtered — a grant is a grant.
-
-### Scan and hire a Hermes agent
-
-1. Choose **Scan Hermes agents**. The button reads **Scanning…** while it probes
-   and the empty area reads "Probing Hermes…".
-2. Scanned agents appear with their name and id. **Hire** adds one to the active
-   roster; a hire that already exists reads **Hired** and cannot be hired twice.
-3. A successful scan says "Found N agent(s)."; a scan that finds nothing says
-   "Scan complete — no agents found." With nothing yet scanned the area says "No
-   scan results yet. Run a scan to list available agents."
-4. The hire is assigned the area your lens is on, if any, and shows in **Active
-   hires**.
-
-Hiring is one button, not a form: there is no field to rename the agent, no role
-picker and no model choice. The hire takes the scanned agent's own name and id,
-and its area is whatever lens you are looking through — the Life lens assigns
-none. The product's model is that a hired agent either *advises* or *owns* an
-area, and that the vault records which agent acted; in this build the hire record
-carries an optional role label and an area slug, and the Agents button writes the
-area from your lens and leaves the role label empty. Role labels are read and
-shown when the roster carries one.
-
-Pi and Hermes are not hires. They are the companion agents the studio itself
-offers; you do not scan for them, hire them or grant them anything. **Pi** is
-built in and every vault has it, **Hermes** is the external sidekick, and the
-choice is made per vault in **Settings → Hermes → Agents in this vault**: a fresh
-Hermes agent for the vault, or an existing profile reused with a warning that its
-memory is shared. The dock's agent switcher shows only the agents that vault has.
 
 ## The screen
 
 | Part | What it does |
 |---|---|
 | Header | Wing eyebrow **Agents**, title **Agents**, and the one-line description of the three kinds of agent. |
-| Roster | **Companion** (one fixed card: **Hermes**, "Full access · this vault"), **Connected agents** (**Refresh**; cards for pending and active MCP callers with **Areas**, **Write**, **Schedule**, **Revoke**; **Unused invites** with **Drop**), and **Active hires** (**Refresh** and **Dismiss**). |
-| Rail | **Invite** (**Invite an agent** and the one-time code, with **Drop**) and **Scan** (**Scan Hermes agents**, then **Hire** / **Hired**). |
-| Error banner | A red message with the reason; when Hermes looks unreachable it adds an **Open Settings →** link and a banner with **Go to Settings**. |
+| Companion | One fixed card: **Hermes**, "Full access · this vault", no controls. |
+| Agents | A card grid of the agents added to this vault: picture (press it to change), name and id, a status badge (**Answering** while it is the one that answers), **Shown in** and **Default in** chips, and **Remove**. The agent answering now wears the accent ring. |
+| Discover | **Scan Hermes agents**, then one compact card per Hermes Desktop profile found on this machine, each with its picture and **Add** / **Added**. |
+| Connected agents | **Refresh**, then one row per MCP caller: pending rows read **Waiting for approval** with no grants; active rows carry **Areas**, **Write**, **Schedule** and **Revoke**. **Unused invites** sit above them with **Drop**. |
+| Invite | **Invite an agent** and the one-time code, with **Drop**. |
+| Error banner | A red message with the reason; when the page cannot reach what it needs it adds an **Open Settings →** link and a banner with **Go to Settings**. |
 
 ## Rules and behaviour
 
@@ -173,11 +200,11 @@ memory is shared. The dock's agent switcher shows only the agents that vault has
   `FORBIDDEN` by name; a tool added in a later build does not become writable by
   falling through. `write_review` and `unlock_review` are not offered to connected
   agents at all.
-- **Pairing secrets stay outside the vault.** The roster is
+- **Pairing secrets stay outside the vault.** The register is
   `.lifequest/connected-agents.json` and carries no secrets. The companion token,
   the agents' bearer hashes and the invite-code hashes live in the app's own
   userData (`pairing-secrets/connected-agent-secrets.json`), so a copied vault
-  never carries an agent's credential. The hired roster is
+  never carries an agent's credential. The roster of added agents is
   `.lifequest/agents.json`.
 - **The door is loopback only.** Neither door binds a public or private-network
   address and neither terminates TLS; the invite door is meant to be forwarded
@@ -225,12 +252,18 @@ page script blocks and the companion brief. Those rules are stated in
 
 ## Tips and edge cases
 
-- **A hire is not a connection.** The **Active hires** roster names Hermes agents
-  you have scanned and hired; it does not give any external process access to the
-  vault. Access is the **Connected agents** roster and its grant switches.
-- **A hire is not the dock's agent either.** The dock's companion is **Pi** or
-  **Hermes**, chosen in Settings; a hire is a roster record and does not answer
-  chats.
+- **Adding an agent is not a connection.** The roster names the Hermes Desktop
+  profiles this vault runs on; it gives no external process access to the vault.
+  Access is the **Connected agents** register and its grant switches, and it is
+  approved in Decisions.
+- **An added agent is not a grant either.** Its card says where it is offered in
+  the dock; it does not decide what it may read or write. Areas on an added agent
+  are visibility, areas on a connected agent are authority.
+- **The scan is local and needs no credential.** It reads this machine's Hermes
+  install directly, so there is no gateway URL to set and no API key to enter, and
+  a profile that exists is found whether or not Hermes is running.
+- **A profile added twice is one agent.** The card reads **Added** and the
+  control is inert; remove the agent from its card to bind it again.
 - **A pairing Decision belongs to no area**, so it appears in the global queue,
   carries no area badge, and cannot be filtered away — it is the one card that must
   be answered.
@@ -240,23 +273,12 @@ page script blocks and the companion brief. Those rules are stated in
   are waiting for approval" instead of filling the inbox.
 - **Revoking does not free the bearer.** The fingerprint stays, so a revoked agent
   that reconnects is the same revoked row, not a new pending one.
-- **Scanning is the least certain part of this page.** It calls the legacy Hermes
-  scan endpoints (`/v1/agents`, `/agents`, `/v1/profiles`) against the vault's
-  `hermesBaseUrl` setting (default `http://localhost:8642`) with a key kept in OS
-  secure storage. This build has no Settings field that writes either one — the
-  Hermes profile's key lives in its `.env`, not in the app — so a scan can report
-  "Hermes is unreachable" and point at a Settings page that no longer offers the
-  field. The companion connection itself does not depend on this path.
-- **The key only travels to the endpoint it was entered for, over https unless
-  that endpoint is this machine or the local network.** Both are checked on every
-  Hermes call, not only when a form is saved, because `settings.json` is a file in
-  a folder that syncs and opens in other tools. A `hermesBaseUrl` that is plain
-  `http://` to a remote host, or that was changed after the key was entered, is
-  refused with a sentence saying so and nothing is sent. A key written by a build
-  older than this check is bound to whatever endpoint it is first used against.
 - **Locked areas are invisible, not refused.** A grant that names an area that is
   later locked stops covering it until it is unlocked again; the slug stays on the
   row.
+- **A picture is not the vault's.** Pictures live in the app's own storage on this
+  machine, so a vault opened elsewhere shows each profile's Hermes Desktop picture
+  instead. Areas and scopes do travel with the vault.
 
 ## Related
 

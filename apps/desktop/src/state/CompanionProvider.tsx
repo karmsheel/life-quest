@@ -9,45 +9,79 @@ import {
   type ReactNode,
 } from "react";
 import type {
+  AgentChoiceId,
   CompanionHarnessChanged,
   CompanionStatus,
   HarnessId,
   HarnessSummary,
 } from "@/vite-env";
 import { api } from "@/lib/ipc";
+import { setHermesDefaultAvatars } from "@/lib/agent-avatars";
+
+/**
+ * The engine behind a choice.
+ *
+ * `HarnessId` is the transport's word — the two things the app can start — and
+ * a vault with three Hermes agents still has two engines. Everything that talks
+ * to main about a *running* companion (status matching, the session store, the
+ * rail's copy) keeps reading `harness` as this engine, so a named agent never
+ * has to be threaded through them.
+ */
+function engineOfChoice(id: AgentChoiceId): HarnessId {
+  return id === "pi" ? "pi" : "hermes";
+}
+
+/** The Hermes profile a choice names, or null when it names none. */
+function profileOfChoice(id: AgentChoiceId | null): string | null {
+  if (!id || !id.startsWith("hermes:")) return null;
+  const name = id.slice("hermes:".length).trim();
+  return name || null;
+}
 
 type CompanionContextValue = {
   status: CompanionStatus | null;
   /** The BOOT is still resolving its first answer. Never true for a switch. */
   ensuring: boolean;
   /**
-   * The agent a switch is moving to, or null. A switch is not a boot: the
+   * The choice a switch is moving to, or null. A switch is not a boot: the
    * studio stays on screen and only the chat column follows the new agent, so
    * this is what the switcher uses to show a pending mark instead of replacing
    * the page.
    */
-  switching: HarnessId | null;
+  switching: AgentChoiceId | null;
   retry: () => Promise<void>;
   /**
-   * Every companion the studio can talk to. Two entries: the external sidekick
-   * and the built-in one. Null until the first read.
+   * Every agent this vault can talk to. One row per agent — `hermes:<profile>`
+   * for each of the vault's Hermes agents, `pi` for the built-in one — and the
+   * bare engines before a vault exists. Null until the first read.
    */
   harnesses: HarnessSummary[] | null;
-  /** Which companion is answering now; null until the first read. */
+  /**
+   * Which engine is answering now: "pi" or "hermes". This is the engine, not
+   * the choice, because every consumer that asks (the status bus, the session
+   * store, the chat rail) is talking about a transport.
+   */
   harness: HarnessId | null;
+  /**
+   * The exact choice answering now: `"pi"`, `"hermes"`, or `"hermes:<profile>"`.
+   * This is what the dock's ring draws and what a profile switch from Settings
+   * moves, so two Hermes agents in one vault are two visible choices rather
+   * than one.
+   */
+  activeAgentId: AgentChoiceId | null;
   /**
    * Switch companion, persist it, and wait for it to come up.
    *
    * The agent scoping rules use this when they move a domain to its default
    * agent: the choice has to land before the next render reads it.
    */
-  useHarness: (id: HarnessId) => Promise<void>;
+  useHarness: (id: AgentChoiceId) => Promise<void>;
   /**
    * Switch from the open studio: flip the choice at once, let the target's
    * ensure finish in the background. The studio does not wait and is not
    * replaced while another agent boots.
    */
-  switchHarness: (id: HarnessId) => Promise<void>;
+  switchHarness: (id: AgentChoiceId) => Promise<void>;
   /**
    * Re-read the agent list and the current status.
    *
@@ -64,15 +98,29 @@ const CompanionContext = createContext<CompanionContextValue | null>(null);
 export function CompanionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<CompanionStatus | null>(null);
   const [ensuring, setEnsuring] = useState(true);
-  const [switching, setSwitching] = useState<HarnessId | null>(null);
+  const [switching, setSwitching] = useState<AgentChoiceId | null>(null);
   const [harnesses, setHarnesses] = useState<HarnessSummary[] | null>(null);
   const [harness, setHarness] = useState<HarnessId | null>(null);
+  const [activeAgentId, setActiveAgentId] = useState<AgentChoiceId | null>(null);
 
-  /** The agent the app is on, readable from effects that must not re-bind. */
+  /** The engine the app is on, readable from effects that must not re-bind. */
   const harnessRef = useRef<HarnessId | null>(null);
   harnessRef.current = harness;
+  /**
+   * The exact choice the app is on, readable from effects that must not
+   * re-bind. `harness` alone cannot answer "am I already on `hermes:coder`?"
+   * once a vault holds two Hermes agents.
+   */
+  const activeAgentRef = useRef<AgentChoiceId | null>(null);
+  activeAgentRef.current = activeAgentId;
   /** How many switches have been asked for: a stale answer must not land. */
   const switchSeq = useRef(0);
+  /**
+   * How many agent-list reads have been asked for: a read that started before a
+   * switch names the agent the app was on, so its `active` flags must not
+   * demote the choice the operator just made.
+   */
+  const listSeq = useRef(0);
 
   /**
    * A status is only the app's when it comes from the agent the app is on.
@@ -112,27 +160,62 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     }
   }, [applyStatus]);
 
-  /** The two companions, and which one is answering. Read once. */
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const listed = await api().companionHarnesses();
-        if (cancelled) return;
-        // A harness page's bridge is partial; anything that is not the list this
-        // method promises leaves the picker absent rather than taking the screen
-        // down with it.
-        const rows = Array.isArray(listed) ? listed : [];
-        setHarnesses(rows.length > 0 ? rows : null);
-        setHarness(rows.find((entry) => entry.active)?.id ?? null);
-      } catch {
-        // No bridge: the picker keeps what it already shows.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  /**
+   * Adopt one agent list: the rows, every Hermes Desktop picture they carry, and
+   * whoever main says is answering.
+   *
+   * The pictures are recorded here rather than in each picker because the list
+   * is the one read every surface shares: the dock's discs and Settings' roster
+   * then draw the face Hermes Desktop already has for that profile without any
+   * of them asking for it again. A row with no picture forgets that id, so a
+   * profile whose picture was deleted in Hermes Desktop falls back to its mark.
+   */
+  const adoptHarnessList = useCallback((listed: HarnessSummary[]) => {
+    setHarnesses(listed.length > 0 ? listed : null);
+    const pictures: Record<string, string | null> = {};
+    for (const entry of listed) pictures[entry.id] = entry.avatarDataUrl ?? null;
+    setHermesDefaultAvatars(pictures);
+    const answering = listed.find((entry) => entry.active);
+    if (!answering) return;
+    // Main's active flag is the answer to "which agent is this vault on", and it
+    // moves when Settings adds, removes or switches a profile — no switch came
+    // from this provider in that case, so the list is the only thing that can
+    // move the dock's ring.
+    const engine = engineOfChoice(answering.id);
+    activeAgentRef.current = answering.id;
+    setActiveAgentId(answering.id);
+    harnessRef.current = engine;
+    setHarness(engine);
   }, []);
+
+  /**
+   * Read the agent list, dropping an answer a newer read or a switch outran.
+   *
+   * `null` is "no answer worth applying" — a bridge that is not there (a harness
+   * page's stub) or a read the app has already moved past. The pickers keep what
+   * they already show in that case.
+   */
+  const readHarnesses = useCallback(async (): Promise<HarnessSummary[] | null> => {
+    const seq = ++listSeq.current;
+    try {
+      const listed = await api().companionHarnesses();
+      if (seq !== listSeq.current) return null;
+      // A harness page's bridge is partial; anything that is not the list this
+      // method promises leaves the picker absent rather than taking the screen
+      // down with it.
+      if (!Array.isArray(listed)) return null;
+      adoptHarnessList(listed);
+      return listed;
+    } catch {
+      // No bridge: the picker keeps what it already shows.
+      return null;
+    }
+  }, [adoptHarnessList]);
+
+  /** The agents, and which one is answering. Read once, at boot. */
+  useEffect(() => {
+    void readHarnesses();
+  }, [readHarnesses]);
 
   /**
    * Mark the agent the provider just moved to as active in the picker list.
@@ -149,7 +232,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    * the switcher draws `harness` as active whether or not the row says so, and
    * the re-read below settles the flags.
    */
-  const markActive = useCallback((id: HarnessId) => {
+  const markActive = useCallback((id: AgentChoiceId) => {
     setHarnesses((prev) => {
       if (!prev) return prev;
       if (!prev.some((entry) => entry.id === id)) return prev;
@@ -166,11 +249,20 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    * Pi's own status as a stale answer from the agent it just left — leaving the
    * app on a dead Hermes with Pi's status in hand. A status that NAMES its agent
    * is authoritative about who is answering now.
+   *
+   * A status names the ENGINE, never the profile: a fallback off `hermes:coder`
+   * onto Pi is a move to `pi`, and the exact choice becomes the engine because
+   * the profile it named belongs to the agent that failed.
    */
   const adoptAnswerHarness = useCallback(
     (next: CompanionStatus) => {
       const id = next.harness;
       if (id !== "pi" && id !== "hermes") return;
+      const choice = activeAgentRef.current;
+      if (choice && engineOfChoice(choice) !== id) {
+        activeAgentRef.current = id;
+        setActiveAgentId(id);
+      }
       if (harnessRef.current === id) return;
       harnessRef.current = id;
       setHarness(id);
@@ -207,23 +299,20 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    *
    * The list is main's synchronous answer to "which agents can this vault talk
    * to", so it is re-read whenever the vault's binding changes — a fresh Hermes
-   * agent makes the pill appear, a removed one makes it disappear. A failure is
-   * silence, not a banner: the pickers keep what they already show.
+   * agent makes the row appear, a removed one makes it disappear, and a profile
+   * switch moves the active flag. That is also how a switch made in Settings or
+   * in the dock's own menu reaches the ring, because the push that follows it
+   * names the engine and not the profile. A failure is silence, not a banner:
+   * the pickers keep what they already show.
    */
   const refreshHarnesses = useCallback(async () => {
     try {
-      const [listed, status] = await Promise.all([
-        api().companionHarnesses(),
-        api().companionStatus(),
-      ]);
-      if (Array.isArray(listed)) {
-        setHarnesses(listed.length > 0 ? listed : null);
-      }
+      const [, status] = await Promise.all([readHarnesses(), api().companionStatus()]);
       if (status) applyStatus(status);
     } catch {
       // No bridge, or a read that failed: the page keeps what it knows.
     }
-  }, [applyStatus]);
+  }, [applyStatus, readHarnesses]);
 
   /**
    * Switch companion, and wait for the answer.
@@ -233,7 +322,11 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    * failure is the agent's own sentence on the rail.
    */
   const useHarness = useCallback(
-    async (id: HarnessId) => {
+    async (id: AgentChoiceId) => {
+      const engine = engineOfChoice(id);
+      // An agent-list read already in flight names the agent being left; its
+      // active flag must not land on top of this choice.
+      listSeq.current += 1;
       setEnsuring(true);
       try {
         const next = await api().companionUseHarness(id);
@@ -242,12 +335,14 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
         // the boot path's own status is dropped as a stale answer from another
         // agent — which left a fresh install on the wrong copy (Hermes's failure
         // where Pi's setup form belongs).
-        harnessRef.current = id;
-        setHarness(id);
+        activeAgentRef.current = id;
+        setActiveAgentId(id);
+        harnessRef.current = engine;
+        setHarness(engine);
         markActive(id);
         applyStatus(next);
       } catch {
-        applyStatus({ kind: "disconnected", harness: id });
+        applyStatus({ kind: "disconnected", harness: engine });
       } finally {
         setEnsuring(false);
       }
@@ -262,22 +357,41 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
    * chat rail and the tab strip move to the new agent at once, and the agent's
    * own boot finishes in the main process. `ensuring` is deliberately NOT set:
    * it is the boot flag, and the rail's "still coming up" copy reads it.
+   *
+   * `id` is a CHOICE, so `hermes:coder` and `hermes:writer` are two different
+   * switches even though both start the Hermes engine. The status painted
+   * meanwhile is tagged with the engine, because that is what the transport and
+   * the status bus speak.
    */
   const switchHarness = useCallback(
-    async (id: HarnessId) => {
+    async (id: AgentChoiceId) => {
       // Already there, or already on its way there: a second click is not a
       // second switch, and the agent's ensure must not be asked twice.
-      if (harnessRef.current === id) return;
+      if (activeAgentRef.current === id) return;
+      const previous = activeAgentRef.current;
+      const engine = engineOfChoice(id);
       const seq = ++switchSeq.current;
-      setHarness(id);
-      harnessRef.current = id;
+      listSeq.current += 1;
+      activeAgentRef.current = id;
+      setActiveAgentId(id);
+      harnessRef.current = engine;
+      setHarness(engine);
       markActive(id);
       setSwitching(id);
       setStatus((prev) => {
         // Keep what is known only when it is already this agent's answer;
-        // anything else becomes the honest "coming up" status.
-        if (prev && prev.harness === id && prev.kind !== "switching") return prev;
-        return { kind: "switching", harness: id };
+        // anything else becomes the honest "coming up" status. Two Hermes
+        // agents are two agents, so a ready status from `hermes:brook` is not
+        // `hermes:coder`'s answer.
+        if (
+          prev &&
+          prev.harness === engine &&
+          prev.kind !== "switching" &&
+          profileOfChoice(previous) === profileOfChoice(id)
+        ) {
+          return prev;
+        }
+        return { kind: "switching", harness: engine };
       });
       try {
         // The e2e harness pages mount this provider over a PARTIAL bridge stub.
@@ -296,7 +410,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
         if (next.kind !== "switching") applyStatus(next);
       } catch {
         if (switchSeq.current !== seq) return;
-        applyStatus({ kind: "disconnected", harness: id });
+        applyStatus({ kind: "disconnected", harness: engine });
       }
     },
     [applyStatus, markActive],
@@ -345,6 +459,11 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       if (next !== "pi" && next !== "hermes") return;
       // The ref first: any status the new agent is publishing right now must be
       // accepted as its own, not dropped as a stale answer from the agent left.
+      const choice = activeAgentRef.current;
+      if (!choice || engineOfChoice(choice) !== next) {
+        activeAgentRef.current = next;
+        setActiveAgentId(next);
+      }
       harnessRef.current = next;
       setHarness(next);
       markActive(next);
@@ -354,7 +473,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       // painting a failed list read as an error: it sees `switching` and waits
       // for the ready status, which clears the mark (applyStatus does that for
       // any non-switching answer from this agent).
-      setSwitching(next);
+      setSwitching((prev) => (prev && engineOfChoice(prev) === next ? prev : next));
       // The harness list itself can change on a vault open (Hermes is offered
       // only when the vault has a Hermes agent), and the status read is the
       // verdict at the moment the push arrived.
@@ -383,6 +502,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       retry,
       harnesses,
       harness,
+      activeAgentId,
       useHarness,
       switchHarness,
       refreshHarnesses,
@@ -394,6 +514,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       retry,
       harnesses,
       harness,
+      activeAgentId,
       useHarness,
       switchHarness,
       refreshHarnesses,

@@ -162,6 +162,7 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "projects:create",
   "projects:update",
   "agents:hire",
+  "agents:update",
   "agents:dismiss",
   "connectedAgents:update",
   "connectedAgents:revoke",

@@ -43,5 +43,12 @@ const AGENT_MARKS: Record<string, AgentMark> = {
 };
 
 export function agentMark(id: string): AgentMark | null {
-  return AGENT_MARKS[id] ?? null;
+  const direct = AGENT_MARKS[id];
+  if (direct) return direct;
+  // A vault can hold several Hermes agents — each is named by its profile
+  // (`hermes:coder`, `hermes:writer`) while the artwork is the engine's. The
+  // mark belongs to the engine, so a named agent wears the same Hermes block
+  // as the bare engine did before the roster grew.
+  if (id.startsWith("hermes:")) return AGENT_MARKS.hermes ?? null;
+  return null;
 }
