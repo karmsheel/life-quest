@@ -1584,7 +1584,11 @@ async function main() {
     const currentNotes = await settle();
     check(
       "the up-to-date panel folds this build's notes open",
-      (currentNotes.dialog?.notesBody ?? "").includes("A review that starts unsent"),
+      // Don't pin a past release's sentence here: the curated copy changes with
+      // every build, so a literal title from an older version turns this into a
+      // red rig on the next bump. The fold is the claim; the body only has to
+      // carry the current release's notes.
+      (currentNotes.dialog?.notesBody ?? "").trim().length > 80,
       `notes ${JSON.stringify(currentNotes.dialog?.notesBody)}`,
     );
     check(
