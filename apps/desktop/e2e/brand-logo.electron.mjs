@@ -466,6 +466,14 @@ function iconFacts() {
     path.join(desktopRoot, "electron-builder.yml"),
     "utf8",
   );
+  // An unpackaged dev run must not claim the shipped AppUserModelID: Windows
+  // then auto-registers a Start Menu shortcut for it pointing at that checkout's
+  // own electron.exe, and the shell resolves the packaged window's taskbar
+  // button through that shortcut — generic glyph, window icon ignored.
+  const mainSrc = fs.readFileSync(
+    path.join(desktopRoot, "electron", "main.ts"),
+    "utf8",
+  );
   return {
     png: png.isEmpty() ? null : png.getSize(),
     ico: { signature: ico.readUInt16LE(0), type: ico.readUInt16LE(2), count, sizes },
@@ -475,6 +483,10 @@ function iconFacts() {
       runtimeIconShipped:
         /^\s*-\s*from:\s*build\/icon\.ico\s*$/m.test(builderYml) &&
         /^\s*to:\s*icon\.ico\s*$/m.test(builderYml),
+    },
+    aumid: {
+      packagedOnly: /if \(process\.platform === "win32" && app\.isPackaged\) \{[\s\S]{0,200}?app\.setAppUserModelId\("com\.lifequest\.desktop"\)/.test(mainSrc),
+      claimsCount: (mainSrc.match(/app\.setAppUserModelId\(/g) ?? []).length,
     },
   };
 }
@@ -849,6 +861,14 @@ async function main() {
       "the ICO is shipped beside the packaged app for the window's own icon",
       icon.builder.runtimeIconShipped,
       JSON.stringify(icon.builder),
+    );
+    // Only the installed app claims the product AUMID; a dev run that claims it
+    // makes Windows register an Electron.lnk for the same AUMID and the taskbar
+    // then draws the shell's generic glyph for the packaged window.
+    check(
+      "only the packaged app claims the product AUMID",
+      icon.aumid.packagedOnly && icon.aumid.claimsCount === 1,
+      JSON.stringify(icon.aumid),
     );
 
     report = {

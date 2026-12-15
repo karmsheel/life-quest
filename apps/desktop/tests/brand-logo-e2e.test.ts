@@ -101,6 +101,7 @@ type Report = {
     png: { width: number; height: number } | null;
     ico: { signature: number; type: number; count: number; sizes: number[] };
     builder: { masterNamed: boolean; windowsNamed: boolean; runtimeIconShipped: boolean };
+    aumid: { packagedOnly: boolean; claimsCount: number };
   };
   screenshots: string[];
 };
@@ -405,6 +406,16 @@ describe("brand logo (rail lockup, Developer pick, splash, app icon)", () => {
       icon?.builder.runtimeIconShipped,
       true,
       "electron-builder.yml does not copy build/icon.ico beside the packaged app, so a window cannot carry its own icon",
+    );
+    assert.equal(
+      icon?.aumid.packagedOnly,
+      true,
+      "an unpackaged dev run claims the product AUMID, so Windows registers a shadowing Electron.lnk and the taskbar draws the generic glyph",
+    );
+    assert.equal(
+      icon?.aumid.claimsCount,
+      1,
+      "the product AUMID is claimed somewhere the packaged gate does not cover",
     );
 
     // The screenshots: the wide rail's centred header, the thin rail's topband
