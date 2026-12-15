@@ -60,7 +60,7 @@ const PAGES = [
   // The Home board is headed by the area it is showing, and the base area is
   // Life; its own name is the eyebrow above it.
   { route: "/home", eyebrow: "Dashboard", wing: "Home", heading: "Life" },
-  { route: "/data", eyebrow: "Data", wing: "Home", heading: "Databases" },
+  { route: "/data", eyebrow: "Databases", wing: "Home", heading: "Databases" },
   { route: "/pages", eyebrow: "Pages", wing: "Home", heading: "Pages" },
   { route: "/documents", eyebrow: "Documents", wing: "Home", heading: "Documents" },
   { route: "/personnel", eyebrow: "Agents", wing: "Home", heading: "Agents" },
@@ -94,7 +94,7 @@ const PAGES = [
 
 /** The rail labels, per wing — the claim that Images moved to Home. */
 const RAILS = {
-  Home: ["Dashboard", "Data", "Pages", "Documents", "Agents", "Library"],
+  Home: ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"],
   Define: ["Dream", "Vision", "Ideal State"],
   Plan: ["Goals", "Skills", "Life Map", "Blueprints"],
   Act: ["Projects", "Daily Schedule", "Task Manager"],
@@ -142,6 +142,10 @@ const SAMPLE = `(() => {
     : null;
   const eyebrowRect = eyebrow ? eyebrow.getBoundingClientRect() : null;
   const h1Rect = h1 ? h1.getBoundingClientRect() : null;
+  // On the Review wing the page's name is the sheet's corner mark above the
+  // Past reviews column, not above the period heading (docs/wiki/18-reviews.md).
+  const history = document.querySelector('[data-testid="review-history"]');
+  const historyRect = history ? history.getBoundingClientRect() : null;
   return {
     route: window.wingEyebrowRoute ?? null,
     eyebrow: eyebrow ? text(eyebrow) : null,
@@ -170,6 +174,8 @@ const SAMPLE = `(() => {
     heading: h1OwnText,
     eyebrowAboveTitle:
       eyebrowRect && h1Rect ? eyebrowRect.bottom <= h1Rect.top + 1 : null,
+    eyebrowAbovePastReviews:
+      eyebrowRect && historyRect ? eyebrowRect.bottom <= historyRect.top + 1 : null,
     activeTab: (tabs.find((t) => t.selected) ?? {}).label ?? null,
     tabs,
     rail: links,
@@ -300,10 +306,20 @@ async function main() {
         state.eyebrowUpper === "uppercase",
         `text-transform read ${JSON.stringify(state.eyebrowUpper)}`,
       );
+      // On a Review cadence page the eyebrow is the sheet's corner mark above
+      // the Past reviews column (docs/wiki/18-reviews.md); everywhere else,
+      // Analytics included, it sits directly above the title.
+      const hasPastReviews = state.eyebrowAbovePastReviews !== null;
       check(
-        `${page.route} eyebrow sits above the title`,
-        state.eyebrowAboveTitle === true,
-        `eyebrow above title read ${JSON.stringify(state.eyebrowAboveTitle)}`,
+        hasPastReviews
+          ? `${page.route} eyebrow sits above the past-reviews column`
+          : `${page.route} eyebrow sits above the title`,
+        hasPastReviews
+          ? state.eyebrowAbovePastReviews === true
+          : state.eyebrowAboveTitle === true,
+        hasPastReviews
+          ? `eyebrow above past reviews read ${JSON.stringify(state.eyebrowAbovePastReviews)}`
+          : `eyebrow above title read ${JSON.stringify(state.eyebrowAboveTitle)}`,
       );
 
       // The page sits under the wing the rail has selected.

@@ -45,6 +45,7 @@ import { usePinArrange, type CommitOutcome } from "@/components/home/usePinArran
 import { useTileSpans } from "@/components/home/useTileSpans";
 import { useCardResize, type CardSizePatch } from "@/components/home/useCardResize";
 import { ViewCard } from "@/components/ui/ViewCard";
+import { HtmlArtifactFrame } from "@/components/pages/HtmlArtifactFrame";
 import type { SavedView } from "@lifequest/vault-core";
 
 /**
@@ -849,10 +850,26 @@ export default function HomePage() {
     const domainName =
       snapshot?.domains.find((d) => d.slug === pin.domainSlug)?.meta.name ??
       pin.domainSlug;
+    const pageEntry = pages.find(
+      (entry) => entry.domainSlug === pin.domainSlug && entry.page.id === pin.pageId,
+    );
+    const htmlBlock = pageEntry?.page.blocks.find(
+      (b): b is Extract<typeof b, { kind: "html" }> => b.kind === "html",
+    );
     return (
       <section key={pin.id} className="home-card">
         <h2 className="home-card__title">{pageTitleOf(pin)}</h2>
         <p className="muted home-mini-list__meta">{domainName}</p>
+        {htmlBlock ? (
+          <HtmlArtifactFrame
+            domainSlug={pin.domainSlug}
+            title={htmlBlock.title || pageTitleOf(pin)}
+            html={htmlBlock.html}
+            querySource={htmlBlock.querySource}
+            height={htmlBlock.height}
+            compact
+          />
+        ) : null}
         <Link to={`/pages/${pin.domainSlug}/${pin.pageId}`} className="home-card__more">
           Open page →
         </Link>

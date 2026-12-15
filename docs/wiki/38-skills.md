@@ -8,7 +8,7 @@ Back to [Wiki home](./index.md).
 
 - **Plan** wing → **Skills** (`/skills`), after Goals.
 - The book is the **Career** area. Set up creates that area when it is missing, and opens it when it is locked.
-- The rows are ordinary databases in that area: `career:paths`, `career:skills`, `career:path-skills`, `career:needs`, `career:sources`, `career:routines`. Home → **Data**, Career lens, opens the same rows.
+- The rows are ordinary databases in that area: `career:paths`, `career:skills`, `career:path-skills`, `career:needs`, `career:sources`, `career:routines`. Home → **Databases**, Career lens, opens the same rows.
 - An archived Career area refuses setup until you unarchive it in Settings.
 
 ## What it is for

@@ -1079,6 +1079,34 @@ export function formatMessageWhen(atMs: number | undefined, nowMs = Date.now()):
 }
 
 /**
+ * How much of a card's name may reach the prompt.
+ *
+ * A name is a name: the view schema already asks for one, not a sentence. But
+ * the title of a saved view is written by `save_view`, so the prompt cannot
+ * treat its length as the app's own choice. A bounded name keeps a hostile or
+ * merely careless title from crowding out the instruction it sits in.
+ */
+const CARD_NAME_MAX = 80;
+
+/**
+ * A card's name as a value, never as lines of instruction.
+ *
+ * The label is read off the card's heading, and a saved view's heading is its
+ * title — a field an agent's `save_view` can write. Spliced in raw, a title
+ * with a newline would put its own lines into the system prompt at instruction
+ * level: the same closing-marker failure `pageContextLine` defuses for the
+ * screen. Collapsing whitespace keeps the name on one line; JSON quoting then
+ * escapes any quote or control character in it, so the only text between the
+ * app's own words is a single quoted string.
+ */
+function cardNameValue(card: FocusedCardContext): string {
+  const oneLine = card.label.replace(/\s+/g, " ").trim();
+  const bounded =
+    oneLine.length > CARD_NAME_MAX ? `${oneLine.slice(0, CARD_NAME_MAX - 1)}…` : oneLine;
+  return JSON.stringify(bounded);
+}
+
+/**
  * One dashboard card, said in the terms that card can actually be changed in.
  *
  * The three kinds of card are changed three different ways, so one generic "a
@@ -1099,7 +1127,7 @@ function cardFacts(card: FocusedCardContext): string {
       : card.kind === "page"
         ? `(pinId "${card.pinId}", pageId "${card.pageId}", domainSlug "${card.domainSlug}")`
         : `(pinId "${card.pinId}", built-in card "${card.system}")`;
-  return `the card titled "${card.label}" on ${where} ${ids}`;
+  return `the card titled ${cardNameValue(card)} on ${where} ${ids}`;
 }
 
 /** How this kind of card is changed, in the words that are true for it. */
@@ -1108,7 +1136,7 @@ function cardChangePath(card: FocusedCardContext): string {
     return "Read it with get_view, then change it in place with save_view carrying the same viewId and the same boardSlug — that updates the card where it already sits. save_view's reply carries the card's own rows, so explain the figures from that rather than reading them yourself.";
   }
   if (card.kind === "page") {
-    return "It is a page card, not a saved view: it has no viewId and save_view cannot change it, so read the page and edit the page instead.";
+    return "It is a page card, not a saved view: it has no viewId and save_view cannot change it. Read it with get_page and update it directly with update_page (including markdown, live database blocks, scripts, or theme-aware sandboxed 'html' artifact blocks fed by read-only SQL querySource).";
   }
   if (card.kind === "system" && card.system === "companion-brief") {
     return "It is the companion brief card, and you are its only writer: read it with get_companion_brief to see the active items and the operator's dismissals, then re-derive it with set_companion_brief (a replacement, never an append; at most five typed items with text, why, sourceRef, domainSlug, priority and an expiry). Do not offer save_view for it, and do not offer to edit it as a page. You cannot dismiss an item or mark it done: only the operator settles an item, with done / not-useful / wrong / later.";
@@ -1458,14 +1486,14 @@ export function buildInstructions(
     ...toolTransport,
     THEME_VOCABULARY,
     "Money the operator states must be logged with capture_transaction (or undo_capture / correct_capture in that thread). Do not claim a row was posted unless the tool result says posted: true. If the tool returns ask, ask that and do not invent an account.",
-    "Three operator surfaces are read directly, never guessed at: list_projects / get_project for the operator's projects — a project is not a document, so get_document on a project id refuses and names the right tool, and create_project / update_project (addUpdate logs progress) / close_project file a Decision instead of writing; the Life-Chain through list_signals / get_signal, which is also how you check a capture is not already there, and create_signal, which applies at once and is logged under your name; and list_pages / get_page for a domain's pages, which are read-only apart from apply_script_block.",
+    "Three operator surfaces are read directly, never guessed at: list_projects / get_project for the operator's projects — a project is not a document, so get_document on a project id refuses and names the right tool, and create_project / update_project (addUpdate logs progress) / close_project file a Decision instead of writing; the Life-Chain through list_signals / get_signal, which is also how you check a capture is not already there, and create_signal, which applies at once and is logged under your name; and list_pages / get_page / create_page / update_page for a domain's pages, where create_page and update_page apply at once and are logged under your name.",
     receiptLine,
     attachmentsLine,
     pictureRule,
     "Database writes split by what they touch. ADDING DATA is written at once, with no Decision: create_database writes a new database and its columns (it refuses a name that area already has), upsert_row without an id creates a row, and insert_rows adds up to 200 new rows; their results say applied: true / posted: true. CHANGING OR REMOVING DATA THAT ALREADY EXISTS still files a pending Decision and writes nothing until the operator approves it: upsert_row WITH an id (an update), delete_row, add_column, add_column_option (appending a choice to an existing select column — name it by columnId from get_database or by columnName), delete_database (deleting a whole database and every row in it) and merge_databases (collapsing duplicate databases into one — the rows move into the target, then the sources are deleted). Each of those returns a decisionId and status: \"pending\" and writes nothing, so describe it as a decision waiting for the operator, never as done. The chat confirmation is the operator's yes, so call a direct write only after the operator has agreed in this chat to that exact database or those exact rows — never create a database or add rows speculatively, and never claim a database or row exists unless the tool result says applied: true / posted: true. For a write that became a Decision, say a decision is waiting and name it; a rejected Decision must not be retried as a silent write.",
     "Before create_database, call list_databases for that area and REUSE a database that already has the same name or the same shape — a second same-named database is refused, and duplicate tables are drift. A project is a project record, not a table: use list_projects / create_project, never a 'Projects' database.",
     "When adding many new rows to one database, call insert_rows once. Use upsert_row without an id for a single new row. With an id, upsert_row is an EDIT of existing data and files a Decision instead of writing; say the decision is waiting.",
-    "A page script block is the one page change you apply yourself: use apply_script_block, then name the script you applied in your reply, and do not file a Decision for it. Every other page edit still goes through a Decision. Do not claim a script ran unless run_script_block returned queries or fetches.",
+    "A page, its blocks and a script block are changes you apply yourself: use create_page or update_page for a page and its blocks (including live database blocks and theme-aware sandboxed html artifacts fed by read-only SQL), and apply_script_block for one script block, then name what you applied in your reply and do not file a Decision for it. Every other page edit still goes through a Decision. Do not claim a script ran unless run_script_block returned queries or fetches.",
     "The Dashboard is the app's home screen — the pin board the operator sees first, one per domain plus one Overview. It is NOT a page; never ask for a page id for it and never create a 'Dashboard page'. To put a table, chart, or metric there, ONE save_view call does the whole job: it validates the spec, saves the card, and pins it to the board you name, and its reply carries the card's own rows, so you can report the figures without reading the rows yourself — do not call list_rows or preview_view first for a plain summary request, and do not follow save_view with arrange_dashboard. Pass the spec as a JSON OBJECT, never as a string. Say the card is on the board only when the reply says applied: true. To CHANGE a card that already exists — including how one of its objects is displayed — get_view for its spec, change the field you mean, and save_view again with the same viewId; that updates it in place and keeps its place on the board. Each dashboard also has a page lock the operator controls: on an unlocked board save_view applies at once, and on a locked board the same call files one pending Decision that saves and pins the card when it is approved. Never claim you changed a locked board directly.",
     "A card is a set of LIVE DATA OBJECTS, not a picture. Each object reads rows (the card's database, or its own databaseId from the same domain), transforms them (filters, timeWindow, groupBy, timeBucket, measure, per, convertToZar) and draws them (presentation + display). The spec carries data and never looks: no totals, no currency symbols, thousands separators, markdown, or prose in a title. Its fields are databaseId, title, presentation (table | bar | line | metric | list), measure (sum | count | avg | last | avg-per), measureColumnId (a NUMBER column; omit for count, and for an avg-per that averages the NUMBER OF ROWS per period), per (day | week | month — required by avg-per, refused on every other measure), groupBy, columns, timeBucket, timeColumnId, timeWindow, filters, sort, limit, convertToZar, seriesBy, display, and span. PRESENTATION IS ONLY THE DRAWING: metric, table, bar and line all read the same dataset, so changing one must never change groupBy, timeBucket or measure; a metric MAY group and shows the fold over the groups. Choose the drawing for the question — metric for one headline number, table for exact values, bar to compare categories or periods, line for a trend over time, and a row object when the operator wants the transactions themselves. If they ask which chart suits their data, say which and why, then save it. A row object is an object with `columns` (1-6 real ids): it prints one line per row, newest first, and draws as list or table, taking no groupBy, timeBucket, seriesBy or meaningful measure. A spec whose title says \"summary\" but whose figures are several is ONE card with a `blocks` array — a metric object for the headline, a table object for the detail, a bar or line object for the trend — not several views. An object with `from` does not read a database: it folds an EARLIER object's rows (measure avg gives the average of that table's totals), which is how a transformation over computed data stays live. An object with seriesBy splits a sum/count by a category into coloured series with a legend. `display` is styling only: palette accent | warm | cool | mono, legend, xLabel, yLabel, valueLabels. Whatever an object omits it inherits from the top-level fields. Pass span: 2 for a composed card.",
     "THE TWO AVERAGES ARE DIFFERENT NUMBERS, and picking the wrong one is a wrong figure said confidently. measure \"avg\" is the average ROW: the total divided by how many rows there were. measure \"avg-per\" is the average PERIOD: the window's total divided by the days, weeks or months that window spans, and it is what \"the average spend per week/month\" means. \"The average spend per week across the last 4 weeks\" is measure \"avg-per\" with per \"week\" and timeWindow {\"kind\":\"last-weeks\",\"weeks\":4}; \"the average spend per month over the previous 4 months, not including the current one\" is measure \"avg-per\" with per \"month\" and timeWindow {\"kind\":\"previous-months\",\"months\":4} — a live window of the four whole months before this one, which steps forward by itself when the month turns. An average of no rows is R0, not a blank.",

@@ -44,7 +44,7 @@ matrix — and the period itself is the page's one heading, centred over the
 prose. A week's heading names both of its
 ends and its calendar-week number, for example
 `21-27 Sep '26 (W39)`. A calendar key beside the heading
-jumps to any period whose window has opened, and the **Reviews** mini sidebar
+jumps to any period whose window has opened, and the **Past reviews** mini sidebar
 beside the page lists the periods that already have a review, newest first. The
 cadence is never repeated as a second title.
 
@@ -116,21 +116,28 @@ the file's text. The companion's writes to the page you have open appear in it
 without a navigation; a write to a page you are not looking at updates that tab's
 status.
 
-The page is one block: the eyebrow and the period heading with its calendar key
-sit across the top of the reading column, and the **Reviews** index is a mini
-sidebar standing against the nav rail — the same arrangement the **Ideal State**
-page's document library wears. It hangs from the top of the wing switcher to the
-divider above the Log, one hairline edge facing the page, and the page column
-starts after it, centred in the room the sidebar leaves. Its toggle folds the
-column away entirely; a narrow **Reviews** tab on the rail's edge brings it back.
-On a sheet too narrow to hold both (a chat dock open on a small window) the index
-becomes one bordered card above the deck instead. Under the heading the deck and
-the document share the sheet. Where the sheet has room the block opens to 80rem
-and the document keeps its 64rem reading measure with the deck as a 21rem rail on
-its right; where it does not, the deck sits above the document and the column
-simply takes the room the sheet has. On Daily, which has no deck, the column is
-the 64rem measure alone — and Daily keeps the same Reviews sidebar, listing the
-days.
+The page's name is the sheet's corner mark: the grey eyebrow — **Review / Weekly**
+and its four siblings — sits in the page's top-leading corner, the same distance
+from the top edge as from the leading edge, above the **Past reviews** column.
+The period heading with its calendar key is then the page's one heading, centred
+over the reading column. The **Past reviews** column is a mini sidebar standing
+against the nav rail — the same arrangement the **Ideal State** page's document
+library wears. It hangs from the top of the wing switcher to the divider above
+the Log, one hairline edge facing the page, and the page column starts after it,
+centred in the room the sidebar leaves. It is drawn as narrow as its own rows and
+its cap need, because the document is what the room is for. Its toggle folds the
+column away entirely; a narrow **Past reviews** tab on the rail's edge brings it
+back. The column is chrome hung off the rail rather than part of the page, so the
+page's zoom (see [The studio](./03-the-studio.md)) moves the page and
+leaves the column exactly where the rail put it. On a sheet too narrow to hold
+both (a chat dock open on a small window) the column becomes one bordered card
+above the deck instead, and the eyebrow returns to the top of the column. Under
+the heading the deck and the document share the sheet. Where the sheet has room
+the block opens to 80rem and the document keeps its 64rem reading measure with
+the deck as a 21rem rail on its right; where it does not, the deck sits above the
+document and the column simply takes the room the sheet has. On Daily, which has
+no deck, the column is the 64rem measure alone — and Daily keeps the same Past
+reviews sidebar, listing the days.
 
 ### Starting, completing and unlocking a page
 
@@ -404,9 +411,9 @@ cannot be quietly rewritten.
    rail. The page opens on the latest period whose review window is open — often
    the previous period, because the new one opens part-way through
    ([When a review opens](#when-a-review-opens)).
-2. Move the period with the **Reviews** index beside the page, or jump with the
-   **calendar** key beside the centred period. The heading reads the period, for
-   example `21-27 Sep '26 (W39)` on Weekly. The index lists every period this
+2. Move the period with the **Past reviews** column beside the page, or jump with
+   the **calendar** key beside the centred period. The heading reads the period,
+   for example `21-27 Sep '26 (W39)` on Weekly. The column lists every period this
    cadence has a review for, newest first, with the open period as its first row
    and a mark for each review's state; its first row always brings the page back
    to the latest open period. Reviews are past and present only: the calendar
@@ -465,7 +472,7 @@ notes in this period.** and offers **Write today's note**.
 |---|---|
 | Eyebrow, period heading and calendar | The grey eyebrow naming the wing and cadence (for example **Review / Weekly**); the period as the page's one heading (for example `21-27 Sep '26 (W39)`), centred with a **calendar** key beside it; a **Locked** badge when locked. |
 | **Review deck** | Weekly and longer only: one card holding the whole period. Its head is the **Overall life review** — a `<done>/<total>` ring, a seven-part bar, the sentence *Completes once every area review below is complete.*, a **Locked** status and a greyed action until every area is **Complete** (the reason is in its tooltip). Inside it, one card per live area with **Not started** / **In progress** / **Complete** and one action: **Start review**, **Continue review**, or **Open**. Nothing is truncated away: a long area name ellipsizes inside its own card. Where the sheet has room the deck is a 21rem rail to the right of the document; otherwise it stacks above it. |
-| **Reviews** index | The mini sidebar on the page's leading edge: one row per period this cadence has a review for, newest first (`W49 '26` on Weekly), the page's own period first and marked, with a tick for a finished review, a dot for one in progress and a ring for a period nobody started. The cap's control folds it away into a single toggle, giving the column back to the document. Below a narrow sheet it stacks above the page instead. |
+| **Past reviews** | The mini sidebar on the page's leading edge: one row per period this cadence has a review for, newest first (`W49 '26` on Weekly), the page's own period first and marked, with a tick for a finished review, a dot for one in progress and a ring for a period nobody started. It is as narrow as those rows and its own cap need, and the page's zoom leaves it where the rail put it. The cap's control folds it away into a single toggle, giving the column back to the document. Below a narrow sheet it stacks above the page instead. |
 | Status text | Under the document: **Saved**, **Saving…**, **Not saved**, **Locked**, or **Not started** while the page has not been opened. |
 | Editor | The Daily Journal's live markdown box at the journal's height, with square corners and its own review title as the first line — `W46 Review: 9-15 Nov '26` — placeholder **Write this review.**, read-only while locked. Before the file exists, the same box shows the four headings and their prompts. |
 | Action buttons | **Start review** or **Continue review** (resumes the active scope's session; absent once the page is complete), a mark-complete button — **Mark life review complete** / **Mark Health review complete** / **Mark review complete** on Daily — while the review is open, and **Unlock** once it is locked. The mark-complete button is gone on a locked review: the companion marks the review complete itself once you have answered its interview. On the Overall page the start action and **Mark life review complete** are disabled until every area is done. |
@@ -480,15 +487,15 @@ by a separate control.
 All five cadences open the same page, and the column is the page's own: the
 title and calendar, the deck, the body, the actions and the daily-notes strip
 share one block, inset from the sheet's edges by the page's own side padding,
-with the **Reviews** index in its own column to the left of it. On
+with the **Past reviews** column in its own column to the left of it. On
 weekly-or-longer pages the deck takes whatever the document does not need — a
 rail beside it when the sheet is wide, a stack above it when it is not — and the
 document never narrows past its reading measure to make room for it.
 
-The **Reviews** index is the list of past reviews: every period this cadence has
-a review for, newest first, so a week is reached by name instead of by stepping
+The **Past reviews** column is the list of past reviews: every period this cadence
+has a review for, newest first, so a week is reached by name instead of by stepping
 through the ones in between. It shows only periods that have a review file — a
-period that was never started is reached with the calendar, not from the index —
+period that was never started is reached with the calendar, not from the column —
 and it is a view of the same vault index the companion reads.
 
 ## Page contracts

@@ -87,7 +87,14 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.setName("LifeQuest");
-if (process.platform === "win32") {
+// Only the installed app may claim the product AUMID. Windows auto-registers a
+// Start Menu shortcut for any explicit AppUserModelID an unpackaged exe sets,
+// so a dev run (`npm run dev`, a worktree rig) writes an `Electron.lnk` — AUMID
+// `com.lifequest.desktop`, target that checkout's own `node_modules/electron.exe`.
+// The shell then resolves the packaged window's taskbar button through that
+// stale shortcut: its target is gone with the worktree, so Explorer draws the
+// generic application glyph and ignores the icon the window itself carries.
+if (process.platform === "win32" && app.isPackaged) {
   app.setAppUserModelId("com.lifequest.desktop");
 }
 const isDev = !app.isPackaged;
@@ -578,6 +585,10 @@ function installContentGuards(win: BrowserWindow): void {
 
   contents.on("will-frame-navigate", (details) => {
     if (details.isMainFrame && isAppDocumentUrl(details.url)) return;
+    // Sandboxed HTML artifact iframes use `srcdoc` (`about:srcdoc`) with
+    // `sandbox="allow-scripts"` (never `allow-same-origin`) and a strict CSP
+    // that blocks all network access. Every other subframe URL stays denied.
+    if (!details.isMainFrame && details.url === "about:srcdoc") return;
     details.preventDefault();
   });
 
@@ -951,8 +962,8 @@ function registerIpcHandlers() {
   // KAR-60 pages and pins
   ipcMain.handle("page:list", (_e, domainSlug: string | null) => vault.pageList(domainSlug));
   ipcMain.handle("page:get", (_e, slug: string, pageId: string) => vault.pageGet(slug, pageId));
-  ipcMain.handle("page:create", (_e, slug: string, input: { title: string }) => vault.pageCreate(slug, input));
-  ipcMain.handle("page:update", (_e, slug: string, pageId: string, input: { title?: string; blocks?: Parameters<typeof vault.pageUpdate>[2]["blocks"] }) => vault.pageUpdate(slug, pageId, input));
+  ipcMain.handle("page:create", (_e, slug: string, input: Parameters<typeof vault.pageCreate>[1]) => vault.pageCreate(slug, input));
+  ipcMain.handle("page:update", (_e, slug: string, pageId: string, input: Parameters<typeof vault.pageUpdate>[2]) => vault.pageUpdate(slug, pageId, input));
   ipcMain.handle("page:delete", (_e, slug: string, pageId: string) => vault.pageDelete(slug, pageId));
   // KAR-56 script blocks
   ipcMain.handle("script:apply", (_e, input: { domainSlug: string; pageId: string; blockId?: string; name: string; source: string }) => vault.scriptApply(input));

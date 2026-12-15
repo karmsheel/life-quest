@@ -320,10 +320,9 @@ async function executeToolInner(
     return executeDatabaseTool(root, actor, name, rec);
   }
 
-  // list_pages, get_page — the operator's page studio, read-only. Page writes
-  // stay on their own Decision-gated path (and are not exposed to the companion
-  // yet); these two tools exist so the companion can see what is already there
-  // before proposing anything that references it.
+  // list_pages, get_page, create_page, update_page — the operator's page studio.
+  // Creates and updates apply directly so the companion can build live canvases
+  // and sandboxed HTML artifacts on the fly and name them in chat.
   if (PAGE_TOOL_DEFS.some((t) => t.name === name)) {
     return executePageTool(root, actor, name, rec);
   }
@@ -595,6 +594,19 @@ async function executeConnectedTool(
     return projected ? { asset: projected } : grantRefusal("NOT_FOUND");
   }
 
+  // The Library's writes. `list_assets` and `get_asset` answered above with the
+  // area projection; these four run the same store the Library page writes. The
+  // per-call gate has already judged the asset and the areas named, and
+  // `delete_asset` files a Decision for an agent actor.
+  if (
+    name === "create_asset" ||
+    name === "update_asset" ||
+    name === "link_area" ||
+    name === "delete_asset"
+  ) {
+    return executeAssetTool(root, actor, name, rec);
+  }
+
   if (name === "get_review" || name === "list_reviews") {
     const result = await executeReviewTool(root, actor, name, rec);
     // Before the generic grant-error check, because the engine's own NOT_FOUND
@@ -804,7 +816,12 @@ async function executeConnectedTool(
     // A summary is a read of one area's metric values, so an ungranted area is
     // NOT_FOUND exactly like a missing one.
     if (!granted(rec.domainSlug)) return grantRefusal("NOT_FOUND");
-    return executeMetricsTool(root, actor, name, rec);
+    // A signals definition may say `signalScope: "vault"` — the default, and
+    // what the six shipped Notebox metrics use — which counts every area's
+    // captures. The grant covers this area only, so the summary is confined to
+    // it and reports the scope it actually measured. Set here, by the door, and
+    // never read from `rec`: it is a boundary, not a preference the model picks.
+    return executeMetricsTool(root, actor, name, rec, { areaScopedSignals: true });
   }
 
   // The live week belongs to no domain, so the Schedule gate has already
@@ -991,6 +1008,13 @@ async function connectedWriteRefusal(
   // or tagging one is judged on both the areas it carries and the ones it would
   // pick up, so a re-tag cannot move an asset out of its grant.
   if (name === "create_asset") {
+    // A connected agent names bytes or a link; it does not point the app at a
+    // local path. `sourcePath` reads any file the app process can read, which a
+    // one-area hire could use to copy a credential into the vault. The
+    // companion keeps the path door for a file the operator handed it.
+    if (typeof rec.sourcePath === "string" && rec.sourcePath.trim()) {
+      return grantRefusal("FORBIDDEN");
+    }
     const slugs = Array.isArray(rec.areaSlugs) ? (rec.areaSlugs as string[]) : [];
     return allow(slugs);
   }
@@ -1011,7 +1035,33 @@ async function connectedWriteRefusal(
     return null;
   }
   if (name === "link_area") {
+    // Tagging is a move: the asset must already be visible from the grant, and
+    // the named area must be in it. Without the first half a hire granted one
+    // area adopts another area's asset and then reads it back through the
+    // projection.
+    const assetId = typeof rec.assetId === "string" ? rec.assetId : "";
+    if (assetId) {
+      const found = await getAsset(root, assetId);
+      if (!found.ok) return null; // the tool answers the miss in its own words
+      if (!found.value.areaSlugs.some((slug) => grant.domainSlugs.includes(slug))) {
+        return grantRefusal("FORBIDDEN");
+      }
+    }
     return allow([rec.areaSlug as string | null | undefined]);
+  }
+  if (name === "delete_asset") {
+    // A deletion is proposed, not applied, but the asset still has to be one
+    // the grant can see: an agent must not file a Decision about another
+    // area's file.
+    const assetId = typeof rec.id === "string" ? rec.id : "";
+    if (assetId) {
+      const found = await getAsset(root, assetId);
+      if (!found.ok) return null; // the tool answers the miss in its own words
+      if (!found.value.areaSlugs.some((slug) => grant.domainSlugs.includes(slug))) {
+        return grantRefusal("FORBIDDEN");
+      }
+    }
+    return null;
   }
 
   // ── documents ────────────────────────────────────────────────────────────
@@ -1174,7 +1224,7 @@ async function connectedWriteRefusal(
   }
 
   // ── pages ────────────────────────────────────────────────────────────────
-  if (name === "apply_script_block") {
+  if (name === "apply_script_block" || name === "create_page" || name === "update_page") {
     return allow([rec.domainSlug as string | null | undefined]);
   }
 

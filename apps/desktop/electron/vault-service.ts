@@ -1577,14 +1577,25 @@ export async function pageGet(slug: string, pageId: string): Promise<Result<impo
   return withVaultRead((root) => getPage(root, slug, pageId));
 }
 
-export async function pageCreate(slug: string, input: { title: string }): Promise<Result<import("@lifequest/vault-core").PageRecord>> {
+export async function pageCreate(
+  slug: string,
+  input: {
+    title: string;
+    blocks?: import("@lifequest/vault-core").PageBlock[];
+    icon?: string | null;
+  },
+): Promise<Result<import("@lifequest/vault-core").PageRecord>> {
   return withVault((root) => createPage(root, slug, input));
 }
 
 export async function pageUpdate(
   slug: string,
   pageId: string,
-  input: { title?: string; blocks?: import("@lifequest/vault-core").PageBlock[] },
+  input: {
+    title?: string;
+    blocks?: import("@lifequest/vault-core").PageBlock[];
+    icon?: string | null;
+  },
 ): Promise<Result<import("@lifequest/vault-core").PageWriteResult>> {
   return withVault((root) => updatePage(root, slug, pageId, input, USER_ACTOR));
 }

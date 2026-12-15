@@ -1,16 +1,50 @@
+import { randomUUID } from "node:crypto";
 import type { MapToolDef } from "./map/tools.ts";
-import type { Actor } from "./types.ts";
-import { getPage, listPages } from "./pages.ts";
+import type { Actor, PageBlock } from "./types.ts";
+import { createPage, getPage, listPages, updatePage } from "./pages.ts";
 import { isDomainLive } from "./domain-databases.ts";
 
 /**
- * The companion's read-only page surface.
+ * Fort-Knox AGENT-03: pageId is concatenated into `domains/<slug>/pages/<id>.json`.
+ * Reject any path separator, dot, or traversal before it reaches the filesystem.
+ */
+const PAGE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+function pageIdOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim();
+  return PAGE_ID.test(id) ? id : null;
+}
+
+/**
+ * Normalize raw LLM-supplied blocks by ensuring each object has a string `id`.
+ * Full semantic validation runs inside `createPage` / `updatePage`.
+ */
+function normalizeBlocks(raw: unknown): PageBlock[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.map((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return item as PageBlock;
+    }
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.id === "string" && obj.id.trim()) {
+      return obj as unknown as PageBlock;
+    }
+    return {
+      ...obj,
+      id: `blk-${randomUUID().slice(0, 8)}`,
+    } as unknown as PageBlock;
+  });
+}
+
+/**
+ * The companion's page studio surface: read, create, and update pages directly.
  *
- * A page is a domain's dashboard document: its blocks are how the operator has
- * arranged what a domain shows, and the agent reads them to answer "what is on
- * my Health board" or to cite a page it was pointed at. There is no write tool
- * here on purpose — pages are the operator's arrangement, and the existing
- * Decision-gated page update path is not part of this surface.
+ * A page is an area-owned canvas made of ordered blocks — markdown prose, live
+ * database tables/metrics/charts, saved views, finance reports, read-only SQL
+ * scripts, and sandboxed live HTML artifacts (`kind: "html"`). Creates and
+ * updates apply immediately and log the writer so the operator sees the new or
+ * updated canvas right away and the companion names it in chat.
  *
  * The failure shape is the database tools' one ({ error: { code, message } }),
  * so a model reads one refusal vocabulary across the harness.
@@ -42,6 +76,73 @@ export const PAGE_TOOL_DEFS: MapToolDef[] = [
       properties: {
         domainSlug: { type: "string" },
         pageId: { type: "string" },
+      },
+      required: ["domainSlug", "pageId"],
+    },
+  },
+  {
+    name: "create_page",
+    description:
+      "Create a new page in a live domain, optionally populated with blocks (including live " +
+      "sandboxed HTML artifacts). Applies immediately without filing a Decision — name the " +
+      "created page in your reply. Block kinds: 'markdown' ({ markdown }), 'bound-table' " +
+      "({ databaseId }), 'metric' ({ databaseId, columnId, agg }), 'date-range' ({ start, end }), " +
+      "'chart' ({ chartType, databaseId, xColumnId, yColumnId }), 'view-ref' ({ viewId }), " +
+      "'goal-progress', 'deadline', 'budget-vs-actual', 'net-worth', 'scenario-compare' " +
+      "({ assumptionSetId, compareSetId? }), 'script' ({ name, source }), and 'html' " +
+      "({ title, html, querySource?, height? }). For 'html' blocks, render self-contained HTML/CSS/JS " +
+      "using the injected LifeQuest CSS variables (--background, --card, --foreground, --muted-foreground, " +
+      "--primary, --border, --font-sans, --font-mono) so it matches day/night themes automatically; " +
+      "if you provide read-only SQL in querySource (one SELECT or JSON { queries: [...] }), the host " +
+      "executes it against the domain's SQLite database and injects live results as window.LIFEQUEST_DATA.",
+    parameters: {
+      type: "object",
+      properties: {
+        domainSlug: {
+          type: "string",
+          description: "Target live domain slug, e.g. 'financial', 'health', or 'life'.",
+        },
+        title: {
+          type: "string",
+          description: "Page title shown in the Pages catalog and header.",
+        },
+        icon: {
+          type: "string",
+          description: "Optional monochrome pixel glyph id (e.g. 'chart', 'coin', 'heart', 'book').",
+        },
+        blocks: {
+          type: "array",
+          description: "Optional ordered array of page blocks. Block ids are auto-generated if omitted.",
+          items: { type: "object" },
+        },
+      },
+      required: ["domainSlug", "title"],
+    },
+  },
+  {
+    name: "update_page",
+    description:
+      "Update an existing page's title, icon, or blocks. Applies immediately without filing a " +
+      "Decision — name what changed in your reply. Pass mode='append' to append the given blocks " +
+      "to the existing page instead of replacing the entire block list. Supports all block kinds " +
+      "including live theme-aware 'html' artifact blocks ({ kind: 'html', title, html, querySource?, height? }).",
+    parameters: {
+      type: "object",
+      properties: {
+        domainSlug: { type: "string", description: "Domain slug that owns the page." },
+        pageId: { type: "string", description: "Page id (letters, digits, dashes, underscores)." },
+        title: { type: "string", description: "Optional new page title." },
+        icon: { type: "string", description: "Optional pixel glyph id (or empty string to reset)." },
+        blocks: {
+          type: "array",
+          description: "Optional array of blocks to replace or append.",
+          items: { type: "object" },
+        },
+        mode: {
+          type: "string",
+          enum: ["replace", "append"],
+          description: "Whether `blocks` replaces existing blocks (default) or appends to them.",
+        },
       },
       required: ["domainSlug", "pageId"],
     },
@@ -87,22 +188,14 @@ async function requireLiveDomain(
   return { ok: true, slug: domainSlug };
 }
 
-/**
- * `actor` is accepted so this executor has the shape every other one has at the
- * dispatch site, and is deliberately unused: both tools are reads, and a page
- * write stays on its own Decision-gated path.
- */
 export async function executePageTool(
   root: string,
-  _actor: Actor,
+  actor: Actor,
   name: string,
   args: Record<string, unknown>,
 ): Promise<PageToolResult> {
   switch (name) {
     case "list_pages": {
-      // No domainSlug means every live domain; listPages already filters
-      // archived domains on that path. With a slug, the live check is the
-      // tool's, so an archived domain never reads as an empty one.
       let slug: string | null = null;
       if (args.domainSlug !== undefined && args.domainSlug !== null) {
         const live = await requireLiveDomain(root, args.domainSlug);
@@ -115,18 +208,108 @@ export async function executePageTool(
     }
 
     case "get_page": {
-      if (!isNonEmptyString(args.pageId)) {
-        return fail("VALIDATION", "pageId is required");
+      const pageId = pageIdOf(args.pageId);
+      if (!pageId) {
+        return fail("VALIDATION", "pageId must be a valid page id (letters, digits, dashes, underscores)");
       }
       const live = await requireLiveDomain(root, args.domainSlug);
       if (!live.ok) return live.result;
-      const page = await getPage(root, live.slug, String(args.pageId));
+      const page = await getPage(root, live.slug, pageId);
       if (!page.ok) {
-        // The engine's only "no page" answer is a not-found string; everything
-        // else out of getPage is an I/O failure.
         return fail(/^Page not found/.test(page.error) ? "NOT_FOUND" : "FAILED", page.error);
       }
       return { page: page.value };
+    }
+
+    case "create_page": {
+      if (!isNonEmptyString(args.title)) {
+        return fail("VALIDATION", "title is required");
+      }
+      const live = await requireLiveDomain(root, args.domainSlug);
+      if (!live.ok) return live.result;
+
+      let blocks: PageBlock[] | undefined;
+      if (args.blocks !== undefined) {
+        const normalized = normalizeBlocks(args.blocks);
+        if (!normalized) {
+          return fail("VALIDATION", "blocks must be an array");
+        }
+        blocks = normalized;
+      }
+
+      const icon =
+        typeof args.icon === "string"
+          ? args.icon.trim() || null
+          : args.icon === null
+            ? null
+            : undefined;
+
+      const created = await createPage(
+        root,
+        live.slug,
+        { title: args.title, ...(blocks !== undefined ? { blocks } : {}), ...(icon !== undefined ? { icon } : {}) },
+        actor,
+      );
+      if (!created.ok) {
+        return fail("VALIDATION", created.error);
+      }
+      return { applied: true, page: created.value };
+    }
+
+    case "update_page": {
+      const pageId = pageIdOf(args.pageId);
+      if (!pageId) {
+        return fail("VALIDATION", "pageId must be a valid page id (letters, digits, dashes, underscores)");
+      }
+      const live = await requireLiveDomain(root, args.domainSlug);
+      if (!live.ok) return live.result;
+
+      const existingRes = await getPage(root, live.slug, pageId);
+      if (!existingRes.ok) {
+        return fail(/^Page not found/.test(existingRes.error) ? "NOT_FOUND" : "FAILED", existingRes.error);
+      }
+
+      const mode = args.mode === "append" ? "append" : "replace";
+      let blocks: PageBlock[] | undefined;
+      if (args.blocks !== undefined) {
+        const normalized = normalizeBlocks(args.blocks);
+        if (!normalized) {
+          return fail("VALIDATION", "blocks must be an array");
+        }
+        blocks = mode === "append" ? [...existingRes.value.blocks, ...normalized] : normalized;
+      }
+
+      const title = typeof args.title === "string" ? args.title : undefined;
+      const icon =
+        typeof args.icon === "string"
+          ? args.icon.trim() || null
+          : args.icon === null
+            ? null
+            : undefined;
+
+      if (title === undefined && blocks === undefined && icon === undefined) {
+        return fail("VALIDATION", "Provide at least one of title, icon, or blocks to update");
+      }
+
+      const updated = await updatePage(
+        root,
+        live.slug,
+        pageId,
+        {
+          ...(title !== undefined ? { title } : {}),
+          ...(blocks !== undefined ? { blocks } : {}),
+          ...(icon !== undefined ? { icon } : {}),
+        },
+        actor,
+        { directApply: true },
+      );
+      if (!updated.ok) {
+        return fail("VALIDATION", updated.error);
+      }
+      return {
+        applied: true,
+        page: updated.value.applied ? updated.value.page : existingRes.value,
+      };
     }
 
     default:

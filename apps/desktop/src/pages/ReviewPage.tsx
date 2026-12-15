@@ -1295,18 +1295,24 @@ function ReviewPageFor() {
       data-history={historyOpen ? "open" : "collapsed"}
     >
       <div className="review-page-layout__inner">
+        {/* The page's name is the sheet's corner mark, not the column's: it sits
+            in the page's top-leading corner, the same distance from the top edge
+            as from the leading one, above the mini sidebar. The period below is
+            the page's one heading, so the cadence is not repeated as a second
+            title. */}
+        <WingEyebrow
+          page={cadenceLabel as EyebrowPage}
+          wing="Review"
+          className="review-page__eyebrow"
+        />
         <header className="review-page__header">
-          {/* The page's name is the eyebrow, as on the Daily Journal: the period
-              below is the page's one heading, so the cadence is not repeated as a
-              second title. */}
-          <div className="review-page__title-row">
-            <WingEyebrow page={cadenceLabel as EyebrowPage} wing="Review" />
-            {locked ? (
+          {locked ? (
+            <div className="review-page__title-row">
               <div className="review-page__header-actions">
                 <span className="review-page__lock-badge">Locked</span>
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
           {/* The period row: the page's one heading with the calendar key that
               chooses another period. The index beside the page lists the periods
               already reviewed, so the heading is a heading again rather than the
@@ -1612,7 +1618,7 @@ function ReviewPageFor() {
           title="Show past reviews"
           onClick={() => setHistoryOpen(true)}
         >
-          <span>Reviews</span>
+          <span>Past reviews</span>
         </button>
       ) : null}
     </div>

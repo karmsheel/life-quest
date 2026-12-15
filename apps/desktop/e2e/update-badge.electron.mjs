@@ -1299,6 +1299,84 @@ async function main() {
       "Escape left the popup on screen over a plain download",
     );
 
+    // ── 4b — the band arrives on the open page, with no navigation ───────────
+    // The bug this guards: the sidebar badge turned "Update available" when the
+    // download was still arriving, but the page's restart band stayed away until
+    // the operator clicked another page. Both the pushed frame and the quiet
+    // sync have to bring the band in with the page left exactly where it is.
+    const bandState = async () =>
+      run(`(() => {
+        const el = document.querySelector(".update-banner");
+        return el
+          ? {
+              version: el.getAttribute("data-update-banner"),
+              text: (el.textContent ?? "").trim(),
+              buttons: [...el.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim()),
+            }
+          : null;
+      })()`);
+    const bandBeforeReady = await bandState();
+    check(
+      "a download still arriving draws no band",
+      bandBeforeReady === null,
+      `band ${JSON.stringify(bandBeforeReady)}`,
+    );
+    const decisionPushed = await run("window.updateHarness.pushDecision(true)");
+    check(
+      "the bridge's decision listener is attached",
+      decisionPushed === true,
+      "no listener to push a decision through",
+    );
+    await waitFor(
+      'Boolean(document.querySelector(".update-banner"))',
+      "the band after the ready decision push",
+      4_000,
+    );
+    const bandPushed = await bandState();
+    check(
+      "a ready push draws the band on the page already open",
+      bandPushed?.version === OFFERED &&
+        bandPushed?.buttons?.includes("Restart to update") &&
+        (bandPushed?.text ?? "").includes("is ready"),
+      `band ${JSON.stringify(bandPushed)}`,
+    );
+    screenshots.push(await shoot("update-badge-band-live.png"));
+
+    // A stale frame — the check's own "still downloading" answer landing after
+    // the ready one — must not take the band away again.
+    await run("window.updateHarness.pushDecision(false)");
+    await settle(500);
+    const bandKept = await bandState();
+    check(
+      "an older still-downloading frame does not take the band away",
+      bandKept?.version === OFFERED,
+      `band ${JSON.stringify(bandKept)}`,
+    );
+
+    // And the belt under the push: when the frame never arrives, the open page
+    // still picks the ready answer up from main's settled check on its own.
+    await loadScenario("downloading");
+    const bandLiveBefore = await bandState();
+    check(
+      "a fresh downloading offer starts without the band",
+      bandLiveBefore === null,
+      `band ${JSON.stringify(bandLiveBefore)}`,
+    );
+    await run("window.updateHarness.markDownloaded()");
+    await waitFor(
+      'Boolean(document.querySelector(".update-banner"))',
+      "the band from the quiet offer sync",
+      6_000,
+    );
+    const bandLive = await bandState();
+    check(
+      "the band appears once the download completes without any navigation",
+      bandLive?.version === OFFERED &&
+        bandLive?.buttons?.includes("Restart to update") &&
+        (bandLive?.text ?? "").includes("is ready"),
+      `band ${JSON.stringify(bandLive)}`,
+    );
+
     // ── 5 — an install that fails is reported, and the popup reopens ────────
     await loadScenario("install-fails");
     await click(".update-badge");
@@ -1506,7 +1584,11 @@ async function main() {
     const currentNotes = await settle();
     check(
       "the up-to-date panel folds this build's notes open",
-      (currentNotes.dialog?.notesBody ?? "").includes("A review that starts unsent"),
+      // Don't pin a past release's sentence here: the curated copy changes with
+      // every build, so a literal title from an older version turns this into a
+      // red rig on the next bump. The fold is the claim; the body only has to
+      // carry the current release's notes.
+      (currentNotes.dialog?.notesBody ?? "").trim().length > 80,
       `notes ${JSON.stringify(currentNotes.dialog?.notesBody)}`,
     );
     check(
@@ -1922,6 +2004,9 @@ async function main() {
         installing,
         halfway,
         installFailed: failed,
+        bandPushed,
+        bandKept,
+        bandLive,
         manualRest,
         asking,
         manual,

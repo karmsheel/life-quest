@@ -1302,11 +1302,19 @@ type LifequestApi = {
   // KAR-60 pages and pins
   pageList: (domainSlug: string | null) => Promise<Result<PageListEntry[]>>;
   pageGet: (slug: string, pageId: string) => Promise<Result<PageRecord>>;
-  pageCreate: (slug: string, input: { title: string }) => Promise<Result<PageRecord>>;
-  pageUpdate: (slug: string, pageId: string, input: {
-    title?: string;
-    blocks?: PageBlock[];
-  }) => Promise<Result<PageWriteResult>>;
+  pageCreate: (
+    slug: string,
+    input: { title: string; blocks?: PageBlock[]; icon?: string | null },
+  ) => Promise<Result<PageRecord>>;
+  pageUpdate: (
+    slug: string,
+    pageId: string,
+    input: {
+      title?: string;
+      blocks?: PageBlock[];
+      icon?: string | null;
+    },
+  ) => Promise<Result<PageWriteResult>>;
   pageDelete: (slug: string, pageId: string) => Promise<Result<{ id: string }>>;
   // KAR-56 script blocks
   scriptApply: (input: {

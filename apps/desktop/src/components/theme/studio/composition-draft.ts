@@ -91,7 +91,7 @@ export const ROUTE_LABELS: Record<CompositionRoute, string> = {
   home: "Home",
   goals: "Goals",
   projects: "Projects",
-  data: "Data",
+  data: "Databases",
   notes: "Notes",
   automations: "Automations",
 };
