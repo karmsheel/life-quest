@@ -85,7 +85,14 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.setName("LifeQuest");
-if (process.platform === "win32") {
+// Only the installed app may claim the product AUMID. Windows auto-registers a
+// Start Menu shortcut for any explicit AppUserModelID an unpackaged exe sets,
+// so a dev run (`npm run dev`, a worktree rig) writes an `Electron.lnk` — AUMID
+// `com.lifequest.desktop`, target that checkout's own `node_modules/electron.exe`.
+// The shell then resolves the packaged window's taskbar button through that
+// stale shortcut: its target is gone with the worktree, so Explorer draws the
+// generic application glyph and ignores the icon the window itself carries.
+if (process.platform === "win32" && app.isPackaged) {
   app.setAppUserModelId("com.lifequest.desktop");
 }
 const isDev = !app.isPackaged;
