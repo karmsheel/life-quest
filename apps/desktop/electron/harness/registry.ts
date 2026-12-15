@@ -14,12 +14,23 @@ import { readPiSettings } from "./pi-settings.ts";
 import { getHarnessId } from "../recent-vaults.ts";
 import {
   currentVaultAgentBinding,
+  hermesProfileAvatarDataUrl,
+  hermesProfilesOf,
   persistHarnessChoice,
   publishHarnessChanged,
+  setActiveHermesProfile,
 } from "../vault-agents.ts";
 import { currentVaultScope } from "../vault-scope.ts";
 import { lastHarnessStatus, publishHarnessStatus, setHarnessFallbackNote } from "./status-bus.ts";
-import type { HarnessId, HarnessStatus, HarnessSummary, HarnessTurnCapabilities } from "./types.ts";
+import {
+  engineOfChoice,
+  profileOfChoice,
+  type AgentChoiceId,
+  type HarnessId,
+  type HarnessStatus,
+  type HarnessSummary,
+  type HarnessTurnCapabilities,
+} from "./types.ts";
 
 /**
  * Hermes until the app decides otherwise.
@@ -96,17 +107,37 @@ export async function loadHarnessSelection(): Promise<HarnessId> {
 }
 
 /**
- * Whether the open vault has a Hermes agent at all.
+ * The Hermes agents the open vault holds, or [] when it holds none.
  *
  * Hermes is not a choice in a vault with no Hermes agent: the switcher omits it
- * (`harnessSummaries`), and a direct bridge call has to be answered the same
- * way. Honouring one would leave the running harness saying Hermes while the
- * vault's binding says Pi — a state nothing in the app can show or repair.
- * Before a vault exists (the setup screen) both are the operator's to choose.
+ * (`harnessSummaries`), and a direct bridge call has to be answered the same way.
+ * Honouring one would leave the running harness saying Hermes while the vault's
+ * binding says Pi — a state nothing in the app can show or repair. Before a vault
+ * exists (the setup screen) both engines are the operator's to choose.
  */
-function hermesAvailableHere(): boolean {
+function vaultHermesProfiles(): string[] {
+  return hermesProfilesOf(currentVaultAgentBinding());
+}
+
+/**
+ * Whether a choice can be honoured HERE: right now, with this vault.
+ *
+ * A bare `hermes` means the vault's active agent, so it is available whenever
+ * the vault has one. `hermes:<profile>` is available only when that profile is
+ * in the vault's roster — switching to an agent the vault does not hold is not a
+ * switch, it is an add, and that has its own door.
+ */
+function choiceAvailableHere(id: AgentChoiceId): boolean {
   const scope = currentVaultScope();
-  return scope === null || currentVaultAgentBinding()?.hermesProfile != null;
+  if (scope === null) {
+    // No vault: the setup screen chooses an ENGINE. A profile choice names an
+    // agent that belongs to a vault, and there is none to point anywhere.
+    return profileOfChoice(id) === null;
+  }
+  const profiles = vaultHermesProfiles();
+  const profile = profileOfChoice(id);
+  if (profile === null) return profiles.length > 0;
+  return profiles.includes(profile);
 }
 
 /** The answer to "switch to Hermes" in a vault that has no Hermes agent. */
@@ -119,26 +150,42 @@ function noHermesAgentStatus(): HarnessStatus {
 }
 
 /**
+ * Make one of the vault's Hermes agents the one it answers with.
+ *
+ * Persisted on the vault's binding, which is the single place the choice lives —
+ * `companion.ts` reads it when it needs a profile, so the running agent follows
+ * without a second copy to keep in step. Null means "nothing to do".
+ */
+async function pointVaultAt(profile: string | null): Promise<string | null> {
+  if (profile === null) return null;
+  const switched = await setActiveHermesProfile(profile);
+  return switched.ok ? null : switched.error;
+}
+
+/**
  * Switch companion, persist it, and bring the new one up — the BOOT path.
  *
  * The boot and the setup screen wait for the answer, because their job is to
  * report a failure in the agent's own words (no CLI, no key, a port that is
  * busy). A switch made from the studio must not wait: see `switchHarness`.
  */
-export async function useHarness(id: HarnessId): Promise<HarnessStatus> {
-  if (id === "hermes" && !hermesAvailableHere()) return noHermesAgentStatus();
-  active = id;
+export async function useHarness(id: AgentChoiceId): Promise<HarnessStatus> {
+  const engine = engineOfChoice(id);
+  if (engine === "hermes" && !choiceAvailableHere(id)) return noHermesAgentStatus();
+  const refusal = await pointVaultAt(profileOfChoice(id));
+  if (refusal) return { kind: "needs_setup", message: refusal };
+  active = engine;
   hydrated = true;
   // An explicit choice is not a fallback: the note about the agent that was
   // replaced does not survive the operator asking for something else.
   setHarnessFallbackNote("pi", null);
-  await rememberChoice(id);
+  await rememberChoice(engine);
   publishHarnessChanged({
-    harness: id,
+    harness: engine,
     vaultId: currentVaultScope()?.id ?? null,
   });
-  const status = await byId[id].ensure();
-  return publishHarnessStatus(id, status);
+  const status = await byId[engine].ensure();
+  return publishHarnessStatus(engine, status);
 }
 
 /**
@@ -277,20 +324,33 @@ export async function ensureActiveHarness(options?: {
  * the background. Owners that are already up keep running: an agent is a
  * service, not a page.
  */
-export async function switchHarness(id: HarnessId): Promise<HarnessStatus> {
-  if (id === "hermes" && !hermesAvailableHere()) return noHermesAgentStatus();
-  if (active === id) return lastHarnessStatus(id) ?? byId[id].status();
-  active = id;
+export async function switchHarness(id: AgentChoiceId): Promise<HarnessStatus> {
+  const engine = engineOfChoice(id);
+  if (engine === "hermes" && !choiceAvailableHere(id)) return noHermesAgentStatus();
+  const profile = profileOfChoice(id);
+  const currentProfile = currentVaultAgentBinding()?.hermesProfile ?? null;
+  // A different agent on the same engine is a different agent: it has never
+  // answered, so the previous one's status is not its answer.
+  const movingAgent = profile !== null && profile !== currentProfile;
+  if (active === engine && !movingAgent) {
+    return lastHarnessStatus(engine) ?? byId[engine].status();
+  }
+  const refusal = await pointVaultAt(profile);
+  if (refusal) return { kind: "needs_setup", message: refusal };
+  active = engine;
   hydrated = true;
   setHarnessFallbackNote("pi", null);
-  await rememberChoice(id);
+  await rememberChoice(engine);
   publishHarnessChanged({
-    harness: id,
+    harness: engine,
     vaultId: currentVaultScope()?.id ?? null,
   });
   return bringUpInBackground(
-    id,
-    lastHarnessStatus(id) ?? { kind: "switching", harness: id },
+    engine,
+    (movingAgent ? null : lastHarnessStatus(engine)) ?? {
+      kind: "switching",
+      harness: engine,
+    },
   );
 }
 
@@ -361,35 +421,80 @@ const HERMES_CAPABILITIES: HarnessTurnCapabilities = {
   steering: true,
 };
 
-export function harnessSummaries(): HarnessSummary[] {
-  // A vault with no Hermes agent does not offer Hermes: the pill is absent, not
-  // greyed out, because there is no agent behind it to switch to. Before a vault
-  // exists (the setup screen and the app-less harness pages) both are the
-  // operator's to choose from, exactly as they were.
+/** The label a Hermes agent gets in the switcher: its profile, made readable. */
+function profileTitle(profile: string): string {
+  if (profile === "lifequest") return "LifeQuest";
+  return profile
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .trim();
+}
+
+/**
+ * The rows the agent switcher offers.
+ *
+ * With a vault open, one row per Hermes agent it HOLDS plus Pi — an agent the
+ * operator added is an agent they can switch to, and each row carries the face
+ * Hermes Desktop gives that profile so the roster matches what they see there.
+ * The vault's active agent is the active Hermes row.
+ *
+ * With no vault open the rows are the two ENGINES, exactly as they were: the
+ * setup screen and the app-level harness pages choose an engine before any
+ * profile exists to choose between.
+ *
+ * Async because a profile's avatar is read from disk (once per profile per
+ * launch — see `hermesProfileAvatarDataUrl`).
+ */
+export async function harnessSummaries(): Promise<HarnessSummary[]> {
   const scope = currentVaultScope();
-  const hermesOffered =
-    scope === null || currentVaultAgentBinding()?.hermesProfile != null;
-  const rows: HarnessSummary[] = [
-    {
-      id: "hermes",
-      name: "Hermes",
-      blurb: "External sidekick",
+  if (scope === null) {
+    return [
+      {
+        id: "hermes",
+        name: "Hermes",
+        blurb: "External sidekick",
+        kind: "external",
+        active: active === "hermes",
+        icon: "hermes",
+        capabilities: HERMES_CAPABILITIES,
+      },
+      {
+        id: "pi",
+        name: "Pi",
+        blurb: "Built in",
+        kind: "embedded",
+        active: active === "pi",
+        icon: "pi",
+        capabilities: PI_CAPABILITIES,
+      },
+    ];
+  }
+  const bound = currentVaultAgentBinding();
+  const activeProfile = bound?.hermesProfile ?? null;
+  const rows: HarnessSummary[] = [];
+  for (const profile of vaultHermesProfiles()) {
+    rows.push({
+      id: `hermes:${profile}`,
+      name: profileTitle(profile),
+      blurb: `Hermes · ${profile}`,
       kind: "external",
-      active: active === "hermes",
+      active: active === "hermes" && activeProfile === profile,
       icon: "hermes",
+      profile,
+      avatarDataUrl: await hermesProfileAvatarDataUrl(profile),
       capabilities: HERMES_CAPABILITIES,
-    },
-    {
-      id: "pi",
-      name: "Pi",
-      blurb: "Built in",
-      kind: "embedded",
-      active: active === "pi",
-      icon: "pi",
-      capabilities: PI_CAPABILITIES,
-    },
-  ];
-  return rows.filter((row) => row.id !== "hermes" || hermesOffered);
+    });
+  }
+  rows.push({
+    id: "pi",
+    name: "Pi",
+    blurb: "Built in",
+    kind: "embedded",
+    active: active === "pi",
+    icon: "pi",
+    capabilities: PI_CAPABILITIES,
+  });
+  return rows;
 }
 
 /** Both, on quit: a harness that is not active may still hold a child or a socket. */

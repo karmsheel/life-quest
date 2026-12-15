@@ -37,6 +37,7 @@ import {
   currentVaultAgentBinding,
   getVaultAgentBinding,
   setVaultAgentBinding,
+  withActiveHermesProfile,
 } from "./vault-agents.ts";
 import { currentVaultScope } from "./vault-scope.ts";
 import {
@@ -887,12 +888,14 @@ export async function companionUseProfile(name: string): Promise<PublicCompanion
     if (scope) {
       // Choosing a profile binds it to the vault the same way adding an agent
       // does: it becomes the vault's Hermes agent, while which companion answers
-      // is still the operator's separate "Use Hermes" decision.
+      // is still the operator's separate "Use Hermes" decision. The vault may
+      // already hold other agents, so this moves the ACTIVE profile and leaves
+      // the rest of the roster where it is (`withActiveHermesProfile`).
       const current = await getVaultAgentBinding(scope.id);
-      await setVaultAgentBinding(scope.id, {
-        harness: current.harness,
-        hermesProfile: trimmed,
-      });
+      await setVaultAgentBinding(
+        scope.id,
+        withActiveHermesProfile(current, trimmed),
+      );
     } else {
       await setCompanionProfile(trimmed);
     }

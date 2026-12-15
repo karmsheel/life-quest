@@ -39,6 +39,7 @@ import {
 import { useOptionalCompanion } from "@/state/CompanionProvider";
 import { useVault } from "@/state/VaultProvider";
 import type {
+  AgentChoiceId,
   ChatStreamEvent,
   CompanionRuntimeOverride,
   CompanionStreamFrame,
@@ -829,7 +830,16 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // refusal, which the main process sends while a vault switch repoints the
       // companion. Anything else is the agent's own answer.
       if (isCompanionSwitching(listed.error)) return null;
-      if (agent && switchingRef.current === agent) return null;
+      // A switch is a CHOICE — `hermes:coder` — while this read names an engine.
+      // They are the same agent when the choice starts that engine, which is
+      // what the mark was always asking.
+      const switchingEngine =
+        switchingRef.current === null
+          ? null
+          : switchingRef.current === "pi"
+            ? "pi"
+            : "hermes";
+      if (agent && switchingEngine === agent) return null;
       setListError(listed.error);
       return null;
     }
@@ -877,7 +887,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const switching = companion?.switching ?? null;
   const harnessRef = useRef<HarnessId | null>(harness);
   harnessRef.current = harness;
-  const switchingRef = useRef<HarnessId | null>(switching);
+  const switchingRef = useRef<AgentChoiceId | null>(switching);
   switchingRef.current = switching;
   /**
    * Which agent's store this is. Bumped on every switch so a list read that was

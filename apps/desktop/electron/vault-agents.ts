@@ -23,6 +23,7 @@ import {
   hermesRoot,
   isSafeProfileName,
   listHermesProfiles,
+  readHermesProfileAvatar,
 } from "./companion-profile.ts";
 import {
   loadPrefs,
@@ -44,7 +45,12 @@ import {
 /** Which agent a vault runs on. `hermesProfile` is null while it has none. */
 export type VaultAgentBinding = VaultAgentPrefs;
 
-/** One Hermes profile the operator could bind, with the vaults it already works on. */
+/**
+ * One Hermes profile the operator could bind, with the vaults it already works on.
+ * A profile is the agent itself — a name, a home on disk, and the face it has in
+ * Hermes Desktop — so the roster can draw the agent the operator already knows by
+ * sight rather than a letter.
+ */
 export type VaultAgentProfile = {
   name: string;
   path: string;
@@ -56,6 +62,13 @@ export type VaultAgentProfile = {
    * the reuse warning names: memory, skills and knowledge will be shared.
    */
   usedBy: { vaultId: string; vaultName: string }[];
+  /** Whether Hermes Desktop has a picture for this profile. */
+  hasAvatar: boolean;
+  /**
+   * That picture as a small PNG `data:` URL, or null when the profile has none.
+   * Resized in the main process so the roster is not handed a 4 MB bitmap.
+   */
+  avatarDataUrl: string | null;
 };
 
 /** What Settings → Agents in this vault reads in one call. */
@@ -67,9 +80,15 @@ export type VaultAgentsState = {
 };
 
 /** "Create a new agent for this vault" or "use an existing agent". */
-export type VaultAgentAddInput =
-  | { mode: "fresh"; name?: string }
-  | { mode: "existing"; profile: string };
+export type VaultAgentAddInput = {
+  mode?: "fresh" | "existing";
+  name?: string;
+  profile?: string;
+  /** Make the agent just added the one this vault answers with. */
+  activate?: boolean;
+  /** Replace the vault's active agent with this one (the older wording). */
+  replace?: boolean;
+};
 
 /** What the renderer hears when the agent for the open vault is (re)applied. */
 export type CompanionHarnessChanged = {
@@ -81,15 +100,86 @@ const MAX_PROFILE_NAME = 64;
 
 const cleanBinding = (): VaultAgentBinding => ({ harness: "pi", hermesProfile: null });
 
+/**
+ * The Hermes agents a vault holds, in the order they were added.
+ *
+ * The active profile is included; a record that names only `hermesProfile` — a
+ * prefs file from before a vault could hold more than one agent — reads back as
+ * a one-agent roster. Names that could not safely stand in a path segment are
+ * dropped rather than repaired: this list is written to disk and used to build
+ * `profiles/<name>` paths.
+ */
+export function hermesProfilesOf(
+  binding: VaultAgentBinding | null | undefined,
+): string[] {
+  if (!binding) return [];
+  const listed = Array.isArray(binding.hermesProfiles) ? binding.hermesProfiles : [];
+  const candidates =
+    listed.length > 0 ? listed : binding.hermesProfile ? [binding.hermesProfile] : [];
+  const out: string[] = [];
+  for (const name of candidates) {
+    const trimmed = typeof name === "string" ? name.trim() : "";
+    if (!trimmed || !isSafeProfileName(trimmed) || out.includes(trimmed)) continue;
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/**
+ * A binding built from a roster and the agent answering for it.
+ *
+ * The roster is stored only when it holds more than one agent: a one-agent vault
+ * then reads back exactly the record every earlier version of the app wrote, and
+ * nothing that compares a binding to `{harness, hermesProfile}` has to learn a
+ * new field. `active` must be in `roster` (or null for a vault with no agent).
+ */
+function bindingOf(
+  harness: HarnessId,
+  roster: string[],
+  active: string | null,
+): VaultAgentBinding {
+  // Insertion order is the roster's order, which is what the operator sees: an
+  // agent that becomes active keeps its place rather than jumping to the front.
+  const profiles =
+    active && !roster.includes(active) ? [...roster, active] : [...roster];
+  return profiles.length > 1
+    ? { harness, hermesProfile: active, hermesProfiles: profiles }
+    : { harness, hermesProfile: active };
+}
+
+/**
+ * The binding with `profile` answering for the vault, added to the roster when
+ * it is not there yet.
+ *
+ * The one place a profile becomes the active agent, so the roster and the active
+ * field cannot be moved apart: pick an agent in the dock, add one in Settings, or
+ * choose a profile in the companion picker, and the vault ends up with the same
+ * shape — the profile in the roster, the roster's active entry pointing at it.
+ */
+export function withActiveHermesProfile(
+  binding: VaultAgentBinding,
+  profile: string,
+): VaultAgentBinding {
+  const name = typeof profile === "string" ? profile.trim() : "";
+  if (!name || !isSafeProfileName(name)) return binding;
+  const roster = hermesProfilesOf(binding);
+  return bindingOf(
+    binding.harness,
+    roster.includes(name) ? roster : [...roster, name],
+    name,
+  );
+}
+
 function normalise(record: VaultAgentPrefs | null | undefined): VaultAgentBinding {
   if (!record) return cleanBinding();
   const harness: HarnessId = record.harness === "hermes" ? "hermes" : "pi";
-  const profile = record.hermesProfile?.trim();
-  const validProfile = profile && isSafeProfileName(profile) ? profile : null;
+  const roster = hermesProfilesOf(record);
+  const named = record.hermesProfile?.trim();
+  const active = named && roster.includes(named) ? named : (roster[0] ?? null);
   // A Hermes harness without a profile is not an agent the vault can answer
   // with; it reads back as the clean default rather than as Hermes on nothing.
-  if (harness === "hermes" && !validProfile) return cleanBinding();
-  return { harness, hermesProfile: validProfile };
+  if (harness === "hermes" && !active) return cleanBinding();
+  return bindingOf(harness, roster, active);
 }
 
 // The binding of the open vault, kept so a synchronous question ("does this
@@ -335,11 +425,13 @@ function freshProfileName(
  * binds an installed profile — the only path by which two vaults share an agent,
  * which is why the caller has to see the warning first.
  *
- * Adding an agent makes it AVAILABLE to the vault; it does not make it the
- * agent the vault answers with. The binding's `harness` is left as it is (on a
- * clean vault, Pi), so a reload keeps the vault on the companion it was on and
- * the operator activates the new agent with an explicit "Use Hermes". Binding a
- * profile and switching to it are two different decisions.
+ * The agent is APPENDED to the vault's roster. A vault that already had an agent
+ * keeps answering with it unless the caller asks for this one to take over
+ * (`activate`, or the older `replace`): adding a second agent to a vault is a
+ * roster change, and moving the vault off the agent it is talking to is a
+ * separate decision the operator makes in the switcher. The harness is left
+ * alone for the same reason — on a clean vault that is still Pi, so a reload
+ * keeps the vault on the companion it was on.
  */
 export async function addHermesAgentToVault(
   input: VaultAgentAddInput,
@@ -350,6 +442,8 @@ export async function addHermesAgentToVault(
     mode?: unknown;
     name?: unknown;
     profile?: unknown;
+    activate?: unknown;
+    replace?: unknown;
   };
   const installed = await listHermesProfiles(
     hermesRoot(process.env, os.homedir()),
@@ -395,33 +489,96 @@ export async function addHermesAgentToVault(
   }
 
   const current = await getVaultAgentBinding(scope.id);
-  const binding: VaultAgentBinding = {
-    harness: current.harness,
-    hermesProfile: profile,
-  };
+  const roster = hermesProfilesOf(current);
+  const listed = roster.includes(profile) ? roster : [...roster, profile];
+  const activate = request.activate === true || request.replace === true;
+  const active = activate || !current.hermesProfile ? profile : current.hermesProfile;
+  const binding = bindingOf(current.harness, listed, active);
   await setVaultAgentBinding(scope.id, binding);
   return { ok: true, value: binding };
 }
 
 /**
- * Take the Hermes agent away from the open vault.
+ * Take a Hermes agent away from the open vault.
  *
- * The vault falls back to Pi — it has one companion, and removing the agent is
- * not "choose another". The binding is applied at once, so the switcher and the
- * dock cannot keep pointing at an agent this vault no longer has.
+ * With a `profileName`, only that agent leaves the roster: the vault keeps the
+ * others, and if the one removed was the one answering, the next remaining agent
+ * takes over — or Pi does, when none are left. Without a name, every Hermes agent
+ * leaves and the vault falls back to Pi, which is the behaviour Settings has
+ * always had for a one-agent vault.
+ *
+ * The binding is applied when the agent answering actually changed, so the
+ * switcher and the dock cannot keep pointing at an agent this vault no longer
+ * has. Removing an agent the vault was not using is a roster edit, not a switch,
+ * and does not restart anything.
  */
-export async function removeHermesAgentFromVault(): Promise<
-  Result<VaultAgentBinding>
-> {
+export async function removeHermesAgentFromVault(
+  profileName?: string,
+): Promise<Result<VaultAgentBinding>> {
   const scope = currentVaultScope();
   if (!scope) return { ok: false, error: "No vault is open" };
-  const binding = cleanBinding();
+  const current = await getVaultAgentBinding(scope.id);
+  const requested = typeof profileName === "string" ? profileName.trim() : "";
+  if (!requested) {
+    const binding = cleanBinding();
+    await setVaultAgentBinding(scope.id, binding);
+    await applyVaultAgentBinding(scope);
+    return { ok: true, value: binding };
+  }
+  const roster = hermesProfilesOf(current);
+  const remaining = roster.filter((name) => name !== requested);
+  if (remaining.length === roster.length) {
+    return {
+      ok: false,
+      error: `This vault has no Hermes agent named "${requested}".`,
+    };
+  }
+  const wasAnswering = current.hermesProfile === requested;
+  const active = wasAnswering ? (remaining[0] ?? null) : current.hermesProfile;
+  const harness: HarnessId = active ? current.harness : "pi";
+  const binding = bindingOf(harness, remaining, active);
   await setVaultAgentBinding(scope.id, binding);
-  await applyVaultAgentBinding(scope);
+  if (wasAnswering) await applyVaultAgentBinding(scope);
   return { ok: true, value: binding };
 }
 
-/** Every installed profile, with the vaults each one already works on. */
+/**
+ * Make one of the vault's own Hermes agents the one it answers with.
+ *
+ * Only an agent already in the roster can be made active: switching is a move
+ * between agents the vault has, and adding one is the explicit step that puts it
+ * in the roster. The running agent is not touched here — the registry owns the
+ * switch and calls this before it brings the agent up, which keeps the persisted
+ * choice and the running choice from being written by two different owners.
+ */
+export async function setActiveHermesProfile(
+  profileName: string,
+): Promise<Result<VaultAgentBinding>> {
+  const scope = currentVaultScope();
+  if (!scope) return { ok: false, error: "No vault is open" };
+  const requested = typeof profileName === "string" ? profileName.trim() : "";
+  if (!isSafeProfileName(requested)) {
+    return { ok: false, error: `Not a usable profile name: "${requested}"` };
+  }
+  const current = await getVaultAgentBinding(scope.id);
+  if (!hermesProfilesOf(current).includes(requested)) {
+    return {
+      ok: false,
+      error: `This vault has no Hermes agent named "${requested}".`,
+    };
+  }
+  const binding = withActiveHermesProfile(current, requested);
+  await setVaultAgentBinding(scope.id, binding);
+  return { ok: true, value: binding };
+}
+
+/**
+ * Every installed profile, with the vaults each one already works on.
+ *
+ * `usedBy` counts a vault that HOLDS the profile, not only one that is answering
+ * with it: an agent sitting in a vault's roster still shares its memory, skills
+ * and knowledge, so the reuse warning has to name that vault.
+ */
 export async function listReusableProfiles(
   vaultId: string | null,
 ): Promise<VaultAgentProfile[]> {
@@ -432,21 +589,107 @@ export async function listReusableProfiles(
   const bindings = prefs.vaultAgents ?? {};
   const nameOf = (id: string) =>
     prefs.recent.find((entry) => entry.id === id)?.name ?? id;
-  return profiles.map((profile) => ({
-    name: profile.name,
-    path: profile.path,
-    isDefault: profile.isDefault,
-    hasSoul: profile.hasSoul,
-    hasConfig: profile.hasConfig,
-    usedBy: Object.entries(bindings)
-      .filter(
-        ([id, binding]) =>
-          // Bound, not necessarily chosen: a Pi vault can hold an agent it has
-          // not switched to yet, and that vault still shares the profile's memory.
-          id !== vaultId && binding.hermesProfile === profile.name,
-      )
-      .map(([id]) => ({ vaultId: id, vaultName: nameOf(id) })),
-  }));
+  const out: VaultAgentProfile[] = [];
+  for (const profile of profiles) {
+    out.push({
+      name: profile.name,
+      path: profile.path,
+      isDefault: profile.isDefault,
+      hasSoul: profile.hasSoul,
+      hasConfig: profile.hasConfig,
+      hasAvatar: profile.hasAvatar,
+      avatarDataUrl: await hermesProfileAvatarDataUrl(profile.name),
+      usedBy: Object.entries(bindings)
+        .filter(
+          ([id, binding]) =>
+            id !== vaultId && hermesProfilesOf(normalise(binding)).includes(profile.name),
+        )
+        .map(([id]) => ({ vaultId: id, vaultName: nameOf(id) })),
+    });
+  }
+  return out;
+}
+
+/**
+ * Every Hermes agent this machine has, as the "add an agent" picker reads it.
+ *
+ * The same list `vaultAgentsState` carries, answered on its own so a picker can
+ * be filled without a vault open (the setup screen) or without re-reading the
+ * binding. `usedBy` excludes the open vault: the profile it already holds is not
+ * a reuse warning against itself.
+ */
+export async function discoverHermesProfiles(): Promise<
+  Result<VaultAgentProfile[]>
+> {
+  try {
+    return { ok: true, value: await listReusableProfiles(currentVaultScope()?.id ?? null) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** The largest avatar edge the roster is handed, in pixels. */
+const AVATAR_MAX_PX = 256;
+
+/**
+ * Avatar data URLs already read, keyed by profile home and name.
+ *
+ * The roster asks for these on every Settings load and on every harness
+ * summary, and a profile's picture does not change while the app runs — so the
+ * read and the resize happen once per profile per launch. A profile whose avatar
+ * is replaced on disk picks it up on the next launch.
+ */
+const avatarCache = new Map<string, string | null>();
+
+/**
+ * A profile's avatar as a small PNG `data:` URL, or null when it has none.
+ *
+ * Read from Hermes Desktop's own `assets/avatar.*` (see
+ * `readHermesProfileAvatar`), then downscaled to at most 256 px in the main
+ * process: the roster draws these at 24–40 px, and shrinking them here keeps a
+ * multi-megabyte bitmap off the IPC boundary. The resize is best effort — a
+ * picture `nativeImage` cannot decode is still a picture, so the original bytes
+ * are returned rather than nothing.
+ */
+export async function hermesProfileAvatarDataUrl(
+  profileName: string,
+): Promise<string | null> {
+  const name = typeof profileName === "string" ? profileName.trim() : "";
+  if (!isSafeProfileName(name)) return null;
+  const root = hermesRoot(process.env, os.homedir());
+  const key = `${root}\0${name}`;
+  if (avatarCache.has(key)) return avatarCache.get(key) ?? null;
+  const raw = await readHermesProfileAvatar(root, name);
+  const value = raw ? await downscaleAvatar(raw) : null;
+  avatarCache.set(key, value);
+  return value;
+}
+
+async function downscaleAvatar(dataUrl: string): Promise<string> {
+  try {
+    const { nativeImage } = await import("electron");
+    const comma = dataUrl.indexOf(",");
+    if (comma < 0) return dataUrl;
+    const bytes = Buffer.from(dataUrl.slice(comma + 1), "base64");
+    const image = nativeImage.createFromBuffer(bytes);
+    if (image.isEmpty()) return dataUrl;
+    const size = image.getSize();
+    const longest = Math.max(size.width, size.height);
+    if (longest <= AVATAR_MAX_PX) return dataUrl;
+    const scale = AVATAR_MAX_PX / longest;
+    const resized = image.resize({
+      width: Math.max(1, Math.round(size.width * scale)),
+      height: Math.max(1, Math.round(size.height * scale)),
+      quality: "good",
+    });
+    const png = resized.toPNG();
+    if (!png || png.byteLength === 0) return dataUrl;
+    return `data:image/png;base64,${png.toString("base64")}`;
+  } catch {
+    // Electron is not there (a plain Node test) or the picture is undecodable:
+    // the original data URL is still a usable avatar.
+    return dataUrl;
+  }
 }
 
 /** The renderer's one read for Settings → Agents in this vault. */

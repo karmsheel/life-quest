@@ -61,12 +61,17 @@ export async function hireAgent(
 
     const data = await readAgentsFile(rootPath);
     const now = new Date().toISOString();
+    const domainSlugs = normaliseDomainSlugs(input.domainSlugs);
+    // `domainSlug` stays the single-area field the older readers use, and it is
+    // derived from the list so the two can never disagree.
+    const domainSlug = domainSlugs[0] ?? trimOrNull(input.domainSlug);
     const hire: AgentHire = {
       id: randomUUID(),
       hermesAgentId,
       name,
       roleLabel: input.roleLabel ?? null,
-      domainSlug: input.domainSlug ?? null,
+      domainSlug,
+      ...(domainSlugs.length > 0 ? { domainSlugs } : {}),
       status: "active",
       createdAt: now,
       dismissedAt: null,
@@ -77,6 +82,85 @@ export async function hireAgent(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** What a hire's operator-editable fields may be changed to. */
+export type AgentHirePatch = {
+  name?: string;
+  roleLabel?: string | null;
+  domainSlug?: string | null;
+  domainSlugs?: string[];
+};
+
+/**
+ * Change one hire's name, role label or areas.
+ *
+ * The two area fields are kept consistent whichever one the caller sends: an
+ * explicit `domainSlugs` wins and sets `domainSlug` to its first entry, and a
+ * lone `domainSlug` becomes the whole list. That is the only way a hire written
+ * by the old one-area shape and one written by the multi-area picker can be read
+ * back by both.
+ */
+export async function updateAgent(
+  rootPath: string,
+  id: string,
+  patch: AgentHirePatch,
+): Promise<Result<AgentHire>> {
+  try {
+    const data = await readAgentsFile(rootPath);
+    const idx = data.hires.findIndex((h) => h.id === id);
+    if (idx === -1) {
+      return { ok: false, error: `Agent not found: ${id}` };
+    }
+    const existing = data.hires[idx]!;
+    const next: AgentHire = { ...existing };
+
+    if (patch.name !== undefined) {
+      const name = typeof patch.name === "string" ? patch.name.trim() : "";
+      if (!name) return { ok: false, error: "name is required" };
+      next.name = name;
+    }
+    if (patch.roleLabel !== undefined) {
+      next.roleLabel = trimOrNull(patch.roleLabel);
+    }
+    if (patch.domainSlugs !== undefined) {
+      const slugs = normaliseDomainSlugs(patch.domainSlugs);
+      if (slugs.length > 0) next.domainSlugs = slugs;
+      else delete next.domainSlugs;
+      next.domainSlug = slugs[0] ?? null;
+    } else if (patch.domainSlug !== undefined) {
+      const slug = trimOrNull(patch.domainSlug);
+      if (slug === null) delete next.domainSlugs;
+      else next.domainSlugs = [slug];
+      next.domainSlug = slug;
+    }
+
+    data.hires[idx] = next;
+    await writeAgentsFile(rootPath, data);
+    return { ok: true, value: next };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** A trimmed string, or null when there is nothing left after trimming. */
+function trimOrNull(value: string | null | undefined): string | null {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed ? trimmed : null;
+}
+
+/** Area slugs, trimmed and deduplicated, with empty entries dropped. */
+function normaliseDomainSlugs(value: string[] | null | undefined): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    const slug = typeof entry === "string" ? entry.trim() : "";
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push(slug);
+  }
+  return out;
 }
 
 export async function dismissAgent(
