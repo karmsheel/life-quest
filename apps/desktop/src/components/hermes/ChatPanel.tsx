@@ -66,6 +66,7 @@ import {
 import { OnboardingCards } from "@/components/hermes/OnboardingCards";
 import { ReviewSourcesTray } from "@/components/hermes/ReviewSourcesTray";
 import { useBoundReviewJournal } from "@/components/hermes/useBoundReviewJournal";
+import { useChatTabDrag } from "@/components/hermes/useChatTabDrag";
 import { PhoneDraftStrip } from "@/components/hermes/PhoneDraftStrip";
 import { ChatShortcutsPage } from "@/components/hermes/ChatShortcutsPage";
 import { ChatDisplayPage } from "@/components/hermes/ChatDisplayPage";
@@ -720,6 +721,19 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   } | null>(null);
   const tabMenuRef = useRef<HTMLDivElement | null>(null);
   const tabsRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * The browser's tab gesture: drag a tab across its neighbours to reorder the
+   * strip. The preview lives here for the length of the drag and the store
+   * takes the new order on release, so a cancelled drag (Escape, a lost
+   * pointer) leaves the strip exactly as it was.
+   */
+  const tabDrag = useChatTabDrag({
+    orderedIds: orderedTabIds,
+    pinnedIds: pinnedTabIds,
+    stripRef: tabsRef,
+    onReorder: chat.reorderTabs,
+  });
+  const shownTabIds = tabDrag.order;
   /**
    * The dock's questions — a chat delete, a signal delete — are asked in the
    * app's own dialog, and gated on the dock being open: a question asked from
@@ -2317,9 +2331,10 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               className="chat-panel__tabs"
               role="tablist"
               aria-label="Open chats"
+              data-reordering={tabDrag.draggingId ? "true" : undefined}
               ref={tabsRef}
             >
-              {orderedTabIds.map((id) => {
+              {shownTabIds.map((id) => {
                 const row = sessions.find((s) => s.id === id) ?? null;
                 const tabRun = chat.runOf(id);
                 const label = row ? sessionLabel(row) : "Chat";
@@ -2347,14 +2362,17 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       pinned ? "chat-panel__tab--pinned" : "",
                       id === sessionId ? "chat-panel__tab--active" : "",
                       live ? "chat-panel__tab--live" : "",
+                      tabDrag.draggingId === id ? "chat-panel__tab--dragging" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
                     data-pinned={pinned || undefined}
                     data-live={live || undefined}
                     data-approval={waiting || undefined}
+                    data-dragging={tabDrag.draggingId === id ? "true" : undefined}
                     onContextMenu={(e) => openTabMenu(e, id, pinned)}
                     onAuxClick={(e) => closeTabOnMiddlePress(e, id, pinned)}
+                    onPointerDown={(e) => tabDrag.onTabPointerDown(e, id)}
                     onMouseDown={(e) => {
                       // The press half of the middle-click close: without this
                       // the browser's autoscroll quest starts under the strip.
@@ -2373,6 +2391,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                           : `${label} — middle-click to close`
                       }
                       onClick={() => {
+                        if (tabDrag.consumeClick()) return;
                         if (id === sessionId) {
                           setView("thread");
                           return;

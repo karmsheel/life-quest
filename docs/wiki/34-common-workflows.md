@@ -316,8 +316,10 @@ Full detail: [Decisions](./23-decisions.md), [Companion](./24-companion.md).
    **Archived**) or **Only archived** (the archive alone; empty says **No archived
    chats**).
 5. Restore an archived row with **Unarchive**. New chat opens its own tab beside
-   the chat you were in, and the tab strip is remembered across an app restart —
-   per vault and per agent.
+   the chat you were in, and drag any tab sideways to reorder the strip like a
+   browser tab (pinned tabs keep the leading band and make room only for each
+   other); the new order is remembered across an app restart — per vault and per
+   agent.
 6. Open more chats than the strip holds and it still reads: each tab is as wide
    as its chat's name up to a few words, and when the strip fills the tabs
    compress toward a floor of about three characters of each chat's name and then

@@ -16327,6 +16327,23 @@ button.chat-panel__activity-line:hover {
   max-width: 12rem;
   flex: 0 1 auto;
   border-radius: 0.4rem;
+  user-select: none;
+}
+
+/* A tab being dragged lifts off the band and the strip keeps the pointer's
+   own cursor while the neighbours trade places under it. */
+.chat-panel__tab--dragging {
+  background: var(--selected-soft);
+  box-shadow: var(--shadow-sm);
+  opacity: 0.75;
+}
+
+.chat-panel__tabs[data-reordering] {
+  cursor: grabbing;
+}
+
+.chat-panel__tabs[data-reordering] .chat-panel__tab-main {
+  cursor: grabbing;
 }
 
 .chat-panel__tab:hover {
