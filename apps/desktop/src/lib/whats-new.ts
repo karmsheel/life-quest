@@ -85,6 +85,81 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.9": {
+    version: "0.4.9",
+    date: "2026-12-16T00:00:00Z",
+    deck: "Agents becomes a local Hermes roster with per-agent pictures and a dock switcher, chat tabs reorder by drag, database sheets fill the page, and page-zoom, locked-area and brief-race fixes land.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.9",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "Agents is a local Hermes roster",
+            detail:
+              "Home → Agents scans this machine's Hermes Desktop profiles with no gateway URL or key, adds each profile with one press, and gives every agent its own picture, area scope and dock-switcher slot.",
+          },
+          {
+            icon: "rows",
+            title: "Chat tabs reorder by dragging",
+            detail:
+              "Drag a tab sideways across the strip to trade places live, pinned tabs keeping the leading band; Escape cancels, and the new order is remembered per vault and agent.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "notebook",
+            title: "Database sheets fill the page",
+            detail:
+              "A database sheet stretches to the bottom of the page when its rows need the room and scrolls inside its card; with fewer rows it stops at its last row.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked areas stay closed on document and library paths",
+            detail:
+              "Engine reads and writes by slug or note id now refuse doctrine, notes and media in a locked area, scope asset media to live areas, reject tagging a note into a locked area, and hide notes whose every area is locked.",
+          },
+          {
+            icon: "shield",
+            title: "The companion brief keeps all three writers",
+            detail:
+              "The companion's tool, the operator's dismissal and the card's expiry pass serialize behind one lock per vault, so overlapping writes no longer drop each other's work.",
+          },
+          {
+            icon: "wrench",
+            title: "Page zoom no longer skews dashboard controls",
+            detail:
+              "Dashboard cards stay inside their frames under page zoom, and card drag, resize, pin arrangement and shelf controls normalize pointer geometry by the zoom factor.",
+          },
+          {
+            icon: "refresh",
+            title: "The restart band appears when the download lands",
+            detail:
+              "A background check that finishes after a small installer can no longer push a stale not-yet-downloaded frame that removes the Restart to update band from the open page.",
+          },
+          {
+            icon: "bug",
+            title: "Only the packaged app claims the taskbar identity",
+            detail:
+              "A dev run no longer sets the installer's AppUserModelID on Windows, so no stale shortcut hijacks the packaged window's taskbar button away from its icon.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.8": {
     version: "0.4.8",
     date: "2026-12-14T00:00:00Z",

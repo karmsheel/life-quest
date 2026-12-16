@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-14 · master `40117baa`
+Last updated: 2026-12-16 · master (`chore/release-0.4.9` branch during the bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,43 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.8**, tagged 2026-12-14 |
-| Released since | 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | `40117baa` (the 0.4.8 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.9**, tagged 2026-12-16 |
+| Released since | 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
+| Master | the 0.4.9 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.8 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.9 |
 
 ## Release history
+
+### 0.4.9 — 2026-12-16
+
+Agents is rebuilt around the Hermes Desktop profiles on this machine. **Home → Agents**
+(`/personnel`) opens with **Scan Hermes agents**, which reads local Hermes profiles directly —
+no gateway URL, API key or network call — lists every profile it finds with the picture Hermes
+Desktop already has, and binds one to the vault with **Add**. Added agents carry a scope for
+where they are shown and where they are the default, and appear in the dock's **agent
+switcher**; an agent's face resolves from a LifeQuest-picked picture first, then the Hermes
+Desktop profile picture, then the shipped mark, and can be pulled, chosen (PNG/JPEG/WebP/GIF
+up to 5 MB, downscaled to 256px) or reset on its card. Pictures stay in the machine's app
+storage while area scopes travel in the vault.
+
+Chat tabs drag to reorder. Dragging a tab sideways across the strip swaps places live as the
+pointer crosses tab midpoints, pinned tabs keep the leading band and only move among
+themselves, Escape cancels, and the new order is remembered per vault and agent. A database
+sheet now stretches to the bottom of the page when its rows need the room and scrolls inside
+its card, stopping at its last row when it has fewer.
+
+Fixed: locked areas are enforced on document and library paths — engine reads and writes by
+slug or note id refuse doctrine, notes and media in a non-live area, asset media reads are
+scoped to live areas, tagging a note into a locked area is rejected, and notes whose every
+area tag is locked are hidden; the companion brief's three writers (companion tool, operator
+dismissal, reader expiry pass) serialize behind one lock per vault so overlapping writes no
+longer drop each other's work; dashboard cards stay inside their frames under page zoom and
+card drag/resize/pin-arrangement/shelf controls normalize pointer geometry by the page zoom
+factor; a background update check can no longer push a stale not-downloaded frame that removes
+the **Restart to update** band after a small installer already landed; and only the packaged
+Windows build sets the product AppUserModelID, so a dev checkout cannot register a stale
+shortcut that hijacks the packaged taskbar icon.
 
 ### 0.4.8 — 2026-12-14
 
