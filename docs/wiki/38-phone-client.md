@@ -128,8 +128,9 @@ and this machine's local pairing record). Native clients can:
 - **Capture & triage Notebox** (`GET/POST /api/phone/notebox`,
   `POST /api/phone/notebox/upload` up to 25 MB for voice recordings and files
   with optional desktop API transcription that preserves raw audio,
-  `PATCH /api/phone/notebox/:id`, and `POST /api/phone/notebox/:id/promote` into
-  a task or companion chat).
+  `GET /api/phone/notebox/:id/attachment` with HTTP `Range` support for remote
+  audio playback, `PATCH /api/phone/notebox/:id`, and
+  `POST /api/phone/notebox/:id/promote` into a task or companion chat).
 - **Work Today & this week** (`GET /api/phone/today`, `POST /api/phone/tasks`,
   `POST /api/phone/tasks/:id/complete`, `POST /api/phone/tasks/:id/handover`,
   `POST /api/phone/recurring/:id/complete`, and `POST /api/phone/practices/toggle`).

@@ -59,6 +59,7 @@ const SCENARIOS = [
   "v2 multi-chat journal and sse stream",
   "v2 notebox capture, triage, and promote",
   "v2 voice upload and api transcription twin",
+  "v2 notebox attachment read and range",
   "v2 today board, task complete, handover, and revoke",
   "instructions omit drafts when there are none",
   "instructions list drafts and their rule",

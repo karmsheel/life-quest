@@ -67,6 +67,8 @@ import {
   readPhoneStudio,
   readPhoneToday,
   readPhoneTranscriptionMap,
+  readSignalFile,
+  readSignalImage,
   recordPhoneIdempotency,
   removePhoneDevice,
   resolveDecision,
@@ -531,6 +533,7 @@ export async function createPhoneDoor(
         "chat-stream",
         "notebox",
         "notebox-upload",
+        "notebox-attachment",
         "today",
         "practices",
       ],
@@ -1237,6 +1240,108 @@ export async function createPhoneDoor(
     sendJson(res, 200, { item: toPhoneNoteboxItem(updated.value, map.get(id) ?? null) });
   }
 
+  /**
+   * Serve a Notebox item's stored audio/file/image attachment with Range
+   * support (required by iOS AVPlayer / Android ExoPlayer for remote playback).
+   * Enforces locked/archived area visibility and vault-core's physical
+   * containment + active-content refusal.
+   */
+  async function noteboxAttachment(
+    req: IncomingMessage,
+    res: ServerResponse,
+    id: string,
+  ): Promise<void> {
+    if (!isSafePathId(id)) {
+      sendJson(res, 400, { error: "malformed" });
+      return;
+    }
+    const loaded = await runVaultRead<{
+      bytes: Uint8Array;
+      mime: string;
+      name: string;
+    }>(async (root) => {
+      const listed = await listSignals(root);
+      if (!listed.ok) return listed;
+      const record = listed.value.records.find((row) => row.id === id && !row.deletedAt);
+      if (!record || !(await signalAreaLive(root, record.domainSlug))) {
+        return { ok: false, error: "not_found" };
+      }
+      const attachment = record.attachment;
+      if (!attachment || attachment.kind === "link") {
+        return { ok: false, error: "not_found" };
+      }
+      if (attachment.kind === "image") {
+        const img = await readSignalImage(root, attachment.relPath);
+        if (!img.ok) return { ok: false, error: "not_found" };
+        return {
+          ok: true,
+          value: { bytes: img.value.bytes, mime: img.value.mime, name: attachment.name },
+        };
+      }
+      const file = await readSignalFile(root, attachment.relPath);
+      if (!file.ok) return { ok: false, error: "not_found" };
+      return {
+        ok: true,
+        value: { bytes: file.value.bytes, mime: file.value.mime, name: attachment.name },
+      };
+    });
+    if (!loaded.ok) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+
+    const { bytes, mime, name } = loaded.value;
+    const total = bytes.byteLength;
+    const safeName = name.replace(/["\\\r\n]/g, "_").slice(0, 160) || "attachment";
+    const baseHeaders: Record<string, string> = {
+      "Content-Type": mime || "application/octet-stream",
+      "Content-Disposition": `inline; filename="${safeName}"`,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    };
+
+    const rangeHeader = req.headers.range;
+    if (typeof rangeHeader === "string" && rangeHeader.trim()) {
+      const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+      if (!match || (match[1] === "" && match[2] === "")) {
+        res.writeHead(416, { "Content-Range": `bytes */${total}`, "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      let start: number;
+      let end: number;
+      if (match[1] === "") {
+        const suffix = Number(match[2]);
+        start = Math.max(0, total - suffix);
+        end = total - 1;
+      } else {
+        start = Number(match[1]);
+        end = match[2] === "" ? total - 1 : Math.min(total - 1, Number(match[2]));
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+        res.writeHead(416, { "Content-Range": `bytes */${total}`, "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      const slice = bytes.subarray(start, end + 1);
+      res.writeHead(206, {
+        ...baseHeaders,
+        "Content-Range": `bytes ${start}-${end}/${total}`,
+        "Content-Length": String(slice.byteLength),
+      });
+      res.end(req.method === "HEAD" ? undefined : slice);
+      return;
+    }
+
+    res.writeHead(200, {
+      ...baseHeaders,
+      "Content-Length": String(total),
+    });
+    res.end(req.method === "HEAD" ? undefined : bytes);
+  }
+
   async function noteboxPromote(
     req: IncomingMessage,
     res: ServerResponse,
@@ -1624,7 +1729,7 @@ export async function createPhoneDoor(
       sendJson(res, 405, { error: "method_not_allowed" });
       return;
     }
-    if (method !== "GET" && method !== "POST" && method !== "PATCH") {
+    if (method !== "GET" && method !== "HEAD" && method !== "POST" && method !== "PATCH") {
       sendJson(res, 405, { error: "method_not_allowed" });
       return;
     }
@@ -1760,6 +1865,16 @@ export async function createPhoneDoor(
     }
     if (isUploadRoute) {
       await noteboxUpload(req, res, searchParams, device);
+      return;
+    }
+    const noteboxAttachmentMatch = /^\/notebox\/([^/]+)\/attachment$/.exec(route);
+    if ((method === "GET" || method === "HEAD") && noteboxAttachmentMatch) {
+      const id = decodeSegment(noteboxAttachmentMatch[1]!);
+      if (!id) {
+        sendJson(res, 400, { error: "malformed" });
+        return;
+      }
+      await noteboxAttachment(req, res, id);
       return;
     }
     const noteboxPromoteMatch = /^\/notebox\/([^/]+)\/promote$/.exec(route);
