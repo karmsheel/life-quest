@@ -57,6 +57,7 @@ const CAP_VAULT = path.join(userDataDir, `vault-cap-${stamp}`);
 const CORRUPT_VAULT = path.join(userDataDir, `vault-corrupt-${stamp}`);
 const NO_KIT_VAULT = path.join(userDataDir, `vault-nokit-${stamp}`);
 const DOOR_VAULT = path.join(userDataDir, `vault-door-${stamp}`);
+const DOOR_V2_VAULT = path.join(userDataDir, `vault-door-v2-${stamp}`);
 const SERVICE_VAULT = path.join(userDataDir, `vault-service-${stamp}`);
 const STATIC_DIR = path.join(artifactsDir, "phone-door-static");
 
@@ -70,7 +71,7 @@ function pruneOldVaults() {
   for (const entry of entries) {
     if (!entry.startsWith("vault-")) continue;
     const full = path.join(userDataDir, entry);
-    if ([VAULT, CAP_VAULT, CORRUPT_VAULT, NO_KIT_VAULT, DOOR_VAULT, SERVICE_VAULT].includes(full)) continue;
+    if ([VAULT, CAP_VAULT, CORRUPT_VAULT, NO_KIT_VAULT, DOOR_VAULT, DOOR_V2_VAULT, SERVICE_VAULT].includes(full)) continue;
     try {
       fs.rmSync(full, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -85,6 +86,7 @@ async function loadModules() {
       contents: [
         `export * from ${JSON.stringify(path.join(repoRoot, "packages/vault-core/src/index.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-door.ts"))};`,
+        `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-transcription.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-service.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-machine.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/companion-client.ts"))};`,
@@ -1101,6 +1103,453 @@ function instructionsLeg(mod) {
   );
 }
 
+async function doorV2Leg(mod) {
+  const root = await makeVault(mod, DOOR_V2_VAULT, { kit: false, name: "Phone door v2" });
+  const staticDir = makeStaticDir();
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const machine = mod.createPhoneMachineDevices(
+    path.join(userDataDir, `phone-machine-v2-${stamp}.json`),
+  );
+
+  // Local loopback HTTP digital twin for `/audio/transcriptions` (never a live account).
+  let twinHits = 0;
+  const twinServer = http.createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/v1/audio/transcriptions") {
+      twinHits += 1;
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ text: "Call the architect tomorrow morning about the timber spec." }));
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolve) => twinServer.listen(0, "127.0.0.1", resolve));
+  const twinPort = twinServer.address().port;
+  const twinBaseUrl = `http://127.0.0.1:${twinPort}/v1`;
+
+  // In-memory multi-chat handler backed by the real vault session journal on disk.
+  const chatSessions = new Map([
+    ["sess-alpha", { id: "sess-alpha", title: "Weekly planning", harness: "pi", updatedAt: new Date().toISOString() }],
+  ]);
+  const chatRuns = new Map();
+  let chatSeq = 1;
+
+  const chatHandler = {
+    async send(input) {
+      return { ok: true, reply: `echo:${input.text}` };
+    },
+    async history() {
+      return { ok: true, messages: [] };
+    },
+    async listChats() {
+      const rows = [];
+      for (const s of chatSessions.values()) {
+        const journal = await mod.readJournal(root, s.id);
+        const turns = journal.ok ? journal.value.turns : [];
+        const last = turns[turns.length - 1];
+        rows.push({
+          id: s.id,
+          title: s.title,
+          updatedAt: s.updatedAt,
+          harness: s.harness,
+          pendingDecisionCount: 0,
+          lastPreview: last?.answer?.text ?? last?.user?.text ?? null,
+        });
+      }
+      return { ok: true, value: rows };
+    },
+    async createChat(title) {
+      const id = `sess-phone-${chatSeq++}`;
+      const row = { id, title: title || "New chat", harness: "pi", updatedAt: new Date().toISOString() };
+      chatSessions.set(id, row);
+      return { ok: true, value: { id, title: row.title, harness: "pi" } };
+    },
+    async readThread(sessionId) {
+      const journal = await mod.readJournal(root, sessionId);
+      const turns = journal.ok
+        ? journal.value.turns.map((t) => ({
+            turnId: t.turnId,
+            outcome: t.outcome,
+            settledAt: new Date(t.settledAt).toISOString(),
+            userText: t.user.text,
+            answerText: t.answer?.text ?? null,
+            tools: t.tools,
+            decisionIds: t.decisionIds,
+          }))
+        : [];
+      const messages = [];
+      for (const t of turns) {
+        messages.push({ role: "user", text: t.userText, at: t.settledAt });
+        if (t.answerText) messages.push({ role: "assistant", text: t.answerText, at: t.settledAt });
+      }
+      return {
+        ok: true,
+        value: {
+          sessionId,
+          title: chatSessions.get(sessionId)?.title ?? null,
+          harness: "pi",
+          status: turns.length > 0 ? "ready" : "empty",
+          turns,
+          messages,
+          pendingDecisions: [],
+        },
+      };
+    },
+    async sendTurn(sessionId, input, onStream) {
+      const reply = `Handled on phone: ${input.text}`;
+      onStream?.({ type: "accepted", clientId: input.clientId, sessionId });
+      onStream?.({ type: "delta", text: "Handled on phone: " });
+      onStream?.({ type: "tool", name: "list_tasks" });
+      onStream?.({ type: "delta", text: input.text });
+      await mod.appendJournalRecord(
+        root,
+        sessionId,
+        {
+          kind: "turn",
+          turnId: input.clientId,
+          outcome: "done",
+          startedAt: Date.now(),
+          settledAt: Date.now(),
+          user: { text: input.text },
+          answer: { text: reply },
+          tools: [{ name: "list_tasks" }],
+        },
+        { harness: "pi", title: chatSessions.get(sessionId)?.title ?? "Chat" },
+      );
+      const run = {
+        clientId: input.clientId,
+        sessionId,
+        status: "done",
+        reply,
+        error: null,
+        decisionIds: [],
+        updatedAt: new Date().toISOString(),
+      };
+      chatRuns.set(`${sessionId}:${input.clientId}`, run);
+      onStream?.({ type: "done", reply, decisionIds: [] });
+      return { ok: true, reply, decisionIds: [] };
+    },
+    runState(sessionId, clientId) {
+      return chatRuns.get(`${sessionId}:${clientId}`) ?? null;
+    },
+  };
+
+  const created = await mod.createPhoneDoor({
+    root,
+    vaultName: "Phone door v2",
+    staticDir,
+    port,
+    publicOrigin: origin,
+    pairingTtlMs: 60_000,
+    machine,
+    chat: chatHandler,
+    transcribeAudio: (input) =>
+      mod.transcribeAudioViaApi({
+        ...input,
+        endpointOverride: { baseUrl: twinBaseUrl, apiKey: "twin-key" },
+      }),
+  });
+  if (!created.ok) throw new Error(`createPhoneDoor v2: ${created.error}`);
+  const door = created.value;
+
+  try {
+    // 1 — Native Bearer pairing (no browser Origin, no cookie) + capabilities + planted rejection + revocation.
+    const minted = door.mintPairingCode();
+    if (!minted.ok) throw new Error(`mint v2: ${minted.error}`);
+    const pairRes = await fetch(`${door.url}/api/phone/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: minted.value.code,
+        deviceName: "Pixel 9",
+        clientType: "native",
+      }),
+    });
+    const pairBody = await pairRes.json();
+    const bearer = pairBody.token ?? "";
+    const bearerHeaders = { Authorization: `Bearer ${bearer}` };
+    const capRes = await fetch(`${door.url}/api/phone/capabilities`, { headers: bearerHeaders });
+    const capBody = capRes.ok ? await capRes.json() : null;
+    const noAuthCap = await fetch(`${door.url}/api/phone/capabilities`);
+
+    const plantedId = randomUUID();
+    const plantedSecret = "planted-bearer-secret";
+    await must(
+      "plant bearer device",
+      mod.addPhoneDevice(root, {
+        id: plantedId,
+        name: "Planted native",
+        tokenHash: createHash("sha256").update(plantedSecret).digest("hex"),
+      }),
+    );
+    const plantedBearer = await fetch(`${door.url}/api/phone/capabilities`, {
+      headers: { Authorization: `Bearer ${plantedId}.${plantedSecret}` },
+    });
+    await must("unplant bearer device", mod.removePhoneDevice(root, plantedId));
+
+    check(
+      "native bearer pairing and capabilities",
+      pairRes.status === 200 &&
+        !pairRes.headers.get("set-cookie") &&
+        bearer.includes(".") &&
+        capRes.status === 200 &&
+        capBody?.apiVersion === 2 &&
+        Array.isArray(capBody?.features) &&
+        capBody.features.includes("notebox-upload") &&
+        noAuthCap.status === 401 &&
+        plantedBearer.status === 401,
+      `pair ${pairRes.status} / cookie ${Boolean(pairRes.headers.get("set-cookie"))} / cap ${capRes.status}:${capBody?.apiVersion} / noAuth ${noAuthCap.status} / planted ${plantedBearer.status}`,
+    );
+
+    // 2 — Multi-chat listing, SSE streaming, run polling, and shared session journal readback.
+    const listChatsRes = await fetch(`${door.url}/api/phone/chats`, { headers: bearerHeaders });
+    const listChatsBody = await listChatsRes.json();
+    const turnId = randomUUID();
+    const sseRes = await fetch(`${door.url}/api/phone/chats/sess-alpha/messages`, {
+      method: "POST",
+      headers: {
+        ...bearerHeaders,
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ clientId: turnId, text: "Summarize today's focus" }),
+    });
+    const sseText = await sseRes.text();
+    const runRes = await fetch(`${door.url}/api/phone/chats/sess-alpha/runs/${turnId}`, {
+      headers: bearerHeaders,
+    });
+    const runBody = await runRes.json();
+    const threadRes = await fetch(`${door.url}/api/phone/chats/sess-alpha`, {
+      headers: bearerHeaders,
+    });
+    const threadBody = await threadRes.json();
+    const diskJournal = await mod.readJournal(root, "sess-alpha");
+    check(
+      "v2 multi-chat journal and sse stream",
+      listChatsRes.status === 200 &&
+        listChatsBody.chats.some((c) => c.id === "sess-alpha") &&
+        sseRes.status === 200 &&
+        /text\/event-stream/.test(sseRes.headers.get("content-type") ?? "") &&
+        sseText.includes("event: delta") &&
+        sseText.includes("event: tool") &&
+        sseText.includes("event: done") &&
+        runRes.status === 200 &&
+        runBody.run?.status === "done" &&
+        threadRes.status === 200 &&
+        threadBody.thread?.turns?.length === 1 &&
+        diskJournal.ok &&
+        diskJournal.value.turns.length === 1,
+      `chats ${listChatsBody.chats?.length} / sse ${sseRes.status} / run ${runBody.run?.status} / journalTurns ${diskJournal.ok ? diskJournal.value.turns.length : -1}`,
+    );
+
+    // 3 — Notebox capture, idempotent retry, triage PATCH, promote to task & companion.
+    const nbClientId = randomUUID();
+    const nbCreate1 = await fetch(`${door.url}/api/phone/notebox`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId: nbClientId, body: "Research solar battery sizing for cabin" }),
+    });
+    const nbBody1 = await nbCreate1.json();
+    const nbCreate2 = await fetch(`${door.url}/api/phone/notebox`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId: nbClientId, body: "Research solar battery sizing for cabin" }),
+    });
+    const nbBody2 = await nbCreate2.json();
+    const signalId = nbBody1.item?.id;
+    const nbPatch = await fetch(`${door.url}/api/phone/notebox/${encodeURIComponent(signalId)}`, {
+      method: "PATCH",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "triaged", priority: "high" }),
+    });
+    const nbPatchBody = await nbPatch.json();
+    const nbPromoteTask = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(signalId)}/promote`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "task", column: "today" }),
+      },
+    );
+    const nbPromoteTaskBody = await nbPromoteTask.json();
+    const nbPromoteComp = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(signalId)}/promote`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "companion", intent: "knowledge" }),
+      },
+    );
+    const nbPromoteCompBody = await nbPromoteComp.json();
+    check(
+      "v2 notebox capture, triage, and promote",
+      nbCreate1.status === 201 &&
+        nbCreate2.status === 200 &&
+        nbBody2.created === false &&
+        nbBody2.item?.id === signalId &&
+        nbPatch.status === 200 &&
+        nbPatchBody.item?.status === "triaged" &&
+        nbPatchBody.item?.priority === "high" &&
+        nbPromoteTask.status === 201 &&
+        Boolean(nbPromoteTaskBody.taskId) &&
+        nbPromoteComp.status === 201 &&
+        Boolean(nbPromoteCompBody.sessionId) &&
+        String(nbPromoteCompBody.prompt ?? "").includes("Decisions"),
+      `create ${nbCreate1.status}/${nbCreate2.status} / patch ${nbPatch.status}:${nbPatchBody.item?.status} / task ${nbPromoteTask.status} / comp ${nbPromoteComp.status}`,
+    );
+
+    // 4 — Voice audio upload (minimal valid WAV) + loopback API transcription twin + active-content refusal.
+    const wav = Buffer.alloc(48);
+    wav.write("RIFF", 0, "ascii");
+    wav.writeUInt32LE(40, 4);
+    wav.write("WAVE", 8, "ascii");
+    wav.write("fmt ", 12, "ascii");
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24);
+    wav.writeUInt32LE(32000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36, "ascii");
+    wav.writeUInt32LE(4, 40);
+
+    const audioClientId = randomUUID();
+    const uploadUrl = `${door.url}/api/phone/notebox/upload?clientId=${audioClientId}&filename=walk.wav&transcribe=true`;
+    const up1 = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    const up1Body = await up1.json();
+    const up2 = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    const up2Body = await up2.json();
+
+    // Active-content upload must be refused.
+    const badUpload = await fetch(
+      `${door.url}/api/phone/notebox/upload?clientId=${randomUUID()}&filename=payload.js`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "text/plain" },
+        body: Buffer.from("alert(1)"),
+      },
+    );
+
+    // Wait briefly for the background loopback transcription twin to settle.
+    let transcribedItem = null;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const listRes = await fetch(`${door.url}/api/phone/notebox`, { headers: bearerHeaders });
+      const listBody = await listRes.json();
+      const found = (listBody.items ?? []).find((row) => row.id === up1Body.item?.id);
+      if (found && found.transcriptionStatus === "done") {
+        transcribedItem = found;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    check(
+      "v2 voice upload and api transcription twin",
+      up1.status === 201 &&
+        up2.status === 200 &&
+        up2Body.created === false &&
+        badUpload.status === 400 &&
+        twinHits === 1 &&
+        transcribedItem?.transcriptionStatus === "done" &&
+        transcribedItem?.body?.includes("timber spec") &&
+        transcribedItem?.attachment?.kind === "file" &&
+        transcribedItem?.attachment?.isAudio === true,
+      `up ${up1.status}/${up2.status} / bad ${badUpload.status} / twinHits ${twinHits} / status ${transcribedItem?.transcriptionStatus} / isAudio ${transcribedItem?.attachment?.isAudio}`,
+    );
+
+    // 5 — Today & this week board: add task, read lanes, handover to agent, mark done, then revoke Bearer.
+    const taskClientId = randomUUID();
+    const addTask1 = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: taskClientId,
+        title: "Book dentist appointment",
+        column: "today",
+      }),
+    });
+    const addTask1Body = await addTask1.json();
+    const addTask2 = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: taskClientId,
+        title: "Book dentist appointment",
+        column: "today",
+      }),
+    });
+    const addTask2Body = await addTask2.json();
+    const weekTask = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        title: "Review quarterly budget",
+        column: "this-week",
+      }),
+    });
+    const todayBefore = await (
+      await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders })
+    ).json();
+    const handoverRes = await fetch(
+      `${door.url}/api/phone/tasks/${encodeURIComponent(addTask1Body.taskId)}/handover`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSend: false }),
+      },
+    );
+    const handoverBody = await handoverRes.json();
+    const completeRes = await fetch(
+      `${door.url}/api/phone/tasks/${encodeURIComponent(addTask1Body.taskId)}/complete`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    const todayAfter = await (
+      await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders })
+    ).json();
+
+    await door.revokeDevice(pairBody.deviceId);
+    const afterRevoke = await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders });
+
+    check(
+      "v2 today board, task complete, handover, and revoke",
+      addTask1.status === 201 &&
+        addTask2.status === 200 &&
+        addTask2Body.created === false &&
+        weekTask.status === 201 &&
+        todayBefore.todayTasks.some((t) => t.id === addTask1Body.taskId) &&
+        todayBefore.thisWeekTasks.some((t) => t.title === "Review quarterly budget") &&
+        handoverRes.status === 201 &&
+        String(handoverBody.title ?? "").includes("Book dentist appointment") &&
+        String(handoverBody.brief ?? "").includes(addTask1Body.taskId) &&
+        completeRes.status === 200 &&
+        !todayAfter.todayTasks.some((t) => t.id === addTask1Body.taskId) &&
+        afterRevoke.status === 401,
+      `add ${addTask1.status}/${addTask2.status} / handover ${handoverRes.status} / complete ${completeRes.status} / revoked ${afterRevoke.status}`,
+    );
+  } finally {
+    await door.close();
+    await new Promise((resolve) => twinServer.close(resolve));
+  }
+}
+
 async function main() {
   fs.mkdirSync(artifactsDir, { recursive: true });
   pruneOldVaults();
@@ -1117,6 +1566,7 @@ async function main() {
     const queued = await queueLeg(mod);
     await toolsLeg(mod, queued.root);
     await doorLeg(mod);
+    await doorV2Leg(mod);
     await serviceLeg(mod);
     instructionsLeg(mod);
     await capLeg(mod);

@@ -1,10 +1,13 @@
 # Phone client
 
-The phone client is a small installable web app, served by your own studio. It is
-the same vault from your phone: a draft you queue, one pinned metric, the live
-work, and a chat with the companion. It is not a copy of the desktop. The
-transaction itself is still posted by the companion, after you confirm it; the
-phone never posts money on its own. See also [Wiki home](./index.md).
+The phone client is served by your own studio on loopback `127.0.0.1:8647` —
+both as a bundled installable web app (PWA) and over the versioned Phone Door v2
+API for native mobile clients. It is the same vault from your phone: continuing
+open companion chats, voice and Notebox capture and triage, the Today & this
+week board, pending decisions, one pinned metric, and a transaction draft queue.
+It is not a copy of the desktop. The transaction itself is still posted by the
+companion, after you confirm it; the phone never posts money on its own. See
+also [Wiki home](./index.md).
 
 ## Where it lives
 
@@ -106,9 +109,30 @@ the phone shows the last reading and says it is waiting.
 
 **Chat** is the same companion as the studio. The phone does not hold a companion
 token and does not open the companion's ports (`8642`, `8643`, `8646`). The
-studio door sends the turn. A message typed while the studio is quit stays on the
-phone and sends when the door is back. Money still posts only after you confirm
-a draft.
+studio door sends the turn, records settled turns into the shared session
+journal so desktop and mobile see the same transcript, and supports streaming
+replies across any open studio chat. A message typed while the studio is quit
+stays on the phone and sends when the door is back. Money still posts only after
+you confirm a draft.
+
+### Phone Door v2 (native mobile clients)
+
+In addition to the bundled PWA (cookie + strict `Origin` pairing), the door
+supports native mobile clients pairing with `Authorization: Bearer` tokens
+stored in OS secure storage (still dual-checked against both the vault roster
+and this machine's local pairing record). Native clients can:
+
+- **Continue open chats** (`GET /api/phone/chats`, `GET /api/phone/chats/:id`,
+  `POST /api/phone/chats/:id/messages` with SSE streaming and run polling) backed
+  by the vault's session journal.
+- **Capture & triage Notebox** (`GET/POST /api/phone/notebox`,
+  `POST /api/phone/notebox/upload` up to 25 MB for voice recordings and files
+  with optional desktop API transcription that preserves raw audio,
+  `PATCH /api/phone/notebox/:id`, and `POST /api/phone/notebox/:id/promote` into
+  a task or companion chat).
+- **Work Today & this week** (`GET /api/phone/today`, `POST /api/phone/tasks`,
+  `POST /api/phone/tasks/:id/complete`, `POST /api/phone/tasks/:id/handover`,
+  `POST /api/phone/recurring/:id/complete`, and `POST /api/phone/practices/toggle`).
 
 ## The screen
 
