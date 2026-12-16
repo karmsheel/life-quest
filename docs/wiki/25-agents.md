@@ -61,19 +61,21 @@ grant on the MCP surface.
    scan in flight reads **Scanning…** and the block reads "Probing Hermes…".
 2. Every profile the scan finds appears in the discover grid with its name and its
    agent id, and with the picture Hermes Desktop already has for it.
-3. Press **Add** on a card to bind that profile to the vault. It joins the roster
-   above, and its card reads **Added** from then on — the same profile is never
-   added twice.
+3. Press **Add to LifeQuest** on a card (or **Create new Hermes agent**) to open
+   the confirmation modal. There you can review any shared-memory warning, choose
+   which areas the agent can access (**All areas** or specific unlocked areas),
+   and optionally set it as the default agent for one or more areas before
+   confirming.
 4. Add as many as you need. Each one is a separate agent, with its own picture,
-   its own area scope and its own place in the dock's switcher.
+   its own area scope, its own isolated chat history and tab strip, and its own
+   place in the dock's switcher.
 5. The roster lives with the vault, so opening the same vault on another machine
    offers the same agents there.
 
-Adding is one press, not a form: the agent takes its own name and id from the
-profile, and the area it is assigned is the lens you are looking through — the
-Life lens assigns none. Bind a profile to the vault only once; adding an agent
-does not copy its memory, skills or knowledge into the vault, those stay in the
-Hermes profile.
+Confirming the modal binds that profile to the vault and writes any chosen area
+access and default-area rules into `settings.json`. Adding an agent does not
+copy its memory, skills or knowledge into the vault — those stay in the Hermes
+profile.
 
 Pi and Hermes are not added agents. They are the companion agents the studio
 itself offers; you do not scan for them. **Pi** is built in and every vault has
