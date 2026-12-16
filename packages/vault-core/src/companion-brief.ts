@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
@@ -292,6 +293,38 @@ export function expireBriefItems(
   };
 }
 
+/**
+ * One in-process lock per brief file.
+ *
+ * Every mutation of `.lifequest/companion-brief.json` is a read-modify-write of
+ * the whole file, and three doors reach it: the companion's `set_companion_brief`
+ * tool (an MCP call, outside the vault queue), the operator's `brief:dismiss`
+ * IPC (the vault write lane) and the card's read, whose expiry pass writes back
+ * (the vault READ lane, concurrent with other reads). The atomic write keeps the
+ * bytes whole, not the read: without one lock a second writer's stale copy
+ * silently drops the first writer's items, a dismissal, or a whole new brief.
+ * An async mutex keyed by the resolved vault root is enough — the engine runs
+ * in one Electron main process — and every path that loads then writes takes it.
+ */
+const briefLocks = new Map<string, Promise<unknown>>();
+
+export function withBriefLock<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(root);
+  const previous = briefLocks.get(key) ?? Promise.resolve();
+  // Chain onto the previous holder regardless of how it settled, so a failed
+  // section does not poison every later one.
+  const run = previous.then(fn, fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  briefLocks.set(key, tail);
+  void tail.then(() => {
+    if (briefLocks.get(key) === tail) briefLocks.delete(key);
+  });
+  return run;
+}
+
 async function loadBrief(
   root: string,
 ): Promise<Result<{ brief: CompanionBrief; problems: string[] }>> {
@@ -370,17 +403,19 @@ export async function readCompanionBrief(
   root: string,
   now: Date = new Date(),
 ): Promise<Result<CompanionBriefRead>> {
-  const loaded = await loadBrief(root);
-  if (!loaded.ok) return loaded;
-  const problems = [...loaded.value.problems];
-  const swept = expireBriefItems(loaded.value.brief, now);
-  if (swept.changed) {
-    const written = await writeBrief(root, swept.brief);
-    if (!written.ok) {
-      problems.push(`companion brief: the expiry pass could not be saved (${written.error})`);
+  return withBriefLock(root, async () => {
+    const loaded = await loadBrief(root);
+    if (!loaded.ok) return loaded;
+    const problems = [...loaded.value.problems];
+    const swept = expireBriefItems(loaded.value.brief, now);
+    if (swept.changed) {
+      const written = await writeBrief(root, swept.brief);
+      if (!written.ok) {
+        problems.push(`companion brief: the expiry pass could not be saved (${written.error})`);
+      }
     }
-  }
-  return { ok: true, value: shapeRead(swept.brief, now, problems) };
+    return { ok: true, value: shapeRead(swept.brief, now, problems) };
+  });
 }
 
 type ValidatedItems =
@@ -539,46 +574,48 @@ export async function setCompanionBrief(
   const validated = validateItems(input.items, now);
   if (!validated.ok) return validated;
 
-  const loaded = await loadBrief(root);
-  if (!loaded.ok) return loaded;
-  const previousWrittenAt = loaded.value.brief.writtenAt;
-  const swept = expireBriefItems(loaded.value.brief, now);
-  // "How many expired since the previous write" is a question about the window
-  // between the two writes, not about this call's own sweep: a reader may have
-  // recorded the lapses overnight, and the companion still needs the number.
-  const sinceMs = previousWrittenAt ? Date.parse(previousWrittenAt) : Number.NEGATIVE_INFINITY;
-  const expiredSincePreviousWrite = swept.brief.dismissalLog.filter(
-    (entry) =>
-      entry.reason === "expired-unseen" &&
-      Date.parse(entry.dismissedAt) > sinceMs,
-  ).length;
+  return withBriefLock(root, async () => {
+    const loaded = await loadBrief(root);
+    if (!loaded.ok) return loaded;
+    const previousWrittenAt = loaded.value.brief.writtenAt;
+    const swept = expireBriefItems(loaded.value.brief, now);
+    // "How many expired since the previous write" is a question about the window
+    // between the two writes, not about this call's own sweep: a reader may have
+    // recorded the lapses overnight, and the companion still needs the number.
+    const sinceMs = previousWrittenAt ? Date.parse(previousWrittenAt) : Number.NEGATIVE_INFINITY;
+    const expiredSincePreviousWrite = swept.brief.dismissalLog.filter(
+      (entry) =>
+        entry.reason === "expired-unseen" &&
+        Date.parse(entry.dismissedAt) > sinceMs,
+    ).length;
 
-  const brief: CompanionBrief = {
-    writtenAt: now.toISOString(),
-    writtenBy: "companion",
-    items: validated.items,
-    dismissalLog: swept.brief.dismissalLog,
-  };
-  const written = await writeBrief(root, brief);
-  if (!written.ok) return written;
+    const brief: CompanionBrief = {
+      writtenAt: now.toISOString(),
+      writtenBy: "companion",
+      items: validated.items,
+      dismissalLog: swept.brief.dismissalLog,
+    };
+    const written = await writeBrief(root, brief);
+    if (!written.ok) return written;
 
-  // A brief write is an attributable write like every other; the log names the
-  // companion, how many items it left, and how many had lapsed unseen.
-  await appendLog(root, {
-    domainSlug: null,
-    type: "brief.written",
-    summary: `Wrote the companion brief (${brief.items.length} item${brief.items.length === 1 ? "" : "s"})`,
-    payload: {
-      items: brief.items.map((item) => ({ id: item.id, kind: item.kind, priority: item.priority })),
-      expiredSincePreviousWrite,
-    },
-    actor,
+    // A brief write is an attributable write like every other; the log names the
+    // companion, how many items it left, and how many had lapsed unseen.
+    await appendLog(root, {
+      domainSlug: null,
+      type: "brief.written",
+      summary: `Wrote the companion brief (${brief.items.length} item${brief.items.length === 1 ? "" : "s"})`,
+      payload: {
+        items: brief.items.map((item) => ({ id: item.id, kind: item.kind, priority: item.priority })),
+        expiredSincePreviousWrite,
+      },
+      actor,
+    });
+
+    return {
+      ok: true,
+      value: { brief, expiredSincePreviousWrite },
+    };
   });
-
-  return {
-    ok: true,
-    value: { brief, expiredSincePreviousWrite },
-  };
 }
 
 /**
@@ -611,35 +648,37 @@ export async function dismissBriefItem(
       error: `reason ${JSON.stringify(reason)} is not one of ${BRIEF_OPERATOR_REASONS.join(", ")}`,
     };
   }
-  const loaded = await loadBrief(root);
-  if (!loaded.ok) return loaded;
-  const swept = expireBriefItems(loaded.value.brief, now);
-  const brief = swept.brief;
-  const id = itemId.trim();
-  const known =
-    brief.items.some((item) => item.id === id) ||
-    brief.dismissalLog.some((entry) => entry.itemId === id);
-  if (!known) {
-    return { ok: false, error: `unknown brief item: ${id}` };
-  }
-  // A re-dismissal (or settling a lapsed item) replaces the earlier record for
-  // THAT item only; the rest of the log and every other item are untouched.
-  const dismissalLog = pruneDismissals(
-    [
-      ...brief.dismissalLog.filter((entry) => entry.itemId !== id),
-      { itemId: id, dismissedAt: now.toISOString(), reason },
-    ],
-    now,
-  );
-  const next: CompanionBrief = { ...brief, dismissalLog };
-  const written = await writeBrief(root, next);
-  if (!written.ok) return written;
-  await appendLog(root, {
-    domainSlug: null,
-    type: "brief.dismissed",
-    summary: `Dismissed a brief item (${reason})`,
-    payload: { itemId: id, reason },
-    actor,
+  return withBriefLock(root, async () => {
+    const loaded = await loadBrief(root);
+    if (!loaded.ok) return loaded;
+    const swept = expireBriefItems(loaded.value.brief, now);
+    const brief = swept.brief;
+    const id = itemId.trim();
+    const known =
+      brief.items.some((item) => item.id === id) ||
+      brief.dismissalLog.some((entry) => entry.itemId === id);
+    if (!known) {
+      return { ok: false, error: `unknown brief item: ${id}` };
+    }
+    // A re-dismissal (or settling a lapsed item) replaces the earlier record for
+    // THAT item only; the rest of the log and every other item are untouched.
+    const dismissalLog = pruneDismissals(
+      [
+        ...brief.dismissalLog.filter((entry) => entry.itemId !== id),
+        { itemId: id, dismissedAt: now.toISOString(), reason },
+      ],
+      now,
+    );
+    const next: CompanionBrief = { ...brief, dismissalLog };
+    const written = await writeBrief(root, next);
+    if (!written.ok) return written;
+    await appendLog(root, {
+      domainSlug: null,
+      type: "brief.dismissed",
+      summary: `Dismissed a brief item (${reason})`,
+      payload: { itemId: id, reason },
+      actor,
+    });
+    return { ok: true, value: shapeRead(next, now, loaded.value.problems) };
   });
-  return { ok: true, value: shapeRead(next, now, loaded.value.problems) };
 }

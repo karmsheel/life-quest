@@ -44,6 +44,8 @@ Only the operator MUST be able to dismiss a brief item, and the companion MUST N
 
 A brief item MUST stop being active when it expires, and its lapse MUST be recorded as an `expired-unseen` dismissal for the companion.
 
+A brief write, an operator dismissal and the reader's `expired-unseen` record MUST each survive an overlapping one: the brief is one file, and its writers are serialised against each other.
+
 The companion brief card MUST be offered first on every Dashboard, and a brief the operator removes MUST stay removed until they pin it again.
 
 A locked Dashboard MUST NOT stop the companion writing the companion brief: the lock governs the cards, and the brief is a record a card draws.
