@@ -1470,6 +1470,40 @@ async function doorV2Leg(mod) {
       `up ${up1.status}/${up2.status} / bad ${badUpload.status} / twinHits ${twinHits} / status ${transcribedItem?.transcriptionStatus} / isAudio ${transcribedItem?.attachment?.isAudio}`,
     );
 
+    // 4b — Remote Notebox attachment playback: full read, Range 206, 401 unauthed, 404 on text-only.
+    const audioSignalId = up1Body.item?.id;
+    const attUnauthed = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(audioSignalId)}/attachment`,
+    );
+    const attFull = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(audioSignalId)}/attachment`,
+      { headers: bearerHeaders },
+    );
+    const attFullBytes = Buffer.from(await attFull.arrayBuffer());
+    const attRange = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(audioSignalId)}/attachment`,
+      { headers: { ...bearerHeaders, Range: "bytes=0-15" } },
+    );
+    const attRangeBytes = Buffer.from(await attRange.arrayBuffer());
+    const attTextOnly = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(signalId)}/attachment`,
+      { headers: bearerHeaders },
+    );
+    check(
+      "v2 notebox attachment read and range",
+      attUnauthed.status === 401 &&
+        attFull.status === 200 &&
+        /audio\/wav/.test(attFull.headers.get("content-type") ?? "") &&
+        attFull.headers.get("accept-ranges") === "bytes" &&
+        attFull.headers.get("x-content-type-options") === "nosniff" &&
+        attFullBytes.equals(wav) &&
+        attRange.status === 206 &&
+        attRange.headers.get("content-range") === `bytes 0-15/${wav.length}` &&
+        attRangeBytes.equals(wav.subarray(0, 16)) &&
+        attTextOnly.status === 404,
+      `unauthed ${attUnauthed.status} / full ${attFull.status}:${attFullBytes.length} / range ${attRange.status}:${attRangeBytes.length} / textOnly ${attTextOnly.status}`,
+    );
+
     // 5 — Today & this week board: add task, read lanes, handover to agent, mark done, then revoke Bearer.
     const taskClientId = randomUUID();
     const addTask1 = await fetch(`${door.url}/api/phone/tasks`, {
