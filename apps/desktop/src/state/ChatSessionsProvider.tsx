@@ -235,7 +235,7 @@ const RUNTIME_PINS_KEY = "lifequest.companion.runtimePins";
  * switch — Pi to Pi, the common case — still lands on the new vault's chats
  * instead of being mistaken for the landing already in flight.
  */
-function landingKeyFor(vaultId: string | null, agent: HarnessId | null): string {
+function landingKeyFor(vaultId: string | null, agent: AgentChoiceId | null): string {
   return `${vaultId ?? "none"}:${agent ?? "legacy"}`;
 }
 
@@ -824,7 +824,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const loadSessions = useCallback(async (): Promise<HermesSession[] | null> => {
     const epoch = listEpoch.current;
     const vault = vaultEpoch.current;
-    const agent = harnessRef.current;
+    const agent = agentKeyRef.current;
     const listed = await api().companionSessionsList({
       includeArchived: archivedViewRef.current !== "hide",
     });
@@ -839,16 +839,13 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // refusal, which the main process sends while a vault switch repoints the
       // companion. Anything else is the agent's own answer.
       if (isCompanionSwitching(listed.error)) return null;
-      // A switch is a CHOICE — `hermes:coder` — while this read names an engine.
-      // They are the same agent when the choice starts that engine, which is
-      // what the mark was always asking.
       const switchingEngine =
         switchingRef.current === null
           ? null
           : switchingRef.current === "pi"
             ? "pi"
             : "hermes";
-      if (agent && switchingEngine === agent) return null;
+      if (agent && (switchingRef.current === agent || switchingEngine === agent)) return null;
       setListError(listed.error);
       return null;
     }
@@ -861,6 +858,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     // current list claims stay retired, and those are exactly the ones whose
     // stopped frames could still arrive.
     for (const session of listed.value) retiredSessions.current.delete(session.id);
+    needsFreshLoadRef.current = false;
     setSessionsLoaded(true);
     setListError(null);
     setSessions(listed.value);
@@ -879,6 +877,16 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const companion = useOptionalCompanion();
   const harness = companion?.harness ?? null;
   /**
+   * The exact agent answering now: `"pi"`, `"hermes"`, or `"hermes:<profile>"`.
+   *
+   * Two Hermes agents in one vault share the `"hermes"` engine but own separate
+   * chat lists and tab strips. Keying the store on `agentKey` instead of
+   * `harness` keeps each agent's sidebar history, open tabs, last session, and
+   * kickoff icons completely isolated.
+   */
+  const agentKey: AgentChoiceId | null = companion?.activeAgentId ?? harness;
+  const companionSwitching = companion?.switching ?? null;
+  /**
    * What the active companion can put in a work log. The panel renders the
    * descriptor, never the harness id; a stub with no summary falls back to the
    * full set so an old rig sees the whole experience rather than a disabled one.
@@ -896,6 +904,10 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const switching = companion?.switching ?? null;
   const harnessRef = useRef<HarnessId | null>(harness);
   harnessRef.current = harness;
+  const agentKeyRef = useRef<AgentChoiceId | null>(agentKey);
+  agentKeyRef.current = agentKey;
+  /** True after an agent switch until a fresh list read lands for the new agent. */
+  const needsFreshLoadRef = useRef(false);
   const switchingRef = useRef<AgentChoiceId | null>(switching);
   switchingRef.current = switching;
   /**
@@ -932,11 +944,14 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
    * rail while the store is read.
    */
   const harnessSnapshots = useRef(
-    new Map<HarnessId, { sessions: HermesSession[]; openTabs: string[]; activeId: string | null }>(),
+    new Map<
+      AgentChoiceId,
+      { sessions: HermesSession[]; openTabs: string[]; activeId: string | null }
+    >(),
   );
   /** The agent a landing is in flight for, so two landings cannot fight. */
   const landingFor = useRef<string | null>(null);
-  const seenHarness = useRef<HarnessId | null>(null);
+  const seenHarness = useRef<AgentChoiceId | null>(null);
   /**
    * Which agent each chat belongs to.
    *
@@ -945,10 +960,10 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
    * agent they switched to. The frames carry a session id, not an agent, so the
    * list read is what says whose chat it is.
    */
-  const agentOfSession = useRef(new Map<string, HarnessId>());
+  const agentOfSession = useRef(new Map<string, AgentChoiceId>());
   const ownsSession = useCallback((id: string): boolean => {
     const owner = agentOfSession.current.get(id);
-    const current = harnessRef.current;
+    const current = agentKeyRef.current;
     if (!owner || !current) return true;
     return owner === current;
   }, []);
@@ -1264,7 +1279,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       closedTabs.current.delete(id);
       setActiveId(id);
       setSurface("thread");
-      writeStoredLastSessionId(vaultIdRef.current, harnessRef.current, id);
+      writeStoredLastSessionId(vaultIdRef.current, agentKeyRef.current, id);
       setListError(null);
       const tabs = openTabsRef.current;
       if (!tabs.includes(id)) {
@@ -1339,7 +1354,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // `null` takes one back.
       if (icon !== undefined) markSessionIcon(id, icon);
       if (session) {
-        const owner = harnessRef.current;
+        const owner = agentKeyRef.current;
         if (owner) agentOfSession.current.set(session.id, owner);
         setSessions((prev) =>
           prev.some((s) => s.id === id) ? prev : [session, ...prev],
@@ -1348,7 +1363,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
       setActiveId(id);
       setSurface("thread");
-      writeStoredLastSessionId(vaultIdRef.current, harnessRef.current, id);
+      writeStoredLastSessionId(vaultIdRef.current, agentKeyRef.current, id);
       setListError(null);
       await loadMessages(id);
     },
@@ -1376,7 +1391,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
    */
   const landOnAgent = useCallback(
     async (
-      agent: HarnessId | null,
+      agent: AgentChoiceId | null,
       cached: { sessions: HermesSession[]; openTabs: string[]; activeId: string | null } | null,
       fresh: boolean,
       allowSurface: boolean,
@@ -1495,7 +1510,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     if (resuming.current || activeIdRef.current) return;
     resuming.current = true;
     try {
-      const agent = harnessRef.current;
+      const agent = agentKeyRef.current;
       await landOnAgent(
         agent,
         agent ? harnessSnapshots.current.get(agent) ?? null : null,
@@ -1553,6 +1568,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     draining.current.clear();
     newChatInFlight.current = null;
     resuming.current = false;
+    needsFreshLoadRef.current = false;
     landingFor.current = null;
     landingToken.current = 0;
     tabsHydrated.current = false;
@@ -1602,7 +1618,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     resetForVault();
     // The vault was closed: the store is empty and there is nothing to land on.
     if (!vaultId) return;
-    const agent = harnessRef.current;
+    const agent = agentKeyRef.current;
     if (!agent) return;
     resuming.current = true;
     void landOnAgent(agent, null, true, false).finally(() => {
@@ -1622,10 +1638,10 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
    * the chat column reloading and lost the other agent's tabs for good.
    */
   useEffect(() => {
-    if (!harness) return;
+    if (!agentKey) return;
     const previous = seenHarness.current;
-    if (previous === harness) return;
-    seenHarness.current = harness;
+    if (previous === agentKey) return;
+    seenHarness.current = agentKey;
     // The dock's own landing can already be in flight for this very agent:
     // `ChatSessionsProvider` mounts after the harness list arrives, so the
     // panel's resume effect runs before this effect, starts the list read, and
@@ -1635,7 +1651,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     // replaced by this agent's landing.
     if (
       resuming.current &&
-      landingFor.current === landingKeyFor(vaultIdRef.current, harness)
+      landingFor.current === landingKeyFor(vaultIdRef.current, agentKey)
     ) {
       return;
     }
@@ -1666,40 +1682,54 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         );
       }
     }
-    const cached = harnessSnapshots.current.get(harness) ?? null;
+    const cached = harnessSnapshots.current.get(agentKey) ?? null;
     // The incoming agent's remembered strip is read HERE, before any state is
     // written for it: the persistence effect would otherwise write this empty
     // seed under the new agent's key and the landing would read back a strip the
     // operator never closed.
-    const stored = readStoredChatTabs(vaultIdRef.current, harness);
+    const stored = readStoredChatTabs(vaultIdRef.current, agentKey);
     const seedTabs = cached?.openTabs ?? (stored.known ? stored.tabs : []);
     const seedActive = cached?.activeId ?? stored.activeId ?? null;
     iconsHydrated.current = true;
-    setSessionIcons(readStoredSessionIcons(vaultIdRef.current, harness));
+    needsFreshLoadRef.current = true;
+    setSessionIcons(readStoredSessionIcons(vaultIdRef.current, agentKey));
     setListError(null);
     setSessionsLoaded(Boolean(cached));
     setSessions(cached?.sessions ?? []);
     setOpenTabs(seedTabs);
     setActiveId(seedActive);
+    // When a switch is actively repointing main (e.g. between two Hermes
+    // profiles), wait for `harnessReady` before reading sessions so we never
+    // race the old profile's gateway and adopt its chats under the new agent.
+    if (switchingRef.current === agentKey || harnessStatus?.kind === "switching") {
+      return;
+    }
     resuming.current = true;
-    void landOnAgent(harness, cached, true, false).finally(() => {
+    void landOnAgent(agentKey, cached, true, false).finally(() => {
       resuming.current = false;
     });
-  }, [harness, landOnAgent]);
+  }, [agentKey, harnessStatus?.kind, landOnAgent]);
 
   /**
    * The agent that a switch entered was still coming up, so its list read could
-   * not answer. Now it is ready: read it again, and the chats appear without the
-   * operator seeing an error banner for a state that was only "still starting".
+   * not answer (or was held back until main finished repointing). Now it is
+   * ready: read it, and the chats appear without error banners or stale rows.
    */
   const harnessReady =
-    Boolean(harness) &&
+    Boolean(agentKey) &&
+    !companionSwitching &&
     harnessStatus?.kind === "ready" &&
     harnessStatus.harness === harness;
   useEffect(() => {
-    if (!harness || !harnessReady || sessionsLoaded) return;
-    void landOnAgent(harness, harnessSnapshots.current.get(harness) ?? null, true, false);
-  }, [harness, harnessReady, sessionsLoaded, landOnAgent]);
+    if (!agentKey || !harnessReady) return;
+    if (sessionsLoaded && !needsFreshLoadRef.current) return;
+    void landOnAgent(
+      agentKey,
+      harnessSnapshots.current.get(agentKey) ?? null,
+      true,
+      false,
+    );
+  }, [agentKey, harnessReady, sessionsLoaded, landOnAgent]);
 
   /**
    * The "New chat" slot: a blank conversation, always in a tab of its own.
@@ -1743,7 +1773,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
           if (!isCompanionSwitching(created.error)) setListError(created.error);
           return null;
         }
-        const creator = harnessRef.current;
+        const creator = agentKeyRef.current;
         if (creator) agentOfSession.current.set(created.value.id, creator);
         setSessions((prev) => [
           created.value,
@@ -1808,12 +1838,12 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       const neighbor = remaining[at] ?? null;
       if (neighbor) {
         setActiveId(neighbor);
-        writeStoredLastSessionId(vaultIdRef.current, harnessRef.current, neighbor);
+        writeStoredLastSessionId(vaultIdRef.current, agentKeyRef.current, neighbor);
         void loadMessages(neighbor);
       } else {
         setActiveId(null);
         setSurface(emptySurface);
-        clearStoredLastSessionId(vaultIdRef.current, harnessRef.current);
+        clearStoredLastSessionId(vaultIdRef.current, agentKeyRef.current);
       }
     },
     [runs, loadMessages, setReceiptFor, setSurface, visibleTabsNow],
@@ -1980,14 +2010,14 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
           null;
         setActiveId(neighbor);
         if (neighbor) {
-          writeStoredLastSessionId(vaultIdRef.current, harnessRef.current, neighbor);
+          writeStoredLastSessionId(vaultIdRef.current, agentKeyRef.current, neighbor);
           // A pinned chat may be the neighbour without ever having been opened
           // this run (it is a tab because of the pin), so its transcript has to
           // be read here the way closing a tab reads its neighbour's.
           if (!(runs[neighbor] ?? EMPTY_RUN).messagesLoaded) void loadMessages(neighbor);
         } else {
           setSurface("thread");
-          clearStoredLastSessionId(vaultIdRef.current, harnessRef.current);
+          clearStoredLastSessionId(vaultIdRef.current, agentKeyRef.current);
         }
       }
       setReceiptFor(id, null);
@@ -2267,7 +2297,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
           if (turnEpoch === listEpoch.current) {
             const listed = await api().companionSessionsList();
             if (listed.ok && turnEpoch === listEpoch.current) {
-              const owner = harnessRef.current;
+              const owner = agentKeyRef.current;
               if (owner) {
                 for (const session of listed.value) {
                   agentOfSession.current.set(session.id, owner);
@@ -2865,9 +2895,9 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     // it started from would persist an empty strip over the memory it is about
     // to restore (and a mid-landing tab would be written under a strip the
     // landing is about to replace).
-    if (landingFor.current) return;
-    writeStoredChatTabs(vaultIdRef.current, harnessRef.current, openTabs, activeId);
-    if (activeId) writeStoredLastSessionId(vaultIdRef.current, harnessRef.current, activeId);
+    if (landingFor.current || needsFreshLoadRef.current) return;
+    writeStoredChatTabs(vaultIdRef.current, agentKeyRef.current, openTabs, activeId);
+    if (activeId) writeStoredLastSessionId(vaultIdRef.current, agentKeyRef.current, activeId);
   }, [openTabs, activeId]);
 
   /**
@@ -2878,8 +2908,8 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
    */
   useEffect(() => {
     if (!iconsHydrated.current) return;
-    if (landingFor.current) return;
-    writeStoredSessionIcons(vaultIdRef.current, harnessRef.current, sessionIcons);
+    if (landingFor.current || needsFreshLoadRef.current) return;
+    writeStoredSessionIcons(vaultIdRef.current, agentKeyRef.current, sessionIcons);
   }, [sessionIcons]);
 
   useEffect(() => {

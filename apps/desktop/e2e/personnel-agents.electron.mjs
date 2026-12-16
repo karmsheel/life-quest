@@ -291,14 +291,44 @@ async function main() {
       `discover calls ${opened.calls.discover} -> ${scanned.calls.discover}`,
     );
 
-    // ── 3. Add Coder: moves into In LifeQuest and into the dock picker ────
+    // ── 3. Add Coder: confirmation modal opens, then moves into In LifeQuest ─
     const addClicked = await clickSelector('[data-testid="add-detected-coder"]');
     check("Add to LifeQuest (Coder) could be clicked", addClicked, "no add button or it was disabled");
+    const addDialogSeen = await waitUntil(
+      `Boolean(document.querySelector('[data-testid="add-agent-dialog"]'))`,
+    );
+    check(
+      "Add to LifeQuest opens the confirmation modal before binding",
+      addDialogSeen,
+      "add-agent-dialog did not open",
+    );
+    const beforeConfirm = await settle();
+    check(
+      "vaultAgentsAddHermes is not called before confirming the modal",
+      !beforeConfirm.calls.addHermes.some(
+        (input) => input?.mode === "existing" && input?.profile === "coder",
+      ),
+      `addHermes ${JSON.stringify(beforeConfirm.calls.addHermes)}`,
+    );
+    const modalControls = await run(`(() => ({
+      allPressed: document.querySelector('[data-testid="add-agent-chip-all"]')?.getAttribute('aria-pressed'),
+      careerArea: Boolean(document.querySelector('[data-testid="add-agent-chip-career"]')),
+      careerDefault: Boolean(document.querySelector('[data-testid="add-agent-default-career"]')),
+    }))()`);
+    check(
+      "Add confirmation modal offers area access and default-area controls",
+      modalControls.allPressed === "true" && modalControls.careerArea && modalControls.careerDefault,
+      `modalControls ${JSON.stringify(modalControls)}`,
+    );
+    screenshots.push(await shot("confirm-add"));
+    const confirmClicked = await clickSelector('[data-testid="add-agent-confirm"]');
+    check("Add to vault confirm button could be clicked", confirmClicked, "no confirm button or disabled");
     const coderMoved = await waitUntil(
       `(() => {
         const card = document.querySelector('[data-testid="agent-card-hermes:coder"]');
         const detected = document.querySelector('[data-testid="detected-agent-coder"]');
-        return Boolean(card) && !detected;
+        const dialog = document.querySelector('[data-testid="add-agent-dialog"]');
+        return Boolean(card) && !detected && !dialog;
       })()`,
     );
     check(

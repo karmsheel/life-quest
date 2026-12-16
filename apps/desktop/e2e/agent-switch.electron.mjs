@@ -792,9 +792,12 @@ const SWITCH_BACK = `(async () => {
     const checked = document.querySelector('.agent-switcher__option[aria-checked="true"]');
     return checked ? checked.getAttribute("data-agent") : null;
   };
+  const isHermes = (id) => id === "hermes" || (typeof id === "string" && id.startsWith("hermes:"));
   const hermesRow = () =>
+    document.querySelector('[data-testid="agent-picker-option-hermes:' + ${JSON.stringify(PROBE_PROFILE)} + '"]') ??
+    document.querySelector('[data-testid^="agent-picker-option-hermes:"]') ??
     document.querySelector('[data-testid="agent-picker-option-hermes"]');
-  const wasActive = activeAgent() === "hermes";
+  const wasActive = isHermes(activeAgent());
   const started = performance.now();
   let rosterOpened = false;
   if (!wasActive) {
@@ -818,7 +821,7 @@ const SWITCH_BACK = `(async () => {
     const items = tabItems();
     const labelsOfTabs = items.map((item) => item.label);
     if (
-      activeAgent() === "hermes" &&
+      isHermes(activeAgent()) &&
       labels.includes("Hermes alpha") &&
       labels.includes("Hermes beta") &&
       labelsOfTabs.includes("Hermes alpha") &&
@@ -966,7 +969,9 @@ const INSTALL_SWITCH_COUNTER = `(() => {
 function readTabStorage(vaultId) {
   return `(() => {
     const vaultId = ${JSON.stringify(vaultId)};
+    const hermesKey = ${JSON.stringify(`hermes:${PROBE_PROFILE}`)};
     const slot = (agent) => window.localStorage.getItem("lifequest.companion.openTabs." + vaultId + "." + agent);
+    const hermesRaw = slot(hermesKey) ?? slot("hermes");
     const parse = (raw) => {
       if (raw === null) return null;
       try {
@@ -983,12 +988,15 @@ function readTabStorage(vaultId) {
     };
     return {
       vaultId,
-      hermesRaw: slot("hermes"),
+      hermesRaw,
       piRaw: slot("pi"),
       legacyRaw: window.localStorage.getItem("lifequest.companion.openTabs"),
-      hermes: parse(slot("hermes")),
+      hermes: parse(hermesRaw),
       pi: parse(slot("pi")),
-      lastSessionId: window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId),
+      lastSessionId:
+        window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId + "." + hermesKey) ??
+        window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId + ".pi") ??
+        window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId),
     };
   })()`;
 }
@@ -1435,9 +1443,11 @@ async function main() {
   const hermesTabsBefore =
     before.tabLabels.includes(HERMES_TITLES[0]) && before.tabLabels.includes(HERMES_TITLES[1]);
 
+  const isHermesChoice = (id) => id === "hermes" || (typeof id === "string" && id.startsWith("hermes:"));
+
   check(
     "world: the app booted on Hermes with both seeded chats",
-    seedOk && before.activeAgent === "hermes",
+    seedOk && isHermesChoice(before.activeAgent),
     JSON.stringify({ seed, activeAgent: before.activeAgent, picker: before.picker, railTitles: before.railTitles }),
   );
   check("world: the surface is the dashboard, not a connect screen", before.dashboard && before.chatPanel, JSON.stringify({ dashboard: before.dashboard, chatPanel: before.chatPanel }));
@@ -1500,7 +1510,7 @@ async function main() {
     "the picker's roster opened, listed both agents and closed on the choice",
     afterSwitchRaw.rosterOpened === true &&
       Array.isArray(afterSwitchRaw.rosterRows) &&
-      afterSwitchRaw.rosterRows.includes("hermes") &&
+      afterSwitchRaw.rosterRows.some(isHermesChoice) &&
       afterSwitchRaw.rosterRows.includes("pi") &&
       afterSwitchRaw.menuClosedAfterChoice === true,
     JSON.stringify({

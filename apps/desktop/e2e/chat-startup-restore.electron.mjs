@@ -392,9 +392,13 @@ const SAMPLE = (world) => `(() => {
     messageCount: messages.length,
     messages,
     railLabels: Array.from(document.querySelectorAll(".chats-rail__label")).map(text).filter(Boolean),
-    storedStrip: window.localStorage.getItem("lifequest.companion.openTabs." + vaultId + ".hermes"),
+    storedStrip:
+      window.localStorage.getItem("lifequest.companion.openTabs." + vaultId + ".hermes:" + ${JSON.stringify(world.profile)}) ??
+      window.localStorage.getItem("lifequest.companion.openTabs." + vaultId + ".hermes"),
     legacyStrip: window.localStorage.getItem("lifequest.companion.openTabs"),
-    lastSessionId: window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId),
+    lastSessionId:
+      window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId + ".hermes:" + ${JSON.stringify(world.profile)}) ??
+      window.localStorage.getItem("lifequest.companion.lastSessionId." + vaultId),
   };
 })()`;
 
@@ -696,11 +700,11 @@ async function main() {
         await win.webContents.executeJavaScript(
           `(() => {
             window.localStorage.setItem(
-              "lifequest.companion.openTabs." + ${JSON.stringify(world.vaultId)} + ".hermes",
+              "lifequest.companion.openTabs." + ${JSON.stringify(world.vaultId)} + ".hermes:" + ${JSON.stringify(world.profile)},
               ${JSON.stringify(JSON.stringify({ tabs: [chat.id], activeId: chat.id }))},
             );
             window.localStorage.setItem(
-              "lifequest.companion.lastSessionId." + ${JSON.stringify(world.vaultId)},
+              "lifequest.companion.lastSessionId." + ${JSON.stringify(world.vaultId)} + ".hermes:" + ${JSON.stringify(world.profile)},
               ${JSON.stringify(chat.id)},
             );
             return true;

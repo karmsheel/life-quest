@@ -592,6 +592,57 @@
   text-decoration: underline;
 }
 
+/* —— Add-agent confirmation modal —— */
+
+.add-agent-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.add-agent-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.add-agent-dialog__avatar {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.add-agent-dialog__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.add-agent-dialog__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.add-agent-dialog__titles .confirm-dialog__message {
+  margin: 0;
+}
+
+.add-agent-dialog__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 /* —— Narrow windows ——
    The two-column card grid and the multi-column roster collapse to one column:
    a page is read top to bottom when there is no room beside it. */

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Download, ImagePlus, RotateCcw } from "lucide-react";
 import type { ConnectedAgent } from "@lifequest/vault-core";
 import { unlockedAreas, type AgentScope } from "@lifequest/vault-core/pure";
@@ -74,6 +75,8 @@ export function PersonnelStudio() {
   const [message, setMessage] = useState<string | null>(null);
   /** The Hermes profile a Remove click is asking about. */
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  /** The Hermes agent an Add / Create click is confirming before binding. */
+  const [pendingAdd, setPendingAdd] = useState<PendingAddAgent | null>(null);
 
   // —— External MCP agents: a different roster, never merged with the above ——
   const [mcpAgents, setMcpAgents] = useState<ConnectedAgent[]>([]);
@@ -198,7 +201,10 @@ export function PersonnelStudio() {
    * says what happened and leaves answering to the card's own Use now.
    */
   const addAgent = useCallback(
-    async (input: VaultAgentAddInput) => {
+    async (
+      input: VaultAgentAddInput,
+      scopeChoice?: { domains: string[]; defaultFor: string[] },
+    ) => {
       setBusyId(input.mode === "fresh" ? "create" : `add:${input.profile}`);
       setError(null);
       setMessage(null);
@@ -208,11 +214,43 @@ export function PersonnelStudio() {
           setError(sentenceFor(result.error));
           return;
         }
+        const addedProfile =
+          input.mode === "existing"
+            ? input.profile
+            : (result.value.hermesProfiles?.at(-1) ??
+              result.value.hermesProfile ??
+              null);
+        const addedAgentId = addedProfile ? `hermes:${addedProfile}` : null;
+        if (
+          addedAgentId &&
+          scopeChoice &&
+          (scopeChoice.domains.length > 0 || scopeChoice.defaultFor.length > 0) &&
+          agentsContext
+        ) {
+          const baseScopes: AgentScope[] = agentsContext.agents
+            .filter((row) => row.id !== addedAgentId)
+            .map((row) => ({
+              agentId: row.id,
+              domains: row.domains,
+              // If the new agent was chosen as default in an area, clear that
+              // area from existing defaults so the new agent unambiguously wins.
+              defaultFor: row.defaultFor.filter(
+                (slug) => !scopeChoice.defaultFor.includes(slug),
+              ),
+            }));
+          baseScopes.push({
+            agentId: addedAgentId,
+            domains: scopeChoice.domains,
+            defaultFor: scopeChoice.defaultFor,
+          });
+          await agentsContext.setScopes(baseScopes);
+        }
         // The dock's pill list and Settings → Hermes read the same binding, and
         // the discovery list is a question about what is NOT in the vault yet.
         await companion?.refreshHarnesses();
         await readVaultAgents();
         await scanHermes();
+        setPendingAdd(null);
         setMessage(
           input.mode === "fresh"
             ? "A new Hermes agent was created for this vault. Use now to make it the agent here."
@@ -224,7 +262,7 @@ export function PersonnelStudio() {
         setBusyId(null);
       }
     },
-    [companion, readVaultAgents, scanHermes],
+    [agentsContext, companion, readVaultAgents, scanHermes],
   );
 
   const removeAgent = useCallback(
@@ -548,7 +586,11 @@ export function PersonnelStudio() {
               variant="primary"
               data-testid="agents-create-fresh"
               disabled={busy}
-              onClick={() => void addAgent({ mode: "fresh" })}
+              onClick={() => {
+                setError(null);
+                setMessage(null);
+                setPendingAdd({ mode: "fresh" });
+              }}
             >
               Create new Hermes agent
             </Button>
@@ -592,9 +634,11 @@ export function PersonnelStudio() {
                   vaultId={vaultState?.vaultId ?? null}
                   busy={busyId === `add:${profile.name}`}
                   disabled={busy}
-                  onAdd={(name) =>
-                    void addAgent({ mode: "existing", profile: name })
-                  }
+                  onAdd={() => {
+                    setError(null);
+                    setMessage(null);
+                    setPendingAdd({ mode: "existing", profile });
+                  }}
                 />
               ))}
             </div>
@@ -787,6 +831,17 @@ export function PersonnelStudio() {
           </div>
         )}
       </section>
+
+      <AddAgentConfirmModal
+        target={pendingAdd}
+        areas={liveAreas}
+        vaultId={vaultState?.vaultId ?? null}
+        busy={busy}
+        onConfirm={(input, scopeChoice) => void addAgent(input, scopeChoice)}
+        onCancel={() => {
+          if (!busy) setPendingAdd(null);
+        }}
+      />
 
       <ConfirmDialog
         open={pendingRemove !== null}
@@ -1188,6 +1243,239 @@ function DetectedCard({
         </Button>
       </span>
     </div>
+  );
+}
+
+type PendingAddAgent =
+  | { mode: "fresh" }
+  | { mode: "existing"; profile: VaultAgentProfile };
+
+/**
+ * Confirmation modal before binding a Hermes agent into this vault.
+ *
+ * Adding an agent grants it access to vault areas (and optionally makes it the
+ * default responder for chosen areas). Putting those choices in a confirmation
+ * step keeps the operator deliberate before the profile enters the roster and
+ * surfaces any shared-memory warning right where they confirm.
+ */
+function AddAgentConfirmModal({
+  target,
+  areas,
+  vaultId,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  target: PendingAddAgent | null;
+  areas: readonly { slug: string; meta: { name: string } }[];
+  vaultId: string | null;
+  busy: boolean;
+  onConfirm: (
+    input: VaultAgentAddInput,
+    scope: { domains: string[]; defaultFor: string[] },
+  ) => void;
+  onCancel: () => void;
+}) {
+  const titleId = useId();
+  const descId = useId();
+  const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
+  const [defaultFor, setDefaultFor] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!target) return;
+    setSelectedDomains([]);
+    setDefaultFor([]);
+  }, [target]);
+
+  useEffect(() => {
+    if (!target) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || busy) return;
+      event.preventDefault();
+      onCancel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [target, busy, onCancel]);
+
+  if (!target) return null;
+
+  const isExisting = target.mode === "existing";
+  const profile = isExisting ? target.profile : null;
+  const displayName = profile ? humanize(profile.name) : "New Hermes agent";
+  const sharedWith = profile ? otherVaults(profile.usedBy, vaultId) : [];
+  const accessibleAreas =
+    selectedDomains.length === 0
+      ? areas
+      : areas.filter((area) => selectedDomains.includes(area.slug));
+
+  const toggleArea = (slug: string) => {
+    if (slug === "") {
+      setSelectedDomains([]);
+      return;
+    }
+    const next =
+      selectedDomains.length === 0
+        ? [slug]
+        : selectedDomains.includes(slug)
+          ? selectedDomains.filter((entry) => entry !== slug)
+          : [...selectedDomains, slug];
+    setSelectedDomains(next);
+    if (next.length > 0) {
+      setDefaultFor((prev) => prev.filter((entry) => next.includes(entry)));
+    }
+  };
+
+  const toggleDefaultArea = (slug: string) => {
+    setDefaultFor((prev) =>
+      prev.includes(slug) ? prev.filter((entry) => entry !== slug) : [...prev, slug],
+    );
+  };
+
+  const handleConfirm = () => {
+    const input: VaultAgentAddInput = isExisting
+      ? { mode: "existing", profile: target.profile.name }
+      : { mode: "fresh" };
+    onConfirm(input, { domains: selectedDomains, defaultFor });
+  };
+
+  return createPortal(
+    <div
+      className="confirm-dialog-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div
+        className="confirm-dialog add-agent-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        data-testid="add-agent-dialog"
+      >
+        <div className="add-agent-dialog__head">
+          <span className="add-agent-dialog__avatar">
+            <AgentMark
+              id={profile ? `hermes:${profile.name}` : "hermes"}
+              name={displayName}
+              fallbackAvatarUrl={profile?.avatarDataUrl ?? null}
+              className=""
+            />
+          </span>
+          <div className="add-agent-dialog__titles">
+            <h2 className="confirm-dialog__title" id={titleId}>
+              {isExisting
+                ? `Add ${displayName} to this vault?`
+                : "Create a new Hermes agent?"}
+            </h2>
+            <p className="confirm-dialog__message" id={descId}>
+              {isExisting
+                ? `Choose which areas ${displayName} (${profile?.name}) can access and where it should answer by default.`
+                : "Choose which areas this new Hermes agent can access and where it should answer by default."}
+            </p>
+          </div>
+        </div>
+
+        {sharedWith.length > 0 ? (
+          <p
+            className="agent-card__warn"
+            role="alert"
+            data-testid="add-agent-shared-warning"
+          >
+            <AlertTriangle size={13} aria-hidden /> Also used by{" "}
+            {namesOf(sharedWith)}. Memory, skills and knowledge are shared
+            between those vaults and this one.
+          </p>
+        ) : null}
+
+        <div className="add-agent-dialog__section">
+          <span className="agent-card__label">Area access</span>
+          <div className="agent-card__chips">
+            <button
+              type="button"
+              className={
+                selectedDomains.length === 0
+                  ? "agent-chip agent-chip--on"
+                  : "agent-chip"
+              }
+              aria-pressed={selectedDomains.length === 0}
+              data-testid="add-agent-chip-all"
+              disabled={busy}
+              onClick={() => toggleArea("")}
+            >
+              All areas
+            </button>
+            {areas.map((area) => (
+              <button
+                key={area.slug}
+                type="button"
+                className={
+                  selectedDomains.includes(area.slug)
+                    ? "agent-chip agent-chip--on"
+                    : "agent-chip"
+                }
+                aria-pressed={selectedDomains.includes(area.slug)}
+                data-testid={`add-agent-chip-${area.slug}`}
+                disabled={busy}
+                onClick={() => toggleArea(area.slug)}
+              >
+                {area.meta.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="add-agent-dialog__section">
+          <span className="agent-card__label">Set as default in</span>
+          <div className="agent-card__chips">
+            {accessibleAreas.length === 0 ? (
+              <span className="agent-card__meta">No areas available yet.</span>
+            ) : (
+              accessibleAreas.map((area) => (
+                <button
+                  key={area.slug}
+                  type="button"
+                  className={
+                    defaultFor.includes(area.slug)
+                      ? "agent-chip agent-chip--on"
+                      : "agent-chip"
+                  }
+                  aria-pressed={defaultFor.includes(area.slug)}
+                  data-testid={`add-agent-default-${area.slug}`}
+                  disabled={busy}
+                  onClick={() => toggleDefaultArea(area.slug)}
+                >
+                  {area.meta.name}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="confirm-dialog__actions">
+          <Button
+            variant="outline"
+            autoFocus
+            data-testid="add-agent-cancel"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            data-testid="add-agent-confirm"
+            disabled={busy}
+            onClick={handleConfirm}
+          >
+            {busy ? "Adding…" : isExisting ? "Add to vault" : "Create agent"}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

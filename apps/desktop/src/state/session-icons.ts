@@ -18,7 +18,7 @@
  * kickoff chat that is still remembered — and a malformed value is treated as
  * no marks rather than a boot failure, the same rule the strip follows.
  */
-import type { HarnessId } from "@/vite-env";
+import type { AgentChoiceId } from "@/vite-env";
 
 /** The kickoff kinds the strip knows how to draw. */
 export type SessionIcon = "task" | "review" | "plan" | "automation";
@@ -36,7 +36,7 @@ export function isSessionIcon(value: unknown): value is SessionIcon {
   return typeof value === "string" && (KINDS as readonly string[]).includes(value);
 }
 
-function keyFor(vaultId: string | null, agent: HarnessId | null): string {
+function keyFor(vaultId: string | null, agent: AgentChoiceId | null): string {
   // No agent is a harness page, not a vault with an unknown agent — the same
   // split the tab strip's own memory makes.
   if (!vaultId || !agent) {
@@ -59,7 +59,7 @@ function cleanIcons(value: unknown): SessionIcons {
 /** The marks this vault's agent remembered, or none. */
 export function readStoredSessionIcons(
   vaultId: string | null,
-  agent: HarnessId | null = null,
+  agent: AgentChoiceId | null = null,
 ): SessionIcons {
   try {
     const raw = window.localStorage.getItem(keyFor(vaultId, agent));
@@ -73,7 +73,7 @@ export function readStoredSessionIcons(
 /** Remember the marks for the next run. */
 export function writeStoredSessionIcons(
   vaultId: string | null,
-  agent: HarnessId | null,
+  agent: AgentChoiceId | null,
   icons: SessionIcons,
 ): void {
   try {

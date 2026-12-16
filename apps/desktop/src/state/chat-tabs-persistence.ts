@@ -37,7 +37,7 @@
  * shut is dropped from the strip instead of coming back as a tab with no thread
  * behind it.
  */
-import type { HarnessId } from "@/vite-env";
+import type { AgentChoiceId } from "@/vite-env";
 
 /** The pre-vault slots, still used by the app-less harness pages. */
 const LEGACY_CHAT_TABS_KEY = "lifequest.companion.openTabs";
@@ -47,7 +47,7 @@ const LEGACY_LAST_SESSION_KEY = "lifequest.companion.lastSessionId";
 const CHAT_TABS_PREFIX = "lifequest.companion.openTabs.";
 const LAST_SESSION_PREFIX = "lifequest.companion.lastSessionId.";
 
-function keyFor(vaultId: string | null, agent: HarnessId | null): string {
+function keyFor(vaultId: string | null, agent: AgentChoiceId | null): string {
   // No agent is a harness page, not a vault with an unknown agent: the app's
   // studio never opens before the companion names its harness.
   if (!vaultId || !agent) {
@@ -56,9 +56,9 @@ function keyFor(vaultId: string | null, agent: HarnessId | null): string {
   return `${CHAT_TABS_PREFIX}${vaultId}.${agent}`;
 }
 
-function lastSessionKeyFor(vaultId: string | null, agent: HarnessId | null): string {
+function lastSessionKeyFor(vaultId: string | null, agent: AgentChoiceId | null): string {
   if (!vaultId || !agent) return LEGACY_LAST_SESSION_KEY;
-  return `${LAST_SESSION_PREFIX}${vaultId}`;
+  return `${LAST_SESSION_PREFIX}${vaultId}.${agent}`;
 }
 
 /** The strip as it was stored, or `known: false` when none was. */
@@ -124,7 +124,7 @@ function parseStored(raw: string | null): StoredChatTabs {
  */
 export function readStoredChatTabs(
   vaultId: string | null,
-  agent: HarnessId | null = null,
+  agent: AgentChoiceId | null = null,
 ): StoredChatTabs {
   try {
     const own = parseStored(window.localStorage.getItem(keyFor(vaultId, agent)));
@@ -148,7 +148,7 @@ export function readStoredChatTabs(
  */
 export function writeStoredChatTabs(
   vaultId: string | null,
-  agent: HarnessId | null,
+  agent: AgentChoiceId | null,
   tabs: readonly string[],
   activeId: string | null,
 ): void {
@@ -176,7 +176,7 @@ export function writeStoredChatTabs(
  */
 export function readStoredLastSessionId(
   vaultId: string | null,
-  agent: HarnessId | null,
+  agent: AgentChoiceId | null,
 ): string | null {
   try {
     return window.localStorage.getItem(lastSessionKeyFor(vaultId, agent));
@@ -188,7 +188,7 @@ export function readStoredLastSessionId(
 /** Remember the chat this dock opened last, for the next landing. */
 export function writeStoredLastSessionId(
   vaultId: string | null,
-  agent: HarnessId | null,
+  agent: AgentChoiceId | null,
   sessionId: string,
 ): void {
   try {
@@ -201,7 +201,7 @@ export function writeStoredLastSessionId(
 /** Forget the last-opened chat: nothing is open in this vault any more. */
 export function clearStoredLastSessionId(
   vaultId: string | null,
-  agent: HarnessId | null,
+  agent: AgentChoiceId | null,
 ): void {
   try {
     window.localStorage.removeItem(lastSessionKeyFor(vaultId, agent));

@@ -1027,15 +1027,30 @@ const CLICK_USE_HERMES_SETTINGS = `(() => {
 function readStorageScript(alphaId, betaId) {
   return `(() => {
     const slot = (key) => window.localStorage.getItem(key);
+    const firstMatching = (prefix) => {
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const key = window.localStorage.key(i);
+        if (key && key.startsWith(prefix)) return window.localStorage.getItem(key);
+      }
+      return null;
+    };
     const alpha = ${JSON.stringify(alphaId)};
     const beta = ${JSON.stringify(betaId)};
     return {
       alphaPi: slot("lifequest.companion.openTabs." + alpha + ".pi"),
-      alphaHermes: slot("lifequest.companion.openTabs." + alpha + ".hermes"),
-      alphaLast: slot("lifequest.companion.lastSessionId." + alpha),
+      alphaHermes:
+        firstMatching("lifequest.companion.openTabs." + alpha + ".hermes:") ??
+        slot("lifequest.companion.openTabs." + alpha + ".hermes"),
+      alphaLast:
+        firstMatching("lifequest.companion.lastSessionId." + alpha + ".") ??
+        slot("lifequest.companion.lastSessionId." + alpha),
       betaPi: slot("lifequest.companion.openTabs." + beta + ".pi"),
-      betaHermes: slot("lifequest.companion.openTabs." + beta + ".hermes"),
-      betaLast: slot("lifequest.companion.lastSessionId." + beta),
+      betaHermes:
+        firstMatching("lifequest.companion.openTabs." + beta + ".hermes:") ??
+        slot("lifequest.companion.openTabs." + beta + ".hermes"),
+      betaLast:
+        firstMatching("lifequest.companion.lastSessionId." + beta + ".") ??
+        slot("lifequest.companion.lastSessionId." + beta),
       legacyOpenTabs: slot("lifequest.companion.openTabs"),
       legacyPi: slot("lifequest.companion.openTabs.pi"),
       legacyLast: slot("lifequest.companion.lastSessionId"),

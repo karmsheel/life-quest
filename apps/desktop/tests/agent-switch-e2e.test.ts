@@ -309,8 +309,15 @@ describe("agent switch (the studio stays up)", () => {
     );
     assert.equal(exitCode, 0, `the rig exited ${exitCode}: ${JSON.stringify(report.failures ?? [])}`);
 
+    const isHermesChoice = (id: string | null | undefined) =>
+      id === "hermes" || (typeof id === "string" && id.startsWith("hermes:"));
+
     // ── The world the rig built ────────────────────────────────────────────
-    assert.equal(report.world.harnessOnBoot, "hermes", "the world did not boot on Hermes");
+    assert.equal(
+      isHermesChoice(report.world.harnessOnBoot),
+      true,
+      `the world did not boot on Hermes (got ${JSON.stringify(report.world.harnessOnBoot)})`,
+    );
     assert.equal(report.seed.hermesReady, "ready", "Hermes never came up in the rig's world");
     assert.equal(report.seed.piReady, "ready", "Pi never came up in the rig's world");
     assert.equal(report.seed.backToHermes, "ready", "the world could not be left on Hermes");
@@ -324,7 +331,11 @@ describe("agent switch (the studio stays up)", () => {
       `the Hermes chats were not seeded: ${JSON.stringify(report.seed.hermesListed)}`,
     );
 
-    assert.equal(report.before.activeAgent, "hermes", "the studio did not start on Hermes");
+    assert.equal(
+      isHermesChoice(report.before.activeAgent),
+      true,
+      `the studio did not start on Hermes (got ${JSON.stringify(report.before.activeAgent)})`,
+    );
     assert.equal(
       report.before.picker?.mode,
       "one-mark",
@@ -404,9 +415,11 @@ describe("agent switch (the studio stays up)", () => {
       true,
       "the one-mark picker did not open its roster, so no choice was possible",
     );
-    assert.deepEqual(
-      report.afterSwitch.rosterRows.slice().sort(),
-      ["hermes", "pi"],
+    assert.equal(
+      report.afterSwitch.rosterRows.length === 2 &&
+        report.afterSwitch.rosterRows.some(isHermesChoice) &&
+        report.afterSwitch.rosterRows.includes("pi"),
+      true,
       `the roster listed ${JSON.stringify(report.afterSwitch.rosterRows)}`,
     );
     assert.equal(
@@ -427,9 +440,9 @@ describe("agent switch (the studio stays up)", () => {
 
     // ── 7. Switching back restores the previous agent's rail and tabs ──────
     assert.equal(
-      report.restored.activeAgent,
-      "hermes",
-      "the picker does not name Hermes as active after switching back",
+      isHermesChoice(report.restored.activeAgent),
+      true,
+      `the picker does not name Hermes as active after switching back (got ${JSON.stringify(report.restored.activeAgent)})`,
     );
     assert.ok(
       report.restored.railTitles.includes("Hermes alpha") &&
