@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { isTaskColumn } from "@lifequest/vault-core/map";
 import type { Task, TaskColumn } from "@lifequest/vault-core/map";
+import { effectiveZoom } from "@/lib/page-zoom";
 
 /** A drop the board can draw and, on release, write. */
 export type TaskDrop = {
@@ -142,8 +143,9 @@ export function useTaskDrag(input: {
     const active = activeRef.current;
     const ghost = ghostRef.current;
     if (!active || !ghost) return;
-    ghost.style.transform = `translate3d(${x - active.offsetX}px, ${
-      y - active.offsetY
+    const zoom = effectiveZoom(ghost);
+    ghost.style.transform = `translate3d(${(x - active.offsetX) / zoom}px, ${
+      (y - active.offsetY) / zoom
     }px, 0)`;
   }, []);
 
@@ -372,6 +374,7 @@ export function useTaskDrag(input: {
       const task = tasksRef.current.find((candidate) => candidate.id === id);
       if (!task) return;
 
+      const zoom = effectiveZoom(card);
       const rect = card.getBoundingClientRect();
       pendingRef.current = {
         pointerId: event.pointerId,
@@ -382,8 +385,8 @@ export function useTaskDrag(input: {
         startY: event.clientY,
         offsetX: event.clientX - rect.left,
         offsetY: event.clientY - rect.top,
-        width: rect.width,
-        height: rect.height,
+        width: rect.width / zoom,
+        height: rect.height / zoom,
       };
     },
     [cardSelector, handleSelector],

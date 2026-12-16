@@ -5,6 +5,7 @@ import type {
 } from "react";
 import { unitsForWidth } from "@/components/home/tile-span";
 import type { TileBoard } from "@/components/home/useTileSpans";
+import { effectiveZoom } from "@/lib/page-zoom";
 
 /**
  * The operator's own hand on a card's size, while the card is in Edit mode.
@@ -77,6 +78,8 @@ type Drag = {
   fromMinHeight: string;
   /** The root font size, for turning a pixel height into rem. */
   root: number;
+  /** The active CSS zoom on the card when the drag began. */
+  zoom: number;
 };
 
 export type CardResize = {
@@ -114,9 +117,14 @@ export type CardResize = {
 function unitsAtPointer(
   clientX: number,
   left: number,
-  board: { minUnits: number; maxUnits: number; step: number; gap: number },
+  board: { minUnits: number; maxUnits: number; step: number; gap: number; zoom: number },
 ): number {
-  const wanted = unitsForWidth(clientX - left, board.step, board.gap, board.minUnits);
+  const wanted = unitsForWidth(
+    (clientX - left) / board.zoom,
+    board.step,
+    board.gap,
+    board.minUnits,
+  );
   return Math.max(board.minUnits, Math.min(board.maxUnits, wanted));
 }
 
@@ -209,12 +217,14 @@ export function useCardResize(input: {
       // its own side as well; this is the same rule stated where the press lands.
       event.preventDefault();
       event.stopPropagation();
+      const zoom = effectiveZoom(card);
       const box = card.getBoundingClientRect();
+      const boxHeight = box.height / zoom;
       const maxUnits = Math.max(1, tiles.trackCount());
       const minUnits = Math.min(maxUnits, Math.max(tiles.minUnits(), tiles.minUnitsFor(pinId)));
       const fromUnits = Math.max(minUnits, unitsOfCard(card, pinId, tiles, maxUnits));
       const contentHeight = tiles.contentHeightOf(pinId);
-      const minHeight = Math.min(box.height, contentHeight > 0 ? contentHeight : box.height);
+      const minHeight = Math.min(boxHeight, contentHeight > 0 ? contentHeight : boxHeight);
       const root = tiles.rootFontSize();
       const current: Drag = {
         pinId,
@@ -228,8 +238,8 @@ export function useCardResize(input: {
         units: fromUnits,
         minUnits,
         maxUnits,
-        fromHeight: box.height,
-        height: box.height,
+        fromHeight: boxHeight,
+        height: boxHeight,
         minHeight,
         // A height is a floor, not a fixed box: the operator can give a card as
         // much room as they like, and its content still decides the minimum.
@@ -237,6 +247,7 @@ export function useCardResize(input: {
         fromGridColumn: card.style.gridColumn,
         fromMinHeight: card.style.minHeight,
         root,
+        zoom,
       };
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -341,7 +352,7 @@ export function useCardResize(input: {
       }
       const height = Math.max(
         current.minHeight,
-        Math.min(current.maxHeight, event.clientY - current.top),
+        Math.min(current.maxHeight, (event.clientY - current.top) / current.zoom),
       );
       if (Math.round(height) === Math.round(current.height)) return;
       const next: Drag = { ...current, height };
@@ -424,11 +435,12 @@ export function useCardResize(input: {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       event.preventDefault();
       event.stopPropagation();
-      const box = card.getBoundingClientRect();
+      const zoom = effectiveZoom(card);
+      const boxHeight = card.getBoundingClientRect().height / zoom;
       const contentHeight = tiles.contentHeightOf(pinId);
-      const minHeight = Math.min(box.height, contentHeight > 0 ? contentHeight : box.height);
+      const minHeight = Math.min(boxHeight, contentHeight > 0 ? contentHeight : boxHeight);
       const step = tiles.rootFontSize();
-      const from = box.height;
+      const from = boxHeight;
       const height = Math.max(
         minHeight,
         Math.min(4000, from + (event.key === "ArrowDown" ? step : -step)),
