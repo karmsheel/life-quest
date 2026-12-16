@@ -20,14 +20,17 @@ import type {
 } from "@lifequest/vault-core/pure";
 import {
   ArrowUp,
+  CheckSquare,
   Download,
   FileText,
+  Inbox,
   Link2,
   Pencil,
   Plus,
   Trash2,
   X,
 } from "lucide-react";
+import "@/styles/notebox.css";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
@@ -140,6 +143,7 @@ export function SignalChainFeed() {
   const { ask, dialog } = useConfirm();
 
   const [body, setBody] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
@@ -546,340 +550,373 @@ export function SignalChainFeed() {
     pendingFile !== null ||
     link !== null;
 
-  return (
-    <div className="signal-chain studio-sheet">
-      <header className="signal-chain__header studio-sheet__head">
-        <div>
-          <WingEyebrow page="Notebox" />
-          <h1 className="studio-sheet__title">Notebox</h1>
-          <p className="studio-sheet__lead">
-            Log what you notice. Assign it later.
-          </p>
-        </div>
-      </header>
+  const selectedSignal = useMemo(() => {
+    if (visible.length === 0) return null;
+    if (selectedId) {
+      const found = visible.find((item) => item.id === selectedId);
+      if (found) return found;
+    }
+    return visible[0];
+  }, [visible, selectedId]);
 
-      <div className="studio-sheet__split">
+  const selectedImageAttachment =
+    selectedSignal?.attachment?.kind === "image"
+      ? selectedSignal.attachment
+      : null;
+
+  return (
+    <div className="signal-chain notebox-page">
+      <div className="notebox-split">
         <section
-          className="studio-panel signal-chain__chain"
-          aria-labelledby="chain-list-heading"
+          className="notebox-inbox"
+          aria-labelledby="notebox-heading"
         >
-          <div className="studio-panel__head">
-            <h2 id="chain-list-heading">Chain</h2>
-            <span className="studio-panel__count">{records.length}</span>
-          </div>
+          <header className="notebox-inbox__head">
+            <div>
+              <WingEyebrow page="Notebox" />
+              <h1 id="notebox-heading" className="studio-sheet__title">
+                Notebox
+              </h1>
+            </div>
+            <span className="notebox-inbox__summary">
+              {visible.length} {visible.length === 1 ? "capture" : "captures"} ·{" "}
+              {captureAreaName}
+            </span>
+          </header>
+
+          <form
+            className={`signal-chain__composer${dragging ? " signal-chain__composer--dragging" : ""}`}
+            data-testid="chain-composer"
+            onSubmit={onAdd}
+            aria-label="Capture a signal"
+            onDragEnter={onDragEnter}
+            onDragLeave={onDragLeave}
+            onDragOver={(e) => {
+              if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+            }}
+            onDrop={onDrop}
+          >
+            {pendingImage ? (
+              <div
+                className="signal-chain__attachment"
+                data-testid="chain-pending-image-wrap"
+              >
+                <img
+                  className="signal-chain__attachment-image"
+                  data-testid="chain-pending-image"
+                  src={pendingImage.previewUrl}
+                  alt={pendingImage.name}
+                  draggable={false}
+                />
+                <div className="signal-chain__attachment-meta">
+                  <span className="signal-chain__attachment-name">
+                    {pendingImage.name}
+                  </span>
+                  <span className="signal-chain__attachment-hint muted">
+                    It will be kept in the vault with this capture.
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="signal-chain__attachment-remove"
+                  aria-label="Remove the attached image"
+                  title="Remove the attached image"
+                  onClick={clearPendingImage}
+                  disabled={busy}
+                >
+                  <X size={16} aria-hidden />
+                </Button>
+              </div>
+            ) : null}
+
+            {pendingFile ? (
+              <div
+                className="signal-chain__pending-file"
+                data-testid="chain-pending-file"
+              >
+                <span className="signal-chain__pending-file-icon" aria-hidden>
+                  <FileText size={15} />
+                </span>
+                <span className="signal-chain__pending-file-name">
+                  {pendingFile.name}
+                </span>
+                <span className="signal-chain__pending-file-size muted">
+                  {formatSignalFileSize(pendingFile.size)}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="signal-chain__attachment-remove"
+                  aria-label="Remove the attached file"
+                  title="Remove the attached file"
+                  onClick={clearPendingFile}
+                  disabled={busy}
+                >
+                  <X size={14} aria-hidden />
+                </Button>
+              </div>
+            ) : null}
+
+            <textarea
+              aria-label="Log a signal"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              onKeyDown={onComposerKeyDown}
+              onPaste={onPaste}
+              placeholder="Quick capture… Paste a link or drop a file"
+              rows={2}
+              autoFocus
+            />
+
+            {link ? (
+              <div
+                className="signal-chain__link-chip"
+                data-testid="chain-link-chip"
+              >
+                <Link2 size={14} aria-hidden />
+                <span className="signal-chain__link-host">
+                  {linkHost(link) || link}
+                </span>
+                <span className="signal-chain__link-url muted">{link}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="signal-chain__attachment-remove"
+                  aria-label="Remove the attached link"
+                  title="Remove the attached link"
+                  onClick={clearLink}
+                  disabled={busy}
+                >
+                  <X size={14} aria-hidden />
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="signal-chain__composer-footer">
+              <div className="signal-chain__composer-tools">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="signal-chain__attach-plus"
+                  data-testid="chain-attach-file"
+                  aria-label="Attach a file"
+                  title="Attach a file"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={busy}
+                >
+                  <Plus size={16} aria-hidden />
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  hidden
+                  data-testid="chain-file-input"
+                  onChange={(e) => {
+                    onPickFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+              <div className="signal-chain__composer-commit">
+                <span
+                  className="signal-chain__area"
+                  data-testid="chain-area-readout"
+                  data-area-slug={captureArea?.slug ?? ""}
+                  title="A capture files under the area picked at the top. Switch areas there to file somewhere else."
+                >
+                  <span className="signal-chain__area-label">Area</span>
+                  <span
+                    className="signal-chain__area-value"
+                    data-testid="chain-area-value"
+                  >
+                    {captureAreaName}
+                  </span>
+                </span>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="signal-chain__log"
+                  disabled={busy || !composerHasSomething}
+                >
+                  <ArrowUp size={15} aria-hidden />
+                  <span>Log</span>
+                </Button>
+              </div>
+            </div>
+          </form>
 
           {skipped > 0 ? (
-        <p className="form-error" role="status">
-          {skipped} signal file(s) could not be read.
-        </p>
-      ) : null}
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {snapshot?.mapError ? (
-        <p className="form-error" role="alert">
-          {snapshot.mapError}
-        </p>
-      ) : null}
+            <p className="form-error" role="status">
+              {skipped} signal file(s) could not be read.
+            </p>
+          ) : null}
+          {error ? (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {snapshot?.mapError ? (
+            <p className="form-error" role="alert">
+              {snapshot.mapError}
+            </p>
+          ) : null}
 
-      {/* The box and the filters are separate jobs: space and a hairline keep
-          the capture surface from reading as the first filter. */}
-      <hr
-        className="signal-chain__rule"
-        role="separator"
-        aria-orientation="horizontal"
-        data-testid="chain-rule"
-      />
+          <hr
+            className="signal-chain__rule"
+            role="separator"
+            aria-orientation="horizontal"
+            data-testid="chain-rule"
+          />
 
-      {/* The triage band above the list, on one line. The area is not a
-          filter here: the domain picker at the top is Notebox's one area
-          filter, so the band names it in a readout and offers the two cuts
-          that are the page's own — status and project. Selects rather than
-          rows of chips keep the band from pushing the chain down the page,
-          and each picker's own value is the filter it applies. The area
-          readout sits at the right end, the last thing the row says. */}
-      <div
-        className="signal-chain__filters"
-        role="group"
-        aria-label="Filter the inbox"
-      >
-        <label className="signal-chain__filter">
-          <span className="signal-chain__filter-label">Status</span>
-          <select
-            className="signal-chain__filter-select"
-            aria-label="Filter by status"
-            data-testid="signal-filter-status"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as SignalStatus | "all")
-            }
-          >
-            <option value="all">All</option>
-            {SIGNAL_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {SIGNAL_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="signal-chain__filter">
-          <span className="signal-chain__filter-label">Project</span>
-          <select
-            className="signal-chain__filter-select"
-            aria-label="Filter by project"
-            data-testid="signal-filter-project"
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-          >
-            <option value="all">All</option>
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span
-          className="signal-chain__filter signal-chain__filter--area"
-          data-testid="signal-filter-domain-readout"
-          data-area-slug={captureArea?.slug ?? ""}
-          title="The domain picker at the top is Notebox's area filter."
-        >
-          <span className="signal-chain__filter-label">Area</span>
-          <span className="signal-chain__filter-value">
-            {captureAreaName}
-          </span>
-        </span>
-      </div>
-
-      {loading ? (
-        <p className="muted">Loading chain…</p>
-      ) : records.length === 0 ? (
-        <p className="muted signal-chain__empty" data-testid="signal-empty">
-          Nothing on the chain yet. Write something above.
-        </p>
-      ) : visible.length === 0 ? (
-        <p className="muted signal-chain__empty" data-testid="signal-filter-empty">
-          No signals match these filters.
-        </p>
-      ) : (
-        <ul className="signal-chain__list">
-          {visible.map((item) => {
-            const imageAttachment =
-              item.attachment?.kind === "image" ? item.attachment : null;
-            return (
-              <SignalRow
-                key={item.id}
-                signal={item}
-                imageUrl={
-                  imageAttachment ? imageUrls[imageAttachment.relPath] : undefined
-                }
-                imageMissing={
-                  imageAttachment
-                    ? Boolean(missingImages[imageAttachment.relPath])
-                    : false
-                }
-                liveDomains={liveDomains.map((d) => ({
-                  slug: d.slug,
-                  name: d.meta.name,
-                }))}
-                allDomains={allDomains}
-                projects={projects}
-                editing={editingId === item.id}
-                busy={busy}
-                mapReady={Boolean(snapshot?.map)}
-                linkedTaskId={taskForSignal(snapshot?.map?.tasks ?? [], item.id)?.id}
-                onEdit={() => setEditingId(item.id)}
-                onCancel={() => setEditingId(null)}
-                onSave={onSave}
-                onAssign={(id, slug) => void onAssign(id, slug)}
-                onTriage={onTriage}
-                onDelete={() => void onDelete(item.id)}
-                onMakeTask={() => void onMakeTask(item)}
-              />
-            );
-          })}
-        </ul>
-          )}
-        </section>
-
-        <section
-          className="studio-panel signal-chain__capture"
-          aria-labelledby="chain-capture-heading"
-        >
-          <div className="studio-panel__head">
-            <h2 id="chain-capture-heading">Capture</h2>
-          </div>
-          <form
-        className={`signal-chain__composer${dragging ? " signal-chain__composer--dragging" : ""}`}
-        data-testid="chain-composer"
-        onSubmit={onAdd}
-        aria-label="Capture a signal"
-        onDragEnter={onDragEnter}
-        onDragLeave={onDragLeave}
-        onDragOver={(e) => {
-          if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-        }}
-        onDrop={onDrop}
-      >
-        {pendingImage ? (
-          <div className="signal-chain__attachment" data-testid="chain-pending-image-wrap">
-            <img
-              className="signal-chain__attachment-image"
-              data-testid="chain-pending-image"
-              src={pendingImage.previewUrl}
-              alt={pendingImage.name}
-              draggable={false}
-            />
-            <div className="signal-chain__attachment-meta">
-              <span className="signal-chain__attachment-name">
-                {pendingImage.name}
-              </span>
-              <span className="signal-chain__attachment-hint muted">
-                It will be kept in the vault with this capture.
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              className="signal-chain__attachment-remove"
-              aria-label="Remove the attached image"
-              title="Remove the attached image"
-              onClick={clearPendingImage}
-              disabled={busy}
-            >
-              <X size={16} aria-hidden />
-            </Button>
-          </div>
-        ) : null}
-
-        {pendingFile ? (
           <div
-            className="signal-chain__pending-file"
-            data-testid="chain-pending-file"
+            className="signal-chain__filters"
+            role="group"
+            aria-label="Filter the inbox"
           >
-            <span className="signal-chain__pending-file-icon" aria-hidden>
-              <FileText size={15} />
-            </span>
-            <span className="signal-chain__pending-file-name">
-              {pendingFile.name}
-            </span>
-            <span className="signal-chain__pending-file-size muted">
-              {formatSignalFileSize(pendingFile.size)}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              className="signal-chain__attachment-remove"
-              aria-label="Remove the attached file"
-              title="Remove the attached file"
-              onClick={clearPendingFile}
-              disabled={busy}
-            >
-              <X size={14} aria-hidden />
-            </Button>
-          </div>
-        ) : null}
-
-        <textarea
-          aria-label="Log a signal"
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={onComposerKeyDown}
-          onPaste={onPaste}
-          placeholder="What's on your mind?"
-          rows={3}
-          autoFocus
-        />
-
-        {link ? (
-          <div className="signal-chain__link-chip" data-testid="chain-link-chip">
-            <Link2 size={14} aria-hidden />
-            <span className="signal-chain__link-host">
-              {linkHost(link) || link}
-            </span>
-            <span className="signal-chain__link-url muted">{link}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              className="signal-chain__attachment-remove"
-              aria-label="Remove the attached link"
-              title="Remove the attached link"
-              onClick={clearLink}
-              disabled={busy}
-            >
-              <X size={14} aria-hidden />
-            </Button>
-          </div>
-        ) : null}
-
-        {/* The composer's one control row: what a capture can carry on the
-            leading edge, where it files and the commit on the trailing one.
-            The commit is the page's primary action and wears the app's
-            primary button, so it reads as the point of the box rather than a
-            caption beside it. */}
-        <div className="signal-chain__composer-footer">
-          <div className="signal-chain__composer-tools">
-            {/* The one attachment control, at the row's leading edge: a plus
-                that takes any file — a picture keeps its preview, anything
-                else becomes a chip — and a link arrives by pasting a URL. */}
-            <Button
-              type="button"
-              variant="ghost"
-              className="signal-chain__attach-plus"
-              data-testid="chain-attach-file"
-              aria-label="Attach a file"
-              title="Attach a file"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={busy}
-            >
-              <Plus size={16} aria-hidden />
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              hidden
-              data-testid="chain-file-input"
-              onChange={(e) => {
-                onPickFiles(e.target.files);
-                // Clear the picker so choosing the same file twice still fires.
-                e.target.value = "";
-              }}
-            />
-          </div>
-          <div className="signal-chain__composer-commit">
-            {/* The capture's area, following the lens at the top rather than a
-                picker of its own. A readout, not a select: filing elsewhere is
-                the switcher's job, so there is no second place to disagree. */}
-            <span
-              className="signal-chain__area"
-              data-testid="chain-area-readout"
-              data-area-slug={captureArea?.slug ?? ""}
-              title="A capture files under the area picked at the top. Switch areas there to file somewhere else."
-            >
-              <span className="signal-chain__area-label">Area</span>
-              <span
-                className="signal-chain__area-value"
-                data-testid="chain-area-value"
+            <label className="signal-chain__filter">
+              <span className="signal-chain__filter-label">Status</span>
+              <select
+                className="signal-chain__filter-select"
+                aria-label="Filter by status"
+                data-testid="signal-filter-status"
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as SignalStatus | "all")
+                }
               >
+                <option value="all">All</option>
+                {SIGNAL_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {SIGNAL_STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="signal-chain__filter">
+              <span className="signal-chain__filter-label">Project</span>
+              <select
+                className="signal-chain__filter-select"
+                aria-label="Filter by project"
+                data-testid="signal-filter-project"
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+              >
+                <option value="all">All</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span
+              className="signal-chain__filter signal-chain__filter--area"
+              data-testid="signal-filter-domain-readout"
+              data-area-slug={captureArea?.slug ?? ""}
+              title="The domain picker at the top is Notebox's area filter."
+            >
+              <span className="signal-chain__filter-label">Area</span>
+              <span className="signal-chain__filter-value">
                 {captureAreaName}
               </span>
             </span>
-            <Button
-              type="submit"
-              variant="primary"
-              className="signal-chain__log"
-              disabled={busy || !composerHasSomething}
-            >
-              <ArrowUp size={15} aria-hidden />
-              <span>Log</span>
-            </Button>
           </div>
-        </div>
-          </form>
+
+          {loading ? (
+            <p className="muted">Loading chain…</p>
+          ) : records.length === 0 ? (
+            <p className="muted signal-chain__empty" data-testid="signal-empty">
+              Nothing on the chain yet. Write something above.
+            </p>
+          ) : visible.length === 0 ? (
+            <p
+              className="muted signal-chain__empty"
+              data-testid="signal-filter-empty"
+            >
+              No signals match these filters.
+            </p>
+          ) : (
+            <ul className="signal-chain__list notebox-list">
+              {visible.map((item) => {
+                const imageAttachment =
+                  item.attachment?.kind === "image" ? item.attachment : null;
+                return (
+                  <SignalRow
+                    key={item.id}
+                    signal={item}
+                    selected={selectedSignal?.id === item.id}
+                    imageUrl={
+                      imageAttachment
+                        ? imageUrls[imageAttachment.relPath]
+                        : undefined
+                    }
+                    imageMissing={
+                      imageAttachment
+                        ? Boolean(missingImages[imageAttachment.relPath])
+                        : false
+                    }
+                    allDomains={allDomains}
+                    projects={projects}
+                    onSelect={() => {
+                      setSelectedId(item.id);
+                      if (editingId && editingId !== item.id) {
+                        setEditingId(null);
+                      }
+                    }}
+                  />
+                );
+              })}
+            </ul>
+          )}
         </section>
+
+        <aside
+          className="notebox-inspector"
+          data-testid="signal-inspector"
+          aria-label="Capture details"
+        >
+          {selectedSignal ? (
+            <SignalInspector
+              key={selectedSignal.id}
+              signal={selectedSignal}
+              imageUrl={
+                selectedImageAttachment
+                  ? imageUrls[selectedImageAttachment.relPath]
+                  : undefined
+              }
+              imageMissing={
+                selectedImageAttachment
+                  ? Boolean(missingImages[selectedImageAttachment.relPath])
+                  : false
+              }
+              liveDomains={liveDomains.map((d) => ({
+                slug: d.slug,
+                name: d.meta.name,
+              }))}
+              allDomains={allDomains}
+              projects={projects}
+              editing={editingId === selectedSignal.id}
+              busy={busy}
+              mapReady={Boolean(snapshot?.map)}
+              linkedTaskId={
+                taskForSignal(snapshot?.map?.tasks ?? [], selectedSignal.id)?.id
+              }
+              onEdit={() => setEditingId(selectedSignal.id)}
+              onCancel={() => setEditingId(null)}
+              onSave={onSave}
+              onAssign={(id, slug) => void onAssign(id, slug)}
+              onTriage={onTriage}
+              onDelete={() => void onDelete(selectedSignal.id)}
+              onMakeTask={() => void onMakeTask(selectedSignal)}
+            />
+          ) : (
+            <div className="notebox-inspector__empty">
+              <Inbox size={20} aria-hidden />
+              <p>Select a capture to inspect and triage it.</p>
+            </div>
+          )}
+        </aside>
       </div>
       {dialog}
     </div>
@@ -887,6 +924,129 @@ export function SignalChainFeed() {
 }
 
 function SignalRow(props: {
+  signal: SignalRecord;
+  selected: boolean;
+  imageUrl: string | undefined;
+  imageMissing: boolean;
+  allDomains: { slug: string; name: string }[];
+  projects: Project[];
+  onSelect: () => void;
+}) {
+  const s = props.signal;
+  const status: SignalStatus = s.status ?? "inbox";
+  const priority: SignalPriority | null = s.priority ?? null;
+
+  return (
+    <li
+      className={`notebox-row${props.selected ? " notebox-row--selected" : ""}`}
+      data-testid="signal-row"
+      data-attachment={s.attachment?.kind ?? "text"}
+      data-status={status}
+      data-priority={priority ?? "none"}
+      data-project-id={s.projectId ?? ""}
+      data-domain-slug={s.domainSlug ?? ""}
+      data-selected={props.selected ? "true" : "false"}
+      onClick={props.onSelect}
+    >
+      <div className="notebox-row__top">
+        <div className="notebox-row__headline">
+          {s.title ? <h3 className="notebox-row__title">{s.title}</h3> : null}
+          {s.body ? (
+            <p className="signal-row__body notebox-row__body">{s.body}</p>
+          ) : null}
+        </div>
+        <time className="notebox-row__when" dateTime={s.createdAt}>
+          {formatSignalWhen(s.createdAt)}
+        </time>
+      </div>
+
+      {s.attachment ? (
+        <div className="notebox-row__attach">
+          {s.attachment.kind === "image" ? (
+            props.imageUrl ? (
+              <img
+                className="notebox-row__thumb"
+                data-testid="signal-image"
+                src={props.imageUrl}
+                alt={s.body.trim() || s.attachment.name}
+                loading="lazy"
+                width={s.attachment.width ?? undefined}
+                height={s.attachment.height ?? undefined}
+              />
+            ) : (
+              <span className="muted" style={{ fontSize: "0.74rem" }}>
+                {props.imageMissing
+                  ? "That picture is missing from the vault."
+                  : "Loading picture…"}
+              </span>
+            )
+          ) : null}
+
+          {s.attachment.kind === "link" ? (
+            <a
+              className="notebox-row__link-mini"
+              data-testid="signal-link"
+              href={s.attachment.url}
+              target="_blank"
+              rel="noreferrer"
+              title={s.attachment.url}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Link2 size={13} aria-hidden />
+              <span>{linkHost(s.attachment.url) || s.attachment.url}</span>
+            </a>
+          ) : null}
+
+          {s.attachment.kind === "file" ? (
+            <div onClick={(e) => e.stopPropagation()}>
+              <SignalFileCard attachment={s.attachment} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="notebox-row__sub">
+        <span className="notebox-row__status" data-testid="signal-status">
+          <span className={`notebox-dot notebox-dot--${status}`} aria-hidden />
+          {signalStatusLabel(status)}
+        </span>
+        <span className="notebox-row__sep" aria-hidden>
+          ·
+        </span>
+        <span data-testid="signal-domain">
+          {signalRowDomainLabel(s.domainSlug, props.allDomains)}
+        </span>
+        <span className="notebox-row__sep" aria-hidden>
+          ·
+        </span>
+        <span data-testid="signal-project">
+          {projectDisplayLabel(s.projectId, props.projects)}
+        </span>
+        <span className="notebox-row__sep" aria-hidden>
+          ·
+        </span>
+        <span
+          className={`notebox-row__priority--${priority ?? "none"}`}
+          data-testid="signal-priority"
+        >
+          {signalPriorityLabel(priority)}
+        </span>
+        {s.capturedFrom ? (
+          <>
+            <span className="notebox-row__sep" aria-hidden>
+              ·
+            </span>
+            <span data-testid="signal-captured-from" title={s.capturedFrom}>
+              {s.capturedFrom}
+            </span>
+          </>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function SignalInspector(props: {
   signal: SignalRecord;
   imageUrl: string | undefined;
   imageMissing: boolean;
@@ -909,12 +1069,10 @@ function SignalRow(props: {
   const [domainSlug, setDomainSlug] = useState(s.domainSlug ?? "");
   const [body, setBody] = useState(s.body);
 
-  /** A record written before the inbox has no status key; it reads Inbox. */
   const status: SignalStatus = s.status ?? "inbox";
   const priority: SignalPriority | null = s.priority ?? null;
 
   useEffect(() => {
-    if (!props.editing) return;
     setDomainSlug(s.domainSlug ?? "");
     setBody(s.body);
   }, [props.editing, s]);
@@ -928,9 +1086,6 @@ function SignalRow(props: {
     });
   }
 
-  // The project picker offers the live register. A record whose project is gone
-  // keeps its id as an option, so the select shows what is stored rather than
-  // silently falling back to "No project" and misreporting the row.
   const projectOptions = props.projects.map((p) => ({
     id: p.id,
     title: p.title,
@@ -948,11 +1103,23 @@ function SignalRow(props: {
 
   const derivedTask = taskFromSignal(s);
 
-  if (props.editing) {
-    return (
-      <li className="signal-row signal-row--editing">
+  return (
+    <>
+      <div className="notebox-inspector__head">
+        <span
+          className={`notebox-inspector__status-pill notebox-inspector__status-pill--${status}`}
+        >
+          <span className={`notebox-dot notebox-dot--${status}`} aria-hidden />
+          {signalStatusLabel(status)}
+        </span>
+        <time className="notebox-inspector__when" dateTime={s.createdAt}>
+          Captured {formatSignalWhen(s.createdAt)}
+        </time>
+      </div>
+
+      {props.editing ? (
         <form
-          className="signal-row__form"
+          className="notebox-inspector__edit-form"
           onSubmit={(e) => {
             e.preventDefault();
             void props.onSave(s.id, {
@@ -962,15 +1129,12 @@ function SignalRow(props: {
           }}
           onKeyDown={onEditKeyDown}
         >
-          <span className="muted signal-row__when">
-            {formatSignalWhen(s.createdAt)}
-          </span>
           <label className="field">
             Description
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              rows={3}
+              rows={5}
               required={!s.attachment}
             />
           </label>
@@ -988,10 +1152,10 @@ function SignalRow(props: {
               ))}
             </select>
           </label>
-          <div className="signal-row__actions">
+          <div className="notebox-inspector__foot">
             <Button
               type="submit"
-              variant="ghost"
+              variant="primary"
               disabled={props.busy || (!body.trim() && !s.attachment)}
             >
               Save
@@ -1006,239 +1170,210 @@ function SignalRow(props: {
             </Button>
           </div>
         </form>
-      </li>
-    );
-  }
-
-  return (
-    <li
-      className="signal-row"
-      data-testid="signal-row"
-      data-attachment={s.attachment?.kind ?? "text"}
-      // The row's triage state, readable without opening a select: the inbox
-      // rig (and a stylesheet) can tell what the record says at a glance.
-      data-status={status}
-      data-priority={priority ?? "none"}
-      data-project-id={s.projectId ?? ""}
-      data-domain-slug={s.domainSlug ?? ""}
-    >
-      <div className="signal-row__content">
-        {/* The triage facts first: where it came from, what it is filed to and
-            where it stands. Every cell has a word, never an empty span. */}
-        <div className="signal-row__meta">
-          <span
-            className="signal-row__chip signal-row__chip--area"
-            data-testid="signal-domain"
-          >
-            {signalRowDomainLabel(s.domainSlug, props.allDomains)}
-          </span>
-          <span className="signal-row__chip" data-testid="signal-project">
-            {projectDisplayLabel(s.projectId, props.projects)}
-          </span>
-          <span
-            className={`signal-row__chip signal-row__chip--status signal-row__chip--status-${status}`}
-            data-testid="signal-status"
-          >
-            {signalStatusLabel(status)}
-          </span>
-          <span
-            className={`signal-row__chip signal-row__chip--priority signal-row__chip--priority-${priority ?? "none"}`}
-            data-testid="signal-priority"
-          >
-            {signalPriorityLabel(priority)}
-          </span>
-          {s.capturedFrom ? (
-            <span
-              className="signal-row__chip signal-row__chip--from"
-              data-testid="signal-captured-from"
-              title={s.capturedFrom}
-            >
-              {s.capturedFrom}
-            </span>
+      ) : (
+        <>
+          {s.title ? (
+            <h2 className="notebox-inspector__title">{s.title}</h2>
           ) : null}
-        </div>
-        {s.attachment?.kind === "image" ? (
-          <figure className="signal-row__figure">
-            {props.imageUrl ? (
-              <img
-                className="signal-row__image"
-                data-testid="signal-image"
-                src={props.imageUrl}
-                alt={s.body.trim() || s.attachment.name}
-                loading="lazy"
-                width={s.attachment.width ?? undefined}
-                height={s.attachment.height ?? undefined}
-              />
-            ) : (
-              <span className="signal-row__image-missing muted">
-                {props.imageMissing
-                  ? "That picture is missing from the vault."
-                  : "Loading picture…"}
+          {s.body ? <p className="notebox-inspector__body">{s.body}</p> : null}
+
+          {s.attachment?.kind === "image" ? (
+            <figure className="notebox-inspector__figure">
+              {props.imageUrl ? (
+                <img
+                  className="notebox-inspector__image"
+                  src={props.imageUrl}
+                  alt={s.body.trim() || s.attachment.name}
+                  loading="lazy"
+                />
+              ) : (
+                <span className="muted">
+                  {props.imageMissing
+                    ? "That picture is missing from the vault."
+                    : "Loading picture…"}
+                </span>
+              )}
+              <figcaption className="muted" style={{ fontSize: "0.75rem" }}>
+                {s.attachment.name}
+              </figcaption>
+            </figure>
+          ) : null}
+
+          {s.attachment?.kind === "link" ? (
+            <a
+              className="notebox-inspector__link-card"
+              href={s.attachment.url}
+              target="_blank"
+              rel="noreferrer"
+              title={s.attachment.url}
+            >
+              <span className="notebox-inspector__link-icon" aria-hidden>
+                <Link2 size={15} />
               </span>
+              <span className="notebox-inspector__link-text">
+                <span className="notebox-inspector__link-host">
+                  {linkHost(s.attachment.url) || s.attachment.url}
+                </span>
+                <span className="notebox-inspector__link-url">
+                  {s.attachment.url}
+                </span>
+              </span>
+            </a>
+          ) : null}
+
+          {s.attachment?.kind === "file" ? (
+            <SignalFileCard attachment={s.attachment} />
+          ) : null}
+
+          <div className="notebox-props">
+            <label className="notebox-prop">
+              <span className="notebox-prop__label">Status</span>
+              <select
+                className="notebox-prop__select"
+                aria-label="Status"
+                data-testid="signal-status-select"
+                value={status}
+                disabled={props.busy}
+                onChange={(e) => {
+                  const next = e.target.value as SignalStatus;
+                  if (next === status) return;
+                  void props.onTriage(s.id, { status: next });
+                }}
+              >
+                {SIGNAL_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {SIGNAL_STATUS_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="notebox-prop">
+              <span className="notebox-prop__label">Priority</span>
+              <select
+                className="notebox-prop__select"
+                aria-label="Priority"
+                data-testid="signal-priority-select"
+                value={priority ?? ""}
+                disabled={props.busy}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const next = raw ? (raw as SignalPriority) : null;
+                  if (next === priority) return;
+                  void props.onTriage(s.id, { priority: next });
+                }}
+              >
+                <option value="">None</option>
+                {SIGNAL_PRIORITIES.map((value) => (
+                  <option key={value} value={value}>
+                    {SIGNAL_PRIORITY_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="notebox-prop">
+              <span className="notebox-prop__label">Area</span>
+              <select
+                className="notebox-prop__select"
+                aria-label="Area"
+                data-testid="signal-area-select"
+                value={s.domainSlug ?? ""}
+                disabled={props.busy}
+                onChange={(e) => {
+                  const v = e.target.value.trim();
+                  const next = v ? v : null;
+                  if (next === s.domainSlug) return;
+                  props.onAssign(s.id, next);
+                }}
+              >
+                <option value="">Life (general)</option>
+                {domainOptions.map((d) => (
+                  <option key={d.slug} value={d.slug}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="notebox-prop">
+              <span className="notebox-prop__label">Project</span>
+              <select
+                className="notebox-prop__select"
+                aria-label="Project"
+                data-testid="signal-project-select"
+                value={s.projectId ?? ""}
+                disabled={props.busy}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const next = raw ? raw : null;
+                  if (next === (s.projectId ?? null)) return;
+                  void props.onTriage(s.id, { projectId: next });
+                }}
+              >
+                <option value="">No project</option>
+                {projectOptions.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {s.capturedFrom ? (
+              <div className="notebox-prop">
+                <span className="notebox-prop__label">Source</span>
+                <span className="notebox-prop__value">{s.capturedFrom}</span>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="notebox-inspector__foot">
+            {props.linkedTaskId ? (
+              <Button
+                variant="primary"
+                className="notebox-inspector__primary-act"
+                to={"/act?task=" + encodeURIComponent(props.linkedTaskId)}
+              >
+                <CheckSquare size={14} aria-hidden />
+                Open task
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                className="notebox-inspector__primary-act"
+                onClick={props.onMakeTask}
+                disabled={props.busy || !props.mapReady || !derivedTask.title}
+              >
+                <CheckSquare size={14} aria-hidden />
+                Make task
+              </Button>
             )}
-            <figcaption className="signal-row__image-name muted">
-              {s.attachment.name}
-            </figcaption>
-          </figure>
-        ) : null}
-        {s.attachment?.kind === "link" ? (
-          <a
-            className="signal-row__link"
-            data-testid="signal-link"
-            href={s.attachment.url}
-            target="_blank"
-            rel="noreferrer"
-            title={s.attachment.url}
-          >
-            <Link2 size={15} aria-hidden />
-            <span className="signal-row__link-host">
-              {linkHost(s.attachment.url) || s.attachment.url}
-            </span>
-            <span className="signal-row__link-url muted">
-              {s.attachment.url}
-            </span>
-          </a>
-        ) : null}
-        {s.attachment?.kind === "file" ? (
-          <SignalFileCard attachment={s.attachment} />
-        ) : null}
-        {s.title ? <h3 className="signal-row__title">{s.title}</h3> : null}
-        {s.body ? <p className="signal-row__body">{s.body}</p> : null}
-      </div>
-      <time className="signal-row__when muted" dateTime={s.createdAt}>
-        {formatSignalWhen(s.createdAt)}
-      </time>
-      <div className="signal-row__side">
-        <div className="signal-row__triage">
-          <select
-            className="signal-row__triage-select"
-            aria-label="Status"
-            title="Status"
-            data-testid="signal-status-select"
-            value={status}
-            disabled={props.busy}
-            onChange={(e) => {
-              const next = e.target.value as SignalStatus;
-              if (next === status) return;
-              void props.onTriage(s.id, { status: next });
-            }}
-          >
-            {SIGNAL_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {SIGNAL_STATUS_LABELS[value]}
-              </option>
-            ))}
-          </select>
-          <select
-            className="signal-row__triage-select"
-            aria-label="Priority"
-            title="Priority"
-            data-testid="signal-priority-select"
-            value={priority ?? ""}
-            disabled={props.busy}
-            onChange={(e) => {
-              const raw = e.target.value;
-              const next = raw ? (raw as SignalPriority) : null;
-              if (next === priority) return;
-              void props.onTriage(s.id, { priority: next });
-            }}
-          >
-            <option value="">None</option>
-            {SIGNAL_PRIORITIES.map((value) => (
-              <option key={value} value={value}>
-                {SIGNAL_PRIORITY_LABELS[value]}
-              </option>
-            ))}
-          </select>
-          <select
-            className="signal-row__triage-select"
-            aria-label="Project"
-            title="Project"
-            data-testid="signal-project-select"
-            value={s.projectId ?? ""}
-            disabled={props.busy}
-            onChange={(e) => {
-              const raw = e.target.value;
-              const next = raw ? raw : null;
-              if (next === (s.projectId ?? null)) return;
-              void props.onTriage(s.id, { projectId: next });
-            }}
-          >
-            <option value="">No project</option>
-            {projectOptions.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.title}
-              </option>
-            ))}
-          </select>
-        </div>
-        <select
-          className="signal-row__domain"
-          aria-label="Area"
-          value={s.domainSlug ?? ""}
-          disabled={props.busy}
-          onChange={(e) => {
-            const v = e.target.value.trim();
-            const next = v ? v : null;
-            if (next === s.domainSlug) return;
-            props.onAssign(s.id, next);
-          }}
-        >
-          <option value="">Life (general)</option>
-          {domainOptions.map((d) => (
-            <option key={d.slug} value={d.slug}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-        <div className="signal-row__actions">
-          {/*
-            The row's one act. A capture that becomes work is the reason the
-            row exists, so this is not another ghost text button beside Edit
-            and Delete: it wears a filled face and a small shadow, and the
-            press travels into the shadow the way a raised control does. When
-            the task already exists the same seat reads Open task, so the
-            action never moves under the operator's hand.
-          */}
-          {props.linkedTaskId ? (
             <Button
-              variant="ghost"
-              className="signal-row__make-task"
-              to={"/act?task=" + encodeURIComponent(props.linkedTaskId)}
-            >Open task</Button>
-          ) : (
+              type="button"
+              variant="outline"
+              aria-label="Edit"
+              onClick={props.onEdit}
+              disabled={props.busy}
+            >
+              <Pencil size={14} aria-hidden />
+              Edit
+            </Button>
             <Button
               type="button"
               variant="ghost"
-              className="signal-row__make-task"
-              onClick={props.onMakeTask}
-              disabled={props.busy || !props.mapReady || !derivedTask.title}
-            >Make task</Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            className="signal-row__icon-btn"
-            aria-label="Edit"
-            onClick={props.onEdit}
-            disabled={props.busy}
-          >
-            <Pencil size={16} aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            destructive
-            className="signal-row__icon-btn"
-            aria-label="Delete"
-            onClick={props.onDelete}
-            disabled={props.busy}
-          >
-            <Trash2 size={16} aria-hidden />
-          </Button>
-        </div>
-      </div>
-    </li>
+              destructive
+              aria-label="Delete"
+              onClick={props.onDelete}
+              disabled={props.busy}
+            >
+              <Trash2 size={15} aria-hidden />
+            </Button>
+          </div>
+        </>
+      )}
+    </>
   );
 }
 

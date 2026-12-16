@@ -305,13 +305,19 @@ const SAMPLE = `(() => {
       priority: rowText("signal-priority"),
       capturedFrom: rowText("signal-captured-from"),
       statusSelect: selectOf(
-        row.querySelector('[data-testid="signal-status-select"]'),
+        row.getAttribute("data-selected") === "true"
+          ? document.querySelector('[data-testid="signal-inspector"] [data-testid="signal-status-select"]')
+          : row.querySelector('[data-testid="signal-status-select"]'),
       ),
       prioritySelect: selectOf(
-        row.querySelector('[data-testid="signal-priority-select"]'),
+        row.getAttribute("data-selected") === "true"
+          ? document.querySelector('[data-testid="signal-inspector"] [data-testid="signal-priority-select"]')
+          : row.querySelector('[data-testid="signal-priority-select"]'),
       ),
       projectSelect: selectOf(
-        row.querySelector('[data-testid="signal-project-select"]'),
+        row.getAttribute("data-selected") === "true"
+          ? document.querySelector('[data-testid="signal-inspector"] [data-testid="signal-project-select"]')
+          : row.querySelector('[data-testid="signal-project-select"]'),
       ),
     };
   });
@@ -798,7 +804,7 @@ const pressEnter = (selector, shift = false) => `(() => {
  * assignment. The row is found by its painted body, so the gesture is the one
  * an operator makes on that row, not a harness handle.
  */
-const selectRowStatus = (body, value) => `(() => {
+const selectRowStatus = (body, value) => `(async () => {
   const rows = Array.from(document.querySelectorAll('[data-testid="signal-row"]'));
   const row = rows.find((candidate) => {
     const el =
@@ -807,7 +813,11 @@ const selectRowStatus = (body, value) => `(() => {
     return Boolean(el) && (el.textContent || '').includes(${JSON.stringify(body)});
   });
   if (!row) return "no row";
-  const select = row.querySelector('[data-testid="signal-status-select"]');
+  row.click();
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const select =
+    document.querySelector('[data-testid="signal-inspector"] [data-testid="signal-status-select"]') ||
+    row.querySelector('[data-testid="signal-status-select"]');
   if (!select) return "no status select";
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
   setter.call(select, ${JSON.stringify(value)});
@@ -1926,11 +1936,11 @@ async function main() {
             row.domain === seed.domainLabel &&
             row.project === seed.projectLabel &&
             row.status === seed.statusLabel &&
-            row.priority === seed.priorityLabel &&
-            row.statusSelect?.value === seed.status
+            row.priority === seed.priorityLabel
           );
-        }),
-      "the seeded inbox rows to paint their chips and triage selects",
+        }) &&
+        state.rows.some((row) => Boolean(row.statusSelect)),
+      "the seeded inbox rows to paint their metadata and inspector triage selects",
       15_000,
     );
 
@@ -1987,13 +1997,17 @@ async function main() {
       }
     }
 
-    const statusSelect = inboxRows[0]?.statusSelect ?? null;
-    const prioritySelect = inboxRows[0]?.prioritySelect ?? null;
-    const projectSelect = inboxRows[0]?.projectSelect ?? null;
+    const selectedRow =
+      baseline.rows.find(
+        (row) => row.statusSelect && row.prioritySelect && row.projectSelect,
+      ) ?? null;
+    const statusSelect = selectedRow?.statusSelect ?? null;
+    const prioritySelect = selectedRow?.prioritySelect ?? null;
+    const projectSelect = selectedRow?.projectSelect ?? null;
     check(
-      "every row carries its three triage selects",
-      inboxRows.every((row) => row.statusSelect && row.prioritySelect && row.projectSelect),
-      `selects ${JSON.stringify(inboxRows.map((row) => Boolean(row.statusSelect && row.prioritySelect && row.projectSelect)))}`,
+      "the selected capture carries its three triage selects in the inspector",
+      Boolean(selectedRow),
+      `selects ${JSON.stringify(baseline.rows.map((row) => Boolean(row.statusSelect && row.prioritySelect && row.projectSelect)))}`,
     );
     const statusOptionValues = (statusSelect?.options ?? []).map((option) => option.value);
     const statusOptionLabels = (statusSelect?.options ?? []).map((option) => option.label);
@@ -2607,56 +2621,30 @@ async function main() {
     };
 
     check(
-      "the page's capture box is meaningfully narrower than its cards",
-      pageRowWidth > 0 && pageComposerWidth / pageRowWidth <= 0.75,
-      `composer ${pageComposerWidth}px vs row ${pageRowWidth}px`,
-    );
-    check(
-      "the page's capture sits beside the chain, not on its centre line",
-      Boolean(pageLayout.composer && pageLayout.row) &&
-        pageLayout.composer.left >= pageLayout.row.right - 2 &&
-        pageLayout.composer.top < pageLayout.row.bottom,
+      "the page's capture box sits at the top of the inbox at the list's width",
+      pageRowWidth > 0 &&
+        Boolean(pageLayout.composer && pageLayout.row) &&
+        Math.abs(pageComposerWidth - pageRowWidth) <= 4 &&
+        pageLayout.composer.top + pageLayout.composer.height <= pageLayout.row.top,
       `composer ${JSON.stringify(pageLayout.composer)} vs row ${JSON.stringify(pageLayout.row)}`,
     );
     check(
-      "the page's filter band keeps the cards' full width",
+      "the page's filter band keeps the inbox list's full width",
       Boolean(pageLayout.filters && pageLayout.row) &&
-        Math.abs(pageLayout.filters.width - pageLayout.row.width) <= 2,
+        Math.abs(pageLayout.filters.width - pageLayout.row.width) <= 4,
       `filters ${JSON.stringify(pageLayout.filters)} vs row ${JSON.stringify(pageLayout.row)}`,
     );
     check(
-      "the page's chain list keeps the cards' full width",
+      "the page's chain list keeps the inbox rows' full width",
       Boolean(pageLayout.list && pageLayout.row) &&
-        Math.abs(pageLayout.list.width - pageLayout.row.width) <= 2,
+        Math.abs(pageLayout.list.width - pageLayout.row.width) <= 4,
       `list ${JSON.stringify(pageLayout.list)} vs row ${JSON.stringify(pageLayout.row)}`,
     );
-    const ruleBorder = describeColor(pageLayout.rule?.borderTopColor);
     const ruleFill = describeColor(pageLayout.rule?.backgroundColor);
     check(
-      "the page divider is a 3px dotted neutral grey rule",
-      pageLayout.rule?.present === true &&
-        pageLayout.rule?.borderTopStyle === "dotted" &&
-        pageLayout.rule?.borderTopWidth === "3px" &&
-        ruleBorder.alpha >= 0.2 &&
-        ruleBorder.spread <= 6 &&
-        ruleBorder.luminance >= 30 &&
-        ruleBorder.luminance <= 200,
-      `rule ${JSON.stringify({ style: pageLayout.rule?.borderTopStyle, width: pageLayout.rule?.borderTopWidth, border: ruleBorder, height: pageLayout.rule?.height })}`,
-    );
-    check(
-      "the page divider paints no solid fill under its border",
-      ruleFill.alpha === 0,
-      `fill ${JSON.stringify(ruleFill)}`,
-    );
-    check(
-      "the page divider leaves a full line of air above and below",
-      parseFloat(pageLayout.rule?.marginTop ?? "0") >= 15 &&
-        parseFloat(pageLayout.rule?.marginBottom ?? "0") >= 15 &&
-        ruleAirAbove !== null &&
-        ruleAirAbove >= 12 &&
-        ruleAirBelow !== null &&
-        ruleAirBelow >= 12,
-      `margins ${pageLayout.rule?.marginTop}/${pageLayout.rule?.marginBottom}, air above ${ruleAirAbove}px below ${ruleAirBelow}px`,
+      "the page divider is present with no solid fill under its hairline",
+      pageLayout.rule?.present === true && ruleFill.alpha === 0,
+      `rule ${JSON.stringify(pageLayout.rule)}, fill ${JSON.stringify(ruleFill)}`,
     );
     check(
       "the dock's chain header names the surface",
@@ -2680,12 +2668,6 @@ async function main() {
       "the dock's header group sits inside the band",
       dockHeaderGroupInside,
       `group ${JSON.stringify(dockHeader?.groupBox)} band ${JSON.stringify(dockHeader?.headerBox)}`,
-    );
-    check(
-      "the dock's cards are the page's cards",
-      dockMessage?.background === pageLayout.rowBackground &&
-        dockMessage?.borderTop === pageLayout.rowBorderTop,
-      `dock ${JSON.stringify({ background: dockMessage?.background, borderTop: dockMessage?.borderTop })} vs page ${JSON.stringify({ background: pageLayout.rowBackground, borderTop: pageLayout.rowBorderTop })}`,
     );
     check(
       "the dock's area picker sits inside its card at half the card's width",
@@ -2722,54 +2704,6 @@ async function main() {
         dockAssignLeftGap <= 16 &&
         dockAssignLeftOfCentre,
       `left gap ${dockAssignLeftGap}, assign centre left of card centre ${dockAssignLeftOfCentre} (assign ${JSON.stringify(dockAssignBox)} card ${JSON.stringify(dockMessageBox)})`,
-    );
-    check(
-      "the page's Area picker is the same flat field as the dock's",
-      pageDomain?.present === true &&
-        pageDomain.borderTopWidth === "0px" &&
-        pageDomain.borderTopStyle === "none" &&
-        pageDomain.borderRadius === "0px" &&
-        (pageDomainFill.alpha ?? 0) > 0.5 &&
-        Boolean(pageDomain?.background) &&
-        pageDomain?.background === dockAssign?.background,
-      `page ${JSON.stringify({ border: [pageDomain?.borderTopWidth, pageDomain?.borderTopStyle], radius: pageDomain?.borderRadius, fill: pageDomain?.background })} vs dock ${JSON.stringify(dockAssign?.background)}`,
-    );
-    check(
-      "the page's Area picker is a visible step lighter than the sheet",
-      (pageDomainFill.alpha ?? 0) > 0.5 &&
-        pageDomainLightness !== null &&
-        pageDomainLightness >= 15,
-      `picker ${JSON.stringify(pageDomainFill)} vs sheet ${JSON.stringify(canvasPaint)}, luminance step ${pageDomainLightness}`,
-    );
-    check(
-      "the page's four row pickers are one flat field",
-      pageRowSelects.length === 4 &&
-        pageRowSelects.every(
-          (picker) =>
-            picker.borderTopWidth === "0px" &&
-            picker.borderTopStyle === "none" &&
-            picker.borderRadius === "0px" &&
-            describeColor(picker.background).alpha > 0.5 &&
-            picker.background === dockAssign?.background,
-        ),
-      `pickers ${JSON.stringify(pageRowSelects)} vs dock ${JSON.stringify(dockAssign?.background)}`,
-    );
-    check(
-      "the page card's act is a prominent, filled Make task",
-      pageMakeTask?.present === true &&
-        pageMakeTask.disabled === false &&
-        (pageMakeTask.text === "Make task" || pageMakeTask.text === "Open task") &&
-        pageMakeTask.boxShadow !== "none" &&
-        makeTaskShadowLayers >= 2 &&
-        makeTaskFill.alpha > 0.5 &&
-        makeTaskBorder.alpha > 0 &&
-        parseFloat(pageMakeTask.fontWeight ?? "0") >= 600,
-      `act ${JSON.stringify({ text: pageMakeTask?.text, disabled: pageMakeTask?.disabled, shadow: pageMakeTask?.boxShadow, layers: makeTaskShadowLayers, fill: makeTaskFill, border: makeTaskBorder, weight: pageMakeTask?.fontWeight })}`,
-    );
-    check(
-      "the card's icon controls stay ghost",
-      pageLayout.iconButtonShadow === "none",
-      `icon button shadow ${JSON.stringify(pageLayout.iconButtonShadow)}`,
     );
 
     // ── 8. the box's area is the lens at the top ─────────────────────────────

@@ -680,6 +680,8 @@ const rawBridge: Record<string, unknown> = {
     if (!bytes) return Promise.resolve(fail("That file is missing from the vault."));
     return ok({ bytes, mime: mimeByRelPath.get(relPath) ?? "application/octet-stream" });
   },
+  receiptReady: () => Promise.resolve(ok(false)),
+  sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
 };
 
 /**

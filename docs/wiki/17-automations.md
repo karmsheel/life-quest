@@ -10,9 +10,11 @@ breaks it into tasks, goals and details worth filing.
 - Wing: none. Automations sits on the bottom shelf of the rail, below **Daily Journal**.
 - Rail: icon **WandSparkles**, label **Automations**.
 - Route: `/automations`.
-- Surface: a full sheet in the centre pane: grey eyebrow, 1.5rem title and a one-line lead,
-  then **Manual** and **Scheduled** as 2px panels holding the rows; the inline editor opens
-  over the list.
+- Surface: a two-pane Prompt Studio split in the centre pane — the left rail lists **Manual**
+  and **Scheduled** jobs with status dots and a **New** button; the right pane inspects the
+  selected job with its toggle, **Run now**, **Delete**, trigger/context/status summary,
+  highlighted prompt viewer (**Edit prompt**), and last-run status, or hosts the inline editor
+  when creating or editing a job. They stack into one column when the pane narrows.
 
 This page is part of the [Wiki home](./index.md).
 

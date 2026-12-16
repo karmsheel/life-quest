@@ -1,0 +1,527 @@
+/* Notebox — Inbox + Inspector split layout (Option B).
+   All colours come from semantic tokens in tokens.css / active skin. */
+
+.signal-chain.notebox-page {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  container-type: inline-size;
+}
+
+.notebox-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(19rem, 0.92fr);
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* —— Left pane: Quick capture + compact scannable inbox —— */
+.notebox-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1.25rem 1.35rem 1.5rem 0;
+  border-right: 1px solid var(--border);
+}
+
+.notebox-inbox__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.notebox-inbox__summary {
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* Compact elevated quick-capture bar */
+.notebox-inbox .signal-chain__composer {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.notebox-inbox .signal-chain__composer:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  box-shadow: var(--shadow-xs), 0 0 0 2px var(--accent-tint);
+}
+
+.notebox-inbox .signal-chain__composer > textarea {
+  min-height: 3.1rem;
+  padding: 0.65rem 0.85rem 0.35rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--foreground);
+  resize: vertical;
+}
+
+.notebox-inbox .signal-chain__composer-footer {
+  padding: 0.3rem 0.6rem 0.45rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.notebox-inbox .signal-chain__log {
+  min-width: 4.25rem;
+  padding: 0.34rem 0.75rem;
+  font-size: 0.78rem;
+}
+
+.notebox-inbox .signal-chain__rule {
+  margin: 0.1rem 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* Slim single-line filter strip */
+.notebox-inbox .signal-chain__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.notebox-inbox .signal-chain__filter-select {
+  padding: 0.22rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+}
+
+/* Compact inbox list */
+.notebox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.notebox-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.68rem 0.8rem 0.68rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out);
+}
+
+.notebox-row:hover {
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+}
+
+.notebox-row--selected {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.notebox-row--selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
+}
+
+.notebox-row__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.notebox-row__headline {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.notebox-row__title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notebox-row__body {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--foreground);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.notebox-row__when {
+  flex: none;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.notebox-row__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.74rem;
+  color: var(--muted-foreground);
+}
+
+.notebox-row__sep {
+  opacity: 0.45;
+}
+
+.notebox-dot {
+  display: inline-block;
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: var(--radius-pill);
+  flex: none;
+  background: var(--muted-foreground);
+}
+
+.notebox-dot--inbox {
+  background: var(--primary);
+}
+
+.notebox-dot--triaged {
+  background: var(--blue);
+}
+
+.notebox-dot--acting {
+  background: var(--green);
+}
+
+.notebox-dot--done,
+.notebox-dot--archived {
+  background: var(--muted-foreground);
+}
+
+.notebox-row__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.notebox-row__priority--high,
+.notebox-row__priority--urgent {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+/* Compact inline attachment previews inside list rows */
+.notebox-row__attach {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+  min-width: 0;
+}
+
+.notebox-row__thumb {
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--muted-surface);
+  flex: none;
+}
+
+.notebox-row__link-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  font-size: 0.75rem;
+  color: var(--primary);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.notebox-row__link-mini span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notebox-row__file-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+  font-size: 0.75rem;
+  max-width: 100%;
+}
+
+/* —— Right pane: Dedicated Inspector —— */
+.notebox-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem 0 1.5rem 1.5rem;
+  background: var(--background);
+}
+
+.notebox-inspector__empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.4rem;
+  padding: 2rem 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+}
+
+.notebox-inspector__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.notebox-inspector__status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--muted-surface);
+  color: var(--foreground);
+}
+
+.notebox-inspector__status-pill--inbox {
+  background: var(--accent-tint);
+  color: var(--primary);
+}
+
+.notebox-inspector__status-pill--triaged {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.notebox-inspector__status-pill--acting {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.notebox-inspector__when {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.notebox-inspector__title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+  color: var(--foreground);
+  letter-spacing: -0.01em;
+}
+
+.notebox-inspector__body {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.62;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.notebox-inspector__figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.notebox-inspector__image {
+  display: block;
+  max-width: 100%;
+  max-height: 16rem;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.notebox-inspector__link-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card);
+  text-decoration: none;
+  color: var(--foreground);
+  transition: border-color var(--dur-quick) var(--ease-out);
+}
+
+.notebox-inspector__link-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+.notebox-inspector__link-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-control);
+  background: var(--accent-tint);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.notebox-inspector__link-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.notebox-inspector__link-host {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.notebox-inspector__link-url {
+  font-size: 0.74rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Clean two-column triage property sheet */
+.notebox-props {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.notebox-prop {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.notebox-prop__label {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.notebox-prop__select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.38rem 0.6rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.notebox-prop__select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.notebox-prop__value {
+  font-size: 0.82rem;
+  color: var(--foreground);
+  padding-left: 0.25rem;
+}
+
+.notebox-inspector__edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.notebox-inspector__foot {
+  margin-top: auto;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.notebox-inspector__foot .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.notebox-inspector__primary-act {
+  flex: 1;
+  justify-content: center;
+}
+
+/* Responsive collapse on narrow panes */
+@container (max-width: 38rem) {
+  .notebox-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notebox-inbox {
+    padding-right: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .notebox-inspector {
+    padding-left: 0;
+  }
+}

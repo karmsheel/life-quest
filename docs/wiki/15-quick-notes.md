@@ -16,10 +16,12 @@ own it until you decide it is work.
 - Rail: icon **Inbox**, label **Notebox**.
 - Route: `/chain`. The route and file names did not change when the page was renamed from
   Quick Notes (earlier from Life-Chain).
-- Surface: a full sheet in the centre pane — grey eyebrow, 1.5rem title and a one-line
-  lead, then the **Chain** as the main panel with **Capture** beside it as the side panel;
-  they stack into one column when the pane narrows. The chat dock also has a **Notebox** surface of the same chain
-  (see below).
+- Surface: a two-pane Inbox + Inspector split in the centre pane — the left pane holds the
+  compact quick-capture box, single-line filters and scannable capture list; the right pane
+  inspects the selected capture with its full prose, attachment preview, triage properties
+  (**Status**, **Priority**, **Area**, **Project**) and actions (**Make task** / **Open task**,
+  **Edit**, **Delete**). They stack into one column when the pane narrows. The chat dock also
+  has a **Notebox** surface of the same chain (see below).
 
 This page is part of the [Wiki home](./index.md).
 

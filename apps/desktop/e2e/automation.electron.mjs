@@ -90,16 +90,24 @@ const SAMPLE = `(() => {
   const shelf = document.querySelector('[data-nav-group="governance"]');
   const footer = document.querySelector('[data-nav-group="footer"]');
   const wing = document.querySelector('[data-nav-group="wing"]');
-  const rows = Array.from(document.querySelectorAll(".automation-row")).map((row) => ({
-    testId: row.getAttribute("data-testid"),
-    name: text(row.querySelector(".automation-row__name")),
-    description: text(row.querySelector(".automation-row__desc")),
-    trigger: row.getAttribute("data-trigger"),
-    meta: text(row.querySelector(".automation-row__meta")),
-    badge: text(row.querySelector(".automation-row__badge")),
-    actions: Array.from(row.querySelectorAll("button")).map((b) => text(b)),
-    error: text(row.querySelector(".automation-row__error")),
-  }));
+  const studio = document.querySelector('[data-testid="automation-studio"]');
+  const rows = Array.from(document.querySelectorAll(".automation-row")).map((row) => {
+    const selected = row.getAttribute("data-selected") === "true";
+    return {
+      testId: row.getAttribute("data-testid"),
+      name: text(row.querySelector(".automation-row__name")),
+      description: selected
+        ? text(studio?.querySelector('[data-testid="automation-studio-desc"]'))
+        : text(row.querySelector(".automation-row__desc")),
+      trigger: row.getAttribute("data-trigger"),
+      meta: text(row.querySelector(".automation-row__meta")),
+      badge: text(row.querySelector(".automation-row__badge")),
+      actions: selected && studio
+        ? Array.from(studio.querySelectorAll("button")).map((b) => text(b) || b.getAttribute("aria-label") || "")
+        : Array.from(row.querySelectorAll("button")).map((b) => text(b)),
+      error: text(row.querySelector(".automation-row__error")),
+    };
+  });
   const groups = Array.from(document.querySelectorAll(".automations-page__group")).map(
     (group) => ({
       title: text(group.querySelector(".automations-page__group-title")),
@@ -578,6 +586,12 @@ async function main() {
     screenshots.push(await shoot(win, "automation.png"));
 
     // ── 4. edit the built-in, and delete the new one ───────────────────────
+    await click(win, "automation-daily-note-analyze");
+    await waitFor(
+      win,
+      `Boolean(document.querySelector('[data-testid="automation-edit-daily-note-analyze"]'))`,
+      "the built-in's studio edit action",
+    );
     await click(win, "automation-edit-daily-note-analyze");
     await waitFor(
       win,
@@ -626,6 +640,12 @@ async function main() {
       JSON.stringify(edits.automations.rows),
     );
 
+    await click(win, "automation-automation-created-1");
+    await waitFor(
+      win,
+      `Boolean(document.querySelector('[data-testid="automation-delete-automation-created-1"]'))`,
+      "the new automation's studio delete action",
+    );
     await click(win, "automation-delete-automation-created-1");
     await waitFor(
       win,
