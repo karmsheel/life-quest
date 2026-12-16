@@ -37,7 +37,7 @@
  * records what it was asked to write. Nothing here writes to a vault: the page is
  * the thing under test, not the store.
  */
-import { StrictMode, useEffect, useRef } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import type {
@@ -52,12 +52,14 @@ import type {
 } from "@lifequest/vault-core";
 import HomePage from "@/pages/HomePage";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
+import { PageZoomProvider, usePageZoom } from "@/state/PageZoomProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import { applyAppSkin } from "./apply-app-skin";
 import "@/styles/global.css";
 
 // The app's own skin first: this rig judges the board the operator sees, so it
 // has to paint in the palette they run rather than in the base tokens.
+localStorage.removeItem("lifequest-page-zoom");
 const skinName = applyAppSkin("dark");
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -91,6 +93,7 @@ type HarnessWindow = Window & {
   dashboardTileUnexpectedCalls?: string[];
   dashboardTilePinWrites?: Pin[][];
   dashboardTileSetBoard?: (pins: Pin[], locked: boolean) => boolean;
+  dashboardTileSetZoom?: (zoom: number) => boolean;
   dashboardTileRender?: (generation: number) => boolean;
 };
 
@@ -136,7 +139,50 @@ const SNAPSHOT: VaultSnapshot = {
   agents: [],
   decisions: [],
   log: [],
-  map: null,
+  map: {
+    schemaVersion: 1,
+    projects: [],
+    recurring: [],
+    tasks: [
+      {
+        id: "t-today-1",
+        title: "Check the first bank statement import for accuracy",
+        column: "today",
+        position: 0,
+        links: { domainSlug: "financial" },
+        createdAt: "2026-10-16T00:00:00.000Z",
+        updatedAt: "2026-10-16T00:00:00.000Z",
+      },
+      {
+        id: "t-today-2",
+        title: "Do a recon of the past transactions",
+        column: "today",
+        position: 1,
+        links: { domainSlug: "financial" },
+        createdAt: "2026-10-16T00:00:00.000Z",
+        updatedAt: "2026-10-16T00:00:00.000Z",
+      },
+      {
+        id: "t-week-1",
+        title: "Give the app its final polish",
+        column: "this-week",
+        position: 0,
+        links: {},
+        createdAt: "2026-10-16T00:00:00.000Z",
+        updatedAt: "2026-10-16T00:00:00.000Z",
+      },
+      {
+        id: "t-week-2",
+        title: "Streamline the in-built Pi agent to match Hermes functionality",
+        column: "this-week",
+        position: 1,
+        links: {},
+        createdAt: "2026-10-16T00:00:00.000Z",
+        updatedAt: "2026-10-16T00:00:00.000Z",
+      },
+    ],
+    updatedAt: "2026-10-16T00:00:00.000Z",
+  },
   mapError: null,
   goals: [],
   goalsError: null,
@@ -402,6 +448,14 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {
       const run = RUNS[`${String(slug)}::${String(viewId)}`];
       return run ? ok(run) : { ok: false, error: `View not found: ${String(viewId)}` };
     },
+    viewRunSavedWithMeta: async (slug: unknown, viewId: unknown) => {
+      const view = VIEWS.find((v) => v.id === viewId);
+      const run = RUNS[`${String(slug)}::${String(viewId)}`];
+      if (!view || !run) {
+        return { ok: false, error: `View not found: ${String(viewId)}` };
+      }
+      return ok({ view, run: ok(run), db: DATABASE });
+    },
     dbGet: async () => ok(DATABASE),
     dbList: async () => ok([]),
     kitList: async () => ok(["finance"]),
@@ -450,6 +504,31 @@ const stubs = bridge();
  * the board does when the operator makes the window smaller, so the driver has to
  * be able to make it smaller.
  */
+let setHarnessZoom: ((zoom: number) => void) | null = null;
+
+function ZoomedSheet({ generation }: { generation: number }) {
+  const { zoom, setZoom } = usePageZoom();
+  const [readyZoom, setReadyZoom] = useState(zoom);
+  useEffect(() => {
+    setHarnessZoom = (next: number) => {
+      setZoom(next);
+      setReadyZoom(next);
+    };
+    return () => {
+      setHarnessZoom = null;
+    };
+  }, [setZoom]);
+  const effective = readyZoom || zoom;
+  return (
+    <div
+      className="shell__page"
+      style={{ "--page-zoom": String(effective / 100) } as React.CSSProperties}
+    >
+      <HomePage key={generation} />
+    </div>
+  );
+}
+
 function Harness({ generation }: { generation: number }) {
   const commits = useRef(0);
   useEffect(() => {
@@ -459,13 +538,15 @@ function Harness({ generation }: { generation: number }) {
   return (
     <div className="tile-scroll" style={{ height: "calc(100vh)", overflow: "auto", padding: "1.25rem 1.5rem 1.5rem" }}>
       <MemoryRouter initialEntries={["/"]}>
-        <VaultProvider>
-          {/* The page's cards hand a card to the chat dock, so the dock has to be
-              up: `useChatDock` throws without it. */}
-          <ChatDockProvider>
-            <HomePage key={generation} />
-          </ChatDockProvider>
-        </VaultProvider>
+        <PageZoomProvider>
+          <VaultProvider>
+            {/* The page's cards hand a card to the chat dock, so the dock has to be
+                up: `useChatDock` throws without it. */}
+            <ChatDockProvider>
+              <ZoomedSheet generation={generation} />
+            </ChatDockProvider>
+          </VaultProvider>
+        </PageZoomProvider>
       </MemoryRouter>
     </div>
   );
@@ -484,6 +565,11 @@ const root = createRoot(document.getElementById("root")!);
 harness.dashboardTileSetBoard = (pins, locked) => {
   state.pins = pins;
   state.locked = locked;
+  return true;
+};
+
+harness.dashboardTileSetZoom = (zoom) => {
+  setHarnessZoom?.(zoom);
   return true;
 };
 

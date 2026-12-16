@@ -364,7 +364,17 @@ function waitFor(win, expression, label, timeoutMs = 15_000) {
         return;
       }
       if (Date.now() > deadline) {
-        reject(new Error(`timed out waiting for ${label}`));
+        const diag = await win.webContents
+          .executeJavaScript(
+            `JSON.stringify({
+              cards: document.querySelectorAll(".home-dashboard__grid > .home-pin").length,
+              tables: document.querySelectorAll(".view-card__table").length,
+              text: (document.body?.innerText ?? "").slice(0, 400),
+              unexpected: window.dashboardTileUnexpectedCalls ?? [],
+            })`,
+          )
+          .catch((e) => String(e));
+        reject(new Error(`timed out waiting for ${label} (diag=${diag})`));
         return;
       }
       setTimeout(poll, 50);
@@ -1662,6 +1672,88 @@ async function main() {
   } catch (error) {
     console.log(`[dashboard-tile-edit.png skipped] ${error}`);
   }
+
+  // ── Page zoom (80% and 150%) with Today & this week + wide table cards ────
+  // Zooming `.shell__page` scales `getBoundingClientRect()` by `--page-zoom`
+  // while CSS grid tracks stay in unzoomed CSS pixels. At 80% zoom, a naive
+  // `useTileSpans` under-measures every card by 20% and assigns Today & this
+  // week 6 units instead of 8, spilling the This Week column past the card's
+  // right border. At 150% zoom it over-measures by 50% and inflates small cards.
+  const ZOOM_PINS = [
+    { id: "sys:today-week", kind: "system", system: "today-week" },
+    { id: "view:financial:v-metric", kind: "view", domainSlug: "financial", viewId: "v-metric", span: 1 },
+    { id: "view:financial:v-real", kind: "view", domainSlug: "financial", viewId: "v-real", span: 1 },
+  ];
+  generation += 1;
+  await win.webContents.executeJavaScript(
+    `window.dashboardTileSetBoard(${JSON.stringify(ZOOM_PINS)}, false); ` +
+      `window.dashboardTileRender(${generation}); true`,
+  );
+  await waitFor(
+    win,
+    `document.querySelectorAll(".home-dashboard__grid > .home-pin").length === ${ZOOM_PINS.length}`,
+    "the zoom board to render its cards",
+  );
+  await waitFor(
+    win,
+    `(() => {
+      const cards = document.querySelectorAll(".home-dashboard__grid > .home-pin").length;
+      const loading = [...document.querySelectorAll(".view-card")].some((c) => (c.textContent || "").includes("Loading"));
+      const tables = document.querySelectorAll(".view-card__table").length;
+      return cards === ${ZOOM_PINS.length} && !loading && tables >= 1 && document.querySelector(".home-task-card") !== null;
+    })()`,
+    "every zoom card to draw its content",
+  );
+  win.setContentSize(WIDTHS[0].width, WIDTHS[0].height);
+  await settleFrames(win);
+  await sleep(180);
+  const zoom100 = await sample(win, "zoom-100");
+
+  await win.webContents.executeJavaScript(`window.dashboardTileSetZoom(80); true`);
+  await settleFrames(win);
+  await sleep(180);
+  const zoom80 = await sample(win, "zoom-80");
+  try {
+    const image = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(artifactsDir, "dashboard-tile-zoom-80.png"), image.toPNG());
+  } catch (error) {
+    console.log(`[dashboard-tile-zoom-80.png skipped] ${error}`);
+  }
+
+  await win.webContents.executeJavaScript(`window.dashboardTileSetZoom(150); true`);
+  await settleFrames(win);
+  await sleep(180);
+  const zoom150 = await sample(win, "zoom-150");
+
+  await win.webContents.executeJavaScript(`window.dashboardTileSetZoom(100); true`);
+  await settleFrames(win);
+
+  const today100 = zoom100.cards.find((c) => c.id === "sys:today-week");
+  const today80 = zoom80.cards.find((c) => c.id === "sys:today-week");
+  const today150 = zoom150.cards.find((c) => c.id === "sys:today-week");
+  const metric100 = zoom100.cards.find((c) => c.id === "view:financial:v-metric");
+  const metric150 = zoom150.cards.find((c) => c.id === "view:financial:v-metric");
+  const zoom80Spills = zoom80.cards.flatMap((c) =>
+    c.spills.map((s) => `${c.id} ${s.tag}.${s.cls} +${s.past}px`),
+  );
+  const zoom150Spills = zoom150.cards.flatMap((c) =>
+    c.spills.map((s) => `${c.id} ${s.tag}.${s.cls} +${s.past}px`),
+  );
+
+  check(
+    "zoom-80-no-spill",
+    Boolean(today100 && today80) &&
+      zoom80Spills.length === 0 &&
+      today80.gridColumnStart === today100.gridColumnStart,
+    `spills=${JSON.stringify(zoom80Spills)}, today span ${today100?.gridColumnStart} -> ${today80?.gridColumnStart}`,
+  );
+  check(
+    "zoom-150-stable",
+    Boolean(today100 && today150 && metric100 && metric150) &&
+      zoom150Spills.length === 0 &&
+      metric150.gridColumnStart === metric100.gridColumnStart,
+    `spills=${JSON.stringify(zoom150Spills)}, metric span ${metric100?.gridColumnStart} -> ${metric150?.gridColumnStart}, today span ${today100?.gridColumnStart} -> ${today150?.gridColumnStart}`,
+  );
 
   const report = {
     pass: errors.length === 0,

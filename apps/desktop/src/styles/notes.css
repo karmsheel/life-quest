@@ -1519,6 +1519,7 @@
   left: var(--shelf-left, 0px);
   top: var(--shelf-top, var(--window-titlebar-height));
   z-index: 12;
+  zoom: calc(1 / var(--page-zoom, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;

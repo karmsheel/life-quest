@@ -11,6 +11,8 @@ import {
   unitsNeeded,
   widthForUnits,
 } from "@/components/home/tile-span";
+import { DEFAULT_PAGE_ZOOM, effectiveZoom } from "@/lib/page-zoom";
+import { useOptionalPageZoom } from "@/state/PageZoomProvider";
 
 /**
  * Sizing the board's tiles from what the cards actually hold.
@@ -75,6 +77,7 @@ export function useTileSpans(input: {
   arranging: boolean;
 }): TileBoard {
   const { gridRef, pins, live, arranging } = input;
+  const pageZoom = useOptionalPageZoom()?.zoom ?? DEFAULT_PAGE_ZOOM;
   const frameRef = useRef<number | null>(null);
   const arrangingRef = useRef(arranging);
   arrangingRef.current = arranging;
@@ -113,6 +116,7 @@ export function useTileSpans(input: {
     const cards = [...grid.querySelectorAll<HTMLElement>(":scope > .home-pin")];
     if (cards.length === 0) return;
 
+    const zoom = effectiveZoom(grid);
     const boardStyle = getComputedStyle(grid);
     const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const step = tileStep(boardStyle, root);
@@ -143,7 +147,7 @@ export function useTileSpans(input: {
       minHeight: card.style.minHeight,
     }));
     for (const card of cards) card.style.width = "min-content";
-    const needs = cards.map((card) => card.getBoundingClientRect().width);
+    const needs = cards.map((card) => card.getBoundingClientRect().width / zoom);
     for (const [index, card] of cards.entries()) card.style.width = saved[index]?.width ?? "";
     /**
      * What each card's CONTENT is tall when the operator's own height is taken
@@ -155,7 +159,7 @@ export function useTileSpans(input: {
      * own answer; the inline value is restored afterwards because React owns it.
      */
     for (const card of cards) card.style.minHeight = "0px";
-    const contentHeights = cards.map((card) => card.getBoundingClientRect().height);
+    const contentHeights = cards.map((card) => card.getBoundingClientRect().height / zoom);
     for (const [index, card] of cards.entries()) {
       card.style.minHeight = saved[index]?.minHeight ?? "";
     }
@@ -235,7 +239,7 @@ export function useTileSpans(input: {
       const heightHandle = card.querySelector<HTMLElement>('[data-pin-handle-axis="height"]');
       if (heightHandle) {
         const floorRem = Math.round(((contentHeights[index] ?? 0) / root) * 100) / 100;
-        const nowRem = Math.round((card.getBoundingClientRect().height / root) * 100) / 100;
+        const nowRem = Math.round((card.getBoundingClientRect().height / zoom / root) * 100) / 100;
         const wanted: Array<[string, string]> = [
           ["aria-valuemin", String(floorRem)],
           ["aria-valuemax", String(Math.round(4000 / root))],
@@ -283,7 +287,7 @@ export function useTileSpans(input: {
   // 1. Every commit that can change the cards, before the frame is painted.
   useLayoutEffect(() => {
     if (!arranging) measure();
-  }, [measure, pins, live, arranging]);
+  }, [measure, pins, live, arranging, pageZoom]);
 
   /**
    * 2 and 3. The two ways a card's content changes without the page committing:
@@ -299,6 +303,7 @@ export function useTileSpans(input: {
       // the element it was taken on. Twenty cards, on a mutation: the cheapest
       // way to have no list of its own to keep in step.
       resized.disconnect();
+      resized.observe(grid);
       for (const card of grid.querySelectorAll(":scope > .home-pin")) resized.observe(card);
     };
     watchCards();

@@ -68,3 +68,25 @@ export function writePageZoom(zoom: number): boolean {
     return false;
   }
 }
+
+/**
+ * The effective CSS `zoom` factor active on `el` (1 when unzoomed).
+ *
+ * `.shell__page` wears `zoom: var(--page-zoom, 1)`. Under CSS `zoom`,
+ * `getBoundingClientRect()` and pointer `clientX`/`clientY` are in viewport
+ * (zoomed) pixels, while `getComputedStyle()` lengths, `rem`, and inline
+ * `style` values (`minHeight`, `width`, `transform`) are in unzoomed CSS
+ * pixels. Divide viewport-space measurements by `effectiveZoom(el)` before
+ * mixing them with CSS-space arithmetic or writing them back to `style`.
+ */
+export function effectiveZoom(el: Element | null): number {
+  if (!el || typeof window === "undefined") return 1;
+  const native = (el as Element & { currentCSSZoom?: number }).currentCSSZoom;
+  if (typeof native === "number" && Number.isFinite(native) && native > 0) {
+    return native;
+  }
+  const raw = Number.parseFloat(
+    window.getComputedStyle(el).getPropertyValue("--page-zoom"),
+  );
+  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+}
