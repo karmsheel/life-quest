@@ -53,6 +53,7 @@ import {
   decisionTooLongToApprove,
   deriveTaskFromSignal,
   isClientId,
+  isDomainLive,
   isIsoDate,
   listPhoneDrafts,
   listSignals,
@@ -905,6 +906,31 @@ export async function createPhoneDoor(
 
   // ── v2 Notebox & Voice routes ─────────────────────────────────────────────
 
+  /**
+   * The area slug a phone capture may be filed under. Locked and archived
+   * areas are invisible to the phone (the area list offers live ones only, and
+   * the Notebox read hides items filed to a hidden one), so filing into one is
+   * refused like an unknown slug rather than written.
+   */
+  async function liveNoteboxArea(
+    root: string,
+    raw: string | null | undefined,
+  ): Promise<Result<string | null>> {
+    const slug = typeof raw === "string" ? raw.trim() : "";
+    if (!slug) return { ok: true, value: null };
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Unknown domain: ${slug}` };
+    }
+    return { ok: true, value: slug };
+  }
+
+  /** Whether a stored signal's area is one the phone may see. */
+  async function signalAreaLive(root: string, domainSlug: string | null): Promise<boolean> {
+    const slug = typeof domainSlug === "string" ? domainSlug.trim() : "";
+    if (!slug) return true;
+    return isDomainLive(root, slug);
+  }
+
   async function noteboxList(res: ServerResponse, searchParams: URLSearchParams): Promise<void> {
     const status = searchParams.get("status");
     const domainSlug = searchParams.get("domain");
@@ -987,7 +1013,11 @@ export async function createPhoneDoor(
       ...(link ? { attachment: { kind: "link", url: link } } : {}),
     };
 
-    const created = await runVaultWrite((root) => createSignal(root, input));
+    const created = await runVaultWrite<SignalRecord>(async (root) => {
+      const area = await liveNoteboxArea(root, input.domainSlug);
+      if (!area.ok) return { ok: false, error: area.error };
+      return createSignal(root, { ...input, domainSlug: area.value });
+    });
     if (!created.ok) {
       sendJson(res, 400, { error: "malformed", message: created.error });
       return;
@@ -1044,11 +1074,13 @@ export async function createPhoneDoor(
       return;
     }
 
-    const created = await runVaultWrite((root) =>
-      createSignal(root, {
+    const created = await runVaultWrite<SignalRecord>(async (root) => {
+      const area = await liveNoteboxArea(root, domainSlug);
+      if (!area.ok) return { ok: false, error: area.error };
+      return createSignal(root, {
         body: caption,
         type: "thought",
-        domainSlug,
+        domainSlug: area.value,
         projectId,
         capturedFrom: `Phone (${device.name})`,
         attachment: {
@@ -1057,8 +1089,8 @@ export async function createPhoneDoor(
           name: filename,
           mime: rawMime,
         },
-      }),
-    );
+      });
+    });
     if (!created.ok) {
       sendJson(res, 400, { error: "rejected", message: created.error });
       return;
@@ -1106,6 +1138,8 @@ export async function createPhoneDoor(
   async function findSignalItem(id: string): Promise<PhoneNoteboxItem | null> {
     const record = await findSignalRecord(id);
     if (!record) return null;
+    // A replay must not hand back an item filed to an area the phone cannot see.
+    if (!(await signalAreaLive(options.root, record.domainSlug))) return null;
     const map = await readPhoneTranscriptionMap(options.root);
     return toPhoneNoteboxItem(record, map.get(record.id) ?? null);
   }
@@ -1173,7 +1207,23 @@ export async function createPhoneDoor(
       patch.status = raw.status as SignalStatus;
     }
 
-    const updated = await runVaultWrite((root) => updateSignal(root, id, patch));
+    const updated = await runVaultWrite<SignalRecord>(async (root) => {
+      if (patch.domainSlug !== undefined) {
+        const area = await liveNoteboxArea(root, patch.domainSlug);
+        if (!area.ok) return { ok: false, error: area.error };
+        patch.domainSlug = area.value;
+      }
+      // An item already filed to a locked or archived area is not the phone's
+      // to see or change: answer as if it did not exist.
+      const listed = await listSignals(root);
+      if (listed.ok) {
+        const existing = listed.value.records.find((row) => row.id === id && !row.deletedAt);
+        if (existing && !(await signalAreaLive(root, existing.domainSlug))) {
+          return { ok: false, error: "Signal not found" };
+        }
+      }
+      return updateSignal(root, id, patch);
+    });
     if (!updated.ok) {
       const notFound = /not found/i.test(updated.error);
       sendJson(res, notFound ? 404 : 400, {
@@ -1211,6 +1261,10 @@ export async function createPhoneDoor(
     };
     const signal = await findSignalRecord(id);
     if (!signal) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    if (!(await signalAreaLive(options.root, signal.domainSlug))) {
       sendJson(res, 404, { error: "not_found" });
       return;
     }

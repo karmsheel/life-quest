@@ -15,11 +15,12 @@ import { todayLocalIso } from "./calendar-date.ts";
 import {
   deleteRow,
   insertRows,
+  isDomainLive,
   listDatabases,
   listRows,
   upsertRow,
 } from "./domain-databases.ts";
-import { unlockedAreas } from "./domain-lens.ts";
+import { liveDomainSlugs, unlockedAreas } from "./domain-lens.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
 import type { TaskColumn } from "./map/public.ts";
@@ -280,10 +281,17 @@ export function toPhoneNoteboxItem(
 
 async function readAreasAndProjects(
   root: string,
-): Promise<{ areas: PhoneAreaOption[]; projects: PhoneProjectOption[] }> {
+): Promise<{
+  areas: PhoneAreaOption[];
+  projects: PhoneProjectOption[];
+  /** Every live area slug, the base area included. Empty when the vault cannot be read. */
+  liveSlugs: ReadonlySet<string>;
+}> {
   const areas: PhoneAreaOption[] = [];
+  const liveSlugs = new Set<string>();
   const snap = await openVault(root);
   if (snap.ok) {
+    for (const slug of liveDomainSlugs(snap.value.domains)) liveSlugs.add(slug);
     for (const domain of unlockedAreas(snap.value.domains)) {
       areas.push({ slug: domain.slug, name: domain.meta.name });
     }
@@ -300,7 +308,7 @@ async function readAreasAndProjects(
       });
     }
   }
-  return { areas, projects };
+  return { areas, projects, liveSlugs };
 }
 
 // ── Notebox read & promote helpers ──────────────────────────────────────────
@@ -320,7 +328,7 @@ export async function readPhoneNotebox(
   const listed = await listSignals(root);
   if (!listed.ok) return listed;
   const transcriptions = await readPhoneTranscriptionMap(root);
-  const { areas, projects } = await readAreasAndProjects(root);
+  const { areas, projects, liveSlugs } = await readAreasAndProjects(root);
 
   const rawLimit =
     typeof filter.limit === "number" && Number.isFinite(filter.limit)
@@ -330,6 +338,10 @@ export async function readPhoneNotebox(
 
   const items = listed.value.records
     .filter((row) => !row.deletedAt)
+    // Locked and archived areas are invisible to the phone: an item filed to
+    // one (by a direct vault edit, or by an older build that did not refuse
+    // the slug) is absent from the list, as no phone read reaches that area.
+    .filter((row) => row.domainSlug === null || liveSlugs.has(row.domainSlug))
     .filter((row) => !filter.status || filter.status === "all" || row.status === filter.status)
     .filter((row) => {
       if (!filter.domainSlug || filter.domainSlug === "all") return true;
@@ -517,6 +529,11 @@ export async function togglePhonePractice(
   habitId: string,
   now: Date = new Date(),
 ): Promise<Result<PhoneTodayPractice>> {
+  // The phone reaches only an area it can see: a locked or archived area's
+  // practice tables are refused before they are read or written.
+  if (!(await isDomainLive(root, areaSlug))) {
+    return { ok: false, error: `No Habits / Daily practices tables in ${areaSlug}` };
+  }
   const listed = await listDatabases(root, areaSlug);
   if (!listed.ok) return listed;
   const found = findPracticeDatabases(
