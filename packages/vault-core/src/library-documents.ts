@@ -9,6 +9,7 @@ import {
   lockedFromFrontmatter,
 } from "./documents.ts";
 import { appendLog } from "./log.ts";
+import { isDomainLive } from "./domain-databases.ts";
 import { USER_ACTOR, type Actor } from "./types.ts";
 import type {
   LibraryCreateInput,
@@ -55,6 +56,23 @@ function uniqueSlugs(slugs: string[]): string[] {
   return out;
 }
 
+function lockedAreaError(slug: string): string {
+  return `Area is locked or unavailable: ${slug}`;
+}
+
+/**
+ * A note is invisible while every area it is tagged with is locked or archived.
+ * An untagged note is vault-level and stays visible; a note shared with a live
+ * area stays visible there.
+ */
+async function libraryVisible(rootPath: string, domainSlugs: string[]): Promise<boolean> {
+  if (domainSlugs.length === 0) return true;
+  for (const slug of domainSlugs) {
+    if (await isDomainLive(rootPath, slug)) return true;
+  }
+  return false;
+}
+
 /**
  * The vault's one validation of a note's domain list: trimmed, unique, and every
  * slug an existing area directory. Exported because a Decision that proposes a
@@ -68,6 +86,9 @@ export async function normalizeDomains(
   for (const slug of unique) {
     if (!(await domainDirExists(rootPath, slug))) {
       return fail(`Unknown domain: ${slug}`);
+    }
+    if (!(await isDomainLive(rootPath, slug))) {
+      return fail(lockedAreaError(slug));
     }
   }
   return ok(unique);
@@ -144,6 +165,9 @@ async function readLiveLibrary(
     const raw = await fs.readFile(filePath, "utf8");
     const record = parseLibraryFile(id, raw);
     if (!record || record.deletedAt) return fail("Document not found");
+    if (!(await libraryVisible(rootPath, record.domainSlugs))) {
+      return fail("Document not found");
+    }
     return ok(record);
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
@@ -188,6 +212,7 @@ export async function libraryList(
           continue;
         }
         if (record.deletedAt) continue;
+        if (!(await libraryVisible(rootPath, record.domainSlugs))) continue;
         records.push(record);
       } catch {
         skipped += 1;
