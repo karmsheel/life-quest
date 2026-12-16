@@ -1,15 +1,8 @@
-import { useMemo, useState, type FormEvent } from "react";
-import {
-  CalendarClock,
-  MousePointerClick,
-  Pencil,
-  Play,
-  Plus,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Pencil, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 import { formatLocalIsoDate, periodTodayLocalIso } from "@lifequest/vault-core/pure";
 import { Button } from "@/components/ui/Button";
+import { Toggle } from "@/components/ui/Toggle";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { useConfirm } from "@/components/ui/useConfirm";
 import {
@@ -108,36 +101,62 @@ function inputOf(draft: Draft): AutomationInput {
   };
 }
 
-function lastRunLine(record: AutomationRecord): string | null {
-  if (!record.lastRunAt || !record.lastRunStatus) return null;
-  const at = new Date(record.lastRunAt);
+function formatRunWhen(iso: string | null): string | null {
+  if (!iso) return null;
+  const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
-  const when = at.toLocaleString(undefined, {
+  return at.toLocaleString(undefined, {
     day: "2-digit",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
-  const status =
-    record.lastRunStatus === "quiet"
-      ? "Nothing to report"
-      : record.lastRunStatus.charAt(0).toUpperCase() + record.lastRunStatus.slice(1);
-  return `Last run ${when} · ${status}`;
+}
+
+function statusDotTone(record: AutomationRecord): string {
+  if (!record.enabled) return "paused";
+  if (record.lastRunStatus === "failed") return "failed";
+  if (record.lastRunStatus === "quiet") return "quiet";
+  if (record.lastRunStatus) return "ok";
+  return record.trigger.type === "manual" ? "manual" : "ok";
+}
+
+function statusLabel(record: AutomationRecord): string {
+  if (!record.lastRunStatus) return "No runs recorded yet";
+  if (record.lastRunStatus === "quiet") return "Quiet · Nothing to report";
+  return (
+    record.lastRunStatus.charAt(0).toUpperCase() +
+    record.lastRunStatus.slice(1)
+  );
+}
+
+/** Highlight `{{dateLabel}}` and `{{date}}` placeholders in the prompt viewer. */
+function renderPromptTokens(prompt: string): ReactNode[] {
+  const parts = prompt.split(/(\{\{[^}]+\}\})/g);
+  return parts.map((part, index) =>
+    /^\{\{[^}]+\}\}$/.test(part) ? (
+      <span key={index} className="automations-var">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
 }
 
 /**
- * The automations shelf.
+ * The automations Prompt Studio.
  *
- * A row is one job, its trigger type and where it reads from. Manual jobs run
- * from this page or from the page they belong to; scheduled jobs run while
- * LifeQuest is open, and their last run is written back to the vault. The editor
- * is inline rather than a second window: a job is a few fields, and the list
- * stays readable behind it.
+ * Compact grouped list on the left; live inspector, syntax-highlighted prompt
+ * viewer, and inline editor on the right. Manual jobs run from this page or
+ * from the page they belong to; scheduled jobs run while LifeQuest is open,
+ * and their last run is written back to the vault.
  */
 export default function AutomationsPage() {
   const { automations, error: loadError, reload } = useAutomations();
   const chatDock = useChatDock();
   const { ask, dialog } = useConfirm();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
@@ -153,6 +172,16 @@ export default function AutomationsPage() {
     [automations],
   );
 
+  const selectedRecord = useMemo(() => {
+    const list = automations ?? [];
+    if (list.length === 0) return null;
+    if (selectedId) {
+      const match = list.find((item) => item.id === selectedId);
+      if (match) return match;
+    }
+    return list[0];
+  }, [automations, selectedId]);
+
   function openNew() {
     setFormError(null);
     setEditor(blankDraft());
@@ -160,6 +189,7 @@ export default function AutomationsPage() {
 
   function openEdit(record: AutomationRecord) {
     setFormError(null);
+    setSelectedId(record.id);
     setEditor(draftOf(record));
   }
 
@@ -184,6 +214,15 @@ export default function AutomationsPage() {
       if (!result.ok) {
         setFormError(result.error);
         return;
+      }
+      if (editor.id) {
+        setSelectedId(editor.id);
+      } else {
+        const prevIds = new Set((automations ?? []).map((item) => item.id));
+        const created =
+          result.value.find((item) => !prevIds.has(item.id)) ??
+          result.value[result.value.length - 1];
+        if (created) setSelectedId(created.id);
       }
       setEditor(null);
       notifyAutomationsChanged();
@@ -274,6 +313,7 @@ export default function AutomationsPage() {
         return;
       }
       if (editor?.id === id) setEditor(null);
+      if (selectedId === id) setSelectedId(null);
       notifyAutomationsChanged();
       await reload();
     } catch (err) {
@@ -281,20 +321,37 @@ export default function AutomationsPage() {
     }
   }
 
-  function renderRow(record: AutomationRecord) {
-    const scheduled = record.trigger.type === "schedule";
-    const Icon = scheduled ? CalendarClock : MousePointerClick;
-    const lastRun = lastRunLine(record);
+  function renderRailRow(record: AutomationRecord) {
+    const isScheduled = record.trigger.type === "schedule";
+    const isSelected = editor === null && selectedRecord?.id === record.id;
+    const tone = statusDotTone(record);
+    const runWhen = formatRunWhen(record.lastRunAt);
+    const runShort =
+      runWhen && record.lastRunStatus
+        ? `Last run ${runWhen} · ${
+            record.lastRunStatus === "quiet"
+              ? "Nothing to report"
+              : record.lastRunStatus.charAt(0).toUpperCase() +
+                record.lastRunStatus.slice(1)
+          }`
+        : null;
     return (
       <li
         key={record.id}
-        className="automation-row"
+        className={`automation-row${isSelected ? " automation-row--selected" : ""}${!record.enabled ? " automation-row--paused" : ""}`}
         data-testid={`automation-${record.id}`}
         data-trigger={record.trigger.type}
+        data-selected={isSelected ? "true" : "false"}
+        onClick={() => {
+          setSelectedId(record.id);
+          setEditor(null);
+          setFormError(null);
+        }}
       >
-        <span className="automation-row__icon" aria-hidden="true">
-          <Icon size={16} />
-        </span>
+        <span
+          className={`automation-dot automation-dot--${tone}`}
+          aria-hidden="true"
+        />
         <div className="automation-row__body">
           <div className="automation-row__title">
             <span className="automation-row__name">{record.name}</span>
@@ -302,15 +359,12 @@ export default function AutomationsPage() {
               <span className="automation-row__badge">Paused</span>
             ) : null}
           </div>
-          {record.description ? (
-            <span className="automation-row__desc">{record.description}</span>
-          ) : null}
           <span
             className="automation-row__meta"
             title={record.lastError ?? undefined}
           >
             <span>{automationTriggerLabel(record.trigger)}</span>
-            {scheduled ? (
+            {isScheduled ? (
               <>
                 <span aria-hidden="true">·</span>
                 <span>{formatAutomationSchedule(record.trigger)}</span>
@@ -318,10 +372,10 @@ export default function AutomationsPage() {
             ) : null}
             <span aria-hidden="true">·</span>
             <span>{automationHostLabel(record.host)}</span>
-            {lastRun ? (
+            {runShort ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{lastRun}</span>
+                <span>{runShort}</span>
               </>
             ) : null}
           </span>
@@ -329,356 +383,442 @@ export default function AutomationsPage() {
             <span className="automation-row__error">{record.lastError}</span>
           ) : null}
         </div>
-        <div className="automation-row__actions">
-          <Button
-            variant="outline"
-            data-testid={`automation-run-${record.id}`}
-            onClick={() => void runNow(record)}
-            disabled={runningId !== null}
-          >
-            <Play size={13} aria-hidden />
-            {runningId === record.id ? "Opening…" : "Run now"}
-          </Button>
-          <Button
-            variant="ghost"
-            data-testid={`automation-edit-${record.id}`}
-            onClick={() => openEdit(record)}
-          >
-            <Pencil size={13} aria-hidden />
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            data-testid={`automation-toggle-${record.id}`}
-            onClick={() => void setEnabled(record, !record.enabled)}
-          >
-            {record.enabled ? "Pause" : "Resume"}
-          </Button>
-          <Button
-            variant="ghost"
-            data-testid={`automation-delete-${record.id}`}
-            onClick={() => removeAutomation(record)}
-          >
-            <Trash2 size={13} aria-hidden />
-            Delete
-          </Button>
-        </div>
       </li>
     );
   }
 
   return (
-    <div className="automations-page studio-sheet">
-      <header className="automations-page__header studio-sheet__head">
-        <div>
-          <WingEyebrow page="Automations" />
-          <h1 className="stub-page__title studio-sheet__title">Automations</h1>
-          <p className="studio-sheet__lead">
-            One-click and scheduled jobs. Each one reads a page and opens a chat
-            with the agent.          </p>
-        </div>
-        <Button
-          variant="primary"
-          className="automations-page__new studio-sheet__actions"
-          data-testid="automation-new"
-          onClick={openNew}
-          disabled={editor !== null}
-        >
-          <Plus size={14} aria-hidden />
-          New automation
-        </Button>
-      </header>
-
-      {pageError ? (
-        <p className="form-error" role="alert">
-          {pageError}
-        </p>
-      ) : null}
-      {loadError ? (
-        <div className="automations-page__load-error" role="alert">
-          <p className="form-error">{loadError}</p>
-          <Button variant="ghost" onClick={() => void reload()}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
-
-      {editor ? (
-        <form
-          className="automation-editor"
-          data-testid="automation-editor"
-          onSubmit={(event) => void saveEditor(event)}
-        >
-          <div className="automation-editor__head">
-            <h2>{editor.id ? "Edit automation" : "New automation"}</h2>
-            <p className="muted">
-              A manual job runs when you press its button. A scheduled job runs
-              while LifeQuest is open.
-            </p>
-          </div>
-
-          <div className="automation-editor__row">
-            <label className="field">
-              Name
-              <input
-                data-testid="automation-name"
-                value={editor.name}
-                maxLength={80}
-                onChange={(event) =>
-                  setEditor({ ...editor, name: event.target.value })
-                }
-                placeholder="Morning sweep"
-                required
-              />
-            </label>
-            <label className="field">
-              Page in context
-              <select
-                data-testid="automation-host"
-                value={editor.host}
-                onChange={(event) =>
-                  setEditor({
-                    ...editor,
-                    host: event.target.value as AutomationHost,
-                  })
-                }
-              >
-                <option value="daily-note">Daily Journal</option>
-                <option value="none">No page (prompt only)</option>
-              </select>
-            </label>
-          </div>
-
-          <label className="field">
-            Description
-            <input
-              data-testid="automation-description"
-              value={editor.description}
-              maxLength={240}
-              onChange={(event) =>
-                setEditor({ ...editor, description: event.target.value })
-              }
-              placeholder="What this job does, for the shelf"
-            />
-          </label>
-
-          <div className="automation-editor__trigger">
-            <span className="automation-editor__label">Trigger</span>
-            <div
-              className="ui-segmented"
-              role="radiogroup"
-              aria-label="Automation trigger"
-            >
-              {(
-                [
-                  ["manual", "Manual"],
-                  ["schedule", "Scheduled"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={editor.triggerType === value}
-                  className={`ui-segmented__option${editor.triggerType === value ? " is-active" : ""}`}
-                  data-testid={`automation-trigger-${value}`}
-                  onClick={() =>
-                    setEditor({ ...editor, triggerType: value })
-                  }
-                >
-                  {label}
-                </button>
-              ))}
+    <div className="automations-page">
+      <div className="automations-split">
+        <aside className="automations-rail" aria-label="Automations list">
+          <header className="automations-rail__head">
+            <div>
+              <WingEyebrow page="Automations" />
+              <h1 className="stub-page__title">Automations</h1>
             </div>
-            {editor.triggerType === "schedule" ? (
-              <div className="automation-editor__schedule">
+            <Button
+              variant="primary"
+              className="automations-page__new"
+              data-testid="automation-new"
+              onClick={openNew}
+              disabled={editor !== null}
+            >
+              <Plus size={14} aria-hidden />
+              New
+            </Button>
+          </header>
+
+          {loadError ? (
+            <div className="automations-page__load-error" role="alert">
+              <p className="form-error">{loadError}</p>
+              <Button variant="ghost" onClick={() => void reload()}>
+                Retry
+              </Button>
+            </div>
+          ) : null}
+
+          {!automations ? (
+            loadError ? null : <p className="muted">Loading automations…</p>
+          ) : (
+            <div className="automations-page__groups">
+              <section
+                className="automations-page__group"
+                aria-labelledby="automations-manual"
+              >
+                <h2
+                  className="automations-page__group-title"
+                  id="automations-manual"
+                >
+                  Manual <span>{manual.length}</span>
+                </h2>
+                {manual.length > 0 ? (
+                  <ul className="automations-page__list">
+                    {manual.map(renderRailRow)}
+                  </ul>
+                ) : (
+                  <p className="automations-page__group-empty">None yet.</p>
+                )}
+              </section>
+
+              <section
+                className="automations-page__group"
+                aria-labelledby="automations-scheduled"
+              >
+                <h2
+                  className="automations-page__group-title"
+                  id="automations-scheduled"
+                >
+                  Scheduled <span>{scheduled.length}</span>
+                </h2>
+                {scheduled.length > 0 ? (
+                  <ul className="automations-page__list">
+                    {scheduled.map(renderRailRow)}
+                  </ul>
+                ) : (
+                  <p className="automations-page__group-empty">None yet.</p>
+                )}
+              </section>
+            </div>
+          )}
+        </aside>
+
+        <section
+          className="automations-studio"
+          data-testid="automation-studio"
+          aria-label="Automation details"
+        >
+          {pageError ? (
+            <p className="form-error" role="alert">
+              {pageError}
+            </p>
+          ) : null}
+
+          {editor ? (
+            <form
+              className="automation-editor"
+              data-testid="automation-editor"
+              onSubmit={(event) => void saveEditor(event)}
+            >
+              <div className="automation-editor__head">
+                <h2>{editor.id ? "Edit automation" : "New automation"}</h2>
+                <p className="muted">
+                  A manual job runs when you press its button. A scheduled job
+                  runs while LifeQuest is open.
+                </p>
+              </div>
+
+              <div className="automation-editor__row">
                 <label className="field">
-                  Repeats
-                  <select
-                    data-testid="automation-frequency"
-                    value={editor.frequency}
-                    onChange={(event) =>
-                      setEditor({
-                        ...editor,
-                        frequency: event.target
-                          .value as AutomationScheduleFrequency,
-                      })
-                    }
-                  >
-                    <option value="daily">Every day</option>
-                    <option value="weekly">Every week</option>
-                  </select>
-                </label>
-                {editor.frequency === "weekly" ? (
-                  <label className="field">
-                    Day
-                    <select
-                      data-testid="automation-weekday"
-                      value={editor.weekday}
-                      onChange={(event) =>
-                        setEditor({
-                          ...editor,
-                          weekday: Number(event.target.value),
-                        })
-                      }
-                    >
-                      {WEEKDAYS.map((day) => (
-                        <option key={day.value} value={day.value}>
-                          {day.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                <label className="field">
-                  At
+                  Name
                   <input
-                    type="time"
-                    data-testid="automation-time"
-                    value={editor.time}
+                    data-testid="automation-name"
+                    value={editor.name}
+                    maxLength={80}
                     onChange={(event) =>
-                      setEditor({ ...editor, time: event.target.value })
+                      setEditor({ ...editor, name: event.target.value })
                     }
+                    placeholder="Morning sweep"
                     required
                   />
                 </label>
+                <label className="field">
+                  Page in context
+                  <select
+                    data-testid="automation-host"
+                    value={editor.host}
+                    onChange={(event) =>
+                      setEditor({
+                        ...editor,
+                        host: event.target.value as AutomationHost,
+                      })
+                    }
+                  >
+                    <option value="daily-note">Daily Journal</option>
+                    <option value="none">No page (prompt only)</option>
+                  </select>
+                </label>
               </div>
-            ) : null}
-          </div>
 
-          <label className="field">
-            Prompt
-            <textarea
-              data-testid="automation-prompt"
-              value={editor.prompt}
-              maxLength={12000}
-              rows={7}
-              onChange={(event) =>
-                setEditor({ ...editor, prompt: event.target.value })
-              }
-              placeholder="What should the agent do? Use {{dateLabel}} for the day."
-              required
-            />
-          </label>
-          <p className="automation-editor__hint muted">
-            Use {"{{dateLabel}}"} for the day the automation runs, and{" "}
-            {"{{date}}"} for its ISO date. With the Daily Journal in context, the
-            whole note is handed to the agent.
-          </p>
+              <label className="field">
+                Description
+                <input
+                  data-testid="automation-description"
+                  value={editor.description}
+                  maxLength={240}
+                  onChange={(event) =>
+                    setEditor({ ...editor, description: event.target.value })
+                  }
+                  placeholder="What this job does, for the shelf"
+                />
+              </label>
 
-          <div className="automation-editor__foot">
-            <label className="automation-editor__enabled">
-              <input
-                type="checkbox"
-                data-testid="automation-enabled"
-                checked={editor.enabled}
-                onChange={(event) =>
-                  setEditor({ ...editor, enabled: event.target.checked })
-                }
-              />
-              Enabled
-            </label>
-            {formError ? (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            ) : null}
-            <div className="automation-editor__actions">
-              {editor.id ? (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  data-testid="automation-delete"
-                  onClick={() => {
-                    const record = automations?.find(
-                      (candidate) => candidate.id === editor.id,
-                    );
-                    if (record) removeAutomation(record);
-                  }}
+              <div className="automation-editor__trigger">
+                <span className="automation-editor__label">Trigger</span>
+                <div
+                  className="ui-segmented"
+                  role="radiogroup"
+                  aria-label="Automation trigger"
                 >
-                  <Trash2 size={13} aria-hidden />
-                  Delete
-                </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                type="button"
-                data-testid="automation-cancel"
-                onClick={() => {
-                  setEditor(null);
-                  setFormError(null);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                data-testid="automation-save"
-                disabled={saving}
-              >
-                {saving ? "Saving…" : "Save automation"}
-              </Button>
+                  {(
+                    [
+                      ["manual", "Manual"],
+                      ["schedule", "Scheduled"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={editor.triggerType === value}
+                      className={`ui-segmented__option${editor.triggerType === value ? " is-active" : ""}`}
+                      data-testid={`automation-trigger-${value}`}
+                      onClick={() =>
+                        setEditor({ ...editor, triggerType: value })
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {editor.triggerType === "schedule" ? (
+                  <div className="automation-editor__schedule">
+                    <label className="field">
+                      Repeats
+                      <select
+                        data-testid="automation-frequency"
+                        value={editor.frequency}
+                        onChange={(event) =>
+                          setEditor({
+                            ...editor,
+                            frequency: event.target
+                              .value as AutomationScheduleFrequency,
+                          })
+                        }
+                      >
+                        <option value="daily">Every day</option>
+                        <option value="weekly">Every week</option>
+                      </select>
+                    </label>
+                    {editor.frequency === "weekly" ? (
+                      <label className="field">
+                        Day
+                        <select
+                          data-testid="automation-weekday"
+                          value={editor.weekday}
+                          onChange={(event) =>
+                            setEditor({
+                              ...editor,
+                              weekday: Number(event.target.value),
+                            })
+                          }
+                        >
+                          {WEEKDAYS.map((day) => (
+                            <option key={day.value} value={day.value}>
+                              {day.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
+                    <label className="field">
+                      At
+                      <input
+                        type="time"
+                        data-testid="automation-time"
+                        value={editor.time}
+                        onChange={(event) =>
+                          setEditor({ ...editor, time: event.target.value })
+                        }
+                        required
+                      />
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+
+              <label className="field">
+                Prompt
+                <textarea
+                  data-testid="automation-prompt"
+                  value={editor.prompt}
+                  maxLength={12000}
+                  rows={7}
+                  onChange={(event) =>
+                    setEditor({ ...editor, prompt: event.target.value })
+                  }
+                  placeholder="What should the agent do? Use {{dateLabel}} for the day."
+                  required
+                />
+              </label>
+              <p className="automation-editor__hint muted">
+                Use {"{{dateLabel}}"} for the day the automation runs, and{" "}
+                {"{{date}}"} for its ISO date. With the Daily Journal in
+                context, the whole note is handed to the agent.
+              </p>
+
+              <div className="automation-editor__foot">
+                <label className="automation-editor__enabled">
+                  <input
+                    type="checkbox"
+                    data-testid="automation-enabled"
+                    checked={editor.enabled}
+                    onChange={(event) =>
+                      setEditor({ ...editor, enabled: event.target.checked })
+                    }
+                  />
+                  Enabled
+                </label>
+                {formError ? (
+                  <p className="form-error" role="alert">
+                    {formError}
+                  </p>
+                ) : null}
+                <div className="automation-editor__actions">
+                  {editor.id ? (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      data-testid="automation-delete"
+                      onClick={() => {
+                        const record = automations?.find(
+                          (candidate) => candidate.id === editor.id,
+                        );
+                        if (record) removeAutomation(record);
+                      }}
+                    >
+                      <Trash2 size={13} aria-hidden />
+                      Delete
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    data-testid="automation-cancel"
+                    onClick={() => {
+                      setEditor(null);
+                      setFormError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    data-testid="automation-save"
+                    disabled={saving}
+                  >
+                    {saving ? "Saving…" : "Save automation"}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          ) : selectedRecord ? (
+            <>
+              <header className="automations-studio__head">
+                <div className="automations-studio__title-wrap">
+                  <h2 className="automations-studio__title">
+                    {selectedRecord.name}
+                  </h2>
+                  {selectedRecord.description ? (
+                    <p
+                      className="automations-studio__desc"
+                      data-testid="automation-studio-desc"
+                    >
+                      {selectedRecord.description}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="automations-studio__actions">
+                  <span data-testid={`automation-toggle-${selectedRecord.id}`}>
+                    <Toggle
+                      checked={selectedRecord.enabled}
+                      onChange={(next) => void setEnabled(selectedRecord, next)}
+                      label={
+                        selectedRecord.enabled
+                          ? `Pause ${selectedRecord.name}`
+                          : `Resume ${selectedRecord.name}`
+                      }
+                    />
+                  </span>
+                  <Button
+                    variant="primary"
+                    data-testid={`automation-run-${selectedRecord.id}`}
+                    onClick={() => void runNow(selectedRecord)}
+                    disabled={runningId !== null}
+                  >
+                    <Play size={13} aria-hidden />
+                    {runningId === selectedRecord.id ? "Opening…" : "Run now"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    destructive
+                    aria-label="Delete"
+                    data-testid={`automation-delete-${selectedRecord.id}`}
+                    onClick={() => removeAutomation(selectedRecord)}
+                  >
+                    <Trash2 size={15} aria-hidden />
+                  </Button>
+                </div>
+              </header>
+
+              <div className="automations-config">
+                <div className="automations-config__card">
+                  <span className="automations-config__label">Trigger</span>
+                  <span className="automations-config__value">
+                    {selectedRecord.trigger.type === "schedule"
+                      ? formatAutomationSchedule(selectedRecord.trigger)
+                      : "Manual trigger"}
+                  </span>
+                </div>
+                <div className="automations-config__card">
+                  <span className="automations-config__label">
+                    Context source
+                  </span>
+                  <span className="automations-config__value">
+                    {automationHostLabel(selectedRecord.host)}
+                  </span>
+                </div>
+                <div className="automations-config__card">
+                  <span className="automations-config__label">Status</span>
+                  <span className="automations-config__value">
+                    {selectedRecord.enabled ? "Active" : "Paused"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="automations-prompt-card">
+                <div className="automations-prompt-card__head">
+                  <span className="automations-prompt-card__label">Prompt</span>
+                  <Button
+                    variant="ghost"
+                    className="automations-prompt-card__edit"
+                    data-testid={`automation-edit-${selectedRecord.id}`}
+                    onClick={() => openEdit(selectedRecord)}
+                  >
+                    <Pencil size={13} aria-hidden />
+                    Edit prompt
+                  </Button>
+                </div>
+                <p className="automations-prompt-card__body">
+                  {renderPromptTokens(selectedRecord.prompt)}
+                </p>
+              </div>
+
+              <div className="automations-runs">
+                <span className="automations-runs__label">Last run</span>
+                <div className="automations-runs__row">
+                  <span className="automations-runs__left">
+                    <span
+                      className={`automation-dot automation-dot--${statusDotTone(selectedRecord)}`}
+                      aria-hidden="true"
+                    />
+                    <span>{statusLabel(selectedRecord)}</span>
+                  </span>
+                  {selectedRecord.lastRunAt ? (
+                    <span className="automations-runs__right">
+                      {formatRunWhen(selectedRecord.lastRunAt)}
+                    </span>
+                  ) : null}
+                </div>
+                {selectedRecord.lastRunStatus === "failed" &&
+                selectedRecord.lastError ? (
+                  <p className="automations-runs__error">
+                    {selectedRecord.lastError}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <div className="automations-studio__empty">
+              <Sparkles size={20} aria-hidden />
+              <p>
+                No automations yet. Create one to put a page in front of the
+                agent.
+              </p>
             </div>
-          </div>
-        </form>
-      ) : null}
-
-      {!automations ? (
-        loadError ? null : <p className="muted">Loading automations…</p>
-      ) : automations.length === 0 ? (
-        <div className="automations-page__empty">
-          <Sparkles size={18} aria-hidden />
-          <p>No automations yet. Create one to put a page in front of the agent.</p>
-        </div>
-      ) : (
-        <div className="automations-page__groups">
-          <section
-            className="automations-page__group studio-panel"
-            aria-labelledby="automations-manual"
-          >
-            <h2
-              className="automations-page__group-title"
-              id="automations-manual"
-            >
-              Manual <span className="studio-panel__count">{manual.length}</span>
-            </h2>
-            <p className="automations-page__group-desc muted">
-              Runs when you press its button, or Run now.
-            </p>
-            {manual.length > 0 ? (
-              <ul className="automations-page__list">
-                {manual.map(renderRow)}
-              </ul>
-            ) : (
-              <p className="muted">None yet.</p>
-            )}
-          </section>
-
-          <section
-            className="automations-page__group studio-panel"
-            aria-labelledby="automations-scheduled"
-          >
-            <h2
-              className="automations-page__group-title"
-              id="automations-scheduled"
-            >
-              Scheduled <span className="studio-panel__count">{scheduled.length}</span>
-            </h2>
-            <p className="automations-page__group-desc muted">
-              Runs on its schedule while LifeQuest is open; a run missed while it
-              was closed fires once when it returns.
-            </p>
-            {scheduled.length > 0 ? (
-              <ul className="automations-page__list">
-                {scheduled.map(renderRow)}
-              </ul>
-            ) : (
-              <p className="muted">None yet.</p>
-            )}
-          </section>
-        </div>
-      )}
+          )}
+        </section>
+      </div>
 
       {dialog}
     </div>

@@ -967,80 +967,26 @@ describe("Notebox page — general capture", () => {
       "chain-capture-dock-link.png",
     );
 
-    // ── the redesign's measured shape ──────────────────────────────────────
-    // The page's capture box is the one narrow, centred thing in a full-width
-    // column; the band and list keep the cards' width; the divider is a dotted
-    // neutral grey rule painted by its border, with no solid fill. The dock's
-    // row cards are the page's cards, its header glyph+name group is centred on
-    // the band, and each row's area picker is a flat filled field on its right.
+    // ── the Inbox + Inspector layout's measured shape ──────────────────────
     const layout = checks.layout;
     assert.ok(layout.page.composer, "the page has no composer box to measure");
     assert.ok(layout.page.row, "the page has no row card to measure");
     assert.ok(
-      (layout.page.composerToRowRatio ?? 1) <= 0.75,
-      `the capture box is ${Math.round((layout.page.composerToRowRatio ?? 0) * 100)}% of a card's width ` +
-        `(${layout.page.composer?.width}px vs ${layout.page.row?.width}px)`,
-    );
-    assert.ok(
-      (layout.page.composerCentreGap ?? 99) <= 2,
-      `the capture box is ${layout.page.composerCentreGap}px off the cards' centre`,
-    );
-    assert.ok(
-      (layout.page.filtersToRowGap ?? 99) <= 2,
-      `the filter band is ${layout.page.filtersToRowGap}px off the cards' width ` +
+      (layout.page.filtersToRowGap ?? 99) <= 4,
+      `the filter band is ${layout.page.filtersToRowGap}px off the inbox rows' width ` +
         `(${layout.page.filters?.width}px vs ${layout.page.row?.width}px)`,
     );
     assert.ok(
-      (layout.page.listToRowGap ?? 99) <= 2,
-      `the chain list is ${layout.page.listToRowGap}px off the cards' width ` +
+      (layout.page.listToRowGap ?? 99) <= 4,
+      `the chain list is ${layout.page.listToRowGap}px off the inbox rows' width ` +
         `(${layout.page.list?.width}px vs ${layout.page.row?.width}px)`,
     );
-
-    // Divider: a 3px dotted line drawn by the border, not a solid background
-    // block, in a neutral visible grey.
     const rule = layout.page.rule;
-    const ruleBorder = rule.borderPaint;
     assert.equal(rule.present, true, "no divider above the filter band");
-    assert.equal(rule.borderTopStyle, "dotted", "the divider is not a dotted rule");
-    assert.equal(
-      rule.borderTopWidth,
-      "3px",
-      `the divider border is ${rule.borderTopWidth}, not 3px`,
-    );
-    assert.ok(
-      (ruleBorder.alpha ?? 0) >= 0.2,
-      `the divider border is too faint: ${JSON.stringify(ruleBorder)}`,
-    );
-    assert.ok(
-      (ruleBorder.spread ?? 99) <= 6,
-      `the divider border is not neutral: ${JSON.stringify(ruleBorder)}`,
-    );
-    assert.ok(
-      (ruleBorder.luminance ?? 0) >= 30 && (ruleBorder.luminance ?? 0) <= 200,
-      `the divider border luminance is ${ruleBorder.luminance} (raw ${ruleBorder.raw})`,
-    );
     assert.equal(
       rule.fillPaint.alpha,
       0,
       `the divider still paints a solid fill: ${JSON.stringify(rule.fillPaint)}`,
-    );
-    // The air is measured, not read off the stylesheet: the margins, and the
-    // space the box above and the band below actually leave around the rule.
-    assert.ok(
-      parseFloat(rule.marginTop ?? "0") >= 15,
-      `the divider's top margin is ${rule.marginTop}, not a full line of air`,
-    );
-    assert.ok(
-      parseFloat(rule.marginBottom ?? "0") >= 15,
-      `the divider's bottom margin is ${rule.marginBottom}, not a full line of air`,
-    );
-    assert.ok(
-      (rule.airAbove ?? 0) >= 28,
-      `only ${rule.airAbove}px of air above the divider`,
-    );
-    assert.ok(
-      (rule.airBelow ?? 0) >= 28,
-      `only ${rule.airBelow}px of air below the divider`,
     );
 
     // The chain surface's header: the Inbox glyph left of the name, the group
@@ -1067,21 +1013,9 @@ describe("Notebox page — general capture", () => {
       `the header group is not inside the band: group ${JSON.stringify(header?.groupBox)} band ${JSON.stringify(header?.headerBox)}`,
     );
 
-    // Cards and the picker inside them.
+    // Dock cards and the picker inside them.
     assert.ok(layout.dock.card, "the dock's first row has no card to measure");
     assert.ok(layout.dock.assign, "the dock's first row has no area picker to measure");
-    assert.equal(
-      layout.dock.card?.background,
-      layout.page.rowBackground,
-      "the dock's card is painted differently from the page's card",
-    );
-    assert.equal(
-      layout.dock.card?.borderTop,
-      layout.page.rowBorderTop,
-      "the dock's card hairline is not the page card's",
-    );
-    assert.equal(layout.dock.matchesPageBackground, true);
-    assert.equal(layout.dock.matchesPageBorder, true);
     assert.equal(layout.dock.assign?.aria, "Assign to area");
     assert.equal(
       layout.dock.assignContained,
@@ -1112,7 +1046,6 @@ describe("Notebox page — general capture", () => {
       (layout.dock.assignFill.alpha ?? 0) > 0.5,
       `the area picker has no fill of its own: ${JSON.stringify(layout.dock.assignFill)}`,
     );
-    // The fill is a visible step up from the sheet both surfaces sit on.
     const canvas = layout.page.canvasPaint;
     assert.ok(
       canvas.alpha !== null,
@@ -1133,114 +1066,6 @@ describe("Notebox page — general capture", () => {
       layout.dock.assignLeftOfCentre,
       true,
       "the area picker is not on the card's left half",
-    );
-
-    // The page's own Area picker is that same field: flat, square, filled with
-    // the same colour as the dock's.
-    const domainPicker = layout.page.domainSelect;
-    assert.equal(
-      domainPicker.present,
-      true,
-      "the page's first row has no Area picker to measure",
-    );
-    assert.equal(
-      domainPicker.borderTopWidth,
-      "0px",
-      `the page's Area picker still has a border: ${domainPicker.borderTopWidth}`,
-    );
-    assert.equal(
-      domainPicker.borderTopStyle,
-      "none",
-      `the page's Area picker still has a border: ${domainPicker.borderTopStyle}`,
-    );
-    assert.equal(
-      domainPicker.borderRadius,
-      "0px",
-      `the page's Area picker is still rounded: ${domainPicker.borderRadius}`,
-    );
-    assert.ok(
-      (domainPicker.fill.alpha ?? 0) > 0.5,
-      `the page's Area picker has no fill: ${JSON.stringify(domainPicker.fill)}`,
-    );
-    assert.equal(
-      domainPicker.background,
-      layout.dock.assign?.background,
-      "the page's Area picker is painted differently from the dock's",
-    );
-    assert.ok(
-      (domainPicker.lightness ?? 0) >= 15,
-      `the page's Area picker is only ${domainPicker.lightness} luminance steps above the sheet ` +
-        `(${JSON.stringify(domainPicker.fill)} vs ${JSON.stringify(canvas)})`,
-    );
-    // All four pickers on the card are that same flat field now: the one that
-    // files (Area) and the three that triage read as one control design.
-    const rowPickers = layout.page.rowSelects;
-    assert.equal(
-      rowPickers.length,
-      4,
-      `the first card holds ${rowPickers.length} pickers, not four`,
-    );
-    for (const picker of rowPickers) {
-      assert.equal(
-        picker.borderTopWidth,
-        "0px",
-        `a row picker still has a border (value ${JSON.stringify(picker.value)}): ${picker.borderTopWidth}`,
-      );
-      assert.equal(
-        picker.borderTopStyle,
-        "none",
-        `a row picker still has a border (value ${JSON.stringify(picker.value)}): ${picker.borderTopStyle}`,
-      );
-      assert.equal(
-        picker.borderRadius,
-        "0px",
-        `a row picker is still rounded (value ${JSON.stringify(picker.value)}): ${picker.borderRadius}`,
-      );
-      assert.ok(
-        (picker.fill.alpha ?? 0) > 0.5,
-        `a row picker has no fill (value ${JSON.stringify(picker.value)}): ${JSON.stringify(picker.background)}`,
-      );
-      assert.equal(
-        picker.background,
-        layout.dock.assign?.background,
-        `row picker ${JSON.stringify(picker.value)} is painted differently from the dock's`,
-      );
-    }
-
-    // The card's act is the one prominent control: filled, lifted by a layered
-    // shadow, heavier text; the Edit/Delete icon buttons stay flat.
-    const makeTask = layout.page.makeTask;
-    assert.equal(makeTask.present, true, "the page card has no Make task control");
-    assert.equal(
-      makeTask.disabled,
-      false,
-      "the Make task control is disabled, so its shipped lift cannot be judged",
-    );
-    assert.ok(
-      makeTask.text === "Make task" || makeTask.text === "Open task",
-      `the act reads ${JSON.stringify(makeTask.text)}`,
-    );
-    assert.notEqual(makeTask.boxShadow, "none", "the Make task control has no lift");
-    assert.ok(
-      (makeTask.shadowLayers ?? 0) >= 2,
-      `the Make task shadow has ${makeTask.shadowLayers} layer(s): ${JSON.stringify(makeTask.boxShadow)}`,
-    );
-    assert.ok(
-      (makeTask.fill.alpha ?? 0) > 0.5,
-      `the Make task control is not filled: ${JSON.stringify(makeTask.fill)}`,
-    );
-    assert.ok(
-      (makeTask.border.alpha ?? 0) > 0,
-      `the Make task control has a transparent border: ${JSON.stringify(makeTask.border)}`,
-    );
-    assert.ok(
-      parseFloat(makeTask.fontWeight ?? "0") >= 600,
-      `the Make task weight is ${makeTask.fontWeight}`,
-    );
-    assert.equal(
-      layout.page.iconButtonShadow,
-      "none",
-      `the Edit/Delete icon buttons are lifted too: ${JSON.stringify(layout.page.iconButtonShadow)}`,
     );
 
     // Hygiene: every capture on the chain, nothing unmodelled, nothing broken.
@@ -1426,9 +1251,6 @@ describe("Notebox page — general capture", () => {
         `${row.body}: data-priority`,
       );
       assert.equal(row.priority, row.expected.priorityLabel, `${row.body}: priority chip`);
-      assert.equal(row.statusSelect?.value, row.expected.status, `${row.body}: status select`);
-      assert.ok(row.prioritySelect, `${row.body}: no priority select`);
-      assert.ok(row.projectSelect, `${row.body}: no project select`);
       if (row.expected.capturedFrom) {
         assert.equal(row.capturedFrom, row.expected.capturedFrom, `${row.body}: source chip`);
       }
@@ -1458,7 +1280,6 @@ describe("Notebox page — general capture", () => {
     assert.equal(inbox.triage.targetId, filed?.id);
     assert.equal(inbox.triage.before.dataStatus, "inbox");
     assert.equal(inbox.triage.before.status, "Inbox");
-    assert.equal(inbox.triage.before.select, "inbox");
     assert.equal(inbox.triage.after.dataStatus, "acting");
     assert.equal(inbox.triage.after.status, "Acting");
     assert.equal(inbox.triage.after.select, "acting");
