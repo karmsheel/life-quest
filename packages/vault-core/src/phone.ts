@@ -23,6 +23,15 @@ export type PhoneMetricId = (typeof PHONE_METRIC_IDS)[number];
 export const PHONE_DRAFT_MAX_TEXT = 500;
 /** One phone chat message. The door refuses anything longer. */
 export const PHONE_CHAT_MAX_TEXT = 4_000;
+/** One Notebox text capture from a phone. */
+export const PHONE_NOTEBOX_MAX_BODY = 20_000;
+/** Dedicated Notebox file/audio upload ceiling (mirrors SIGNAL_FILE_MAX_BYTES). */
+export const PHONE_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+/** One quick-added task title from a phone. */
+export const PHONE_TASK_TITLE_MAX = 200;
+export const PHONE_NOTEBOX_DEFAULT_LIMIT = 50;
+export const PHONE_NOTEBOX_MAX_LIMIT = 200;
+export const PHONE_API_VERSION = 2;
 export const PHONE_PENDING_CAP = 100;
 export const PHONE_MAX_DEVICES = 4;
 export const PHONE_RESOLVED_RETENTION_DAYS = 365;
@@ -160,6 +169,8 @@ export type PhoneStudioSnapshot = {
 /** The entire body `GET /api/phone/state` returns. The money surface stays this shape. */
 export type PhoneState = {
   apiVersion: 1;
+  /** Additive capabilities advertised for v2 native/mobile clients. */
+  capabilities?: readonly string[];
   vaultName: string;
   serverTime: string;
   device: { id: string; name: string };
@@ -180,6 +191,131 @@ export type PhoneState = {
   }>;
   limits: { pending: number; text: number };
 };
+
+export type PhoneClientType = "pwa" | "native";
+
+export type PhoneChatSummary = {
+  id: string;
+  title: string;
+  updatedAt: string | null;
+  harness: "hermes" | "pi";
+  pendingDecisionCount: number;
+  lastPreview: string | null;
+};
+
+export type PhoneChatTurn = {
+  turnId: string;
+  outcome: "done" | "stopped" | "failed";
+  settledAt: string;
+  userText: string;
+  answerText: string | null;
+  tools?: Array<{ name: string; target?: string; isError?: boolean }>;
+  decisionIds?: string[];
+};
+
+export type PhoneChatThread = {
+  sessionId: string;
+  title: string | null;
+  harness: "hermes" | "pi" | null;
+  status: "ready" | "empty" | "missing" | "unavailable";
+  turns: PhoneChatTurn[];
+  messages: PhoneChatMessage[];
+  pendingDecisions: PhoneStudioSnapshot["decisions"];
+};
+
+export type PhoneChatRunState = {
+  clientId: string;
+  sessionId: string;
+  status: "running" | "done" | "error";
+  reply: string | null;
+  error: string | null;
+  decisionIds: string[];
+  updatedAt: string;
+};
+
+export type PhoneTranscriptionStatus = "none" | "pending" | "done" | "failed";
+
+export type PhoneNoteboxAttachment =
+  | { kind: "link"; url: string }
+  | { kind: "image"; relPath: string; name: string; mime: string }
+  | {
+      kind: "file";
+      relPath: string;
+      name: string;
+      mime: string;
+      size: number;
+      isAudio: boolean;
+    };
+
+export type PhoneNoteboxItem = {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  type: string;
+  status: string;
+  priority: string | null;
+  domainSlug: string | null;
+  projectId: string | null;
+  title: string | null;
+  body: string;
+  capturedFrom: string | null;
+  attachment: PhoneNoteboxAttachment | null;
+  transcriptionStatus: PhoneTranscriptionStatus;
+  transcriptionError: string | null;
+};
+
+export type PhoneAreaOption = { slug: string; name: string };
+export type PhoneProjectOption = { id: string; title: string; status: string };
+
+export type PhoneNoteboxSnapshot = {
+  readAt: string;
+  items: PhoneNoteboxItem[];
+  areas: PhoneAreaOption[];
+  projects: PhoneProjectOption[];
+};
+
+export type PhoneTodayTask = {
+  id: string;
+  title: string;
+  notes: string;
+  column: "today" | "in-progress" | "this-week";
+  domainSlug: string | null;
+  projectId: string | null;
+  goalId: string | null;
+};
+
+export type PhoneTodayRecurring = {
+  id: string;
+  title: string;
+  state: "overdue" | "today";
+  dueDate: string;
+  domainSlug: string | null;
+  kind: "task" | "review";
+};
+
+export type PhoneTodayPractice = {
+  areaSlug: string;
+  habitId: string;
+  habit: string;
+  frequency: string;
+  target: string;
+  doneToday: boolean;
+  practiceRowId?: string;
+};
+
+export type PhoneTodaySnapshot = {
+  readAt: string;
+  todayDate: string;
+  recurringDue: PhoneTodayRecurring[];
+  todayTasks: PhoneTodayTask[];
+  thisWeekTasks: PhoneTodayTask[];
+  practices: PhoneTodayPractice[];
+  areas: PhoneAreaOption[];
+  projects: PhoneProjectOption[];
+};
+
+export type PhoneNoteboxPromoteMode = "task" | "companion";
+export type PhoneNoteboxProcessIntent = "action" | "knowledge" | "information";
 
 const CLIENT_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

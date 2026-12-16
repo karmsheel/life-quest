@@ -486,6 +486,24 @@ function withVaultRead<T>(fn: (root: string) => Promise<Result<T>>): Promise<Res
   });
 }
 
+/** Serialize an internal main-process vault write (e.g. phone door) on the same queue. */
+export function runSerializedVaultWrite<T>(
+  fn: (root: string) => Promise<Result<T>>,
+): Promise<Result<T>> {
+  return withVault(async (root) => {
+    const result = await fn(root);
+    if (result.ok) noteDataChanged();
+    return result;
+  });
+}
+
+/** Run an internal main-process vault read on the shared read lane. */
+export function runSerializedVaultRead<T>(
+  fn: (root: string) => Promise<Result<T>>,
+): Promise<Result<T>> {
+  return withVaultRead(fn);
+}
+
 /**
  * What the open vault's tracked files looked like when the app last read them.
  *

@@ -32,7 +32,15 @@ import {
   type PhoneMetricId,
   type PhoneSettings,
 } from "@lifequest/vault-core";
-import { readPhoneChat, sendPhoneChat } from "./phone-chat.js";
+import {
+  createPhoneChat,
+  getPhoneChatRun,
+  listPhoneChats,
+  readPhoneChat,
+  readPhoneChatThread,
+  sendPhoneChat,
+  sendPhoneChatTurn,
+} from "./phone-chat.js";
 import { createPhoneDoor, type PhoneDoor } from "./phone-door.js";
 import { createPhoneMachineDevices, type PhoneMachineDevices } from "./phone-machine.js";
 
@@ -183,10 +191,30 @@ export async function startPhoneForVault(root: string): Promise<void> {
     chat: {
       send: (input) => sendPhoneChat(root, input),
       history: () => readPhoneChat(root),
+      listChats: () => listPhoneChats(root),
+      createChat: (title) => createPhoneChat(root, title),
+      readThread: (sessionId) => readPhoneChatThread(root, sessionId),
+      sendTurn: (sessionId, input, onStream) =>
+        sendPhoneChatTurn(root, sessionId, input, onStream),
+      runState: (sessionId, clientId) => getPhoneChatRun(sessionId, clientId),
     },
     onDecision: async (id, resolution) => {
       const vault = await import("./vault-service.js");
       return vault.decisionResolve(id, resolution);
+    },
+    vault: {
+      runWrite: async (fn) => {
+        const vault = await import("./vault-service.js");
+        return vault.getCurrentRoot() === root
+          ? vault.runSerializedVaultWrite(fn)
+          : fn(root);
+      },
+      runRead: async (fn) => {
+        const vault = await import("./vault-service.js");
+        return vault.getCurrentRoot() === root
+          ? vault.runSerializedVaultRead(fn)
+          : fn(root);
+      },
     },
   });
   if (!started.ok) {

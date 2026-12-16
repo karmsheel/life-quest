@@ -678,6 +678,24 @@ export {
 export type { QueuePhoneDraftInput } from "./phone-queue.ts";
 export { phoneMetric } from "./phone-metric.ts";
 export { readPhoneStudio } from "./phone-studio.ts";
-
+export {
+  buildPhoneNoteboxCompanionPrompt,
+  buildPhoneTaskHandover,
+  deriveTaskFromSignal,
+  formatPhoneNoteboxAttachment,
+  lookupPhoneIdempotency,
+  readPhoneNotebox,
+  readPhoneToday,
+  readPhoneTranscriptionMap,
+  recordPhoneIdempotency,
+  setPhoneTranscriptionState,
+  toPhoneNoteboxItem,
+  togglePhonePractice,
+} from "./phone-v2.ts";
+export type {
+  PhoneIdempotencyRecord,
+  PhoneNoteboxFilter,
+  PhoneTranscriptionRecord,
+} from "./phone-v2.ts";
 export { PHONE_TOOL_DEFS, executePhoneTool } from "./phone-tools.ts";
 export * from "./search.ts";
