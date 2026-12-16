@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-16 · master (`chore/release-0.4.9` branch during the bump; the release merge lands this file's top row)
+Last updated: 2026-12-16 · master `82815cf7`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -13,9 +13,9 @@ does. It is short on purpose: one section per release, plus the current state at
 |---|---|
 | Current release | **0.4.9**, tagged 2026-12-16 |
 | Released since | 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | the 0.4.9 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
+| Master | `82815cf7` (the 0.4.9 release merge); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.9 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.9 |
 
 ## Release history
 
@@ -366,6 +366,25 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.9.** No user-facing defect is recorded. `npm run release` built at `2026-12-16T08:16Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `6cd49178…`, blockmap `1d46ad23…`, zip `67200e3a…`, feed `254bd710…`), each matching
+the digest and the byte count GitHub reports for the published asset, and
+`releases/latest/download/latest.yml` served `version: 0.4.9` after publishing. The gates behaved
+as follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.9-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.9) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge and rewrote the throwaway profile's recent entry, and the captured screen (`release-0.4.9-packaged-smoke-linux.png`) shows the rail's `v0.4.9` over the Dashboard. Port 8643 was free, so the bench did not need to be stopped. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.9 -> 0.4.9`, state `current`, with the release body and page decorated from the GitHub API, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.9.json`: it read `0.4.8` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Tests: `node --experimental-strip-types --test tests/whats-new.test.ts` green (11 tests), including
+the curated-entry check that requires the running version to ship its own **New/Improved/Fixed**
+copy — `whats-new.ts` carries a curated `0.4.9` entry.
+
+The docs workflows for `v0.4.9` and master `82815cf7` both concluded `success`: `docs` ran on the
+release and on the master push, `docs-check` passed, and the Pages deploy finished green.
 
 **0.4.8.** No user-facing defect is recorded. `npm run release` built at `2026-12-14T15:56Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
