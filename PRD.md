@@ -131,7 +131,7 @@ Each requirement is testable and names what makes it binding.
 Not a SaaS, not a hosted web app, not an Obsidian clone, not a Notion clone, not a household
 calendar or shared budget, not an embedded bank-login product, not a second work vault, not a
 Hermes GUI that happens to have files. No multi-user tenancy. No other desktop OS as the
-product. The phone client queues drafts, shows one pinned metric, reads the live work, and talks to the companion through the studio door; it is not the studio. The
+product. The phone client is the pocket capture and action surface — continuing open companion chats, capturing voice and Notebox items, triaging Notebox, working the Today & this week board, answering pending decisions, queueing transaction drafts, and showing one pinned metric through the studio door; it is not the studio. The
 archived Next.js + Prisma tree is not a runtime.
 
 ## Constraints
