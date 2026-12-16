@@ -35,6 +35,7 @@ const repoRoot = path.resolve(desktopRoot, "../..");
 const REPORT = path.join(desktopRoot, "e2e/artifacts/database-detail.json");
 const SHOT = path.join(desktopRoot, "e2e/artifacts/database-detail.png");
 const EDIT_SHOT = path.join(desktopRoot, "e2e/artifacts/database-detail-edit.png");
+const TALL_SHOT = path.join(desktopRoot, "e2e/artifacts/database-detail-tall.png");
 const SCRATCH = path.join(repoRoot, ".scratch");
 
 const require = createRequire(import.meta.url);
@@ -77,6 +78,16 @@ function runRig(): Promise<number> {
 type Cell = Record<string, string | null>;
 type SheetRow = { id: string; cells: Cell };
 type Write = { kind: string; id: string | null; cells?: Cell; name?: string };
+type Layout = {
+  cardTop: number;
+  cardBottom: number;
+  contentTop: number;
+  contentBottom: number;
+  contentPadBottom: number;
+  availableBottom: number;
+  scrollClientHeight: number;
+  scrollHeight: number;
+};
 
 type Report = {
   pass: boolean;
@@ -102,6 +113,7 @@ type Report = {
       number: { align: string; numeric: string } | null;
       statusPill: { text: string; tone: string } | null;
       rowsServed: number;
+      layout: Layout | null;
     };
     search: { rows: number; payees: string[]; count: string | null; rowsServed: number };
     noMatch: { rows: number; empty: string | null };
@@ -128,6 +140,7 @@ type Report = {
     linkWrite: { writes: Write[]; badge: string | null };
     kit: { badge: string | null };
     emptySheet: { emptyState: string | null; headers: number; foot: string | null };
+    tall: { rows: number; subtitle: string | null; layout: Layout | null };
     hygiene: { consoleErrors: string[]; unexpectedCalls: string[]; skins: string[] };
   };
 };
@@ -244,6 +257,27 @@ describe("database detail sheet e2e", () => {
     assert.equal(checks.linkDialog?.title, "Link & sync");
     assert.match(String(checks.linkDialog?.linkedSummary), /google-sheet/);
 
+    // ── the table's height: short stays short, tall reaches the bottom ─────
+    assert.ok(checks.linked.layout, "the short sheet's geometry was not measured");
+    assert.ok(
+      checks.linked.layout!.scrollHeight <= checks.linked.layout!.scrollClientHeight + 1,
+      "a five-row table scrolls inside its card",
+    );
+    assert.ok(
+      checks.linked.layout!.cardBottom < checks.linked.layout!.availableBottom - 50,
+      "a five-row table stretched past its rows instead of stopping at the last one",
+    );
+    assert.equal(checks.tall?.rows, 60);
+    assert.ok(checks.tall?.layout, "the tall sheet's geometry was not measured");
+    assert.ok(
+      Math.abs(checks.tall!.layout!.cardBottom - checks.tall!.layout!.availableBottom) <= 2,
+      `the tall table stopped ${checks.tall!.layout!.availableBottom - checks.tall!.layout!.cardBottom}px above the page's bottom edge`,
+    );
+    assert.ok(
+      checks.tall!.layout!.scrollHeight > checks.tall!.layout!.scrollClientHeight + 20,
+      "sixty rows did not need to scroll inside the card",
+    );
+
     // ── the badge, per source of truth ─────────────────────────────────────
     assert.equal(checks.local.badge, null, "a local database wears a badge");
     assert.equal(checks.local.actions.includes("Sync"), false);
@@ -268,6 +302,8 @@ describe("database detail sheet e2e", () => {
     if (fs.existsSync(EDIT_SHOT)) {
       fs.copyFileSync(EDIT_SHOT, path.join(SCRATCH, "database-detail-edit.png"));
     }
+    assert.equal(fs.existsSync(TALL_SHOT), true, "the rig captured no tall-table screenshot");
+    fs.copyFileSync(TALL_SHOT, path.join(SCRATCH, "database-detail-tall.png"));
     fs.writeFileSync(
       path.join(SCRATCH, "database-detail-report.json"),
       fs.readFileSync(REPORT),

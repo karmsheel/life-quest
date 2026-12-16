@@ -9,8 +9,8 @@ posts from an import until you accept it.
 
 ## Where it lives
 
-**Home** wing → **Data** (route `/data`). It opens in the centre pane as a page, with the
-grey eyebrow **Data** and the title **Databases**.
+**Home** wing → **Databases** (route `/data`). It opens in the centre pane as a board, with the
+grey eyebrow **Databases** and the title **Databases**.
 
 - The area lens in the window title bar filters the catalogue: **Life** shows every database in
   every live area, grouped into **Area** sections; an area lens shows that area's databases
@@ -61,7 +61,7 @@ The toolbar under the header is how you read a catalogue of fifty without scroll
 
 ### Create a database
 
-1. Open **Data** and choose **+ New database** in the header. With **Life** selected the dialog
+1. Open **Databases** and choose **+ New database** in the header. With **Life** selected the dialog
    asks only for a **Name** and creates into the base area; an area lens creates into that area.
    **+ New in *Area*** on a section head pre-selects that area.
 2. Type a **Name** and submit. The database is created empty with no columns and appears as a
@@ -205,7 +205,7 @@ Reading comes first, editing second: the page opens on the sheet, not on forms.
 | **Link & sync** | A dialog. Linked: `Linked: <kind> · <mode> · last synced: <date or never>` with **Sync now**, **Unlink**, and any **Conflicts** to resolve. Not linked: the adapter form. |
 | **+ Column** | A dialog: **Name**, **Type** (seven types), options for `select` or the target database for `relation`, then **Add column**. The same dialog opens from **+** at the trailing edge of the sheet's header. |
 | Toolbar | Row search (`Search N rows…`), the active period chip with **Clear** when a link filtered the rows, the active sort chip (click to clear), and the row count. |
-| Sheet | Sticky header of monochrome type markers — `Aa` text, `#` number, `◷` date, `▾` select, `☑` checkbox, `⊞` file, `↗` relation — with the column name; click one to sort ascending, again for descending, again to clear. A quiet `#` index on the left, the cells, then a **×** delete key on the right that appears on hover. |
+| Sheet | Sticky header of monochrome type markers — `Aa` text, `#` number, `◷` date, `▾` select, `☑` checkbox, `⊞` file, `↗` relation — with the column name; click one to sort ascending, again for descending, again to clear. A quiet `#` index on the left, the cells, then a **×** delete key on the right that appears on hover. The sheet stretches down to the bottom of the page when its rows need the room and scrolls inside the card; with fewer rows it stops at its last row. |
 | Foot | **+ New row** and the keyboard hint (*click a cell to edit · Enter saves · Esc cancels*). |
 | Empty states | No columns: **No columns yet** with **+ Add first column**. No rows: **No rows yet** with **+ New row**. A search with no match: **No rows match “…”** with **Clear search**. |
 | Ingest | Only drawn when a batch is staged. One block per batch with a fingerprint prefix and source kind; proposed rows editable, **Duplicate** column, **Accept** / **Reject**, **Accept all** / **Reject all**. |

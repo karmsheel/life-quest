@@ -192,9 +192,14 @@ expected until an area is opened.
   (the default working list), **Show archived** (a greyed band tagged **Archived**),
   **Only archived**. An archived row is restorable from its menu (**Unarchive**) but
   never openable; **Only archived** with nothing archived says **No archived chats**.
-- **Tabs come back after a restart.** The strip is remembered in the profile; a chat
-  archived or deleted while the app was shut loses its tab, and a deliberately
-  emptied strip stays empty.
+- **Tabs come back after a restart.** The strip is remembered in the profile, in
+  the order you dragged it into; a chat archived or deleted while the app was shut
+  loses its tab, and a deliberately emptied strip stays empty.
+- **Dragging a tab reorders the strip, not the chat list.** Drag sideways across
+  the strip and tabs trade places as the pointer crosses their midpoints; release
+  to keep the order or press Escape to cancel. Pinned tabs reorder among themselves
+  and always lead, so an unpinned tab dropped over them lands at the head of the
+  unpinned band.
 - **A page-started chat** (Analyze note, Send to agent, a review) opens in its own
   tab under its own name rather than taking over the current one.
 - **A chat that will not stop saying it is running.** A live turn is closed by the

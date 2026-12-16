@@ -41,6 +41,8 @@ const SCENARIOS = [
   "edit-escape-exits",
   "edit-is-not-arrange",
   "edit-locked",
+  "zoom-80-no-spill",
+  "zoom-150-stable",
 ];
 
 /**
@@ -66,7 +68,11 @@ function runDriver(): Promise<number> {
       electron,
       [path.join(desktopRoot, "e2e/dashboard-tile.electron.mjs")],
       { cwd: desktopRoot, timeout: 120_000 },
-      (error) => {
+      (error, stdout, stderr) => {
+        if (error) {
+          if (stdout) process.stderr.write(stdout);
+          if (stderr) process.stderr.write(stderr);
+        }
         if (error && typeof error.code !== "number") {
           reject(error);
           return;

@@ -116,6 +116,12 @@ const REPORT = path.join(artifactsDir, "agent-picker-modes.json");
 const MODEL = "rig-model";
 /** A profile name no real install has: the companion runs on its own `profiles/<name>`. */
 const PROBE_PROFILE = "lq-agent-picker-modes";
+/** The choice id the vault's one Hermes agent wears under the multi-Hermes roster. */
+const HERMES_CHOICE = `hermes:${PROBE_PROFILE}`;
+/** That agent's display name: the engine's humanised profile title. */
+const HERMES_NAME = PROBE_PROFILE.replace(/[-_]+/g, " ")
+  .replace(/\b\w/g, (char) => char.toUpperCase())
+  .trim();
 const DEV_URL = process.env.LIFEQUEST_E2E_URL ?? "http://127.0.0.1:5173";
 
 /** Distinct chat titles prove which agent's rail is in front after each switch. */
@@ -149,18 +155,16 @@ const SHOT = {
 /**
  * The wide dock the operator actually drags, drawn wider than the bench display.
  *
- * The divider's own clamp is 70% of the frame (or frame minus nav minus 400px,
- * whichever bites), so the 60rem composer band the labelled chip needs cannot
- * exist in the default 1280px window. The bench display is 1600x1000, so the
- * window is drawn 1760 wide with its leading 160px off the screen: the
- * composer's trailing gutter — everything the wide photographs keep — stays on
- * the visible display.
+ * The divider's own clamp is half of the page+dock workspace (the shipped 50%
+ * ceiling), so the 60rem composer band the labelled chip needs cannot exist in
+ * the default 1280px window — a 2400px window leaves a ~1060px band, enough to
+ * cross the 960px rule. The window keeps its trailing (dock) edge on screen.
  */
-const WIDE_WINDOW = { width: 1760, height: 940, x: -160, y: 0 };
+const WIDE_WINDOW = { width: 2400, height: 940, x: -864, y: 0 };
 /** Composer-band targets for the wide leg, in CSS px. */
 const WIDE_ONE_MARK_BAND = 900;
-const WIDE_NAMED_CHIP_BAND = 1000;
-const WIDE_NAMED_CHIP_WIDE_BAND = 1060;
+const WIDE_NAMED_CHIP_BAND = 980;
+const WIDE_NAMED_CHIP_WIDE_BAND = 1020;
 /** The task's floor for "a wide dock": clear of the 39rem fallback query. */
 const WIDE_BAND_MIN = 640;
 /** The CSS box-sizing thresholds the two modes are drawn against. */
@@ -1299,6 +1303,15 @@ async function main() {
       "the shell after a reload",
       60_000,
     );
+    // The splash is an opaque layer over the studio in `index.html`; it stands
+    // down on its own schedule. Waiting only for the dock's DOM lets a capture
+    // shoot the splash's flat background instead of the picker beneath it.
+    await requireGate(
+      "(() => { const el = document.getElementById('splash'); return !el || el.hasAttribute('hidden') || getComputedStyle(el).display === 'none'; })()",
+      Boolean,
+      "the splash to stand down after a reload",
+      30_000,
+    );
   };
 
   const waitForDockPicker = (label = "the dock's agent picker", mode = null) =>
@@ -1331,15 +1344,34 @@ async function main() {
     const target = path.join(artifactsDir, file);
     let bytes = 0;
     let attempt = 0;
-    for (; attempt < 3; attempt += 1) {
+    for (; attempt < 4; attempt += 1) {
       await settlePaint();
-      let image;
+      let png;
       try {
-        image = rect ? await win.webContents.capturePage(rect) : await win.webContents.capturePage();
+        // Always take the full window and crop in memory. A rect-scoped
+        // `capturePage` can hand back a uniform blank surface for a region of an
+        // off-screen/wider-than-display window on Windows; the full-window
+        // capture paints correctly, so the crop is cut from that instead.
+        const full = await win.webContents.capturePage();
+        if (rect) {
+          const size = full.getSize();
+          const [cw, ch] = win.getContentSize();
+          const sx = cw > 0 ? size.width / cw : 1;
+          const sy = ch > 0 ? size.height / ch : 1;
+          const x = Math.max(0, Math.round(rect.x * sx));
+          const y = Math.max(0, Math.round(rect.y * sy));
+          const width = Math.min(size.width - x, Math.round(rect.width * sx));
+          const height = Math.min(size.height - y, Math.round(rect.height * sy));
+          png =
+            width > 0 && height > 0
+              ? full.crop({ x, y, width, height }).toPNG()
+              : full.toPNG();
+        } else {
+          png = full.toPNG();
+        }
       } catch {
         continue;
       }
-      const png = image.toPNG();
       bytes = png.length;
       fs.writeFileSync(target, png);
       // A non-blank crop of this UI is kilobytes; a uniform fill is hundreds of
@@ -1347,7 +1379,7 @@ async function main() {
       const floor = rect ? 3000 : 20_000;
       if (bytes >= floor) break;
     }
-    return { path: target, bytes, attempts: attempt + 1 };
+    return { path: target, bytes, attempts: Math.min(attempt + 1, 4) };
   };
 
   // ── Theme files: the companion's gesture, then the shipped gate ──────────
@@ -1543,7 +1575,7 @@ async function main() {
       defaultState.size === "default" &&
       defaultState.markCount === 1 &&
       defaultState.trigger !== null &&
-      defaultState.trigger.agent === "hermes" &&
+      defaultState.trigger.agent === HERMES_CHOICE &&
       defaultState.trigger.testid === "agent-picker-trigger" &&
       defaultState.trigger.haspopup === "menu" &&
       defaultState.menuOpen === false &&
@@ -1577,7 +1609,7 @@ async function main() {
   const rowsOk =
     rows.length === 2 &&
     rows.every((row) => row.name.length > 0 && row.blurb.length > 0) &&
-    rows.some((row) => row.agent === "hermes") &&
+    rows.some((row) => row.agent === HERMES_CHOICE) &&
     rows.some((row) => row.agent === "pi") &&
     rows.filter((row) => row.checked).length === 1;
   check(
@@ -1651,7 +1683,7 @@ async function main() {
   );
 
   // Put the world back on Hermes so the named-chip theme has a name to show.
-  const backToHermes = await js(chooseAgentScript("hermes", HERMES_TITLES));
+  const backToHermes = await js(chooseAgentScript(HERMES_CHOICE, HERMES_TITLES));
   measured.switches.push({ roster: "menu", invokes: switchInvokes.slice(-1), result: backToHermes });
 
   // ── 5. theme-names-a-mode ────────────────────────────────────────────────
@@ -1678,7 +1710,7 @@ async function main() {
       namedChipPicker.mode === "named-chip" &&
       namedChipPicker.roster === "menu" &&
       namedChipPicker.labels === "agent" &&
-      namedChipPicker.triggerName === "Hermes" &&
+      namedChipPicker.triggerName === HERMES_NAME &&
       namedChipKept === namedChipFile,
     {
       keep: namedChipKeep,
@@ -2656,7 +2688,7 @@ async function main() {
   ];
   wideDock.namedChip = { widths: namedChipWidths };
   const namedTriggerNamed = namedChipWidths.every(
-    (entry) => entry.triggerName === "Hermes" || entry.triggerName === "Pi",
+    (entry) => entry.triggerName === HERMES_NAME || entry.triggerName === "Pi",
   );
   check(
     "named-chip-stands-in-the-gutter",
@@ -2944,8 +2976,8 @@ async function main() {
   // (the inline leg left Pi); switch to the *other* one so the click is a real
   // one-click, one-invoke switch rather than a no-op on the mark already lit.
   const railActiveBefore = sideRailRead.options.find((row) => row.checked)?.agent ?? null;
-  const railTarget = railActiveBefore === "hermes" ? "pi" : "hermes";
-  const railTargetTitles = railTarget === "hermes" ? HERMES_TITLES : PI_TITLES;
+  const railTarget = railActiveBefore === HERMES_CHOICE ? "pi" : HERMES_CHOICE;
+  const railTargetTitles = railTarget === HERMES_CHOICE ? HERMES_TITLES : PI_TITLES;
   const sideRailInvokesBefore = switchInvokes.length;
   const railSwitch = await js(chooseAgentScript(railTarget, railTargetTitles));
   const sideRailInvokes = switchInvokes.slice(sideRailInvokesBefore);

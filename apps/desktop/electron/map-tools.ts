@@ -320,10 +320,9 @@ async function executeToolInner(
     return executeDatabaseTool(root, actor, name, rec);
   }
 
-  // list_pages, get_page — the operator's page studio, read-only. Page writes
-  // stay on their own Decision-gated path (and are not exposed to the companion
-  // yet); these two tools exist so the companion can see what is already there
-  // before proposing anything that references it.
+  // list_pages, get_page, create_page, update_page — the operator's page studio.
+  // Creates and updates apply directly so the companion can build live canvases
+  // and sandboxed HTML artifacts on the fly and name them in chat.
   if (PAGE_TOOL_DEFS.some((t) => t.name === name)) {
     return executePageTool(root, actor, name, rec);
   }
@@ -1225,7 +1224,7 @@ async function connectedWriteRefusal(
   }
 
   // ── pages ────────────────────────────────────────────────────────────────
-  if (name === "apply_script_block") {
+  if (name === "apply_script_block" || name === "create_page" || name === "update_page") {
     return allow([rec.domainSlug as string | null | undefined]);
   }
 

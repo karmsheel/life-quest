@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
-import { assetRef, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
+import { assetRef, parseAssetRef, readAsset, saveAsset, getAsset } from "./assets.ts";
+import { isDomainLive } from "./domain-databases.ts";
 import {
   actorDisplayName,
   assertEditable,
@@ -45,6 +46,10 @@ const EXT_MIME: Record<string, string> = {
 
 function isDocumentKind(kind: string): kind is DocumentKind {
   return (DOCUMENT_KINDS as readonly string[]).includes(kind);
+}
+
+function lockedAreaError(slug: string): string {
+  return `Area is locked or unavailable: ${slug}`;
 }
 
 function doctrineMatter(title: string, locked: boolean, updatedAt: string) {
@@ -127,6 +132,9 @@ export async function getDocument(
     if (!isDocumentKind(kind)) {
       return { ok: false, error: `Invalid document kind: ${kind}` };
     }
+    if (!(await isDomainLive(rootPath, slug))) {
+      return { ok: false, error: lockedAreaError(slug) };
+    }
     const paths = vaultPaths(rootPath);
     const filePath = paths.documentMd(slug, kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
@@ -155,6 +163,9 @@ export async function saveDocument(
   try {
     if (!isDocumentKind(kind)) {
       return { ok: false, error: `Invalid document kind: ${kind}` };
+    }
+    if (!(await isDomainLive(rootPath, slug))) {
+      return { ok: false, error: lockedAreaError(slug) };
     }
     const paths = vaultPaths(rootPath);
     const filePath = paths.documentMd(slug, kind);
@@ -214,6 +225,9 @@ export async function setDocumentLocked(
     if (actor.type !== "user") {
       return { ok: false, error: "Only the user can lock or unlock documents" };
     }
+    if (!(await isDomainLive(rootPath, slug))) {
+      return { ok: false, error: lockedAreaError(slug) };
+    }
     const paths = vaultPaths(rootPath);
     const filePath = paths.documentMd(slug, kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
@@ -271,13 +285,8 @@ export async function saveDocumentMedia(
       return { ok: false, error: "Image is larger than 8 MB" };
     }
     const paths = vaultPaths(rootPath);
-    try {
-      await fs.access(paths.domainJson(slug));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-        return { ok: false, error: `Domain not found: ${slug}` };
-      }
-      throw e;
+    if (!(await isDomainLive(rootPath, slug))) {
+      return { ok: false, error: lockedAreaError(slug) };
     }
     // The picture lands in the one asset store and the markdown cites its
     // reference. The store sniffs the bytes, so the declared mime is a hint
@@ -306,6 +315,13 @@ export async function readDocumentMedia(
     if (assetId) {
       const asset = await readAsset(rootPath, assetId);
       if (!asset.ok) return { ok: false, error: asset.error };
+      const meta = await getAsset(rootPath, assetId);
+      if (!meta.ok) return { ok: false, error: meta.error };
+      for (const areaSlug of meta.value.areaSlugs) {
+        if (!(await isDomainLive(rootPath, areaSlug))) {
+          return { ok: false, error: `Media not found: ${relPath}` };
+        }
+      }
       if (!asset.value.mime.startsWith("image/")) {
         return { ok: false, error: `Unsupported image type: ${asset.value.mime}` };
       }
@@ -313,6 +329,9 @@ export async function readDocumentMedia(
     }
     if (!DOCUMENT_MEDIA_REL.test(relPath)) {
       return { ok: false, error: `Invalid media path: ${relPath}` };
+    }
+    if (!(await isDomainLive(rootPath, slug))) {
+      return { ok: false, error: lockedAreaError(slug) };
     }
     const name = relPath.slice("media/".length);
     const ext = name.split(".").pop()?.toLowerCase() ?? "";

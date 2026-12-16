@@ -611,7 +611,7 @@ export default function DataPage() {
     <div className="page-content data-studio" data-view-mode={prefs.viewMode}>
       <header className="data-studio__header">
         <div className="data-studio__headline">
-          <WingEyebrow page="Data" />
+          <WingEyebrow page="Databases" />
           <h1 className="data-studio__title">Databases</h1>
           <p className="data-studio__lead">{subtitle}</p>
         </div>

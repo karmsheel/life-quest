@@ -14,8 +14,36 @@ import type {
   TurnAttachment,
 } from "../companion-client.ts";
 
-/** Which companion the studio is talking to. */
+/** Which companion engine the studio is talking to. */
 export type HarnessId = "hermes" | "pi";
+
+/**
+ * One choice in the agent switcher.
+ *
+ * `HarnessId` names the ENGINE and nothing else, which is all the transport and
+ * the status bus need. A switcher row is a choice, and a vault may hold several
+ * Hermes agents: `hermes:<profile>` names one of them, so two agents on the same
+ * engine are two rows rather than one row with a hidden second identity. A bare
+ * `hermes` is the vault's active agent, the shape every earlier caller used.
+ */
+export type AgentChoiceId = "pi" | "hermes" | `hermes:${string}`;
+
+/** The engine behind a choice. */
+export function engineOfChoice(id: AgentChoiceId): HarnessId {
+  return id === "pi" ? "pi" : "hermes";
+}
+
+/** The Hermes profile a choice names, or null when it names none. */
+export function profileOfChoice(id: AgentChoiceId): string | null {
+  if (!id.startsWith("hermes:")) return null;
+  const profile = id.slice("hermes:".length).trim();
+  return profile === "" ? null : profile;
+}
+
+/** The choice that names one Hermes profile. */
+export function choiceOfProfile(profile: string): AgentChoiceId {
+  return `hermes:${profile}`;
+}
 
 /** A companion that is up and can take a turn. */
 export type HarnessReady = {
@@ -147,7 +175,13 @@ export type HarnessTurnCapabilities = {
 
 /** What a harness picker shows. */
 export type HarnessSummary = {
-  id: HarnessId;
+  /**
+   * The CHOICE this row stands for, not the engine: a vault with two Hermes
+   * agents lists `hermes:<profile>` twice. The engine is derived
+   * (`engineOfChoice`), which is what keeps `"hermes"` — the engine-level id
+   * every earlier caller sends — still meaning "the vault's active agent".
+   */
+  id: AgentChoiceId;
   name: string;
   /** "Built in" or "External sidekick", for the picker's second line. */
   blurb: string;
@@ -155,6 +189,16 @@ export type HarnessSummary = {
   active: boolean;
   /** Which mark the switcher draws; unknown ids fall back to their initial. */
   icon: string;
+  /**
+   * The Hermes profile this row is, when it is one agent rather than an engine.
+   * Absent before a vault exists, where the rows are the two engines themselves.
+   */
+  profile?: string;
+  /**
+   * The face Hermes Desktop gives this profile, as a small PNG `data:` URL.
+   * Null or absent means the row draws its mark instead.
+   */
+  avatarDataUrl?: string | null;
   /** What the dock may render for this harness (see HarnessTurnCapabilities). */
   capabilities: HarnessTurnCapabilities;
 };

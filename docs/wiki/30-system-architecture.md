@@ -72,7 +72,10 @@ At runtime there are two directories, and keeping them apart is a product rule:
   implementations and publishes status changes; and **the MCP doors**, started when
   a vault opens and rebound when another opens.
 - **The stores** — images, chat attachments, onboarding, the companion brief — each
-  an engine in vault-core with a thin main-side path.
+  an engine in vault-core with a thin main-side path. The companion brief is the one
+  store with three writers (the companion's tool, the operator's dismissal, and the
+  card's read, whose expiry pass writes back), so its load-change-write runs behind
+  one lock per vault rather than trusting the atomic rename.
 - **The updater** (launch check, hourly watch, install on request) and **the FX
   refresh loop** (an hourly USD→ZAR read while a vault is open).
 

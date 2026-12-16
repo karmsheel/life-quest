@@ -29,6 +29,8 @@ import {
 import { invalidateDecisionList } from "./decision-list-cache.js";
 import * as companion from "./companion.js";
 import * as harness from "./harness/facade.js";
+import type { AgentChoiceId } from "./harness/types.js";
+import { isSafeProfileName } from "./companion-profile.js";
 import {
   clearPiKey,
   hasPiKey,
@@ -85,7 +87,14 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.setName("LifeQuest");
-if (process.platform === "win32") {
+// Only the installed app may claim the product AUMID. Windows auto-registers a
+// Start Menu shortcut for any explicit AppUserModelID an unpackaged exe sets,
+// so a dev run (`npm run dev`, a worktree rig) writes an `Electron.lnk` — AUMID
+// `com.lifequest.desktop`, target that checkout's own `node_modules/electron.exe`.
+// The shell then resolves the packaged window's taskbar button through that
+// stale shortcut: its target is gone with the worktree, so Explorer draws the
+// generic application glyph and ignores the icon the window itself carries.
+if (process.platform === "win32" && app.isPackaged) {
   app.setAppUserModelId("com.lifequest.desktop");
 }
 const isDev = !app.isPackaged;
@@ -576,6 +585,10 @@ function installContentGuards(win: BrowserWindow): void {
 
   contents.on("will-frame-navigate", (details) => {
     if (details.isMainFrame && isAppDocumentUrl(details.url)) return;
+    // Sandboxed HTML artifact iframes use `srcdoc` (`about:srcdoc`) with
+    // `sandbox="allow-scripts"` (never `allow-same-origin`) and a strict CSP
+    // that blocks all network access. Every other subframe URL stays denied.
+    if (!details.isMainFrame && details.url === "about:srcdoc") return;
     details.preventDefault();
   });
 
@@ -784,6 +797,23 @@ function startCompanionHarnessBroadcast(): void {
   });
 }
 
+/**
+ * An agent choice from the renderer, narrowed at the bridge.
+ *
+ * `pi` and a bare `hermes` are the two engines; `hermes:<profile>` names one of
+ * the vault's agents and is passed through. Anything else — `hermes:` with no
+ * name, a value with a slash, a number — is refused as Pi, because the id is
+ * about to become a profile lookup and a malformed one must not reach it.
+ */
+function asAgentChoice(id: unknown): AgentChoiceId {
+  if (id === "hermes") return "hermes";
+  if (typeof id === "string" && id.startsWith("hermes:")) {
+    const profile = id.slice("hermes:".length).trim();
+    if (isSafeProfileName(profile)) return `hermes:${profile}`;
+  }
+  return "pi";
+}
+
 function registerIpcHandlers() {
   ipcMain.handle("vault:create", (_e, rootPath: string, name?: string) =>
     vault.vaultCreate(rootPath, name),
@@ -932,8 +962,8 @@ function registerIpcHandlers() {
   // KAR-60 pages and pins
   ipcMain.handle("page:list", (_e, domainSlug: string | null) => vault.pageList(domainSlug));
   ipcMain.handle("page:get", (_e, slug: string, pageId: string) => vault.pageGet(slug, pageId));
-  ipcMain.handle("page:create", (_e, slug: string, input: { title: string }) => vault.pageCreate(slug, input));
-  ipcMain.handle("page:update", (_e, slug: string, pageId: string, input: { title?: string; blocks?: Parameters<typeof vault.pageUpdate>[2]["blocks"] }) => vault.pageUpdate(slug, pageId, input));
+  ipcMain.handle("page:create", (_e, slug: string, input: Parameters<typeof vault.pageCreate>[1]) => vault.pageCreate(slug, input));
+  ipcMain.handle("page:update", (_e, slug: string, pageId: string, input: Parameters<typeof vault.pageUpdate>[2]) => vault.pageUpdate(slug, pageId, input));
   ipcMain.handle("page:delete", (_e, slug: string, pageId: string) => vault.pageDelete(slug, pageId));
   // KAR-56 script blocks
   ipcMain.handle("script:apply", (_e, input: { domainSlug: string; pageId: string; blockId?: string; name: string; source: string }) => vault.scriptApply(input));
@@ -1136,6 +1166,11 @@ function registerIpcHandlers() {
     (_e, input: Parameters<typeof vault.agentsHire>[0]) =>
       vault.agentsHire(input),
   );
+  ipcMain.handle(
+    "agents:update",
+    (_e, id: string, patch: Parameters<typeof vault.agentsUpdate>[1]) =>
+      vault.agentsUpdate(id, patch),
+  );
   ipcMain.handle("agents:dismiss", (_e, id: string) =>
     vault.agentsDismiss(id),
   );
@@ -1182,6 +1217,27 @@ function registerIpcHandlers() {
       vault.hermesChatCall(messages),
   );
   ipcMain.handle("hermes:scanAgents", () => vault.hermesScanAgentsCall());
+  // The local Hermes Desktop agents: every profile this machine has, with the
+  // vaults each one already works on and the face it wears in Desktop. Separate
+  // from `hermes:scanAgents` (which speaks to a gateway): this reads the disk, so
+  // it answers on a machine that has never had a gateway key.
+  ipcMain.handle("hermes:discoverProfiles", () =>
+    vaultAgents.discoverHermesProfiles(),
+  );
+  // One profile's avatar, on demand, for a row that did not arrive with one.
+  ipcMain.handle("hermes:profileAvatar", async (_e, profile: string) => {
+    try {
+      const value = await vaultAgents.hermesProfileAvatarDataUrl(
+        typeof profile === "string" ? profile : "",
+      );
+      return { ok: true as const, value };
+    } catch (e) {
+      return {
+        ok: false as const,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  });
   ipcMain.handle(
     "hermes:chatTools",
     (
@@ -1231,8 +1287,14 @@ function registerIpcHandlers() {
   // Which companion the studio talks to. Two, not a plugin system: the picker
   // is a choice between the built-in companion and the external sidekick.
   ipcMain.handle("companion:harnesses", () => harness.harnessSummaries());
+  /*
+   * A choice, not an engine: `hermes:<profile>` names one of the vault's agents,
+   * a bare `hermes` still means "the vault's active agent", and `pi` is the
+   * built-in companion. Anything else is refused as Pi rather than trusted — the
+   * bridge is the one boundary where an id becomes a profile lookup.
+   */
   ipcMain.handle("companion:useHarness", (_e, id: string) =>
-    harness.useHarness(id === "hermes" ? "hermes" : "pi"),
+    harness.useHarness(asAgentChoice(id)),
   );
   /*
    * The switch made from the studio itself. It answers at once instead of
@@ -1241,7 +1303,7 @@ function registerIpcHandlers() {
    * running and reports on `companion:statusChanged`, tagged with its agent.
    */
   ipcMain.handle("companion:switchHarness", (_e, id: string) =>
-    harness.switchHarness(id === "hermes" ? "hermes" : "pi"),
+    harness.switchHarness(asAgentChoice(id)),
   );
   // The agents in this vault. Which companion the open vault runs on, and which
   // Hermes agent it has (if any), belongs to the vault; the setup screen keeps
@@ -1271,8 +1333,15 @@ function registerIpcHandlers() {
       return res;
     },
   );
-  ipcMain.handle("vaultAgents:removeHermes", () =>
-    vaultAgents.removeHermesAgentFromVault(),
+  /*
+   * With a profile, only that agent leaves this vault's roster; without one,
+   * every Hermes agent does and the vault falls back to Pi — the behaviour
+   * Settings has had since the single-agent picker.
+   */
+  ipcMain.handle("vaultAgents:removeHermes", (_e, profile?: string) =>
+    vaultAgents.removeHermesAgentFromVault(
+      typeof profile === "string" && profile.trim() ? profile.trim() : undefined,
+    ),
   );
   // The built-in companion's endpoint. The key is write-only: it goes to OS
   // secure storage and never travels back to the renderer.

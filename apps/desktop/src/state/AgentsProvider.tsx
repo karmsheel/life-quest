@@ -12,7 +12,7 @@ import type { AgentScope } from "@lifequest/vault-core/pure";
 import { useCompanion } from "@/state/CompanionProvider";
 import { useVault } from "@/state/VaultProvider";
 import { useActiveDomain } from "@/components/shell/useActiveDomain";
-import type { HarnessId, HarnessSummary } from "@/vite-env";
+import type { AgentChoiceId, HarnessSummary } from "@/vite-env";
 
 /**
  * One agent, as the switcher and Settings see it.
@@ -35,7 +35,7 @@ type AgentsContextValue = {
   visibleAgents: AgentEntry[];
   activeDomainSlug: string | null;
   /** The agent this domain auto-selects, if any. */
-  domainDefault: HarnessId | null;
+  domainDefault: AgentChoiceId | null;
   /** Save the whole scope list. */
   setScopes: (scopes: AgentScope[]) => Promise<void>;
   saving: boolean;
@@ -51,6 +51,7 @@ export function AgentsProvider({ children }: { children: ReactNode }) {
   const {
     harnesses,
     harness,
+    activeAgentId,
     switching,
     switchHarness: useHarness,
   } = useCompanion();
@@ -70,7 +71,20 @@ export function AgentsProvider({ children }: { children: ReactNode }) {
   const agents = useMemo<AgentEntry[]>(() => {
     const known = Array.isArray(harnesses) ? harnesses : [];
     return known.map((entry) => {
-      const scope = scopes.find((row) => row.agentId === entry.id);
+      /**
+       * A row's scope, by the id the operator saved it under.
+       *
+       * The sets were chosen when a vault had at most one Hermes agent, and the
+       * rows now name a profile (`hermes:coder`). A row whose own id has no
+       * scope, but whose engine does, keeps the engine's rule — otherwise
+       * adding a second agent would silently drop every "shown in"/"default in"
+       * choice already made for Hermes.
+       */
+      const scope =
+        scopes.find((row) => row.agentId === entry.id) ??
+        (entry.id.startsWith("hermes:")
+          ? scopes.find((row) => row.agentId === "hermes")
+          : undefined);
       const domains = scope?.domains ?? [];
       const visible =
         slug === null
@@ -90,7 +104,18 @@ export function AgentsProvider({ children }: { children: ReactNode }) {
     [agents],
   );
 
-  const domainDefault = useMemo<HarnessId | null>(() => {
+  /**
+   * The agent answering now: the exact choice when one is known, the engine
+   * before the first list read.
+   *
+   * The two effects below ask "is the agent in front the right one for this
+   * area?". With two Hermes agents in a vault an engine is not an answer to
+   * that — `hermes:brook` is scoped away from Career while `hermes:coder` is
+   * its default — so the comparison is made on the choice.
+   */
+  const currentAgent: AgentChoiceId | null = activeAgentId ?? harness;
+
+  const domainDefault = useMemo<AgentChoiceId | null>(() => {
     if (!slug) return null;
     return agents.find((agent) => agent.defaultFor.includes(slug))?.id ?? null;
   }, [agents, slug]);
@@ -117,15 +142,18 @@ export function AgentsProvider({ children }: { children: ReactNode }) {
     const changed = lastDomain.current !== slug;
     lastDomain.current = slug;
     if (!changed) return;
-    if (!domainDefault || domainDefault === harness) return;
+    if (!domainDefault || domainDefault === currentAgent) return;
     if (!visibleAgents.some((agent) => agent.id === domainDefault)) return;
     void useHarness(domainDefault);
-  }, [slug, harness, harnesses, domainDefault, visibleAgents, useHarness, switching]);
+  }, [slug, harness, harnesses, domainDefault, currentAgent, visibleAgents, useHarness, switching]);
 
   /**
    * An agent scoped away from the current domain is not left answering in it:
    * the switcher would show nothing active while its replies kept arriving.
    * The domain default wins, then the main agent (Pi), then whatever is offered.
+   *
+   * "Answering" is the exact choice, not the engine: a vault with two Hermes
+   * agents is not answered by whichever of them the engine flag happens to name.
    */
   useEffect(() => {
     if (!harness || visibleAgents.length === 0) return;
@@ -136,13 +164,13 @@ export function AgentsProvider({ children }: { children: ReactNode }) {
     // onto the vault that was just opened — which is exactly how a Pi-only
     // Alpha switch used to rewrite Beta's Hermes binding to Pi.
     if (switching) return;
-    if (visibleAgents.some((agent) => agent.active)) return;
+    if (visibleAgents.some((agent) => agent.active || agent.id === currentAgent)) return;
     const next =
       (domainDefault && visibleAgents.find((agent) => agent.id === domainDefault)?.id) ||
       visibleAgents.find((agent) => agent.id === "pi")?.id ||
       visibleAgents[0]!.id;
-    if (next !== harness) void useHarness(next);
-  }, [harness, visibleAgents, domainDefault, useHarness, switching]);
+    if (next !== currentAgent) void useHarness(next);
+  }, [harness, currentAgent, visibleAgents, domainDefault, useHarness, switching]);
 
   const setScopes = useCallback(
     async (next: AgentScope[]) => {

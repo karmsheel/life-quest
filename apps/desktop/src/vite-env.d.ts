@@ -135,6 +135,15 @@ type RecentVaultEntry = {
 
 type HarnessId = "hermes" | "pi";
 
+/**
+ * One choice in the agent switcher.
+ *
+ * `HarnessId` is the engine; a vault may hold several Hermes agents, and
+ * `hermes:<profile>` names one of them. A bare `hermes` is the vault's active
+ * agent — the id every earlier caller sends.
+ */
+type AgentChoiceId = "pi" | "hermes" | `hermes:${string}`;
+
 /** One file in the app profile's `themes/` directory, as main read it. */
 type ThemeFileEntry =
   | { file: string; raw: string; mtime: number }
@@ -231,13 +240,18 @@ type HarnessTurnCapabilities = {
 
 /** One companion the picker offers. */
 type HarnessSummary = {
-  id: HarnessId;
+  /** The CHOICE this row is: `hermes:<profile>` names one of the vault's agents. */
+  id: AgentChoiceId;
   name: string;
   blurb: string;
   kind: "external" | "embedded";
   active: boolean;
   /** Which mark the switcher draws. */
   icon: string;
+  /** The Hermes profile this row is, when it is one agent rather than an engine. */
+  profile?: string;
+  /** Its Hermes Desktop face as a small PNG data URL; null/absent = draw the mark. */
+  avatarDataUrl?: string | null;
   capabilities: HarnessTurnCapabilities;
 };
 
@@ -260,6 +274,8 @@ type CompanionProfileInfo = {
   hasConfig: boolean;
   hasSoul: boolean;
   hasEnv: boolean;
+  /** Whether the profile carries an avatar picture in its `assets/`. */
+  hasAvatar: boolean;
 };
 
 type CompanionProfilesResult = {
@@ -270,11 +286,17 @@ type CompanionProfilesResult = {
 
 /**
  * Which agent a vault runs on. A vault is the profile that is loaded, so its
- * companion choice and its Hermes agent are the vault's, never the app's.
+ * companion choice and its Hermes agents are the vault's, never the app's.
  */
 export type VaultAgentBinding = {
   harness: HarnessId;
+  /** The Hermes agent answering right now; null while the vault has none. */
   hermesProfile: string | null;
+  /**
+   * Every Hermes agent this vault holds. Absent when it holds at most one, so a
+   * single-agent vault keeps the record the app has always written.
+   */
+  hermesProfiles?: string[];
 };
 
 /**
@@ -289,6 +311,10 @@ export type VaultAgentProfile = {
   hasSoul: boolean;
   hasConfig: boolean;
   usedBy: { vaultId: string; vaultName: string }[];
+  /** Whether Hermes Desktop has a picture for this profile. */
+  hasAvatar: boolean;
+  /** That picture as a small PNG data URL, or null when it has none. */
+  avatarDataUrl: string | null;
 };
 
 /** Settings → Agents in this vault, in one read. */
@@ -680,7 +706,17 @@ type LifequestApi = {
     name: string;
     roleLabel?: string | null;
     domainSlug?: string | null;
+    domainSlugs?: string[];
   }) => Promise<Result<AgentHire>>;
+  agentsUpdate: (
+    id: string,
+    patch: {
+      name?: string;
+      roleLabel?: string | null;
+      domainSlug?: string | null;
+      domainSlugs?: string[];
+    },
+  ) => Promise<Result<AgentHire>>;
   agentsDismiss: (id: string) => Promise<Result<AgentHire>>;
   settingsUpdate: (
     patch: Partial<VaultSettings>,
@@ -710,6 +746,8 @@ type LifequestApi = {
     hire?: { id: string; name: string },
   ) => Promise<Result<{ content: string }>>;
   hermesScanAgents: () => Promise<Result<{ id: string; name: string }[]>>;
+  hermesDiscoverProfiles: () => Promise<Result<VaultAgentProfile[]>>;
+  hermesProfileAvatar: (profile: string) => Promise<Result<string | null>>;
   mcpGetUrl: () => Promise<string>;
   mcpGetError: () => Promise<string | null>;
   mcpGetDoors: () => Promise<McpDoors>;
@@ -752,13 +790,13 @@ type LifequestApi = {
    * that agent's own words. The agent scoping rules use it; a switch from the
    * open studio uses `companionSwitchHarness` instead.
    */
-  companionUseHarness: (id: HarnessId) => Promise<CompanionStatus>;
+  companionUseHarness: (id: AgentChoiceId) => Promise<CompanionStatus>;
   /**
    * The switch made from the open studio. Answers at once with what is already
    * known about the target (or a `switching` status); the target's ensure lands
    * later on `onCompanionStatusChanged`.
    */
-  companionSwitchHarness: (id: HarnessId) => Promise<CompanionStatus>;
+  companionSwitchHarness: (id: AgentChoiceId) => Promise<CompanionStatus>;
   /**
    * The agents in this vault: which companion it runs on, whether it has a
    * Hermes agent, and the profiles the operator could reuse.
@@ -772,8 +810,10 @@ type LifequestApi = {
   vaultAgentsAddHermes: (
     input: VaultAgentAddInput,
   ) => Promise<Result<VaultAgentBinding>>;
-  /** Remove the vault's Hermes agent; the vault falls back to Pi. */
-  vaultAgentsRemoveHermes: () => Promise<Result<VaultAgentBinding>>;
+  /** Remove one named Hermes profile from the vault, or all when omitted. */
+  vaultAgentsRemoveHermes: (
+    profile?: string,
+  ) => Promise<Result<VaultAgentBinding>>;
   /**
    * The open vault's agent changed after its binding was applied, or because
    * the operator switched. Distinguish it from the status push: the harness id
@@ -1262,11 +1302,19 @@ type LifequestApi = {
   // KAR-60 pages and pins
   pageList: (domainSlug: string | null) => Promise<Result<PageListEntry[]>>;
   pageGet: (slug: string, pageId: string) => Promise<Result<PageRecord>>;
-  pageCreate: (slug: string, input: { title: string }) => Promise<Result<PageRecord>>;
-  pageUpdate: (slug: string, pageId: string, input: {
-    title?: string;
-    blocks?: PageBlock[];
-  }) => Promise<Result<PageWriteResult>>;
+  pageCreate: (
+    slug: string,
+    input: { title: string; blocks?: PageBlock[]; icon?: string | null },
+  ) => Promise<Result<PageRecord>>;
+  pageUpdate: (
+    slug: string,
+    pageId: string,
+    input: {
+      title?: string;
+      blocks?: PageBlock[];
+      icon?: string | null;
+    },
+  ) => Promise<Result<PageWriteResult>>;
   pageDelete: (slug: string, pageId: string) => Promise<Result<{ id: string }>>;
   // KAR-56 script blocks
   scriptApply: (input: {
@@ -1444,6 +1492,7 @@ declare global {
 }
 
 export type {
+  AgentChoiceId,
   ChatStreamEvent,
   HarnessTurnCapabilities,
   TranscriptEntry,

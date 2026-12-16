@@ -17,6 +17,8 @@
  *     opening on the adapter form, which is the form that used to sit on the page.
  *   - `?case=kit` — a `finance:` database, whose badge is `Kit`.
  *   - `?case=empty` — zero columns, which is the sheet's own empty state.
+ *   - `?case=many` — 60 rows, enough to run past the pane so the sheet has to
+ *     reach the page's bottom edge and scroll its rows inside the card.
  *
  * ── How this can fail (written before the assertions) ─────────────────────────
  *
@@ -146,6 +148,19 @@ const FIXTURE_ROWS: DatabaseRow[] = [
   row("r5", {}),
 ];
 
+/**
+ * The tall case: sixty rows cycling through the five fixtures, so the sheet is
+ * taller than any window and has to stop at the page's bottom edge with a
+ * scroll box for the rest.
+ */
+const NEXT_FIXTURE_ROWS: DatabaseRow[] =
+  CASE === "many"
+    ? Array.from({ length: 60 }, (_, index) => {
+        const source = FIXTURE_ROWS[index % FIXTURE_ROWS.length]!;
+        return row(`many-${index + 1}`, { ...source.cells });
+      })
+    : FIXTURE_ROWS;
+
 function baseMeta(): DatabaseMeta {
   const local = CASE === "local";
   const empty = CASE === "empty";
@@ -171,7 +186,7 @@ function baseMeta(): DatabaseMeta {
 /** What the stub serves: a modelled write replaces these, as main would. */
 const state = {
   meta: baseMeta(),
-  rows: (CASE === "empty" ? [] : FIXTURE_ROWS).map((entry) => ({
+  rows: (CASE === "empty" ? [] : NEXT_FIXTURE_ROWS).map((entry) => ({
     ...entry,
     cells: { ...entry.cells },
   })),

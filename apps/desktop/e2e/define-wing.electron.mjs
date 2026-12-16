@@ -51,7 +51,7 @@ const SIZE = { width: 1280, height: 900 };
 /** The wings the rail must carry, in order — the rename's whole point. */
 const WING_TABS = ["Home", "Define", "Plan", "Act", "Review"];
 /** The wing rails, as the operator sees them. */
-const HOME_RAIL = ["Dashboard", "Data", "Pages", "Documents", "Agents", "Library"];
+const HOME_RAIL = ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"];
 const DEFINE_RAIL = ["Dream", "Vision", "Ideal State"];
 /** Dream keeps three of the four doctrine cards; Vision carries the fourth. */
 const DREAM_CARDS = ["Beliefs & Premise", "Purpose", "Strategy (How)"];

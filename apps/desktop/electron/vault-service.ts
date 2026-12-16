@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { hermesRoot, listHermesProfiles } from "./companion-profile.ts";
 import {
   amendDecision,
   applyScriptBlock,
@@ -112,6 +114,7 @@ import {
   unlockDomain,
   unlockReview,
   updateConnectedAgent,
+  updateAgent,
   updateDomain,
   updateIdealState,
   updateImage,
@@ -1592,14 +1595,25 @@ export async function pageGet(slug: string, pageId: string): Promise<Result<impo
   return withVaultRead((root) => getPage(root, slug, pageId));
 }
 
-export async function pageCreate(slug: string, input: { title: string }): Promise<Result<import("@lifequest/vault-core").PageRecord>> {
+export async function pageCreate(
+  slug: string,
+  input: {
+    title: string;
+    blocks?: import("@lifequest/vault-core").PageBlock[];
+    icon?: string | null;
+  },
+): Promise<Result<import("@lifequest/vault-core").PageRecord>> {
   return withVault((root) => createPage(root, slug, input));
 }
 
 export async function pageUpdate(
   slug: string,
   pageId: string,
-  input: { title?: string; blocks?: import("@lifequest/vault-core").PageBlock[] },
+  input: {
+    title?: string;
+    blocks?: import("@lifequest/vault-core").PageBlock[];
+    icon?: string | null;
+  },
 ): Promise<Result<import("@lifequest/vault-core").PageWriteResult>> {
   return withVault((root) => updatePage(root, slug, pageId, input, USER_ACTOR));
 }
@@ -2113,6 +2127,8 @@ export async function agentsHire(input: {
   name: string;
   roleLabel?: string | null;
   domainSlug?: string | null;
+  /** Every area this agent works in; `domainSlug` is kept as its first entry. */
+  domainSlugs?: string[];
 }): Promise<Result<AgentHire>> {
   return withVault((root) =>
     hireAgent(root, {
@@ -2120,8 +2136,27 @@ export async function agentsHire(input: {
       name: input.name,
       roleLabel: input.roleLabel ?? null,
       domainSlug: input.domainSlug ?? null,
+      ...(Array.isArray(input.domainSlugs) ? { domainSlugs: input.domainSlugs } : {}),
     }),
   );
+}
+
+/**
+ * Change one hire's name, role label or areas.
+ *
+ * A direct operator write, like hiring: the roster is the operator's own desk,
+ * and renaming an agent or moving it to other areas does not need a Decision.
+ */
+export async function agentsUpdate(
+  id: string,
+  patch: {
+    name?: string;
+    roleLabel?: string | null;
+    domainSlug?: string | null;
+    domainSlugs?: string[];
+  },
+): Promise<Result<AgentHire>> {
+  return withVault((root) => updateAgent(root, typeof id === "string" ? id : "", patch));
 }
 
 export async function agentsDismiss(id: string): Promise<Result<AgentHire>> {
@@ -2282,8 +2317,19 @@ export async function hermesScanAgentsCall(): Promise<
   Result<{ id: string; name: string }[]>
 > {
   const creds = await loadHermesCreds();
-  if (!creds.ok) return creds;
-  return hermesScanAgents(creds.value.baseUrl, creds.value.apiKey);
+  if (creds.ok) return hermesScanAgents(creds.value.baseUrl, creds.value.apiKey);
+  // No legacy gateway key or endpoint. A Hermes DESKTOP install is the other way
+  // an operator has agents, and its profiles ARE its agents — so the scan falls
+  // back to this machine's own profiles rather than answering "Hermes API key is
+  // not set", which reads as a broken app on a machine that is working fine.
+  const usable = (
+    await listHermesProfiles(hermesRoot(process.env, os.homedir()))
+  ).filter((profile) => profile.hasConfig || profile.hasSoul);
+  if (usable.length === 0) return creds;
+  return {
+    ok: true,
+    value: usable.map((profile) => ({ id: profile.name, name: profile.name })),
+  };
 }
 
 export async function mapGetState(): Promise<Result<MapStoreState>> {

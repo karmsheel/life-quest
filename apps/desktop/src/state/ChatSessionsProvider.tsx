@@ -39,6 +39,7 @@ import {
 import { useOptionalCompanion } from "@/state/CompanionProvider";
 import { useVault } from "@/state/VaultProvider";
 import type {
+  AgentChoiceId,
   ChatStreamEvent,
   CompanionRuntimeOverride,
   CompanionStreamFrame,
@@ -442,6 +443,15 @@ type ChatSessionsContextValue = {
    */
   resumeChat: (id: string) => Promise<void>;
   closeTab: (id: string) => void;
+  /**
+   * Move the strip's tabs into the drawn order the operator dropped them in.
+   *
+   * The ids are the strip's own tabs (pinned first, then the open unpinned
+   * tabs); unknown or repeated ids are ignored and any tab the caller left out
+   * keeps its place at the end. Pinned chats become explicit tabs in the
+   * working set, so their order is remembered beside the rest of the strip.
+   */
+  reorderTabs: (orderedIds: readonly string[]) => void;
   patchSession: (id: string, patch: CompanionSessionPatch) => Promise<boolean>;
   deleteChat: (id: string) => Promise<void>;
   sendMessage: (id: string, text: string) => Promise<void>;
@@ -829,7 +839,16 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // refusal, which the main process sends while a vault switch repoints the
       // companion. Anything else is the agent's own answer.
       if (isCompanionSwitching(listed.error)) return null;
-      if (agent && switchingRef.current === agent) return null;
+      // A switch is a CHOICE — `hermes:coder` — while this read names an engine.
+      // They are the same agent when the choice starts that engine, which is
+      // what the mark was always asking.
+      const switchingEngine =
+        switchingRef.current === null
+          ? null
+          : switchingRef.current === "pi"
+            ? "pi"
+            : "hermes";
+      if (agent && switchingEngine === agent) return null;
       setListError(listed.error);
       return null;
     }
@@ -877,7 +896,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const switching = companion?.switching ?? null;
   const harnessRef = useRef<HarnessId | null>(harness);
   harnessRef.current = harness;
-  const switchingRef = useRef<HarnessId | null>(switching);
+  const switchingRef = useRef<AgentChoiceId | null>(switching);
   switchingRef.current = switching;
   /**
    * Which agent's store this is. Bumped on every switch so a list read that was
@@ -1877,6 +1896,37 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     },
     [closeTab, newChat, visibleTabsNow],
   );
+
+  /**
+   * Move the tabs into the order a drag left them in.
+   *
+   * `openTabs` is both the working set and the order the unpinned band draws
+   * in; the pinned band draws in this same order among its own pins. Giving
+   * the whole drawn strip here therefore moves either band (and keeps the
+   * pins in front, because the caller hands them first). Writing every visible
+   * tab into `openTabs` is what remembers a dragged pin's place across a
+   * restart — the persistence effect stores this array as-is.
+   */
+  const reorderTabs = useCallback((orderedIds: readonly string[]) => {
+    const current = visibleTabOrder(sessionsRef.current, openTabsRef.current);
+    if (current.length === 0) return;
+    const shown = new Set(current);
+    const seen = new Set<string>();
+    const next: string[] = [];
+    for (const id of orderedIds) {
+      if (!shown.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      next.push(id);
+    }
+    for (const id of current) {
+      if (!seen.has(id)) next.push(id);
+    }
+    if (next.length === current.length && next.every((id, index) => id === current[index])) {
+      return;
+    }
+    openTabsRef.current = next;
+    setOpenTabs(next);
+  }, []);
 
   const deleteChat = useCallback(
     async (id: string) => {
@@ -2896,6 +2946,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       resumeChat,
       newChat,
       closeTab,
+      reorderTabs,
       patchSession,
       deleteChat,
       sendMessage,
@@ -2932,6 +2983,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       openChat,
       openChatInNewTab,
       openTabs,
+      reorderTabs,
       pinnedTabIds,
       tabIds,
       sessionIcons,

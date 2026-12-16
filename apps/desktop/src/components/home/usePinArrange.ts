@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Pin } from "@lifequest/vault-core";
 import { insertionIndex, movePin, rowTarget, type SlotRect } from "@/components/home/pin-order";
 import { cardNameIn } from "@/components/home/card-name";
+import { effectiveZoom } from "@/lib/page-zoom";
 
 /** How far into the scrollport's edge a drag starts scrolling the board. */
 const AUTOSCROLL_BAND_PX = 56;
@@ -42,6 +43,7 @@ function scrollParentOf(start: HTMLElement | null): HTMLElement | null {
  * where it is going.
  */
 function layoutBox(card: HTMLElement): SlotRect {
+  const zoom = effectiveZoom(card);
   const rect = card.getBoundingClientRect();
   let tx = 0;
   let ty = 0;
@@ -49,8 +51,8 @@ function layoutBox(card: HTMLElement): SlotRect {
   const matrix = transform && transform !== "none" ? transform.match(/matrix\(([^)]+)\)/) : null;
   if (matrix) {
     const parts = matrix[1]!.split(",").map((value) => Number(value.trim()));
-    tx = parts[4] ?? 0;
-    ty = parts[5] ?? 0;
+    tx = (parts[4] ?? 0) * zoom;
+    ty = (parts[5] ?? 0) * zoom;
   }
   return {
     left: rect.left - tx,
@@ -277,6 +279,7 @@ export function usePinArrange(input: {
     if (!before || prefersReducedMotion()) return;
     const grid = gridRef.current;
     if (!grid) return;
+    const zoom = effectiveZoom(grid);
     const lifted = liftRef.current;
     for (const card of grid.querySelectorAll<HTMLElement>("[data-pin-id]")) {
       const id = card.dataset.pinId;
@@ -285,8 +288,8 @@ export function usePinArrange(input: {
       // The lifted card is following a hand, not a slot: followPointer owns it.
       if (lifted?.pinId === id) continue;
       const now = card.getBoundingClientRect();
-      const dx = previous.left - now.left;
-      const dy = previous.top - now.top;
+      const dx = (previous.left - now.left) / zoom;
+      const dy = (previous.top - now.top) / zoom;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
       card.style.transition = "none";
       card.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -330,9 +333,10 @@ export function usePinArrange(input: {
     (current: Lift, clientX: number, clientY: number) => {
       const card = geometryRef.current ?? claimGeometry();
       if (!card) return;
+      const zoom = effectiveZoom(card);
       const box = layoutBox(card);
-      const dx = clientX - current.grabX - box.left;
-      const dy = clientY - current.grabY - box.top;
+      const dx = (clientX - current.grabX - box.left) / zoom;
+      const dy = (clientY - current.grabY - box.top) / zoom;
       card.style.transform = `translate(${dx}px, ${dy}px) scale(1.015)`;
     },
     [claimGeometry],

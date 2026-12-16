@@ -85,6 +85,168 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.9": {
+    version: "0.4.9",
+    date: "2026-12-16T00:00:00Z",
+    deck: "Agents becomes a local Hermes roster with per-agent pictures and a dock switcher, chat tabs reorder by drag, database sheets fill the page, and page-zoom, locked-area and brief-race fixes land.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.9",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "Agents is a local Hermes roster",
+            detail:
+              "Home → Agents scans this machine's Hermes Desktop profiles with no gateway URL or key, adds each profile with one press, and gives every agent its own picture, area scope and dock-switcher slot.",
+          },
+          {
+            icon: "rows",
+            title: "Chat tabs reorder by dragging",
+            detail:
+              "Drag a tab sideways across the strip to trade places live, pinned tabs keeping the leading band; Escape cancels, and the new order is remembered per vault and agent.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "notebook",
+            title: "Database sheets fill the page",
+            detail:
+              "A database sheet stretches to the bottom of the page when its rows need the room and scrolls inside its card; with fewer rows it stops at its last row.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked areas stay closed on document and library paths",
+            detail:
+              "Engine reads and writes by slug or note id now refuse doctrine, notes and media in a locked area, scope asset media to live areas, reject tagging a note into a locked area, and hide notes whose every area is locked.",
+          },
+          {
+            icon: "shield",
+            title: "The companion brief keeps all three writers",
+            detail:
+              "The companion's tool, the operator's dismissal and the card's expiry pass serialize behind one lock per vault, so overlapping writes no longer drop each other's work.",
+          },
+          {
+            icon: "wrench",
+            title: "Page zoom no longer skews dashboard controls",
+            detail:
+              "Dashboard cards stay inside their frames under page zoom, and card drag, resize, pin arrangement and shelf controls normalize pointer geometry by the zoom factor.",
+          },
+          {
+            icon: "refresh",
+            title: "The restart band appears when the download lands",
+            detail:
+              "A background check that finishes after a small installer can no longer push a stale not-yet-downloaded frame that removes the Restart to update band from the open page.",
+          },
+          {
+            icon: "bug",
+            title: "Only the packaged app claims the taskbar identity",
+            detail:
+              "A dev run no longer sets the installer's AppUserModelID on Windows, so no stale shortcut hijacks the packaged window's taskbar button away from its icon.",
+          },
+        ],
+      },
+    ],
+  },
+  "0.4.8": {
+    version: "0.4.8",
+    date: "2026-12-14T00:00:00Z",
+    deck: "Pages becomes a card-board catalog and reading-first canvas with sandboxed live HTML artifacts, Data is renamed Databases, and stale approvals and grant leaks are closed.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.8",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "Pages browses as a card board",
+            detail:
+              "Home → Pages opens as a full-width catalog of cards with clickable 16×16 pixel glyphs, block-type chips, Artifact and Kit badges, search, area filters, sort, Cards/List views, a Pinned/Recent strip and starter templates.",
+          },
+          {
+            icon: "sparkles",
+            title: "Sandboxed HTML artifacts run live",
+            detail:
+              "Pages can carry self-contained HTML, CSS and JavaScript blocks in a strict sandboxed iframe with no network or vault access, automatic live Forge/Nous theme tokens, optional read-only SQL queries and live previews inside Dashboard pins.",
+          },
+          {
+            icon: "notebook",
+            title: "The page canvas reads before it edits",
+            detail:
+              "A page opens in reading mode with inline Markdown editing, calm tabular sheets, themed charts and live artifacts, while Edit layout and a categorized + Add block picker handle binding and layout.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layers",
+            title: "Data is now Databases",
+            detail:
+              "The Home wing's Data page is renamed Databases so its name matches the tables it holds (the /data route stays the same).",
+          },
+          {
+            icon: "wand",
+            title: "The companion builds pages directly",
+            detail:
+              "Page creates and updates — including sandboxed HTML artifacts and script blocks — apply directly and name what was written, instead of queueing behind Decisions.",
+          },
+          {
+            icon: "rows",
+            title: "Past reviews and shelves ignore page zoom",
+            detail:
+              "The past-reviews column (now 10.5rem, capped Past reviews) and the Ideal State and Documents shelves keep the rail's size and position across every zoom step, and the Review cadence's eyebrow sits as the sheet's corner mark.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Stale Decisions refuse to overwrite newer edits",
+            detail:
+              "Approving a doctrine, library note or page Decision whose target changed after the proposal was filed now refuses cleanly and leaves the card pending instead of replacing your edits.",
+          },
+          {
+            icon: "shield",
+            title: "Library grants and metric summaries stay inside the area",
+            detail:
+              "Connected agents' Library tools are wired through the door with sourcePath refused and area visibility enforced on link and delete, and vault-scoped signal metrics narrow to the granted area.",
+          },
+          {
+            icon: "shield",
+            title: "Card titles stay data in the companion prompt",
+            detail:
+              "A saved view's title is collapsed to one line, length-bounded and JSON-quoted before entering the companion prompt, so hostile text cannot write prompt lines.",
+          },
+          {
+            icon: "wrench",
+            title: "Docs site links to root planning docs resolve to GitHub",
+            detail:
+              "Staged wiki links to root planning documents such as DESIGN.md rewrite to their GitHub URLs so strict wiki builds and deploys stay green.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.7": {
     version: "0.4.7",
     date: "2026-12-13T00:00:00Z",

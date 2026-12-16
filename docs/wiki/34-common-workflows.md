@@ -1,7 +1,7 @@
 # Common workflows
 
 Recipes for the things an operator actually does, in order, with the controls
-LifeQuest 0.4.7 shows. Each recipe links to the page that explains the feature in
+LifeQuest 0.4.9 shows. Each recipe links to the page that explains the feature in
 full.
 
 Return to [Wiki home](./index.md).
@@ -203,7 +203,7 @@ Full detail: [Finance kit](./20-finance-kit.md),
 
 ## Build a database and put it on the Dashboard
 
-1. **Home → Data**. Choose the area in the lens — **Life** for a vault-wide table,
+1. **Home → Databases**. Choose the area in the lens — **Life** for a vault-wide table,
    or an unlocked area to own it — type a **Name**, then **New database**. With
    **Life** selected the table lands in the Life area; a legacy vault with no
    base area shows an **Area** selector instead.
@@ -316,8 +316,10 @@ Full detail: [Decisions](./23-decisions.md), [Companion](./24-companion.md).
    **Archived**) or **Only archived** (the archive alone; empty says **No archived
    chats**).
 5. Restore an archived row with **Unarchive**. New chat opens its own tab beside
-   the chat you were in, and the tab strip is remembered across an app restart —
-   per vault and per agent.
+   the chat you were in, and drag any tab sideways to reorder the strip like a
+   browser tab (pinned tabs keep the leading band and make room only for each
+   other); the new order is remembered across an app restart — per vault and per
+   agent.
 6. Open more chats than the strip holds and it still reads: each tab is as wide
    as its chat's name up to a few words, and when the strip fills the tabs
    compress toward a floor of about three characters of each chat's name and then

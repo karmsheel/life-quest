@@ -31,6 +31,7 @@ type State = {
   mutedColor: string | null;
   heading: string | null;
   eyebrowAboveTitle: boolean | null;
+  eyebrowAbovePastReviews: boolean | null;
   activeTab: string | null;
   tabs: Tab[];
   rail: Link[];
@@ -129,10 +130,16 @@ describe("wing eyebrow (every wing page opens with its own name)", () => {
         "uppercase",
         `${page.route}'s eyebrow is not drawn in capitals`,
       );
+      // On a Review cadence page the eyebrow is the sheet's corner mark above
+      // the Past reviews column (docs/wiki/18-reviews.md); everywhere else it
+      // sits directly above the title.
+      const hasPastReviews = state.eyebrowAbovePastReviews !== null;
       assert.equal(
-        state.eyebrowAboveTitle,
+        hasPastReviews ? state.eyebrowAbovePastReviews : state.eyebrowAboveTitle,
         true,
-        `${page.route}'s eyebrow does not sit above the title`,
+        hasPastReviews
+          ? `${page.route}'s eyebrow does not sit above the past-reviews column`
+          : `${page.route}'s eyebrow does not sit above the title`,
       );
       // The Dashboard's eyebrow used to be accent-coloured; every page's is
       // the shell's muted grey now, resolved to what the browser paints.

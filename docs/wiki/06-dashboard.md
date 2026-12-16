@@ -357,7 +357,8 @@ same menu.
 
 A saved **view** card draws its blocks — a number, a table, a trend — from an
 area database and re-runs when the vault changes. A **page** card shows a page's
-title, the area it belongs to, and an **Open page →** link. The built-in cards
+title, the area it belongs to, a live compact preview if the page contains a
+sandboxed HTML artifact, and an **Open page →** link. The built-in cards
 wear a small blocks marker in their heading row, so you can tell the app's own
 furniture from a card you created; a view or page card has no marker and its
 menu offers **Delete**.

@@ -13,6 +13,7 @@
 @import "./vault-switcher.css";
 @import "./images.css";
 @import "./analytics.css";
+@import "./personnel.css";
 
 * {
   box-sizing: border-box;
@@ -9761,134 +9762,6 @@ a.home-mini-list__link:hover {
   }
 }
 
-/* —— Personnel studio —— */
-.personnel-studio {
-  --agents-radius: 2px;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-board-gap);
-}
-
-.personnel-studio__layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-  gap: var(--space-board-gap);
-  align-items: start;
-}
-
-.personnel-studio__main,
-.personnel-studio__rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-board-gap);
-  min-width: 0;
-}
-
-@media (max-width: 52rem) {
-  .personnel-studio__layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-.personnel-studio__header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.personnel-studio__section {
-  border: 1px solid var(--border);
-  border-radius: var(--agents-radius);
-  padding: 0.9rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.personnel-studio__section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.personnel-studio__section-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-}
-
-.personnel-studio__empty {
-  margin: 0;
-}
-
-.personnel-studio__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.personnel-studio__banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
-  border-radius: 0.65rem;
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-}
-
-.personnel-studio__banner p {
-  margin: 0;
-  flex: 1;
-  min-width: 12rem;
-}
-
-.personnel-studio__link {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.personnel-studio__link:hover {
-  text-decoration: underline;
-}
-
-.personnel-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: var(--agents-radius);
-}
-
-.personnel-card__body {
-  min-width: 0;
-  flex: 1;
-}
-
-.personnel-card__name {
-  font-size: 0.95rem;
-}
-
-.personnel-card__role {
-  font-size: 0.9rem;
-}
-
-.personnel-card__meta {
-  margin: 0.2rem 0 0;
-  font-size: 0.8rem;
-  word-break: break-all;
-}
-
 /* —— Hermes chat dock —— */
 /* Flush to the window's right and bottom edges the way the rail is to the left:
    the tray keeps the frame for the sheet on the right and bottom, and this
@@ -16454,6 +16327,23 @@ button.chat-panel__activity-line:hover {
   max-width: 12rem;
   flex: 0 1 auto;
   border-radius: 0.4rem;
+  user-select: none;
+}
+
+/* A tab being dragged lifts off the band and the strip keeps the pointer's
+   own cursor while the neighbours trade places under it. */
+.chat-panel__tab--dragging {
+  background: var(--selected-soft);
+  box-shadow: var(--shadow-sm);
+  opacity: 0.75;
+}
+
+.chat-panel__tabs[data-reordering] {
+  cursor: grabbing;
+}
+
+.chat-panel__tabs[data-reordering] .chat-panel__tab-main {
+  cursor: grabbing;
 }
 
 .chat-panel__tab:hover {
@@ -18988,7 +18878,6 @@ button.chat-panel__activity-line:hover {
     .home-card,
     .view-card,
     .domain-card,
-    .personnel-card,
     .doc-card,
     .welcome-card,
     .settings-card
@@ -19003,7 +18892,6 @@ button.chat-panel__activity-line:hover {
     .home-card,
     .view-card,
     .domain-card,
-    .personnel-card,
     .doc-card,
     .welcome-card,
     .settings-card

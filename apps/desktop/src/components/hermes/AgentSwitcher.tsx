@@ -10,7 +10,6 @@ import {
 } from "../../../shared/agent-picker.ts";
 import { useOptionalAgents } from "@/state/AgentsProvider";
 import { useOptionalCompanion } from "@/state/CompanionProvider";
-import type { HarnessId } from "@/vite-env";
 
 /**
  * Which agent answers next, drawn from the picker's resolved recipe.
@@ -79,15 +78,36 @@ export function useAgentPicker(): ResolvedAgentPicker {
  * scaled past its box, so the circle is what keeps both inside the ring (see
  * the stylesheet's mark rules). `AgentMark` still owns the artwork, the
  * light/dark treatment and the initial-only fallback.
+ *
+ * `avatarUrl` is the picture this row already carries — Hermes Desktop's own
+ * face for that profile, as the agent list read it. Two Hermes agents are two
+ * rows, and a row that showed only a letter would be a row the operator cannot
+ * recognise at a glance.
  */
-function AgentPickerMark({ id, name }: { id: string; name: string }) {
+function AgentPickerMark({
+  id,
+  name,
+  icon,
+  avatarUrl,
+}: {
+  id: string;
+  name: string;
+  /**
+   * The mark's own modifier. It is the row's ICON, not its id: an id that names
+   * a profile (`hermes:coder`) is not a class the stylesheet has, and every
+   * Hermes agent wears the same hermes disc.
+   */
+  icon: string;
+  avatarUrl: string | null;
+}) {
   return (
     <span className="agent-switcher__disc" aria-hidden>
       <AgentMark
         id={id}
         name={name}
-        className={`agent-switcher__mark agent-switcher__mark--${id}`}
+        className={`agent-switcher__mark agent-switcher__mark--${icon}`}
         initialClassName="agent-switcher__initial"
+        fallbackAvatarUrl={avatarUrl}
       />
     </span>
   );
@@ -103,6 +123,7 @@ export function AgentSwitcher() {
 
   const visibleAgents = agents?.visibleAgents ?? [];
   const harness = companion?.harness ?? null;
+  const activeAgentId = companion?.activeAgentId ?? null;
   const switchHarness = companion?.switchHarness;
   const switching = companion?.switching ?? null;
   const ensuring = companion?.ensuring ?? false;
@@ -135,8 +156,17 @@ export function AgentSwitcher() {
   // The same is true before the agent list arrives on a real launch.
   if (!companion || !switchHarness || visibleAgents.length === 0) return null;
 
+  /**
+   * The row that is answering now.
+   *
+   * Two signals, and both are needed: the list's own `active` flag (main's view,
+   * which settles after a re-read) and the exact choice this provider is on
+   * (which moves on the click, before any read comes back). The choice wins for
+   * a named agent, so switching from `hermes:brook` to `hermes:coder` moves the
+   * ring in the same commit even though both rows are "hermes".
+   */
   const isActive = (agent: (typeof visibleAgents)[number]) =>
-    agent.active || agent.id === harness;
+    agent.active || agent.id === (activeAgentId ?? harness);
   /* The trigger's own agent: the one answering, or — on a list that has not
      settled its active flag yet — the first offered agent. The trigger must
      always be able to name *someone*, because it is the only way into the
@@ -149,6 +179,22 @@ export function AgentSwitcher() {
     pendingFor(agent.id)
       ? `${agent.name} — coming up`
       : `${agent.name} — ${agent.blurb}`;
+
+  /**
+   * One row's mark: which picture, and which disc it is clipped by.
+   *
+   * Written once because all four rosters draw the same thing, and the picture
+   * has to be the row's own — a vault with two Hermes agents shows two faces
+   * here, read from Hermes Desktop by the agent list rather than fetched again.
+   */
+  const markFor = (agent: (typeof visibleAgents)[number]) => (
+    <AgentPickerMark
+      id={agent.id}
+      name={agent.name}
+      icon={agent.icon}
+      avatarUrl={agent.avatarDataUrl ?? null}
+    />
+  );
 
   const attributes = {
     "data-mode": mode,
@@ -169,7 +215,7 @@ export function AgentSwitcher() {
         {...attributes}
       >
         {visibleAgents.map((agent) => {
-          const id = agent.id as HarnessId;
+          const id = agent.id;
           const active = isActive(agent);
           const pending = pendingFor(agent.id);
           /* `labels: "agent"` names only the one who answers — the point of the
@@ -199,7 +245,7 @@ export function AgentSwitcher() {
                 if (!active) void switchHarness(id);
               }}
             >
-              <AgentPickerMark id={agent.id} name={agent.name} />
+              {markFor(agent)}
               {named ? (
                 <span className="agent-switcher__name">{agent.name}</span>
               ) : null}
@@ -221,7 +267,7 @@ export function AgentSwitcher() {
       >
         <div className="agent-switcher__rail-list">
           {visibleAgents.map((agent) => {
-            const id = agent.id as HarnessId;
+            const id = agent.id;
             const active = isActive(agent);
             const pending = pendingFor(agent.id);
             /* The same `labels` rule as the inline roster: `agent` names only
@@ -250,7 +296,7 @@ export function AgentSwitcher() {
                   if (!active) void switchHarness(id);
                 }}
               >
-                <AgentPickerMark id={agent.id} name={agent.name} />
+                {markFor(agent)}
                 {named ? (
                   <span className="agent-switcher__name">{agent.name}</span>
                 ) : null}
@@ -298,7 +344,7 @@ export function AgentSwitcher() {
         disabled={ensuring && !isActive(activeAgent)}
         onClick={() => setMenuOpen((open) => !open)}
       >
-        <AgentPickerMark id={activeAgent.id} name={activeAgent.name} />
+        {markFor(activeAgent)}
         {recipe.labels !== "none" ? (
           <span className="agent-switcher__name">{activeAgent.name}</span>
         ) : null}
@@ -313,7 +359,7 @@ export function AgentSwitcher() {
           data-testid="agent-picker-menu"
         >
           {visibleAgents.map((agent) => {
-            const id = agent.id as HarnessId;
+            const id = agent.id;
             const active = isActive(agent);
             const pending = pendingFor(agent.id);
             return (
@@ -337,7 +383,7 @@ export function AgentSwitcher() {
                   if (!active) void switchHarness(id);
                 }}
               >
-                <AgentPickerMark id={agent.id} name={agent.name} />
+                {markFor(agent)}
                 {/* The menu always names the agent and says what it is for:
                     from a menu, the rows *are* the roster, so a mark alone
                     would be a guess rather than a choice. */}

@@ -108,14 +108,14 @@ const ALIGN_TOLERANCE = 1;
 const ROUTES = [
   { route: "/home", slug: "home", minCards: 5, spacing: "cards" },
   { route: "/data", slug: "data", minCards: 2, spacing: "ruled" },
-  { route: "/pages", slug: "pages", minCards: 2, spacing: "ruled" },
+  { route: "/pages", slug: "pages", minCards: 2, spacing: "compact" },
   // Documents is the tree-and-editor workspace: its file rows are separated by
   // a hairline, not a gap, so the board's 20px rhythm lives in the page stack
   // (the driver's own table says `ruled`; this copy disagreed with it, and the
   // 12 zero gaps that produced were the rig accusing a shipped list of being
   // spaced wrong). The 20px container claim still applies to the page stack.
   { route: "/documents", slug: "documents", minCards: 2, spacing: "ruled" },
-  { route: "/personnel", slug: "personnel", minCards: 2, spacing: "compact" },
+  { route: "/personnel", slug: "personnel", minCards: 1, spacing: "compact" },
   { route: "/library", slug: "library", minCards: 2, spacing: "cards" },
   { route: "/dream", slug: "dream", minCards: 2, spacing: "cards" },
   { route: "/vision", slug: "vision", minCards: 2, spacing: "cards" },

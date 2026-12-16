@@ -1,0 +1,627 @@
+/* —— Agents (personnel) ——
+
+   The roster page. Three rosters share it and they are deliberately drawn
+   differently, because they are not the same kind of thing: the agents added to
+   this vault are cards you edit (a picture, a name, the areas they are shown in),
+   the Hermes Desktop profiles found on this machine are a compact pickable grid,
+   and the connected MCP agents are a register of rows with real grants on them.
+   A card that can be granted authority should never look like a card that merely
+   records a hire.
+
+   Materials follow the paper studio: `--card` faces on the page sheet, one
+   `--border` hairline, `--radius-sm` cards, `--radius-control` buttons,
+   `--radius-pill` chips and status badges. No state colour is decoration — green
+   means answering, amber means pending, destructive means revoked — and every
+   colour in this file comes from a semantic token, none from a literal. */
+
+.personnel-studio {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-board-gap);
+}
+
+/* —— Page head —— */
+
+.personnel-studio__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.personnel-studio__desc {
+  margin: 0;
+  max-width: 46rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+/* —— Sections ——
+   A section is a heading and the block under it, not a second frame: the cards
+   and grids inside carry their own hairlines. */
+
+.personnel-studio__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.personnel-studio__section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.personnel-studio__section-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.personnel-studio__section-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.personnel-studio__section-note,
+.personnel-studio__empty {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  max-width: 46rem;
+}
+
+/* —— Added agents: the vault's own roster —— */
+
+.agents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: var(--space-board-gap);
+  min-width: 0;
+}
+
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+/* The answering agent is marked once, by its ring and its status chip — never by
+   a heavier type or a second border. */
+.agent-card--active {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-tint) 70%, var(--card)),
+    var(--card)
+  );
+}
+
+.agent-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+/* The picture is a control: press it to choose or change the agent's face.
+   The disc clips whatever comes in — a square portrait, a glyph, an initial — so
+   the roster never shows a torn rectangle. */
+.agent-card__avatar {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.agent-card__avatar img,
+.agent-card__avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.agent-card__avatar-btn {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.agent-card__avatar-btn:hover .agent-card__avatar {
+  border-color: var(--primary);
+}
+
+.agent-card__avatar-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.agent-card__names {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-card__name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-card__meta {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-card__blurb {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* —— Status badges ——
+   One pill, three inks. The hue is the state and nothing else: green for the
+   agent that answers, amber for one still coming up, destructive for a grant
+   that has been taken away. */
+
+.agent-card__status {
+  flex: none;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.agent-card__status--active {
+  border-color: var(--green-border);
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.agent-card__status--pending {
+  border-color: color-mix(in srgb, var(--amber) 38%, var(--border));
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.agent-card__status--off {
+  border-color: color-mix(in srgb, var(--destructive) 32%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
+  color: var(--destructive);
+}
+
+/* —— Area chips ——
+   A chip is a toggle: filled while the agent is shown in that area. "All areas"
+   is the same control with no area named, so the first chip in the row reads as
+   the escape from the list rather than a member of it. */
+
+.agent-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.agent-card__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.agent-card__label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.agent-chip {
+  padding: 0.18rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.agent-chip:hover {
+  border-color: var(--primary);
+}
+
+.agent-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.agent-chip--on {
+  border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
+.agent-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.agent-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.agent-card__actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+/* An empty roster is a sentence, not an empty frame. */
+.agent-card--empty {
+  border-style: dashed;
+  background: transparent;
+  align-items: flex-start;
+}
+
+/* —— Discover: Hermes Desktop profiles found on this machine ——
+   A compact multi-column grid, because these are candidates rather than members:
+   a picture, a name, one button. Nothing here is the vault's yet. */
+
+.agent-discover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.agent-discover__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.agent-discover__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.agent-discover__card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+
+.agent-discover__card .btn {
+  padding: 0.32rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.agent-discover__card--added {
+  border-color: var(--green-border);
+  background: var(--green-bg);
+}
+
+.agent-discover__avatar {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.agent-discover__avatar img,
+.agent-discover__avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.agent-discover__names {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-discover__name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-discover__id {
+  font-size: 0.7rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-discover__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* —— Connected agents (MCP) ——
+   One register, one hairline between rows: a grant is a line in a record, so it
+   is read down the page rather than picked off a shelf of cards. */
+
+.agent-mcp {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.agent-mcp__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.agent-mcp__row + .agent-mcp__row {
+  border-top: 1px solid var(--border-soft);
+}
+
+.agent-mcp__row--pending {
+  background: color-mix(in srgb, var(--amber-bg) 55%, var(--card));
+}
+
+.agent-mcp__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.agent-mcp__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.agent-mcp__name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.agent-mcp__meta {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  word-break: break-all;
+}
+
+.agent-mcp__grants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  min-width: 0;
+}
+
+.agent-mcp__areas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.agent-mcp__areas legend,
+.agent-mcp__legend {
+  padding: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.agent-mcp__check,
+.agent-mcp__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.agent-mcp__check input,
+.agent-mcp__switch input {
+  accent-color: var(--primary);
+}
+
+.agent-mcp__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* —— Invite code and the unreachable-Hermes banner —— */
+
+.personnel-studio__invite {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+
+.personnel-studio__invite p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.personnel-studio__code {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  word-break: break-all;
+  color: var(--foreground);
+}
+
+.personnel-studio__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--red-bg);
+}
+
+.personnel-studio__banner p {
+  margin: 0;
+  flex: 1;
+  min-width: 12rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.personnel-studio__link {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.personnel-studio__link:hover {
+  text-decoration: underline;
+}
+
+/* —— Narrow windows ——
+   The two-column card grid and the multi-column roster collapse to one column:
+   a page is read top to bottom when there is no room beside it. */
+@media (max-width: 62rem) {
+  .agents-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 52rem) {
+  .agent-discover__grid {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  }
+
+  .agent-mcp__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .agent-mcp__actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 34rem) {
+  .agent-discover__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .agent-card__head {
+    flex-wrap: wrap;
+  }
+}

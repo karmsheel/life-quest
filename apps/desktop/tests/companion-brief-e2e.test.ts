@@ -94,6 +94,10 @@ import { READ_ONLY_TOOLS, toolMayChangeData } from "../electron/data-revision.ts
  *     board by WRITING to it, or an archived brief returns on the next read.
  * 10. The tool surface drifts: a dismiss tool appears, a connected hire is not
  *     refused, or `get_companion_brief` is classified as a write.
+ * 11. The write path is not locked: two overlapping writers (the companion's
+ *     tool, the operator's dismissal, or the reader's expiry pass, which writes
+ *     back) each load the file, change their copy and rename it over the other,
+ *     so the loser's items or dismissal vanish while both calls report success.
  *
  * Runs under `npm test` (`node --experimental-strip-types --test`), which needs
  * no Electron: vault-core is plain Node. The artifact is
@@ -143,6 +147,7 @@ const CASES = {
   dismissRefusals: "dismiss: only the operator may dismiss, and only with a valid reason for a known item",
   dismiss: "dismiss: settling one item leaves the others active and is reported by the next get",
   retention: "retention: the last 200 dismissals, and nothing older than 90 days",
+  concurrency: "concurrency: overlapping tool writes, the reader's expiry pass and a dismissal lose nothing",
   pins: "pins: the brief is seeded first, read-injected into an old board, and sticky once archived",
   tools: "tools: get/set are registered, companion-only to grants, and get is a read while set is a write",
 } as const;
@@ -1518,6 +1523,155 @@ describe("companion brief e2e", () => {
     end(CASES.tools);
   });
 
+  // ── concurrency ───────────────────────────────────────────────────────────
+
+  it(CASES.concurrency, async () => {
+    begin(CASES.concurrency);
+
+    // THE FAULT THIS CASE REPRODUCES (measured before the lock existed): three
+    // doors load, change and rewrite this one file — the companion's tool (an
+    // MCP call), the operator's dismissal (the vault write lane) and the card's
+    // read, whose expiry pass writes back on the vault READ lane. `atomicWriteFile`
+    // kept the bytes whole and nothing kept the read, so the second writer's
+    // stale copy dropped the first: 47 of 50 rounds lost a companion write to
+    // the reader's expiry pass, and 40 of 50 lost the operator's dismissal.
+    await withVault(async (root) => {
+      const rounds = 10;
+      let writeKept = 0;
+      let expiryKept = 0;
+      let dismissalKept = 0;
+      let coherent = 0;
+      let bothReportedOk = 0;
+      let lastInstant = NOW;
+
+      for (let round = 0; round < rounds; round++) {
+        const base = plus(NOW, round * HOUR);
+        const later = plus(base, 2 * MIN);
+        lastInstant = later;
+
+        // (a) A companion write lands while the reader runs its expiry pass.
+        await writeBrief(
+          root,
+          [
+            item({
+              id: `lapsing-${round}`,
+              text: `Lapsing ${round}`,
+              expiresAt: plus(base, MIN).toISOString(),
+            }),
+          ],
+          base,
+        );
+        await Promise.all([
+          setCompanionBrief(
+            root,
+            COMPANION,
+            { items: [item({ id: `fresh-${round}`, text: `Fresh ${round}` })] },
+            later,
+          ),
+          readCompanionBrief(root, later),
+        ]);
+        const afterRace = await readBrief(root, later);
+        if (afterRace.items.some((entry) => entry.id === `fresh-${round}`)) writeKept += 1;
+        if (
+          afterRace.dismissals.some(
+            (entry) => entry.itemId === `lapsing-${round}` && entry.reason === "expired-unseen",
+          )
+        ) {
+          expiryKept += 1;
+        }
+
+        // (b) The operator settles an item at the same instant the companion
+        // re-derives a brief that still carries that id.
+        await writeBrief(
+          root,
+          [item({ id: `answered-${round}`, text: `Answered ${round}` })],
+          later,
+        );
+        await Promise.all([
+          setCompanionBrief(
+            root,
+            COMPANION,
+            {
+              items: [
+                item({ id: `answered-${round}`, text: `Answered ${round}` }),
+                item({ id: `new-${round}`, text: `New ${round}` }),
+              ],
+            },
+            later,
+          ),
+          dismissBriefItem(root, USER, `answered-${round}`, "done", later),
+        ]);
+        const afterDismiss = await readBrief(root, later);
+        const settled = afterDismiss.dismissals.some(
+          (entry) => entry.itemId === `answered-${round}` && entry.reason === "done",
+        );
+        const stillDrawn = afterDismiss.items.some((entry) => entry.id === `answered-${round}`);
+        if (settled && !stillDrawn) dismissalKept += 1;
+
+        // (c) Two companion writes at once: each is a whole replacement, so the
+        // stored set must be exactly one of them — never a blend, never invalid.
+        const left = item({ id: `left-${round}`, text: `Left ${round}` });
+        const right = item({ id: `right-${round}`, text: `Right ${round}` });
+        const [first, second] = await Promise.all([
+          setCompanionBrief(root, COMPANION, { items: [left] }, later),
+          setCompanionBrief(root, COMPANION, { items: [right] }, later),
+        ]);
+        if (first.ok && second.ok) bothReportedOk += 1;
+        const ids = readStoredBrief(root).items.map((entry) => entry.id).join(",");
+        if (ids === `left-${round}` || ids === `right-${round}`) coherent += 1;
+      }
+
+      eq(writeKept, rounds, "an overlapping read dropped a companion's brief write");
+      eq(expiryKept, rounds, "an overlapping companion write dropped the reader's expiry record");
+      eq(dismissalKept, rounds, "an overlapping companion write dropped the operator's dismissal");
+      eq(bothReportedOk, rounds, "an overlapping write was refused instead of serialised");
+      eq(coherent, rounds, "two overlapping writes left a brief that is neither writer's set");
+
+      const stored = readStoredBrief(root);
+      ok(Array.isArray(stored.items), "the brief file is not a readable brief after the overlap");
+      const finalRead = await readBrief(root, lastInstant);
+      eq(
+        finalRead.problems.length,
+        0,
+        `the brief reports problems after the overlap: ${finalRead.problems.join("; ")}`,
+      );
+
+      // Both halves are attributable: no write and no dismissal is lost from the log.
+      const log = await readLog(root);
+      eq(log.ok, true, "readLog failed");
+      const events = log.ok ? log.value : [];
+      const writtenEvents = events.filter((event) => event.type === "brief.written").length;
+      const dismissedEvents = events.filter((event) => event.type === "brief.dismissed").length;
+      eq(
+        writtenEvents,
+        rounds * 6,
+        `the log holds ${writtenEvents} brief.written events; ${rounds * 6} writes happened`,
+      );
+      eq(
+        dismissedEvents,
+        rounds,
+        `the log holds ${dismissedEvents} brief.dismissed events; ${rounds} dismissals happened`,
+      );
+
+      claim(
+        "the brief's three writer paths — the companion's tool, the operator's dismissal and the reader's expiry pass — are serialised by one lock, so overlapping calls lose no brief, no expiry record, no dismissal and no log entry, and a pair of simultaneous replacements stores exactly one of the two sets",
+        `${rounds}/${rounds} rounds: fresh item kept, expired-unseen kept, dismissal kept and hidden from the card, both writes accepted, one whole set stored; log ${writtenEvents} written + ${dismissedEvents} dismissed`,
+      );
+      readback.concurrency = {
+        rounds,
+        writeKept,
+        expiryKept,
+        dismissalKept,
+        bothReportedOk,
+        coherent,
+        logWritten: writtenEvents,
+        logDismissed: dismissedEvents,
+        storedIds: stored.items.map((entry) => entry.id),
+      };
+    });
+    end(CASES.concurrency);
+  });
+
   // ── the artifact ──────────────────────────────────────────────────────────
 
   after(() => {
@@ -1525,7 +1679,7 @@ describe("companion brief e2e", () => {
     const failed = caseNames.filter((name) => !passedCases.has(name));
     const report = {
       pass: failed.length === 0,
-      what: "the companion brief engine: validation by rule, replace-not-append, expiry bookkeeping, operator dismissal, retention, pin seeding and the companion-only tool surface",
+      what: "the companion brief engine: validation by rule, replace-not-append, expiry bookkeeping, operator dismissal, retention, serialised writers, pin seeding and the companion-only tool surface",
       command:
         "cd apps/desktop && node --experimental-strip-types --test tests/companion-brief-e2e.test.ts",
       engine: [

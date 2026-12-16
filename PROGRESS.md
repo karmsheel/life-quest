@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-13 · master `bebda295`
+Last updated: 2026-12-16 · master `82815cf7`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,72 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.7**, tagged 2026-12-13 |
-| Released since | 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | `bebda295` (the 0.4.7 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.9**, tagged 2026-12-16 |
+| Released since | 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
+| Master | `82815cf7` (the 0.4.9 release merge); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.7 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.9 |
 
 ## Release history
+
+### 0.4.9 — 2026-12-16
+
+Agents is rebuilt around the Hermes Desktop profiles on this machine. **Home → Agents**
+(`/personnel`) opens with **Scan Hermes agents**, which reads local Hermes profiles directly —
+no gateway URL, API key or network call — lists every profile it finds with the picture Hermes
+Desktop already has, and binds one to the vault with **Add**. Added agents carry a scope for
+where they are shown and where they are the default, and appear in the dock's **agent
+switcher**; an agent's face resolves from a LifeQuest-picked picture first, then the Hermes
+Desktop profile picture, then the shipped mark, and can be pulled, chosen (PNG/JPEG/WebP/GIF
+up to 5 MB, downscaled to 256px) or reset on its card. Pictures stay in the machine's app
+storage while area scopes travel in the vault.
+
+Chat tabs drag to reorder. Dragging a tab sideways across the strip swaps places live as the
+pointer crosses tab midpoints, pinned tabs keep the leading band and only move among
+themselves, Escape cancels, and the new order is remembered per vault and agent. A database
+sheet now stretches to the bottom of the page when its rows need the room and scrolls inside
+its card, stopping at its last row when it has fewer.
+
+Fixed: locked areas are enforced on document and library paths — engine reads and writes by
+slug or note id refuse doctrine, notes and media in a non-live area, asset media reads are
+scoped to live areas, tagging a note into a locked area is rejected, and notes whose every
+area tag is locked are hidden; the companion brief's three writers (companion tool, operator
+dismissal, reader expiry pass) serialize behind one lock per vault so overlapping writes no
+longer drop each other's work; dashboard cards stay inside their frames under page zoom and
+card drag/resize/pin-arrangement/shelf controls normalize pointer geometry by the page zoom
+factor; a background update check can no longer push a stale not-downloaded frame that removes
+the **Restart to update** band after a small installer already landed; and only the packaged
+Windows build sets the product AppUserModelID, so a dev checkout cannot register a stale
+shortcut that hijacks the packaged taskbar icon.
+
+### 0.4.8 — 2026-12-14
+
+Pages is rebuilt as a card-board catalog and reading-first canvas with sandboxed live HTML
+artifacts. **Home → Pages** (`/pages`) opens as a full-width card grid with clickable 16×16
+monochrome pixel glyphs, block-type chips, **Artifact** and **Kit** badges, search, area chips,
+sort, Cards/List views, a **PINNED** / **RECENT** strip, collapsible **Area** sections under
+**Life**, and starter templates (**Blank canvas**, **Notes + goals**, **HTML artifact**). Opening
+a page at `/pages/:slug/:pageId` starts in reading mode — inline Markdown via
+`LiveMarkdownEditor`, calm sheets, themed charts and live artifacts — with **Edit layout** and a
+categorized **+ Add block** picker (**Content & Artifacts**, **Live Data**, **Life & Finance**).
+An **HTML artifact** block (`kind: "html"`) runs inside `<iframe sandbox="allow-scripts"
+srcdoc="...">` under `default-src 'none'` with automatic live Forge/Nous theme tokens, optional
+read-only SQL `querySource` injected into `window.LIFEQUEST_DATA`, and live compact previews
+inside Dashboard pin cards. Companion `create_page` and `update_page` calls apply directly and
+report what was written; **Home → Data** is renamed **Databases** (route `/data` unchanged).
+
+The past-reviews column (now `10.5rem`, capped **Past reviews**) and the Ideal State and
+Documents shelves ignore page zoom so they keep the rail's size and position across every zoom
+step, and the Review cadence's eyebrow sits as the sheet's corner mark (`Review / Weekly`).
+
+Fixed: approving a doctrine, library note or page Decision whose target changed after the
+proposal was filed now returns a retryable refusal and leaves the card pending instead of
+overwriting newer edits; connected agents' Library tools now dispatch over the MCP door with
+`sourcePath` refused on `create_asset` and grant visibility enforced on `link_area` and
+`delete_asset`; `get_metrics_summary` through a connected agent's door confines `signalScope:
+"vault"` metrics to the granted area; saved view titles are collapsed to one line, length-bounded
+and JSON-quoted before entering the companion prompt; and staged wiki links to root planning docs
+rewrite to GitHub so `mkdocs build --strict` deploys stay green.
 
 ### 0.4.7 — 2026-12-13
 
@@ -307,6 +366,41 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.4.9.** No user-facing defect is recorded. `npm run release` built at `2026-12-16T08:16Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `6cd49178…`, blockmap `1d46ad23…`, zip `67200e3a…`, feed `254bd710…`), each matching
+the digest and the byte count GitHub reports for the published asset, and
+`releases/latest/download/latest.yml` served `version: 0.4.9` after publishing. The gates behaved
+as follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.9-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.9) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge and rewrote the throwaway profile's recent entry, and the captured screen (`release-0.4.9-packaged-smoke-linux.png`) shows the rail's `v0.4.9` over the Dashboard. Port 8643 was free, so the bench did not need to be stopped. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.9 -> 0.4.9`, state `current`, with the release body and page decorated from the GitHub API, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.9.json`: it read `0.4.8` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Tests: `node --experimental-strip-types --test tests/whats-new.test.ts` green (11 tests), including
+the curated-entry check that requires the running version to ship its own **New/Improved/Fixed**
+copy — `whats-new.ts` carries a curated `0.4.9` entry.
+
+The docs workflows for `v0.4.9` and master `82815cf7` both concluded `success`: `docs` ran on the
+release and on the master push, `docs-check` passed, and the Pages deploy finished green.
+
+**0.4.8.** No user-facing defect is recorded. `npm run release` built at `2026-12-14T15:56Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `74503071…`, blockmap `c6b3bd66…`, zip `2db23862…`, feed `dd6095be…`), each matching
+the digest and the byte count GitHub reports for the published asset, and
+`releases/latest/download/latest.yml` served `version: 0.4.8` after publishing. The gates behaved
+as follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.4.8-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.4.8) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge and rewrote the throwaway profile's recent entry, and the captured screen (`release-0.4.8-packaged-smoke-linux.png`) shows the rail's `v0.4.8` and renamed `Databases` entry over the Dashboard. Port 8643 was free, so the bench did not need to be stopped. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.4.8 -> 0.4.8`, state `current`, and `latest.yml` served from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.4.8.json`: it read `0.4.7` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Tests: `node --experimental-strip-types --test tests/whats-new.test.ts` green (11 tests), including
+the curated-entry check that requires the running version to ship its own **New/Improved/Fixed**
+copy — `whats-new.ts` carries a curated `0.4.8` entry.
 
 **0.4.7.** No user-facing defect is recorded. `npm run release` built at `2026-12-13T20:30Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256

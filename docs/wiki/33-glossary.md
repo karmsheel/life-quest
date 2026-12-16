@@ -158,7 +158,7 @@ on the Dashboard, and a Life Map event can link to a goal. See
 
 **Harness** — see **companion harness**.
 
-**Home** — the wing that holds the Dashboard, Data, Pages, Documents, Agents and
+**Home** — the wing that holds the Dashboard, Databases, Pages, Documents, Agents and
 Images.
 
 **Ideal State** — any number of titled, freeform Markdown documents describing

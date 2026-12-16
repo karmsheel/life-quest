@@ -81,7 +81,9 @@ import type {
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { AgentsProvider } from "@/state/AgentsProvider";
 import { ChatDockProvider, useChatDock } from "@/state/ChatDockProvider";
+import { CompanionProvider } from "@/state/CompanionProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import ActPage from "@/pages/ActPage";
@@ -1193,6 +1195,37 @@ const bridge: Record<string, unknown> = {
   },
 
   // ── Personnel ────────────────────────────────────────────────────────────
+  // The redesigned Agents page reads the vault's agent roster through
+  // `AgentsProvider` and detects Hermes Desktop profiles over the bridge. Keep
+  // the bridge answers real-shaped so the page draws its one card (Pi) instead
+  // of crashing on a stub's `ok(null)` for a list it iterates.
+  hermesDiscoverProfiles: () => ok([]),
+  hermesProfileAvatar: () => ok(null),
+  vaultAgentsGet: () =>
+    ok({
+      vaultId: SNAPSHOT.lifequest.id,
+      binding: { harness: "pi", hermesProfile: null },
+      installedProfiles: [],
+      vaultOpen: true,
+    }),
+  companionEnsure: () =>
+    Promise.resolve({ kind: "ready" as const, harness: "pi" as const, detail: "Ready · built-in" }),
+  companionStatus: () =>
+    Promise.resolve({ kind: "ready" as const, harness: "pi" as const, detail: "Ready · built-in" }),
+  companionHarnesses: () =>
+    Promise.resolve([
+      {
+        id: "pi" as const,
+        name: "Pi",
+        blurb: "Built in",
+        kind: "embedded" as const,
+        active: true,
+        icon: "pi",
+        capabilities: {},
+      },
+    ]),
+  onCompanionStatusChanged: () => () => {},
+  onCompanionHarnessChanged: () => () => {},
   agentsList: () => {
     mark("agentsList");
     return ok(AGENTS);
@@ -1337,7 +1370,16 @@ const ROUTES: { path: string; element: ReactNode }[] = [
   { path: "/data", element: <DataPage /> },
   { path: "/pages", element: <PagesPage /> },
   { path: "/documents", element: <DocumentsPage /> },
-  { path: "/personnel", element: <PersonnelPage /> },
+  {
+    path: "/personnel",
+    element: (
+      <CompanionProvider>
+        <AgentsProvider>
+          <PersonnelPage />
+        </AgentsProvider>
+      </CompanionProvider>
+    ),
+  },
   { path: "/library", element: <LibraryPage /> },
   { path: "/dream", element: <DreamPage /> },
   { path: "/vision", element: <VisionPage /> },

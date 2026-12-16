@@ -127,7 +127,9 @@ export type UpdateValue = {
 
 const UpdateContext = createContext<UpdateValue | null>(null);
 
-/** A decision is only usable if it carries a `state` this UI knows how to draw. */
+/**
+ * A decision is only usable if it carries a `state` this UI knows how to draw.
+ */
 function readDecision(decision: unknown): UpdateDecision | null {
   if (!decision || typeof decision !== "object") return null;
   const state = (decision as { state?: unknown }).state;
@@ -140,6 +142,35 @@ function readDecision(decision: unknown): UpdateDecision | null {
     return null;
   }
   return decision as UpdateDecision;
+}
+
+/**
+ * Fold a fresh answer into the one on screen without losing a finished
+ * download.
+ *
+ * Main sends the same offer twice: once when the feed finds it and once when
+ * the installer is on disk. A download can finish while the discovering check
+ * is still resolving, so those frames can land ready-first — or out of order
+ * over the bridge — and an older frame that still says `downloaded: false` must
+ * not take the restart band away. A real download failure is the one answer
+ * allowed to clear the ready state, because there is then nothing to restart
+ * into.
+ */
+function mergeDecision(
+  previous: UpdateDecision | null,
+  next: UpdateDecision,
+): UpdateDecision {
+  if (
+    previous?.state === "available" &&
+    next.state === "available" &&
+    previous.latest === next.latest &&
+    previous.downloaded &&
+    !next.downloaded &&
+    !next.downloadError
+  ) {
+    return { ...next, downloaded: true };
+  }
+  return next;
 }
 
 export function UpdateProvider({ children }: { children: ReactNode }) {
@@ -217,7 +248,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
           setPhase("failed");
           return;
         }
-        setDecision(parsed);
+        setDecision((previous) => mergeDecision(previous, parsed));
         setError(null);
         setPhase("ready");
       } catch (err) {
@@ -241,6 +272,40 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  /**
+   * Re-read main's settled answer quietly, without touching `phase`.
+   *
+   * The ready push normally lands on its own, but it can be missed when a
+   * download finishes during a check or while the window is busy. This is the
+   * belt under that: main's unforced check answers from the session cache (no
+   * feed request), and the provider folds it in so the restart band appears on
+   * the page that is already open instead of waiting for the next navigation.
+   */
+  const syncOffer = useCallback(async (): Promise<void> => {
+    let bridge: ReturnType<typeof api>;
+    try {
+      bridge = api();
+    } catch {
+      return;
+    }
+    try {
+      const result = await bridge.updateCheck();
+      if (!result || result.ok !== true) return;
+      const parsed = readDecision(result.decision);
+      if (!parsed) return;
+      setDecision((previous) => mergeDecision(previous, parsed));
+    } catch {
+      // A quiet probe that fails changes nothing; the push still may arrive.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (decision?.state !== "available" || decision.downloaded) return;
+    if (!decision.installer || decision.downloadError) return;
+    const timer = window.setInterval(() => void syncOffer(), 2_000);
+    return () => window.clearInterval(timer);
+  }, [decision, syncOffer]);
+
   // The watch's news. Main reads the feed on a clock and pushes what it found, so
   // an app that is open when a release is published hears about it without
   // anyone asking. A channel this bridge does not have (the badge harness's proxy,
@@ -255,7 +320,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         if (!parsed) return;
         if (parsed.state === "available") {
           newsSeq.current += 1;
-          setDecision(parsed);
+          setDecision((previous) => mergeDecision(previous, parsed));
           setError(null);
           setPhase("ready");
           return;
