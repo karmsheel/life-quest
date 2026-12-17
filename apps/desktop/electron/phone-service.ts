@@ -48,6 +48,7 @@ export type PhoneMachineConfig = {
   schemaVersion: 1;
   enabled: boolean;
   publicOrigin: string | null;
+  keepInTray: boolean;
 };
 
 /** The E2E seam's override, applied before a vault is open. */
@@ -56,6 +57,7 @@ export type PhoneE2eConfig = {
   port?: number;
   publicOrigin?: string;
   staticDir?: string;
+  keepInTray?: boolean;
 };
 
 export type PhoneDeviceView = {
@@ -74,6 +76,7 @@ export type PhoneDraftView = {
 
 export type PhoneStateView = {
   enabled: boolean;
+  keepInTray: boolean;
   doorUrl: string;
   publicOrigin: string | null;
   error: string | null;
@@ -93,6 +96,44 @@ let e2e: PhoneE2eConfig | null = null;
 let door: PhoneDoor | null = null;
 let doorError: string | null = null;
 let currentRoot: string | null = null;
+let cachedConfig: PhoneMachineConfig = {
+  schemaVersion: 1,
+  enabled: false,
+  publicOrigin: null,
+  keepInTray: false,
+};
+let trayStateListener: (() => void) | null = null;
+
+function notifyTrayState(): void {
+  try {
+    trayStateListener?.();
+  } catch {
+    // Tray refresh is a best-effort UI update, never a vault write failure.
+  }
+}
+
+export function setPhoneTrayListener(listener: (() => void) | null): void {
+  trayStateListener = listener;
+}
+
+/**
+ * Synchronous check for `BrowserWindow` close interception: hiding to tray
+ * requires `event.preventDefault()` on the close tick without waiting on disk.
+ */
+export function shouldKeepInTray(): boolean {
+  const enabled = e2e?.enabled ?? cachedConfig.enabled;
+  const keepInTray = e2e?.keepInTray ?? cachedConfig.keepInTray;
+  return enabled && keepInTray;
+}
+
+export function isPhoneDoorListening(): boolean {
+  return door !== null;
+}
+
+export async function initPhoneMachineState(): Promise<void> {
+  await readMachineConfig();
+  notifyTrayState();
+}
 
 function configPath(): string {
   return path.join(app.getPath("userData"), "phone.json");
@@ -111,20 +152,29 @@ function phoneMachine(): PhoneMachineDevices {
 async function readMachineConfig(): Promise<PhoneMachineConfig> {
   try {
     const parsed = JSON.parse(await fs.readFile(configPath(), "utf8")) as Partial<PhoneMachineConfig>;
-    return {
+    cachedConfig = {
       schemaVersion: 1,
       enabled: parsed.enabled === true,
       publicOrigin:
         typeof parsed.publicOrigin === "string" && parsed.publicOrigin
           ? parsed.publicOrigin
           : null,
+      keepInTray: parsed.keepInTray === true,
     };
+    return cachedConfig;
   } catch {
-    return { schemaVersion: 1, enabled: false, publicOrigin: null };
+    cachedConfig = {
+      schemaVersion: 1,
+      enabled: false,
+      publicOrigin: null,
+      keepInTray: false,
+    };
+    return cachedConfig;
   }
 }
 
 async function writeMachineConfig(config: PhoneMachineConfig): Promise<void> {
+  cachedConfig = config;
   await atomicWriteFile(configPath(), `${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -220,21 +270,25 @@ export async function startPhoneForVault(root: string): Promise<void> {
   if (!started.ok) {
     door = null;
     doorError = started.error;
+    notifyTrayState();
     return;
   }
   door = started.value;
   doorError = null;
+  notifyTrayState();
 }
 
 export async function stopPhone(): Promise<void> {
   const current = door;
   door = null;
   if (current) await current.close();
+  notifyTrayState();
 }
 
 export async function getPhoneState(): Promise<PhoneStateView> {
   const config = await readMachineConfig();
   const enabled = e2e?.enabled ?? config.enabled;
+  const keepInTray = e2e?.keepInTray ?? config.keepInTray;
   const devices = currentRoot ? await readPhoneDevices(currentRoot) : { ok: true as const, value: [] };
   const settings = currentRoot
     ? await readPhoneSettings(currentRoot)
@@ -244,6 +298,7 @@ export async function getPhoneState(): Promise<PhoneStateView> {
     : { ok: true as const, value: { drafts: [], skipped: 0 } };
   return {
     enabled,
+    keepInTray,
     doorUrl: door?.url ?? "",
     publicOrigin: e2e?.publicOrigin ?? config.publicOrigin,
     error: doorError,
@@ -272,6 +327,16 @@ export async function setPhoneEnabled(enabled: boolean): Promise<PhoneStateView>
   await writeMachineConfig({ ...config, enabled });
   if (enabled && currentRoot) await startPhoneForVault(currentRoot);
   else if (!enabled) await stopPhone();
+  notifyTrayState();
+  notifyChanged();
+  return getPhoneState();
+}
+
+export async function setPhoneKeepInTray(keepInTray: boolean): Promise<PhoneStateView> {
+  const config = await readMachineConfig();
+  await writeMachineConfig({ ...config, keepInTray });
+  notifyTrayState();
+  notifyChanged();
   return getPhoneState();
 }
 

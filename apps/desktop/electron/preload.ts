@@ -443,6 +443,8 @@ const lifequest = {
   phone: {
     state: () => ipcRenderer.invoke("phone:state"),
     setEnabled: (enabled: boolean) => ipcRenderer.invoke("phone:setEnabled", enabled),
+    setKeepInTray: (keepInTray: boolean) =>
+      ipcRenderer.invoke("phone:setKeepInTray", keepInTray),
     setPublicOrigin: (origin: string) =>
       ipcRenderer.invoke("phone:setPublicOrigin", origin),
     setMetric: (metric: string | null) =>

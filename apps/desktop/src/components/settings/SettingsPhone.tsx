@@ -35,10 +35,13 @@ function shortDate(iso: string): string {
 /**
  * Settings → Phone.
  *
- * Three controls, and the reason each exists:
+ * Four controls, and the reason each exists:
  *
  *  - **Phone access** binds the loopback door. It is off by default, and the
  *    panel says when it could not bind rather than pretending it is serving.
+ *  - **Keep running in tray** keeps the process and phone door alive in the
+ *    system tray when the studio window is closed, so paired phones stay
+ *    reachable until you quit from the tray menu.
  *  - **Phone address** is the https origin the phone will reach; without it a
  *    pairing code would be a code nobody can redeem, so the pair button stays
  *    disabled until it is set. The app never configures the tunnel itself.
@@ -94,6 +97,17 @@ export function SettingsPhone() {
       setState(next);
       if (!enabled) setPairing(null);
       if (enabled && next.error) setError(next.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onToggleKeepInTray(keepInTray: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api().phone.setKeepInTray(keepInTray);
+      setState(next);
     } finally {
       setBusy(false);
     }
@@ -166,11 +180,11 @@ export function SettingsPhone() {
     <SettingsSection
       icon={<Smartphone size={18} aria-hidden />}
       title="Phone"
-      subtitle="A draft queue and one pinned metric on your phone. The companion still posts the transaction from chat."
+      subtitle="Chats, Notebox, Today & this week, decisions, one pinned metric, and a transaction draft queue on your phone. The companion still posts transactions from chat."
     >
       <SettingsRow
         label="Phone access"
-        description="Serve the phone client from this machine on 127.0.0.1:8647. It is reachable only through the tunnel you expose it on."
+        description="Serve the phone door (web app and native mobile API) from this machine on 127.0.0.1:8647. It is reachable only through the tunnel you expose it on."
         action={
           <Toggle
             checked={state.enabled}
@@ -182,7 +196,20 @@ export function SettingsPhone() {
       />
 
       {state.enabled ? (
-        <div className="settings-hermes">
+        <>
+          <SettingsRow
+            label="Keep running in tray"
+            description="Closing the window hides LifeQuest to the system tray so the phone door stays reachable. Right-click the tray icon and choose Quit LifeQuest to stop it."
+            action={
+              <Toggle
+                checked={state.keepInTray}
+                disabled={busy}
+                label="Keep running in tray"
+                onChange={(next) => void onToggleKeepInTray(next)}
+              />
+            }
+          />
+          <div className="settings-hermes">
           <div className="settings-field">
             <span>Door</span>
             <p className="muted" role="status">
@@ -304,7 +331,8 @@ export function SettingsPhone() {
               {error}
             </p>
           ) : null}
-        </div>
+          </div>
+        </>
       ) : (
         <p className="muted">
           Turn phone access on to pair a phone. Nothing listens while it is off.

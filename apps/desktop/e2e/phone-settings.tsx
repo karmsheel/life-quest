@@ -59,6 +59,7 @@ type PhoneMetric = "net_worth" | "month_spend" | "month_income" | null;
 
 type PhoneState = {
   enabled: boolean;
+  keepInTray: boolean;
   doorUrl: string;
   publicOrigin: string | null;
   error: string | null;
@@ -109,6 +110,11 @@ const bridge: Record<string, unknown> = {
     setEnabled: (enabled: boolean) => {
       calls.push({ method: "setEnabled", enabled });
       current = { ...current, enabled };
+      return Promise.resolve(current);
+    },
+    setKeepInTray: (keepInTray: boolean) => {
+      calls.push({ method: "setKeepInTray", keepInTray });
+      current = { ...current, keepInTray };
       return Promise.resolve(current);
     },
     setPublicOrigin: (origin: string) => {

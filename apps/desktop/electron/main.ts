@@ -3,10 +3,12 @@ import {
   BrowserWindow,
   dialog,
   ipcMain as electronIpcMain,
+  Menu,
   nativeImage,
   Notification,
   session,
   shell,
+  Tray,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
@@ -64,6 +66,7 @@ import * as phone from "./phone-service.js";
 import {
   checkForUpdate,
   installUpdate,
+  isUpdateInstallInFlight,
   MIN_UPDATE_POLL_MS,
   setUpdateDecisionListener,
   setUpdateFeedUrl,
@@ -139,6 +142,7 @@ const E2E: {
     port?: number;
     publicOrigin?: string;
     staticDir?: string;
+    keepInTray?: boolean;
   };
   /**
    * The update feed and the installer launcher, for the auto-update rig. Both
@@ -219,6 +223,7 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
           port?: unknown;
           publicOrigin?: unknown;
           staticDir?: unknown;
+          keepInTray?: unknown;
         };
         updateFeedUrl?: unknown;
         updateLauncher?: { exe?: unknown; args?: unknown };
@@ -260,6 +265,9 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
             : {}),
           ...(typeof rawPhone.staticDir === "string" && rawPhone.staticDir.trim()
             ? { staticDir: rawPhone.staticDir.trim() }
+            : {}),
+          ...(rawPhone.keepInTray === true || rawPhone.keepInTray === false
+            ? { keepInTray: rawPhone.keepInTray }
             : {}),
         };
       }
@@ -394,6 +402,19 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
   }
 }
 
+// One live studio per profile. When the operator closes the window to the
+// system tray and later clicks the desktop/Start Menu shortcut, focus the
+// existing window instead of launching a second instance that collides on
+// ports 8643 and 8647. E2E rigs isolate themselves via throwaway profiles.
+const hasSingleInstanceLock = E2E_ACTIVE ? true : app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else if (!E2E_ACTIVE) {
+  app.on("second-instance", () => {
+    showProductWindow();
+  });
+}
+
 const TITLEBAR_OVERLAY_HEIGHT = 32;
 const DEFAULT_OVERLAY_COLOR = "#1a1917";
 const DEFAULT_OVERLAY_SYMBOL = "#e8e4dc";
@@ -457,7 +478,7 @@ function registerWindowAccelerators(win: BrowserWindow) {
     }
     if (ctrl && !input.alt && !input.shift && key === "q") {
       event.preventDefault();
-      app.quit();
+      requestQuit();
     }
   });
 }
@@ -472,6 +493,95 @@ function registerWindowAccelerators(win: BrowserWindow) {
  * rig's, they are unpackaged-only, and the dev IPC rule below covers them.
  */
 let productWindow: BrowserWindow | null = null;
+let appTray: Tray | null = null;
+let isQuitting = false;
+
+function requestQuit(): void {
+  isQuitting = true;
+  app.quit();
+}
+
+function showProductWindow(): void {
+  const target = productWindow;
+  if (!target || target.isDestroyed()) {
+    void createWindow();
+    return;
+  }
+  if (target.isMinimized()) target.restore();
+  target.show();
+  target.focus();
+}
+
+function destroyTray(): void {
+  if (!appTray) return;
+  try {
+    appTray.destroy();
+  } catch {
+    // Destroying an already-gone tray must never block shutdown.
+  }
+  appTray = null;
+}
+
+function trayIconImage(): Electron.NativeImage {
+  const iconPath = windowIcon();
+  if (!iconPath) return nativeImage.createEmpty();
+  const img = nativeImage.createFromPath(iconPath);
+  if (process.platform !== "win32" && !img.isEmpty()) {
+    return img.resize({ width: 16, height: 16 });
+  }
+  return img;
+}
+
+/**
+ * Keep the system tray icon synchronized with Settings → Phone ("Keep running
+ * in tray"). Returns true when a live tray icon exists so window-close knows
+ * hiding the window will leave a visible way back in.
+ */
+function syncTray(): boolean {
+  if (isQuitting || !phone.shouldKeepInTray()) {
+    destroyTray();
+    // Never leave the operator with a hidden window and no tray icon.
+    if (
+      !isQuitting &&
+      !E2E_ACTIVE &&
+      productWindow &&
+      !productWindow.isDestroyed() &&
+      !productWindow.isVisible()
+    ) {
+      showProductWindow();
+    }
+    return false;
+  }
+
+  if (!appTray) {
+    try {
+      const tray = new Tray(trayIconImage());
+      tray.on("click", () => showProductWindow());
+      tray.on("double-click", () => showProductWindow());
+      appTray = tray;
+    } catch {
+      appTray = null;
+      return false;
+    }
+  }
+
+  const listening = phone.isPhoneDoorListening();
+  appTray.setToolTip(
+    listening ? "LifeQuest — Phone door active" : "LifeQuest",
+  );
+  appTray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open LifeQuest", click: () => showProductWindow() },
+      {
+        label: listening ? "Phone door: listening" : "Phone door: waiting for vault",
+        enabled: false,
+      },
+      { type: "separator" },
+      { label: "Quit LifeQuest", click: () => requestQuit() },
+    ]),
+  );
+  return true;
+}
 
 function productWindowWebContentsId(): number | null {
   if (!productWindow || productWindow.isDestroyed()) return null;
@@ -1181,11 +1291,15 @@ function registerIpcHandlers() {
       vault.settingsUpdate(patch),
   );
 
-  // The phone door. It lives with the vault and dies with the window; these
-  // handlers are the renderer's whole view of it.
+  // The phone door. It lives with the vault and stays up in the tray when the
+  // operator enables "Keep running in tray"; these handlers are the renderer's
+  // whole view of it.
   ipcMain.handle("phone:state", () => phone.getPhoneState());
   ipcMain.handle("phone:setEnabled", (_e, enabled: boolean) =>
     phone.setPhoneEnabled(enabled),
+  );
+  ipcMain.handle("phone:setKeepInTray", (_e, keepInTray: boolean) =>
+    phone.setPhoneKeepInTray(keepInTray),
   );
   ipcMain.handle("phone:setPublicOrigin", (_e, origin: string) =>
     phone.setPhonePublicOrigin(origin),
@@ -2477,6 +2591,7 @@ export async function bootForE2e(): Promise<BrowserWindow> {
   if (windowReady) return windowReady;
   windowReady = (async () => {
     await harness.loadHarnessSelection();
+    await phone.initPhoneMachineState();
     // Before the first window, so the theme list a fresh profile opens already
     // holds the bundled showcase. It never wears it: data, not an act.
     await seedShowcaseThemes();
@@ -2544,6 +2659,17 @@ async function createWindow() {
   // guards both key off it (rig-created harness windows are deliberately left
   // alone; see `installContentGuards` and `isTrustedIpcSender`).
   productWindow = win;
+  win.on("close", (event) => {
+    if (
+      !isQuitting &&
+      !isUpdateInstallInFlight() &&
+      phone.shouldKeepInTray() &&
+      syncTray()
+    ) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
   win.on("closed", () => {
     if (productWindow === win) productWindow = null;
   });
@@ -2738,10 +2864,14 @@ function announceUpdateNews(news: UpdateWatchNews): void {
 }
 
 app.whenReady().then(() => {
+  if (!hasSingleInstanceLock) return;
   if (!ipcRegistered) {
     ipcRegistered = true;
     registerIpcHandlers();
   }
+  phone.setPhoneTrayListener(() => {
+    syncTray();
+  });
   // Permissions are denied by default, for every session that might load a
   // document. The app asks the renderer for nothing — no camera, microphone,
   // geolocation, notifications, USB, serial, screen capture or clipboard read:
@@ -2780,6 +2910,7 @@ app.whenReady().then(() => {
   // race the answer.
   windowReady = (async () => {
     await harness.loadHarnessSelection();
+    await phone.initPhoneMachineState();
     // Before the first window, so the theme list a fresh profile opens already
     // holds the bundled showcase. It never wears it: data, not an act.
     await seedShowcaseThemes();
@@ -2813,9 +2944,10 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  // The phone door must not outlive the window. On Windows quit() would stop it
-  // in before-quit anyway; on macOS the app stays alive with no window, and a
-  // listener nobody can see is exactly the state this avoids.
+  if (!isQuitting && phone.shouldKeepInTray() && appTray) return;
+  // The phone door must not outlive the window when tray persistence is off.
+  // On Windows quit() would stop it in before-quit anyway; on macOS the app
+  // stays alive with no window, and a listener nobody can see is avoided.
   void phone.stopPhone();
   if (process.platform !== "darwin") app.quit();
 });
@@ -2839,6 +2971,8 @@ const QUIT_DEADLINE_MS = 8_000;
 let quitStarted = false;
 
 app.on("before-quit", (event) => {
+  isQuitting = true;
+  destroyTray();
   if (quitStarted) {
     app.exit(0);
     return;
@@ -2865,7 +2999,9 @@ app.on("before-quit", (event) => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
+  if (productWindow && !productWindow.isDestroyed()) {
+    showProductWindow();
+  } else if (BrowserWindow.getAllWindows().length === 0) {
     void createWindow();
   }
 });

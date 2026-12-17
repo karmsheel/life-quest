@@ -536,6 +536,7 @@ export type PhoneDraftView = {
 
 export type PhoneStateView = {
   enabled: boolean;
+  keepInTray: boolean;
   doorUrl: string;
   publicOrigin: string | null;
   error: string | null;
@@ -724,6 +725,7 @@ type LifequestApi = {
   phone: {
     state: () => Promise<PhoneStateView>;
     setEnabled: (enabled: boolean) => Promise<PhoneStateView>;
+    setKeepInTray: (keepInTray: boolean) => Promise<PhoneStateView>;
     setPublicOrigin: (origin: string) => Promise<Result<PhoneStateView>>;
     setMetric: (
       metric: "net_worth" | "month_spend" | "month_income" | null,
