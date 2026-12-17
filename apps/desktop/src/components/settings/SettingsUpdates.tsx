@@ -100,6 +100,7 @@ export function SettingsUpdates() {
                 ? `What's new in LifeQuest ${decision.latest}`
                 : `What's new in LifeQuest ${normalizeVersion(current)}`
             }
+            className="settings-updates__whats-new"
             onClick={() => setWhatsNewOpen(true)}
           >
             What's new

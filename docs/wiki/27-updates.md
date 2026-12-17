@@ -9,8 +9,9 @@ band at the top of the page reads **LifeQuest 0.4.11 is ready. Restart to
 update**, with one accent button. Restarting closes the window for a moment: the
 installer replaces the app silently and the new build opens itself. There is no
 installer wizard, no second confirmation and nothing to unzip. After the update,
-a **Here's what's new** panel opens once to show what changed; it can be read
-again from **Settings → Updates**. See also [Wiki home](./index.md).
+a **Here's what's new** panel opens once to show what changed; it can be opened
+again at any time — the version number's popup and **Settings → Updates** both
+have a **What's new** door to the same page. See also [Wiki home](./index.md).
 
 ## Where it lives
 
@@ -34,11 +35,14 @@ again from **Settings → Updates**. See also [Wiki home](./index.md).
   reopens the rail so you can see the version and ask for a check.
 - The dialog is an in-window modal portalled over the app, not a page and not an
   OS window.
-- **Settings → Updates** repeats what the feed said and adds **Check now** and
-  **What's new**.
+- **Settings → Updates** repeats what the feed said and adds **Check now**,
+  **What's new** and, while a release is on offer, **Release page**.
 - The **What's new** panel is its own in-window modal, portalled over the app. It
   is a reading surface, not an offer: it installs nothing and has no installer
-  action.
+  action. It is the one place release notes are read — the post-update gate,
+  **Settings → Updates → What's new**, and the **What's new** door on the version
+  number's popup all open this same sheet for the running build or the release on
+  offer.
 - **Settings → Developer** has the one switch that fakes the affordance:
   **Preview the update badge**.
 - The feed is the `latest.yml` published with each release, read from
@@ -80,13 +84,16 @@ byte moves.
 3. Choose **Got it** to dismiss it. Choose **All releases** to open the release
    page in your browser instead. Escape, the cross at the top right and a click
    on the dimmed page all dismiss it too.
-4. Reopen it any time from **Settings → Updates → What's new**, which shows the
-   notes for the build you are running, or for the release on offer when one is
-   waiting.
+4. Reopen it any time, as often as you like, from **Settings → Updates →
+   What's new** (searchable in Settings for "what's new" or "changelog"), or from
+   the version number under the rail's lockup: the popup's **What's new** door
+   opens the same sheet. Settings shows the notes for the build you are running,
+   or for the release on offer when one is waiting; the version number's door
+   shows the same sheet for whichever release the popup is describing.
 
 A fresh install has no earlier version to compare, so the panel does not open on
 first run. A version you have already read stays closed; **What's new** in
-Settings is the way back.
+Settings, and the version number's **What's new** door, are the way back.
 
 ### When a release lands while you are working
 
@@ -110,10 +117,11 @@ that comes back glows again.
    already known, the dialog opens on it; if not, it opens on **Checking for
    updates** and reads the feed.
 2. Read the offer: "You are running **v0.4.10**. Version **0.4.11** is ready to
-   download." Choose **What changed** to unfold the release notes as sections and
-   rows — the same shape the **What's new** panel uses. An unreadable body falls
-   back to the text exactly as written on GitHub. The installer's file name and
-   size sit under the notes.
+   install." Choose **What's new** to open the full **Here's what's new** sheet
+   for the offered release, over the popup — the same sections, rows and draws as
+   the post-update panel. Escape or **Got it** closes the sheet and leaves the
+   offer popup underneath. The installer's file name and size sit under the
+   offer's body.
 3. Nothing to start: the download begins as soon as the offer is known. The
    dialog shows "Version 0.4.11 is downloading in the background…" and a progress
    bar, and stays dismissible — it is reporting, not asking.
@@ -135,11 +143,11 @@ makes when a release carries no Windows installer.
    v0.4.10**, the kicker is **Up to date**, and the body reads "That is the newest
    release — there is nothing to download." **Check again** repeats the read
    (forcing the network); **Close** dismisses.
-2. A **What's new in v0.4.10** dropdown sits under that body. Open it to read the
-   notes for the build you are running — the same sections and rows as the
-   post-update panel — without leaving the dialog. The chevron turns over while
-   the notes are open; close it again with a second click. The fold starts
-   closed each time the dialog opens.
+2. A **What's new** button sits beside **Close** and **Check again**. Press it to
+   open the full **Here's what's new** sheet for the build you are running —
+   the same sheet the post-update panel and Settings → Updates open, without
+   leaving the popup. Escape or **Got it** closes the sheet and returns to the
+   popup.
 3. If the check could not answer, the kicker reads **Update check failed**, the
    title **Could not check for updates**, and the body names the reason.
    **Try again** retries. The rail stays quiet — it never glows on a failed
@@ -149,11 +157,14 @@ makes when a release carries no Windows installer.
 
 - **Settings → Updates** is titled **Updates** with the subtitle "LifeQuest
   v0.4.10 · checked from GitHub Releases". Its status line summarises the last
-  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.11 is available
-  (you are on v0.4.10).", "Up to date — v0.4.10 is the newest release.", "No answer
-  from the update feed yet.", or the failure. **Check now** reads the feed again
-  (it reads **Checking…** while it works), **What's new** opens the panel, and
-  **Release page** appears when a release is being offered.
+  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.11 is
+  downloading (you are on v0.4.10).", "LifeQuest 0.4.11 is downloaded — restart to
+  update (you are on v0.4.10).", "Up to date — v0.4.10 is the newest release.",
+  "No answer from the update feed yet.", or the failure. **Check now** reads the
+  feed again (it reads **Checking…** while it works), **What's new** opens the
+  full sheet, and **Release page** appears when a release is being offered.
+  Searching Settings for "what's new", "changelog" or "release notes" lands on
+  this page.
 - **Settings → Developer** carries one switch, **Preview the update badge**. Turn
   it on and the rail's build number glows as if a release had been published, and
   the dialog offers `v9.9.9` — a version that does not exist — under the kicker
@@ -171,10 +182,9 @@ makes when a release carries no Windows installer.
 | Native notification | Title **LifeQuest 0.4.11 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
 | Dialog kicker | **Upgrade available**, **Preview — not a real release**, **Checking for updates**, **Up to date**, or **Update check failed**. |
 | Dialog title | The offered version, this build's version, or "Could not check for updates". |
-| **What changed** / **Hide what changed** | Folds the offer's release notes open and closed, as sections and rows. An unreadable body is shown as plain text. |
-| **What's new in v0.4.10** | The up-to-date dialog's own dropdown: folds the notes for the build you are running open and closed in place. |
+| **What's new** | The offer popup's and the up-to-date popup's door to the full **Here's what's new** sheet, opened over the popup: the offered release's notes in the offer, the running build's notes once current. |
 | **Here's what's new** | The panel's title, over the released version and date. |
-| **Updated to v0.4.10** | The panel's kicker: the build now running. Settings opens it as **LifeQuest v0.4.10**, or **What's new in LifeQuest 0.4.11** while an offer is waiting. |
+| **Updated to v0.4.10** | The panel's kicker: the build now running. Settings and the up-to-date popup open it as **LifeQuest v0.4.10**; while an offer is waiting they open it as **What's new in LifeQuest 0.4.11**. |
 | **New / Improved / Fixed** | The release's sections, each row a change with its own mark. |
 | **All releases / Got it** | The panel's two doors: the release page, or dismissal. |
 | File line | The installer's name and size, when the release carries one. |
@@ -204,8 +214,9 @@ makes when a release carries no Windows installer.
 - **What's new opens once per version, and only after a newer one.** The window
   keeps the version it last ran in local storage. On launch, a different, newer
   build opens the panel; a fresh install, a downgrade, and a version already
-  read are silent. The panel is shown once for a build; **Settings → Updates** is
-  always the way back.
+  read are silent. The panel is shown once for a build; the version number's
+  **What's new** door and **Settings → Updates** are always the way back, and
+  they open the same full sheet.
 - **The panel reads the release, never the installer.** It shows the release's
   notes — the app's short curated copy where one exists, the GitHub release body
   otherwise (the body is fetched for the running release as well as an offer,

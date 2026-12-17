@@ -51,7 +51,7 @@ type Dialog = {
   kickerKind: string | null;
   versionsText: string;
   fileLine: string;
-  buttons: { label: string; disabled: boolean }[];
+  buttons: { label: string; disabled: boolean; className: string }[];
   notesToggle: boolean;
   notesBody: string | null;
   progressText: string | null;
@@ -68,9 +68,23 @@ type Box = {
   height: number;
 };
 
+type WhatsNewSheet = {
+  version: string | null;
+  source: string | null;
+  stamp: string;
+  kicker: string;
+  title: string;
+  items: number;
+  sections: (string | null)[];
+  text: string;
+  box: Box | null;
+  buttons: { label: string; disabled: boolean }[];
+};
+
 type State = {
   /** How many `.update-badge__label` captions the bar holds. */
   captionCount: number;
+  whatsNew: WhatsNewSheet | null;
   viewport: { width: number; height: number };
   reducedMotion: boolean;
   calls: {
@@ -339,7 +353,8 @@ describe("auto-update badge", () => {
     const {
       available,
       opened,
-      notesOpen,
+      sheetFromOffer,
+      sheetFromCurrent,
       installing,
       halfway,
       installFailed,
@@ -892,13 +907,67 @@ describe("auto-update badge", () => {
       `the popup's actions are ${JSON.stringify(labels)}`,
     );
     assert.ok(
-      notesOpen.dialog?.notesBody?.includes("The build number glows"),
-      `the release notes could not be read: ${JSON.stringify(notesOpen.dialog?.notesBody)}`,
+      (opened.dialog?.buttons ?? []).some(
+        (button) =>
+          button.className.includes("update-dialog__whats-new") &&
+          button.label.includes("What's new in LifeQuest"),
+      ),
+      `the popup offers no door to What's new: ${JSON.stringify(opened.dialog?.buttons)}`,
     );
     assert.equal(
-      opened.dialog?.notesBody,
+      opened.whatsNew,
       null,
-      "the notes were already open — they start folded away",
+      "a What's new sheet was already open before the door was pressed",
+    );
+    assert.equal(
+      opened.dialog?.notesToggle,
+      false,
+      "the popup still folds a second, plainer notes reader",
+    );
+    assert.equal(
+      sheetFromOffer?.whatsNew?.version,
+      OFFERED,
+      `the popup's What's new door opened ${JSON.stringify(sheetFromOffer?.whatsNew)}`,
+    );
+    assert.equal(
+      sheetFromOffer?.whatsNew?.kicker,
+      `What's new in LifeQuest ${OFFERED}`,
+      "the sheet does not name the release on offer",
+    );
+    assert.equal(
+      sheetFromOffer?.whatsNew?.stamp,
+      "Next release",
+      "the sheet is not stamped as the next release",
+    );
+    assert.equal(
+      sheetFromOffer?.whatsNew?.title,
+      "Here's what's new",
+      "the sheet is not the shipped reading page",
+    );
+    assert.ok(
+      (sheetFromOffer?.whatsNew?.items ?? 0) >= 1 &&
+        (sheetFromOffer?.whatsNew?.text ?? "").includes("The build number glows"),
+      `the sheet carries no release rows: ${JSON.stringify(sheetFromOffer?.whatsNew)}`,
+    );
+    assert.equal(
+      sheetFromCurrent?.whatsNew?.version,
+      APP_VERSION,
+      `the up-to-date popup's What's new door opened ${JSON.stringify(sheetFromCurrent?.whatsNew)}`,
+    );
+    assert.equal(
+      sheetFromCurrent?.whatsNew?.kicker,
+      `LifeQuest v${APP_VERSION}`,
+      "the sheet does not name the running build",
+    );
+    assert.equal(
+      sheetFromCurrent?.whatsNew?.stamp,
+      "Release",
+      "the running build's sheet is not stamped as a release",
+    );
+    assert.equal(
+      sheetFromCurrent?.whatsNew?.title,
+      "Here's what's new",
+      "the running build's sheet is not the shipped reading page",
     );
 
     // The install: once, with the release's own asset, and reporting progress.
@@ -1030,6 +1099,22 @@ describe("auto-update badge", () => {
     // names the field it broke.
     const { settings, checked } = report.states;
     assert.ok(settings.settings, "the Settings view rendered nothing");
+    const settingsSheet = report.states.settingsSheet;
+    assert.equal(
+      settingsSheet?.whatsNew?.version,
+      OFFERED,
+      `Settings → Updates → What's new opened ${JSON.stringify(settingsSheet?.whatsNew)}`,
+    );
+    assert.equal(
+      settingsSheet?.whatsNew?.kicker,
+      `What's new in LifeQuest ${OFFERED}`,
+      "the Settings door does not open the full sheet for the offered release",
+    );
+    assert.equal(
+      settingsSheet?.whatsNew?.title,
+      "Here's what's new",
+      "the Settings door did not open the shipped reading page",
+    );
     assert.equal(
       settings.settings?.summaryState,
       "available",

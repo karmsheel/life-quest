@@ -12,9 +12,9 @@ import { ReleaseNotes } from "./ReleaseNotes";
  *
  * It is a separate surface from `UpdateDialog` on purpose. The offer answers
  * "should I install this?" and ends in a download; this panel answers "what did
- * I just get?" and ends in a dismissal. Sharing one card would make the
- * install's rules decide how the reading surface looks, and the reading surface
- * is the one place the app may be a little generous.
+ * I get?" and ends in a dismissal. The offer's own **What's new** door opens
+ * this sheet over the popup rather than folding a second, plainer reader into
+ * it, so the one place release notes are read is always the full page.
  *
  * The banner is the app's own landscape, not artwork: four topographic lines and
  * a dashed trail, drawn with the brand's ink at a low opacity over the card. It

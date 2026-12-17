@@ -1,10 +1,14 @@
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { releaseForVersion } from "@/lib/whats-new";
+import { api } from "@/lib/ipc";
+import {
+  normalizeVersion,
+  releaseForVersion,
+  type WhatsNewRelease,
+} from "@/lib/whats-new";
 import { useUpdate } from "@/state/UpdateProvider";
-import { ReleaseNotes } from "./ReleaseNotes";
+import { WhatsNewDialog } from "./WhatsNewDialog";
 
 /** Bytes as the operator reads them: one decimal, and the unit that fits. */
 function human(bytes: number): string {
@@ -63,7 +67,15 @@ export function UpdateDialog({
   } = useUpdate();
   const titleId = useId();
   const bodyId = useId();
-  const [notesOpen, setNotesOpen] = useState(false);
+  // The full What's new reading sheet, opened over this popup from its own
+  // door. It is the same sheet the post-update gate and Settings → Updates open:
+  // the popup answers "is there a newer LifeQuest?", the sheet answers "what did
+  // I get?" and is the one place release notes are read.
+  const [whatsNew, setWhatsNew] = useState<{
+    release: WhatsNewRelease;
+    kicker: string;
+    stamp: string;
+  } | null>(null);
 
   // What this opening is showing. An offer always wins: it is the only answer
   // with something to do, and it is replaced in place by the next one if a check
@@ -86,14 +98,16 @@ export function UpdateDialog({
       ? decision.error
       : null);
 
-  // Each opening starts clean: the last run's folded-away notes must not decide
-  // what this one shows.
+  // Each opening starts clean, and closing the popup takes any sheet it opened
+  // with it.
   useEffect(() => {
-    if (open) setNotesOpen(false);
+    if (!open) setWhatsNew(null);
   }, [open]);
 
   useEffect(() => {
-    if (!open || installing) return;
+    // While the sheet is over the popup, Escape is the sheet's own way out: its
+    // listener closes it and the popup stays underneath.
+    if (!open || installing || whatsNew) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -101,14 +115,13 @@ export function UpdateDialog({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, installing, onClose]);
+  }, [open, installing, onClose, whatsNew]);
 
   if (!open) return null;
 
-  const { latest, installer, notes } = offer ?? {
+  const { latest, installer } = offer ?? {
     latest: null,
     installer: null,
-    notes: "",
   };
   // The offer's own notes, read as the release page wrote them. The curated copy
   // is a fallback only: an offer must describe the release it is offering, not a
@@ -121,6 +134,10 @@ export function UpdateDialog({
         title: offer.title,
       })
     : null;
+  // The full reading sheet this popup may open: the release on offer when one is
+  // waiting, otherwise the notes for the build actually running. Both read the
+  // same way Settings → Updates labels them, so a release is never described by
+  // two different headers depending on the door it came through.
   const done = percent(progress?.downloaded ?? 0, progress?.total ?? 0);
 
   // The running release's own notes, for the up-to-date panel. The feed's body
@@ -142,23 +159,15 @@ export function UpdateDialog({
             : undefined,
         )
       : null;
-  const rawCurrentNotes =
-    view === "up-to-date" && decision?.state === "current"
-      ? (decision.notes ?? "")
-      : "";
   const notesRelease = view === "offer" ? offerNotes : currentNotes;
-  const rawNotes = view === "offer" ? notes : rawCurrentNotes;
-  const hasNotes =
-    (view === "offer" || view === "up-to-date") &&
-    Boolean(notesRelease || rawNotes.trim());
-  const notesToggleLabel =
-    view === "up-to-date"
-      ? notesOpen
-        ? "Hide what's new"
-        : `What's new in v${current}`
-      : notesOpen
-        ? "Hide what changed"
-        : "What changed";
+  const notesKicker =
+    view === "offer" && latest
+      ? `What's new in LifeQuest ${latest}`
+      : `LifeQuest v${normalizeVersion(current)}`;
+  const notesStamp =
+    view === "offer" ? (previewing ? "Preview" : "Next release") : "Release";
+  const canOpenWhatsNew =
+    notesRelease !== null && (view === "offer" || view === "up-to-date");
 
   const kicker =
     view === "offer"
@@ -175,7 +184,7 @@ export function UpdateDialog({
   const kickerKind =
     view === "offer" ? (previewing ? "preview" : "release") : view;
 
-  return createPortal(
+  const dialog = createPortal(
     <div
       className="update-dialog-backdrop"
       role="presentation"
@@ -257,42 +266,6 @@ export function UpdateDialog({
           </p>
         )}
 
-        {hasNotes ? (
-          <div className="update-dialog__notes">
-            <button
-              type="button"
-              className="update-dialog__notes-toggle"
-              data-update-notes-toggle={view}
-              aria-expanded={notesOpen}
-              aria-controls={`${bodyId}-notes`}
-              onClick={() => setNotesOpen((value) => !value)}
-            >
-              <span>{notesToggleLabel}</span>
-              <ChevronDown
-                className="update-dialog__notes-chevron"
-                size={14}
-                aria-hidden="true"
-              />
-            </button>
-            {notesOpen ? (
-              // The release body is Markdown on GitHub. It is read into the same
-              // sections and items the What's new sheet draws, so an offer, a
-              // current build and a past release describe themselves the same
-              // way; an unreadable body falls back to the text as written.
-              <div
-                className="update-dialog__notes-body"
-                id={`${bodyId}-notes`}
-              >
-                {notesRelease ? (
-                  <ReleaseNotes release={notesRelease} compact />
-                ) : (
-                  <pre className="update-dialog__notes-raw">{rawNotes}</pre>
-                )}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
         {view === "offer" && installer ? (
           <p className="update-dialog__file">
             {installer.name}
@@ -353,6 +326,23 @@ export function UpdateDialog({
               >
                 Not now
               </Button>
+              {canOpenWhatsNew && notesRelease ? (
+                <Button
+                  variant="outline"
+                  className="update-dialog__whats-new"
+                  disabled={installing}
+                  aria-label={notesKicker}
+                  onClick={() =>
+                    setWhatsNew({
+                      release: notesRelease,
+                      kicker: notesKicker,
+                      stamp: notesStamp,
+                    })
+                  }
+                >
+                  What's new
+                </Button>
+              ) : null}
               {installer ? (
                 <>
                   <Button
@@ -400,6 +390,22 @@ export function UpdateDialog({
               >
                 Close
               </Button>
+              {canOpenWhatsNew && notesRelease ? (
+                <Button
+                  variant="outline"
+                  className="update-dialog__whats-new"
+                  aria-label={notesKicker}
+                  onClick={() =>
+                    setWhatsNew({
+                      release: notesRelease,
+                      kicker: notesKicker,
+                      stamp: notesStamp,
+                    })
+                  }
+                >
+                  What's new
+                </Button>
+              ) : null}
               <Button
                 variant="primary"
                 aria-label={
@@ -417,5 +423,33 @@ export function UpdateDialog({
       </div>
     </div>,
     document.body,
+  );
+
+  return (
+    <>
+      {dialog}
+      {whatsNew ? (
+        <WhatsNewDialog
+          open
+          release={whatsNew.release}
+          kicker={whatsNew.kicker}
+          stamp={whatsNew.stamp}
+          onClose={() => setWhatsNew(null)}
+          {...(whatsNew.release.releaseUrl
+            ? {
+                onAllReleases: () => {
+                  const url = whatsNew.release.releaseUrl;
+                  if (!url) return;
+                  try {
+                    void api().updateOpenReleasePage(url);
+                  } catch {
+                    // A harness page has no bridge; the button is then simply inert.
+                  }
+                },
+              }
+            : {})}
+        />
+      ) : null}
+    </>
   );
 }
