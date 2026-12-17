@@ -27,6 +27,7 @@ const SETTINGS_SHOT = path.join(desktopRoot, "e2e/artifacts/phone-settings.png")
 const SETTINGS_SCENARIOS = [
   "settings shows the phone door",
   "toggle turns access off and on",
+  "toggle turns keep running in tray on",
   "http address is refused",
   "https address is saved",
   "pairing shows a real QR and expires",

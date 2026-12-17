@@ -998,6 +998,11 @@ export function validateInstallRequest(input: unknown): InstallRequest {
 
 let installFlight = false;
 
+/** True once an update hand-off has started so window-close does not trap quit. */
+export function isUpdateInstallInFlight(): boolean {
+  return installFlight;
+}
+
 /**
  * The one process this app starts on the operator's behalf.
  *

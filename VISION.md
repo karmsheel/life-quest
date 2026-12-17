@@ -77,10 +77,10 @@ Life-Chain is a capture surface for thoughts before they evaporate.
 A capture may become a task without turning the chain into an inbox.
 Conversational money capture on the desktop is the same family as Life-Chain.
 The phone may queue a draft transaction while the studio is quit; it does not post until the companion confirms in chat.
-The phone may show a metric the operator pinned, and the live work: pending decisions, open goals, open projects, and open tasks.
-The phone may answer a pending decision, and may talk to the companion through the studio door.
+The phone may show a metric the operator pinned, the Today & this week board, Notebox captures and voice notes, and the live work: pending decisions, open goals, open projects, and open tasks.
+The phone may answer a pending decision (only when it can display the full body), triage or promote Notebox items, and continue open companion chats through the studio door.
 It does not hold a companion token, open the companion's ports, carry the Finance kit, edit doctrine, or open Blueprints.
-A chat typed while the studio is quit stays on the phone until the studio is reachable again.
+A chat, voice recording, Notebox capture, or task action queued while the studio is quit stays on the phone until the studio is reachable again.
 Capture may write into the vault while the studio is quit.
 Dream, Life Map, Blueprints, Daily Schedule, and Act stay reachable.
 The studio is not a sequential unlock quest.

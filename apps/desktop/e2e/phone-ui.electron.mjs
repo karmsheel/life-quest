@@ -444,6 +444,7 @@ async function settingsLeg() {
 
   const state = {
     enabled: true,
+    keepInTray: false,
     doorUrl: "http://127.0.0.1:8647",
     publicOrigin: "https://studio.example.ts.net",
     error: null,
@@ -528,6 +529,20 @@ async function settingsLeg() {
       "toggle turns access off and on",
       offCopy === true,
       `off copy ${offCopy}`,
+    );
+
+    // 2b — Keep running in tray toggles cleanly and calls setKeepInTray.
+    await click(win, '[role="switch"][aria-label="Keep running in tray"]');
+    await waitFor(
+      win,
+      `document.querySelector('[role="switch"][aria-label="Keep running in tray"]')?.getAttribute("aria-checked") === "true"`,
+      "the keep-in-tray switch to turn on",
+    );
+    const trayCalls = await sample(win, "window.__lqPhoneCalls");
+    check(
+      "toggle turns keep running in tray on",
+      trayCalls.some((call) => call.method === "setKeepInTray" && call.keepInTray === true),
+      JSON.stringify(trayCalls),
     );
 
     // 3 — http is refused, with the reason on screen.

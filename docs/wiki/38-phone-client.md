@@ -11,9 +11,9 @@ also [Wiki home](./index.md).
 
 ## Where it lives
 
-- The desktop side is **Settings → Phone**: the access switch, the address your
-  phone reaches, the pairing code and its QR, the paired-phone list, and the one
-  pinned metric.
+- The desktop side is **Settings → Phone**: the access switch, **Keep running in
+  tray**, the address your phone reaches, the pairing code and its QR, the
+  paired-phone list, and the one pinned metric.
 - The phone side is the address itself — for example
   `https://<your-machine>.<tailnet>.ts.net/phone/` — opened in the phone's browser
   and added to the Home Screen. There is no app store, no account and no
@@ -31,11 +31,15 @@ can queue a draft, read the live work, answer a pending decision, and talk to th
 companion. It does not open the ledger, a document editor, or Blueprints, and it
 does not hold a copy of the vault.
 
-On Windows, closing the window quits the app. The vault, the MCP doors, and the
-companion go with it. There is nothing on the desktop to receive a phone's write
-until the studio is open again. So a draft, and a chat you send while the studio
-is quit, stay on the phone and go across the next time the door answers. A metric
-or a studio reading kept from an earlier visit always says when it was read.
+By default on Windows, closing the window quits the app, and the vault, MCP
+doors, and companion go with it. Turn on **Keep running in tray** in **Settings
+→ Phone** to hide the window to the system tray on close instead, keeping the
+phone door (`127.0.0.1:8647`) reachable until you right-click the tray icon and
+choose **Quit LifeQuest** (or press `Ctrl+Q`). When the studio really is quit,
+nothing on the desktop receives a phone write until it opens again, so queued
+drafts, chats, voice recordings, and Notebox captures stay on the phone and sync
+when the door answers. A metric or a studio reading kept from an earlier visit
+always says when it was read.
 
 ## How to use it
 
@@ -179,6 +183,11 @@ just needs the studio to be reachable each time.
 - **The phone says "Waiting for your studio" but the app is open.** The door is
   off, the address is wrong, or the tunnel is down. Settings → Phone names its
   own bind error; the address field refuses anything but a bare `https://` origin.
+- **The studio closes when I click X, and my phone goes offline.** Turn on
+  **Keep running in tray** under **Settings → Phone**. Closing the window then
+  hides LifeQuest to the system tray while keeping `127.0.0.1:8647` listening;
+  click the tray icon (or the LifeQuest shortcut) to bring the window back, or
+  right-click the tray icon and choose **Quit LifeQuest** to stop it.
 - **The studio was closed while a draft or a chat was waiting.** Nothing is lost:
   the phone keeps it, and sends it after the studio opens. A draft posts only
   when you confirm it in chat.
