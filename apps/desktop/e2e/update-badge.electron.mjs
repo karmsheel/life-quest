@@ -127,7 +127,7 @@ const SAMPLE = `(() => {
   const dialog = document.querySelector(".update-dialog");
   const progressBar = document.querySelector(".update-dialog__bar[role=progressbar]");
   const fill = document.querySelector(".update-dialog__bar-fill");
-  const notes = document.querySelector(".update-dialog__notes-body");
+  const whatsNew = document.querySelector(".whats-new");
   const progressText = document.querySelector("[data-update-progress]");
   const error = document.querySelector(".update-dialog__error");
   const chipStyle = chip ? getComputedStyle(chip) : null;
@@ -157,6 +157,25 @@ const SAMPLE = `(() => {
 
   return {
     captionCount: document.querySelectorAll(".update-badge__label").length,
+    whatsNew: whatsNew
+      ? {
+          version: whatsNew.getAttribute("data-whats-new"),
+          source: whatsNew.getAttribute("data-whats-new-source"),
+          stamp: (whatsNew.querySelector(".whats-new__stamp")?.textContent || "").trim(),
+          kicker: (whatsNew.querySelector(".whats-new__kicker")?.textContent || "").trim(),
+          title: (whatsNew.querySelector(".whats-new__title")?.textContent || "").trim(),
+          items: whatsNew.querySelectorAll("[data-release-item]").length,
+          sections: Array.from(whatsNew.querySelectorAll("[data-release-section]")).map((el) =>
+            el.getAttribute("data-release-section")
+          ),
+          text: (whatsNew.textContent || "").replace(/\\s+/g, " ").trim(),
+          box: box(whatsNew),
+          buttons: Array.from(whatsNew.querySelectorAll(".whats-new__footer button")).map((el) => ({
+            label: (el.getAttribute("aria-label") || el.textContent || "").trim(),
+            disabled: el.disabled
+          }))
+        }
+      : null,
     viewport: { width: window.innerWidth, height: window.innerHeight },
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     search: window.location.search,
@@ -362,7 +381,7 @@ const SAMPLE = `(() => {
             className: el.className
           })),
           notesToggle: Boolean(dialog.querySelector(".update-dialog__notes-toggle")),
-          notesBody: notes ? (notes.textContent || "").trim() : null,
+          notesBody: null,
           progressText: progressText ? (progressText.textContent || "").trim() : null,
           progressNow: progressBar ? progressBar.getAttribute("aria-valuenow") : null,
           fillWidth: fill ? getComputedStyle(fill).width : null,
@@ -1209,19 +1228,44 @@ async function main() {
       `update:check called ${opened.calls?.check} times, view ${opened.dialog?.view}`,
     );
 
-    // The release notes sit behind a disclosure; opening it shows the body as
-    // written, never parsed into the app.
+    // The popup's What's new door opens the full reading sheet over it — the same
+    // surface the post-update gate and Settings → Updates open — rather than a
+    // second, plainer fold-out inside the popup.
     check(
-      "the notes start folded away",
-      opened.dialog?.notesToggle === true && opened.dialog?.notesBody === null,
-      `toggle ${opened.dialog?.notesToggle}, body ${JSON.stringify(opened.dialog?.notesBody)}`,
+      "the popup offers a door to the full What's new sheet",
+      (opened.dialog?.buttons ?? []).some(
+        (button) =>
+          button.className.includes("update-dialog__whats-new") &&
+          button.label.includes("What's new in LifeQuest"),
+      ) && opened.whatsNew === null,
+      `buttons ${JSON.stringify(opened.dialog?.buttons)}, sheet ${JSON.stringify(opened.whatsNew)}`,
     );
-    await click(".update-dialog__notes-toggle");
-    const notesOpen = await settle();
+    await click(".update-dialog__whats-new");
+    const sheetFromOffer = await settle();
     check(
-      "opening the notes shows what changed",
-      (notesOpen.dialog?.notesBody ?? "").includes("The build number glows"),
-      `notes ${JSON.stringify(notesOpen.dialog?.notesBody)}`,
+      "the offer's door opens the full What's new sheet",
+      sheetFromOffer.whatsNew?.version === OFFERED &&
+        sheetFromOffer.whatsNew?.kicker === `What's new in LifeQuest ${OFFERED}` &&
+        sheetFromOffer.whatsNew?.stamp === "Next release" &&
+        sheetFromOffer.whatsNew?.title === "Here's what's new" &&
+        (sheetFromOffer.whatsNew?.text ?? "").includes("The build number glows"),
+      `sheet ${JSON.stringify(sheetFromOffer.whatsNew)}`,
+    );
+    check(
+      "the sheet is the drawn release page, not a fold-out",
+      (sheetFromOffer.whatsNew?.items ?? 0) >= 1 &&
+        (sheetFromOffer.whatsNew?.sections ?? []).length >= 1 &&
+        sheetFromOffer.dialog?.notesToggle === false &&
+        sheetFromOffer.dialog?.notesBody === null,
+      `items ${sheetFromOffer.whatsNew?.items}, sections ${JSON.stringify(sheetFromOffer.whatsNew?.sections)}, toggle ${sheetFromOffer.dialog?.notesToggle}`,
+    );
+    screenshots.push(await shoot("update-badge-whats-new.png"));
+    await pressEscape();
+    const sheetFromOfferClosed = await settle();
+    check(
+      "Escape closes the sheet and leaves the offer popup open",
+      sheetFromOfferClosed.whatsNew === null && sheetFromOfferClosed.dialog !== null,
+      `sheet ${JSON.stringify(sheetFromOfferClosed.whatsNew)}, dialog ${JSON.stringify(sheetFromOfferClosed.dialog)}`,
     );
 
     screenshots.push(await shoot("update-badge-dialog.png"));
@@ -1576,28 +1620,40 @@ async function main() {
     );
     screenshots.push(await shoot("update-badge-current.png"));
 
-    // The up-to-date panel also answers "what did I get?": the same release
-    // notes the post-update sheet draws, folded under the body. The running
-    // build's curated copy is what makes this work without waiting for a feed
-    // that carries no body.
-    await click(".update-dialog__notes-toggle");
-    const currentNotes = await settle();
+    // The up-to-date panel also answers "what did I get?": its What's new door
+    // opens the same full sheet the post-update gate does, carrying the running
+    // build's own notes.
+    await click(".update-dialog__whats-new");
+    const sheetFromCurrent = await settle();
     check(
-      "the up-to-date panel folds this build's notes open",
+      "the up-to-date panel opens this build's notes as the full sheet",
       // Don't pin a past release's sentence here: the curated copy changes with
       // every build, so a literal title from an older version turns this into a
-      // red rig on the next bump. The fold is the claim; the body only has to
+      // red rig on the next bump. The sheet is the claim; its copy only has to
       // carry the current release's notes.
-      (currentNotes.dialog?.notesBody ?? "").trim().length > 80,
-      `notes ${JSON.stringify(currentNotes.dialog?.notesBody)}`,
+      sheetFromCurrent.whatsNew?.version === APP_VERSION &&
+        sheetFromCurrent.whatsNew?.kicker === `LifeQuest v${APP_VERSION}` &&
+        sheetFromCurrent.whatsNew?.stamp === "Release" &&
+        sheetFromCurrent.whatsNew?.title === "Here's what's new" &&
+        (sheetFromCurrent.whatsNew?.text ?? "").trim().length > 80,
+      `sheet ${JSON.stringify(sheetFromCurrent.whatsNew)}`,
     );
     check(
-      "the up-to-date dialog draws the notes toggle as a dropdown",
-      currentNotes.dialog?.notesToggle === true,
-      `toggle ${currentNotes.dialog?.notesToggle}`,
+      "the up-to-date dialog's door is a real button, not a fold-out",
+      sheetFromCurrent.dialog?.notesToggle === false &&
+        (sheetFromCurrent.dialog?.buttons ?? []).some(
+          (button) => button.className.includes("update-dialog__whats-new"),
+        ),
+      `toggle ${sheetFromCurrent.dialog?.notesToggle}, buttons ${JSON.stringify(sheetFromCurrent.dialog?.buttons)}`,
     );
     screenshots.push(await shoot("update-badge-current-notes.png"));
-    await click(".update-dialog__notes-toggle");
+    await pressEscape();
+    const sheetFromCurrentClosed = await settle();
+    check(
+      "Escape closes the sheet and leaves the up-to-date popup open",
+      sheetFromCurrentClosed.whatsNew === null && sheetFromCurrentClosed.dialog !== null,
+      `sheet ${JSON.stringify(sheetFromCurrentClosed.whatsNew)}, dialog ${JSON.stringify(sheetFromCurrentClosed.dialog)}`,
+    );
 
     await click('.update-dialog button[aria-label="Check for updates again"]');
     const checkedAgain = await settle(360);
@@ -1722,9 +1778,10 @@ async function main() {
     );
     const settingsLabels = (settings.settings?.buttons ?? []).map((button) => button.label);
     check(
-      "the view offers a check by hand and the release page",
+      "the view offers a check by hand, the release page, and What's new",
       settingsLabels.includes("Check for updates now") &&
-        settingsLabels.includes("Open the release page"),
+        settingsLabels.includes("Open the release page") &&
+        settingsLabels.includes(`What's new in LifeQuest ${OFFERED}`),
       `buttons ${JSON.stringify(settingsLabels)}`,
     );
     // The feed is public: nothing on this page asks the operator for a secret.
@@ -1751,6 +1808,28 @@ async function main() {
       "the hand's check forces the feed rather than replaying the session",
       checked.calls?.checkOptions?.[1]?.force === true,
       `options ${JSON.stringify(checked.calls?.checkOptions)}`,
+    );
+
+    // The Settings page's own What's new door opens the same full sheet any time
+    // — the way back for an operator who dismissed the post-update panel.
+    await click(".settings-updates__whats-new");
+    const settingsSheet = await settle();
+    check(
+      "Settings → Updates opens the full What's new sheet",
+      settingsSheet.whatsNew?.version === OFFERED &&
+        settingsSheet.whatsNew?.kicker === `What's new in LifeQuest ${OFFERED}` &&
+        settingsSheet.whatsNew?.stamp === "Next release" &&
+        settingsSheet.whatsNew?.title === "Here's what's new" &&
+        (settingsSheet.whatsNew?.items ?? 0) >= 1,
+      `sheet ${JSON.stringify(settingsSheet.whatsNew)}`,
+    );
+    screenshots.push(await shoot("update-badge-settings-whats-new.png"));
+    await click(".whats-new__got");
+    const settingsSheetClosed = await settle();
+    check(
+      "Got it closes the sheet back to the Settings page",
+      settingsSheetClosed.whatsNew === null && Boolean(settingsSheetClosed.settings),
+      `sheet ${JSON.stringify(settingsSheetClosed.whatsNew)}`,
     );
 
     screenshots.push(await shoot("update-badge-settings.png"));
@@ -1961,7 +2040,9 @@ async function main() {
     const thrown = Object.entries({
       available: resting,
       opened,
-      notesOpen,
+      sheetFromOffer,
+      sheetFromCurrent,
+      settingsSheet,
       installing,
       installFailed: failed,
       manualRest,
@@ -2000,7 +2081,9 @@ async function main() {
         narrow,
         narrowRestored,
         opened,
-        notesOpen,
+        sheetFromOffer,
+        sheetFromCurrent,
+        settingsSheet,
         installing,
         halfway,
         installFailed: failed,

@@ -2,18 +2,18 @@
  * "What's new": the release a running build can describe, and the reader that
  * turns a GitHub release body into the same shape when no curated entry exists.
  *
- * The app can draw a release note in two places: the update offer, which must
- * show whatever the feed actually published, and the panel that opens after an
- * update, which should read like a changelog a person wrote. The two want the
- * same shape, so this module owns it:
+ * The app draws a release note in one place: the "What's new" sheet, which the
+ * post-update gate opens by itself and which the version number's popup and
+ * Settings → Updates reopen at any time. The offer popup and the post-update
+ * panel hand it the same shape, so a release never reads two different ways:
  *
  *  · `curatedRelease` holds the short, human summary the app ships for the
  *    release it is running. It is deliberately not the GitHub body: the body is
  *    the archival record (file names, test counts, install instructions), while
  *    the panel is read on the way back into work.
  *  · `releaseFromNotes` parses the feed's Markdown — headings, bullets, bold
- *    lead-ins, inline code and links — into sections and items. It is what the
- *    offer uses, and the fallback for a release that has no curated entry yet.
+ *    lead-ins, inline code and links — into sections and items. It is the
+ *    fallback for a release that has no curated entry yet.
  *  · `parseReleaseNotes` never throws. A release body is remote text; an
  *    unreadable one produces no sections rather than taking the dialog down.
  *

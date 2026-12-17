@@ -322,6 +322,18 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from update-badge.html");
 
 /**
+ * The post-update What's new sheet is another rig's subject. This harness mounts
+ * the real shell, so the gate is live here too; pin the last-run version to this
+ * build so another page on the same dev-server origin (the what's-new app
+ * harness seeds an older one) cannot leave a sheet open over the badge popup.
+ */
+try {
+  window.localStorage.setItem("lifequest-last-version", appVersion);
+} catch {
+  // Storage unavailable: the gate stays closed on a first run anyway.
+}
+
+/**
  * The provider is keyed so the driver can unmount and remount it. That is the
  * only way to run the progress subscription's *cleanup*, which is where a bridge
  * that answers with junk instead of an unsubscribe handle would be called and

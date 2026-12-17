@@ -3606,79 +3606,6 @@ a {
   color: var(--muted);
 }
 
-.update-dialog__notes {
-  margin-bottom: 0.9rem;
-}
-
-/* A disclosure row, not a link and not a Button: it opens a panel in place, and
-   the popup's two real actions are the buttons at the foot. It reads as a
-   dropdown — the label leading, one chevron trailing, the surface's own
-   hairline — so "what changed" is visibly a fold, not a jump. The chevron turns
-   over when the notes open. */
-.update-dialog__notes-toggle {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg-elevated);
-  color: var(--fg);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-align: left;
-}
-
-.update-dialog__notes-toggle:hover {
-  background: var(--selected-soft);
-}
-
-.update-dialog__notes-chevron {
-  flex: none;
-  color: var(--muted);
-  transition: transform var(--dur-quick) var(--ease-out);
-}
-
-.update-dialog__notes-toggle[aria-expanded="true"] .update-dialog__notes-chevron {
-  transform: rotate(180deg);
-}
-
-.update-dialog__notes-toggle:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-/* The folded notes are read in place, in the same shape the What's new sheet
-   uses. The offer's card is already a surface, so the notes add no second frame;
-   they scroll inside the popup and leave the dialog's own actions at its foot. */
-.update-dialog__notes-body {
-  margin: 0.5rem 0 0;
-  max-height: 15rem;
-  overflow: auto;
-  padding: 0.15rem 0.1rem 0.2rem;
-}
-
-/* The fallback for a body this reader cannot turn into sections: the release's
-   own words, unwrapped as written. */
-.update-dialog__notes-raw {
-  margin: 0;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--bg-elevated);
-  color: var(--fg);
-  font-family: inherit;
-  font-size: 0.8rem;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .update-dialog__file {
   margin: 0 0 0.9rem;
   color: var(--muted);
@@ -4033,34 +3960,6 @@ a {
 
 .release-notes__prose:last-child {
   margin-bottom: 0;
-}
-
-/* The offer's folded panel: the same notes at the popup's smaller measure. */
-.release-notes--compact .release-notes__deck {
-  margin-bottom: 0.8rem;
-  font-size: 0.82rem;
-}
-
-.release-notes--compact .release-notes__section {
-  margin-top: 0.85rem;
-}
-
-.release-notes--compact .release-notes__items {
-  gap: 0.65rem;
-  margin-top: 0.55rem;
-}
-
-.release-notes--compact .release-notes__item-icon {
-  width: 1.45rem;
-  height: 1.45rem;
-}
-
-.release-notes--compact .release-notes__item-title {
-  font-size: 0.82rem;
-}
-
-.release-notes--compact .release-notes__item-detail {
-  font-size: 0.76rem;
 }
 
 @keyframes whats-new-fade {

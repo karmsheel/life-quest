@@ -25,8 +25,9 @@ import {
 } from "@/lib/whats-new";
 
 /**
- * The release notes, drawn once for both moments that need them: the update
- * offer's folded panel and the "What's new" sheet that opens after an update.
+ * The release notes, drawn inside the "What's new" sheet — the one surface that
+ * reads a release: the post-update gate, Settings → Updates and the version
+ * number's popup all open that sheet.
  *
  * The shape is the one Duskbot's update card made familiar — a short deck, a
  * small number of sections, and one mark per change — translated to this studio:
@@ -36,19 +37,12 @@ import {
  * release page.
  *
  * This component only draws. It owns no state and no fetch: the feed's Markdown
- * is parsed by `lib/whats-new.ts`, and the parent decides whether the panel is
- * a sheet or a folded block.
+ * is parsed by `lib/whats-new.ts`.
  */
-export function ReleaseNotes({
-  release,
-  compact = false,
-}: {
-  release: WhatsNewRelease;
-  compact?: boolean;
-}) {
+export function ReleaseNotes({ release }: { release: WhatsNewRelease }) {
   return (
     <div
-      className={compact ? "release-notes release-notes--compact" : "release-notes"}
+      className="release-notes"
       data-release-notes={release.version}
       data-release-source={release.source}
     >

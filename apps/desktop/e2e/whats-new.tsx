@@ -3,8 +3,9 @@
  *
  * The real dialog, the real notes renderer, the real CSS and the real curated
  * entry for the running build — with the harness's own reopen door in the page
- * behind it, because the app has no such control and the rig needs to open the
- * panel a second time after Escape.
+ * behind it, mirroring the doors the app ships (Settings → Updates → What's new
+ * and the version number's popup) so the rig can open the panel a second time
+ * after Escape without mounting the whole app.
  *
  * The app version is read from the app's own `package.json`, the same file the
  * update check compares against, so a release bump moves the harness with the

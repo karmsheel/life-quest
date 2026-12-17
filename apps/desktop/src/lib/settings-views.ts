@@ -261,7 +261,19 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     id: "updates",
     label: "Updates",
     icon: RefreshCw,
-    keywords: ["update", "updates", "version", "release", "upgrade", "channel"],
+    keywords: [
+      "update",
+      "updates",
+      "version",
+      "release",
+      "release notes",
+      "changelog",
+      "what's new",
+      "whats new",
+      "changes",
+      "upgrade",
+      "channel",
+    ],
   },
   // Last on purpose: it is a bench, not a setting, and it is the only page here
   // that changes what the app would otherwise show.

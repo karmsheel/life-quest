@@ -445,10 +445,13 @@ folder rather than one window. See [Decisions](./23-decisions.md).
 
 **Updates** — *LifeQuest v0.4.4 · checked from GitHub Releases*. It reports what
 the release feed last said: *Checking GitHub for a newer release…* while a check
-runs; *LifeQuest X is available (you are on vY).* when a newer release exists,
-plus a **Release page** button; *Up to date — vY is the newest release.*; or the
-error when the feed could not be read. The app never claims to be up to date when
-it could not check.
+runs; *LifeQuest X is downloading (you are on vY).* / *downloaded — restart to
+update* when a newer release exists, plus **Release page** and **What's new**
+buttons; *Up to date — vY is the newest release.*; or the error when the feed
+could not be read. **What's new** opens the full **Here's what's new** sheet for
+the running build (or the release on offer) at any time — the way back after the
+post-update panel is dismissed. The app never claims to be up to date when it
+could not check.
 
 **Check now** (shown as **Checking…**) re-reads the feed by hand instead of
 replaying the session's answer. The app asks at launch and then once an hour while
