@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-16 · master `82815cf7`
+Last updated: 2026-12-17 · master (`0.4.10` release bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,37 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.9**, tagged 2026-12-16 |
-| Released since | 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | `82815cf7` (the 0.4.9 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.10**, tagged 2026-12-17 |
+| Released since | 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
+| Master | the 0.4.10 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.9 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.10 |
 
 ## Release history
+
+### 0.4.10 — 2026-12-17
+
+Phone Door v2 opens the studio to native mobile clients alongside the bundled PWA. Native
+clients pair with `Authorization: Bearer` tokens (dual-checked against both the vault roster
+and this machine's local record) to list and continue open companion chats via the shared
+session journal with SSE streaming and run polling, capture and triage Notebox items with
+voice/file uploads up to 25 MB, background API transcription that preserves raw audio, and
+HTTP `Range` attachment streaming, and work the Today & this week board (due recurring items,
+Today/This week tasks, completion, handover to companion, and daily practices). **Settings →
+Phone** adds **Keep running in tray**: closing the window hides LifeQuest to the system tray
+so `127.0.0.1:8647` stays reachable until you quit from the tray menu or `Ctrl+Q`, and
+relaunching focuses the hidden window via a single-instance lock.
+
+**Notebox** is rebuilt as a two-pane Inbox + Inspector split (quick capture, single-line
+filters and scannable list on the left; full prose, attachment preview, triage properties and
+task actions on the right), and **Automations** is rebuilt as a two-pane Prompt Studio (Manual
+and Scheduled jobs in the left rail; toggle, Run now, trigger/context summary, highlighted
+prompt viewer and inline editor on the right). Added agents now keep isolated chat histories
+and tab strips per agent, and adding or creating a Hermes agent opens a confirmation modal for
+shared-memory warnings, area access scope and default areas.
+
+Fixed: locked and archived areas are enforced on Phone Door v2 Notebox reads, attachment
+streams, uploads and daily practice toggles so non-live areas stay hidden and refused.
 
 ### 0.4.9 — 2026-12-16
 

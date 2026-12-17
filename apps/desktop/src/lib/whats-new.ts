@@ -85,6 +85,69 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.10": {
+    version: "0.4.10",
+    date: "2026-12-17T00:00:00Z",
+    deck: "Phone Door v2 opens the studio to native mobile clients with tray persistence, Notebox becomes an inbox and inspector, Automations becomes a prompt studio, and chats isolate per agent.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.10",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "smartphone",
+            title: "Phone Door v2 for native mobile clients",
+            detail:
+              "Native clients pair with Bearer tokens to continue open companion chats over SSE, upload voice notes and files up to 25 MB with background transcription and Range audio playback, triage Notebox, and work Today & this week.",
+          },
+          {
+            icon: "refresh",
+            title: "Keep the phone door running in the tray",
+            detail:
+              "Turn on Keep running in tray under Settings → Phone to hide LifeQuest to the system tray when the window closes so paired phones stay reachable until you quit from the tray menu.",
+          },
+          {
+            icon: "layers",
+            title: "Per-agent chat isolation and Hermes setup modal",
+            detail:
+              "Each added agent keeps its own chat history and tab strip, and adding or creating a Hermes agent opens a confirmation modal to review shared memory and pick area access and defaults.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layout",
+            title: "Notebox is an inbox and inspector",
+            detail:
+              "A two-pane split pairs quick capture and single-line filters on the left with full prose, attachment preview, triage properties and task actions on the right.",
+          },
+          {
+            icon: "wand",
+            title: "Automations is a prompt studio",
+            detail:
+              "Manual and scheduled jobs list in the left rail while the right pane inspects trigger summaries, highlighted prompts, Run now and last-run status or opens the inline editor.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked and archived areas stay out of the phone door",
+            detail:
+              "Phone Notebox reads, attachments, uploads and daily practice toggles refuse or hide items whose areas are locked or archived.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.9": {
     version: "0.4.9",
     date: "2026-12-16T00:00:00Z",
