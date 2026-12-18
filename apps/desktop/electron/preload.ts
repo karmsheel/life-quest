@@ -1048,12 +1048,25 @@ const lifequest = {
     ipcRenderer.invoke("theme:list") as Promise<Result<ThemeFileEntry[]>>,
   themeGetState: () =>
     ipcRenderer.invoke("theme:getState") as Promise<
-      Result<{ keptFile: string | null }>
+      Result<{
+        keptFile: string | null;
+        areaThemes?: Record<string, Record<string, string>>;
+      }>
     >,
   themeSetKept: (file: string | null) =>
     ipcRenderer.invoke("theme:setKept", file) as Promise<
       Result<{ keptFile: string | null }>
     >,
+  themeSetAreaTheme: (
+    vaultId: string,
+    areaSlug: string,
+    file: string | null,
+  ) =>
+    ipcRenderer.invoke("theme:setAreaTheme", vaultId, areaSlug, file) as Promise<
+      Result<{ areaThemes: Record<string, Record<string, string>> }>
+    >,
+  themeSyncLive: (live: unknown) =>
+    ipcRenderer.invoke("theme:syncLive", live) as Promise<Result<boolean>>,
   themeRead: (file: string) =>
     ipcRenderer.invoke("theme:read", file) as Promise<Result<string>>,
   themeWrite: (file: string, raw: string) =>

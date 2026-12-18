@@ -206,12 +206,12 @@ describe("titlebar theme quick menu", () => {
     assert.ok(night, "hovering the day/night control opened no menu");
     assert.equal(nightMenu.trigger.expanded, "true", "the control does not report its menu open");
     assert.equal(night.role, "menu");
-    assert.equal(night.ariaLabel, "Theme");
+    assert.equal(night.ariaLabel, "Mode and palettes");
     assert.equal(night.aboveControl, true, "the menu is not drawn under its control");
     assert.equal(night.withinViewport, true, "the menu spilled out of the window");
     assert.deepEqual(
       night.sectionTitles.map((title) => title.toLowerCase()),
-      ["theme", "starred themes"],
+      ["mode", "starred palettes"],
       `menu headings ${JSON.stringify(night.sectionTitles)}`,
     );
     assert.deepEqual(
@@ -221,7 +221,7 @@ describe("titlebar theme quick menu", () => {
     );
     assert.equal(activeModes(night), "Dark", "the night palette is not the selected mode");
     assert.equal(night.switcherAboveTiles, true, "the starred grid leads instead of the switcher");
-    assert.equal(night.hint, "Night palette · LifeQuest themes");
+    assert.equal(night.hint, "Night palette · LifeQuest palettes");
     assert.deepEqual(tileLabels(night), ALL_THEMES, "an uncurated install does not star every theme");
     assert.equal(night.gridPresent, true, "the starred grid is missing");
     assert.equal(activeTiles(night), "forge", "the worn theme's tile is not marked active");
@@ -244,7 +244,7 @@ describe("titlebar theme quick menu", () => {
       DUAL_PALETTE_THEMES,
       "the day palette offered themes that cannot wear it",
     );
-    assert.equal(dayToggle.menu?.hint, "Day palette · LifeQuest themes");
+    assert.equal(dayToggle.menu?.hint, "Day palette · LifeQuest palettes");
 
     // —— 3b. Graphite ships both palettes now: picked in daylight it wears the
     //        paper half, and the same theme survives the switch to night.
@@ -252,7 +252,7 @@ describe("titlebar theme quick menu", () => {
     assert.equal(graphiteDay.skin.attr, "graphite", "Graphite has no day palette to wear");
     assert.equal(graphiteDay.skin.stored, "graphite", "the day-time Graphite pick was not stored");
     assert.equal(graphiteDay.theme.attr, "light", "Graphite did not stay in the day palette");
-    assert.equal(graphiteDay.menu?.hint, "Day palette · LifeQuest themes");
+    assert.equal(graphiteDay.menu?.hint, "Day palette · LifeQuest palettes");
     assert.equal(activeTiles(graphiteDay.menu), "graphite");
 
     // —— 4. The mode switcher writes the explicit preference: System clears the
@@ -317,7 +317,7 @@ describe("titlebar theme quick menu", () => {
     const favoritesEmpty = state("favoritesEmpty");
     assert.deepEqual(tileLabels(favoritesEmpty.menu), []);
     assert.equal(favoritesEmpty.menu?.gridPresent, false, "the empty curation still drew a grid");
-    assert.match(String(favoritesEmpty.menu?.empty), /No starred themes/);
+    assert.match(String(favoritesEmpty.menu?.empty), /No starred palettes/);
     assert.equal(favoritesEmpty.menu?.appearanceLink, true, "the empty state has no way to Appearance");
 
     // —— 9. The switch never strands the operator. A one-palette installed theme

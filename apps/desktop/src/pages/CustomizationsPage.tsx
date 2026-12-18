@@ -4,51 +4,39 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { Blocks, FolderOpen, Pencil, Plus, Upload, X } from "lucide-react";
+import {
+  BookmarkPlus,
+  FolderOpen,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Upload,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { THEME_OPTIONS } from "@/components/theme/theme-options";
 import {
   useTheme,
   type ThemeHistoryVersion,
 } from "@/components/theme/ThemeProvider";
 import { StudioFields } from "@/components/theme/studio/StudioFields";
 import { AgentPickerCard } from "@/components/customizations/AgentPickerCard";
+import { DomainPickerCard } from "@/components/customizations/DomainPickerCard";
+import { AreaThemesCard } from "@/components/customizations/AreaThemesCard";
+import { CustomizePartsAccordion } from "@/components/customizations/CustomizePartsAccordion";
+import { CompanionStylingCard } from "@/components/customizations/CompanionStylingCard";
+import { ThemeWireframe } from "@/components/customizations/ThemeWireframe";
+import { filterSkinsForPreference, resolveSkinPalette } from "@/lib/themes/presets";
 import { SHOWCASE_THEMES } from "@/lib/themes/showcase-themes";
 import {
   parseThemeFile,
-  resolveChrome,
   type ThemeFile,
 } from "@/lib/themes/theme-file";
 
-/**
- * Settings has the list; Customizations is the workshop.
- *
- * The page is not only theme files: it is where the operator customises the
- * shell, so anything the shell can wear from a data file — a theme today, the
- * agent picker's own mode among its chrome — is an object to select, switch,
- * edit and create here rather than a hand-edited folder.
- *
- * Everything the companion can write is here as a first-class object the
- * operator can select, switch on or off, edit and create without leaving the
- * app. It is still data, never code: creation and saving both pass through
- * main's own `parseThemeFile` gate (the same rules the companion's `write_theme`
- * tool uses), so a file that reaches the profile is always one the shell can
- * draw — and an edit that would not parse is refused by field name before
- * anything is written.
- *
- * "Active" is the kept file — the customization the window is actually wearing.
- * Switching it off hands the window back its default look; switching another on
- * replaces it, because a window wears exactly one theme file at a time.
- */
 const FILE_SLUG = /^[a-z0-9][a-z0-9-]{1,39}$/;
 
-/**
- * The bundled gallery, as file names. Main seeds `themes/<name>.json` from the
- * same shared list, so a card is a bundled example exactly when its file name
- * is one of these — an imported copy with a suffixed name is the operator's own
- * and gets no chip. Derived from the shared module, never hard-coded, so the
- * gallery can grow without the page changing.
- */
 const GALLERY_FILES = new Set(
   SHOWCASE_THEMES.map((theme) => `${theme.name}.json`),
 );
@@ -64,26 +52,6 @@ function slugOf(label: string): string {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** The one-line summary a card shows: what this file actually changes. */
-function chipsOf(theme: ThemeFile): string[] {
-  const chrome = resolveChrome(theme.chrome);
-  const chips: string[] = [];
-  chips.push(theme.colors ? "Palette" : "Inherits palette");
-  chips.push(`wings ${chrome.wingSwitcher.place}`);
-  chips.push(`domains ${chrome.domainSwitcher.place}`);
-  if (theme.material) chips.push("Material");
-  // A scene may name a sky, a picture, or both; the picture is the operator's
-  // own layer over the drawn preset, so it gets its own chip beside the sky.
-  if (theme.scene?.background?.preset) {
-    chips.push(`sky ${theme.scene.background.preset}`);
-  }
-  if (theme.scene?.background?.image) chips.push("picture");
-  if (theme.composition) {
-    chips.push(`composition · ${theme.composition.widgets.length} widgets`);
-  }
-  return chips;
 }
 
 type Validation =
@@ -106,12 +74,6 @@ function validate(raw: string): Validation {
   };
 }
 
-/**
- * A saved version is named by how long ago the snapshot was taken: "just now"
- * is the save the operator is looking at, and anything older than a week is a
- * date. The rows have no other chronology on screen, so this is the ordering
- * cue as well as the timestamp.
- */
 function relativeTime(savedAt: string): string {
   const then = Date.parse(savedAt);
   if (Number.isNaN(then)) return "unknown time";
@@ -134,21 +96,11 @@ type Editing = {
   file: string;
   raw: string;
   saving: boolean;
-  /**
-   * Which editor the file is open in. Fields is the studio (default when the
-   * file parses); JSON is the raw editor that has always been here.
-   */
   tab: EditorTab;
 };
 
 type EditorTab = "fields" | "json";
 
-/**
- * The parsed theme the studio can edit, or `null` when the file does not parse
- * and only the JSON tab can open. `parseThemeFile` is the shared gate, so the
- * draft starts as exactly what the shell would wear — and carries only the
- * schema's own keys, never the raw file's.
- */
 function themeOfRaw(raw: string): ThemeFile | null {
   try {
     const parsed = parseThemeFile(JSON.parse(raw));
@@ -158,10 +110,27 @@ function themeOfRaw(raw: string): ThemeFile | null {
   }
 }
 
+const FEEL_OPTIONS = [
+  { value: "compact" as const, label: "Compact" },
+  { value: "default" as const, label: "Balanced" },
+  { value: "airy" as const, label: "Airy" },
+];
+
 export default function CustomizationsPage() {
   const {
+    preference,
+    setPreference,
+    resolved,
+    skin,
+    skinName,
+    setSkin,
+    availableSkins,
+    paletteOverride,
+    material,
+    setMaterialOverride,
     themeFiles,
     keptFile,
+    effectiveKeptFile,
     themePreview,
     themeError,
     applyThemeFile,
@@ -177,10 +146,16 @@ export default function CustomizationsPage() {
     importTheme,
     setDraftTheme,
     draftDiscarded,
+    isModified,
+    modificationSummary,
+    resetAllOverrides,
+    saveCurrentAsTheme,
   } = useTheme();
 
   const [editing, setEditing] = useState<Editing | null>(null);
   const [creating, setCreating] = useState(false);
+  const [savingModified, setSavingModified] = useState(false);
+  const [saveThemeLabel, setSaveThemeLabel] = useState("");
   const [draftLabel, setDraftLabel] = useState("");
   const [draftSource, setDraftSource] = useState<"blank" | "current">("blank");
   const [busy, setBusy] = useState(false);
@@ -188,22 +163,11 @@ export default function CustomizationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [confirmFile, setConfirmFile] = useState<string | null>(null);
-  /** `null` while the history read is in flight; `[]` is a readable empty list. */
   const [history, setHistory] = useState<ThemeHistoryVersion[] | null>(null);
   const [historyFailed, setHistoryFailed] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  /**
-   * The studio's working theme. The page owns it and hands every change to the
-   * provider's `setDraftTheme`, which paints it without writing, keeping or
-   * previewing. `null` means the JSON tab — or a file that does not parse.
-   */
   const [draft, setDraft] = useState<ThemeFile | null>(null);
-  /** True after an external write took the draft away; the editor says why. */
   const [draftLost, setDraftLost] = useState(false);
-  /**
-   * True after main refused the last Save. The provider put the exact refusal
-   * in `themeError`; the studio shows it under Save, where the operator acted.
-   */
   const [saveRefused, setSaveRefused] = useState(false);
   const fieldsTabRef = useRef<HTMLButtonElement | null>(null);
   const jsonTabRef = useRef<HTMLButtonElement | null>(null);
@@ -215,7 +179,6 @@ export default function CustomizationsPage() {
     void refreshThemeFiles();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A pending "Remove?" must not outlive the file it names.
   useEffect(() => {
     if (confirmFile === null) return;
     if (!themeFiles.some((entry) => entry.file === confirmFile)) {
@@ -225,11 +188,6 @@ export default function CustomizationsPage() {
 
   const editingFile = editing?.file ?? null;
 
-  /*
-   * Read the open file's saved versions. Keyed on the file name, not the editing
-   * object: every keystroke rebuilds that object, and re-reading history on each
-   * one would be a round-trip per character. A restore re-reads explicitly.
-   */
   useEffect(() => {
     if (editingFile === null) {
       setHistory(null);
@@ -242,8 +200,6 @@ export default function CustomizationsPage() {
     void readThemeHistory(editingFile).then((versions) => {
       if (cancelled) return;
       if (versions === null) {
-        // The provider already put main's refusal in the error banner; the
-        // section only has to stop claiming it is still loading.
         setHistory([]);
         setHistoryFailed(true);
         return;
@@ -255,12 +211,6 @@ export default function CustomizationsPage() {
     };
   }, [editingFile, readThemeHistory]);
 
-  /*
-   * An external write abandons the draft in the provider (the bytes under the
-   * editor are no longer the ones it is editing). The page cannot keep drafting
-   * over them: say what happened, drop its copy, and show the landed bytes in
-   * the JSON tab so the operator can look and re-enter Fields deliberately.
-   */
   const discardedRef = useRef(draftDiscarded);
   useEffect(() => {
     if (draftDiscarded === discardedRef.current) return;
@@ -281,19 +231,37 @@ export default function CustomizationsPage() {
     };
   }, [draftDiscarded, editingFile, readThemeFile]);
 
-  // Leaving the page mid-draft must not leave the shell wearing a draft no
-  // editor owns any more. A save's own preview survives: ending draft mode
-  // never repaints over a live preview.
   useEffect(() => () => setDraftTheme(null), [setDraftTheme]);
 
   const validation = editing === null ? null : validate(editing.raw);
+  const visiblePalettes = filterSkinsForPreference(availableSkins, preference);
+  const activeEntry = effectiveKeptFile
+    ? (themeFiles.find((entry) => entry.file === effectiveKeptFile) ?? null)
+    : null;
+  const activeThemeLabel = activeEntry ? activeEntry.theme.label : "Default";
+  const activePaletteSlug = paletteOverride ?? activeEntry?.theme.palette ?? skinName;
+
+  async function onSaveModifiedTheme() {
+    setError(null);
+    setStatus(null);
+    setBusy(true);
+    const result = await saveCurrentAsTheme(saveThemeLabel);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setSavingModified(false);
+    setSaveThemeLabel("");
+    setStatus(`Saved and activated ${result.file}.`);
+  }
 
   async function onCreate() {
     setError(null);
     setStatus(null);
     const label = draftLabel.trim();
     if (label.length < 2) {
-      setError("Give the customization a name of at least two characters.");
+      setError("Give the theme a name of at least two characters.");
       return;
     }
     const base = slugOf(label);
@@ -323,15 +291,16 @@ export default function CustomizationsPage() {
           label,
           description: `Created in Customizations, copied from ${source}.`,
         };
-      } catch (error) {
-        setError(`Could not copy ${source}: ${messageOf(error)}`);
+      } catch (err) {
+        setError(`Could not copy ${source}: ${messageOf(err)}`);
         return;
       }
     } else {
       starter = {
         name: base,
         label,
-        description: "Created in Customizations. Add colours, chrome, material, scene or widgets — nothing here can ship code.",
+        description:
+          "Created in Customizations. Add palette, layout, components, feel, scene or widgets.",
         material: {
           radius: "soft",
           shadow: "soft",
@@ -348,7 +317,9 @@ export default function CustomizationsPage() {
     if (!written) return;
     setCreating(false);
     setDraftLabel("");
-    setStatus(`Created ${file}. It previews for 10 seconds — keep it to make it yours.`);
+    setStatus(
+      `Created ${file}. It previews for 10 seconds — keep it to make it yours.`,
+    );
   }
 
   async function onEdit(file: string) {
@@ -358,18 +329,12 @@ export default function CustomizationsPage() {
     setSaveRefused(false);
     const raw = await readThemeFile(file);
     if (raw === null) return;
-    // The parsed file is the draft's starting point. Opening the editor is the
-    // moment a preview (if one is counting down) becomes a draft instead: the
-    // provider cancels it without flashing the kept look in between.
     const parsed = themeOfRaw(raw);
     setEditing({ file, raw, saving: false, tab: parsed ? "fields" : "json" });
     setDraft(parsed);
-    // `null` also ends a draft left over from a previously opened file; a file
-    // that does not parse has no fields view, so the shell goes back to kept.
     setDraftTheme(parsed);
   }
 
-  /** Close the editor, ending any draft. Cancel is a true undo of the paint. */
   function closeEditor() {
     setDraftTheme(null);
     setDraft(null);
@@ -378,12 +343,6 @@ export default function CustomizationsPage() {
     setEditing(null);
   }
 
-  /**
-   * Fields ⇄ JSON. The draft survives the switch: going to JSON serialises the
-   * draft (pretty, two spaces and a newline) so the textarea shows what the
-   * shell is wearing; coming back parses the textarea, but only when it is
-   * valid — an invalid raw stays on JSON where the status line names the field.
-   */
   function switchTab(tab: EditorTab): boolean {
     if (!editing || editing.tab === tab) return true;
     if (tab === "json") {
@@ -420,8 +379,6 @@ export default function CustomizationsPage() {
       setEditing({ ...editing, saving: false });
       return;
     }
-    // The write left its own preview running; ending draft mode must not
-    // repaint the kept theme over it (the provider knows the difference).
     setDraftTheme(null);
     setDraft(null);
     setDraftLost(false);
@@ -429,11 +386,6 @@ export default function CustomizationsPage() {
     setEditing(null);
   }
 
-  /**
-   * Save what the studio built. The draft is serialised with the schema's own
-   * keys and written through the same main-side gate as the JSON editor; the
-   * write then previews through the watcher, and only Save has touched disk.
-   */
   async function onStudioSave() {
     if (!editing || !draft) return;
     setEditing({ ...editing, saving: true });
@@ -443,8 +395,6 @@ export default function CustomizationsPage() {
       `${JSON.stringify(draft, null, 2)}\n`,
     );
     if (!written) {
-      // Main's refusal is already in `themeError`; flag it so the studio shows
-      // the exact sentence under Save instead of only in the page banner.
       setSaveRefused(true);
       setEditing({ ...editing, saving: false });
       return;
@@ -456,10 +406,7 @@ export default function CustomizationsPage() {
     setEditing(null);
   }
 
-  /** Paint the theme the studio just built; the provider writes nothing. */
   function onDraftChange(next: ThemeFile) {
-    // One edit is one fresh attempt: an old refusal must not outlive the bytes
-    // it named.
     setSaveRefused(false);
     setDraft(next);
     setDraftTheme(next);
@@ -471,17 +418,10 @@ export default function CustomizationsPage() {
     setImporting(true);
     const imported = await importTheme();
     setImporting(false);
-    // A cancelled dialog is not a status: the operator closed it on purpose.
     if (!imported) return;
     setStatus(`Imported ${imported.file}.`);
   }
 
-  /**
-   * Put one saved version back. The restore writes from main, so the open
-   * editor has to be re-read too — showing history change under a textarea that
-   * still holds the replaced bytes would invite saving the wrong thing. The
-   * write previews through the provider like any other.
-   */
   async function onRestore(id: string) {
     if (!editing) return;
     setError(null);
@@ -524,16 +464,21 @@ export default function CustomizationsPage() {
   }
 
   const activeFile = keptFile;
+  const isDefaultActive = activeFile === null;
 
   return (
-    <div className="customizations-page studio-sheet" data-testid="customizations-page">
+    <div
+      className="customizations-page studio-sheet"
+      data-testid="customizations-page"
+    >
       <header className="customizations-page__header studio-sheet__head">
         <div>
           <WingEyebrow page="Customizations" />
           <h1 className="stub-page__title studio-sheet__title">Customizations</h1>
           <p className="studio-sheet__lead">
-            Theme files for palette, chrome and the agent picker. Data only; a
-            refusal names the field.          </p>
+            Shape how your studio looks, moves, and arranges itself — or
+            co-design deeper changes with your companion.
+          </p>
         </div>
         <div className="customizations-page__header-actions studio-sheet__actions">
           <Button
@@ -543,7 +488,7 @@ export default function CustomizationsPage() {
             onClick={() => void onImport()}
           >
             <Upload size={13} aria-hidden />
-            {importing ? "Importing…" : "Import from file"}
+            {importing ? "Importing…" : "Import"}
           </Button>
           <Button
             variant="outline"
@@ -551,7 +496,7 @@ export default function CustomizationsPage() {
             onClick={() => void openThemesFolder()}
           >
             <FolderOpen size={13} aria-hidden />
-            Open folder
+            Folder
           </Button>
           <Button
             variant="primary"
@@ -564,20 +509,32 @@ export default function CustomizationsPage() {
             }}
           >
             <Plus size={14} aria-hidden />
-            New customization
+            New theme
           </Button>
         </div>
       </header>
 
-      <p className="customizations-page__summary muted" data-testid="customizations-count">
-        {themeFiles.length} customization{themeFiles.length === 1 ? "" : "s"} ·{" "}
-        {activeFile ? (
+      <p
+        className="customizations-page__summary muted"
+        data-testid="customizations-count"
+      >
+        {themeFiles.length} saved theme{themeFiles.length === 1 ? "" : "s"} ·{" "}
+        wearing{" "}
+        <strong>
+          {activeThemeLabel}
+          {isModified ? " (Modified)" : ""}
+        </strong>
+        {activeEntry ? (
           <>
-            active: <code>{activeFile}</code>
+            {" "}
+            (<code>{activeEntry.file}</code>)
           </>
         ) : (
-          "none active — the shell is wearing its default look"
+          <> · {skin.label} palette</>
         )}
+        {isModified && modificationSummary.length > 0 ? (
+          <> · changed: {modificationSummary.join(", ")}</>
+        ) : null}
         {themePreview ? (
           <>
             {" "}
@@ -592,7 +549,11 @@ export default function CustomizationsPage() {
         </p>
       ) : null}
       {error ? (
-        <p className="form-error" role="alert" data-testid="customizations-page-error">
+        <p
+          className="form-error"
+          role="alert"
+          data-testid="customizations-page-error"
+        >
           {error}
         </p>
       ) : null}
@@ -602,10 +563,93 @@ export default function CustomizationsPage() {
         </p>
       ) : null}
 
+      {isModified ? (
+        <div
+          className="customizations-modified-bar"
+          data-testid="customizations-modified-bar"
+        >
+          <div className="customizations-modified-bar__info">
+            <span
+              className="customization-card__pill customization-card__pill--modified"
+              data-testid="customizations-modified-badge"
+            >
+              {activeThemeLabel} · Modified
+            </span>
+            <span className="customizations-modified-bar__detail">
+              Changed: {modificationSummary.join(", ")}
+            </span>
+          </div>
+          <div className="customizations-modified-bar__actions">
+            <Button
+              variant="ghost"
+              data-testid="customizations-reset-overrides"
+              onClick={resetAllOverrides}
+            >
+              <RotateCcw size={13} aria-hidden />
+              Reset
+            </Button>
+            <Button
+              variant="primary"
+              data-testid="customizations-save-as-theme"
+              disabled={savingModified || busy}
+              onClick={() => {
+                setSavingModified(true);
+                setSaveThemeLabel(`${activeThemeLabel} Custom`);
+                setError(null);
+                setStatus(null);
+              }}
+            >
+              <BookmarkPlus size={13} aria-hidden />
+              Save as theme…
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {savingModified ? (
+        <section
+          className="customizations-page__create"
+          aria-label="Save modified look as theme"
+          data-testid="customizations-save-panel"
+        >
+          <label className="customizations-page__field">
+            <span>Save current look as a reusable theme</span>
+            <input
+              type="text"
+              value={saveThemeLabel}
+              data-testid="customizations-save-label"
+              placeholder="e.g. Focus Studio"
+              maxLength={48}
+              onChange={(event) => setSaveThemeLabel(event.target.value)}
+            />
+          </label>
+          <div className="customizations-page__create-actions">
+            <Button
+              variant="primary"
+              data-testid="customizations-save-submit"
+              disabled={busy}
+              onClick={() => void onSaveModifiedTheme()}
+            >
+              {busy ? "Saving…" : "Save and activate"}
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSavingModified(false);
+                setError(null);
+              }}
+            >
+              <X size={13} aria-hidden />
+              Cancel
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       {creating ? (
         <section
           className="customizations-page__create"
-          aria-label="New customization"
+          aria-label="New theme"
           data-testid="customization-create-panel"
         >
           <label className="customizations-page__field">
@@ -641,7 +685,7 @@ export default function CustomizationsPage() {
                 data-testid="customization-create-copy"
                 onChange={() => setDraftSource("current")}
               />
-              Copy the active look{keptFile ? ` (${keptFile})` : ""}
+              Copy the active theme{keptFile ? ` (${keptFile})` : ""}
             </label>
           </fieldset>
           <div className="customizations-page__create-actions">
@@ -651,7 +695,7 @@ export default function CustomizationsPage() {
               disabled={busy}
               onClick={() => void onCreate()}
             >
-              {busy ? "Creating…" : "Create customization"}
+              {busy ? "Creating…" : "Create theme"}
             </Button>
             <Button
               variant="ghost"
@@ -683,8 +727,7 @@ export default function CustomizationsPage() {
               <p className="muted">
                 Fields is the visual editor; JSON is the raw file. Saved files
                 are re-validated in the main process, the refusal names the
-                field, and a save previews through the same ten-second gate as a
-                companion write.
+                field, and a save previews for 10 seconds before you keep it.
               </p>
             </div>
             <Button
@@ -860,177 +903,301 @@ export default function CustomizationsPage() {
         </section>
       ) : null}
 
-      <section className="studio-panel" aria-labelledby="customizations-files-heading">
-        <div className="studio-panel__head">
-          <h2 id="customizations-files-heading">Files</h2>
-          <span className="studio-panel__count">{themeFiles.length}</span>
+      {/* Hero Studio Theme Card (Design C strip + live Palette & Feel bar) */}
+      <section
+        className="studio-panel customizations-hero"
+        aria-labelledby="customizations-themes-heading"
+        data-testid="customizations-themes"
+      >
+        <div className="customizations-hero__head">
+          <div>
+            <h2 id="customizations-themes-heading">Studio theme</h2>
+            <p className="customizations-page__section-intro">
+              Each theme bundles layout, components, feel, and palette. Pick one
+              to rearrange the studio live.
+            </p>
+          </div>
+          <div data-testid="customizations-mode-control">
+            <SegmentedControl
+              value={preference}
+              options={THEME_OPTIONS}
+              size="sm"
+              ariaLabel="Appearance mode"
+              onChange={setPreference}
+            />
+          </div>
         </div>
-        {themeFiles.length === 0 ? (
-        <p className="customizations-page__empty">
-          No customizations yet. Create one here, or let the companion write a
-          <code> .json</code> file into the profile&rsquo;s <code>themes/</code>{" "}
-          folder.
-        </p>
-      ) : (
-        <ul className="customizations-page__list">
-          {themeFiles.map(({ file, theme }) => {
-            const isActive = keptFile === file;
-            const confirming = confirmFile === file;
-            const previewing = themePreview?.file === file;
-            const gallery = GALLERY_FILES.has(file);
-            return (
-              <li
-                key={file}
-                className={
-                  isActive
-                    ? "customization-card customization-card--active"
-                    : "customization-card"
-                }
-                data-testid={`customization-${file.replace(/\.json$/i, "")}`}
-                data-active={isActive ? "true" : "false"}
-              >
-                <div className="customization-card__main">
-                  <div className="customization-card__title">
-                    <Blocks size={15} aria-hidden className="customization-card__icon" />
-                    <h2 className="customization-card__label">{theme.label}</h2>
-                    <code className="customization-card__file">{file}</code>
-                    {previewing ? (
-                      <span
-                        className="customization-card__pill"
-                        data-testid="customization-previewing"
-                      >
-                        Previewing
-                      </span>
-                    ) : null}
-                    {isActive ? (
-                      <span
-                        className="customization-card__pill customization-card__pill--active"
-                        data-testid="customization-active"
-                      >
-                        Active
-                      </span>
-                    ) : null}
-                    {gallery ? (
-                      <span
-                        className="customization-card__pill customization-card__pill--gallery"
-                        data-testid="customization-gallery-chip"
-                      >
-                        Gallery
-                      </span>
-                    ) : null}
-                  </div>
-                  {theme.description ? (
-                    <p className="customization-card__desc">{theme.description}</p>
-                  ) : null}
-                  {gallery ? (
-                    <p
-                      className="customization-card__gallery-note"
-                      data-testid="customization-gallery-note"
-                    >
-                      Bundled example — remove it and it stays gone.
-                    </p>
-                  ) : null}
-                  <p className="customization-card__chips">
-                    {chipsOf(theme).map((chip) => (
-                      <span className="customization-chip" key={chip}>
-                        {chip}
-                      </span>
-                    ))}
-                  </p>
-                </div>
-                <div className="customization-card__actions">
-                  <label className="customization-switch">
-                    <span className="customization-switch__label">Active</span>
+
+        <div className="customizations-theme-grid">
+          {/* Built-in Default studio card */}
+          <div
+            className={`theme-tile${isDefaultActive ? " theme-tile--active" : ""}`}
+            data-testid="customization-default-card"
+            data-active={isDefaultActive ? "true" : "false"}
+          >
+            <button
+              type="button"
+              className="theme-tile__select"
+              onClick={() => void clearKeptTheme()}
+            >
+              <ThemeWireframe
+                theme={null}
+                mode={resolved}
+                activeSkinName={skinName}
+              />
+              <div className="theme-tile__title-row">
+                <span className="theme-tile__name">Default</span>
+                {isDefaultActive ? (
+                  <span
+                    className="customization-card__pill customization-card__pill--active"
+                    data-testid="customization-default-active"
+                  >
+                    {isModified ? "Modified" : "Active"}
+                  </span>
+                ) : null}
+              </div>
+              <p className="theme-tile__desc">
+                Grounded paper studio. Inherits your active palette ({skin.label}
+                ).
+              </p>
+            </button>
+            <div className="theme-tile__foot">
+              <span className="theme-tile__meta">Built-in</span>
+            </div>
+          </div>
+
+          {/* Profile theme files (bundled presets + saved themes) */}
+          <ul className="customizations-page__list customizations-theme-grid__files">
+            {themeFiles.map(({ file, theme }) => {
+              const isActive = activeFile === file;
+              const confirming = confirmFile === file;
+              const previewing = themePreview?.file === file;
+              const gallery = GALLERY_FILES.has(file);
+              return (
+                <li
+                  key={file}
+                  className={`theme-tile customization-card${isActive ? " theme-tile--active customization-card--active" : ""}`}
+                  data-testid={`customization-${file.replace(/\.json$/i, "")}`}
+                  data-active={isActive ? "true" : "false"}
+                >
+                  <div className="theme-tile__body">
                     <button
                       type="button"
-                      role="switch"
-                      className="customization-switch__control"
-                      aria-checked={isActive}
-                      aria-label={`${isActive ? "Deactivate" : "Activate"} ${theme.label}`}
-                      data-testid="customization-toggle"
+                      className="theme-tile__select"
                       onClick={() =>
-                        isActive
-                          ? void clearKeptTheme()
-                          : keepThemeFile(file)
+                        isActive ? void clearKeptTheme() : keepThemeFile(file)
                       }
                     >
-                      <span className="customization-switch__knob" aria-hidden />
+                      <ThemeWireframe
+                        theme={theme}
+                        mode={resolved}
+                        activeSkinName={skinName}
+                      />
+                      <div className="theme-tile__title-row">
+                        <span className="theme-tile__name">{theme.label}</span>
+                        {previewing ? (
+                          <span
+                            className="customization-card__pill"
+                            data-testid="customization-previewing"
+                          >
+                            Previewing
+                          </span>
+                        ) : null}
+                        {isActive ? (
+                          <span
+                            className="customization-card__pill customization-card__pill--active"
+                            data-testid="customization-active"
+                          >
+                            {isModified ? "Modified" : "Active"}
+                          </span>
+                        ) : null}
+                        {gallery ? (
+                          <span
+                            className="customization-card__pill customization-card__pill--gallery"
+                            data-testid="customization-gallery-chip"
+                          >
+                            Preset
+                          </span>
+                        ) : null}
+                      </div>
+                      {theme.description ? (
+                        <p className="theme-tile__desc">{theme.description}</p>
+                      ) : null}
                     </button>
-                  </label>
-                  <Button
-                    variant="outline"
-                    data-testid="customization-try"
-                    aria-label={`Preview ${theme.label} — 10-second preview`}
-                    onClick={() => applyThemeFile(file)}
+                    {gallery ? (
+                      <p
+                        className="customization-card__gallery-note"
+                        data-testid="customization-gallery-note"
+                      >
+                        Bundled example — remove it and it stays gone.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="theme-tile__foot">
+                    <label className="customization-switch">
+                      <span className="customization-switch__label">Active</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        className="customization-switch__control"
+                        aria-checked={isActive}
+                        aria-label={`${isActive ? "Deactivate" : "Activate"} ${theme.label}`}
+                        data-testid="customization-toggle"
+                        onClick={() =>
+                          isActive ? void clearKeptTheme() : keepThemeFile(file)
+                        }
+                      >
+                        <span className="customization-switch__knob" aria-hidden />
+                      </button>
+                    </label>
+                    <div className="theme-tile__actions">
+                      <Button
+                        variant="ghost"
+                        data-testid="customization-try"
+                        aria-label={`Preview ${theme.label} — 10-second preview`}
+                        onClick={() => applyThemeFile(file)}
+                      >
+                        Try
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        data-testid="customization-edit"
+                        aria-label={`Edit ${theme.label}`}
+                        onClick={() => void onEdit(file)}
+                      >
+                        <Pencil size={12} aria-hidden />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        destructive={confirming}
+                        data-testid="customization-remove"
+                        aria-label={
+                          confirming
+                            ? `Remove? ${file} — press again to confirm`
+                            : `Remove ${file}`
+                        }
+                        onClick={() => void onRemove(file)}
+                      >
+                        {confirming ? "Remove?" : "Remove"}
+                      </Button>
+                      {confirming ? (
+                        <Button
+                          variant="ghost"
+                          data-testid="customization-remove-cancel"
+                          aria-label={`Cancel removing ${file}`}
+                          onClick={() => setConfirmFile(null)}
+                        >
+                          Cancel
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Inline Palette + Feel Bar */}
+        <div className="customizations-hero__bar">
+          <div className="customizations-palette-strip">
+            <span className="customizations-hero__bar-label">Palette</span>
+            <div
+              className="customizations-palette-chips"
+              role="group"
+              aria-label="Palettes"
+            >
+              {visiblePalettes.map((palette) => {
+                const paletteColors = resolveSkinPalette(palette, resolved);
+                const selected =
+                  activePaletteSlug === palette.name &&
+                  (!activeEntry?.theme.colors || paletteOverride === palette.name);
+                return (
+                  <button
+                    key={palette.name}
+                    type="button"
+                    className={`palette-chip${selected ? " is-active" : ""}`}
+                    aria-pressed={selected}
+                    data-testid={`customizations-palette-${palette.name}`}
+                    onClick={() => setSkin(palette.name)}
                   >
-                    Try
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    data-testid="customization-edit"
-                    aria-label={`Edit ${theme.label}`}
-                    onClick={() => void onEdit(file)}
-                  >
-                    <Pencil size={13} aria-hidden />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    destructive={confirming}
-                    data-testid="customization-remove"
-                    aria-label={
-                      confirming
-                        ? `Remove? ${file} — press again to confirm`
-                        : `Remove ${file}`
+                    <span
+                      className="palette-chip__dot"
+                      aria-hidden
+                      style={{ background: paletteColors.primary }}
+                    />
+                    {palette.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="customizations-feel-strip">
+            <span className="customizations-hero__bar-label">Feel</span>
+            <div
+              className="ui-segmented ui-segmented--sm"
+              role="radiogroup"
+              aria-label="Studio density feel"
+            >
+              {FEEL_OPTIONS.map((option) => {
+                const active = material.density === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`ui-segmented__option${active ? " is-active" : ""}`}
+                    data-testid={`customizations-feel-${option.value}`}
+                    onClick={() =>
+                      setMaterialOverride({
+                        density: option.value,
+                        typeScale: option.value,
+                      })
                     }
-                    onClick={() => void onRemove(file)}
                   >
-                    {confirming ? "Remove?" : "Remove"}
-                  </Button>
-                  {confirming ? (
-                    <Button
-                      variant="ghost"
-                      data-testid="customization-remove-cancel"
-                      aria-label={`Cancel removing ${file}`}
-                      onClick={() => setConfirmFile(null)}
-                    >
-                      Cancel
-                    </Button>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </section>
 
-      {/*
-        The Components card writes the operator's override, so it steps aside
-        while the studio is painting a draft: the window is the draft's, the
-        studio's own Components section is the surface for it, and a second
-        control that looked live but was not would be a lie. A file the parser
-        refuses has no draft (JSON only), so the card stays for it.
-      */}
+      {/* Components (side-by-side Area Lens + Agent Picker; hidden during studio draft) */}
       {draft ? null : (
-        <section
-          className="studio-panel"
-          aria-labelledby="customizations-components-heading"
-          data-testid="customizations-components"
-        >
-          <div className="studio-panel__head">
-            <h2 id="customizations-components-heading">Components</h2>
-            <span className="studio-panel__count">1</span>
-          </div>
-          <p className="customizations-page__components-intro">
-            The parts of the shell a theme can shape, as quick cards. The card
-            shows what the component is wearing and takes a mode on its face;
-            open it for the finer axes. Picks here are yours — they change the
-            window at once, outrank the kept theme, and live beside Settings →
-            Appearance, which keeps the full panel.
-          </p>
-          <AgentPickerCard />
-        </section>
+        <>
+          <section
+            className="studio-panel"
+            aria-labelledby="customizations-components-heading"
+            data-testid="customizations-components"
+          >
+            <div className="studio-panel__head">
+              <h2 id="customizations-components-heading">Components</h2>
+              <span className="studio-panel__count">2</span>
+            </div>
+            <p className="customizations-page__components-intro">
+              Change how the area lens and agent picker appear. Picks apply at
+              once and mark your active theme as modified until saved or reset.
+            </p>
+            <div className="customizations-components-grid">
+              <DomainPickerCard />
+              <AgentPickerCard />
+            </div>
+          </section>
+
+          {/* Design A expandable parts */}
+          <CustomizePartsAccordion />
+
+          {/* Phase 2: Per-area theme assignments */}
+          <AreaThemesCard />
+
+          {/* Design C agent-first deep customization */}
+          <CompanionStylingCard />
+        </>
       )}
     </div>
   );

@@ -1412,11 +1412,24 @@ type LifequestApi = {
   onVaultFileChanged: (cb: (payload: { path: string }) => void) => () => void;
   /** The app profile's `themes/` directory, as main last read it. */
   themesList: () => Promise<Result<ThemeFileEntry[]>>;
-  /** The kept theme's file name, stored in main so the companion tools agree. */
-  themeGetState: () => Promise<Result<{ keptFile: string | null }>>;
+  /** The kept theme's file name and per-area assignments, stored in main so the companion tools agree. */
+  themeGetState: () => Promise<
+    Result<{
+      keptFile: string | null;
+      areaThemes?: Record<string, Record<string, string>>;
+    }>
+  >;
   themeSetKept: (
     file: string | null,
   ) => Promise<Result<{ keptFile: string | null }>>;
+  /** Assign a theme file to one vault area, or `null` to inherit Default/global. */
+  themeSetAreaTheme: (
+    vaultId: string,
+    areaSlug: string,
+    file: string | null,
+  ) => Promise<Result<{ areaThemes: Record<string, Record<string, string>> }>>;
+  /** Mirror live mode, palette, and overrides into main for the companion's `get_theme`. */
+  themeSyncLive: (live: unknown) => Promise<Result<boolean>>;
   themeDelete: (file: string) => Promise<Result<{ deleted: boolean }>>;
   /** Read one theme file's raw JSON text — the Customizations editor's load. */
   themeRead: (file: string) => Promise<Result<string>>;

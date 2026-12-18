@@ -57,6 +57,7 @@ type Report = {
     studio: string;
     look: string;
     gallery: string;
+    redesign: string;
   };
   theme: unknown;
   refused: unknown;
@@ -178,6 +179,7 @@ describe("theme files v2", () => {
         report.artifacts.studio,
         report.artifacts.look,
         report.artifacts.gallery,
+        report.artifacts.redesign,
       ]) {
         assert.ok(
           fs.existsSync(path.resolve(desktopRoot, artifact)),

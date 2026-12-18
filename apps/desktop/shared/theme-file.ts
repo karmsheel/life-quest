@@ -240,6 +240,8 @@ export type ThemeFile = {
   name: string;
   label: string;
   description?: string;
+  /** Optional named palette slug (e.g. "forge", "nous", "graphite") to pair with this layout. */
+  palette?: string;
   colors?: SkinColors;
   darkColors?: SkinColors;
   chrome?: Partial<ThemeChrome>;
@@ -708,6 +710,17 @@ export function parseThemeFile(raw: unknown): ParseResult {
     return { ok: false, error: "description must be a string" };
   }
 
+  let palette: string | undefined;
+  if (raw.palette !== undefined) {
+    if (typeof raw.palette !== "string" || !NAME.test(raw.palette)) {
+      return {
+        ok: false,
+        error: "palette must be a lowercase slug (a-z, 0-9, dash; 2–40 chars)",
+      };
+    }
+    palette = raw.palette;
+  }
+
   let colors: SkinColors | undefined;
   if (raw.colors !== undefined) {
     const parsed = parseColors(raw.colors, "colors");
@@ -1003,6 +1016,7 @@ export function parseThemeFile(raw: unknown): ParseResult {
       ...(typeof raw.description === "string"
         ? { description: raw.description }
         : {}),
+      ...(palette ? { palette } : {}),
       ...(scene.background || scene.frames ? { scene } : {}),
       ...(colors ? { colors } : {}),
       ...(darkColors ? { darkColors } : {}),

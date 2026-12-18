@@ -47,7 +47,7 @@ export const THEME_TOOL_DEFS: MapToolDef[] = [
   {
     name: "get_theme",
     description:
-      "Read the app's theme files, the one currently kept, and the pictures stored in the profile. Use it before writing so you iterate from what the operator is wearing instead of guessing. Returns the kept file, each theme's resolved scene (preset, intensity, frames, picture and panel shades), the kept theme's resolved chrome placement (including the agent picker's mode and recipe) and material, any composition widgets it carries, and the backgrounds/ inventory (file, bytes, mime) you may name in scene.background.image.file.",
+      "Read the app's theme files, the one currently kept, per-area theme assignments, the live mode/palette/overrides the operator is currently wearing, and the pictures stored in the profile. Use it before writing so you iterate from what the operator is wearing instead of guessing. Returns keptFile, areaThemes, live (mode, resolvedMode, palette, modified, activeArea, activeThemeFile, overrides), each theme's resolved scene, chrome, material, composition, and backgrounds/ inventory.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
@@ -120,17 +120,39 @@ function stateFile(): string {
   return path.join(app.getPath("userData"), "theme-state.json");
 }
 
-async function readKeptFile(): Promise<string | null> {
+type StoredThemeState = {
+  keptFile: string | null;
+  areaThemes: Record<string, Record<string, string>>;
+  live: Record<string, unknown> | null;
+};
+
+async function readThemeState(): Promise<StoredThemeState> {
   try {
     const raw = JSON.parse(await fs.promises.readFile(stateFile(), "utf8")) as {
       keptFile?: unknown;
+      areaThemes?: unknown;
+      live?: unknown;
     };
-    return typeof raw.keptFile === "string" && THEME_FILE.test(raw.keptFile)
-      ? raw.keptFile
-      : null;
+    const keptFile =
+      typeof raw.keptFile === "string" && THEME_FILE.test(raw.keptFile)
+        ? raw.keptFile
+        : null;
+    const areaThemes =
+      raw.areaThemes && typeof raw.areaThemes === "object" && !Array.isArray(raw.areaThemes)
+        ? (raw.areaThemes as Record<string, Record<string, string>>)
+        : {};
+    const live =
+      raw.live && typeof raw.live === "object" && !Array.isArray(raw.live)
+        ? (raw.live as Record<string, unknown>)
+        : null;
+    return { keptFile, areaThemes, live };
   } catch {
-    return null;
+    return { keptFile: null, areaThemes: {}, live: null };
   }
+}
+
+async function readKeptFile(): Promise<string | null> {
+  return (await readThemeState()).keptFile;
 }
 
 type ThemeSummary = {
@@ -195,7 +217,8 @@ async function listThemes(): Promise<ThemeSummary[]> {
 }
 
 async function getTheme(): Promise<unknown> {
-  const keptFile = await readKeptFile();
+  const state = await readThemeState();
+  const keptFile = state.keptFile;
   // The inventory is the profile's, not the vault's, so it is readable with no
   // vault open — same as the theme files it sits beside.
   const [themes, backgrounds] = await Promise.all([
@@ -205,6 +228,8 @@ async function getTheme(): Promise<unknown> {
   const kept = themes.find((candidate) => candidate.file === keptFile && candidate.valid);
   return {
     keptFile,
+    areaThemes: state.areaThemes,
+    live: state.live,
     ...(kept
       ? {
           current: {

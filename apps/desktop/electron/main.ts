@@ -2095,7 +2095,9 @@ function registerIpcHandlers() {
   const safeThemeFile = (file: unknown): string | null =>
     typeof file === "string" && THEME_FILE.test(file) ? file : null;
 
-  ipcMain.handle("theme:getState", () => readThemeState().then((value) => ({ ok: true as const, value })));
+  ipcMain.handle("theme:getState", () =>
+    readThemeState().then((value) => ({ ok: true as const, value })),
+  );
 
   ipcMain.handle("theme:setKept", async (_event, file: unknown) => {
     const safe = file === null ? null : safeThemeFile(file);
@@ -2110,13 +2112,96 @@ function registerIpcHandlers() {
     }
   });
 
+  /**
+   * Assign one theme file to one vault area, or clear it back to Default.
+   * Stored in `theme-state.json` keyed by `(vaultId, areaSlug)` so themes stay
+   * profile state and never enter the vault.
+   */
+  ipcMain.handle(
+    "theme:setAreaTheme",
+    async (_event, vaultId: unknown, areaSlug: unknown, file: unknown) => {
+      const safeVault =
+        typeof vaultId === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(vaultId)
+          ? vaultId
+          : null;
+      const safeSlug =
+        typeof areaSlug === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(areaSlug)
+          ? areaSlug
+          : null;
+      const safeFile = file === null ? null : safeThemeFile(file);
+      if (!safeVault) {
+        return { ok: false as const, error: "vault id is not valid" };
+      }
+      if (!safeSlug) {
+        return { ok: false as const, error: "area slug is not valid" };
+      }
+      if (file !== null && safeFile === null) {
+        return { ok: false as const, error: "theme file must be a lowercase .json name" };
+      }
+      try {
+        const areaThemes = await writeAreaThemeState(safeVault, safeSlug, safeFile);
+        return { ok: true as const, value: { areaThemes } };
+      } catch (error) {
+        return {
+          ok: false as const,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  );
+
+  /**
+   * Mirror the renderer's live appearance state (mode, palette, modified flag,
+   * active area, and active overrides) into `theme-state.json` so the
+   * companion's `get_theme` tool sees what the operator is actually wearing.
+   */
+  ipcMain.handle("theme:syncLive", async (_event, live: unknown) => {
+    try {
+      const sanitized = sanitizeThemeLiveState(live);
+      if (!sanitized) {
+        return { ok: false as const, error: "invalid live theme state" };
+      }
+      await writeThemeLiveState(sanitized);
+      return { ok: true as const, value: true };
+    } catch (error) {
+      return {
+        ok: false as const,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
   ipcMain.handle("theme:delete", async (_event, file: unknown) => {
     const safe = safeThemeFile(file);
     if (!safe) return { ok: false as const, error: "theme file must be a lowercase .json name" };
     try {
       await fs.promises.rm(path.join(app.getPath("userData"), "themes", safe), { force: true });
-      const state = await readThemeState();
-      if (state.keptFile === safe) await writeThemeState(null);
+      await withThemeStateLock(async () => {
+        const state = await readThemeStateFile();
+        const nextKept = state.keptFile === safe ? null : state.keptFile;
+        let areaChanged = false;
+        const nextAreaThemes: Record<string, Record<string, string>> = {};
+        for (const [vaultId, mapping] of Object.entries(state.areaThemes)) {
+          const filtered: Record<string, string> = {};
+          for (const [slug, assigned] of Object.entries(mapping)) {
+            if (assigned === safe) {
+              areaChanged = true;
+            } else {
+              filtered[slug] = assigned;
+            }
+          }
+          if (Object.keys(filtered).length > 0) {
+            nextAreaThemes[vaultId] = filtered;
+          }
+        }
+        if (nextKept !== state.keptFile || areaChanged) {
+          await writeThemeStateFile({
+            ...state,
+            keptFile: nextKept,
+            areaThemes: nextAreaThemes,
+          });
+        }
+      });
       return { ok: true as const, value: { deleted: true } };
     } catch (error) {
       return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
@@ -2465,9 +2550,113 @@ const LEGACY_SHOWCASE_NAMES: readonly string[] = [
  * "the first gallery happened" and so could never hand an existing profile the
  * three newer examples without re-adding files the operator had deleted.
  */
+type ThemeLiveState = {
+  mode: "system" | "light" | "dark";
+  resolvedMode: "light" | "dark";
+  palette: string;
+  modified: boolean;
+  activeArea: string | null;
+  activeThemeFile: string | null;
+  overrides: {
+    chrome?: Record<string, unknown>;
+    material?: Record<string, unknown>;
+    scene?: Record<string, unknown>;
+    composition?: Record<string, unknown>;
+    palette?: string | null;
+  };
+};
+
 type ThemeStateFile = {
   keptFile: string | null;
   seededShowcase: string[];
+  /** Per-vault, per-area theme file assignments: vaultId -> { areaSlug -> file } */
+  areaThemes: Record<string, Record<string, string>>;
+  /** Last live studio snapshot mirrored from the renderer for companion tools. */
+  live?: ThemeLiveState;
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const sanitizeAreaThemes = (
+  value: unknown,
+): Record<string, Record<string, string>> => {
+  if (!isPlainObject(value)) return {};
+  const result: Record<string, Record<string, string>> = {};
+  for (const [vaultId, rawMap] of Object.entries(value)) {
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(vaultId) || !isPlainObject(rawMap)) {
+      continue;
+    }
+    const clean: Record<string, string> = {};
+    for (const [slug, file] of Object.entries(rawMap)) {
+      if (
+        /^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug) &&
+        typeof file === "string" &&
+        THEME_FILE.test(file)
+      ) {
+        clean[slug] = file;
+      }
+    }
+    if (Object.keys(clean).length > 0) result[vaultId] = clean;
+  }
+  return result;
+};
+
+const sanitizeThemeLiveState = (value: unknown): ThemeLiveState | undefined => {
+  if (!isPlainObject(value)) return undefined;
+  const mode =
+    value.mode === "system" || value.mode === "light" || value.mode === "dark"
+      ? value.mode
+      : null;
+  const resolvedMode =
+    value.resolvedMode === "light" || value.resolvedMode === "dark"
+      ? value.resolvedMode
+      : null;
+  const palette =
+    typeof value.palette === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(value.palette)
+      ? value.palette
+      : null;
+  if (!mode || !resolvedMode || !palette) return undefined;
+  const activeArea =
+    typeof value.activeArea === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value.activeArea)
+      ? value.activeArea
+      : null;
+  const activeThemeFile =
+    typeof value.activeThemeFile === "string" && THEME_FILE.test(value.activeThemeFile)
+      ? value.activeThemeFile
+      : null;
+  const rawOverrides = isPlainObject(value.overrides) ? value.overrides : {};
+  const overrides: ThemeLiveState["overrides"] = {};
+  if (isPlainObject(rawOverrides.chrome) && Object.keys(rawOverrides.chrome).length > 0) {
+    overrides.chrome = rawOverrides.chrome;
+  }
+  if (isPlainObject(rawOverrides.material) && Object.keys(rawOverrides.material).length > 0) {
+    overrides.material = rawOverrides.material;
+  }
+  if (isPlainObject(rawOverrides.scene) && Object.keys(rawOverrides.scene).length > 0) {
+    overrides.scene = rawOverrides.scene;
+  }
+  if (
+    isPlainObject(rawOverrides.composition) &&
+    Object.keys(rawOverrides.composition).length > 0
+  ) {
+    overrides.composition = rawOverrides.composition;
+  }
+  if (
+    typeof rawOverrides.palette === "string" &&
+    /^[a-z0-9][a-z0-9-]{0,39}$/.test(rawOverrides.palette)
+  ) {
+    overrides.palette = rawOverrides.palette;
+  }
+  return {
+    mode,
+    resolvedMode,
+    palette,
+    modified: Boolean(value.modified),
+    activeArea,
+    activeThemeFile,
+    overrides,
+  };
 };
 
 /**
@@ -2499,17 +2688,24 @@ const readThemeStateFile = async (): Promise<ThemeStateFile> => {
       : raw?.showcaseSeeded === true
         ? [...LEGACY_SHOWCASE_NAMES]
         : [];
+    const areaThemes = sanitizeAreaThemes(raw?.areaThemes);
+    const live = sanitizeThemeLiveState(raw?.live);
     return {
       keptFile: kept && THEME_FILE.test(kept) ? kept : null,
       seededShowcase,
+      areaThemes,
+      ...(live ? { live } : {}),
     };
   } catch {
-    return { keptFile: null, seededShowcase: [] };
+    return { keptFile: null, seededShowcase: [], areaThemes: {} };
   }
 };
-const readThemeState = async (): Promise<{ keptFile: string | null }> => {
-  const { keptFile } = await readThemeStateFile();
-  return { keptFile };
+const readThemeState = async (): Promise<{
+  keptFile: string | null;
+  areaThemes: Record<string, Record<string, string>>;
+}> => {
+  const { keptFile, areaThemes } = await readThemeStateFile();
+  return { keptFile, areaThemes };
 };
 const writeThemeStateFile = async (state: ThemeStateFile): Promise<void> => {
   const next = {
@@ -2520,16 +2716,59 @@ const writeThemeStateFile = async (state: ThemeStateFile): Promise<void> => {
     ...(state.seededShowcase.length > 0
       ? { seededShowcase: state.seededShowcase }
       : {}),
+    ...(Object.keys(state.areaThemes).length > 0
+      ? { areaThemes: state.areaThemes }
+      : {}),
+    ...(state.live ? { live: state.live } : {}),
   };
   await fs.promises.writeFile(`${themeStateFile()}.tmp`, `${JSON.stringify(next, null, 2)}\n`);
   await fs.promises.rename(`${themeStateFile()}.tmp`, themeStateFile());
 };
-const writeThemeState = async (keptFile: string | null): Promise<void> => {
-  const previous = await readThemeStateFile();
-  // Keeping a theme must not forget the gallery: the list is how a removed
-  // bundled theme stays removed across every later launch.
-  await writeThemeStateFile({ keptFile, seededShowcase: previous.seededShowcase });
-};
+/** Serialize every read-modify-write on `theme-state.json` so concurrent IPC calls never clobber each other. */
+let themeStateQueue: Promise<unknown> = Promise.resolve();
+function withThemeStateLock<T>(task: () => Promise<T>): Promise<T> {
+  const run = themeStateQueue.then(task, task);
+  themeStateQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+const writeThemeState = async (keptFile: string | null): Promise<void> =>
+  withThemeStateLock(async () => {
+    const previous = await readThemeStateFile();
+    await writeThemeStateFile({ ...previous, keptFile });
+  });
+const writeAreaThemeState = async (
+  vaultId: string,
+  areaSlug: string,
+  file: string | null,
+): Promise<Record<string, Record<string, string>>> =>
+  withThemeStateLock(async () => {
+    const previous = await readThemeStateFile();
+    const nextAreaThemes: Record<string, Record<string, string>> = {
+      ...previous.areaThemes,
+    };
+    const vaultMap = { ...(nextAreaThemes[vaultId] ?? {}) };
+    if (file === null) {
+      delete vaultMap[areaSlug];
+    } else {
+      vaultMap[areaSlug] = file;
+    }
+    if (Object.keys(vaultMap).length === 0) {
+      delete nextAreaThemes[vaultId];
+    } else {
+      nextAreaThemes[vaultId] = vaultMap;
+    }
+    await writeThemeStateFile({ ...previous, areaThemes: nextAreaThemes });
+    return nextAreaThemes;
+  });
+const writeThemeLiveState = async (live: ThemeLiveState): Promise<void> =>
+  withThemeStateLock(async () => {
+    const previous = await readThemeStateFile();
+    await writeThemeStateFile({ ...previous, live });
+  });
 
 /**
  * Copy the bundled gallery into the profile's themes directory, one name at a
@@ -2568,7 +2807,7 @@ const seedShowcaseThemes = async (): Promise<void> => {
       }
       seeded.push(theme.name);
     }
-    await writeThemeStateFile({ keptFile: state.keptFile, seededShowcase: seeded });
+    await writeThemeStateFile({ ...state, seededShowcase: seeded });
   } catch (error) {
     console.error("showcase seed failed:", error);
   }
