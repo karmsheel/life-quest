@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -151,8 +152,8 @@ export async function loadPrefs(): Promise<UserPrefs> {
         typeof parsed.deadlineNotifiedOnByVaultId === "object"
           ? parsed.deadlineNotifiedOnByVaultId
           : {},
-      // Every field this reader drops is a field `savePrefs` will erase on the
-      // next write, and the profile choice is the one that hurts: the picker's
+      // Every field this reader drops is a field the next `updatePrefs` write
+      // erases, and the profile choice is the one that hurts: the picker's
       // choice was written on switch and then read back as absent, so a relaunch
       // silently reverted the companion to `lifequest` — and any later write to
       // the same file (an active domain, a dismissed deadline) dropped it for
@@ -182,12 +183,79 @@ export async function loadPrefs(): Promise<UserPrefs> {
   }
 }
 
-export async function savePrefs(prefs: UserPrefs): Promise<void> {
+/**
+ * One chain per `recent.json`, the same rule `secrets.ts` keeps for its own
+ * file.
+ *
+ * Every mutator below is a read-modify-write of the whole file: load the prefs,
+ * change one field, write the rest back. Two that overlap — a vault open
+ * recording itself as recent beside the lens it restores, or the companion
+ * profile and its vault binding written one after the other — otherwise each
+ * write a snapshot taken before the other's change, and the loser's field is
+ * silently gone (a vault's Hermes agent binding, its saved lens, the harness
+ * choice). The callers are spread across the vault queue, the harness registry
+ * and the deadline checks, so the serialisation has to live here, at the file.
+ *
+ * Reads take no lock: the write publishes by atomic rename, so a reader sees
+ * one whole snapshot, never half of an update.
+ */
+let prefsChain: Promise<unknown> = Promise.resolve();
+
+function withPrefsLock<T>(work: () => Promise<T>): Promise<T> {
+  const next = prefsChain.then(work, work);
+  prefsChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
+/**
+ * Write the whole file, temp-and-rename, with the caller already holding the
+ * chain (that is what keeps the temp name unique without a lock of its own).
+ *
+ * Windows can refuse the rename while a reader still holds the target open —
+ * another process, an antivirus scanner — so the rename is retried a few times;
+ * the temp file is complete and the retry is safe. A permanent refusal still
+ * surfaces after the last attempt, and the temp file is removed either way.
+ */
+async function writePrefs(prefs: UserPrefs): Promise<void> {
   const file = prefsPath();
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   await fs.writeFile(tmp, `${JSON.stringify(prefs, null, 2)}\n`, "utf8");
-  await fs.rename(tmp, file);
+  const transient = new Set(["EPERM", "EBUSY", "EACCES"]);
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await fs.rename(tmp, file);
+      return;
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? "";
+      if (!transient.has(code) || attempt >= 4) {
+        await fs.rm(tmp, { force: true }).catch(() => undefined);
+        throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
+}
+
+/**
+ * Read, change, write back — all inside the chain.
+ *
+ * `mutate` may await (the one-time adoption moves files before it records
+ * itself), and the lock is held for the whole of it so the write that follows
+ * is still the snapshot it changed.
+ */
+export function updatePrefs(
+  mutate: (prefs: UserPrefs) => void | Promise<void>,
+): Promise<UserPrefs> {
+  return withPrefsLock(async () => {
+    const prefs = await loadPrefs();
+    await mutate(prefs);
+    await writePrefs(prefs);
+    return prefs;
+  });
 }
 
 /** Touch or insert a recent vault entry (most-recent-first). */
@@ -196,19 +264,18 @@ export async function recordRecentVault(entry: {
   name: string;
   path: string;
 }): Promise<void> {
-  const prefs = await loadPrefs();
-  const now = new Date().toISOString();
   const next: RecentEntry = {
     id: entry.id,
     name: entry.name,
     path: entry.path,
-    lastOpenedAt: now,
+    lastOpenedAt: new Date().toISOString(),
   };
-  const filtered = prefs.recent.filter(
-    (r) => r.id !== entry.id && r.path !== entry.path,
-  );
-  prefs.recent = [next, ...filtered].slice(0, MAX_RECENT);
-  await savePrefs(prefs);
+  await updatePrefs((prefs) => {
+    const filtered = prefs.recent.filter(
+      (r) => r.id !== entry.id && r.path !== entry.path,
+    );
+    prefs.recent = [next, ...filtered].slice(0, MAX_RECENT);
+  });
 }
 
 export async function listRecentVaults(): Promise<RecentEntry[]> {
@@ -225,13 +292,13 @@ export async function setActiveDomain(
   vaultId: string,
   slug: string | null,
 ): Promise<void> {
-  const prefs = await loadPrefs();
-  if (slug === null) {
-    delete prefs.activeDomainByVaultId[vaultId];
-  } else {
-    prefs.activeDomainByVaultId[vaultId] = slug;
-  }
-  await savePrefs(prefs);
+  await updatePrefs((prefs) => {
+    if (slug === null) {
+      delete prefs.activeDomainByVaultId[vaultId];
+    } else {
+      prefs.activeDomainByVaultId[vaultId] = slug;
+    }
+  });
 }
 
 export async function getDeadlineDismissedOn(vaultId: string): Promise<string | null> {
@@ -240,9 +307,10 @@ export async function getDeadlineDismissedOn(vaultId: string): Promise<string | 
 }
 
 export async function setDeadlineDismissedOn(vaultId: string): Promise<void> {
-  const prefs = await loadPrefs();
-  prefs.deadlineDismissedOnByVaultId[vaultId] = localIsoDate();
-  await savePrefs(prefs);
+  const today = localIsoDate();
+  await updatePrefs((prefs) => {
+    prefs.deadlineDismissedOnByVaultId[vaultId] = today;
+  });
 }
 
 export async function getDeadlineNotifiedOn(vaultId: string): Promise<string | null> {
@@ -251,9 +319,10 @@ export async function getDeadlineNotifiedOn(vaultId: string): Promise<string | n
 }
 
 export async function setDeadlineNotifiedOn(vaultId: string): Promise<void> {
-  const prefs = await loadPrefs();
-  prefs.deadlineNotifiedOnByVaultId[vaultId] = localIsoDate();
-  await savePrefs(prefs);
+  const today = localIsoDate();
+  await updatePrefs((prefs) => {
+    prefs.deadlineNotifiedOnByVaultId[vaultId] = today;
+  });
 }
 
 /** The Hermes profile the companion runs on; null = the app's own `lifequest`. */
@@ -264,9 +333,9 @@ export async function getCompanionProfile(): Promise<string | null> {
 }
 
 export async function setCompanionProfile(name: string): Promise<void> {
-  const prefs = await loadPrefs();
-  prefs.companionProfile = name;
-  await savePrefs(prefs);
+  await updatePrefs((prefs) => {
+    prefs.companionProfile = name;
+  });
 }
 
 /** The companion the operator chose; null = never chosen, let the registry probe. */
@@ -276,7 +345,7 @@ export async function getHarnessId(): Promise<"hermes" | "pi" | null> {
 }
 
 export async function setHarnessId(id: "hermes" | "pi"): Promise<void> {
-  const prefs = await loadPrefs();
-  prefs.harness = id;
-  await savePrefs(prefs);
+  await updatePrefs((prefs) => {
+    prefs.harness = id;
+  });
 }
