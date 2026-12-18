@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { Suspense, useEffect, useRef, type CSSProperties } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { ChatPanel } from "@/components/hermes/ChatPanel";
 import { ChatSessionsProvider } from "@/state/ChatSessionsProvider";
@@ -183,7 +183,9 @@ export function AppShell() {
                       scrim nobody can read through; the sheet leaving hands it the
                       current ones in a single catch-up pass. See `PageCoverHold`. */}
                   <PageCoverHold>
-                    <Outlet />
+                    <Suspense fallback={null}>
+                      <Outlet />
+                    </Suspense>
                   </PageCoverHold>
                 </div>
               </div>
