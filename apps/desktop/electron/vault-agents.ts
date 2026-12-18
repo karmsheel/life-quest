@@ -27,8 +27,8 @@ import {
 } from "./companion-profile.ts";
 import {
   loadPrefs,
-  savePrefs,
   setHarnessId,
+  updatePrefs,
   type VaultAgentPrefs,
 } from "./recent-vaults.ts";
 import {
@@ -243,10 +243,8 @@ export async function setVaultAgentBinding(
   next: VaultAgentBinding,
 ): Promise<void> {
   const binding = normalise(next);
-  const prefs = await loadPrefs();
-  await savePrefs({
-    ...prefs,
-    vaultAgents: { ...(prefs.vaultAgents ?? {}), [vaultId]: binding },
+  await updatePrefs((prefs) => {
+    prefs.vaultAgents = { ...(prefs.vaultAgents ?? {}), [vaultId]: binding };
   });
   cached = binding;
   cachedVaultId = vaultId;
@@ -319,29 +317,35 @@ export async function adoptLegacyVaultDataOnce(
   openedVaultId: string,
   adoption: LegacyAdoption = { legacyInstall: false },
 ): Promise<void> {
-  const prefs = await loadPrefs();
-  if (prefs.vaultAgentsMigrated) return;
-  const legacyHarness: HarnessId =
-    adoption.effectiveHarness ??
-    (prefs.harness === "hermes" ? "hermes" : "pi");
-  const legacyProfile = prefs.companionProfile?.trim();
-  const binding = adoption.legacyInstall
-    ? normalise({
-        harness: legacyHarness,
-        hermesProfile:
-          legacyHarness === "hermes" ? legacyProfile || PROFILE_NAME : null,
-      })
-    : cleanBinding();
-  if (adoption.legacyInstall) {
-    await adoptLegacyPiSessions(openedVaultId);
-  }
-  await savePrefs({
-    ...prefs,
-    vaultAgents: { ...(prefs.vaultAgents ?? {}), [openedVaultId]: binding },
-    vaultAgentsMigrated: true,
+  // Read, decide and write inside the chain: a second open landing while this
+  // one moves files must see the flag once it is set, not race the write that
+  // sets it. The unlocked peek first is only to skip the write on every open
+  // after the first.
+  if ((await loadPrefs()).vaultAgentsMigrated) return;
+  const written = await updatePrefs(async (prefs) => {
+    if (prefs.vaultAgentsMigrated) return;
+    const legacyHarness: HarnessId =
+      adoption.effectiveHarness ??
+      (prefs.harness === "hermes" ? "hermes" : "pi");
+    const legacyProfile = prefs.companionProfile?.trim();
+    const binding = adoption.legacyInstall
+      ? normalise({
+          harness: legacyHarness,
+          hermesProfile:
+            legacyHarness === "hermes" ? legacyProfile || PROFILE_NAME : null,
+        })
+      : cleanBinding();
+    if (adoption.legacyInstall) {
+      await adoptLegacyPiSessions(openedVaultId);
+    }
+    prefs.vaultAgents = { ...(prefs.vaultAgents ?? {}), [openedVaultId]: binding };
+    prefs.vaultAgentsMigrated = true;
   });
-  cached = binding;
-  cachedVaultId = openedVaultId;
+  const adopted = written.vaultAgents?.[openedVaultId];
+  if (adopted) {
+    cached = normalise(adopted);
+    cachedVaultId = openedVaultId;
+  }
 }
 
 /**
