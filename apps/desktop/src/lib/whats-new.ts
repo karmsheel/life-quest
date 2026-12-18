@@ -85,6 +85,51 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.11": {
+    version: "0.4.11",
+    date: "2026-12-18T00:00:00Z",
+    deck: "Customizations becomes a hybrid theme studio with per-area themes, the What's new sheet opens from the update popup and Settings, and profile persistence and lazy route transitions are hardened.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.11",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "palette",
+            title: "Hybrid theme studio and per-area themes",
+            detail:
+              "Customizations separates Mode, Palette, and Theme with live architectural wireframe tiles, inline Feel and Components controls, expandable theme sections, Save theme / Reset actions, and per-area theme overrides.",
+          },
+          {
+            icon: "sparkles",
+            title: "Reopen What's new from the version popup",
+            detail:
+              "The version number's update popup now carries a What's new door to the full Here's what's new sheet in both offer and up-to-date states, and Settings search finds Updates by what's new, changelog, or release notes.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Serialised profile, phone, and secrets writes",
+            detail:
+              "Concurrent updates to recent.json, phone.json, and secrets.json now serialise behind per-file locks with atomic temp renames so overlapping actions never drop a preference, setting, or API key.",
+          },
+          {
+            icon: "layout",
+            title: "AppShell stays mounted across lazy route loads",
+            detail:
+              "Navigating to a lazy-loaded page no longer unmounts the shell chrome while the route bundle resolves.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.10": {
     version: "0.4.10",
     date: "2026-12-17T00:00:00Z",
