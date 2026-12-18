@@ -178,6 +178,33 @@ async function writeMachineConfig(config: PhoneMachineConfig): Promise<void> {
   await atomicWriteFile(configPath(), `${JSON.stringify(config, null, 2)}\n`);
 }
 
+/**
+ * One chain per `phone.json`, the rule `secrets.ts` and `pairing-secrets.ts`
+ * keep for their own files.
+ *
+ * Every setter below is a read-modify-write of the whole file: load the config,
+ * change one field, write the rest back. Two that overlap — the operator turns
+ * phone access on and then saves the address, or ticks "keep running in the
+ * tray" on the heels of either — each write a snapshot taken before the other's
+ * change, so the loser's field silently reverts to what it used to be: the door
+ * stays off after it was switched on, or the saved address is gone and pairing
+ * links point at the old host. The door restart some setters run widens the
+ * window. The serialisation has to live here, at the file.
+ *
+ * Reads take no lock: `atomicWriteFile` publishes by rename, so a reader sees
+ * one whole snapshot, never half of an update.
+ */
+let machineConfigChain: Promise<unknown> = Promise.resolve();
+
+function withMachineConfigLock<T>(work: () => Promise<T>): Promise<T> {
+  const run = machineConfigChain.then(work, work);
+  machineConfigChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 async function readVaultName(root: string): Promise<string> {
   try {
     const parsed = JSON.parse(
@@ -322,38 +349,45 @@ export async function getPhoneState(): Promise<PhoneStateView> {
   };
 }
 
-export async function setPhoneEnabled(enabled: boolean): Promise<PhoneStateView> {
-  const config = await readMachineConfig();
-  await writeMachineConfig({ ...config, enabled });
-  if (enabled && currentRoot) await startPhoneForVault(currentRoot);
-  else if (!enabled) await stopPhone();
-  notifyTrayState();
-  notifyChanged();
-  return getPhoneState();
+export function setPhoneEnabled(enabled: boolean): Promise<PhoneStateView> {
+  return withMachineConfigLock<PhoneStateView>(async () => {
+    const config = await readMachineConfig();
+    await writeMachineConfig({ ...config, enabled });
+    if (enabled && currentRoot) await startPhoneForVault(currentRoot);
+    else if (!enabled) await stopPhone();
+    notifyTrayState();
+    notifyChanged();
+    return getPhoneState();
+  });
 }
 
-export async function setPhoneKeepInTray(keepInTray: boolean): Promise<PhoneStateView> {
-  const config = await readMachineConfig();
-  await writeMachineConfig({ ...config, keepInTray });
-  notifyTrayState();
-  notifyChanged();
-  return getPhoneState();
+export function setPhoneKeepInTray(keepInTray: boolean): Promise<PhoneStateView> {
+  return withMachineConfigLock<PhoneStateView>(async () => {
+    const config = await readMachineConfig();
+    await writeMachineConfig({ ...config, keepInTray });
+    notifyTrayState();
+    notifyChanged();
+    return getPhoneState();
+  });
 }
 
-export async function setPhonePublicOrigin(
+export function setPhonePublicOrigin(
   origin: string,
 ): Promise<{ ok: true; value: PhoneStateView } | { ok: false; error: string }> {
-  const normalized = normalizePublicOrigin(origin);
-  if (!normalized) {
-    return {
-      ok: false,
-      error: "Enter an https address with no path, e.g. https://studio.tailnet.ts.net",
-    };
-  }
-  const config = await readMachineConfig();
-  await writeMachineConfig({ ...config, publicOrigin: normalized });
-  if (door && currentRoot) await startPhoneForVault(currentRoot);
-  return { ok: true, value: await getPhoneState() };
+  type OriginResult = { ok: true; value: PhoneStateView } | { ok: false; error: string };
+  return withMachineConfigLock<OriginResult>(async () => {
+    const normalized = normalizePublicOrigin(origin);
+    if (!normalized) {
+      return {
+        ok: false,
+        error: "Enter an https address with no path, e.g. https://studio.tailnet.ts.net",
+      };
+    }
+    const config = await readMachineConfig();
+    await writeMachineConfig({ ...config, publicOrigin: normalized });
+    if (door && currentRoot) await startPhoneForVault(currentRoot);
+    return { ok: true, value: await getPhoneState() };
+  });
 }
 
 export async function setPhoneMetric(
