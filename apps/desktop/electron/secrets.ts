@@ -162,46 +162,76 @@ function decryptString(b64: string): string {
   return safeStorage.decryptString(buf);
 }
 
+/**
+ * One chain per `secrets.json`, the same rule `pairing-secrets.ts` keeps for
+ * its own file.
+ *
+ * Every mutator below is a read-modify-write of the whole file: load every key,
+ * change one entry, write the rest back. Two that overlap — a legacy Hermes key
+ * being stamped with its endpoint on a send while the operator saves a new key
+ * or links an adapter — otherwise each writes a snapshot taken before the
+ * other's change, and the loser's key is silently gone (an endpoint stamp can
+ * revert the same way). The callers are spread across the vault queue and the
+ * chat path, so the serialisation has to live here, at the file.
+ *
+ * Reads take no lock: the save publishes by atomic rename, so a reader sees one
+ * whole snapshot, never half of an update.
+ */
+let secretsChain: Promise<unknown> = Promise.resolve();
+
+function withSecretsLock<T>(work: () => Promise<T>): Promise<T> {
+  const next = secretsChain.then(work, work);
+  secretsChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 export async function hasHermesKey(vaultId: string): Promise<boolean> {
   const data = await loadSecrets();
   return Boolean(data.hermesKeys[vaultId]);
 }
 
-export async function setHermesKey(
+export function setHermesKey(
   vaultId: string,
   key: string,
   endpoint: string,
 ): Promise<Result<true>> {
-  try {
-    const trimmed = key.trim();
-    if (!trimmed) {
-      return { ok: false, error: "API key must not be empty" };
+  return withSecretsLock(async () => {
+    try {
+      const trimmed = key.trim();
+      if (!trimmed) {
+        return { ok: false, error: "API key must not be empty" };
+      }
+      const data = await loadSecrets();
+      data.hermesKeys[vaultId] = encryptString(trimmed);
+      // The pair is written together: a key saved against an endpoint nobody
+      // recorded is a key the read path cannot check, which is the state this
+      // stamp exists to end.
+      const stamped = endpoint.trim();
+      if (stamped) data.hermesKeyEndpoints[vaultId] = stamped;
+      else delete data.hermesKeyEndpoints[vaultId];
+      await saveSecrets(data);
+      return { ok: true, value: true as const };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-    const data = await loadSecrets();
-    data.hermesKeys[vaultId] = encryptString(trimmed);
-    // The pair is written together: a key saved against an endpoint nobody
-    // recorded is a key the read path cannot check, which is the state this
-    // stamp exists to end.
-    const stamped = endpoint.trim();
-    if (stamped) data.hermesKeyEndpoints[vaultId] = stamped;
-    else delete data.hermesKeyEndpoints[vaultId];
-    await saveSecrets(data);
-    return { ok: true, value: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  });
 }
 
-export async function clearHermesKey(vaultId: string): Promise<Result<true>> {
-  try {
-    const data = await loadSecrets();
-    delete data.hermesKeys[vaultId];
-    delete data.hermesKeyEndpoints[vaultId];
-    await saveSecrets(data);
-    return { ok: true, value: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+export function clearHermesKey(vaultId: string): Promise<Result<true>> {
+  return withSecretsLock(async () => {
+    try {
+      const data = await loadSecrets();
+      delete data.hermesKeys[vaultId];
+      delete data.hermesKeyEndpoints[vaultId];
+      await saveSecrets(data);
+      return { ok: true, value: true as const };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 }
 
 /**
@@ -223,17 +253,19 @@ export async function hermesKeyEndpoint(vaultId: string): Promise<string | null>
  * the binding into whatever the settings file said last, which is exactly the
  * thing it is there to catch.
  */
-export async function adoptHermesKeyEndpoint(
+export function adoptHermesKeyEndpoint(
   vaultId: string,
   endpoint: string,
 ): Promise<void> {
   const trimmed = endpoint.trim();
-  if (!trimmed) return;
-  const data = await loadSecrets();
-  if (data.hermesKeyEndpoints[vaultId]) return;
-  if (!data.hermesKeys[vaultId]) return;
-  data.hermesKeyEndpoints[vaultId] = trimmed;
-  await saveSecrets(data);
+  if (!trimmed) return Promise.resolve();
+  return withSecretsLock(async () => {
+    const data = await loadSecrets();
+    if (data.hermesKeyEndpoints[vaultId]) return;
+    if (!data.hermesKeys[vaultId]) return;
+    data.hermesKeyEndpoints[vaultId] = trimmed;
+    await saveSecrets(data);
+  });
 }
 
 /** Returns decrypted key, or null if missing. Throws if decrypt fails. */
@@ -250,33 +282,37 @@ export async function hasAdapterSecret(bindingId: string): Promise<boolean> {
   return Boolean(data.adapterSecrets[bindingId]);
 }
 
-export async function setAdapterSecret(
+export function setAdapterSecret(
   bindingId: string,
   secret: string,
 ): Promise<Result<true>> {
-  try {
-    const trimmed = secret.trim();
-    if (!trimmed) {
-      return { ok: false, error: "Secret must not be empty" };
+  return withSecretsLock(async () => {
+    try {
+      const trimmed = secret.trim();
+      if (!trimmed) {
+        return { ok: false, error: "Secret must not be empty" };
+      }
+      const data = await loadSecrets();
+      data.adapterSecrets[bindingId] = encryptString(trimmed);
+      await saveSecrets(data);
+      return { ok: true, value: true as const };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-    const data = await loadSecrets();
-    data.adapterSecrets[bindingId] = encryptString(trimmed);
-    await saveSecrets(data);
-    return { ok: true, value: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  });
 }
 
-export async function clearAdapterSecret(bindingId: string): Promise<Result<true>> {
-  try {
-    const data = await loadSecrets();
-    delete data.adapterSecrets[bindingId];
-    await saveSecrets(data);
-    return { ok: true, value: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+export function clearAdapterSecret(bindingId: string): Promise<Result<true>> {
+  return withSecretsLock(async () => {
+    try {
+      const data = await loadSecrets();
+      delete data.adapterSecrets[bindingId];
+      await saveSecrets(data);
+      return { ok: true, value: true as const };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 }
 
 /** Returns decrypted adapter secret, or null if missing. */
