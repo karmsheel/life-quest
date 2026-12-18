@@ -1,7 +1,5 @@
-/* Customizations — the workshop for the data-only customisation files.
-   One card is one file: what it changes, whether it is the active one, and the
-   four verbs the operator owns — switch, try, edit, remove. The editor is the
-   same card's file opened as text, with the validation verdict underneath. */
+/* Customizations — hybrid minimalist theme gallery + expandable modular parts.
+   All surfaces and accents read semantic tokens only (no raw hex). */
 .customizations-page {
   width: 100%;
   min-width: 0;
@@ -9,13 +7,6 @@
   flex-direction: column;
   gap: 1.1rem;
   container-type: inline-size;
-  /*
-   * Ink for the quiet band. The `--muted` alias points at `--muted-foreground`
-   * (a text colour), so it is never a surface; `--muted-surface` is the band.
-   * Plain muted text on that band lands at 4.29:1 by day — just under the 4.5
-   * AA floor for small text — so these labels take one 8% step toward the
-   * foreground: still quiet, 4.76:1 by day and 6.1:1 at night.
-   */
   --customizations-quiet-ink: color-mix(
     in srgb,
     var(--muted-foreground) 92%,
@@ -43,7 +34,7 @@
 }
 
 .customizations-page__summary {
-  margin: -0.4rem 0 0;
+  margin: -0.45rem 0 0;
   font-size: 0.8rem;
 }
 
@@ -51,23 +42,58 @@
   font-size: 0.78rem;
 }
 
-.customizations-page__empty {
-  margin: 0;
-  padding: 1.4rem;
-  border: 1px dashed var(--border);
-  border-radius: 2px;
+.customizations-page__section-intro,
+.customizations-page__components-intro {
+  margin: 0 0 0.75rem;
+  max-width: 48rem;
   color: var(--muted-foreground);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
 }
 
-/* Create panel */
+.customizations-page__empty {
+  margin: 0;
+  padding: 1.1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+}
+
+/* Modified banner (Design A hero strip) */
+.customizations-modified-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.customizations-modified-bar__info,
+.customizations-modified-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.customizations-modified-bar__detail {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+/* Create & Save-as-theme panels */
 .customizations-page__create {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
   padding: 1rem;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--card);
 }
 
@@ -81,9 +107,9 @@
 
 .customizations-page__field input {
   width: 100%;
-  padding: 0.45rem 0.55rem;
+  padding: 0.45rem 0.6rem;
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: var(--background);
   color: var(--foreground);
   font-size: 0.85rem;
@@ -119,14 +145,14 @@
   gap: 0.4rem;
 }
 
-/* Editor */
+/* Inline Theme Editor (Fields / JSON / History) */
 .customizations-page__editor {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
   padding: 1rem;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--card);
 }
 
@@ -156,17 +182,13 @@
   font-weight: 500;
 }
 
-/* Editor tabs — Fields (the studio) and JSON (the raw file). One panel at a
-   time; History stays under both, because a save is a save from either. The
-   strip is the quiet band so the raised active tab reads against it; the
-   inactive label is quiet ink, not the old `--muted` text colour. */
 .customizations-page__tabs {
   display: flex;
   align-items: center;
   gap: 0.15rem;
   padding: 0.15rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: var(--muted-surface);
   align-self: flex-start;
 }
@@ -174,7 +196,7 @@
 .customizations-page__tab {
   padding: 0.3rem 0.8rem;
   border: 0;
-  border-radius: calc(var(--radius-md) - 2px);
+  border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
   color: var(--customizations-quiet-ink);
   font-size: 0.8rem;
@@ -203,10 +225,10 @@
   resize: vertical;
   padding: 0.7rem;
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xs);
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   line-height: 1.5;
   tab-size: 2;
@@ -218,9 +240,7 @@
   color: var(--muted-foreground);
 }
 
-/* History — the undo the editor grew: one row per saved version, held outside
-   the theme list. A row is a small table: when, what the look was called, how
-   big the snapshot is, and the one verb. */
+/* Version History */
 .customizations-page__history {
   display: flex;
   flex-direction: column;
@@ -244,7 +264,7 @@
   margin: 0;
   padding: 0.6rem;
   border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xs);
   color: var(--muted-foreground);
   font-size: 0.78rem;
 }
@@ -265,7 +285,7 @@
   gap: 0.5rem;
   padding: 0.3rem 0.5rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xs);
   background: var(--background);
   font-size: 0.78rem;
 }
@@ -286,108 +306,261 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Cards */
-.customizations-page__list {
+/* Studio Theme Hero Card */
+.customizations-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.customizations-hero__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.customizations-hero__head h2 {
+  margin: 0 0 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.customizations-hero__head .customizations-page__section-intro {
+  margin: 0;
+}
+
+.customizations-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.65rem;
+}
+
+.customizations-theme-grid__files {
+  display: contents;
   list-style: none;
   margin: 0;
-  padding: 0.15rem 0.85rem;
-  display: flex;
-  flex-direction: column;
+  padding: 0;
 }
 
-.customization-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem 1rem;
-  padding: 0.62rem 0.35rem;
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  transition: border-color var(--dur-quick) var(--ease-out);
+}
+
+.theme-tile:hover {
+  border-color: var(--input);
+}
+
+.theme-tile--active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+  background: var(--card);
+}
+
+.theme-tile__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.theme-tile__select {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.6rem 0.6rem 0.45rem;
   border: 0;
-  border-top: 1px solid var(--border-soft);
-  border-radius: 0;
   background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.customization-card--active {
-  border-left: 2px solid var(--primary);
+.theme-tile__select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
-.customization-card__main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
+.theme-wireframe {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 160 / 76;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
 }
 
-.customization-card__title {
+.theme-tile__title-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  min-width: 0;
+  gap: 0.3rem;
 }
 
-.customization-card__icon {
-  color: var(--muted-foreground);
-  flex: 0 0 auto;
-}
-
-.customization-card__label {
-  margin: 0;
-  font-size: 0.92rem;
+.theme-tile__name {
+  font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
-.customization-card__file {
+.theme-tile__desc {
+  margin: 0;
   font-size: 0.74rem;
+  line-height: 1.38;
+  color: var(--muted-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.customization-card__gallery-note {
+  margin: 0 0.6rem 0.35rem;
+  font-size: 0.68rem;
+  font-style: italic;
   color: var(--muted-foreground);
 }
 
-.customization-card__pill {
-  padding: 0.05rem 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  font-size: 0.68rem;
+.theme-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding: 0.4rem 0.6rem;
+  border-top: 1px solid var(--border-soft);
+  background: var(--card);
+}
+
+.theme-tile__meta {
+  font-size: 0.7rem;
+  color: var(--muted-foreground);
+}
+
+.theme-tile__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-wrap: wrap;
+}
+
+.theme-tile__actions .btn {
+  padding: 0.2rem 0.42rem;
+  font-size: 0.72rem;
+  min-height: 0;
+}
+
+/* Inline Palette & Feel bar */
+.customizations-hero__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.customizations-palette-strip,
+.customizations-feel-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.customizations-hero__bar-label {
+  font-size: 0.76rem;
   font-weight: 600;
   color: var(--muted-foreground);
 }
 
+.customizations-palette-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.palette-chip:hover {
+  color: var(--foreground);
+  border-color: var(--input);
+}
+
+.palette-chip.is-active {
+  border-color: var(--primary);
+  background: var(--secondary);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.palette-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.palette-chip__dot {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+/* Pills & chips */
+.customization-card__pill {
+  padding: 0.05rem 0.42rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
 .customization-card__pill--active {
-  border-color: var(--ring);
+  border-color: var(--primary);
+  background: var(--secondary);
   color: var(--foreground);
 }
 
-/* A bundled example says so: the chip keeps the pill's size and takes the quiet
-   band as its surface (never `--muted`, which is a text alias), and one line
-   under the description explains that removing it is final. */
+.customization-card__pill--modified {
+  border-color: var(--primary);
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
 .customization-card__pill--gallery {
   border-color: var(--border);
   background: var(--muted-surface);
   color: var(--customizations-quiet-ink);
 }
 
-.customization-card__gallery-note {
-  margin: 0;
-  font-size: 0.74rem;
-  font-style: italic;
-  color: var(--muted-foreground);
-}
-
-.customization-card__desc {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--muted-foreground);
-}
-
-.customization-card__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin: 0;
-}
-
-/* The card's summary chips: the quiet band as their surface (not the text
-   colour), with quiet ink on top. */
 .customization-chip {
   padding: 0.02rem 0.38rem;
   border-radius: var(--radius-pill);
@@ -396,27 +569,19 @@
   font-size: 0.68rem;
 }
 
-.customization-card__actions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-/* The switch: a native toggle, not a button that lies about its role. */
+/* Switch control */
 .customization-switch {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--muted-foreground);
 }
 
 .customization-switch__control {
   position: relative;
-  width: 2rem;
-  height: 1.1rem;
+  width: 1.85rem;
+  height: 1.02rem;
   padding: 0;
   border: 1px solid var(--input);
   border-radius: var(--radius-pill);
@@ -429,23 +594,20 @@
   border-color: var(--primary);
 }
 
-/* The thumb carries the state colour, like the app's Toggle: the quiet ink
-   when off (4.29:1 against the band by day, 5.66:1 at night — past the 3:1
-   floor for a control part), the card fill when on the accent track. */
 .customization-switch__knob {
   position: absolute;
   top: 50%;
-  left: 0.12rem;
-  width: 0.78rem;
-  height: 0.78rem;
+  left: 0.1rem;
+  width: 0.72rem;
+  height: 0.72rem;
   border-radius: 50%;
   background: var(--muted-foreground);
   transform: translateY(-50%);
-  transition: left 120ms ease;
+  transition: left var(--dur-quick) var(--ease-out);
 }
 
 .customization-switch__control[aria-checked="true"] .customization-switch__knob {
-  left: calc(100% - 0.9rem);
+  left: calc(100% - 0.82rem);
   background: var(--card);
 }
 
@@ -454,29 +616,19 @@
   outline-offset: 2px;
 }
 
-/* Components — the shell's data-shaped parts as quick cards.
-   The agent picker is the first: a card whose face says what the dock's picker
-   is wearing and takes a mode, with the four finer axes behind one press. The
-   card is a real disclosure (`aria-expanded` + `aria-controls` on the head
-   button), so the open/closed state the chevron shows is also the state a
-   screen reader and a keyboard get. */
-.customizations-page__components-intro {
-  margin: 0 0 0.75rem;
-  max-width: 46rem;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
-  line-height: 1.45;
+/* Components grid (Area Lens + Agent Picker side by side) */
+.customizations-components-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
 }
 
 .component-card {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--card);
-}
-
-.component-card + .component-card {
-  margin-top: 0.6rem;
 }
 
 .component-card__toggle {
@@ -487,7 +639,6 @@
   width: 100%;
   padding: 0.7rem 0.8rem;
   border: 0;
-  border-radius: 2px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -518,14 +669,14 @@
 }
 
 .component-card__title {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .component-card__summary {
   color: var(--muted-foreground);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   line-height: 1.4;
 }
 
@@ -536,7 +687,6 @@
   margin-top: 0.15rem;
 }
 
-/* The chevron is the card's one motion: it turns when the card does. */
 .component-card__chevron {
   margin-top: 0.1rem;
   color: var(--muted-foreground);
@@ -547,15 +697,10 @@
   transform: rotate(180deg);
 }
 
-/* The face: the mode row, always visible — the card exists to let one pick be
-   made without opening anything. */
 .component-card__face {
   padding: 0 0.8rem 0.75rem;
 }
 
-/* The finer details: the same four axis rows the Settings panel and the studio
-   draw, ruled off from the face so opening the card reads as a second layer
-   rather than more of the same line. */
 .component-card__details {
   display: flex;
   flex-direction: column;
@@ -563,6 +708,195 @@
   padding: 0.8rem;
   border-top: 1px solid var(--border-soft);
   background: var(--bg-subtle);
+}
+
+/* Expandable Parts Accordion (Design A modular rows) */
+.parts-accordion {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.parts-accordion__item + .parts-accordion__item {
+  border-top: 1px solid var(--border-soft);
+}
+
+.parts-accordion__trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.parts-accordion__trigger:hover {
+  background: var(--muted-surface);
+}
+
+.parts-accordion__trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.parts-accordion__left,
+.parts-accordion__right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.parts-accordion__icon {
+  color: var(--muted-foreground);
+  flex: 0 0 auto;
+}
+
+.parts-accordion__label {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.parts-accordion__summary {
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+  text-align: right;
+}
+
+.parts-accordion__chevron {
+  color: var(--muted-foreground);
+  flex: 0 0 auto;
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.parts-accordion__item[data-open="true"] .parts-accordion__chevron {
+  transform: rotate(180deg);
+}
+
+.parts-accordion__body {
+  padding: 0.85rem;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+}
+
+.parts-accordion__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+/* Area Themes card (Phase 2) */
+.area-themes__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.55rem;
+}
+
+.area-themes__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+}
+
+.area-themes__info {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.area-themes__name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.area-themes__select {
+  max-width: 10.5rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.area-themes__select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Agent-first Companion Styling Card */
+.companion-styling-card__icon {
+  margin-right: 0.35rem;
+  vertical-align: -2px;
+  color: var(--primary);
+}
+
+.companion-styling-card__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.companion-styling-card__prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.62rem 0.78rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.companion-styling-card__prompt:hover {
+  border-color: var(--primary);
+  background: var(--secondary);
+}
+
+.companion-styling-card__prompt:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.companion-styling-card__arrow {
+  color: var(--primary);
+  flex: 0 0 auto;
+}
+
+@container (max-width: 48rem) {
+  .customizations-components-grid,
+  .companion-styling-card__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @container (max-width: 40rem) {
@@ -574,11 +908,8 @@
     justify-content: flex-start;
   }
 
-  .customization-card {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .customization-card__actions {
-    justify-content: flex-start;
+  .parts-accordion__trigger {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

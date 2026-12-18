@@ -1,5 +1,6 @@
-import { Monitor, Moon, Palette, Sun } from "lucide-react";
+import { Monitor, Moon, Palette, Puzzle, Sun } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SettingsRow } from "@/components/ui/SettingsRow";
 import { SettingsSection } from "@/components/ui/SettingsSection";
@@ -39,12 +40,22 @@ export function SettingsAppearance() {
     <SettingsSection
       icon={<Palette size={16} />}
       title="Appearance"
-      subtitle="Color mode and themes"
+      subtitle="Mode, palettes, and full appearance controls"
     >
       <SettingsRow
+        label="Customizations studio"
+        description="Pick full studio themes (layout, components, feel, and palette), save modified looks, and assign per-area themes."
+        action={
+          <Button variant="outline" to="/customizations">
+            <Puzzle size={13} aria-hidden />
+            Open Customizations
+          </Button>
+        }
+      />
+      <SettingsRow
         className="settings-card__row--theme"
-        label="Theme"
-        description="Pick a theme; star the ones you want in the quick settings menu. System shows themes with both day and night palettes; Light and Dark show only matching skins."
+        label="Mode & palette"
+        description="Choose Light, Dark, or System mode and star the palettes you want in the top-right quick menu."
         action={
           <SegmentedControl
             value={preference}

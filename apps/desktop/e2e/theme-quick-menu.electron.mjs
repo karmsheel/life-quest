@@ -528,14 +528,14 @@ async function main() {
       nightMenu.menu.aboveControl === true &&
         nightMenu.menu.withinViewport === true &&
         nightMenu.menu.role === "menu" &&
-        nightMenu.menu.ariaLabel === "Theme",
+        nightMenu.menu.ariaLabel === "Mode and palettes",
       `box ${JSON.stringify(nightMenu.menu.box)} vs control ${JSON.stringify(nightMenu.trigger.box)}`,
     );
     check(
       "the mode switcher leads and the starred themes follow",
       same(
         (nightMenu.menu.sectionTitles ?? []).map((title) => title.toLowerCase()),
-        ["theme", "starred themes"],
+        ["mode", "starred palettes"],
       ) &&
         nightMenu.menu.switcherAboveTiles === true &&
         same(
@@ -548,7 +548,7 @@ async function main() {
     );
     check(
       "the hint names the palette in front",
-      nightMenu.menu.hint === "Night palette · LifeQuest themes",
+      nightMenu.menu.hint === "Night palette · LifeQuest palettes",
       `hint ${JSON.stringify(nightMenu.menu.hint)}`,
     );
     check(
@@ -587,7 +587,7 @@ async function main() {
       same(
         dayToggle.menu.tiles.map((tile) => tile.label),
         DUAL_PALETTE_THEMES,
-      ) && dayToggle.menu.hint === "Day palette · LifeQuest themes",
+      ) && dayToggle.menu.hint === "Day palette · LifeQuest palettes",
       `tiles ${JSON.stringify(dayToggle.menu.tiles)}, hint ${JSON.stringify(dayToggle.menu.hint)}`,
     );
 
@@ -605,7 +605,7 @@ async function main() {
       graphiteDay.skin.attr === "graphite" &&
         graphiteDay.skin.stored === "graphite" &&
         graphiteDay.theme.attr === "light" &&
-        graphiteDay.menu.hint === "Day palette · LifeQuest themes" &&
+        graphiteDay.menu.hint === "Day palette · LifeQuest palettes" &&
         graphiteDay.menu.tiles.filter((tile) => tile.active).map((tile) => tile.name).join(",") ===
           "graphite",
       `skin ${JSON.stringify(graphiteDay.skin)}, theme ${JSON.stringify(graphiteDay.theme)}`,
@@ -760,7 +760,7 @@ async function main() {
       "an empty favourites list shows the empty state and the way to Appearance",
       favoritesEmpty.menu.tiles.length === 0 &&
         favoritesEmpty.menu.gridPresent === false &&
-        String(favoritesEmpty.menu.empty).includes("No starred themes") &&
+        String(favoritesEmpty.menu.empty).includes("No starred palettes") &&
         favoritesEmpty.menu.appearanceLink === true &&
         same(favoritesEmpty.favorites, "[]"),
       `menu ${JSON.stringify(favoritesEmpty.menu)}`,

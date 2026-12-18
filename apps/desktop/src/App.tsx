@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import {
   HashRouter,
   Navigate,
@@ -54,7 +54,7 @@ const LogPage = lazy(() => import("@/pages/LogPage"));
 const PersonnelPage = lazy(() => import("@/pages/PersonnelPage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
 const ReviewPage = lazy(() => import("@/pages/ReviewPage"));
-import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { ThemeProvider, useTheme } from "@/components/theme/ThemeProvider";
 import { DecisionInboxAutoOpen } from "@/components/decisions/DecisionInboxAutoOpen";
 import { QuickJournalSheet } from "@/components/notes/QuickJournalSheet";
 import { useSheetBackground } from "@/components/shell/useSheetBackground";
@@ -70,6 +70,22 @@ import { CompanionProvider } from "@/state/CompanionProvider";
 import { LiveDataProvider } from "@/state/LiveDataProvider";
 import { UpdateProvider } from "@/state/UpdateProvider";
 import { VaultProvider, useVault } from "@/state/VaultProvider";
+
+/**
+ * Bridges VaultProvider's open vault and active area lens into ThemeProvider
+ * (which sits above VaultProvider so WelcomePage can paint before any vault opens).
+ */
+function DomainThemeBridge() {
+  const { snapshot, activeSlug } = useVault();
+  const { setActiveAreaContext } = useTheme();
+  const vaultId = snapshot?.lifequest.id ?? null;
+
+  useEffect(() => {
+    setActiveAreaContext(vaultId, activeSlug);
+  }, [activeSlug, setActiveAreaContext, vaultId]);
+
+  return null;
+}
 
 function RequireVault({ children }: { children: ReactNode }) {
   const { snapshot, booting } = useVault();
@@ -245,6 +261,7 @@ export default function App() {
         <UpdateProvider>
           <CompanionProvider>
             <VaultProvider>
+              <DomainThemeBridge />
               {/* Inside the vault, outside every page: a card's numbers are a
                   function of the vault and the clock, and this is the one place
                   both are watched for the whole app. */}

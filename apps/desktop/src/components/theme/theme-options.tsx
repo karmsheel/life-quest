@@ -36,5 +36,5 @@ export function themeHint(
 ): string {
   return preference === "system"
     ? "Follows system appearance · day & night palettes"
-    : `${resolved === "dark" ? "Night" : "Day"} palette · LifeQuest themes`;
+    : `${resolved === "dark" ? "Night" : "Day"} palette · LifeQuest palettes`;
 }

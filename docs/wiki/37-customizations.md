@@ -30,57 +30,72 @@ the profile's `backgrounds/`), `validate_theme`, `write_theme` and `store_backgr
 - Route: `/customizations`; the page's former address `/extensions` redirects here, so old
   bookmarks and pins keep working.
 - Surface: a full sheet in the centre pane — grey eyebrow, 1.5rem title and a one-line lead,
-  an **Import from file** action at the head's right edge, a **Files** panel with a count
-  holding the file rows, and below it a **Components** panel of quick cards (the agent
-  picker's mode on the card's face, its finer axes behind a toggle). An inline create panel
-  and an inline editor open over the list; the editor has a visual **Fields** tab (whose
-  **Components** section picks the agent picker's mode, below) and a **JSON** tab, whose panel
-  also keeps the file's saved versions.
+  header actions (including **Reset** and **Save theme** whenever your look is modified, plus
+  **Import**, **Folder**, and **New theme**), a **Studio theme** hero card with **Mode**
+  (`System` / `Light` / `Dark`), visual wireframe tiles for **Default** and every saved theme,
+  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Area lens** and
+  **Agent picker** quick cards side by side), **Customize parts of this theme** (expandable
+  rows for Layout & chrome, Feel & motion, Atmosphere & wallpaper, and Theme widgets), **Area
+  themes** (a per-area theme dropdown for every live area in the vault), and a **Customize
+  deeper with your companion** co-design card. An inline create panel, save-as-theme panel, and
+  inline editor (**Fields**, **JSON**, and **History**) open over the studio when invoked.
 
 This page is part of the [Wiki home](./index.md).
 
-## What a file row shows
+## Mode, Palette, and Theme
 
-Each row in the **Files** panel is one file in the app profile's `themes/` folder (never the
-vault — a look is this installation's, not the folder's). The rows are hairline-separated and
-square-cornered inside one 2px panel; the active row carries a left accent edge in place of a
-raised card. A row names the file's **label** and **file name**, its own description if it has
-one, and a row of chips summarising what it changes: **Palette** (or *Inherits palette*),
-`wings …` and `domains …` placements, **Material**, `sky …`, `picture`, and
-`composition · N widgets`. An **Active** pill marks the one file the window is wearing; a
-**Previewing** pill marks the ten-second preview currently on screen. A bundled example's row
-also carries a **Gallery** chip (see below).
+LifeQuest separates appearance into three clear concepts:
 
-## The gallery of bundled examples
+- **Mode** — **System**, **Light**, or **Dark** luminance.
+- **Palette** — colours only (**Forge**, **Nous**, **Graphite**, or any installed palette).
+  The top-right quick menu switches Mode and your starred Palettes.
+- **Theme** — a complete, saveable studio experience: layout and chrome placement, component
+  forms (Area lens and Agent picker), feel and motion, atmosphere and wallpaper, optional
+  widgets, and either a locked palette or inheritance of your active Palette. **Default** is
+  always the first theme card and inherits whichever Palette you pick.
 
-A fresh profile starts with **five** example themes already in its `themes/` folder, so the
-possibility space is visible before asking an agent for anything: *Solar System* (the
-dark-orbit sky with a haloed page and raised cards), *Helios* (the warm solar HUD whose page
-stands on a golden ring of quick actions), *Paper Trail*, *Night Shift* and *Control Room*.
+Any tweak made under **Components**, **Feel**, or **Customize parts of this theme** applies
+live and marks the active theme **Modified**. Press **Save theme** to snapshot your modified
+look into a reusable theme file and clear the modified state, or **Reset** to return cleanly to
+the active theme.
 
-- **What the newer three are for** — each is a complete, valid theme file that shows a
-  different corner of the contract, not a reskin of the same look:
-  - **Paper Trail** — daylight, editorial: a light palette, sharp radius, compact density, a
-    wash backdrop, the wing switcher at the titlebar's left and the area lens centred in it,
-    and a stack composition of a brief and a list.
-  - **Night Shift** — night, calm: a dark palette, round radius and calm motion, a starfield
-    backdrop, a floating rail, and a polar ring of quick actions with a meter.
-  - **Control Room** — instrument panel: a grid backdrop, a hairline edge on the page, a tall
-    titlebar, and a grid composition of a badge, a meter and a quick action.
-- **How they are marked** — every bundled card carries a small **Gallery** chip and the line
-  *Bundled example — remove it and it stays gone.* They are ordinary files in every other
-  way: try one, keep it, edit it, remove it; they count in the list like anything you wrote.
-- **How they arrive** — a fresh profile gets all five on first run. A profile that already
-  existed gets the three new ones added to the folder, without being handed back a Solar
-  System or Helios it had removed: the app records the bundled theme names it has already
-  offered in the profile's `theme-state.json` (`seededShowcase`), writes only names it has
-  not offered before, and never overwrites a file. A gallery file the operator already has
-  under one of those names is left alone (the name is recorded and the file is not touched).
-  A recorded name is never re-added, so Remove is final.
-- The older `showcaseSeeded: true` flag from previous versions is read as "these two were
-  offered", so updating does not undo a removal made under the old scheme.
-- Nothing here is code or a second page: the gallery is the normal list with five seeded data
-  files and a chip, nothing more.
+## What a theme tile shows
+
+Each tile in the **Studio theme** grid represents either the built-in **Default** studio or one
+`.json` file in the app profile's `themes/` folder (never the vault — a look belongs to this
+installation, not the vault folder). Each tile renders an architectural miniature wireframe of
+its rail placement, chat side, composition layout, and colours, plus its name, short
+description, **Active** toggle, **Try**, **Edit**, and **Remove** actions. Bundled preset tiles
+carry a **Preset** pill and the line *Bundled example — remove it and it stays gone.*
+
+## The gallery of bundled presets
+
+A fresh profile starts with **three** bundled preset themes beside **Default**, each showing a
+distinct corner of the contract without overlapping:
+
+- **Paper Trail** — daylight editorial: a light/dark editorial palette, sharp corners, compact
+  density, wash backdrop, titlebar-left wing switcher, and a stack composition (weekly brief
+  and domains list).
+- **Control Room** — instrument panel: hairline grid backdrop, sharp corners, compact density
+  and type, narrow rail, tall titlebar, inline compact agent picker, zero motion, and a
+  three-column masthead grid (decisions badge, week meter, automations quick action).
+- **Observatory** — atmospheric orbit studio (consolidating the earlier *Solar System*,
+  *Helios*, and *Night Shift* examples): deep twilight palette, floating narrow rail,
+  floating-left icon wings, `named-chip` agent picker, orbit sky, haloed canvas, raised cards,
+  and a polar ring of quick actions.
+- **How they arrive** — seeding records every offered preset name in `theme-state.json`
+  (`seededShowcase`), writes only names it has not offered before, and never overwrites an
+  existing file. Removing a bundled preset is final: a recorded name is never re-added.
+
+## Per-area themes
+
+The **Area themes** card lists every live area in your open vault and updates automatically as
+areas are unlocked, renamed, or archived. Each area starts on **Default** (inheriting your
+global studio theme) and can be assigned any saved theme via its quick dropdown. Switching to
+that area in the top lens automatically repaints the studio with that area's layout,
+components, and palette; switching back to **LIFE** restores your global theme. Assignments
+are stored in `userData/theme-state.json` keyed by vault id and area slug, so they never enter
+the vault.
 
 ## The four verbs
 

@@ -135,6 +135,31 @@ const SCENE_OVERRIDE_STORAGE_KEY = "lifequest-scene-override";
  */
 const COMPOSITION_OVERRIDE_STORAGE_KEY = "lifequest-composition-override";
 
+/** Optional palette override when picking a named palette over a theme with locked colors. */
+const PALETTE_OVERRIDE_STORAGE_KEY = "lifequest-palette-override";
+
+function readStoredPaletteOverride(): string | null {
+  try {
+    const raw = localStorage.getItem(PALETTE_OVERRIDE_STORAGE_KEY);
+    if (raw && /^[a-z0-9][a-z0-9-]{1,39}$/.test(raw)) return raw;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function persistPaletteOverride(palette: string | null): void {
+  try {
+    if (!palette) {
+      localStorage.removeItem(PALETTE_OVERRIDE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(PALETTE_OVERRIDE_STORAGE_KEY, palette);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 const MATERIAL_ENUMS = {
   radius: RADII,
   density: DENSITIES,
@@ -596,6 +621,33 @@ interface ThemeContextValue {
   importTheme: () => Promise<{ file: string; label: string } | null>;
   /** Stop wearing the kept file: the window returns to the shell's default look. */
   clearKeptTheme: () => Promise<void>;
+  /** Named palette overriding a theme's own palette, or null when inheriting/default. */
+  paletteOverride: string | null;
+  /** True whenever any layer override sits on top of the active theme. */
+  isModified: boolean;
+  /** Short plain-English list of which parts have been modified from the active theme. */
+  modificationSummary: string[];
+  /** Drop every override (chrome, material, scene, composition, palette) in one step. */
+  resetAllOverrides: () => void;
+  /**
+   * Snapshot the current resolved studio look (active theme + live overrides + palette)
+   * into a new saved theme file, keep it cleanly, and clear overrides.
+   */
+  saveCurrentAsTheme: (
+    label: string,
+  ) => Promise<{ ok: true; file: string } | { ok: false; error: string }>;
+  /** Active vault id fed from VaultProvider via DomainThemeBridge. */
+  activeVaultId: string | null;
+  /** Active area slug fed from VaultProvider via DomainThemeBridge (`null` on Life lens). */
+  activeAreaSlug: string | null;
+  /** Per-area theme assignments for the currently open vault (`areaSlug -> themeFile`). */
+  areaThemesForVault: Record<string, string>;
+  /** The theme file currently active for this area (area override if set, else global `keptFile`). */
+  effectiveKeptFile: string | null;
+  /** Called by DomainThemeBridge whenever the open vault or active area lens changes. */
+  setActiveAreaContext: (vaultId: string | null, areaSlug: string | null) => void;
+  /** Assign a theme file to one area of the open vault (`null` resets to Default/inherit). */
+  setAreaTheme: (areaSlug: string, file: string | null) => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -656,11 +708,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [availableSkins, storedFavorites],
   );
 
-  const applyCurrentSkin = useCallback((name: string, mode: "light" | "dark") => {
-    applySkin(resolveSkin(name), mode);
-    syncTitleBarOverlay();
-  }, []);
-
   /**
    * The skin the window can actually wear in `mode`.
    *
@@ -707,6 +754,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [compositionOverride, setCompositionOverrideState] =
     useState<CompositionOverride>(readStoredCompositionOverride);
   const compositionOverrideRef = useRef<CompositionOverride>(compositionOverride);
+  const [paletteOverride, setPaletteOverrideState] = useState<string | null>(
+    readStoredPaletteOverride,
+  );
+  const paletteOverrideRef = useRef<string | null>(paletteOverride);
+  const [areaThemes, setAreaThemes] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const areaThemesRef = useRef<Record<string, Record<string, string>>>({});
+  const [activeVaultId, setActiveVaultId] = useState<string | null>(null);
+  const [activeAreaSlug, setActiveAreaSlug] = useState<string | null>(null);
+  const activeVaultIdRef = useRef<string | null>(null);
+  const activeAreaSlugRef = useRef<string | null>(null);
+  const resolvedRef = useRef<"light" | "dark">(resolved);
+  resolvedRef.current = resolved;
+  const skinNameRef = useRef<string>(skinName);
+  skinNameRef.current = skinName;
   const [themePreview, setThemePreview] = useState<{
     file: string;
     label: string;
@@ -752,44 +815,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
    * palette stayed on the document until the operator picked another skin, so
    * switching a customization off looked like nothing had happened.
    */
-  const paintTheme = useCallback(
-    (next: ThemeFile | null) => {
-      paintedTheme.current = next;
-      // Theme first, operator second: Settings' own picks always win, which is
-      // what makes "a theme can never take the window away" true for material
-      // too — a loud theme can be calmed without editing its file.
-      const nextMaterial = resolveMaterial({
-        ...next?.material,
-        ...materialOverrideRef.current,
-      });
-      // Theme first, operator second — the same rule as material: a theme
-      // proposes a layout, the operator's own Settings picks always win.
-      const nextChrome = layerChrome(
-        next?.chrome,
-        chromeOverrideRef.current,
-      );
-      setChrome(nextChrome);
-      applyChrome(nextChrome, document.documentElement);
-      setMaterial(nextMaterial);
-      applyMaterial(nextMaterial, document.documentElement);
-      // Theme first, operator second — the scene is decoration the operator is
-      // the one looking at, so their pick outranks the theme's like the rest.
-      const nextScene = layerScene(next?.scene, sceneOverrideRef.current);
-      setScene(nextScene);
-      applyScene(nextScene, document.documentElement);
-      // Composition rides the theme file exactly as scene does: previews wear
-      // it, Keep keeps it, Revert returns the kept theme's widgets, and the
-      // operator's one axis can hide it without touching the file.
-      setComposition(
-        layerComposition(next?.composition, compositionOverrideRef.current),
-      );
-      // The palette the window is wearing: the resolved skin, with the theme
-      // file's colours layered over it. Paint it on every theme change — a file
-      // that names no colours inherits the whole skin, and a window with no file
-      // at all must be handed the skin back, not left wearing the palette of the
-      // theme that just left.
-      const base = resolveSkin(skinName);
-      if (next?.colors) {
+  /**
+   * Paint the palette half of the active look through one consistent path so
+   * toggling Day/Night or switching Palettes never silently wipes a theme's
+   * colors and switching a theme off always restores the active palette.
+   */
+  const paintPalette = useCallback(
+    (
+      next: ThemeFile | null,
+      activeSkinName: string,
+      activeMode: "light" | "dark",
+      activePaletteOverride: string | null,
+    ) => {
+      if (activePaletteOverride) {
+        applySkin(resolveSkin(activePaletteOverride), activeMode);
+      } else if (next?.colors) {
+        const base = resolveSkin(next.palette ?? activeSkinName);
         applySkin(
           {
             ...base,
@@ -798,16 +839,47 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               ? { darkColors: { ...base.darkColors, ...next.darkColors } }
               : {}),
           } as ForgeSkin,
-          resolved,
+          activeMode,
         );
+      } else if (next?.palette) {
+        applySkin(resolveSkin(next.palette), activeMode);
       } else {
-        applySkin(base, resolved);
+        applySkin(resolveSkin(activeSkinName), activeMode);
       }
-      // The native caption strip wears the titlebar's fill, so it repaints with
-      // the palette — otherwise it keeps the colours of the theme that left.
       syncTitleBarOverlay();
     },
-    [resolved, skinName],
+    [],
+  );
+
+  const paintTheme = useCallback(
+    (next: ThemeFile | null) => {
+      paintedTheme.current = next;
+      const nextMaterial = resolveMaterial({
+        ...next?.material,
+        ...materialOverrideRef.current,
+      });
+      const nextChrome = layerChrome(
+        next?.chrome,
+        chromeOverrideRef.current,
+      );
+      setChrome(nextChrome);
+      applyChrome(nextChrome, document.documentElement);
+      setMaterial(nextMaterial);
+      applyMaterial(nextMaterial, document.documentElement);
+      const nextScene = layerScene(next?.scene, sceneOverrideRef.current);
+      setScene(nextScene);
+      applyScene(nextScene, document.documentElement);
+      setComposition(
+        layerComposition(next?.composition, compositionOverrideRef.current),
+      );
+      paintPalette(
+        next,
+        skinNameRef.current,
+        resolvedRef.current,
+        paletteOverrideRef.current,
+      );
+    },
+    [paintPalette],
   );
 
   /** Stop the countdown and give the window back the theme it had kept. */
@@ -1163,12 +1235,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
 
       let keptName: string | null = null;
+      let loadedAreaThemes: Record<string, Record<string, string>> =
+        areaThemesRef.current;
       try {
         const state = await bridge.themeGetState?.();
-        if (state?.ok) keptName = state.value.keptFile;
+        if (state?.ok) {
+          keptName = state.value.keptFile;
+          if (state.value.areaThemes) {
+            loadedAreaThemes = state.value.areaThemes;
+          }
+        }
       } catch {
         /* main state unreadable: fall through to the legacy key */
       }
+      areaThemesRef.current = loadedAreaThemes;
+      setAreaThemes(loadedAreaThemes);
       if (!keptName) {
         try {
           const legacy = localStorage.getItem(LEGACY_THEME_FILE_STORAGE_KEY);
@@ -1233,7 +1314,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       for (const file of [...known.keys()]) {
         if (!seen.has(file)) known.delete(file);
       }
-      setThemeFiles(valid.sort((a, b) => a.file.localeCompare(b.file)));
+      const sortedValid = valid.sort((a, b) => a.file.localeCompare(b.file));
+      setThemeFiles(sortedValid);
+
+      const currentVaultId = activeVaultIdRef.current;
+      const currentArea = activeAreaSlugRef.current;
+      const areaAssignedFile =
+        currentVaultId && currentArea
+          ? (loadedAreaThemes[currentVaultId]?.[currentArea] ?? null)
+          : null;
+      const effectiveEntry = areaAssignedFile
+        ? (sortedValid.find((entry) => entry.file === areaAssignedFile) ?? kept)
+        : kept;
 
       /*
        * The first read of the session establishes the baseline: from here on a
@@ -1245,7 +1337,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const baseline = !themeBaseline.current;
       themeBaseline.current = true;
 
-      if (kept) keptTheme.current = kept.theme;
+      keptTheme.current = effectiveEntry?.theme ?? null;
       /*
        * A draft owns the shell while the studio is open. If the directory moved
        * underneath it — an external write, the companion, another window — the
@@ -1255,8 +1347,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
        */
       if (draftActiveRef.current && (changed !== null || keptChanged)) {
         draftActiveRef.current = false;
-        setThemeFile(kept?.theme ?? null);
-        paintTheme(kept?.theme ?? null);
+        setThemeFile(effectiveEntry?.theme ?? null);
+        paintTheme(effectiveEntry?.theme ?? null);
         setDraftDiscarded((count) => count + 1);
       }
       if (options?.preview === false || baseline) {
@@ -1275,8 +1367,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         // "changed" on the next watcher tick, so this is the only chance to say
         // why a theme the operator wrote was not worn.
         if (failure) setThemeError(failure);
-        setThemeFile(kept?.theme ?? null);
-        paintTheme(kept?.theme ?? null);
+        setThemeFile(effectiveEntry?.theme ?? null);
+        paintTheme(effectiveEntry?.theme ?? null);
         return;
       }
       if (keptChanged) {
@@ -1306,6 +1398,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (themePreviewTimer.current !== null) {
         window.clearTimeout(themePreviewTimer.current);
         themePreviewTimer.current = null;
+      }
+      // Switching to a deliberate Theme clears any palette override left over
+      // from the previous theme so the chosen theme wears its own colors.
+      if (paletteOverrideRef.current !== null) {
+        paletteOverrideRef.current = null;
+        setPaletteOverrideState(null);
+        persistPaletteOverride(null);
       }
       keptTheme.current = entry.theme;
       keptFileRef.current = file;
@@ -1471,9 +1570,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return imported;
   }, [loadThemeFiles]);
 
-  /** Hand the window back its default look — the Customizations page's off switch. */
+  /** Hand the window back its default look — the Customizations page's Default pick / off switch. */
   const clearKeptTheme = useCallback(async () => {
     await window.lifequest?.themeSetKept?.(null);
+    if (paletteOverrideRef.current !== null) {
+      paletteOverrideRef.current = null;
+      setPaletteOverrideState(null);
+      persistPaletteOverride(null);
+    }
     keptFileRef.current = null;
     keptTheme.current = null;
     setKeptFile(null);
@@ -1481,6 +1585,190 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeFile(null);
     paintTheme(null);
   }, [paintTheme]);
+
+  /** Drop every operator override at once so the active Theme returns to clean. */
+  const resetAllOverrides = useCallback(() => {
+    chromeOverrideRef.current = {};
+    setChromeOverrideState({});
+    persistChromeOverride({});
+    materialOverrideRef.current = {};
+    setMaterialOverrideState({});
+    persistMaterialOverride({});
+    sceneOverrideRef.current = {};
+    setSceneOverrideState({});
+    persistSceneOverride({});
+    compositionOverrideRef.current = {};
+    setCompositionOverrideState({});
+    persistCompositionOverride({});
+    paletteOverrideRef.current = null;
+    setPaletteOverrideState(null);
+    persistPaletteOverride(null);
+    paintTheme(paintedTheme.current);
+  }, [paintTheme]);
+
+  /**
+   * Snapshot the current resolved studio look (active theme + overrides +
+   * active palette) into a new theme file, keep it cleanly, and clear overrides.
+   */
+  const saveCurrentAsTheme = useCallback(
+    async (
+      rawLabel: string,
+    ): Promise<{ ok: true; file: string } | { ok: false; error: string }> => {
+      const label = rawLabel.trim();
+      if (label.length < 2) {
+        return {
+          ok: false,
+          error: "Give the theme a name of at least two characters.",
+        };
+      }
+      const baseSlug = label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 32)
+        .replace(/-+$/g, "");
+      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(baseSlug)) {
+        return {
+          ok: false,
+          error: "Use letters or digits so the theme makes a usable file name.",
+        };
+      }
+      let file = `${baseSlug}.json`;
+      let suffix = 2;
+      while (themeFiles.some((entry) => entry.file === file)) {
+        file = `${baseSlug.slice(0, 30)}-${suffix}.json`;
+        suffix += 1;
+      }
+      const worn = paintedTheme.current;
+      const cleanScene: ThemeFile["scene"] = {
+        background: {
+          preset: scene.background.preset,
+          intensity: scene.background.intensity,
+          ...(scene.background.image ? { image: scene.background.image } : {}),
+          panels: scene.background.panels,
+        },
+        frames: scene.frames,
+      };
+      const snapshotTheme: ThemeFile = {
+        name: file.replace(/\.json$/i, ""),
+        label,
+        description: worn
+          ? `Saved from ${worn.label} in Customizations.`
+          : `Saved from Default (${resolveSkin(skinNameRef.current).label}) in Customizations.`,
+        ...(paletteOverrideRef.current
+          ? { palette: paletteOverrideRef.current }
+          : worn?.colors
+            ? {
+                colors: worn.colors,
+                ...(worn.darkColors ? { darkColors: worn.darkColors } : {}),
+              }
+            : { palette: worn?.palette ?? skinNameRef.current }),
+        chrome,
+        material,
+        scene: cleanScene,
+        ...(composition ? { composition } : {}),
+      };
+      const answer = await window.lifequest?.themeWrite?.(
+        file,
+        `${JSON.stringify(snapshotTheme, null, 2)}\n`,
+      );
+      if (!answer || !answer.ok) {
+        const err = answer?.error ?? "Could not save theme.";
+        setThemeError(err);
+        return { ok: false, error: err };
+      }
+      // Clear overrides and keep the newly saved theme cleanly (no 10s revert).
+      chromeOverrideRef.current = {};
+      setChromeOverrideState({});
+      persistChromeOverride({});
+      materialOverrideRef.current = {};
+      setMaterialOverrideState({});
+      persistMaterialOverride({});
+      sceneOverrideRef.current = {};
+      setSceneOverrideState({});
+      persistSceneOverride({});
+      compositionOverrideRef.current = {};
+      setCompositionOverrideState({});
+      persistCompositionOverride({});
+      paletteOverrideRef.current = null;
+      setPaletteOverrideState(null);
+      persistPaletteOverride(null);
+      if (themePreviewTimer.current !== null) {
+        window.clearTimeout(themePreviewTimer.current);
+        themePreviewTimer.current = null;
+      }
+      previewRef.current = null;
+      setThemePreview(null);
+      setThemeError(null);
+      keptFileRef.current = file;
+      keptTheme.current = snapshotTheme;
+      setKeptFile(file);
+      await window.lifequest?.themeSetKept?.(file);
+      setThemeFile(snapshotTheme);
+      paintTheme(snapshotTheme);
+      await loadThemeFiles({ preview: false });
+      return { ok: true, file };
+    },
+    [chrome, composition, loadThemeFiles, material, paintTheme, scene, themeFiles],
+  );
+
+  const setActiveAreaContext = useCallback(
+    (vaultId: string | null, areaSlug: string | null) => {
+      activeVaultIdRef.current = vaultId;
+      activeAreaSlugRef.current = areaSlug;
+      setActiveVaultId(vaultId);
+      setActiveAreaSlug(areaSlug);
+    },
+    [],
+  );
+
+  const setAreaTheme = useCallback(
+    async (areaSlug: string, file: string | null) => {
+      const vaultId = activeVaultIdRef.current;
+      if (!vaultId) return;
+      const answer = await window.lifequest?.themeSetAreaTheme?.(
+        vaultId,
+        areaSlug,
+        file,
+      );
+      if (!answer || !answer.ok) {
+        setThemeError(answer?.error ?? "Could not update area theme.");
+        return;
+      }
+      areaThemesRef.current = answer.value.areaThemes;
+      setAreaThemes(answer.value.areaThemes);
+    },
+    [],
+  );
+
+  const areaThemesForVault = useMemo(
+    () => (activeVaultId ? (areaThemes[activeVaultId] ?? {}) : {}),
+    [activeVaultId, areaThemes],
+  );
+
+  const effectiveKeptFile = useMemo(() => {
+    if (activeAreaSlug) {
+      const assigned = areaThemesForVault[activeAreaSlug];
+      if (assigned && themeFiles.some((entry) => entry.file === assigned)) {
+        return assigned;
+      }
+    }
+    return keptFile;
+  }, [activeAreaSlug, areaThemesForVault, keptFile, themeFiles]);
+
+  // Whenever the active area or per-area mapping changes, repaint the studio
+  // with that area's assigned theme (unless a draft or 10s preview owns the window).
+  useEffect(() => {
+    if (draftActiveRef.current || previewRef.current) return;
+    const entry = effectiveKeptFile
+      ? (themeFiles.find((candidate) => candidate.file === effectiveKeptFile) ?? null)
+      : null;
+    const target = entry?.theme ?? null;
+    if (keptTheme.current === target && paintedTheme.current === target) return;
+    keptTheme.current = target;
+    setThemeFile(target);
+    paintTheme(target);
+  }, [effectiveKeptFile, paintTheme, themeFiles]);
 
   // Hold the latest reader in a ref and subscribe once. `loadThemeFiles`
   // changes identity whenever theme state changes; depending on it re-ran this
@@ -1510,9 +1798,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     applyThemePreference(preference);
     const mode = resolveThemePreference(preference);
+    resolvedRef.current = mode;
     setResolved(mode);
-    applyCurrentSkin(skinName, mode);
-  }, [applyCurrentSkin, preference, skinName]);
+    paintPalette(
+      paintedTheme.current,
+      skinName,
+      mode,
+      paletteOverrideRef.current,
+    );
+  }, [paintPalette, preference, skinName]);
 
   useLayoutEffect(() => {
     if (preference !== "system") return;
@@ -1521,47 +1815,75 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const onChange = () => {
       const mode = resolveThemePreference("system");
       const worn = skinForMode(skinName, mode);
+      resolvedRef.current = mode;
       setResolved(mode);
       if (worn !== skinName) {
+        skinNameRef.current = worn;
         setSkinNameState(worn);
         persistSkinName(worn);
       }
-      applyCurrentSkin(worn, mode);
+      paintPalette(
+        paintedTheme.current,
+        worn,
+        mode,
+        paletteOverrideRef.current,
+      );
     };
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
-  }, [applyCurrentSkin, preference, skinForMode, skinName]);
+  }, [paintPalette, preference, skinForMode, skinName]);
 
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next);
     applyThemePreference(next);
     const mode = resolveThemePreference(next);
     const worn = skinForMode(skinName, mode);
+    resolvedRef.current = mode;
     setResolved(mode);
     if (worn !== skinName) {
+      skinNameRef.current = worn;
       setSkinNameState(worn);
       persistSkinName(worn);
     }
-    applyCurrentSkin(worn, mode);
+    paintPalette(
+      paintedTheme.current,
+      worn,
+      mode,
+      paletteOverrideRef.current,
+    );
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
       /* ignore */
     }
-  }, [applyCurrentSkin, skinForMode, skinName]);
+  }, [paintPalette, skinForMode, skinName]);
 
   const setSkin = useCallback(
     (nextName: string) => {
       const skin = resolveSkin(nextName);
-      // The picker only offers skins that match the current mode, so this is a
-      // guard rather than a path: the window must never wear a theme in a colour
-      // mode the theme cannot paint.
+      // The picker only offers palettes that match the current mode, so this is a
+      // guard rather than a path: the window must never wear a palette in a colour
+      // mode it cannot paint.
       const worn = skinForMode(skin.name, resolved);
+      skinNameRef.current = worn;
       setSkinNameState(worn);
       persistSkinName(worn);
-      applyCurrentSkin(worn, resolved);
+      // If wearing a Theme that carries its own colors or named palette, picking
+      // a different Palette explicitly overrides it (marking the Theme Modified).
+      // On Default (or a layout-only theme), it simply changes the base Palette.
+      const currentTheme = paintedTheme.current;
+      const overridesThemePalette = Boolean(
+        currentTheme &&
+          (currentTheme.colors ||
+            (currentTheme.palette && currentTheme.palette !== worn)),
+      );
+      const nextPaletteOverride = overridesThemePalette ? worn : null;
+      paletteOverrideRef.current = nextPaletteOverride;
+      setPaletteOverrideState(nextPaletteOverride);
+      persistPaletteOverride(nextPaletteOverride);
+      paintPalette(currentTheme, worn, resolved, nextPaletteOverride);
     },
-    [applyCurrentSkin, resolved, skinForMode],
+    [paintPalette, resolved, skinForMode],
   );
 
   const skin = useMemo(() => resolveSkin(skinName), [skinName]);
@@ -1623,12 +1945,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         current ? withoutSkinFavorite(current, name) : current,
       );
       if (skinName === name) {
+        skinNameRef.current = DEFAULT_SKIN_NAME;
         setSkinNameState(DEFAULT_SKIN_NAME);
         persistSkinName(DEFAULT_SKIN_NAME);
-        applyCurrentSkin(DEFAULT_SKIN_NAME, resolved);
+        if (paletteOverrideRef.current === name) {
+          paletteOverrideRef.current = null;
+          setPaletteOverrideState(null);
+          persistPaletteOverride(null);
+        }
+        paintPalette(
+          paintedTheme.current,
+          DEFAULT_SKIN_NAME,
+          resolved,
+          paletteOverrideRef.current,
+        );
       }
     },
-    [applyCurrentSkin, resolved, skinName],
+    [paintPalette, resolved, skinName],
   );
 
   /*
@@ -1639,6 +1972,82 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (storedFavorites) persistSkinFavorites(storedFavorites);
   }, [storedFavorites]);
+
+  const modificationSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (paletteOverride) parts.push("Palette");
+    if (chromeOverride.agentPicker) parts.push("Agent picker");
+    if (chromeOverride.domainPicker) parts.push("Area lens");
+    if (
+      chromeOverride.wingSwitcher ||
+      chromeOverride.domainSwitcher ||
+      chromeOverride.navRail ||
+      chromeOverride.chatDock ||
+      chromeOverride.titlebar
+    ) {
+      parts.push("Layout");
+    }
+    if (Object.keys(materialOverride).length > 0) parts.push("Feel & motion");
+    if (Object.keys(sceneOverride).length > 0) parts.push("Atmosphere");
+    if (compositionOverride.enabled === false) parts.push("Widgets");
+    return parts;
+  }, [
+    chromeOverride,
+    compositionOverride,
+    materialOverride,
+    paletteOverride,
+    sceneOverride,
+  ]);
+
+  const isModified = modificationSummary.length > 0;
+
+  // Mirror live mode, palette, modified flag, active area, and overrides to
+  // main so the companion's `get_theme` tool sees what the operator is wearing.
+  useEffect(() => {
+    const sync = window.lifequest?.themeSyncLive;
+    if (!sync) return;
+    const timer = window.setTimeout(() => {
+      void sync({
+        mode: preference,
+        resolvedMode: resolved,
+        palette: paletteOverride ?? themeFile?.palette ?? skinName,
+        modified: isModified,
+        activeArea: activeAreaSlug,
+        activeThemeFile: effectiveKeptFile,
+        overrides: {
+          ...(Object.keys(chromeOverride).length > 0
+            ? { chrome: chromeOverride }
+            : {}),
+          ...(Object.keys(materialOverride).length > 0
+            ? { material: materialOverride }
+            : {}),
+          ...(Object.keys(sceneOverride).length > 0
+            ? { scene: sceneOverride }
+            : {}),
+          ...(compositionOverride.enabled === false
+            ? { composition: compositionOverride }
+            : {}),
+          ...(paletteOverride ? { palette: paletteOverride } : {}),
+        },
+      }).catch(() => {
+        /* best-effort mirror for companion context */
+      });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeAreaSlug,
+    chromeOverride,
+    compositionOverride,
+    effectiveKeptFile,
+    isModified,
+    materialOverride,
+    paletteOverride,
+    preference,
+    resolved,
+    sceneOverride,
+    skinName,
+    themeFile?.palette,
+  ]);
 
   const value = useMemo(
     () => ({
@@ -1695,17 +2104,39 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       restoreThemeVersion,
       importTheme,
       clearKeptTheme,
+      paletteOverride,
+      isModified,
+      modificationSummary,
+      resetAllOverrides,
+      saveCurrentAsTheme,
+      activeVaultId,
+      activeAreaSlug,
+      areaThemesForVault,
+      effectiveKeptFile,
+      setActiveAreaContext,
+      setAreaTheme,
     }),
     [
+      activeAreaSlug,
+      activeVaultId,
+      areaThemesForVault,
       availableSkins,
       chrome,
       chromeOverride,
+      effectiveKeptFile,
       favoriteSkins,
       installSkin,
       installedSkins,
+      isModified,
       isSkinFavorite,
       applyThemeFile,
+      modificationSummary,
+      paletteOverride,
+      resetAllOverrides,
       resetChromeOverride,
+      saveCurrentAsTheme,
+      setActiveAreaContext,
+      setAreaTheme,
       setChromeOverride,
       exportCurrentTheme,
       readThemeFile,

@@ -183,7 +183,7 @@ export function ThemeQuickMenu({ className }: { className?: string }) {
         ref={menuRef}
         className="settings-menu__popover settings-menu__popover--portal theme-quick-menu__popover"
         role="menu"
-        aria-label="Theme"
+        aria-label="Mode and palettes"
         data-testid="theme-quick-menu"
         style={menuStyle}
         onPointerEnter={cancelClose}
@@ -192,7 +192,7 @@ export function ThemeQuickMenu({ className }: { className?: string }) {
         <section className="settings-menu__section">
           <div className="settings-menu__section-title">
             <Palette size={14} />
-            <span>Theme</span>
+            <span>Mode</span>
           </div>
           <SegmentedControl
             value={preference}
@@ -204,13 +204,13 @@ export function ThemeQuickMenu({ className }: { className?: string }) {
 
           <div className="settings-menu__section-title theme-quick-menu__starred-title">
             <Star size={14} />
-            <span>Starred themes</span>
+            <span>Starred palettes</span>
           </div>
           {quickSkins.length > 0 ? (
             <div
               className="settings-menu__skin-grid"
               role="group"
-              aria-label="Starred themes"
+              aria-label="Starred palettes"
             >
               {quickSkins.map((quickSkin) => (
                 <SkinTile
@@ -226,7 +226,7 @@ export function ThemeQuickMenu({ className }: { className?: string }) {
             <p className="settings-menu__quick-empty" role="status">
               {favoriteSkins.length === 0 ? (
                 <>
-                  No starred themes. Star the ones you want here in{" "}
+                  No starred palettes. Star the ones you want here in{" "}
                   <button
                     type="button"
                     className="settings-menu__quick-empty-link"
@@ -240,7 +240,7 @@ export function ThemeQuickMenu({ className }: { className?: string }) {
                   .
                 </>
               ) : (
-                "None of your starred themes fits this colour mode."
+                "None of your starred palettes fits this colour mode."
               )}
             </p>
           )}

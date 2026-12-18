@@ -455,8 +455,7 @@ async function main() {
     "a-write-after-the-baseline-still-previews",
     Boolean(preview) &&
       (preview.previewText ?? "").includes("late-arrival.json") &&
-      preview.wingFloating === true &&
-      preview.domainBottom === true &&
+      preview.wingTitlebar === true &&
       preview.railWings === false,
     JSON.stringify(preview),
   );

@@ -115,6 +115,10 @@ const TRUST_PNG = path.join(artifactsDir, "themes-v2-trust.png");
 const STUDIO_PNG = path.join(artifactsDir, "themes-v2-studio.png");
 const STUDIO_LOOK_PNG = path.join(artifactsDir, "themes-v2-studio-look.png");
 const GALLERY_PNG = path.join(artifactsDir, "themes-v2-gallery.png");
+const CUSTOMIZATIONS_REDESIGN_PNG = path.join(
+  artifactsDir,
+  "themes-v2-customizations-redesign.png",
+);
 
 const failures = [];
 const checks = [];
@@ -1192,6 +1196,9 @@ async function main() {
 
   // Keyboard and aria where a moved control now lives: both switchers are radio
   // groups, so ArrowRight must move the checked choice and keep focus inside.
+  // Ensure the BrowserWindow holds OS focus on headless Xvfb before probing DOM focus.
+  win.focus();
+  await sleep(100);
   const keyboard = await evaluate(`(async () => {
     const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const probe = async (selector) => {
@@ -1446,7 +1453,7 @@ async function main() {
       variants.domainIcons === true &&
       variants.lensInStrip === false &&
       variants.areaInitials.length >= 2 &&
-      variants.areaInitials[0] === "L",
+      variants.areaInitials.every((letter) => letter.length === 1),
     JSON.stringify({
       compact: variants?.wingCompact,
       labels: variants?.railWingLabels,
@@ -2584,13 +2591,13 @@ async function main() {
   // an agent: it ships in the app and is copied into a fresh profile's themes
   // directory on first run. Here the operator finds it in the list and wears
   // it — the app must not wear it for them.
-  const showcaseFile = path.join(themesDir, "showcase-solar-system.json");
+  const showcaseFile = path.join(themesDir, "showcase-observatory.json");
   const showcaseOnDisk = fs.existsSync(showcaseFile)
     ? JSON.parse(fs.readFileSync(showcaseFile, "utf8"))
     : null;
   check(
     "first-run-seeds-the-showcase-theme",
-    showcaseOnDisk?.name === "showcase-solar-system" &&
+    showcaseOnDisk?.name === "showcase-observatory" &&
       showcaseOnDisk?.scene?.background?.preset === "orbit" &&
       showcaseOnDisk?.scene?.frames?.canvas === "halo" &&
       showcaseOnDisk?.chrome?.navRail?.place === "floating" &&
@@ -2605,11 +2612,11 @@ async function main() {
   );
 
   const showcaseRow = await evaluate(`(() => {
-    const row = document.querySelector('[data-testid="theme-file-row-showcase-solar-system"]');
+    const row = document.querySelector('[data-testid="theme-file-row-showcase-observatory"]');
     return row ? Boolean(row.querySelector('[data-testid="theme-file-try"]')) : false;
   })()`);
   const showcaseClicked = await evaluate(`(() => {
-    const b = document.querySelector('[data-testid="theme-file-row-showcase-solar-system"] [data-testid="theme-file-try"]');
+    const b = document.querySelector('[data-testid="theme-file-row-showcase-observatory"] [data-testid="theme-file-try"]');
     if (!b) return "missing";
     b.click();
     return b.getAttribute("data-testid");
@@ -2620,7 +2627,7 @@ async function main() {
     previewText: document.querySelector('[data-testid="theme-preview-bar"]')?.textContent ?? null,
     fileError: document.querySelector('[data-testid="theme-file-error"]')?.textContent ?? null,
     fileStatus: document.querySelector('[data-testid="theme-file-status"]')?.textContent ?? null,
-    rowText: document.querySelector('[data-testid="theme-file-row-showcase-solar-system"]')?.textContent?.slice(0, 160) ?? null,
+    rowText: document.querySelector('[data-testid="theme-file-row-showcase-observatory"]')?.textContent?.slice(0, 160) ?? null,
     preset: document.documentElement.dataset.sceneBackdrop ?? null,
   }))()`);
   await sleep(900);
@@ -2643,14 +2650,14 @@ async function main() {
   const showcase = await waitFor(
     (s) =>
       s.preview &&
-      (s.previewText ?? "").includes("showcase-solar-system.json") &&
+      (s.previewText ?? "").includes("showcase-observatory.json") &&
       s.scenePresetAttr === "orbit" &&
       s.sceneCanvasFrameAttr === "halo" &&
       s.sceneCardFrameAttr === "raised" &&
       s.navPlaceAttr === "floating" &&
-      s.navWidthAttr === "wide" &&
+      s.navWidthAttr === "narrow" &&
       s.titlebarHeight === 40 &&
-      ["#0a0e1f", "#070b17"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     25_000,
   );
   check(
@@ -2661,9 +2668,9 @@ async function main() {
       showcase.sceneCanvasFrameAttr === "halo" &&
       showcase.sceneCardFrameAttr === "raised" &&
       showcase.navPlaceAttr === "floating" &&
-      showcase.navWidthAttr === "wide" &&
+      showcase.navWidthAttr === "narrow" &&
       showcase.titlebarHeight === 40 &&
-      ["#0a0e1f", "#070b17"].includes((showcase.bgVar ?? "").toLowerCase()),
+      ["#0e1424", "#080d18"].includes((showcase.bgVar ?? "").toLowerCase()),
     JSON.stringify({
       row: showcaseRow,
       clicked: showcaseClicked,
@@ -2684,7 +2691,7 @@ async function main() {
     `(() => { const b = document.querySelector('[data-testid="theme-keep"]'); if (!b) return false; b.click(); return true; })()`,
   );
   const showcaseKept = await waitFor(
-    (s) => keptShowcase === true && !s.preview && s.kept === "showcase-solar-system.json",
+    (s) => keptShowcase === true && !s.preview && s.kept === "showcase-observatory.json",
     15_000,
   );
   win.webContents.reload();
@@ -2692,22 +2699,22 @@ async function main() {
   const afterShowcaseReload = await waitFor(
     (s) =>
       s.shell &&
-      s.kept === "showcase-solar-system.json" &&
+      s.kept === "showcase-observatory.json" &&
       s.scenePresetAttr === "orbit" &&
       s.sceneCanvasFrameAttr === "halo" &&
       s.navPlaceAttr === "floating" &&
-      ["#0a0e1f", "#070b17"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     25_000,
   );
   check(
     "the-showcase-keeps-and-survives-a-reload",
     keptShowcase === true &&
-      showcaseKept?.kept === "showcase-solar-system.json" &&
-      afterShowcaseReload?.kept === "showcase-solar-system.json" &&
+      showcaseKept?.kept === "showcase-observatory.json" &&
+      afterShowcaseReload?.kept === "showcase-observatory.json" &&
       afterShowcaseReload.scenePresetAttr === "orbit" &&
       afterShowcaseReload.sceneCanvasFrameAttr === "halo" &&
       afterShowcaseReload.navPlaceAttr === "floating" &&
-      ["#0a0e1f", "#070b17"].includes((afterShowcaseReload.bgVar ?? "").toLowerCase()),
+      ["#0e1424", "#080d18"].includes((afterShowcaseReload.bgVar ?? "").toLowerCase()),
     JSON.stringify({
       kept: afterShowcaseReload?.kept,
       preset: afterShowcaseReload?.scenePresetAttr,
@@ -2779,7 +2786,7 @@ async function main() {
   await evaluate(
     `(() => { const b = document.querySelector('[data-testid="theme-revert"]'); if (!b) return false; b.click(); return true; })()`,
   );
-  await waitFor((s) => !s.preview && s.kept === "showcase-solar-system.json");
+  await waitFor((s) => !s.preview && s.kept === "showcase-observatory.json");
 
   const SCENE_GATE_THEME = {
     name: "r3-gate",
@@ -4025,7 +4032,7 @@ async function main() {
   let bundledHelios = null;
   try {
     const raw = fs.readFileSync(
-      path.join(themesDir, "showcase-helios.json"),
+      path.join(themesDir, "showcase-observatory.json"),
       "utf8",
     );
     const theme = JSON.parse(raw);
@@ -4041,7 +4048,7 @@ async function main() {
   }
   check(
     "the-helios-showcase-ships-in-a-fresh-profile",
-    bundledHelios?.label === "Helios" &&
+    bundledHelios?.label === "Observatory" &&
       bundledHelios.layout === "polar" &&
       bundledHelios.widgets === 6 &&
       bundledHelios.preset === "orbit" &&
@@ -4050,7 +4057,7 @@ async function main() {
   );
 
   const heliosSource = JSON.parse(
-    fs.readFileSync(path.join(themesDir, "showcase-helios.json"), "utf8"),
+    fs.readFileSync(path.join(themesDir, "showcase-observatory.json"), "utf8"),
   );
   const HELIOS_AUTHORED = {
     ...heliosSource,
@@ -4254,14 +4261,14 @@ async function main() {
     return true;
   })()`);
   const customizationsReady = await waitFor(
-    (s) => s.customizationsPage === true && (s.customizationsRows ?? 0) >= 6,
+    (s) => s.customizationsPage === true && (s.customizationsRows ?? 0) >= 4,
     15_000,
   );
   check(
     "the-customizations-page-lists-the-profile-customizations",
     customizationsReady?.customizationsPage === true &&
-      (customizationsReady.customizationsRows ?? 0) >= 6 &&
-      (customizationsReady.customizationsCountText ?? "").includes("customization"),
+      (customizationsReady.customizationsRows ?? 0) >= 4 &&
+      (customizationsReady.customizationsCountText ?? "").includes("theme"),
     JSON.stringify({
       rows: customizationsReady?.customizationsRows,
       count: customizationsReady?.customizationsCountText,
@@ -4293,7 +4300,7 @@ async function main() {
   const createdPreview = await waitFor(
     (s) =>
       (s.previewText ?? "").includes("rig-workshop.json") &&
-      (s.customizationsRows ?? 0) >= 7,
+      (s.customizationsRows ?? 0) >= 5,
     20_000,
   );
   const createdFile = path.join(themesDir, "rig-workshop.json");
@@ -4432,7 +4439,7 @@ async function main() {
   })()`;
   const paletteOff = await evaluate(readPalette);
   const solarToggle = `(() => {
-    const b = document.querySelector('[data-testid="customization-showcase-solar-system"] [data-testid="customization-toggle"]');
+    const b = document.querySelector('[data-testid="customization-showcase-observatory"] [data-testid="customization-toggle"]');
     if (!b) return false;
     b.click();
     return true;
@@ -4440,9 +4447,9 @@ async function main() {
   await evaluate(solarToggle);
   const solarWorn = await waitFor(
     (s) =>
-      s.kept === "showcase-solar-system.json" &&
+      s.kept === "showcase-observatory.json" &&
       s.customizationsActive === true &&
-      ["#0a0e1f", "#070b17"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     20_000,
   );
   await sleep(600);
@@ -4470,7 +4477,7 @@ async function main() {
     paletteOff.foreground === paletteBack.foreground;
   check(
     "switching-a-customization-off-hands-the-palette-back",
-    solarWorn?.kept === "showcase-solar-system.json" &&
+    solarWorn?.kept === "showcase-observatory.json" &&
       solarWorn?.bgVar?.toLowerCase() !== paletteOff?.background?.toLowerCase() &&
       solarOff?.kept === null &&
       solarOff.customizationsActive === false &&
@@ -4798,7 +4805,7 @@ async function main() {
   const keptBefore = keptBeforeAnswer?.ok
     ? keptBeforeAnswer.value.keptFile
     : null;
-  const showcaseNames = ["showcase-solar-system.json", "showcase-helios.json"];
+  const showcaseNames = ["showcase-observatory.json", "showcase-paper-trail.json"];
   const showcaseBefore = new Map();
   for (const name of showcaseNames) {
     const full = path.join(themesDir, name);
@@ -6052,10 +6059,8 @@ async function main() {
   // seeding records the name, so a renderer reload must not bring it back.
   const expectedGalleryFiles = [
     "showcase-control-room.json",
-    "showcase-helios.json",
-    "showcase-night-shift.json",
+    "showcase-observatory.json",
     "showcase-paper-trail.json",
-    "showcase-solar-system.json",
   ].sort();
   const expectedGalleryNames = expectedGalleryFiles.map((file) =>
     file.replace(/\.json$/, ""),
@@ -6274,6 +6279,203 @@ async function main() {
     }),
   );
 
+  // ── 12m: Redesigned Customizations — Modified → Save, parts, per-area, live get_theme ──
+  // Start from Default (clean, no kept file, no overrides) so every gesture is measured.
+  await evaluate(`(() => {
+    const def = document.querySelector('[data-testid="customization-default-card"] button');
+    if (def) def.click();
+    return true;
+  })()`);
+  await waitFor((s) => s.kept === null, 15_000);
+  await evaluate(`(() => {
+    const reset = document.querySelector('[data-testid="customizations-reset-overrides"]');
+    if (reset) reset.click();
+    return true;
+  })()`);
+  await sleep(250);
+
+  // 1) Modify Agent Picker -> Modified badge appears -> Save as theme clears Modified
+  const pickedSideRail = await evaluate(`(() => {
+    const b = document.querySelector('[data-testid="customizations-agent-picker-mode-side-rail"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  const modifiedVisible = await untilTrue(
+    `Boolean(document.querySelector('[data-testid="customizations-modified-badge"]'))`,
+    10_000,
+  );
+  const modifiedText = await evaluate(
+    `document.querySelector('[data-testid="customizations-modified-badge"]')?.textContent?.trim() ?? null`,
+  );
+
+  // Open the Layout & chrome expandable part row
+  const partOpened = await evaluate(`(() => {
+    const b = document.querySelector('[data-testid="customizations-part-layout-toggle"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  const partBodyVisible = await untilTrue(
+    `Boolean(document.querySelector('[data-testid="customizations-part-layout-body"]'))`,
+    10_000,
+  );
+
+  // Dismiss any leftover refusal bar from earlier legs so the screenshot is clean.
+  await evaluate(`(() => {
+    const b = document.querySelector('[data-testid="theme-dismiss"]');
+    if (b) b.click();
+    return true;
+  })()`);
+  await sleep(150);
+
+  // Capture the redesigned page with Default · Modified + open parts visible
+  await evaluate(`window.scrollTo(0, 0); document.querySelector('.shell__content')?.scrollTo(0, 0); true`);
+  await sleep(350);
+  const redesignShot = await win.webContents.capturePage();
+  fs.writeFileSync(CUSTOMIZATIONS_REDESIGN_PNG, redesignShot.toPNG());
+
+  // Save the modified look as a reusable theme
+  const saveOpened = await evaluate(`(() => {
+    const b = document.querySelector('[data-testid="customizations-save-as-theme"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  await untilTrue(`Boolean(document.querySelector('[data-testid="customizations-save-panel"]'))`, 10_000);
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="customizations-save-label"]');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(input, "My Focus Studio");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  await sleep(100);
+  await evaluate(`(() => {
+    const b = document.querySelector('[data-testid="customizations-save-submit"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  const savedClean = await waitFor(
+    (s) => s.kept === "my-focus-studio.json",
+    15_000,
+  );
+  const modifiedCleared = await untilTrue(
+    `!document.querySelector('[data-testid="customizations-modified-badge"]')`,
+    10_000,
+  );
+  const savedOnDisk = fs.existsSync(path.join(themesDir, "my-focus-studio.json"));
+
+  check(
+    "modified-state-saves-as-reusable-theme-and-parts-expand",
+    pickedSideRail === true &&
+      modifiedVisible === true &&
+      (modifiedText ?? "").includes("Modified") &&
+      partOpened === true &&
+      partBodyVisible === true &&
+      saveOpened === true &&
+      savedClean?.kept === "my-focus-studio.json" &&
+      modifiedCleared === true &&
+      savedOnDisk === true,
+    JSON.stringify({
+      pickedSideRail,
+      modifiedVisible,
+      modifiedText,
+      partOpened,
+      partBodyVisible,
+      saveOpened,
+      savedKept: savedClean?.kept,
+      modifiedCleared,
+      savedOnDisk,
+    }),
+  );
+
+  // 2) Per-area theme assignment + switching lens applies that area's theme
+  const areaSelectInfo = await evaluate(`(() => {
+    const sel = document.querySelector('select[data-testid^="area-theme-select-"]');
+    if (!sel) return null;
+    const slug = (sel.getAttribute("data-testid") || "").replace("area-theme-select-", "");
+    const row = sel.closest("li");
+    const name = row?.querySelector(".area-themes__name")?.textContent?.trim() ?? slug;
+    return { slug, name, value: sel.value, options: [...sel.options].map((o) => o.value) };
+  })()`);
+  let areaAssigned = false;
+  let areaThemeApplied = false;
+  let lifeRestored = false;
+  if (areaSelectInfo?.slug && areaSelectInfo.options.includes("showcase-paper-trail.json")) {
+    areaAssigned = await evaluate(`(() => {
+      const sel = document.querySelector('select[data-testid="area-theme-select-${areaSelectInfo.slug}"]');
+      if (!sel) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set;
+      setter.call(sel, "showcase-paper-trail.json");
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+    await sleep(450);
+    // Switch active domain lens to that area via the top area switcher and verify Paper Trail paints (radius=sharp, density=compact)
+    await evaluate(`(() => {
+      const switcher = document.querySelector(".domain-switcher");
+      const btns = switcher ? [...switcher.querySelectorAll("button")] : [];
+      const btn = btns.find(
+        (el) => (el.textContent || "").trim().toLowerCase() === ${JSON.stringify(areaSelectInfo.name)}.toLowerCase()
+      );
+      if (btn) btn.click();
+      return Boolean(btn);
+    })()`);
+    areaThemeApplied = await untilTrue(
+      `document.documentElement.dataset.materialDensity === "compact" && document.documentElement.dataset.materialBackdrop === "wash"`,
+      12_000,
+    );
+    // Return to LIFE lens -> restores global saved theme (default/plain)
+    await evaluate(`(() => {
+      const switcher = document.querySelector(".domain-switcher");
+      const btns = switcher ? [...switcher.querySelectorAll("button")] : [];
+      const btn = btns.find(
+        (el) => (el.textContent || "").trim().toUpperCase() === "LIFE"
+      );
+      if (btn) btn.click();
+      return Boolean(btn);
+    })()`);
+    lifeRestored = await untilTrue(
+      `document.documentElement.dataset.materialDensity === "default" && document.documentElement.dataset.materialBackdrop === "plain"`,
+      12_000,
+    );
+  }
+
+  // 3) Companion get_theme sees live state + areaThemes
+  await sleep(300);
+  const getThemeAnswer = await gateCall("get_theme", {});
+  const liveReported =
+    Boolean(getThemeAnswer?.json?.live) &&
+    typeof getThemeAnswer.json.live.palette === "string" &&
+    typeof getThemeAnswer.json.live.mode === "string";
+  const areaThemesReported =
+    Boolean(getThemeAnswer?.json?.areaThemes) &&
+    Object.values(getThemeAnswer.json.areaThemes).some(
+      (map) => map && Object.values(map).includes("showcase-paper-trail.json"),
+    );
+
+  check(
+    "area-themes-switch-live-and-companion-reads-live-state",
+    areaSelectInfo !== null &&
+      areaSelectInfo.value === "" &&
+      areaAssigned === true &&
+      areaThemeApplied === true &&
+      lifeRestored === true &&
+      liveReported === true &&
+      areaThemesReported === true,
+    JSON.stringify({
+      areaSelectInfo,
+      areaAssigned,
+      areaThemeApplied,
+      lifeRestored,
+      live: getThemeAnswer?.json?.live ?? null,
+      areaThemes: getThemeAnswer?.json?.areaThemes ?? null,
+    }),
+  );
+
   const report = {
     ranAt: new Date().toISOString(),
     world,
@@ -6318,6 +6520,7 @@ async function main() {
       studio: path.relative(desktopRoot, STUDIO_PNG),
       look: path.relative(desktopRoot, STUDIO_LOOK_PNG),
       gallery: path.relative(desktopRoot, GALLERY_PNG),
+      redesign: path.relative(desktopRoot, CUSTOMIZATIONS_REDESIGN_PNG),
     },
     theme: THEME,
     refused: BAD_THEME,

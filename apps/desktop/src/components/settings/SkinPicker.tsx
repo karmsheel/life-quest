@@ -46,7 +46,7 @@ export function SkinPicker() {
   const skinHint =
     preference === "system"
       ? "Follows system appearance · day & night palettes"
-      : `${resolved === "dark" ? "Night" : "Day"} palette · LifeQuest themes`;
+      : `${resolved === "dark" ? "Night" : "Day"} palette · LifeQuest palettes`;
 
   const starredHere = skins.filter((skin) => isSkinFavorite(skin.name)).length;
   /*
@@ -84,7 +84,7 @@ export function SkinPicker() {
   return (
     <div className="settings-appearance__skins">
       <p className="settings-appearance__skin-hint">{skinHint}</p>
-      <div className="settings-menu__skin-grid" role="group" aria-label="Themes">
+      <div className="settings-menu__skin-grid" role="group" aria-label="Palettes">
         {skins.map((skin) => (
           <SkinTile
             key={skin.name}
@@ -101,17 +101,17 @@ export function SkinPicker() {
       <p className="settings-appearance__skin-starred">
         <Star size={11} aria-hidden />
         {starredHere > 0
-          ? `${starredHere} of ${skins.length} themes ${starredHere === 1 ? "is" : "are"} starred · the quick settings menu shows only these.`
+          ? `${starredHere} of ${skins.length} palettes ${starredHere === 1 ? "is" : "are"} starred · the quick menu shows only these.`
           : starredTotal > 0
-            ? "None of your starred themes fits this colour mode."
-            : "No themes are starred — the quick settings menu is empty until you star one."}
+            ? "None of your starred palettes fits this colour mode."
+            : "No palettes are starred — the quick menu is empty until you star one."}
       </p>
 
       <div className="settings-theme-install">
         <div className="settings-theme-install__copy">
-          <p className="settings-theme-install__label">Install a theme</p>
+          <p className="settings-theme-install__label">Install a palette</p>
           <p className="settings-theme-install__hint">
-            A Forge theme JSON — the shape this app and Hermes Desktop share.
+            A Forge palette JSON — the shape this app and Hermes Desktop share.
           </p>
         </div>
         <Button
