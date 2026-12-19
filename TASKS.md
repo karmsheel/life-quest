@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-17 · master `9dd60250`
+Last updated: 2026-12-18 · master `2ac20d48`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
