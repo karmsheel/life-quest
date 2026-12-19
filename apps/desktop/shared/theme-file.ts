@@ -452,6 +452,24 @@ export const THEME_REQUIRED_COLORS: readonly (keyof SkinColors)[] = [
   "destructiveForeground",
 ];
 
+/** Colours a theme may carry that `applySkin` can derive a fallback for. */
+export const THEME_OPTIONAL_COLORS: readonly (keyof SkinColors)[] = [
+  "midground",
+  "midgroundForeground",
+  "composerRing",
+  "sidebarBackground",
+  "sidebarBorder",
+  "userBubble",
+  "userBubbleBorder",
+  "composerForeground",
+  "composerPlaceholder",
+  "success",
+  "info",
+];
+
+/** The logo's three optional inks: validated and copied with the palette. */
+const THEME_LOGO_COLORS = ["logoLife", "logoIcon", "logoUest"] as const;
+
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const NAME = /^[a-z0-9][a-z0-9-]{1,39}$/;
 
@@ -660,7 +678,7 @@ function parseColors(
   // The logo inks are optional (a palette that predates the lockup derives
   // them), but a palette that does name one is painting the mark: a non-hex
   // string there would reach CSS as an invalid fill and drop the group.
-  for (const key of ["logoLife", "logoIcon", "logoUest"] as const) {
+  for (const key of THEME_LOGO_COLORS) {
     const value = raw[key];
     if (value !== undefined && (typeof value !== "string" || !HEX.test(value.trim()))) {
       return {
@@ -669,8 +687,27 @@ function parseColors(
       };
     }
   }
+  // Optional colours can be used raw by `applySkin` (userBubble, composerRing),
+  // so a non-colour string must be refused here rather than reaching CSS.
+  for (const key of THEME_OPTIONAL_COLORS) {
+    const value = raw[key];
+    if (value !== undefined && (typeof value !== "string" || !HEX.test(value.trim()))) {
+      return {
+        ok: false,
+        error: `${field}.${key} must be a hex colour (#rgb, #rgba, #rrggbb or #rrggbbaa)`,
+      };
+    }
+  }
+  // Copy only the known names: an unknown key (a README, a screenshot URL)
+  // has no business reaching the palette or the window.
   const colors = {} as SkinColors;
-  for (const [key, value] of Object.entries(raw)) {
+  const known = [
+    ...THEME_REQUIRED_COLORS,
+    ...THEME_OPTIONAL_COLORS,
+    ...THEME_LOGO_COLORS,
+  ];
+  for (const key of known) {
+    const value = raw[key];
     if (typeof value === "string") {
       (colors as unknown as Record<string, string>)[key] = value.trim();
     }
@@ -706,8 +743,13 @@ export function parseThemeFile(raw: unknown): ParseResult {
       error: "label must be a non-empty string of at most 80 chars",
     };
   }
-  if (raw.description !== undefined && typeof raw.description !== "string") {
-    return { ok: false, error: "description must be a string" };
+  if (raw.description !== undefined) {
+    if (typeof raw.description !== "string") {
+      return { ok: false, error: "description must be a string" };
+    }
+    if (raw.description.length > 400) {
+      return { ok: false, error: "description must be at most 400 chars" };
+    }
   }
 
   let palette: string | undefined;
