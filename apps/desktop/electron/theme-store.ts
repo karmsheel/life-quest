@@ -37,8 +37,8 @@ export const THEME_VERSION_ID = /^[A-Za-z0-9:._-]+$/;
 /** How many snapshots one theme file keeps. Beyond this, the oldest is dropped. */
 const HISTORY_RETENTION = 10;
 
-/** An import is a file a person picked; these are small by nature. */
-const MAX_IMPORT_BYTES = 256 * 1024;
+/** One theme file is small by nature; this is the ceiling everywhere. */
+export const MAX_THEME_BYTES = 256 * 1024;
 
 /** One saved version of one theme file, newest first. */
 export type ThemeVersion = {
@@ -91,16 +91,46 @@ function savedAtFromId(id: string): string {
 }
 
 /**
- * Write through `<target>.tmp` and rename.
+ * Write through a per-write temp file and rename.
  *
  * `rename` within one directory is atomic, so the watcher either sees the old
- * file or the new one — never the bytes of a write still in progress. Every
- * write in this module goes through here for that reason.
+ * file or the new one — never the bytes of a write still in progress. A unique
+ * temp name per write means two overlapping writes never share a file even if
+ * a caller bypasses `saveThemeFile`'s per-file queue. Every write in this
+ * module goes through here for that reason.
  */
+let atomicCounter = 0;
 async function writeAtomic(target: string, contents: string): Promise<void> {
   await fs.promises.mkdir(path.dirname(target), { recursive: true });
-  await fs.promises.writeFile(`${target}.tmp`, contents);
-  await fs.promises.rename(`${target}.tmp`, target);
+  const temp = `${target}.${process.pid}.${++atomicCounter}.tmp`;
+  try {
+    await fs.promises.writeFile(temp, contents);
+    await fs.promises.rename(temp, target);
+  } catch (error) {
+    await fs.promises.rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Serialise writes to one theme file: the history snapshot and the replace
+ * have to see the same previous bytes and never overlap on disk. The queue
+ * drops its entry once it drains, so the map stays bounded.
+ */
+const fileQueues = new Map<string, Promise<void>>();
+
+function withFileLock<T>(file: string, task: () => Promise<T>): Promise<T> {
+  const previous = fileQueues.get(file) ?? Promise.resolve();
+  const run = previous.then(task, task);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  fileQueues.set(file, tail);
+  void tail.then(() => {
+    if (fileQueues.get(file) === tail) fileQueues.delete(file);
+  });
+  return run;
 }
 
 /** Every id this file has, newest first. A missing history dir is "none yet". */
@@ -181,6 +211,9 @@ export async function saveThemeFile(file: string, raw: string): Promise<SaveResu
   if (!THEME_FILE.test(file)) {
     return { ok: false, error: "theme file must be a lowercase .json name" };
   }
+  if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_THEME_BYTES) {
+    return { ok: false, error: "theme file is larger than 256 KB" };
+  }
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -192,16 +225,18 @@ export async function saveThemeFile(file: string, raw: string): Promise<SaveResu
   }
   const parsed = parseThemeFile(json);
   if (!parsed.ok) return { ok: false, error: parsed.error };
-  try {
-    await snapshotBeforeWrite(file);
-    await writeAtomic(path.join(themesDirectory(), file), `${raw.trim()}\n`);
-    return { ok: true, file };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
+  return withFileLock(file, async () => {
+    try {
+      await snapshotBeforeWrite(file);
+      await writeAtomic(path.join(themesDirectory(), file), `${raw.trim()}\n`);
+      return { ok: true, file };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
 }
 
 /**
@@ -346,7 +381,7 @@ export async function importThemeFile(sourcePath: string): Promise<ImportResult>
   try {
     const stat = await fs.promises.stat(sourcePath);
     if (!stat.isFile()) return { ok: false, error: "import source is not a file" };
-    if (stat.size > MAX_IMPORT_BYTES) {
+    if (stat.size > MAX_THEME_BYTES) {
       return { ok: false, error: "theme file is larger than 256 KB" };
     }
     raw = await fs.promises.readFile(sourcePath, "utf8");

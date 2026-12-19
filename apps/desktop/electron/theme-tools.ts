@@ -41,7 +41,7 @@ import {
   type ThemeScene,
 } from "../shared/theme-file.ts";
 import { listBackgrounds, storeBackground } from "./theme-background.js";
-import { saveThemeFile } from "./theme-store.js";
+import { MAX_THEME_BYTES, saveThemeFile } from "./theme-store.js";
 
 export const THEME_TOOL_DEFS: MapToolDef[] = [
   {
@@ -189,8 +189,15 @@ async function listThemes(): Promise<ThemeSummary[]> {
   for (const file of names) {
     const summary: ThemeSummary = { file, label: file, valid: false };
     try {
+      const full = path.join(dir, file);
+      const stat = await fs.promises.stat(full);
+      if (stat.size > MAX_THEME_BYTES) {
+        summary.error = "theme file is larger than 256 KB";
+        themes.push(summary);
+        continue;
+      }
       const parsed = parseThemeFile(
-        JSON.parse(await fs.promises.readFile(path.join(dir, file), "utf8")),
+        JSON.parse(await fs.promises.readFile(full, "utf8")),
       );
       if (parsed.ok) {
         summary.valid = true;
