@@ -662,6 +662,39 @@ async function writeSignalFile(
 }
 
 /**
+ * One in-process lock per Life-Chain, around every read-modify-write of a
+ * record.
+ *
+ * `updateSignal` and `deleteSignal` both read the record file, change it and
+ * write the whole file back. The atomic write makes the bytes safe, not the
+ * read: the renderer's IPC path and the phone door serialize behind the vault
+ * queue, but an agent tool call reaches the engine directly, so a triage update
+ * and a companion write can overlap and the second writer silently drops the
+ * first one's field — or resurrects a record that was just deleted. An async
+ * mutex keyed by vault root is enough (the engine runs in one Electron main
+ * process), and it is taken before the read so the read sees what the previous
+ * writer wrote.
+ */
+const signalLocks = new Map<string, Promise<unknown>>();
+
+function withSignalLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(rootPath);
+  const previous = signalLocks.get(key) ?? Promise.resolve();
+  // Chain onto the previous holder regardless of how it settled, so a failed
+  // write does not poison every later one.
+  const run = previous.then(fn, fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  signalLocks.set(key, tail);
+  void tail.then(() => {
+    if (signalLocks.get(key) === tail) signalLocks.delete(key);
+  });
+  return run;
+}
+
+/**
  * Store one capture attachment. A link is validated and kept as an address; a
  * picture's bytes are written first and named by the record, so the JSON never
  * points at a file that was not written.
@@ -919,7 +952,15 @@ export async function createSignal(
   }
 }
 
-export async function updateSignal(
+export function updateSignal(
+  rootPath: string,
+  id: string,
+  patch: SignalUpdatePatch,
+): Promise<Result<SignalRecord>> {
+  return withSignalLock(rootPath, () => updateSignalLocked(rootPath, id, patch));
+}
+
+async function updateSignalLocked(
   rootPath: string,
   id: string,
   patch: SignalUpdatePatch,
@@ -1064,7 +1105,14 @@ export async function readSignalFile(
   }
 }
 
-export async function deleteSignal(
+export function deleteSignal(
+  rootPath: string,
+  id: string,
+): Promise<Result<SignalRecord>> {
+  return withSignalLock(rootPath, () => deleteSignalLocked(rootPath, id));
+}
+
+async function deleteSignalLocked(
   rootPath: string,
   id: string,
 ): Promise<Result<SignalRecord>> {
