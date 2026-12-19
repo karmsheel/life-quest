@@ -49,6 +49,7 @@ import {
   importThemeFile,
   isThemeVersionId,
   listThemeHistory,
+  MAX_THEME_BYTES,
   readThemeSnapshot,
   restoreThemeVersion,
   saveThemeFile,
@@ -2060,7 +2061,7 @@ function registerIpcHandlers() {
     try {
       await fs.promises.mkdir(dir, { recursive: true });
       const entries = (await fs.promises.readdir(dir))
-        .filter((file) => file.endsWith(".json"))
+        .filter((file) => THEME_FILE.test(file))
         .sort();
       const files: Array<
         | { file: string; raw: string; mtime: number }
@@ -2069,10 +2070,12 @@ function registerIpcHandlers() {
       for (const file of entries) {
         const full = path.join(dir, file);
         try {
-          const [raw, stat] = await Promise.all([
-            fs.promises.readFile(full, "utf8"),
-            fs.promises.stat(full),
-          ]);
+          const stat = await fs.promises.stat(full);
+          if (stat.size > MAX_THEME_BYTES) {
+            files.push({ file, error: "theme file is larger than 256 KB" });
+            continue;
+          }
+          const raw = await fs.promises.readFile(full, "utf8");
           files.push({ file, raw, mtime: stat.mtimeMs });
         } catch (error) {
           files.push({
@@ -2221,10 +2224,12 @@ function registerIpcHandlers() {
       return { ok: false as const, error: "theme file must be a lowercase .json name" };
     }
     try {
-      const raw = await fs.promises.readFile(
-        path.join(app.getPath("userData"), "themes", safe),
-        "utf8",
-      );
+      const full = path.join(app.getPath("userData"), "themes", safe);
+      const stat = await fs.promises.stat(full);
+      if (stat.size > MAX_THEME_BYTES) {
+        return { ok: false as const, error: "theme file is larger than 256 KB" };
+      }
+      const raw = await fs.promises.readFile(full, "utf8");
       return { ok: true as const, value: raw };
     } catch (error) {
       return {

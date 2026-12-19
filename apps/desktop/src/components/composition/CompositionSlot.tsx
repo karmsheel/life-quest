@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { VaultSnapshot } from "@lifequest/vault-core";
+import { liveAreas } from "@lifequest/vault-core/pure";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { useVault } from "@/state/VaultProvider";
 import {
@@ -36,6 +37,15 @@ import {
  * operator's name.
  */
 
+/** Goals the operator can see: unscoped, or in a live (unlocked, unarchived) area. */
+function visibleGoals(snapshot: VaultSnapshot | null): VaultSnapshot["goals"] {
+  if (!snapshot) return [];
+  const live = new Set(liveAreas(snapshot.domains).map((domain) => domain.slug));
+  return snapshot.goals.filter(
+    (goal) => goal.domainSlug === null || live.has(goal.domainSlug),
+  );
+}
+
 /** Read a closed count off the snapshot. Missing snapshot reads as zero. */
 function sourceValue(
   source: CompositionDataSource,
@@ -44,13 +54,13 @@ function sourceValue(
   if (!snapshot) return 0;
   switch (source) {
     case "domains.count":
-      return snapshot.domains.length;
+      return liveAreas(snapshot.domains).length;
     case "agents.count":
       return snapshot.agents.length;
     case "decisions.count":
       return snapshot.decisions.length;
     case "goals.count":
-      return snapshot.goals.length;
+      return visibleGoals(snapshot).length;
     case "reviews.count":
       return snapshot.reviews.length;
     case "weekly.files":
@@ -66,11 +76,9 @@ function sourceText(
   if (!snapshot) return source === "vault.name" ? "" : [];
   if (source === "vault.name") return snapshot.lifequest.name;
   if (source === "domains.names") {
-    return snapshot.domains
-      .filter((domain) => !domain.meta.archivedAt)
-      .map((domain) => domain.meta.name);
+    return liveAreas(snapshot.domains).map((domain) => domain.meta.name);
   }
-  return snapshot.goals.map((goal) => goal.name);
+  return visibleGoals(snapshot).map((goal) => goal.name);
 }
 
 /** Two letters at most: identity a theme can draw without an image. */
