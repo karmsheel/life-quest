@@ -16,6 +16,7 @@ import {
   type Result,
 } from "./types.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
+import { withPageLock } from "./page-lock.ts";
 import { parseScriptSource } from "./script-block.ts";
 
 // The three predicates below read a block field that arrives as `unknown` —
@@ -356,6 +357,8 @@ export async function createPage(
       type: "page.created",
       summary: `Created page ${title}`,
       payload: { pageId: page.id, title, ...(actor ? { actor } : {}) },
+      // The log feed reads the top-level actor for the attribution chip.
+      actor: actor ?? null,
     });
 
     return { ok: true, value: page };
@@ -368,77 +371,97 @@ export async function updatePage(
   root: string,
   slug: string,
   pageId: string,
-  input: { title?: string; blocks?: PageBlock[]; icon?: string | null },
+  input: {
+    title?: string;
+    blocks?: PageBlock[];
+    appendBlocks?: PageBlock[];
+    icon?: string | null;
+  },
   actor: Actor,
   opts?: { directApply?: boolean },
 ): Promise<Result<PageWriteResult>> {
-  try {
-    const paths = vaultPaths(root);
-    const filePath = paths.domainPage(slug, pageId);
-    await assertPhysicalContainment(root, filePath, "read");
-    const existing = await readPageFile(filePath);
-    if (!existing) {
-      return { ok: false, error: `Page not found: ${pageId}` };
+  // The read and the write are one critical section: every edit is a whole-file
+  // read-modify-write, so two overlapping callers would otherwise each write a
+  // page built from the same stale read and one edit would vanish.
+  return withPageLock(root, slug, pageId, async () => {
+    try {
+      const paths = vaultPaths(root);
+      const filePath = paths.domainPage(slug, pageId);
+      await assertPhysicalContainment(root, filePath, "read");
+      const existing = await readPageFile(filePath);
+      if (!existing) {
+        return { ok: false, error: `Page not found: ${pageId}` };
+      }
+
+      // Validate blocks if provided. `appendBlocks` is merged here, inside the
+      // lock, so two appends cannot both start from the same page snapshot.
+      let blocks = existing.blocks;
+      if (input.blocks !== undefined) {
+        const registryPath = paths.domainRegistry(slug);
+        const registry = await readRegistry(registryPath);
+        const validation = validateBlocks(input.blocks, registry);
+        if (!validation.ok) return validation;
+        blocks = validation.value;
+      }
+      if (input.appendBlocks !== undefined) {
+        const registryPath = paths.domainRegistry(slug);
+        const registry = await readRegistry(registryPath);
+        const validation = validateBlocks(input.appendBlocks, registry);
+        if (!validation.ok) return validation;
+        blocks = [...blocks, ...validation.value];
+      }
+
+      const title = input.title !== undefined ? input.title.trim() : existing.title;
+      if (!title) return { ok: false, error: "Page title is required" };
+
+      const now = new Date().toISOString();
+      const updated: PageRecord = {
+        ...existing,
+        title,
+        ...(input.icon !== undefined ? { icon: input.icon } : {}),
+        blocks,
+        updatedAt: now,
+      };
+
+      // Agent actor → create Decision unless directApply was requested
+      if (actor.type === "agent" && !opts?.directApply) {
+        const { createDecision } = await import("./decisions.ts");
+        const decisionRes = await createDecision(root, {
+          target: { type: "page", domainSlug: slug, pageId },
+          proposedTitle: title,
+          previousTitle: existing.title,
+          proposedBodyMarkdown: JSON.stringify({ title, blocks }, null, 2),
+          // The page as it stood when the proposal was filed: approval refuses if
+          // the blocks moved since, exactly as a doctrine document does.
+          previousBodyMarkdown: JSON.stringify(
+            { title: existing.title, blocks: existing.blocks },
+            null,
+            2,
+          ),
+          actor,
+        });
+        if (!decisionRes.ok) return decisionRes;
+        return { ok: true, value: { applied: false, decision: decisionRes.value } };
+      }
+
+      // User actor or direct-apply agent write → write file
+      await assertPhysicalContainment(root, filePath, "write");
+      await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
+      if (actor.type === "agent") {
+        await appendLog(root, {
+          domainSlug: slug,
+          type: "page.updated",
+          summary: `Updated page ${title}`,
+          payload: { pageId, title, blockCount: blocks.length, actor },
+          // The log feed reads the top-level actor for the attribution chip.
+          actor,
+        });
+      }
+      return { ok: true, value: { applied: true, page: updated } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-
-    // Validate blocks if provided
-    let blocks = existing.blocks;
-    if (input.blocks !== undefined) {
-      const registryPath = paths.domainRegistry(slug);
-      const registry = await readRegistry(registryPath);
-      const validation = validateBlocks(input.blocks, registry);
-      if (!validation.ok) return validation;
-      blocks = validation.value;
-    }
-
-    const title = input.title !== undefined ? input.title.trim() : existing.title;
-    if (!title) return { ok: false, error: "Page title is required" };
-
-    const now = new Date().toISOString();
-    const updated: PageRecord = {
-      ...existing,
-      title,
-      ...(input.icon !== undefined ? { icon: input.icon } : {}),
-      blocks,
-      updatedAt: now,
-    };
-
-    // Agent actor → create Decision unless directApply was requested
-    if (actor.type === "agent" && !opts?.directApply) {
-      const { createDecision } = await import("./decisions.ts");
-      const decisionRes = await createDecision(root, {
-        target: { type: "page", domainSlug: slug, pageId },
-        proposedTitle: title,
-        previousTitle: existing.title,
-        proposedBodyMarkdown: JSON.stringify({ title, blocks }, null, 2),
-        // The page as it stood when the proposal was filed: approval refuses if
-        // the blocks moved since, exactly as a doctrine document does.
-        previousBodyMarkdown: JSON.stringify(
-          { title: existing.title, blocks: existing.blocks },
-          null,
-          2,
-        ),
-        actor,
-      });
-      if (!decisionRes.ok) return decisionRes;
-      return { ok: true, value: { applied: false, decision: decisionRes.value } };
-    }
-
-    // User actor or direct-apply agent write → write file
-    await assertPhysicalContainment(root, filePath, "write");
-    await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
-    if (actor.type === "agent") {
-      await appendLog(root, {
-        domainSlug: slug,
-        type: "page.updated",
-        summary: `Updated page ${title}`,
-        payload: { pageId, title, blockCount: blocks.length, actor },
-      });
-    }
-    return { ok: true, value: { applied: true, page: updated } };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  });
 }
 
 export async function deletePage(
@@ -446,46 +469,48 @@ export async function deletePage(
   slug: string,
   pageId: string,
 ): Promise<Result<{ id: string }>> {
-  try {
-    const paths = vaultPaths(root);
-    const filePath = paths.domainPage(slug, pageId);
-    await assertPhysicalContainment(root, filePath, "write");
+  return withPageLock(root, slug, pageId, async () => {
     try {
-      await fs.unlink(filePath);
+      const paths = vaultPaths(root);
+      const filePath = paths.domainPage(slug, pageId);
+      await assertPhysicalContainment(root, filePath, "write");
+      try {
+        await fs.unlink(filePath);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+          return { ok: false, error: `Page not found: ${pageId}` };
+        }
+        throw e;
+      }
+
+      // Strip matching page pins from domain board and overview board
+      const { listPins, setPins, defaultPins } = await import("./pins.ts");
+
+      // Domain board
+      const domainPinsRes = await listPins(root, slug);
+      if (domainPinsRes.ok) {
+        const remaining = domainPinsRes.value.filter(
+          (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
+        );
+        if (remaining.length !== domainPinsRes.value.length) {
+          await setPins(root, slug, remaining, { type: "user" });
+        }
+      }
+
+      // Overview board
+      const overviewPinsRes = await listPins(root, null);
+      if (overviewPinsRes.ok) {
+        const remaining = overviewPinsRes.value.filter(
+          (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
+        );
+        if (remaining.length !== overviewPinsRes.value.length) {
+          await setPins(root, null, remaining, { type: "user" });
+        }
+      }
+
+      return { ok: true, value: { id: pageId } };
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-        return { ok: false, error: `Page not found: ${pageId}` };
-      }
-      throw e;
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-
-    // Strip matching page pins from domain board and overview board
-    const { listPins, setPins, defaultPins } = await import("./pins.ts");
-
-    // Domain board
-    const domainPinsRes = await listPins(root, slug);
-    if (domainPinsRes.ok) {
-      const remaining = domainPinsRes.value.filter(
-        (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
-      );
-      if (remaining.length !== domainPinsRes.value.length) {
-        await setPins(root, slug, remaining, { type: "user" });
-      }
-    }
-
-    // Overview board
-    const overviewPinsRes = await listPins(root, null);
-    if (overviewPinsRes.ok) {
-      const remaining = overviewPinsRes.value.filter(
-        (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
-      );
-      if (remaining.length !== overviewPinsRes.value.length) {
-        await setPins(root, null, remaining, { type: "user" });
-      }
-    }
-
-    return { ok: true, value: { id: pageId } };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  });
 }

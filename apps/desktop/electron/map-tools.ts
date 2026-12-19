@@ -767,6 +767,14 @@ async function executeConnectedTool(
     return { pages: visible, total: visible.length };
   }
 
+  // The page writes: the write gate has already judged the named area, and
+  // `executePageTool` checks it is live and applies at once, exactly as it does
+  // for the companion. Without this branch both tools were advertised and
+  // allowed by the grant only to fall through to "Unknown tool".
+  if (name === "create_page" || name === "update_page") {
+    return executePageTool(root, actor, name, rec);
+  }
+
   if (name === "list_signals") {
     const result = await executeSignalTool(root, actor, name, rec);
     if (isGrantError(result)) return result;

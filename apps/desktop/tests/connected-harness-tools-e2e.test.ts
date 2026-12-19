@@ -10,6 +10,7 @@ import {
   createSignal,
   createVault,
   effectiveGrant,
+  getPage,
   listAssets,
   listConnectedAgents,
   listDecisions,
@@ -45,7 +46,9 @@ import { THEME_TOOL_DEFS } from "../electron/theme-tools.ts";
  * THE WAYS THIS LADDER COULD FAIL, WRITTEN DOWN BEFORE THE CODE
  *
  *   1. `tools/list` omits the tools (classification missing) or advertises a
- *      tool the per-call gate then refuses.
+ *      tool the per-call gate then refuses, or one the connected dispatcher has
+ *      no branch for (`create_page` / `update_page` answered "Unknown tool"
+ *      while the grant allowed them).
  *   2. A list keeps a row from an ungranted domain, or a project, page or
  *      signal with no domain — the companion's own records.
  *   3. A scoped list against an ungranted domain answers a successful empty
@@ -479,6 +482,84 @@ describe("connected agents read projects, pages and the Life-Chain inside their 
         `a write grant advertised ${JSON.stringify(writeTools.slice().sort())}`,
       );
 
+      // ── 4a. pages: the write grant creates and updates canvases inside its
+      //      area, logs the writer, and writes nothing outside the grant ────
+      const agentPage = asRecord(
+        await callTool({ bearer: agentBearer }, "create_page", {
+          domainSlug: "financial",
+          title: "Ledger canvas",
+          blocks: [{ kind: "markdown", markdown: "Draft the ledger" }],
+        }),
+        "create_page",
+      );
+      const agentPageId = String((agentPage.page as { id?: string } | undefined)?.id ?? "");
+      scenario(
+        "create-page-applies-in-domain",
+        agentPage.applied === true && agentPageId.length > 0,
+        `create_page answered ${JSON.stringify(agentPage).slice(0, 300)}`,
+      );
+      const appended = asRecord(
+        await callTool({ bearer: agentBearer }, "update_page", {
+          domainSlug: "financial",
+          pageId: agentPageId,
+          blocks: [{ kind: "markdown", markdown: "A second block" }],
+          mode: "append",
+        }),
+        "update_page",
+      );
+      const appendedBlocks =
+        (appended.page as { blocks?: { markdown?: string }[] } | undefined)?.blocks ?? [];
+      const reread = asRecord(
+        await callTool({ bearer: agentBearer }, "get_page", {
+          domainSlug: "financial",
+          pageId: agentPageId,
+        }),
+        "get_page",
+      );
+      const rereadBlocks =
+        (reread.page as { blocks?: { markdown?: string }[] } | undefined)?.blocks ?? [];
+      scenario(
+        "update-page-appends-in-domain",
+        appended.applied === true &&
+          appendedBlocks.length === 2 &&
+          rereadBlocks.map((block) => block.markdown).join("|") === "Draft the ledger|A second block",
+        `update_page answered ${JSON.stringify(appended).slice(0, 300)}, get_page ${JSON.stringify(reread).slice(0, 300)}`,
+      );
+      const pageLog = fs
+        .readFileSync(path.join(vaultRoot, ".lifequest", "log.jsonl"), "utf8")
+        .split("\n")
+        .filter((line) => line.trim())
+        .map((line) => JSON.parse(line) as { type?: string; payload?: { pageId?: string }; actor?: { type?: string; name?: string } })
+        .filter((line) => line.payload?.pageId === agentPageId);
+      const pageCreatedLog = pageLog.find((line) => line.type === "page.created");
+      const pageUpdatedLog = pageLog.find((line) => line.type === "page.updated");
+      scenario(
+        "page-writes-logged-as-the-agent",
+        pageCreatedLog?.actor?.type === "agent" &&
+          pageCreatedLog?.actor?.name === "surfaces" &&
+          pageUpdatedLog?.actor?.type === "agent" &&
+          pageUpdatedLog?.actor?.name === "surfaces",
+        `page.created ${JSON.stringify(pageCreatedLog)}, page.updated ${JSON.stringify(pageUpdatedLog)}`,
+      );
+      const createOutside = await callTool({ bearer: agentBearer }, "create_page", {
+        domainSlug: "health",
+        title: "Out of grant canvas",
+      });
+      const updateOutside = await callTool({ bearer: agentBearer }, "update_page", {
+        domainSlug: "health",
+        pageId: healthPageId,
+        title: "Out of grant rename",
+      });
+      const healthAfter = await getPage(vaultRoot, "health", healthPageId);
+      scenario(
+        "page-writes-refused-outside-grant",
+        errorCode(createOutside) === "FORBIDDEN" &&
+          errorCode(updateOutside) === "FORBIDDEN" &&
+          healthAfter.ok &&
+          healthAfter.value.title === "Health board",
+        `create_page(health) ${JSON.stringify(createOutside).slice(0, 200)}, update_page(health) ${JSON.stringify(updateOutside).slice(0, 200)}`,
+      );
+
       // ── 4b. the Library: a write grant works its store, not the machine ──
       // Two assets the operator owns: one in the grant (financial), one outside
       // it (health). The agent's grant is financial throughout.
@@ -793,6 +874,7 @@ describe("connected agents read projects, pages and the Life-Chain inside their 
           looseProjectId,
           financialPageId,
           healthPageId,
+          agentPageId,
           financialSignalId,
           healthSignalId,
           looseSignalId,

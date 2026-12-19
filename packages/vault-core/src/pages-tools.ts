@@ -276,7 +276,7 @@ export async function executePageTool(
         if (!normalized) {
           return fail("VALIDATION", "blocks must be an array");
         }
-        blocks = mode === "append" ? [...existingRes.value.blocks, ...normalized] : normalized;
+        blocks = normalized;
       }
 
       const title = typeof args.title === "string" ? args.title : undefined;
@@ -297,7 +297,11 @@ export async function executePageTool(
         pageId,
         {
           ...(title !== undefined ? { title } : {}),
-          ...(blocks !== undefined ? { blocks } : {}),
+          // An append is merged inside `updatePage`'s page lock: reading the
+          // page here and passing the whole merged list would let two appends
+          // start from the same snapshot and lose one of them.
+          ...(blocks !== undefined && mode === "replace" ? { blocks } : {}),
+          ...(blocks !== undefined && mode === "append" ? { appendBlocks: blocks } : {}),
           ...(icon !== undefined ? { icon } : {}),
         },
         actor,

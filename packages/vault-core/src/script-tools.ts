@@ -27,7 +27,7 @@ export const SCRIPT_TOOL_DEFS: MapToolDef[] = [
   {
     name: "apply_script_block",
     description:
-      "Write one script block onto a page. The script is a read-only SELECT or a JSON object of read-only queries and https fetches against that domain's database. This path applies immediately and does not file a Decision; name the script in your reply. Every other page edit still goes through Decisions.",
+      "Write one script block onto a page. The script is a read-only SELECT or a JSON object of read-only queries and https fetches against that domain's database. This path applies immediately and does not file a Decision; name the script in your reply. Use create_page or update_page to create a page or change any other block; those apply immediately too.",
     parameters: {
       type: "object",
       properties: {

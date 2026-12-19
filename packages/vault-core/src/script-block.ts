@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
+import { withPageLock } from "./page-lock.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
 import { isDomainLive, openDomainSqliteReadOnly } from "./domain-databases.ts";
 import { toSqlBindable } from "./sql-bind.ts";
@@ -343,58 +344,62 @@ export async function applyScriptBlock(
     actor: Actor;
   },
 ): Promise<Result<ScriptApplyResult>> {
-  try {
-    const name = typeof input.name === "string" ? input.name.trim() : "";
-    if (!name) return { ok: false, error: "Script name is required" };
-    if (typeof input.source !== "string") {
-      return { ok: false, error: "Script source must be a string" };
+  // Same page file as `updatePage`, same whole-file read-modify-write: take the
+  // page lock so a script block and a page save cannot overwrite each other.
+  return withPageLock(root, input.domainSlug, input.pageId, async () => {
+    try {
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      if (!name) return { ok: false, error: "Script name is required" };
+      if (typeof input.source !== "string") {
+        return { ok: false, error: "Script source must be a string" };
+      }
+
+      if (!(await isDomainLive(root, input.domainSlug))) {
+        return { ok: false, error: `Domain not found or archived: ${input.domainSlug}` };
+      }
+
+      const existing = await getPage(root, input.domainSlug, input.pageId);
+      if (!existing.ok) return existing;
+      const page = existing.value;
+
+      let blocks: PageBlock[];
+      let blockId: string;
+      if (input.blockId) {
+        const target = page.blocks.find((b) => b.id === input.blockId);
+        if (!target) return { ok: false, error: `Block not found: ${input.blockId}` };
+        if (target.kind !== "script") return { ok: false, error: "Block is not a script" };
+        blockId = input.blockId;
+        blocks = page.blocks.map((b) =>
+          b.id === input.blockId ? ({ ...b, kind: "script", name, source: input.source } as PageBlock) : b,
+        );
+      } else {
+        blockId = randomUUID();
+        const block: PageBlock = { id: blockId, kind: "script", name, source: input.source };
+        blocks = [...page.blocks, block];
+      }
+
+      const updated: PageRecord = {
+        ...page,
+        blocks,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const filePath = vaultPaths(root).domainPage(input.domainSlug, input.pageId);
+      await assertPhysicalContainment(root, filePath, "write");
+      await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
+
+      await appendLog(root, {
+        domainSlug: input.domainSlug,
+        type: "page.script-applied",
+        summary: `Applied script block ${name}`,
+        payload: { pageId: input.pageId, blockId, name, actor: input.actor?.type ?? "user" },
+        // KAR-9: the life-log line names the writer, not just the actor type.
+        actor: input.actor,
+      });
+
+      return { ok: true, value: { applied: true, name, blockId, decision: null } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-
-    if (!(await isDomainLive(root, input.domainSlug))) {
-      return { ok: false, error: `Domain not found or archived: ${input.domainSlug}` };
-    }
-
-    const existing = await getPage(root, input.domainSlug, input.pageId);
-    if (!existing.ok) return existing;
-    const page = existing.value;
-
-    let blocks: PageBlock[];
-    let blockId: string;
-    if (input.blockId) {
-      const target = page.blocks.find((b) => b.id === input.blockId);
-      if (!target) return { ok: false, error: `Block not found: ${input.blockId}` };
-      if (target.kind !== "script") return { ok: false, error: "Block is not a script" };
-      blockId = input.blockId;
-      blocks = page.blocks.map((b) =>
-        b.id === input.blockId ? ({ ...b, kind: "script", name, source: input.source } as PageBlock) : b,
-      );
-    } else {
-      blockId = randomUUID();
-      const block: PageBlock = { id: blockId, kind: "script", name, source: input.source };
-      blocks = [...page.blocks, block];
-    }
-
-    const updated: PageRecord = {
-      ...page,
-      blocks,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const filePath = vaultPaths(root).domainPage(input.domainSlug, input.pageId);
-    await assertPhysicalContainment(root, filePath, "write");
-    await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
-
-    await appendLog(root, {
-      domainSlug: input.domainSlug,
-      type: "page.script-applied",
-      summary: `Applied script block ${name}`,
-      payload: { pageId: input.pageId, blockId, name, actor: input.actor?.type ?? "user" },
-      // KAR-9: the life-log line names the writer, not just the actor type.
-      actor: input.actor,
-    });
-
-    return { ok: true, value: { applied: true, name, blockId, decision: null } };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  });
 }
