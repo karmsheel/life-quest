@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
   addDatabaseColumn,
+  applyGoalsCommand,
   applyMapCommand,
   buildSearchIndex,
   createDatabase,
@@ -45,6 +46,7 @@ import {
   libraryCreate,
   projectCreate,
   searchEntries,
+  unlockDomain,
   vaultPaths,
   writeDailyNote,
   insertRows,
@@ -264,6 +266,77 @@ describe("vault search index", () => {
       assert.equal(premise?.route, "/dream/life/premise");
       assert.equal(premise?.area, "Life");
 
+      // ── a locked area's records never reach the palette ──────────────────
+      // A locked or archived area is invisible to every list; the page, note,
+      // doctrine and database sources filter it, so projects, goals and map
+      // tasks must be filtered too. Fill Finance while unlocked, re-lock it on
+      // disk, then rebuild the index.
+      const finance = await unlockDomain(root, "financial");
+      assert.equal(finance.ok, true, finance.ok ? "" : finance.error);
+      const lockedPage = await createPage(root, "financial", { title: "Locked page" });
+      assert.equal(lockedPage.ok, true, lockedPage.ok ? "" : lockedPage.error);
+      const lockedNote = await libraryCreate(root, {
+        title: "Locked note",
+        domainSlugs: ["financial"],
+      });
+      assert.equal(lockedNote.ok, true, lockedNote.ok ? "" : lockedNote.error);
+      const lockedProject = await projectCreate(root, {
+        title: "Locked project",
+        summary: "Locked project summary",
+        domainSlug: "financial",
+      });
+      assert.equal(lockedProject.ok, true, lockedProject.ok ? "" : lockedProject.error);
+      const lockedGoal = await applyGoalsCommand(root, {
+        type: "createGoal",
+        name: "Locked goal",
+        domainSlug: "financial",
+      });
+      assert.equal(lockedGoal.ok, true, lockedGoal.ok ? "" : lockedGoal.error);
+      const lockedDatabase = await createDatabase(root, "financial", {
+        name: "Locked database",
+      });
+      assert.equal(
+        lockedDatabase.ok,
+        true,
+        lockedDatabase.ok ? "" : lockedDatabase.error,
+      );
+      const lockedTask = await applyMapCommand(
+        root,
+        {
+          type: "createTask",
+          title: "Locked task",
+          column: "backlog",
+          links: { domainSlug: "financial" },
+        },
+        "operator",
+      );
+      assert.equal(lockedTask.ok, true, lockedTask.ok ? "" : lockedTask.error);
+
+      const metaPath = vaultPaths(root).domainJson("financial");
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as {
+        unlockedAt: string | null;
+      };
+      meta.unlockedAt = null;
+      fs.writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+
+      const afterLock = await buildSearchIndex(root);
+      const lockedHits = searchEntries(afterLock, "locked");
+      assert.deepEqual(
+        lockedHits.map((hit) => `${hit.kind}:${hit.title}`),
+        [],
+        "a locked area's records reached the palette",
+      );
+      assert.equal(
+        afterLock.some((entry) => entry.area === "Finance"),
+        false,
+        "a locked area's name reached the palette",
+      );
+      const lifeAfterLock = searchEntries(afterLock, "atlas");
+      assert.ok(
+        lifeAfterLock.some((hit) => hit.title === "Atlas" && hit.kind === "project"),
+        "the live area's project vanished from the palette when another area locked",
+      );
+
       fs.mkdirSync(path.dirname(REPORT), { recursive: true });
       fs.writeFileSync(
         REPORT,
@@ -275,13 +348,24 @@ describe("vault search index", () => {
             hits: atlas,
             premise,
             fingerprintUnchanged: after === before,
+            lockedArea: {
+              hits: lockedHits.map((hit) => `${hit.kind}:${hit.title}`),
+              areaVisible: afterLock.some((entry) => entry.area === "Finance"),
+              entries: afterLock.length,
+              kinds: [...new Set(afterLock.map((entry) => entry.kind))].sort(),
+              lifeHits: lifeAfterLock.length,
+            },
           },
           null,
           2,
         )}\n`,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      try {
+        fs.rmSync(root, { recursive: true, force: true });
+      } catch {
+        // Windows can hold a SQLite handle past the close; never mask a failure.
+      }
     }
   });
 });
