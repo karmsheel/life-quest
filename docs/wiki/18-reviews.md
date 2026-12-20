@@ -53,56 +53,56 @@ and the area lens does not narrow it: a day is reviewed as a day, because a day
 is too short to be cut into six interviews. It is a single page, as it always
 was.
 
-### The review deck: a parent and its areas
+### The review layouts: Split ledger and Focused ribbon
 
-A weekly, monthly, quarterly or yearly review opens a **review deck** under the
-period heading. The deck is one card, and the area reviews sit inside it:
+A weekly, monthly, quarterly or yearly review opens a **review workspace** with
+two layouts selectable under **Customizations → Components → Review layout** (and
+**Settings → Appearance**):
 
-- The deck's own card is the **Overall life review**. Its head carries a ring
-  reading `<done>/<total>`, and a seven-part bar beneath it counts the same thing
-  a second way — the ring is the shape at a glance, the bar is the tally. It says
-  *Completes once every area review below is complete.*, its status reads
-  **Locked**, and its action is greyed out until every live area is **Complete**,
-  with the same reason in its tooltip. Once unlocked it is **Start review** or
-  **Continue review** like any other page.
-- Inside it sits one **card per live area** — **Health**, **Mind**, **Finance**,
-  **Business**, **Relationships** for a vault with those areas open. A locked or
-  archived area is not listed. Each card carries its status — **Not started**,
-  **In progress** or **Complete** — and the one action that page allows: **Start
-  review** for a page nobody started, **Continue review** for one in progress,
-  which opens the chat that page already has, and **Open** for a complete page,
-  with nothing to start. Starting an area creates the period's notebook if it has
-  none, fills that area's figures, and opens its interview. An area review never
-  waits for the Overall page to be opened first.
-- **The cards are the pages.** Pressing a card opens that page in the document
-  below it; there is no second row of tabs. The deck is a proper `tablist`
-  labelled **Review pages**: Left/Right arrows and Home/End move between cards,
-  and the selected card is the usual single tab stop.
-- The deck's own line counts the work: `2 of 5 areas done · Life review unlocks
-  when every area is done`, then `Every area is reviewed — the life review is
-  ready` when the last area is done, and `Review complete — read-only.` once the
-  overall page is marked complete.
-- **Wide or narrow is the sheet's decision, not a setting.** Where the page has
-  room the deck stands as a rail to the right of the document and the document
-  keeps its reading measure; where it does not — a chat dock open beside the
-  page, a small window — the deck stacks above the document at the same width.
-  The cards reflow from a rail of rows into three columns of cards, and a long
-  area name truncates inside its card rather than pushing the card out of line.
+- **Split ledger (default)** pairs a full-width top workspace bar — the period
+  heading and calendar key on the left, a segmented pip progress meter,
+  **Rules**, and **Analytics** on the right — with two top-aligned panes beneath
+  its hairline: a centred square document sheet (`52rem` reading measure, with a
+  quiet scope strip and an inline **Review** / **Daily notes** switch available on
+  every area) and a full-height right-hand **Notebook Ledger** pinned to the
+  trailing edge (`≥ 68rem`). The ledger lists the live areas top-to-bottom as
+  compact one-line rows (**Start**, **Continue**, or **Done**), places **Synthesis
+  — Overall life review** beneath them (matching the causal order: finish every
+  area to unlock Overall), and offers **Jump to next unreviewed** at the foot. On
+  narrow sheets (`< 68rem`), the ledger collapses into a compact horizontal ribbon
+  above the sheet.
+- **Focused ribbon** gives the page a single centred reading column (`58rem`)
+  with a flush horizontal **Area Ribbon** seated directly on the square sheet's
+  top edge — every live area tab plus a right-anchored **Overall** lock tab and a
+  thin progress bar underneath. Actions (**Start** / **Continue**, **Mark
+  complete**, **Next area**) live inside the sheet's top strip, and **Daily
+  notes in this period** sit below the footer on every scope.
+- **The tabs are the pages.** Both layouts share one `tablist` labelled **Review
+  pages**: Left/Right/Up/Down arrows and Home/End move between scopes, and the
+  selected scope is the single tab stop. A locked or archived area is never
+  listed. Starting an area creates the period's notebook if it has none, fills
+  that area's figures, and opens its interview; an area review never waits for
+  the Overall page to be opened first.
+- **Overall stays gated until every live area is done.** While any area remains
+  unfinished, **Overall life review** shows **Locked** and disables both **Start
+  the life review** and **Write it myself** so the synthesis page cannot be opened
+  early. **Review rules** remain accessible from the workspace bar and under the
+  page even before a period's review is started.
 
 A page that has not been started is still a page. The active tab sits on the
 same square sheet the editor uses. Inside it are the four headings the review
 will carry — **Look-back**, **Keep**, **Change**, **Next-period intent** — with
 one prompt under each: **What happened.**, **What to keep.**, **What to
 change.**, **What the next period is for.** The line under the sheet reads
-**Not started**. Under that are **Write it myself** and **Start the life
-review**, **Start the Health review** (named for the area that is open), or
-**Start the interview** on Daily. Neither creates the file until you press it.
-Daily is the same sheet, with no checklist and no tabs.
+**Not started**. Under that (or in the sheet's top action strip in **Focused
+ribbon**) are **Write it myself** and **Start the life review**, **Start the
+Health review** (named for the area that is open), or **Start the interview** on
+Daily. Neither creates the file until you press it. Daily is the same square
+sheet (`56rem`), with no area checklist or ribbon.
 
 The **area lens in the window title bar and the tabs are one selection**: press
 a tab and the lens moves to that area; choose an area in the lens and the page
-switches to that tab. Pressing a checklist row's **Start review** / **Continue
-review** does both:
+switches to that tab. Pressing a ledger row's **Start** / **Continue** does both:
 it moves the page to that scope and begins its interview. The Overall page is
 the lens's **Whole life** choice. Opening an area page from elsewhere in the app
 — the Dashboard, the wiki's area links — lands on that page directly.
@@ -119,24 +119,19 @@ status.
 The page's name is the sheet's corner mark: the grey eyebrow — **Review / Weekly**
 and its four siblings — sits in the page's top-leading corner, the same distance
 from the top edge as from the leading edge, above the **Past reviews** column.
-The period heading with its calendar key is then the page's one heading, centred
-over the reading column. The **Past reviews** column is a mini sidebar standing
-against the nav rail — the same arrangement the **Ideal State** page's document
-library wears. It hangs from the top of the wing switcher to the divider above
-the Log, one hairline edge facing the page, and the page column starts after it,
-centred in the room the sidebar leaves. It is drawn as narrow as its own rows and
-its cap need, because the document is what the room is for. Its toggle folds the
-column away entirely; a narrow **Past reviews** tab on the rail's edge brings it
-back. The column is chrome hung off the rail rather than part of the page, so the
-page's zoom (see [The studio](./03-the-studio.md)) moves the page and
-leaves the column exactly where the rail put it. On a sheet too narrow to hold
-both (a chat dock open on a small window) the column becomes one bordered card
-above the deck instead, and the eyebrow returns to the top of the column. Under
-the heading the deck and the document share the sheet. Where the sheet has room
-the block opens to 80rem and the document keeps its 64rem reading measure with
-the deck as a 21rem rail on its right; where it does not, the deck sits above the
-document and the column simply takes the room the sheet has. On Daily, which has
-no deck, the column is the 64rem measure alone — and Daily keeps the same Past
+The **Past reviews** column is a mini sidebar standing against the nav rail —
+the same arrangement the **Ideal State** page's document library wears. It hangs
+from the top of the wing switcher to the divider above the Log, one hairline edge
+facing the page, and the workspace starts after it. Each row shows the period's
+real completion state: a multi-area period shows a checkmark only once its
+overall review is complete or locked, and shows its `done/total` area fraction
+beside the dot while in progress. Its toggle folds the column away entirely; a
+narrow **Past reviews** tab on the rail's edge brings it back. The column is
+chrome hung off the rail rather than part of the page, so the page's zoom (see
+[The studio](./03-the-studio.md)) moves the page and leaves the column exactly
+where the rail put it. On a sheet too narrow to hold both (a chat dock open on a
+small window) the column becomes one bordered card above the workspace instead,
+and the eyebrow returns to the top of the column. Daily keeps the same Past
 reviews sidebar, listing the days.
 
 ### Starting, completing and unlocking a page

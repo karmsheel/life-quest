@@ -58,6 +58,7 @@ export function applyChrome(chrome: ThemeChrome, root: HTMLElement): void {
   root.dataset.chromeNavPlace = chrome.navRail.place;
   root.style.setProperty("--window-titlebar-height", TITLEBAR_SIZES[chrome.titlebar.size]);
   root.dataset.chromeTitlebarSize = chrome.titlebar.size;
+  root.dataset.reviewLayout = chrome.reviewLayout;
 }
 
 /**
