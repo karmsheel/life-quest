@@ -598,13 +598,27 @@ async function executeConnectedTool(
   // area projection; these four run the same store the Library page writes. The
   // per-call gate has already judged the asset and the areas named, and
   // `delete_asset` files a Decision for an agent actor.
+  //
+  // Two things the store itself cannot know: de-duplication must stay inside
+  // the grant (an identical file filed under another area becomes a new asset,
+  // not that area's record), and the answer is projected like every other read
+  // so a shared asset's other areas and tags never ride back to the hire.
   if (
     name === "create_asset" ||
     name === "update_asset" ||
     name === "link_area" ||
     name === "delete_asset"
   ) {
-    return executeAssetTool(root, actor, name, rec);
+    const result = await executeAssetTool(root, actor, name, rec, {
+      dedupeWithin: grant.domainSlugs,
+    });
+    const written = (result as { asset?: unknown }).asset;
+    if (written && typeof written === "object") {
+      const projected = projectConnectedAsset(written as Asset, grant);
+      if (!projected) return grantRefusal("FORBIDDEN");
+      return { ...(result as Record<string, unknown>), asset: projected };
+    }
+    return result;
   }
 
   if (name === "get_review" || name === "list_reviews") {
@@ -1036,9 +1050,17 @@ async function connectedWriteRefusal(
       return grantRefusal("FORBIDDEN");
     }
     if (Array.isArray(rec.areaSlugs)) {
-      return connectedWriteDomainsAllowed(rec.areaSlugs as string[], grant)
-        ? null
-        : grantRefusal("FORBIDDEN");
+      if (!connectedWriteDomainsAllowed(rec.areaSlugs as string[], grant)) {
+        return grantRefusal("FORBIDDEN");
+      }
+      // Replacing the area list drops every slug it leaves out. A shared asset
+      // keeps the areas this hire cannot see; removing another area's claim is
+      // a write outside the grant. Use `link_area` to add an area instead.
+      const requested = rec.areaSlugs as string[];
+      const stripsOutsider = current.some(
+        (slug) => !grant.domainSlugs.includes(slug) && !requested.includes(slug),
+      );
+      return stripsOutsider ? grantRefusal("FORBIDDEN") : null;
     }
     return null;
   }

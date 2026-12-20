@@ -427,6 +427,32 @@ function serialized<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * One vision-board write at a time.
+ *
+ * The board is a whole-document replace, and the page autosaves on a timer,
+ * on Ctrl/Cmd+S and on unmount. Two saves in flight together race: the older
+ * one can land after the newer and silently revert the last edits. Serialising
+ * keeps them in call order so the newest document is the one on disk.
+ */
+let boardChain: Promise<unknown> = Promise.resolve();
+function serializedBoard<T>(work: () => Promise<T>): Promise<T> {
+  const next = boardChain.then(work, work);
+  boardChain = next.catch(() => undefined);
+  return next;
+}
+
+/** Optional policy for one save; omitted by the operator's own doors. */
+export type AssetSaveOptions = {
+  /**
+   * Restrict de-duplication to assets whose areas intersect this list. A
+   * connected agent's save must not fold into an asset filed outside its
+   * assignment, which would both leak that record and adopt it into the
+   * agent's area. Matching bytes under another area become a separate record.
+   */
+  dedupeWithin?: readonly string[];
+};
+
 /** Read the index. A missing file is an empty store, not an error. */
 async function readIndex(rootPath: string): Promise<Result<IndexFile>> {
   const paths = vaultPaths(rootPath);
@@ -525,12 +551,35 @@ async function writeIndex(rootPath: string, assets: Asset[]): Promise<void> {
 }
 
 /**
- * Keep only the areas that are live right now.
+ * Which areas this vault can show right now: unlocked and not archived.
  *
- * An area can be archived after an asset was tagged with it; the tag then names
- * something the lens cannot show. Dropping it at read time keeps the page
- * honest without rewriting the operator's record on every list.
+ * A locked or archived area is invisible to every read, so an asset filed only
+ * under one is not listed, not returned by id and its bytes are not served. A
+ * record that also sits in a live area is shown with only its live areas.
  */
+async function liveAreasFor(
+  rootPath: string,
+  assets: ReadonlyArray<{ areaSlugs: readonly string[] }>,
+): Promise<Set<string>> {
+  const slugs = new Set<string>();
+  for (const asset of assets) for (const slug of asset.areaSlugs) slugs.add(slug);
+  const live = new Set<string>();
+  if (slugs.size === 0) return live;
+  const { isDomainLive } = await import("./domain-databases.ts");
+  for (const slug of slugs) {
+    if (await isDomainLive(rootPath, slug)) live.add(slug);
+  }
+  return live;
+}
+
+/** The asset with non-live areas dropped, or null when none is visible. */
+function visibleAsset(asset: Asset, live: ReadonlySet<string>): Asset | null {
+  if (asset.areaSlugs.length === 0) return asset;
+  const areaSlugs = asset.areaSlugs.filter((slug) => live.has(slug));
+  if (areaSlugs.length === 0) return null;
+  return areaSlugs.length === asset.areaSlugs.length ? asset : { ...asset, areaSlugs };
+}
+
 /**
  * The refused areas in a requested list: a slug that is not a live area is a
  * typo or a stale thought, and storing it would make the asset invisible to
@@ -547,14 +596,20 @@ async function checkAreas(rootPath: string, slugs: string[]): Promise<Result<tru
   return { ok: true, value: true };
 }
 
-/** Every asset in the store, in save order, optionally filtered. */
+/** Every visible asset in the store, in save order, optionally filtered. */
 export async function listAssets(
   rootPath: string,
   filter: AssetFilter = {},
 ): Promise<Result<Asset[]>> {
   const index = await readIndex(rootPath);
   if (!index.ok) return index;
-  let assets = index.value.assets;
+  const live = await liveAreasFor(rootPath, index.value.assets);
+  const visible: Asset[] = [];
+  for (const entry of index.value.assets) {
+    const shown = visibleAsset(entry, live);
+    if (shown) visible.push(shown);
+  }
+  let assets = visible;
   if (filter.kind) assets = assets.filter((asset) => asset.kind === filter.kind);
   if (filter.areaSlug) {
     const slug = filter.areaSlug;
@@ -570,7 +625,7 @@ export async function listAssets(
   return { ok: true, value: assets };
 }
 
-/** One asset by id. Still returned when its bytes have gone. */
+/** One visible asset by id. Still returned when its bytes have gone. */
 export async function getAsset(rootPath: string, id: string): Promise<Result<Asset>> {
   if (typeof id !== "string" || !ASSET_ID.test(id)) {
     return { ok: false, error: "Invalid asset id" };
@@ -578,14 +633,19 @@ export async function getAsset(rootPath: string, id: string): Promise<Result<Ass
   const index = await readIndex(rootPath);
   if (!index.ok) return index;
   const asset = index.value.assets.find((entry) => entry.id === id.toLowerCase());
-  return asset ? { ok: true, value: asset } : { ok: false, error: "Asset not found" };
+  if (!asset) return { ok: false, error: "Asset not found" };
+  const shown = visibleAsset(asset, await liveAreasFor(rootPath, [asset]));
+  return shown ? { ok: true, value: shown } : { ok: false, error: "Asset not found" };
 }
 
-/** Whether an id names an asset in the index. Used by the `file` cell validator. */
+/** Whether an id names a visible asset in the index. Used by the `file` cell validator. */
 export async function assetExists(rootPath: string, id: string): Promise<boolean> {
   if (typeof id !== "string" || !ASSET_ID.test(id)) return false;
   const index = await readIndex(rootPath);
-  return index.ok && index.value.assets.some((asset) => asset.id === id.toLowerCase());
+  if (!index.ok) return false;
+  const asset = index.value.assets.find((entry) => entry.id === id.toLowerCase());
+  if (!asset) return false;
+  return visibleAsset(asset, await liveAreasFor(rootPath, [asset])) !== null;
 }
 
 /**
@@ -600,7 +660,16 @@ export async function assetExists(rootPath: string, id: string): Promise<boolean
 export async function saveAsset(
   rootPath: string,
   input: AssetSaveInput,
+  options: AssetSaveOptions = {},
 ): Promise<Result<Asset>> {
+  const requestedAreas = normalizeAreas(input.areaSlugs);
+  // A connected agent de-duplicates only within the areas it holds; the
+  // operator's own save (no options) still folds every identical file together.
+  const inScope = (asset: Asset): boolean =>
+    options.dedupeWithin === undefined
+      ? true
+      : asset.areaSlugs.some((slug) => options.dedupeWithin!.includes(slug));
+
   // ── a link ────────────────────────────────────────────────────────────────
   if (input.url !== undefined && input.bytes === undefined) {
     const url = normalizeAssetUrl(input.url);
@@ -609,16 +678,24 @@ export async function saveAsset(
       try {
         const index = await readIndex(rootPath);
         if (!index.ok) return index;
+        const areas = await checkAreas(rootPath, requestedAreas);
+        if (!areas.ok) return areas;
+        const live = await liveAreasFor(rootPath, [
+          ...index.value.assets,
+          { areaSlugs: requestedAreas },
+        ]);
         const duplicate = index.value.assets.find(
-          (asset) => asset.kind === "link" && asset.url === url,
+          (asset) =>
+            asset.kind === "link" &&
+            asset.url === url &&
+            inScope(asset) &&
+            visibleAsset(asset, live) !== null,
         );
         if (duplicate) {
           const merged = mergeAsset(duplicate, input);
           await writeIndex(rootPath, replaceAsset(index.value.assets, merged));
-          return { ok: true, value: merged };
+          return { ok: true, value: visibleAsset(merged, live) ?? merged };
         }
-        const areas = await checkAreas(rootPath, normalizeAreas(input.areaSlugs));
-        if (!areas.ok) return areas;
         const asset: Asset = {
           id: randomUUID(),
           relPath: null,
@@ -691,20 +768,32 @@ export async function saveAsset(
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
 
+      const areas = await checkAreas(rootPath, requestedAreas);
+      if (!areas.ok) return areas;
+
+      const live = await liveAreasFor(rootPath, [
+        ...index.value.assets,
+        { areaSlugs: requestedAreas },
+      ]);
+
       // De-duplicate first: a re-upload of the same bytes is the same asset,
       // and the caller's new areas/tags are merged into it rather than lost.
+      // Only an asset the caller can see and is in scope for may be folded
+      // into: a hidden locked-area record or another assignment's file is
+      // never merged (or revealed) by a save.
       const duplicate = index.value.assets.find(
         (asset) =>
-          asset.sha256 === sha256 && asset.relPath !== null && asset.kind === kind,
+          asset.sha256 === sha256 &&
+          asset.relPath !== null &&
+          asset.kind === kind &&
+          inScope(asset) &&
+          visibleAsset(asset, live) !== null,
       );
       if (duplicate && (await bytesExist(rootPath, duplicate))) {
         const merged = mergeAsset(duplicate, input);
         await writeIndex(rootPath, replaceAsset(index.value.assets, merged));
-        return { ok: true, value: merged };
+        return { ok: true, value: visibleAsset(merged, live) ?? merged };
       }
-
-      const areas = await checkAreas(rootPath, normalizeAreas(input.areaSlugs));
-      if (!areas.ok) return areas;
 
       const asset: Asset = {
         id,
@@ -991,6 +1080,8 @@ export async function updateAsset(
       if (!index.ok) return index;
       const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
       if (!existing) return { ok: false, error: "Asset not found" };
+      const liveNow = await liveAreasFor(rootPath, [existing]);
+      if (!visibleAsset(existing, liveNow)) return { ok: false, error: "Asset not found" };
 
       let areaSlugs = existing.areaSlugs;
       if (patch.areaSlugs !== undefined) {
@@ -1022,7 +1113,8 @@ export async function updateAsset(
         url,
       };
       await writeIndex(rootPath, replaceAsset(index.value.assets, next));
-      return { ok: true, value: next };
+      const liveAfter = await liveAreasFor(rootPath, [next]);
+      return { ok: true, value: visibleAsset(next, liveAfter) ?? next };
     } catch (e) {
       return { ok: false, error: `Could not update that asset: ${message(e)}` };
     }
@@ -1048,10 +1140,13 @@ export async function linkAssetArea(
       if (!index.ok) return index;
       const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
       if (!existing) return { ok: false, error: "Asset not found" };
-      if (existing.areaSlugs.includes(slug)) return { ok: true, value: existing };
+      const live = await liveAreasFor(rootPath, [{ areaSlugs: [...existing.areaSlugs, slug] }]);
+      const current = visibleAsset(existing, live);
+      if (!current) return { ok: false, error: "Asset not found" };
+      if (existing.areaSlugs.includes(slug)) return { ok: true, value: current };
       const next: Asset = { ...existing, areaSlugs: [...existing.areaSlugs, slug] };
       await writeIndex(rootPath, replaceAsset(index.value.assets, next));
-      return { ok: true, value: next };
+      return { ok: true, value: visibleAsset(next, live) ?? current };
     } catch (e) {
       return { ok: false, error: `Could not link that area: ${message(e)}` };
     }
@@ -1169,6 +1264,8 @@ export async function deleteAsset(
   if (typeof id !== "string" || !ASSET_ID.test(id)) {
     return { ok: false, error: "Invalid asset id" };
   }
+  const visible = await getAsset(rootPath, id.toLowerCase());
+  if (!visible.ok) return { ok: false, error: "Asset not found" };
   const referenced = await assetReference(rootPath, id.toLowerCase());
   if (referenced) {
     return { ok: false, error: `That asset is still used by ${referenced}.` };
@@ -1179,6 +1276,8 @@ export async function deleteAsset(
       if (!index.ok) return index;
       const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
       if (!existing) return { ok: false, error: "Asset not found" };
+      const live = await liveAreasFor(rootPath, [existing]);
+      if (!visibleAsset(existing, live)) return { ok: false, error: "Asset not found" };
       await writeIndex(
         rootPath,
         index.value.assets.filter((asset) => asset.id !== existing.id),
@@ -1261,19 +1360,21 @@ export async function saveAssetBoard(
 ): Promise<Result<VisionBoard>> {
   const checked = validateBlocks(input?.blocks);
   if (!checked.ok) return checked;
-  try {
-    const paths = vaultPaths(rootPath);
-    await assertPhysicalContainment(rootPath, paths.assetsBoardJson, "write");
-    const value: VisionBoard = {
-      blocks: checked.value,
-      updatedAt: new Date().toISOString(),
-    };
-    const body: BoardFile = { version: 1, blocks: value.blocks, updatedAt: value.updatedAt };
-    await atomicWriteFile(paths.assetsBoardJson, `${JSON.stringify(body, null, 2)}\n`);
-    return { ok: true, value };
-  } catch (e) {
-    return { ok: false, error: `Could not save the vision document: ${message(e)}` };
-  }
+  return serializedBoard(async () => {
+    try {
+      const paths = vaultPaths(rootPath);
+      await assertPhysicalContainment(rootPath, paths.assetsBoardJson, "write");
+      const value: VisionBoard = {
+        blocks: checked.value,
+        updatedAt: new Date().toISOString(),
+      };
+      const body: BoardFile = { version: 1, blocks: value.blocks, updatedAt: value.updatedAt };
+      await atomicWriteFile(paths.assetsBoardJson, `${JSON.stringify(body, null, 2)}\n`);
+      return { ok: true, value };
+    } catch (e) {
+      return { ok: false, error: `Could not save the vision document: ${message(e)}` };
+    }
+  });
 }
 
 /**
