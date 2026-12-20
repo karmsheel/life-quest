@@ -101,6 +101,13 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
   const nameBySlug = new Map(domains.ok ? domains.value.map((d) => [d.slug, d.meta.name]) : []);
   const areaOf = (slug: string | null | undefined): string | null =>
     slug ? (nameBySlug.get(slug) ?? slug) : null;
+  // A locked or archived area is invisible to every read and list. The page,
+  // note, doctrine and database sources filter liveness themselves; the
+  // project, goal and map-task sources do not, so filter them here. A record
+  // with no area is vault-level and stays visible.
+  const liveSlugs = new Set(live.map((record) => record.slug));
+  const areaVisible = (slug: string | null | undefined): boolean =>
+    slug == null || liveSlugs.has(slug);
 
   const [library, projects, goals, daily, ideal, pages, reviews, map] =
     await Promise.all([
@@ -163,6 +170,7 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
 
   if (projects.ok) {
     for (const project of projects.value.records) {
+      if (!areaVisible(project.domainSlug)) continue;
       entries.push(
         entry({
           kind: "project",
@@ -178,6 +186,7 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
 
   if (goals.ok) {
     for (const goal of goals.value) {
+      if (!areaVisible(goal.domainSlug)) continue;
       entries.push(
         entry({
           kind: "goal",
@@ -193,6 +202,7 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
 
   if (map.ok) {
     for (const task of map.value.tasks) {
+      if (!areaVisible(task.links.domainSlug)) continue;
       entries.push(
         entry({
           kind: "task",
