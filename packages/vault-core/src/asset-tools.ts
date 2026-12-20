@@ -29,6 +29,7 @@ import {
   saveAssetFromPath,
   updateAsset,
   getAsset,
+  type AssetSaveOptions,
 } from "./assets.ts";
 import { createDecision } from "./decisions.ts";
 
@@ -171,6 +172,7 @@ export async function executeAssetTool(
   actor: Actor,
   name: string,
   args: Record<string, unknown>,
+  options: AssetSaveOptions = {},
 ): Promise<AssetToolResult> {
   switch (name) {
     case "list_assets": {
@@ -231,14 +233,18 @@ export async function executeAssetTool(
       }
 
       if (typeof args.url === "string" && args.url) {
-        const saved = await saveAsset(root, {
-          url: args.url,
-          ...shared,
-          source: {
-            kind: "agent",
-            ...(actor.type === "agent" && actor.id ? { refId: actor.id } : {}),
+        const saved = await saveAsset(
+          root,
+          {
+            url: args.url,
+            ...shared,
+            source: {
+              kind: "agent",
+              ...(actor.type === "agent" && actor.id ? { refId: actor.id } : {}),
+            },
           },
-        });
+          options,
+        );
         if (!saved.ok) return malformed(saved.error);
         return { asset: asRecord(saved.value) };
       }
@@ -267,14 +273,18 @@ export async function executeAssetTool(
       }
       const bytes = new Uint8Array(Buffer.from(raw, "base64"));
       if (bytes.byteLength === 0) return malformed("bytesBase64 is not valid base64");
-      const saved = await saveAsset(root, {
-        bytes,
-        ...shared,
-        source: {
-          kind: "agent",
-          ...(actor.type === "agent" && actor.id ? { refId: actor.id } : {}),
+      const saved = await saveAsset(
+        root,
+        {
+          bytes,
+          ...shared,
+          source: {
+            kind: "agent",
+            ...(actor.type === "agent" && actor.id ? { refId: actor.id } : {}),
+          },
         },
-      });
+        options,
+      );
       if (!saved.ok) return malformed(saved.error);
       return { asset: asRecord(saved.value) };
     }
