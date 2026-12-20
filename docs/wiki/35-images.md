@@ -208,7 +208,15 @@ receives a filesystem path: bytes come back over the bridge and are drawn from
 
 Store edits are serialized. Save, caption, tag and delete are read-modify-write
 over one JSON file, so a concurrent upload and caption edit cannot drop each
-other; the engine holds one chain per store.
+other; the engine holds one chain per store. The vision board's whole-document
+save takes its own chain, so an autosave that started earlier cannot land after
+a later edit.
+
+A locked or archived area is invisible to the store. An asset filed only under
+one is not listed, not returned by id, and its bytes are not served; an asset
+that also sits in a live area is shown with only its live areas. An identical
+upload from an area the caller does not see becomes a new asset in the caller's
+own area instead of folding into that record.
 
 A deletion is reference-checked. The store refuses while a database `file` cell
 (`asset:<id>`), a vision-board block, a signal-chain capture, or a doctrine
