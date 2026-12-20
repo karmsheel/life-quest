@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-18 · master `2ac20d48`
+Last updated: 2026-12-20 · master `pending`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -64,6 +64,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-20 | Security sweep, command palette: the palette index no longer lists projects, goals or map tasks from a locked or archived area — `buildSearchIndex` filters those three sources by live area like pages, notes, doctrine and databases | merge `pending` · `apps/desktop/e2e/artifacts/search-index.json` · `apps/desktop/tests/search-engine-e2e.test.ts` |
 | 2026-12-16 | v0.4.9: Agents rebuilt around local Hermes profiles (scan with no gateway/key, one-press Add, per-agent pictures and area scopes, dock agent switcher); chat tabs drag to reorder with pinned tabs leading; database sheets fill the page height; dashboard and shelf controls respect page zoom; locked areas enforced on document and library paths; companion brief writers serialised; update restart band no longer cleared by a late background check; only the packaged app claims the product AUMID | tag `v0.4.9` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-14 | v0.4.8: Pages rebuilt as a card-board catalog and reading-first canvas with sandboxed live HTML artifacts (themed, read-only SQL-backed, embedded live in Dashboard pins); companion page creates/updates apply directly; Home → Data renamed Databases; past-reviews and document shelves ignore page zoom and Review cadence eyebrow sits as the corner mark; stale doctrine/library/page Decisions refuse to overwrite newer edits; connected Library tools wired with `sourcePath` refused and grant checks enforced; connected metric summaries confined to the granted area; saved view titles JSON-quoted in the companion prompt; staged wiki plan-pack links rewrite to GitHub | tag `v0.4.8` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-13 | v0.4.7: every file is one Library (assets with names, captions, areas and tags, the four older stores consolidated once); Data browses as a card board and a database reads before it edits, its file cells drawing the file; past reviews hang off the rail; the deadline card reads the Life Map; documents wear an area tab and a mini sidebar with the chat capped at half; the agent picker takes a side rail; the vault's I/O is pooled, locked fairly, cached and lazy; the window carries the app icon; map and finance writes serialize; a view name is fenced and an approved write attributed | tag `v0.4.7` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
