@@ -12,6 +12,8 @@ import {
 export type ReviewHistoryRow = {
   period: string;
   status: "missing" | "draft" | "done";
+  /** Multi-area draft rows count finished live areas against the live total. */
+  progress?: { done: number; total: number };
 };
 
 type Props = {
@@ -123,6 +125,14 @@ export function ReviewHistory({
                   <span className="review-history__label">
                     {compactLabel(cadence, row.period, weekStartDay)}
                   </span>
+                  {row.status === "draft" && row.progress ? (
+                    <span
+                      className="review-history__progress"
+                      aria-label={`${row.progress.done} of ${row.progress.total} areas done`}
+                    >
+                      {row.progress.done}/{row.progress.total}
+                    </span>
+                  ) : null}
                   <span className="review-history__mark" aria-hidden>
                     {row.status === "done" ? (
                       <svg

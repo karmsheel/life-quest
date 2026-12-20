@@ -519,12 +519,13 @@ function verifyReviewScenario(scenario, sampleValue) {
   const boxes = sampleValue.headerBoxes;
   if (!boxes?.page || !boxes.block) {
     failure(`${name}: the header's boxes could not be measured`);
-  } else {
-    const pageCentre = (boxes.page.left + boxes.page.right) / 2;
-    const blockCentre = (boxes.block.left + boxes.block.right) / 2;
-    if (Math.abs(blockCentre - pageCentre) > 2) {
-      failure(`${name}: the period block is not centred over the column (${blockCentre} vs ${pageCentre})`);
-    }
+  } else if (
+    boxes.block.left < boxes.page.left - 2 ||
+    boxes.block.right > boxes.page.right + 2
+  ) {
+    failure(
+      `${name}: the period block overflows the review column (${boxes.block.left}..${boxes.block.right} outside ${boxes.page.left}..${boxes.page.right})`,
+    );
   }
   // The arrows are gone; the index beside the page is the navigation, so every
   // cadence has to show it with the page's own period as the first row.

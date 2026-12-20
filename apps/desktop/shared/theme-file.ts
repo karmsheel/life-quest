@@ -60,6 +60,20 @@ export type DomainSwitcherPlace =
 export type DomainSwitcherVariant = "segmented" | "pill" | "icons" | "list";
 export type DomainSwitcherFrame = "pill" | "bare";
 
+export const REVIEW_LAYOUTS = ["split-ledger", "focused-ribbon"] as const;
+export type ReviewLayoutMode = (typeof REVIEW_LAYOUTS)[number];
+export const DEFAULT_REVIEW_LAYOUT: ReviewLayoutMode = "split-ledger";
+export const REVIEW_LAYOUT_LABELS: Record<ReviewLayoutMode, string> = {
+  "split-ledger": "Split ledger",
+  "focused-ribbon": "Focused ribbon",
+};
+export const REVIEW_LAYOUT_BLURBS: Record<ReviewLayoutMode, string> = {
+  "split-ledger":
+    "Document sheet on the left, a full-height areas ledger on the right.",
+  "focused-ribbon":
+    "One centred reading column with a flush area ribbon above the sheet.",
+};
+
 export type NavRailPlace = "left" | "right" | "floating";
 export type TitlebarSize = "compact" | "default" | "tall";
 export type ChatDockSide = "left" | "right";
@@ -92,6 +106,8 @@ export type ThemeChrome = {
    * Resolved chrome always carries one.
    */
   domainPicker: DomainPickerChoice;
+  /** The Review wing's layout: document-plus-ledger or one focused ribbon column. */
+  reviewLayout: ReviewLayoutMode;
 };
 
 /**
@@ -118,6 +134,8 @@ export type ThemeChromeOverride = {
    * shape — that is how a file from before the recipe keeps its look.
    */
   domainPicker?: Partial<DomainPickerChoice>;
+  /** The Review wing's layout choice. */
+  reviewLayout?: ReviewLayoutMode;
 };
 
 export type SceneBackdropPreset =
@@ -270,6 +288,7 @@ export const DEFAULT_THEME_CHROME: ThemeChrome = {
    * a `segmented` variant resolves to.
    */
   domainPicker: DEFAULT_DOMAIN_PICKER,
+  reviewLayout: DEFAULT_REVIEW_LAYOUT,
 };
 
 /** A picture's sitting defaults: fit the whole page, softened so text reads. */
@@ -925,6 +944,18 @@ export function parseThemeFile(raw: unknown): ParseResult {
       if (!parsed.ok) return { ok: false, error: parsed.error };
       chrome.domainPicker = parsed.value;
     }
+    const reviewLayout = raw.chrome.reviewLayout;
+    if (reviewLayout !== undefined) {
+      const parsed = oneOf(
+        reviewLayout,
+        REVIEW_LAYOUTS,
+        "chrome.reviewLayout",
+      );
+      if (!REVIEW_LAYOUTS.includes(parsed as ReviewLayoutMode)) {
+        return { ok: false, error: parsed };
+      }
+      chrome.reviewLayout = parsed as ReviewLayoutMode;
+    }
   }
 
   const scene: ThemeSceneFile = {};
@@ -1104,6 +1135,7 @@ export function resolveChrome(chrome?: Partial<ThemeChrome>): ThemeChrome {
     // mark must both survive the merge.
     agentPicker: layerAgentPicker(DEFAULT_AGENT_PICKER, chrome?.agentPicker),
     domainPicker,
+    reviewLayout: chrome?.reviewLayout ?? DEFAULT_REVIEW_LAYOUT,
   };
 }
 
@@ -1130,6 +1162,10 @@ export function layerChrome(
     titlebar: { ...theme?.titlebar, ...override?.titlebar },
     agentPicker: layerAgentPicker(theme?.agentPicker, override?.agentPicker),
     domainPicker: layerDomainPicker(basePicker, override?.domainPicker),
+    reviewLayout:
+      override?.reviewLayout ??
+      theme?.reviewLayout ??
+      DEFAULT_REVIEW_LAYOUT,
   } as Partial<ThemeChrome>);
 }
 
@@ -1200,7 +1236,7 @@ export const THEME_VOCABULARY = [
   "chrome.domainSwitcher.place: titlebar-center | below-titlebar | bottom-center | floating-bottom-right | hidden (variant segmented | pill | icons | list, kept so an older file still wears a shape — segmented is life-mark, pill is life-mark with pill chips, icons is initials, list is stack; frame pill | bare — bare drops the dock's container so the rows are the whole control). When chrome.domainPicker is also set, the picker wins and the variant is placement history.",
   "chrome.domainPicker: the area lens, as data. mode: life-mark (default — a round LIFE button centred, area names on either side) | named-strip (LIFE leads one row of chips, no circle) | initials (the centred LIFE circle, each area as a letter) | stack (LIFE on top, areas as rows) | custom (the operator's own combination). Optional chrome.domainPicker.recipe layers over the mode: arrangement centre | leading | stack, mark circle | chip, labels names | initials, chips segment | pill. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field. Place and frame stay on chrome.domainSwitcher.",
   "chrome.agentPicker: the chat dock's agent picker, as data. mode: one-mark (default — only the answering agent's mark, roster in a menu) | named-chip (same trigger, the agent named beside it) | quiet-stack (both marks inline, no capsule, one click to switch) | side-rail (a slim vertical strip on the dock's outer edge, the composer left clean) | custom (the operator's own combination). Optional chrome.agentPicker.recipe layers over the mode: roster menu | inline | rail, labels none | agent | all, ring accent | hairline, size compact | default | large. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field.",
-  "chrome.titlebar.size: compact | default | tall; chrome.chatDock.side: left | right; chrome.navRail.place: left | right | floating; chrome.navRail.width: narrow | default | wide; material.radius: sharp | soft | round; material.density: compact | default | airy; material.motion: none | calm | lively; material.shadow: flat | soft | deep; material.typeScale: compact | default | airy; material.backdrop: plain | wash | grid.",
+  "chrome.titlebar.size: compact | default | tall; chrome.chatDock.side: left | right; chrome.navRail.place: left | right | floating; chrome.navRail.width: narrow | default | wide; chrome.reviewLayout: split-ledger | focused-ribbon; material.radius: sharp | soft | round; material.density: compact | default | airy; material.motion: none | calm | lively; material.shadow: flat | soft | deep; material.typeScale: compact | default | airy; material.backdrop: plain | wash | grid.",
   "scene.background.preset: plain | starfield | orbit | aurora | horizon | mesh (procedural, bundled: no images, no CSS); scene.background.intensity: calm | default | lively. The scene paints behind the whole shell — sidebar, page and dock — behind a scrim, and stops dead under prefers-reduced-motion.",
   "scene.background.image: { file, fit, position, dim, blur } — a picture already stored in the app profile's backgrounds/ directory, which the operator picks; a theme names the stored file, never a path or URL. fit: cover | contain | tile; position: center | top | bottom; dim: none | soft | strong; blur: none | soft | deep. It replaces the drawn sky while set, and a missing file falls back to it.",
   "scene.background.panels.navRail / .chat: solid | heavy | medium | light | clear (how much of the backdrop shows through the sidebar / chat bar; solid is the opaque panel).",

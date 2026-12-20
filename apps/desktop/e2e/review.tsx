@@ -991,6 +991,8 @@ type HarnessWindow = Window & {
     prose: string;
     healthProse: string;
   };
+  /** Drop a period's Overall page so the gate can be tested on an empty Overall sheet. */
+  reviewRigDropOverall?: (cadence: string, period: string) => boolean;
   reviewRigCalls?: string[];
   reviewRigUnexpectedCalls?: string[];
   reviewRigWrites?: ReviewWrite[];
@@ -1071,6 +1073,13 @@ harness.reviewRigAgentWritesBody = (body: string) => agentWritesBody(body);
 harness.reviewRigAgentMarksDone = (scope: string) => agentMarksDone(scope);
 harness.reviewRigLocationChanges = () => locationChanges;
 harness.reviewRigSeedSealedWeek = (period: string) => seedSealedWeek(period);
+harness.reviewRigDropOverall = (cadence: string, period: string) => {
+  const stored = getOrSeed(cadence as ReviewCadence, period);
+  stored.pages = stored.pages.filter((scope) => scope !== "overall");
+  delete stored.scopes.overall;
+  delete stored.pageRevs.overall;
+  return true;
+};
 
 /**
  * One chat row, as the gateway hands it back.
@@ -1319,6 +1328,7 @@ const bridge: Record<string, unknown> = {
   // function, leaving the harness never ready.
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
+  themeSyncLive: () => Promise.resolve(ok(null)),
   onThemesChanged: () => () => {},
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),

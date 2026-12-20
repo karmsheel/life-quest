@@ -10,6 +10,7 @@ import {
   periodTitle,
   setPlanningSessionId,
   setReviewSessionId,
+  defuseFenceMarkers,
   type PeriodPack,
   type Result,
   type ReviewCadence,
@@ -267,7 +268,7 @@ export function formatReviewContext(input: {
     lines.push(
       "Standing rules for this cadence, written by the operator. Follow them; they outrank your own habits:",
       "--- REVIEW SKILL (the operator's own standing rules) ---",
-      input.skill.markdown.trim(),
+      defuseFenceMarkers(input.skill.markdown.trim()),
       "--- END REVIEW SKILL ---",
     );
     if (input.skill.problems.length > 0) {

@@ -7,10 +7,13 @@ import {
   DOMAIN_FRAMES,
   CHAT_DOCK_SIDES,
   NAV_RAIL_PLACES,
+  REVIEW_LAYOUTS,
+  REVIEW_LAYOUT_LABELS,
   TITLEBAR_SIZES,
   NAV_RAIL_WIDTHS,
   WING_PLACES,
   WING_VARIANTS,
+  type ReviewLayoutMode,
   type ThemeChrome,
   type ThemeChromeOverride,
 } from "@/lib/themes/theme-file";
@@ -252,6 +255,19 @@ export function LayoutControls({
         pick({
           navRail: { place: value as ThemeChrome["navRail"]["place"] },
         }),
+    },
+    {
+      key: "review-layout",
+      component: "reviewLayout",
+      testIdPrefix: "chrome-review-layout",
+      label: "Review layout",
+      options: REVIEW_LAYOUTS.map((value) => ({
+        value,
+        label: REVIEW_LAYOUT_LABELS[value],
+      })),
+      selected: effectiveChrome.reviewLayout,
+      onPick: (value) =>
+        pick({ reviewLayout: value as ReviewLayoutMode }),
     },
     {
       key: "nav-width",

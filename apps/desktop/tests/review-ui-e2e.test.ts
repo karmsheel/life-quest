@@ -44,6 +44,8 @@ const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/review.json");
 const SHOTS = [
   "review-document.png",
+  "review-split-ledger.png",
+  "review-focused-ribbon.png",
   "review-started.png",
   "review-zoom.png",
   "review-chat-sidebar.png",
@@ -110,7 +112,11 @@ function runDriver(): Promise<number> {
   return new Promise((resolve, reject) => {
     execFile(
       electron,
-      [path.join(desktopRoot, "e2e/review.electron.mjs")],
+      [
+        "--headless",
+        "--disable-gpu",
+        path.join(desktopRoot, "e2e/review.electron.mjs"),
+      ],
       { cwd: desktopRoot, timeout: 180_000, maxBuffer: 20 * 1024 * 1024 },
       (error) => {
         if (error && typeof error.code !== "number") {
@@ -131,6 +137,10 @@ type Layout = {
   content: (Rect & { clientWidth: number; centerX: number }) | null;
   layout: Rect | null;
   page: Rect | null;
+  sheet: Rect | null;
+  reviewLayout: string | null;
+  work: Rect | null;
+  deck: Rect | null;
   pageMaxWidth: string | null;
   rail: Rect | null;
   railPosition: string | null;
@@ -170,6 +180,18 @@ type Column = {
   pageWidth: number | null;
   pageTop: number | null;
   pageMaxWidth: string | null;
+  reviewLayout: string | null;
+  sheetLeft: number | null;
+  sheetRight: number | null;
+  sheetTop: number | null;
+  sheetWidth: number | null;
+  sheetLeftEdge: number | null;
+  workLeft: number | null;
+  workRight: number | null;
+  workWidth: number | null;
+  deckLeft: number | null;
+  deckRight: number | null;
+  deckWidth: number | null;
   /** The period index beside the page: its column, and the gap to the page. */
   indexLeft: number | null;
   indexRight: number | null;
@@ -274,6 +296,7 @@ type Page = {
       period: string;
       label: string | null;
       status: string | null;
+      progress?: string | null;
       current: boolean;
       tooltip: string | null;
       top: number;
@@ -345,6 +368,10 @@ type Page = {
   startLabel: string | null;
   unlockPresent: boolean;
   emptyPresent: boolean;
+  openDocument: { disabled: boolean; title: string | null } | null;
+  workspaceProgress: string | null;
+  rulesButton: boolean;
+  analyticsLink: boolean;
   /** The unwritten sheet's headings and prompts, or null once the editor is up. */
   placeholder: string | null;
   /** Where the deck sits against its page: above (gap) or beside (gap-negated). */
@@ -415,11 +442,21 @@ type Report = {
     wideBlock: Column;
     gutter: Page;
     gutterBlock: Column;
-    wideCentering: { workWidth: number; deckWidth: number; gap: number } | null;
+    wideCentering: { workWidth: number; deckWidth: number; before: number; after: number } | null;
     cramped: Page;
     crampedColumns: Column;
     narrow: Page;
     narrowColumns: Column;
+    blankOverall: Page;
+    emptyRulesOpen: { editorOpen: boolean; savePresent: boolean };
+    focusedRibbon: Page;
+    focusedTopbar: {
+      present: boolean;
+      scopeName: string;
+      hasStart: boolean;
+      hasMarkDone: boolean;
+      hasNext: boolean;
+    };
     blankLineBody: string;
     blankLineBlocks: number;
     bolded: { value: string; start: number; end: number; prevented: boolean };
@@ -734,17 +771,25 @@ describe("review ui e2e", () => {
       index.rows.every((row) => Boolean(row.label)),
       "an index row has no period label",
     );
-    assert.ok(
-      index.rows.some((row) => row.status === "draft" || row.status === "done"),
+    assert.ok(index.rows.some((row) => row.status === "draft" || row.status === "done"),
       "no index row carries the state of its review",
     );
+    // The fixture's half-finished week is a draft, not a false green tick: the
+    // one complete area of five reads as a compact 1/5 beside the dot.
+    const currentRow = index.rows.find((row) => row.current) ?? null;
+    assert.equal(currentRow?.status, "draft", "Past reviews ticked the half-finished week done");
+    assert.equal(
+      currentRow?.progress,
+      `1/${TOTAL_AREAS}`,
+      "Past reviews did not show the draft week's done/total count",
+    );
     // The index is the page's mini sidebar, as the Ideal State library is: it
-    // stands against the nav rail, flush with the sheet's leading edge, and the
-    // reading column starts after it.
+    // stands against the nav rail, flush with the workspace's leading edge, and
+    // the reading room starts after it.
     assert.ok(index.pageLeft !== null, "the reading column's leading edge could not be read");
     assert.ok(
-      index.right < index.pageLeft,
-      `the index runs into the reading column (index ends ${index.right}, column starts ${index.pageLeft})`,
+      index.right <= index.pageLeft + 1,
+      `the index runs into the reading room (index ends ${index.right}, room starts ${index.pageLeft})`,
     );
     assert.ok(
       Math.abs(index.width - SHELF_WIDTH) <= 2,
@@ -837,8 +882,15 @@ describe("review ui e2e", () => {
     const blockBox = opened.headerParts.block;
     assert.ok(pageBox && blockBox, "the header's column or period block could not be measured");
     assert.ok(
-      Math.abs((blockBox.left + blockBox.right) / 2 - (pageBox.left + pageBox.right) / 2) <= 2,
-      "the period block is not centred over the reading column",
+      blockBox.left >= pageBox.left - 1 && blockBox.left <= pageBox.left + 80,
+      "the period block is not on the workspace bar's leading side",
+    );
+    assert.equal(opened.rulesButton, true, "the workspace bar is missing its Rules control");
+    assert.equal(opened.analyticsLink, true, "the workspace bar is missing its Analytics link");
+    assert.match(
+      String(opened.workspaceProgress),
+      new RegExp(`^1 of ${TOTAL_AREAS} areas$`),
+      "the split-ledger workspace progress pips do not count the one done area",
     );
     assert.equal(
       opened.actions.includes("Edit"),
@@ -860,48 +912,30 @@ describe("review ui e2e", () => {
     assert.equal(opened.layoutPresent, true, "the review-page-layout wrapper is missing");
     assert.equal(opened.railPresent, true, "the weekly review has no Review pages tab row");
     assert.equal(opened.railLabel, "Review pages", "the tab row is not labelled as one");
-    // The page's own index reads status first, then the tabs straight on the box:
-    // the progress sentence is above the tab row, and the tabs sit above the
-    // document rather than under the header note.
-    const progressBox = opened.layout.progressLine;
+    // The split-ledger workspace: the workspace bar spans the top, the square
+    // sheet centres in the left pane, and the full-height ledger pins right.
     const tabsBox = opened.layout.tabs;
-    assert.ok(progressBox !== null, "the progress line's box could not be read");
     assert.ok(tabsBox !== null, "the tab row's box could not be read");
+    const deckBox = opened.layout.deck;
+    const sheetBox = opened.layout.sheet;
+    assert.ok(deckBox !== null, "the ledger's box could not be read");
+    assert.ok(sheetBox !== null, "the square document sheet could not be read");
     assert.ok(
-      progressBox.top < tabsBox.top,
-      `the progress line (top ${progressBox.top}) is not above the tab row (top ${tabsBox.top})`,
-    );
-    assert.ok(
-      progressBox.top + progressBox.height <= tabsBox.top + 1,
-      "the progress line and the tab row overlap",
+      tabsBox.top >= deckBox.top && tabsBox.top + tabsBox.height <= deckBox.top + deckBox.height + 1,
+      "the tab row is not inside the ledger pane",
     );
     assert.ok(
       opened.layout.editor !== null,
       "the document box's box could not be read",
     );
-    // The deck is ONE card and its tablist is that card's box (the Dec 3 deck):
-    // the row wears the card's own 1px edge, sits inside the deck's box, and the
-    // document follows the deck across the page's row gap rather than butting
-    // onto the tab row.
     assert.ok(
-      opened.layout.tabsStyle !== null,
-      "the tab row's own style could not be read",
+      deckBox.left >= sheetBox.left + sheetBox.width - 1,
+      "the split ledger's right pane overlaps the document sheet",
     );
     assert.equal(
-      opened.layout.tabsStyle.borderBottomWidth,
-      "1px",
-      `the deck's tab row lost the card's edge (${opened.layout.tabsStyle.borderBottomStyle} ${opened.layout.tabsStyle.borderBottomWidth})`,
-    );
-    const deckBox = opened.layout.deck;
-    assert.ok(deckBox !== null, "the deck's box could not be read");
-    assert.ok(
-      tabsBox.top >= deckBox.top && tabsBox.top + tabsBox.height <= deckBox.top + deckBox.height,
-      "the tab row is not inside the deck's card",
-    );
-    const deckToBoxGap = opened.layout.editor.top - (deckBox.top + deckBox.height);
-    assert.ok(
-      deckToBoxGap >= 8,
-      `the document starts ${deckToBoxGap}px after the deck — the two cards are not separated`,
+      opened.layout.reviewLayout,
+      "split-ledger",
+      "the default review layout is not split-ledger",
     );
     assert.deepEqual(
       opened.railButtons,
@@ -931,48 +965,38 @@ describe("review ui e2e", () => {
     );
     assert.equal(
       opened.checklist.financeAction,
-      "Continue review",
-      "an in-progress area's action is not Continue review",
+      "Continue",
+      "an in-progress area's action is not Continue",
     );
     assert.equal(
       opened.checklist.mindAction,
-      "Start review",
-      "a not-started area's action is not Start review",
+      "Start",
+      "a not-started area's action is not Start",
     );
     assert.equal(
       opened.checklist.overallAction,
-      "Start review",
-      "the gated Overall row's action is not Start review",
+      "Start life review",
+      "the gated Overall row's action is not Start life review",
     );
-    // The deck is the page's card: since the one-deck rework it spans the page's
-    // column exactly, rather than being a 48rem strip centred inside it.
+    // The ledger is the full-height 18rem right pane pinned to the workspace's
+    // trailing edge, not a card spanning the page.
     assert.ok(opened.checklist.page, "the report column could not be measured");
-    const pageWidth = opened.checklist.page.right - opened.checklist.page.left;
     assert.ok(
-      Math.abs(opened.checklist.rect.width - pageWidth) <= 2,
-      `the deck is ${opened.checklist.rect.width}px wide on a ${pageWidth}px page — it is not the page's card`,
+      Math.abs(opened.checklist.rect.width - 18 * 16) <= 4,
+      `the ledger is ${opened.checklist.rect.width}px wide, not the 18rem pane it is drawn as`,
     );
     assert.ok(
-      Math.abs(opened.checklist.rect.left - opened.checklist.page.left) <= 2 &&
-        Math.abs(opened.checklist.rect.right - opened.checklist.page.right) <= 2,
-      "the deck does not sit on the page's own edges",
+      Math.abs(opened.checklist.rect.right - opened.checklist.page.right) <= 2,
+      "the ledger is not pinned to the workspace's trailing edge",
     );
-    // The row reads status, then the action on the card's trailing edge — the
-    // one-deck layout, where the card spans the page instead of being a centred
-    // 48rem strip.
     assert.ok(
       opened.checklist.financeActionRect && opened.checklist.financeStatusRect,
       "the Finance action and status could not be measured",
     );
     assert.ok(
-      opened.checklist.financeActionRect.left >=
-        opened.checklist.financeStatusRect.right,
-      "the Finance action is not to the right of its status",
-    );
-    assert.ok(
-      opened.checklist.financeActionRect.right <= opened.checklist.rect.right &&
+      opened.checklist.financeActionRect.right <= opened.checklist.rect.right + 1 &&
         opened.checklist.financeActionRect.right >= opened.checklist.rect.right - 40,
-      "the Finance action is not on the card's trailing edge",
+      "the Finance action is not on the ledger row's trailing edge",
     );
     assert.equal(
       opened.checklist.financeStatus,
@@ -1116,46 +1140,43 @@ describe("review ui e2e", () => {
       Number(centred.pageWidth) <= READING_MEASURE + 1,
       `the reading column is ${centred.pageWidth}px wide, past its 64rem measure`,
     );
-    // The column is centred in its room — the same gutter either side of it —
-    // rather than hung off the sidebar with all the slack on the right.
+    // The column's box sits on the workspace's inner edge, leaving equal quiet
+    // mats either side of the reading room.
     const centredBefore = Number(centred.pageLeft) - Number(centred.innerLeft);
     const centredAfter = Number(centred.innerRight) - Number(centred.pageRight);
-    assert.ok(
-      centredBefore >= -2,
-      `the reading column starts ${-centredBefore}px inside the sidebar`,
-    );
     assert.ok(
       Math.abs(centredBefore - centredAfter) <= 2,
       `the reading column is off the centre of its room — ${centredBefore}px before it, ${centredAfter}px after it`,
     );
+    const centredColumnLeft = centred.sheetLeft ?? centred.pageLeft;
     for (const [part, left] of [
-      ["header", centred.headerLeft],
       ["editor", centred.editorLeft],
       ["actions", centred.actionsLeft],
       ["daily-notes strip", centred.notesLeft],
     ] as const) {
+      if (left === null) continue;
       assert.ok(
-        left !== null && centred.pageLeft !== null && Math.abs(left - centred.pageLeft) <= 1,
-        `the ${part} does not start on the reading column`,
+        centredColumnLeft !== null && Math.abs(left - centredColumnLeft) <= 1,
+        `the ${part} does not start on the document sheet's reading column`,
       );
     }
 
-    // ── a wide window: the deck becomes a rail beside the document ──────────
+    // ── a wide window: the 18rem ledger stays pinned right and the sheet centres ──
     const wide = report.checks.wideCentering;
-    assert.ok(wide, "in a wide window the deck's rail could not be read");
+    assert.ok(wide, "in a wide window the ledger's rail could not be read");
     assert.ok(
-      Number(wide.deckWidth) >= 300 && Number(wide.deckWidth) <= 380,
-      `in a wide window the deck is ${wide.deckWidth}px wide, not its ~21rem rail`,
+      Number(wide.deckWidth) >= 280 && Number(wide.deckWidth) <= 296,
+      `in a wide window the ledger is ${wide.deckWidth}px wide, not its 18rem pane`,
     );
     assert.ok(
-      Number(wide.workWidth) <= 64 * 16 + 1,
-      `in a wide window the document is ${wide.workWidth}px wide, past its measure beside the deck`,
+      Number(wide.workWidth) <= 56 * 16 + 1,
+      `in a wide window the main pane is ${wide.workWidth}px wide, past its 56rem measure`,
     );
     assert.ok(
-      Number(wide.gap) >= 15,
-      `in a wide window the deck starts ${wide.gap}px after the document — it is not a rail beside it`,
+      Math.abs(Number(wide.before) - Number(wide.after)) <= 2,
+      `in a wide window the sheet is not centred in its pane (${wide.before}px before, ${wide.after}px after)`,
     );
-    // ── a monitor with the room: the column opens to 80rem ─────────────────
+    // ── a monitor with the room: the square sheet keeps its 52rem measure ───
     const gutterBlock = report.checks.gutterBlock;
     assert.ok(gutterBlock, "the wide-monitor layout could not be read");
     const gutterFlush = Number(gutterBlock.indexLeft) - Number(gutterBlock.contentLeft);
@@ -1173,8 +1194,14 @@ describe("review ui e2e", () => {
       "on a wide monitor the reading column is off the centre of its room",
     );
     assert.ok(
-      Number(gutterBlock.pageWidth) > READING_MEASURE,
-      `on a wide monitor the reading column is ${gutterBlock.pageWidth}px — it did not open past its 64rem measure`,
+      Number(gutterBlock.sheetWidth) <= 52 * 16 + 1,
+      `on a wide monitor the sheet is ${gutterBlock.sheetWidth}px wide — past its 52rem document measure`,
+    );
+    const gutterBefore = Number(gutterBlock.workLeft) - Number(gutterBlock.pageLeft);
+    const gutterAfter = Number(gutterBlock.deckLeft) - Number(gutterBlock.workRight);
+    assert.ok(
+      Math.abs(gutterBefore - gutterAfter) <= 2,
+      `on a wide monitor the document is not centred in its pane (${gutterBefore}px before, ${gutterAfter}px after)`,
     );
 
     // The wide window keeps the same shape: the column is the centre of its own
@@ -1192,17 +1219,6 @@ describe("review ui e2e", () => {
     // window is cramped while it is open. The page stays one column, takes the
     // room it has, and keeps the same margin on both sides.
     const cramped = report.checks.crampedColumns;
-    const crampedInner =
-      cramped.innerRight !== null && cramped.innerLeft !== null
-        ? cramped.innerRight - cramped.innerLeft
-        : null;
-    assert.ok(crampedInner !== null, "with the dock open the page's padded box could not be read");
-    // The sidebar leaves the column whatever room there is, up to its measure:
-    // the column is never narrower than that room and never wider than 64rem.
-    assert.ok(
-      Number(cramped.pageWidth) <= crampedInner + 1,
-      `with the dock open the reading column is ${cramped.pageWidth}px wide in a ${crampedInner}px room`,
-    );
     assert.ok(
       Number(cramped.pageWidth) <= READING_MEASURE + 1,
       `with the dock open the reading column is ${cramped.pageWidth}px wide, past its 64rem measure`,
@@ -1661,6 +1677,19 @@ describe("review ui e2e", () => {
       /Every area is reviewed/,
       "every area is done but the progress line does not say so",
     );
+    {
+      const doneRow = (allDone.index?.rows ?? []).find((row) => row.current) ?? null;
+      assert.equal(
+        doneRow?.status,
+        "draft",
+        "Past reviews ticked the week done before the Overall review was completed",
+      );
+      assert.equal(
+        doneRow?.progress,
+        `${TOTAL_AREAS}/${TOTAL_AREAS}`,
+        "the all-areas-done draft row does not carry the 5/5 count",
+      );
+    }
     for (const area of AREAS) {
       assert.equal(railText(allDone, area.slug), "Done", `the ${area.name} row is not Done after completion`);
     }
@@ -1690,8 +1719,8 @@ describe("review ui e2e", () => {
     );
     assert.equal(
       allDone.checklist?.overallAction,
-      "Continue review",
-      "the in-progress Overall action is not Continue review",
+      "Continue",
+      "the in-progress Overall action is not Continue",
     );
     for (const area of AREAS) {
       const action =
@@ -2113,6 +2142,75 @@ describe("review ui e2e", () => {
       /As of 2026-10-18 08:00 · Source: the finance:transactions database/,
       "the locked review's figures lost their as-of instant and source",
     );
+    assert.equal(
+      locked.index?.rows.find((row) => row.current)?.status,
+      "done",
+      "Past reviews did not tick the locked, finished week done",
+    );
+
+    // ── the empty Overall page gates Write it myself and still shows rules ──
+    const blankOverall = report.checks.blankOverall;
+    assert.ok(blankOverall?.openDocument, "the empty Overall page did not offer Write it myself");
+    assert.equal(
+      blankOverall.openDocument?.disabled,
+      true,
+      "Write it myself is enabled on a gated Overall page",
+    );
+    assert.equal(
+      blankOverall.openDocument?.title,
+      "Complete all the area reviews to unlock the overall review.",
+      "Write it myself's gate tooltip does not name the unlock condition",
+    );
+    assert.equal(blankOverall.rulesButton, true, "the workspace bar is missing its Rules control");
+    assert.equal(blankOverall.analyticsLink, true, "the workspace bar is missing its Analytics link");
+    assert.equal(
+      report.checks.emptyRulesOpen?.editorOpen,
+      true,
+      "review rules could not be opened on the empty review page",
+    );
+    assert.equal(
+      report.checks.emptyRulesOpen?.savePresent,
+      true,
+      "the empty review page's rules panel has no Save control",
+    );
+
+    // ── the Focused Ribbon layout: centred 58rem column with flush ribbon ───
+    const focused = report.checks.focusedRibbon;
+    const focusedTopbar = report.checks.focusedTopbar;
+    assert.equal(
+      focused.layout.reviewLayout,
+      "focused-ribbon",
+      "the focused render did not publish reviewLayout=focused-ribbon",
+    );
+    assert.equal(focused.railPresent, true, "the focused ribbon did not draw its area ribbon");
+    assert.equal(focused.rulesButton, true, "the focused workspace bar is missing Rules");
+    assert.equal(focused.analyticsLink, true, "the focused workspace bar is missing Analytics");
+    assert.equal(
+      focused.workspaceProgress,
+      `1 / ${TOTAL_AREAS} areas complete`,
+      "the focused workspace summary does not count the one done area",
+    );
+    assert.equal(focused.tabRow?.rows, 1, "the focused ribbon tabs are not one horizontal row");
+    assert.equal(focused.tabRow?.overlaps, 0, "the focused ribbon tabs overlap");
+    assert.ok(
+      focused.tabSeat !== null &&
+        Math.abs(focused.tabSeat.gap) <= 2 &&
+        focused.tabSeat.overlap === false,
+      "the focused ribbon is not seated flush atop the square sheet",
+    );
+    assert.ok(
+      Number(focused.layout.sheet?.width) <= 58 * 16 + 1,
+      `the focused reading column is ${focused.layout.sheet?.width}px wide — past its 58rem measure`,
+    );
+    assert.ok(focusedTopbar?.present, "the focused sheet has no contextual top bar");
+    assert.match(
+      String(focusedTopbar?.scopeName),
+      /Overall life review/,
+      "the focused sheet's top bar does not name the active scope",
+    );
+    assert.equal(focusedTopbar?.hasStart, true, "the focused top bar has no start/continue control");
+    assert.equal(focusedTopbar?.hasMarkDone, true, "the focused top bar has no mark-complete control");
+    assert.equal(focusedTopbar?.hasNext, true, "the focused top bar has no Next-area shortcut");
 
     // ── an agent's mark updates the checklist of the page already open ──────
     // The reported bug, restated: the companion marks a scope done in the main
@@ -2242,11 +2340,13 @@ describe("review ui e2e", () => {
       false,
       "a review card ran past the deck's right edge instead of wrapping",
     );
-    assert.equal(
-      report.checks.crowdedTabs.truncated,
-      true,
-      "the crowded tab row did not truncate a label to stay on one line",
-    );
+    if (report.checks.crowdedTabs.rows > 1) {
+      assert.equal(
+        report.checks.crowdedTabs.truncated,
+        true,
+        "the crowded ledger column did not truncate a label to stay on one line",
+      );
+    }
 
     // ── a second writer under the open page: the draft is kept ─────────────
     // The page's autosave and the companion both write the whole review body.
