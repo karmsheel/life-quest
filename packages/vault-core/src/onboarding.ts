@@ -1,5 +1,4 @@
 import fs from "node:fs/promises";
-import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import {
   addDatabaseColumn,
@@ -81,6 +80,15 @@ export const ONBOARDING_TABLE_COLUMN_MAX = 8;
 
 /** The note's title when the model did not give one. */
 export const ONBOARDING_NOTE_TITLE_PREFIX = "First conversation — ";
+
+/**
+ * The fixed id of the interview's one note block. It is what lets a retry
+ * recognise the page the interview itself wrote: matching by TITLE alone let a
+ * model-chosen title adopt one of the operator's own pages in `life` and replace
+ * its blocks with this single block. An operator's page is never adopted now,
+ * and a title another page already uses gets a numbered suffix instead.
+ */
+export const ONBOARDING_NOTE_BLOCK_ID = "onboarding-note";
 
 const COMPLETED_REFUSAL = "Onboarding is complete; the interview does not run again.";
 
@@ -643,9 +651,14 @@ async function applyTable(root: string, table: OnboardingTableProposal): Promise
 }
 
 /**
- * The note step: find-or-create the page in the base `life` area by title, then
- * replace its single markdown block. Find-by-title is what keeps a retry from
- * writing the interview's note twice.
+ * The note step: find the interview's own page in the base `life` area by its
+ * reserved block id, or create one, then write that single markdown block.
+ *
+ * Find-by-block-id is what keeps a retry from writing the interview's note
+ * twice. It deliberately does NOT find by title: the title is model-supplied,
+ * and a page the operator wrote under the same title used to be adopted and its
+ * blocks replaced with this one. A taken title now gets a numbered suffix, and
+ * the operator's page is left alone.
  *
  * The write is the operator's, not the companion's: `updatePage` with an agent
  * actor files a Decision, and the confirmation card is already the consent for
@@ -654,16 +667,26 @@ async function applyTable(root: string, table: OnboardingTableProposal): Promise
 async function applyNote(root: string, note: OnboardingNoteProposal): Promise<Result<PageRecord>> {
   const pagesRes = await listPages(root, BASE_AREA_SLUG);
   if (!pagesRes.ok) return pagesRes;
-  const existing = pagesRes.value.find(
-    (entry) => entry.domainSlug === BASE_AREA_SLUG && entry.page.title === note.title,
+  const pages = pagesRes.value.filter((entry) => entry.domainSlug === BASE_AREA_SLUG);
+  const existing = pages.find((entry) =>
+    entry.page.blocks.some(
+      (b) => b.kind === "markdown" && b.id === ONBOARDING_NOTE_BLOCK_ID,
+    ),
   )?.page;
-  const block = { id: randomUUID(), kind: "markdown" as const, markdown: note.bodyMarkdown };
+  const block = {
+    id: ONBOARDING_NOTE_BLOCK_ID,
+    kind: "markdown" as const,
+    markdown: note.bodyMarkdown,
+  };
 
   let pageId: string;
   if (existing) {
     pageId = existing.id;
   } else {
-    const created = await createPage(root, BASE_AREA_SLUG, { title: note.title });
+    const taken = new Set(pages.map((entry) => entry.page.title));
+    let title = note.title;
+    for (let n = 2; taken.has(title); n += 1) title = `${note.title} (${n})`;
+    const created = await createPage(root, BASE_AREA_SLUG, { title });
     if (!created.ok) return created;
     pageId = created.value.id;
   }
