@@ -140,7 +140,7 @@ export function AgentPickerModeRow({
         </div>
       </div>
       <div
-        className="ui-segmented ui-segmented--sm theme-layout__control"
+        className="ui-segmented ui-segmented--sm theme-layout__control theme-layout__control--wrap"
         role="radiogroup"
         aria-labelledby={`${labelPrefix}-mode`}
       >

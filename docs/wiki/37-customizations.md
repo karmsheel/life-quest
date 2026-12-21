@@ -66,7 +66,7 @@ Each tile in the **Studio theme** grid represents either the built-in **Default*
 `.json` file in the app profile's `themes/` folder (never the vault — a look belongs to this
 installation, not the vault folder). Each tile renders an architectural miniature wireframe of
 its rail placement, chat side, composition layout, and colours, plus its name, short
-description, **Active** toggle, **Try**, **Edit**, and **Remove** actions. Bundled preset tiles
+description, **Active** toggle, **Edit**, and **Remove** actions. Bundled preset tiles
 carry a **Preset** pill and the line *Bundled example — remove it and it stays gone.*
 
 ## The gallery of bundled presets
@@ -98,21 +98,19 @@ components, and palette; switching back to **LIFE** restores your global theme. 
 are stored in `userData/theme-state.json` keyed by vault id and area slug, so they never enter
 the vault.
 
-## The four verbs
+## The three verbs
 
 A launch is not a write: the ten-second preview answers changes that land while the window is
-open — a companion write, a save, a Try. Theme files that were already in the folder when the
+open — a companion write, a save, an import. Theme files that were already in the folder when the
 window opened are listed, never worn, because the session's first read of `themes/` is its
 baseline. Restarting the app therefore cannot hand you a theme you did not ask for, even when
 the file's metadata moves while the window is still opening.
 
-- **Active switch** — the toggle on the card. On keeps that file as the window's theme; off
-  hands the window back its default look. A window wears exactly one theme file, so
-  switching a second card on replaces the first: this is an on/off switch over *the window's
-  look*, not a per-card parallel enable. The switch is a real `role="switch"` control with
-  `aria-checked`, so it reads correctly to a screen reader and to a keyboard.
-- **Try** — wear the file for ten seconds, with **Keep** and **Revert** on the preview bar,
-  exactly as a companion write does. Trying never changes what is kept.
+- **Active switch** — the toggle on the card (or clicking the tile itself). On keeps that file
+  as the window's theme; off hands the window back its default look. A window wears exactly one
+  theme file, so switching a second card on replaces the first: this is an on/off switch over
+  *the window's look*, not a per-card parallel enable. The switch is a real `role="switch"`
+  control with `aria-checked`, so it reads correctly to a screen reader and to a keyboard.
 - **Edit** — open the file in the editor. A file that parses opens on **Fields**, where the
   look is built from controls; **JSON** is always one press away with the same file as text.
   The JSON editor validates as you type against the same shared rules the companion's

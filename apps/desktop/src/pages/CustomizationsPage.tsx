@@ -134,7 +134,6 @@ export default function CustomizationsPage() {
     effectiveKeptFile,
     themePreview,
     themeError,
-    applyThemeFile,
     keepThemeFile,
     clearKeptTheme,
     removeThemeFile,
@@ -1052,14 +1051,6 @@ export default function CustomizationsPage() {
                       </button>
                     </label>
                     <div className="theme-tile__actions">
-                      <Button
-                        variant="ghost"
-                        data-testid="customization-try"
-                        aria-label={`Preview ${theme.label} — 10-second preview`}
-                        onClick={() => applyThemeFile(file)}
-                      >
-                        Try
-                      </Button>
                       <Button
                         variant="ghost"
                         data-testid="customization-edit"

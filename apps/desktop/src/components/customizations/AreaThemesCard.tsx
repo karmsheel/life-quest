@@ -51,7 +51,7 @@ export function AreaThemesCard() {
             return (
               <li
                 key={area.slug}
-                className="area-themes__row"
+                className={`area-themes__row${isViewing ? " area-themes__row--viewing" : ""}`}
                 data-testid={`area-theme-row-${area.slug}`}
               >
                 <div className="area-themes__info">

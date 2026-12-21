@@ -222,7 +222,12 @@ export function layerDomainPicker(
   override?: Partial<DomainPickerChoice> | null,
 ): DomainPickerChoice {
   const mode = override?.mode ?? theme?.mode ?? DEFAULT_DOMAIN_PICKER.mode;
-  const recipe = { ...(theme?.recipe ?? {}), ...(override?.recipe ?? {}) };
+  // When the override explicitly names a mode, start from its own recipe so a
+  // theme's custom or legacy-variant axes do not mask the chosen mode.
+  const recipe =
+    override?.mode !== undefined
+      ? { ...(override.recipe ?? {}) }
+      : { ...(theme?.recipe ?? {}), ...(override?.recipe ?? {}) };
   return Object.keys(recipe).length > 0 ? { mode, recipe } : { mode };
 }
 
@@ -233,12 +238,19 @@ export function layerDomainPicker(
  * needs a mode. This one merges a patch log, so the mode is written only when
  * the operator actually chose one. A bare axis must not pin the lens to life
  * mark and overrule a theme that named another mode.
+ *
+ * When a patch explicitly names a mode (picking a shipped mode or `custom`),
+ * drop stale per-axis overrides from earlier picks so switching modes takes
+ * effect immediately.
  */
 export function mergeDomainPickerOverride(
   current?: Partial<DomainPickerChoice> | null,
   patch?: Partial<DomainPickerChoice> | null,
 ): Partial<DomainPickerChoice> {
-  const recipe = { ...(current?.recipe ?? {}), ...(patch?.recipe ?? {}) };
+  const recipe =
+    patch?.mode !== undefined
+      ? { ...(patch.recipe ?? {}) }
+      : { ...(current?.recipe ?? {}), ...(patch?.recipe ?? {}) };
   const mode = patch?.mode ?? current?.mode;
   const merged: Partial<DomainPickerChoice> = {};
   if (mode !== undefined) merged.mode = mode;
