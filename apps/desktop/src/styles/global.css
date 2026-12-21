@@ -7246,9 +7246,9 @@ a.home-mini-list__link:hover {
   min-width: 0;
 }
 
-/* The title and the delete share the first line: the words take what the icon
-   leaves. The row's two named keys sit on the meta line underneath, so the
-   sentence never competes with a button for its width. */
+/* The title takes the full width of the first line; delete lives in the detail
+   popover opened from the title, and the area picker plus compact action keys
+   sit on the meta line underneath. */
 .home-task-row__head {
   display: flex;
   align-items: flex-start;
@@ -7262,9 +7262,8 @@ a.home-mini-list__link:hover {
   width: auto;
 }
 
-/* The row's two moves, named: "Send to agent" with the bot, then "Mark done"
-   with the tick at the far end. A bare tick read as a form's checkbox, and this
-   row is a card the operator acts on, not a field they fill. */
+/* The row's two moves, right-aligned on the meta line: "Send to" with the bot
+   on its right, then "Mark" with the tick on its right. */
 .home-task-row__done,
 .home-task-row__send {
   display: inline-flex;
@@ -7375,68 +7374,30 @@ a.home-mini-list__link:hover {
   outline-offset: 1px;
 }
 
-/* The row's own area selector: it now sits on the meta line under the words, so
-   it drops the box that used to fight the title for width. It keeps its native
-   arrow — that is the only thing saying the area can be changed from here. */
+/* The row's own area selector: square-cornered, outlined and set on a darker
+   surface than the card so it reads clearly beside the right-aligned keys. */
 .home-task-row__area {
   flex: 0 1 auto;
   min-width: 3.2rem;
   max-width: 6.4rem;
+  height: 1.3rem;
   margin: 0;
-  padding: 0 0.08rem;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: none;
+  padding: 0 0.28rem;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--muted-surface) 60%, var(--background));
   color: var(--muted);
   font: inherit;
   font-size: 0.7rem;
   cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
 }
 
 .home-task-row__area:hover {
   color: var(--fg);
-}
-
-/* The delete keeps the title's trailing edge, quiet until the row is looked at,
-   and takes the destructive ink: it never out-shouts the sentence beside it. */
-.home-task-row__delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 1.3rem;
-  height: 1.3rem;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: none;
-  color: var(--muted);
-  opacity: 0.6;
-  cursor: pointer;
-  transition:
-    color 120ms ease,
-    background 120ms ease,
-    opacity 120ms ease;
-}
-
-.home-task-row:hover .home-task-row__delete,
-.home-task-row__delete:focus-visible {
-  opacity: 1;
-}
-
-.home-task-row__delete:hover {
-  color: var(--destructive);
-  background: var(--bg-fill-tertiary);
-}
-
-.home-task-row__delete:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
-.home-task-row__delete:disabled {
-  cursor: progress;
-  opacity: 0.45;
+  border-color: var(--input);
 }
 
 .home-recurring-row__actions {

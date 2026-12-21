@@ -347,6 +347,14 @@ const bridge: Record<string, unknown> = {
     const run = RUNS[`${String(slug)}::${String(viewId)}`];
     return run ? ok(run) : { ok: false, error: `View not found: ${String(viewId)}` };
   },
+  viewRunSavedWithMeta: (slug: unknown, viewId: unknown) => {
+    const view = [VIEW_WEEKLY, VIEW_SUMMARY].find((v) => v.id === viewId);
+    const run = RUNS[`${String(slug)}::${String(viewId)}`];
+    if (!view || !run) {
+      return { ok: false as const, error: `View not found: ${String(viewId)}` };
+    }
+    return ok({ view, run: { ok: true as const, value: run }, db: DATABASE });
+  },
   dbGet: () => ok(DATABASE),
   kitList: () => ok([]),
   deadlineGetDismissed: () => ok(false),

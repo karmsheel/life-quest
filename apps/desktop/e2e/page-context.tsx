@@ -208,6 +208,8 @@ const bridge: Record<string, unknown> = {
   viewList: () => ok([VIEW_WEEKLY]),
   viewGet: () => ok(VIEW_WEEKLY),
   viewRunSaved: () => ok(RUN),
+  viewRunSavedWithMeta: () =>
+    ok({ view: VIEW_WEEKLY, run: { ok: true as const, value: RUN }, db: DATABASE }),
   dbGet: () => ok(DATABASE),
   decisionList: () => ok([]),
   logList: () => ok([]),

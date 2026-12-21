@@ -2318,9 +2318,11 @@ async function main() {
   );
 
   // ── 26. a row is the sentence, then its decisions ────────────────────────
-  // The title owns the row's width, and the area picker, the hand-over and the
-  // delete share the quiet line under it. Measured on the Life lens, where the
-  // card draws every seeded task: two in Today, one in This week.
+  // The title owns the row's full width (delete lives in the detail popover),
+  // and the outlined square area picker plus the two compact right-aligned keys
+  // ("Send to" + bot, "Mark" + check) share the quiet line under it. No gray
+  // dot is rendered when an area has no custom colour. Measured on the Life
+  // lens, where the card draws every seeded task: two in Today, one in This week.
   step("task-row");
   const rowLayout = await win.webContents.executeJavaScript(
     `(() => {
@@ -2330,41 +2332,54 @@ async function main() {
          const body = row.querySelector('.home-task-row__body');
          const meta = row.querySelector('.home-task-row__meta');
          const area = row.querySelector('.home-task-row__area');
-         const head = row.querySelector('.home-task-row__head');
          const send = row.querySelector('.home-task-row__send');
          const del = row.querySelector('.home-task-row__delete');
          const dot = row.querySelector('.home-task-row__dot');
          const done = row.querySelector('.home-task-row__done');
          const tick = row.querySelector('input.home-task-row__check');
          const name = (title?.textContent || '').trim().slice(0, 32);
-         if (!title || !body || !meta || !area || !head || !send || !del || !done) {
+         if (!title || !body || !meta || !area || !send || !done) {
            return {
              title: name, onMeta: false, titleBelowMeta: false,
              titleSpansBody: false, areaBeforeKeys: false,
-             deleteInHead: false, deleteAtRowEnd: false,
+             noRowDelete: !del,
+             areaOutlinedSquare: false,
              sendBeforeDone: false, keysFlushRight: false,
-             keysOnAreaLine: false,
-             dot: null, tick: Boolean(tick), labels: null,
+             keysOnAreaLine: false, iconsOnRight: false,
+             dot: dot ? getComputedStyle(dot).backgroundColor : null,
+             tick: Boolean(tick), labels: null,
            };
          }
          const t = title.getBoundingClientRect();
          const b = body.getBoundingClientRect();
          const m = meta.getBoundingClientRect();
          const a = area.getBoundingClientRect();
-         const d = del.getBoundingClientRect();
          const s = send.getBoundingClientRect();
          const k = done.getBoundingClientRect();
+         const areaStyle = getComputedStyle(area);
+         const sendSvg = send.querySelector('svg');
+         const doneSvg = done.querySelector('svg');
+         const sendIconRight = Boolean(
+           sendSvg && send.lastElementChild === sendSvg && sendSvg.getBoundingClientRect().left > s.left + s.width / 2,
+         );
+         const doneIconRight = Boolean(
+           doneSvg && done.lastElementChild === doneSvg && doneSvg.getBoundingClientRect().left > k.left + k.width / 2,
+         );
          return {
            title: name,
            onMeta: meta.contains(area) && meta.contains(send) && meta.contains(done),
            titleBelowMeta: t.bottom <= m.top + 1,
-           titleSpansBody: Math.abs(t.width + 0.55 * 16 + d.width - b.width) <= 2,
+           titleSpansBody: Math.abs(t.width - b.width) <= 2,
            areaBeforeKeys: a.right <= s.left + 1,
-           deleteInHead: head.contains(del) && !meta.contains(del) && d.top <= m.top,
-           deleteAtRowEnd: Math.abs(d.right - m.right) <= 2,
+           noRowDelete: !del,
+           areaOutlinedSquare:
+             areaStyle.borderTopWidth !== '0px' &&
+             areaStyle.borderRadius === '0px' &&
+             areaStyle.backgroundColor !== 'rgba(0, 0, 0, 0)',
            sendBeforeDone: s.right <= k.left + 1,
            keysFlushRight: Math.abs(k.right - m.right) <= 2,
            keysOnAreaLine: s.top < a.bottom && s.bottom > a.top && k.top < a.bottom,
+           iconsOnRight: sendIconRight && doneIconRight,
            dot: dot ? getComputedStyle(dot).backgroundColor : null,
            tick: Boolean(tick),
            labels: [
@@ -2384,22 +2399,22 @@ async function main() {
         row.titleBelowMeta &&
         row.titleSpansBody &&
         row.areaBeforeKeys &&
-        row.deleteInHead &&
-        row.deleteAtRowEnd &&
+        row.noRowDelete &&
+        row.areaOutlinedSquare &&
         row.sendBeforeDone &&
         row.keysFlushRight &&
         row.keysOnAreaLine &&
-        row.dot !== null &&
-        row.dot !== "rgba(0, 0, 0, 0)" &&
+        row.iconsOnRight &&
+        row.dot === null &&
         row.tick === false &&
-        JSON.stringify(row.labels) === JSON.stringify(["Send to agent", "Mark done"]),
+        JSON.stringify(row.labels) === JSON.stringify(["Send to", "Mark"]),
     );
   check(
     "a-task-row-reads-title-then-decisions",
     rowsReadTitleFirst,
-    `the card's rows read ${JSON.stringify(rowLayout)}; expected each title to own its line with ` +
-      `only the delete beside it at the row's trailing edge, no checkbox in a leading column, ` +
-      `and the area plus the named keys — Send to agent, then Mark done — on the meta line beneath`,
+    `the card's rows read ${JSON.stringify(rowLayout)}; expected each title to span the full row width ` +
+      `with no inline delete icon, no checkbox in a leading column, no dot on uncolored areas, ` +
+      `an outlined square area picker, and right-aligned keys — Send to (bot on right), then Mark (tick on right)`,
   );
   // The picture of the row: the words on their own line, the three controls on
   // the line under them, in both lanes.

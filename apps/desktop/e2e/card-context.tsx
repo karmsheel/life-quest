@@ -216,6 +216,12 @@ const bridge: Record<string, unknown> = {
     const view = VIEWS.find((entry) => entry.id === viewId);
     return view ? ok(runOf(view)) : { ok: false as const, error: `View not found: ${String(viewId)}` };
   },
+  viewRunSavedWithMeta: (_slug: unknown, viewId: unknown) => {
+    const view = VIEWS.find((entry) => entry.id === viewId);
+    return view
+      ? ok({ view, run: { ok: true as const, value: runOf(view) }, db: DATABASE })
+      : { ok: false as const, error: `View not found: ${String(viewId)}` };
+  },
   dbGet: () => ok(DATABASE),
   decisionList: () => ok([]),
   logList: () => ok([]),
