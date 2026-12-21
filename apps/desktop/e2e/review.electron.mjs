@@ -377,6 +377,7 @@ const SAMPLE = `(() => {
             ),
             label: text(row.querySelector(".review-history__label")),
             status: row.getAttribute("data-status"),
+            progress: text(row.querySelector(".review-history__progress")),
             current: row.getAttribute("aria-current") === "page",
             tooltip: row.getAttribute("title"),
             top: Math.round(rowRect.top),
@@ -571,6 +572,20 @@ const SAMPLE = `(() => {
     })(),
     unlockPresent: Boolean(document.querySelector('[data-testid="review-unlock"]')),
     emptyPresent: Boolean(document.querySelector('[data-testid="review-empty"]')),
+    openDocument: (() => {
+      const el = document.querySelector('[data-testid="review-open-document"]');
+      return el
+        ? {
+            disabled: el.disabled === true,
+            title: el.getAttribute("title"),
+          }
+        : null;
+    })(),
+    workspaceProgress: text(
+      document.querySelector('[data-testid="review-workspace-progress"]'),
+    ),
+    rulesButton: Boolean(document.querySelector('[data-testid="review-rules-button"]')),
+    analyticsLink: Boolean(document.querySelector('[data-testid="review-analytics-link"]')),
     placeholder: text(document.querySelector('[data-testid="review-placeholder"]')),
     // Where the deck sits against the document it maps. Narrow: directly above
     // it, one column gap away. Wide: beside it, one column gap to its left. A
@@ -578,6 +593,7 @@ const SAMPLE = `(() => {
     tabSeat: (() => {
       const deck = document.querySelector('[data-testid="review-checklist"]');
       const sheet =
+        document.querySelector('[data-testid="review-sheet"]') ??
         document.querySelector('[data-testid="review-placeholder"]') ??
         document.querySelector('[data-testid="review-editor"]');
       if (!deck || !sheet) return null;
@@ -655,6 +671,8 @@ const SAMPLE = `(() => {
           };
         })(),
         page: rect(page),
+        sheet: rect(document.querySelector(".review-sheet")),
+        reviewLayout: layoutEl ? layoutEl.getAttribute("data-review-layout") : null,
         // The period index beside the page: its own column, in the page's row.
         index: rect(document.querySelector('[data-testid="review-history"]')),
         // The document's own column and the deck: wide draws them side by side,
@@ -1119,6 +1137,18 @@ function layoutReport(layout) {
     pageWidth: page ? page.width : null,
     pageTop: page ? page.top : null,
     pageMaxWidth: layout?.pageMaxWidth ?? null,
+    reviewLayout: layout?.reviewLayout ?? null,
+    sheetLeft: layout?.sheet ? layout.sheet.left : null,
+    sheetRight: layout?.sheet ? layout.sheet.left + layout.sheet.width : null,
+    sheetTop: layout?.sheet ? layout.sheet.top : null,
+    sheetWidth: layout?.sheet ? layout.sheet.width : null,
+    sheetLeftEdge: layout?.sheet ? layout.sheet.left : null,
+    workLeft: layout?.work ? layout.work.left : null,
+    workRight: layout?.work ? layout.work.left + layout.work.width : null,
+    workWidth: layout?.work ? layout.work.width : null,
+    deckLeft: layout?.deck ? layout.deck.left : null,
+    deckRight: layout?.deck ? layout.deck.left + layout.deck.width : null,
+    deckWidth: layout?.deck ? layout.deck.width : null,
     // The period index beside the page, and the gap between the two.
     indexLeft: layout?.index ? layout.index.left : null,
     indexRight: layout?.index ? layout.index.left + layout.index.width : null,
@@ -1259,18 +1289,23 @@ function assertTwoColumn(layout, when, { spareFloor = 0 } = {}) {
       `${when}: the index ends ${report.indexGap}px from the column — it is not a column of its own`,
     );
   }
-  // Every part of the page rides the column: a centred title over a body run
-  // from the leading edge would be a page divided against itself.
+  // Every part of the document rides the square sheet's reading column: the
+  // editor, the actions and the notes share the sheet's leading edge. The
+  // workspace header is a full-width bar in split-ledger, so only the focused
+  // ribbon's centred header is expected to share the column's edge.
+  const columnLeft = report.sheetLeft ?? report.pageLeft;
   for (const [part, left] of [
-    ["header", report.headerLeft],
+    ...(report.reviewLayout === "focused-ribbon"
+      ? [["header", report.headerLeft]]
+      : []),
     ["editor", report.editorLeft],
     ["actions", report.actionsLeft],
     ["daily notes", report.notesLeft],
   ]) {
     if (left === null) continue;
-    if (Math.abs(left - report.pageLeft) > 1) {
+    if (Math.abs(left - columnLeft) > 1) {
       failure(
-        `${when}: the ${part} starts at ${left}, ${left - report.pageLeft}px off the column's ${report.pageLeft}`,
+        `${when}: the ${part} starts at ${left}, ${left - columnLeft}px off the column's ${columnLeft}`,
       );
     }
   }
@@ -1382,9 +1417,12 @@ function assertColumn(layout, when) {
       );
     }
   } else if (innerWidth !== null && innerWidth > 0) {
-    if (Math.abs(report.indexWidth - report.pageWidth) > 3) {
+    if (
+      report.indexWidth !== null &&
+      report.indexWidth > Math.max(report.sheetWidth ?? report.pageWidth ?? 0, innerWidth) + 1
+    ) {
       failure(
-        `${when}: the stacked index is ${report.indexWidth}px wide beside a ${report.pageWidth}px column — it is not the same column`,
+        `${when}: the stacked index is ${report.indexWidth}px wide inside a ${innerWidth}px column — it overflows the page`,
       );
     }
   }
@@ -1399,18 +1437,23 @@ function assertColumn(layout, when) {
       );
     }
   }
-  // Every part of the page rides the column: a centred title over a body run
-  // from the leading edge would be a page divided against itself.
+  // Every part of the document rides the square sheet's reading column: the
+  // editor, the actions and the notes share the sheet's leading edge. The
+  // workspace header is a full-width bar in split-ledger, so only the focused
+  // ribbon's centred header is expected to share the column's edge.
+  const columnLeft = report.sheetLeft ?? report.pageLeft;
   for (const [part, left] of [
-    ["header", report.headerLeft],
+    ...(report.reviewLayout === "focused-ribbon"
+      ? [["header", report.headerLeft]]
+      : []),
     ["editor", report.editorLeft],
     ["actions", report.actionsLeft],
     ["daily notes", report.notesLeft],
   ]) {
     if (left === null) continue;
-    if (Math.abs(left - report.pageLeft) > 1) {
+    if (Math.abs(left - columnLeft) > 1) {
       failure(
-        `${when}: the ${part} starts at ${left}, ${left - report.pageLeft}px off the column's ${report.pageLeft}`,
+        `${when}: the ${part} starts at ${left}, ${left - columnLeft}px off the column's ${columnLeft}`,
       );
     }
   }
@@ -1446,40 +1489,32 @@ function assertColumn(layout, when) {
 function assertDeckRail(layout, when) {
   const work = layout?.work ?? null;
   const deck = layout?.deck ?? null;
-  const content = layout?.content ?? null;
-  if (!work || !deck) {
-    failure(`${when}: the document column or the review deck could not be read`);
+  const page = layout?.page ?? null;
+  if (!work || !deck || !page) {
+    failure(`${when}: the document column, ledger or page could not be read`);
     return null;
   }
-  if (work.width > READING_MEASURE + 1) {
+  if (work.width > 56 * 16 + 1) {
     failure(
-      `${when}: the document is ${work.width}px wide, past its ${READING_MEASURE}px measure beside the deck`,
+      `${when}: the main pane is ${work.width}px wide, past its 56rem measure`,
     );
   }
-  if (deck.width < 300 || deck.width > 380) {
-    failure(`${when}: the deck is ${deck.width}px wide — not the ~21rem rail the wide page is drawn for`);
+  if (deck.width < 280 || deck.width > 296) {
+    failure(`${when}: the ledger is ${deck.width}px wide — not the 18rem pane it is drawn for`);
   }
-  const gap = Math.round(deck.left - (work.left + work.width));
-  if (gap < 15) {
+  const pageRight = page.left + page.width;
+  if (Math.abs(deck.left + deck.width - pageRight) > 2) {
+    failure(`${when}: the ledger ends at ${deck.left + deck.width}, not pinned to the page's right edge ${pageRight}`);
+  }
+  // The sheet centres in the main pane, leaving the same quiet mat either side.
+  const before = work.left - page.left;
+  const after = deck.left - (work.left + work.width);
+  if (Math.abs(before - after) > 2) {
     failure(
-      `${when}: the deck starts ${gap}px after the document's edge — it is not a rail beside it`,
+      `${when}: the document is not centred in the main pane — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
     );
   }
-  // The pair fills the PAGE's column: the document starts on its leading edge and
-  // the deck ends on its trailing edge, with the stylesheet's gap between them.
-  // Measuring against the whole sheet would count the period index as empty page
-  // — it sits in its own column to the left of this one.
-  const page = layout?.page ?? null;
-  if (page) {
-    const before = work.left - page.left;
-    const after = page.left + page.width - (deck.left + deck.width);
-    if (Math.abs(before - after) > 2) {
-      failure(
-        `${when}: the document-and-deck pair does not fill the page column — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
-      );
-    }
-  }
-  return { workWidth: work.width, deckWidth: deck.width, gap };
+  return { workWidth: work.width, deckWidth: deck.width, before, after };
 }
 
 function assertStacked(layout, when) {
@@ -1850,10 +1885,13 @@ async function main() {
   if (!headerParts.page || !headerParts.block) {
     failure("the header's column or period block could not be measured");
   } else {
-    const pageCentre = (headerParts.page.left + headerParts.page.right) / 2;
-    const blockCentre = (headerParts.block.left + headerParts.block.right) / 2;
-    if (Math.abs(blockCentre - pageCentre) > 2) {
-      failure(`the period block is not centred over the column: ${blockCentre} vs ${pageCentre}`);
+    // The workspace bar leads with the period (title + calendar), right-pinned
+    // controls trail.
+    const block = headerParts.block;
+    if (block.left < headerParts.page.left - 1 || block.left > headerParts.page.left + 80) {
+      failure(
+        `the period block is not on the workspace bar's leading side: block starts ${block.left}, page starts ${headerParts.page.left}`,
+      );
     }
   }
   // ── the period index beside the page ──────────────────────────────────────
@@ -1898,7 +1936,20 @@ async function main() {
     if (index.rows.some((row) => !row.label)) {
       failure("an index row has no period label");
     }
-    if (index.pageLeft !== null && index.right >= index.pageLeft) {
+    // The half-finished week is a draft dot, not a false green tick: one area
+    // done out of five must carry the compact 1/5 progress label.
+    const currentRow = index.rows.find((row) => row.current) ?? null;
+    if (currentRow && currentRow.status === "done") {
+      failure(
+        `the open week is ticked done in Past reviews although only the fixture area is complete (status ${JSON.stringify(currentRow.status)})`,
+      );
+    }
+    if (currentRow && currentRow.status === "draft" && currentRow.progress !== `1/${TOTAL_AREAS}`) {
+      failure(
+        `the open week's Past reviews row reads progress ${JSON.stringify(currentRow.progress)}, expected 1/${TOTAL_AREAS}`,
+      );
+    }
+    if (index.pageLeft !== null && index.right > index.pageLeft + 1) {
       failure(
         `the index runs into the reading column: it ends at ${index.right}, the column starts at ${index.pageLeft}`,
       );
@@ -2053,6 +2104,7 @@ async function main() {
   checks.centering = assertColumn(opened.layout, "at the default window");
   await shot(win, "review-document.png");
   await shot(win, "review-deck.png");
+  await shot(win, "review-split-ledger.png");
 
   // ── 1b. the page's name is its corner mark ───────────────────────────────
   // `Review / Weekly` stands in the sheet's own top-leading corner, the same
@@ -2322,10 +2374,21 @@ async function main() {
         `on a wide monitor the reading column is off the centre of its room (${pageCentre} vs ${gutterLayout.innerCentre})`,
       );
     }
-    // With the room, the measure opens to 80rem beside the sidebar.
-    if (!((gutterLayout.pageWidth ?? 0) > READING_MEASURE)) {
+    // On a wide monitor the square sheet keeps its 52rem document measure and
+    // sits centred with a generous quiet mat in the main pane.
+    const sheetWidth = gutterLayout.sheetWidth ?? gutterLayout.pageWidth ?? 0;
+    if (sheetWidth > 52 * 16 + 1) {
       failure(
-        `on a wide monitor the reading column is ${gutterLayout.pageWidth}px — it did not open past its ${READING_MEASURE}px measure`,
+        `on a wide monitor the sheet is ${sheetWidth}px wide — past its 52rem document measure`,
+      );
+    }
+    const workLeft = gutterLayout.workLeft ?? 0;
+    const workRight = gutterLayout.workRight ?? 0;
+    const before = workLeft - (gutterLayout.pageLeft ?? 0);
+    const after = (gutterLayout.deckLeft ?? 0) - workRight;
+    if (Math.abs(before - after) > 2) {
+      failure(
+        `on a wide monitor the document is not centred in its pane — ${Math.round(before)}px before it, ${Math.round(after)}px after it`,
       );
     }
   }
@@ -2368,6 +2431,102 @@ async function main() {
     "the default window back",
   );
   await frames(win);
+
+  // ── 3b. an empty Overall page gates Write it myself and still shows rules ──
+  // On a week with no notebook the Overall page is empty and every area is
+  // missing, so the Overall lock gate must disable Write it myself (and its
+  // handler must return early even if the button were forced). The standing
+  // rules stay reachable from the workspace bar before a review exists.
+  {
+    const blankWeek = shiftWeeks(String(opened.periodData), -12);
+    await setHarness(
+      win,
+      `window.reviewRigDropOverall("weekly", ${JSON.stringify(blankWeek)})`,
+    );
+    await setHarness(
+      win,
+      `window.reviewRigGoto(${JSON.stringify(`/review/weekly?period=${blankWeek}&scope=overall`)})`,
+    );
+    await waitFor(
+      win,
+      `(document.querySelector('[data-testid="review-period"]')?.dataset.period ?? "") === ${JSON.stringify(blankWeek)} && Boolean(document.querySelector('[data-testid="review-empty"]'))`,
+      "the blank earlier week's Overall page",
+    );
+    await frames(win);
+    const blank = await sample(win);
+    checks.blankOverall = blank;
+    if (!blank.openDocument) {
+      failure("the empty Overall page did not offer Write it myself");
+    } else {
+      if (!blank.openDocument.disabled) {
+        failure("Write it myself is enabled on a gated Overall page");
+      }
+      if (blank.openDocument.title !== "Complete all the area reviews to unlock the overall review.") {
+        failure(
+          `Write it myself's gate tooltip reads ${JSON.stringify(blank.openDocument.title)}`,
+        );
+      }
+    }
+    if (!blank.rulesButton) failure("the workspace bar is missing its Rules control");
+    if (!blank.analyticsLink) failure("the workspace bar is missing its Analytics link");
+    // Force-click past the disabled attribute to prove the handler's own guard.
+    const callsBefore = await setHarness(win, "window.reviewRigCalls ?? []");
+    await win.webContents.executeJavaScript(`(() => {
+      const b = document.querySelector('[data-testid="review-open-document"]');
+      if (!b) return false;
+      b.disabled = false;
+      b.click();
+      return true;
+    })()`);
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    const callsAfter = await setHarness(win, "window.reviewRigCalls ?? []");
+    const ensureCalls = callsAfter
+      .slice(callsBefore.length)
+      .filter((call) => String(call).startsWith(`reviewPageEnsure:weekly:${blankWeek}:overall`));
+    if (ensureCalls.length > 0) {
+      failure(`the gated Write it myself handler still ensured the Overall page (${ensureCalls.join(", ")})`);
+    }
+    // Rules are inspectable and editable before a review has started.
+    const skillTogglePresent = await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="review-skill-toggle"]'))`,
+    );
+    if (!skillTogglePresent) {
+      failure("the empty review page has no Review rules toggle");
+    }
+    await click(win, '[data-testid="review-rules-button"]');
+    let editorOpen = false;
+    try {
+      await waitFor(
+        win,
+        `Boolean(document.querySelector('[data-testid="review-skill-editor"]'))`,
+        "the review rules editor on the empty page",
+        5000,
+      );
+      editorOpen = true;
+    } catch {
+      editorOpen = false;
+    }
+    const savePresent = await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="review-skill-save"]'))`,
+    );
+    checks.emptyRulesOpen = { editorOpen, savePresent };
+    if (!editorOpen || !savePresent) {
+      failure("review rules could not be opened and edited on the empty review page");
+    }
+    await click(win, '[data-testid="review-rules-button"]');
+    await frames(win);
+    // Back to the open week's Overall page for the rest of the run.
+    await setHarness(
+      win,
+      `window.reviewRigGoto(${JSON.stringify(`/review/weekly?period=${opened.periodData}&scope=overall`)})`,
+    );
+    await waitFor(
+      win,
+      `(document.querySelector('[data-testid="review-period"]')?.dataset.period ?? "") === ${JSON.stringify(opened.periodData)} && Boolean(document.querySelector('[data-testid="review-editor"]'))`,
+      "the open week's Overall page after the blank-week leg",
+    );
+    await frames(win);
+  }
 
   // ── 4. a blank line the operator typed reaches the file ──────────────────
   // Edited at the paragraph BELOW the blank line, so the write is caused by a
@@ -2946,6 +3105,19 @@ async function main() {
   const allDone = await sample(win);
   checks.allDone = allDone;
   checks.allDoneRail = railState(allDone);
+  // Every area is done, but the Overall page has not been marked complete or
+  // locked yet: the Past reviews row must remain a draft carrying 5/5.
+  {
+    const currentRow = (allDone.index?.rows ?? []).find((row) => row.current) ?? null;
+    if (currentRow && currentRow.status === "done") {
+      failure("Past reviews ticked the week done before the Overall review was completed");
+    }
+    if (currentRow && currentRow.status === "draft" && currentRow.progress !== `${TOTAL_AREAS}/${TOTAL_AREAS}`) {
+      failure(
+        `the all-areas-done Past reviews row reads progress ${JSON.stringify(currentRow.progress)}, expected ${TOTAL_AREAS}/${TOTAL_AREAS}`,
+      );
+    }
+  }
   if (!/Every area is reviewed/.test(String(allDone.progress))) {
     failure(`every area is done but the progress reads ${JSON.stringify(allDone.progress)}`);
   }
@@ -4170,9 +4342,95 @@ async function main() {
     if (crowdedTabs.drowned) {
       failure("a review card ran past the deck's own right edge");
     }
-    if (!crowdedTabs.truncated) {
+    // The ledger column ellipsises a long area name inside its 18rem pane.
+    // The flush ribbon is one horizontally scrollable row, so its long names
+    // are meant to scroll rather than truncate.
+    if (crowdedTabs.rows > 1 && !crowdedTabs.truncated) {
       failure("a long area name did not truncate inside its card");
     }
+    if (crowdedTabs.rows === 1 && crowdedTabs.overlaps > 0) {
+      failure("the crowded ribbon's tabs overlap instead of sitting in one scrollable row");
+    }
+  }
+
+  // ── 17. Focused Ribbon: the theme's second review layout ─────────────────
+  // The operator's `chrome.reviewLayout` override is the same store
+  // Customizations → Review layout writes; setting it and reloading proves
+  // the choice paints the alternate reading column and flush ribbon.
+  {
+    await win.webContents.executeJavaScript(
+      `localStorage.setItem("lifequest-chrome-override", JSON.stringify({ reviewLayout: "focused-ribbon" }))`,
+    );
+    await win.loadURL(`${url}?v=${Date.now()}-focused`);
+    await waitFor(win, "Boolean(window.reviewRigReady)", "the focused ribbon render");
+    await foldDock(win);
+    await waitFor(
+      win,
+      `(document.querySelector(".shell__content")?.clientWidth ?? 0) > 1050`,
+      "the focused sheet to take the window",
+    );
+    await frames(win);
+    await frames(win);
+    const focused = await sample(win);
+    checks.focusedRibbon = focused;
+    if (focused.layout?.reviewLayout !== "focused-ribbon") {
+      failure(`the focused render published reviewLayout=${JSON.stringify(focused.layout?.reviewLayout)}`);
+    }
+    if (focused.railPresent !== true) {
+      failure("the focused ribbon did not draw its review checklist ribbon");
+    }
+    if (!focused.rulesButton || !focused.analyticsLink) {
+      failure("the focused ribbon workspace bar is missing Rules or Analytics");
+    }
+    if (!String(focused.workspaceProgress ?? "").includes(`1 / ${TOTAL_AREAS} areas complete`)) {
+      failure(
+        `the focused workspace summary reads ${JSON.stringify(focused.workspaceProgress)}, expected 1 / ${TOTAL_AREAS} areas complete`,
+      );
+    }
+    if (!String(focused.tabRow?.count ?? 0) || focused.tabRow.rows !== 1 || focused.tabRow.overlaps > 0) {
+      failure(
+        `the focused ribbon tabs are not one clean row: ${JSON.stringify(focused.tabRow)}`,
+      );
+    }
+    if (!focused.tabSeat || Math.abs(focused.tabSeat.gap) > 2 || focused.tabSeat.overlap) {
+      failure(
+        `the focused ribbon is not seated flush atop the sheet: ${JSON.stringify(focused.tabSeat)}`,
+      );
+    }
+    if ((focused.layout?.sheetWidth ?? 0) > 58 * 16 + 1) {
+      failure(
+        `the focused reading column is ${focused.layout?.sheetWidth}px wide, past its 58rem measure`,
+      );
+    }
+    const focusedReport = layoutReport(focused.layout);
+    if (focusedReport.pageLeft !== null && focusedReport.pageRight !== null && focusedReport.innerCentre !== null) {
+      const centre = (focusedReport.pageLeft + focusedReport.pageRight) / 2;
+      if (Math.abs(centre - focusedReport.innerCentre) > 2) {
+        failure(
+          `the focused reading column is off the room's centre (${centre} vs ${focusedReport.innerCentre})`,
+        );
+      }
+    }
+    const topbarDetails = await win.webContents.executeJavaScript(`(() => {
+      const bar = document.querySelector(".review-sheet__topbar");
+      if (!bar) return null;
+      return {
+        present: true,
+        scopeName: (bar.querySelector(".review-sheet__scope-name")?.textContent ?? "").trim(),
+        hasStart: Boolean(bar.querySelector('[data-testid="review-start"]')),
+        hasMarkDone: Boolean(bar.querySelector('[data-testid="review-mark-done"]')),
+        hasNext: Boolean(bar.querySelector(".review-sheet__next")),
+      };
+    })()`);
+    checks.focusedTopbar = topbarDetails;
+    if (!topbarDetails?.present || !topbarDetails.scopeName || !topbarDetails.hasStart || !topbarDetails.hasMarkDone || !topbarDetails.hasNext) {
+      failure(`the focused sheet's contextual top bar is incomplete: ${JSON.stringify(topbarDetails)}`);
+    }
+    await shot(win, "review-focused-ribbon.png");
+    // Return the profile to the default layout so later runs start clean.
+    await win.webContents.executeJavaScript(
+      `localStorage.removeItem("lifequest-chrome-override")`,
+    );
   }
 
   const report = {

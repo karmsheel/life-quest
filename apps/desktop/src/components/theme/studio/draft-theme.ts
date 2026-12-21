@@ -71,11 +71,18 @@ export function withChromePatch(
       );
       continue;
     }
+    if (component === "reviewLayout") {
+      chrome.reviewLayout = values;
+      continue;
+    }
     const base =
       (chrome[component] as Record<string, unknown> | undefined) ??
       ({
-        ...resolved[component as keyof ThemeChrome],
-      } as unknown as Record<string, unknown>);
+        ...(resolved[component as keyof ThemeChrome] as unknown as Record<
+          string,
+          unknown
+        >),
+      } as Record<string, unknown>);
     chrome[component] = { ...base, ...(values as Record<string, unknown>) };
   }
   return { ...theme, chrome: chrome as Partial<ThemeChrome> };

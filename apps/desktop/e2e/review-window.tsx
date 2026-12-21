@@ -393,6 +393,7 @@ const bridge: Record<string, unknown> = {
   // function, leaving the harness never ready.
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
+  themeSyncLive: () => Promise.resolve(ok(null)),
   onThemesChanged: () => () => {},
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),

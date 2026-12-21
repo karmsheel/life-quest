@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Link,
   Navigate,
   useLocation,
   useNavigate,
@@ -37,6 +38,7 @@ import { ReviewHistory, type ReviewHistoryRow } from "@/components/reviews/Revie
 import { ReviewPeriodPicker } from "@/components/reviews/ReviewPeriodPicker";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { useShelfGeometry } from "@/components/shell/useShelfGeometry";
+import { useTheme } from "@/components/theme/ThemeProvider";
 import type { EyebrowPage } from "@/components/shell/wing-eyebrow";
 
 const VALID_CADENCES: ReviewCadence[] = [
@@ -65,18 +67,41 @@ function statusLabel(status: PageStatus): string {
 }
 
 /**
- * One period's row in the history index: done when every page that period has
- * is complete, in progress once any page was opened or finished, not started
- * when the notebook holds no prose — the same three words the checklist uses.
+ * One period's row in the history index. On daily, done means the overall
+ * page is done (or the notebook is locked). On every multi-area cadence, done
+ * means the notebook is locked or the overall page itself is done — a
+ * half-finished week is never a tick just because the pages that happen to
+ * exist are done. Draft rows also carry how many live areas are done.
  */
-function indexStatus(entry: ReviewIndexEntry): ReviewHistoryRow["status"] {
+function indexStatus(
+  entry: ReviewIndexEntry,
+  liveAreaSlugs: readonly string[],
+): { status: ReviewHistoryRow["status"]; progress?: ReviewHistoryRow["progress"] } {
   const pages = Object.values(entry.scopes);
-  if (pages.length === 0) return "missing";
-  if (pages.every((page) => page.status === "done")) return "done";
-  if (pages.some((page) => page.status === "done" || page.status === "draft")) {
-    return "draft";
+  if (pages.length === 0) return { status: "missing" };
+  const overall = entry.scopes.overall?.status;
+  if (entry.cadence === "daily") {
+    if (entry.locked || overall === "done") return { status: "done" };
+    return {
+      status: pages.some((page) => page.status === "draft" || page.status === "done")
+        ? "draft"
+        : "missing",
+    };
   }
-  return "missing";
+  if (entry.locked || overall === "done") return { status: "done" };
+  if (pages.some((page) => page.status === "done" || page.status === "draft")) {
+    if (liveAreaSlugs.length > 0) {
+      const done = liveAreaSlugs.filter(
+        (slug) => entry.scopes[slug]?.status === "done",
+      ).length;
+      return {
+        status: "draft",
+        progress: { done, total: liveAreaSlugs.length },
+      };
+    }
+    return { status: "draft" };
+  }
+  return { status: "missing" };
 }
 
 /**
@@ -172,6 +197,8 @@ function ReviewPageFor() {
   const { snapshot, refresh, setActiveSlug } = useVault();
   const lens = useDomainLens();
   const chatDock = useChatDock();
+  const { chrome } = useTheme();
+  const reviewLayout = chrome.reviewLayout;
 
   const weekStartDay = snapshot?.settings.weekStartDay ?? "monday";
 
@@ -199,6 +226,9 @@ function ReviewPageFor() {
   const [conflict, setConflict] = useState(false);
   /** The history index beside the page: open until the operator folds it. */
   const [historyOpen, setHistoryOpen] = useState(true);
+  /** The split-ledger sheet's view: the review page or this period's notes. */
+  const [noteView, setNoteView] = useState<"review" | "notes">("review");
+  const [dailyNoteCount, setDailyNoteCount] = useState<number | null>(null);
   /** The page root, where the measured mini-sidebar offsets are written. */
   const rootRef = useRef<HTMLDivElement | null>(null);
   /** The rail-side tab that reopens the index when its column is folded. */
@@ -818,8 +848,31 @@ function ReviewPageFor() {
     [cadence, period, reloadPage],
   );
 
+  const pageReady = loadedKey === pageKey(period, activeScope);
+  const locked = notebook?.locked === true || page?.locked === true;
+  const areaStatus = useCallback(
+    (scope: string): PageStatus =>
+      (notebook?.pages.find((row) => row.scope === scope)?.status as
+        | PageStatus
+        | undefined) ?? "missing",
+    [notebook],
+  );
+
+  // The life review is gated on the areas: every live area's page has to be
+  // marked complete before the Overall page may start or be marked complete. A
+  // period with no notebook has nothing done, so it gates too. No live areas
+  // means there is nothing to gate behind.
+  const allAreasDone =
+    liveAreas.length === 0 ||
+    liveAreas.every((area) => areaStatus(area.slug) === "done");
+  /** The Overall page's own start/mark-done gate, whichever tab is selected. */
+  const overallGated = !isDaily && !allAreasDone;
+  const lifeReviewGated = overallGated && activeScope === "overall";
+  const lifeReviewGateHint =
+    "Complete all the area reviews to unlock the overall review.";
+
   const onOpenDocument = useCallback(async () => {
-    if (!snapshot) return;
+    if (!snapshot || lifeReviewGated) return;
     setBusy(true);
     setError(null);
     try {
@@ -829,7 +882,7 @@ function ReviewPageFor() {
     } finally {
       setBusy(false);
     }
-  }, [activeScope, ensurePage, snapshot]);
+  }, [activeScope, ensurePage, lifeReviewGated, snapshot]);
 
   /**
    * Start one page's interview: create the page, run its figures, then ask for
@@ -1023,13 +1076,19 @@ function ReviewPageFor() {
    */
   const historyRows = useMemo<ReviewHistoryRow[]>(() => {
     if (!snapshot) return [];
+    const liveAreaSlugs = liveAreas.map((area) => area.slug);
     const rows = new Map<string, ReviewHistoryRow>([
       [basePeriod, { period: basePeriod, status: "missing" }],
     ]);
     for (const entry of snapshot.reviews) {
       if (entry.cadence !== cadence) continue;
       if (entry.period > basePeriod) continue;
-      rows.set(entry.period, { period: entry.period, status: indexStatus(entry) });
+      const state = indexStatus(entry, liveAreaSlugs);
+      rows.set(entry.period, {
+        period: entry.period,
+        status: state.status,
+        ...(state.progress ? { progress: state.progress } : {}),
+      });
     }
     // The period in view always has a row, and it is read from the notebook in
     // hand: the snapshot was taken before this page opened it, and the notebook
@@ -1039,23 +1098,44 @@ function ReviewPageFor() {
     // where it belongs in the list rather than vanishing from it.
     if (notebook) {
       const pages = notebook.pages;
-      const status: ReviewHistoryRow["status"] =
-        pages.length === 0
-          ? "missing"
-          : pages.every((page) => page.status === "done")
-            ? "done"
-            : "draft";
+      const summaries = new Map(pages.map((page) => [page.scope, page]));
+      const overall = summaries.get("overall")?.status;
+      let status: ReviewHistoryRow["status"] = "missing";
+      let progress: ReviewHistoryRow["progress"] | undefined;
+      if (pages.length > 0) {
+        if (cadence === "daily") {
+          status = notebook.locked || overall === "done" ? "done" : "draft";
+        } else if (notebook.locked || overall === "done") {
+          status = "done";
+        } else if (
+          pages.some((page) => page.status === "draft" || page.status === "done")
+        ) {
+          status = "draft";
+          if (liveAreaSlugs.length > 0) {
+            const done = liveAreaSlugs.filter(
+              (slug) => summaries.get(slug)?.status === "done",
+            ).length;
+            progress = { done, total: liveAreaSlugs.length };
+          }
+        }
+      }
       const existing = rows.get(period);
       if (existing) {
         existing.status = status;
+        if (progress) existing.progress = progress;
+        else delete existing.progress;
       } else if (!rows.has(period)) {
-        rows.set(period, { period, status });
+        rows.set(period, {
+          period,
+          status,
+          ...(progress ? { progress } : {}),
+        });
       }
     }
     return [...rows.values()].sort((a, b) =>
       a.period < b.period ? 1 : a.period > b.period ? -1 : 0,
     );
-  }, [basePeriod, cadence, notebook, period, snapshot]);
+  }, [basePeriod, cadence, liveAreas, notebook, period, snapshot]);
 
   // A `?scope=` and/or `?period=` on the URL is how an external link addresses
   // a page: the scope selects a page, the period selects which review. Both are
@@ -1115,6 +1195,40 @@ function ReviewPageFor() {
 
   const cadenceLabel = cadence.charAt(0).toUpperCase() + cadence.slice(1);
 
+  // The split-ledger sheet's notes count: read the period's journal window so
+  // the Review | Daily notes switch can name how many days it holds, on every
+  // scope and cadence.
+  useEffect(() => {
+    const bounds = periodBounds(cadence, period, weekStartDay);
+    if (!bounds.ok) {
+      setDailyNoteCount(null);
+      return;
+    }
+    let cancelled = false;
+    void api()
+      .dailyNoteWindow(bounds.value.start, bounds.value.end)
+      .then((result) => {
+        if (cancelled) return;
+        setDailyNoteCount(result.ok ? result.value.length : null);
+      })
+      .catch(() => {
+        if (!cancelled) setDailyNoteCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cadence, period, weekStartDay]);
+
+  useEffect(() => {
+    setNoteView("review");
+  }, [activeScope, cadence, period]);
+
+  const toggleSkill = useCallback(() => {
+    const next = !skillOpen;
+    setSkillOpen(next);
+    if (next && !skill) void loadSkill();
+  }, [loadSkill, skill, skillOpen]);
+
   /** The tab row: Overall first, then each live area, in the vault's order. */
   const tabs = useMemo(() => {
     if (isDaily) return [] as Array<{
@@ -1142,29 +1256,6 @@ function ReviewPageFor() {
     }
     return rows;
   }, [isDaily, liveAreas, notebook]);
-
-  const pageReady = loadedKey === pageKey(period, activeScope);
-  const locked = notebook?.locked === true || page?.locked === true;
-  const areaStatus = useCallback(
-    (scope: string): PageStatus =>
-      (notebook?.pages.find((row) => row.scope === scope)?.status as
-        | PageStatus
-        | undefined) ?? "missing",
-    [notebook],
-  );
-
-  // The life review is gated on the areas: every live area's page has to be
-  // marked complete before the Overall page may start or be marked complete. A
-  // period with no notebook has nothing done, so it gates too. No live areas
-  // means there is nothing to gate behind.
-  const allAreasDone =
-    liveAreas.length === 0 ||
-    liveAreas.every((area) => areaStatus(area.slug) === "done");
-  /** The Overall page's own start/mark-done gate, whichever tab is selected. */
-  const overallGated = !isDaily && !allAreasDone;
-  const lifeReviewGated = overallGated && activeScope === "overall";
-  const lifeReviewGateHint =
-    "Complete all the area reviews to unlock the overall review.";
 
   const pageMissing = page === null || page.status === "missing";
   const showEditor = !loading && pageReady && notebook !== null && !pageMissing;
@@ -1279,6 +1370,126 @@ function ReviewPageFor() {
           ? "Saved"
           : "No review for this period yet";
 
+  const areaTabRows = tabs.filter((tab) => tab.scope !== "overall");
+  const doneAreasCount = areaTabRows.filter((tab) => tab.status === "done").length;
+  const totalAreas = isDaily ? 0 : liveAreas.length;
+  const activeTabLabel = tabs.find((tab) => tab.scope === activeScope)?.label;
+  const activeScopeTitle = isDaily
+    ? "Daily review"
+    : activeScope === "overall"
+      ? "Overall life review"
+      : (activeDomainName ?? activeTabLabel ?? "Area");
+  const activeScopeStatus: PageStatus = page
+    ? page.status === "missing"
+      ? "missing"
+      : page.status
+    : areaStatus(activeScope);
+  const scopeStatusText = locked ? "Locked" : statusLabel(activeScopeStatus);
+  const nextUnreviewedArea =
+    liveAreas.find((area) => areaStatus(area.slug) !== "done") ?? null;
+  const nextAreaLabel = nextUnreviewedArea
+    ? (snapshot?.domains.find((domain) => domain.slug === nextUnreviewedArea.slug)
+        ?.meta.name ?? nextUnreviewedArea.meta.name)
+    : null;
+  const splitLedger = reviewLayout === "split-ledger";
+  const showNotesInSheet = splitLedger && noteView === "notes";
+
+  const renderScopeSwitch = () => (
+    <div
+      className="review-sheet__views"
+      role="group"
+      aria-label="Review sheet view"
+    >
+      <button
+        type="button"
+        className={`review-sheet__view${noteView === "review" ? " is-active" : ""}`}
+        data-testid="review-view-review"
+        aria-pressed={noteView === "review"}
+        onClick={() => setNoteView("review")}
+      >
+        Review
+      </button>
+      <button
+        type="button"
+        className={`review-sheet__view${noteView === "notes" ? " is-active" : ""}`}
+        data-testid="review-view-notes"
+        aria-pressed={noteView === "notes"}
+        onClick={() => {
+          void flush();
+          setNoteView("notes");
+        }}
+      >
+        Daily notes{dailyNoteCount !== null ? ` (${dailyNoteCount})` : ""}
+      </button>
+    </div>
+  );
+
+  const renderActions = (includeOpenDocument: boolean) => (
+    <>
+      {includeOpenDocument ? (
+        <Button
+          variant="outline"
+          data-testid="review-open-document"
+          onClick={onOpenDocument}
+          disabled={busy || lifeReviewGated}
+          title={lifeReviewGated ? lifeReviewGateHint : undefined}
+        >
+          Write it myself
+        </Button>
+      ) : null}
+      {showEmpty ? (
+        <Button
+          variant="primary"
+          data-testid="review-start"
+          onClick={startFromEmpty}
+          disabled={busy || lifeReviewGated}
+          title={lifeReviewGated ? lifeReviewGateHint : undefined}
+        >
+          {busy ? "Starting…" : emptyStartLabel}
+        </Button>
+      ) : (
+        <>
+          {locked || page?.status === "done" ? null : (
+            <Button
+              variant="primary"
+              data-testid="review-start"
+              onClick={() => void runStart(activeScope)}
+              disabled={busy || lifeReviewGated}
+              title={lifeReviewGated ? lifeReviewGateHint : undefined}
+            >
+              {busy
+                ? "Starting…"
+                : page?.status === "draft"
+                  ? "Continue review"
+                  : "Start review"}
+            </Button>
+          )}
+          {locked ? null : (
+            <Button
+              variant="outline"
+              data-testid="review-mark-done"
+              onClick={onMarkDone}
+              disabled={busy || page?.status === "done" || lifeReviewGated}
+              title={lifeReviewGated ? lifeReviewGateHint : undefined}
+            >
+              {markDoneLabel}
+            </Button>
+          )}
+          {locked ? (
+            <Button
+              variant="outline"
+              data-testid="review-unlock"
+              onClick={onUnlock}
+              disabled={busy}
+            >
+              Unlock
+            </Button>
+          ) : null}
+        </>
+      )}
+    </>
+  );
+
   if (!cadenceParam) {
     return <Navigate to="/review/weekly" replace />;
   }
@@ -1293,6 +1504,7 @@ function ReviewPageFor() {
       className="review-page-layout"
       data-testid="review-layout"
       data-history={historyOpen ? "open" : "collapsed"}
+      data-review-layout={reviewLayout}
     >
       <div className="review-page-layout__inner">
         {/* The page's name is the sheet's corner mark, not the column's: it sits
@@ -1306,34 +1518,74 @@ function ReviewPageFor() {
           className="review-page__eyebrow"
         />
         <header className="review-page__header">
-          {locked ? (
-            <div className="review-page__title-row">
-              <div className="review-page__header-actions">
-                <span className="review-page__lock-badge">Locked</span>
+          <div className="review-workspace-bar">
+            <div className="review-workspace-bar__left">
+              <div className="review-page__pager">
+                <div className="review-page__period-block">
+                  <h1
+                    className="review-page__title"
+                    data-testid="review-period"
+                    data-period={period}
+                  >
+                    {headline}
+                  </h1>
+                  <ReviewPeriodPicker
+                    cadence={cadence}
+                    period={period}
+                    weekStartDay={weekStartDay}
+                    latestPeriod={basePeriod}
+                    today={periodTodayLocalIso()}
+                    onSelect={onPickPeriod}
+                  />
+                </div>
               </div>
             </div>
-          ) : null}
-          {/* The period row: the page's one heading with the calendar key that
-              chooses another period. The index beside the page lists the periods
-              already reviewed, so the heading is a heading again rather than the
-              middle of a stepper. */}
-          <div className="review-page__pager">
-            <div className="review-page__period-block">
-              <h1
-                className="review-page__title"
-                data-testid="review-period"
-                data-period={period}
+
+            <div className="review-workspace-bar__right">
+              {locked ? (
+                <span className="review-page__lock-badge">Locked</span>
+              ) : null}
+              {!isDaily && reviewLayout === "split-ledger" ? (
+                <span
+                  className="review-progress-pips"
+                  data-testid="review-workspace-progress"
+                >
+                  <span className="review-progress-pips__track" aria-hidden>
+                    {Array.from({ length: totalAreas }, (_, index) => (
+                      <i key={index} data-on={index < doneAreasCount ? "1" : "0"} />
+                    ))}
+                  </span>
+                  <span className="review-progress-pips__label">
+                    {doneAreasCount} of {totalAreas} areas
+                  </span>
+                </span>
+              ) : null}
+              {!isDaily && reviewLayout === "focused-ribbon" ? (
+                <span
+                  className="review-workspace-bar__summary"
+                  data-testid="review-workspace-progress"
+                >
+                  {doneAreasCount} / {totalAreas} areas complete
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="review-workspace-bar__rules"
+                data-testid="review-rules-button"
+                aria-expanded={skillOpen}
+                onClick={toggleSkill}
               >
-                {headline}
-              </h1>
-              <ReviewPeriodPicker
-                cadence={cadence}
-                period={period}
-                weekStartDay={weekStartDay}
-                latestPeriod={basePeriod}
-                today={periodTodayLocalIso()}
-                onSelect={onPickPeriod}
-              />
+                Rules
+              </button>
+              {!isDaily ? (
+                <Link
+                  className="review-workspace-bar__analytics"
+                  data-testid="review-analytics-link"
+                  to="/review/analytics"
+                >
+                  Analytics
+                </Link>
+              ) : null}
             </div>
           </div>
           {windowNote ? (
@@ -1368,19 +1620,33 @@ function ReviewPageFor() {
           onSelect={onPickPeriod}
         />
 
-        <div className="review-page">
-          {/* The deck is the page's map AND its page selector: the parent card
-              with its seven area cards inside it, one card per page. It sits
-              above the document when the sheet is narrow and beside it when the
-              sheet is wide — the arrangement is CSS on `.review-page`, so the
-              page draws the same deck either way. */}
+        <div
+          className={`review-page review-page--${reviewLayout}${isDaily ? " review-page--single" : ""}`}
+          data-layout={reviewLayout}
+        >
+          {/* The checklist is the page's ledger (split-ledger) or its flush
+              ribbon (focused-ribbon): a tablist of every review page this
+              period owes, with the Overall synthesis on its own. */}
           {isDaily ? null : (
             <ReviewChecklist
+              layout={reviewLayout}
               rows={tabs}
               activeScope={activeScope}
               allAreasDone={allAreasDone}
               locked={locked}
               busy={busy}
+              nextArea={
+                nextUnreviewedArea
+                  ? {
+                      slug: nextUnreviewedArea.slug,
+                      label:
+                        nextAreaLabel ?? nextUnreviewedArea.meta.name,
+                    }
+                  : null
+              }
+              onJumpNext={() => {
+                if (nextUnreviewedArea) void selectTab(nextUnreviewedArea.slug);
+              }}
               onStart={(scope) => void startFromChecklist(scope)}
               onSelect={(scope) => void selectTab(scope)}
               onTabKeyDown={onTabKeyDown}
@@ -1389,6 +1655,63 @@ function ReviewPageFor() {
           )}
 
           <div className="review-page__work">
+            <div className="review-sheet" data-testid="review-sheet">
+              <div className="review-sheet__topbar">
+                {splitLedger ? (
+                  <>
+                    <div className="review-sheet__scope">
+                      <span className="review-sheet__scope-name">
+                        {activeScopeTitle}
+                      </span>
+                      <span
+                        className="review-sheet__badge"
+                        data-status={locked ? "locked" : activeScopeStatus}
+                      >
+                        {scopeStatusText}
+                      </span>
+                    </div>
+                    {renderScopeSwitch()}
+                  </>
+                ) : (
+                  <>
+                    <div className="review-sheet__scope">
+                      <span className="review-sheet__scope-name">
+                        {isDaily || activeScope === "overall"
+                          ? activeScopeTitle
+                          : `${activeScopeTitle} review`}
+                      </span>
+                      <span
+                        className="review-sheet__badge"
+                        data-status={locked ? "locked" : activeScopeStatus}
+                      >
+                        {scopeStatusText}
+                      </span>
+                    </div>
+                    <div className="review-sheet__actions">
+                      {showNotesInSheet ? null : renderActions(showEmpty)}
+                      {nextUnreviewedArea ? (
+                        <Button
+                          variant="ghost"
+                          className="review-sheet__next"
+                          data-testid="review-next-area"
+                          onClick={() => void selectTab(nextUnreviewedArea.slug)}
+                        >
+                          Next: {nextAreaLabel ?? nextUnreviewedArea.meta.name}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </>
+                )}
+              </div>
+              {showNotesInSheet ? (
+                <div className="review-sheet__notes">
+                  <DailyNotesPanel
+                    cadence={cadence}
+                    period={period}
+                    weekStartDay={weekStartDay}
+                  />
+                </div>
+              ) : (
           <div
             id="review-page-panel"
             role={isDaily ? undefined : "tabpanel"}
@@ -1416,33 +1739,6 @@ function ReviewPageFor() {
                       <p>{section.prompt}</p>
                     </section>
                   ))}
-                </div>
-                <div className="review-page__status-row">
-                  <span
-                    className="muted review-page__status"
-                    data-testid="review-status"
-                  >
-                    {statusLabel("missing")}
-                  </span>
-                </div>
-                <div className="review-page__actions">
-                  <Button
-                    variant="primary"
-                    data-testid="review-start"
-                    onClick={startFromEmpty}
-                    disabled={busy || lifeReviewGated}
-                    title={lifeReviewGated ? lifeReviewGateHint : undefined}
-                  >
-                    {busy ? "Starting…" : emptyStartLabel}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    data-testid="review-open-document"
-                    onClick={onOpenDocument}
-                    disabled={busy}
-                  >
-                    Write it myself
-                  </Button>
                 </div>
               </div>
             ) : (
@@ -1487,124 +1783,97 @@ function ReviewPageFor() {
                     readOnly={locked}
                   />
                 </div>
-
-                <div className="review-page__status-row">
-                  <span className="muted review-page__status" data-testid="review-status">
-                    {status}
-                  </span>
-                </div>
-
-                <div className="review-page__actions" data-testid="review-actions">
-                  {locked || page?.status === "done" ? null : (
-                    <Button
-                      variant="primary"
-                      data-testid="review-start"
-                      onClick={() => void runStart(activeScope)}
-                      disabled={busy || lifeReviewGated}
-                      title={lifeReviewGated ? lifeReviewGateHint : undefined}
-                    >
-                      {busy
-                        ? "Starting…"
-                        : page?.status === "draft"
-                          ? "Continue review"
-                          : "Start review"}
-                    </Button>
-                  )}
-                  {/* Authoring controls are hidden on a locked notebook; the row
-                      keeps Unlock as the one way back in. */}
-                  {locked ? null : (
-                    <Button
-                      variant="outline"
-                      data-testid="review-mark-done"
-                      onClick={onMarkDone}
-                      disabled={busy || page?.status === "done" || lifeReviewGated}
-                      title={lifeReviewGated ? lifeReviewGateHint : undefined}
-                    >
-                      {markDoneLabel}
-                    </Button>
-                  )}
-                  {locked ? (
-                    <Button
-                      variant="outline"
-                      data-testid="review-unlock"
-                      onClick={onUnlock}
-                      disabled={busy}
-                    >
-                      Unlock
-                    </Button>
-                  ) : null}
-                </div>
-
-                {/* The cadence's standing rules: what every review of this
-                    cadence is told, and the custom figure rules the app still
-                    honours in it. */}
-                <section className="review-page__skill">
-                  <button
-                    type="button"
-                    className="review-page__skill-toggle"
-                    data-testid="review-skill-toggle"
-                    aria-expanded={skillOpen}
-                    onClick={() => {
-                      const next = !skillOpen;
-                      setSkillOpen(next);
-                      if (next && !skill) void loadSkill();
-                    }}
-                  >
-                    <span>Review rules</span>
-                    <span className="muted">
-                      {skill
-                        ? `${skill.snapshots.length} custom figure${skill.snapshots.length === 1 ? "" : "s"} · ${skill.exists ? "your file" : "defaults"}`
-                        : "what this review session is told"}
-                    </span>
-                  </button>
-                  {skillOpen ? (
-                    <div className="review-page__skill-body">
-                      <p className="muted review-page__skill-hint">
-                        Every line here is handed to this cadence&rsquo;s review
-                        session, and a <code>lifequest-snapshot</code> block is a
-                        figure the app fills into the review itself. Ask the
-                        companion to add a rule, or write one here.
-                      </p>
-                      <LiveMarkdownEditor
-                        testId="review-skill-editor"
-                        value={skillDraft}
-                        onChange={setSkillDraft}
-                        slug={`review-skill-${cadence}`}
-                        ariaLabel={`${cadence} review rules`}
-                      />
-                      {skill && skill.problems.length > 0 ? (
-                        <ul className="review-page__skill-problems">
-                          {skill.problems.map((problem) => (
-                            <li key={problem}>{problem}</li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      <div className="review-page__actions">
-                        <Button
-                          variant="primary"
-                          data-testid="review-skill-save"
-                          onClick={onSaveSkill}
-                          disabled={skillSaving || !skill}
-                        >
-                          {skillSaving ? "Saving…" : "Save rules"}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-                </section>
               </>
             )}
           </div>
+              )}
+            </div>
 
-          {/* The days the operator wrote: once, on the overall page — a note
-              belongs to no area, so it is not repeated per area. */}
-          {isDaily || activeScope === "overall" ? (
-            <DailyNotesPanel
-              cadence={cadence}
-              period={period}
-              weekStartDay={weekStartDay}
-            />
-          ) : null}
+            <div className="review-page__footer">
+              <div
+                className="review-page__actions"
+                data-testid="review-actions"
+                hidden={!splitLedger && !showNotesInSheet}
+              >
+                {splitLedger && !showNotesInSheet
+                  ? renderActions(showEmpty)
+                  : null}
+              </div>
+              <div className="review-page__status-row">
+                <span className="muted review-page__status" data-testid="review-status">
+                  {showEmpty ? statusLabel("missing") : status}
+                </span>
+              </div>
+            </div>
+
+            {/* The focused-ribbon layout keeps the period's journal notes
+                below the document footer on every scope. The split ledger
+                surfaces them through the sheet's Review | Daily notes switch,
+                and Daily keeps the same switch. */}
+            {!splitLedger ? (
+              <div className="review-page__notes-zone">
+                <DailyNotesPanel
+                  cadence={cadence}
+                  period={period}
+                  weekStartDay={weekStartDay}
+                />
+              </div>
+            ) : null}
+
+            {/* The cadence's standing rules: what every review of this cadence
+                is told, and the custom figure rules the app still honours in
+                it. It renders on the empty page too, so rules are inspectable
+                before a review starts. */}
+            <section className="review-page__skill">
+              <button
+                type="button"
+                className="review-page__skill-toggle"
+                data-testid="review-skill-toggle"
+                aria-expanded={skillOpen}
+                onClick={toggleSkill}
+              >
+                <span>Review rules</span>
+                <span className="muted">
+                  {skill
+                    ? `${skill.snapshots.length} custom figure${skill.snapshots.length === 1 ? "" : "s"} · ${skill.exists ? "your file" : "defaults"}`
+                    : "what this review session is told"}
+                </span>
+              </button>
+              {skillOpen ? (
+                <div className="review-page__skill-body">
+                  <p className="muted review-page__skill-hint">
+                    Every line here is handed to this cadence&rsquo;s review
+                    session, and a <code>lifequest-snapshot</code> block is a
+                    figure the app fills into the review itself. Ask the
+                    companion to add a rule, or write one here.
+                  </p>
+                  <LiveMarkdownEditor
+                    testId="review-skill-editor"
+                    value={skillDraft}
+                    onChange={setSkillDraft}
+                    slug={`review-skill-${cadence}`}
+                    ariaLabel={`${cadence} review rules`}
+                  />
+                  {skill && skill.problems.length > 0 ? (
+                    <ul className="review-page__skill-problems">
+                      {skill.problems.map((problem) => (
+                        <li key={problem}>{problem}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <div className="review-page__actions">
+                    <Button
+                      variant="primary"
+                      data-testid="review-skill-save"
+                      onClick={onSaveSkill}
+                      disabled={skillSaving || !skill}
+                    >
+                      {skillSaving ? "Saving…" : "Save rules"}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </section>
           </div>
         </div>
       </div>

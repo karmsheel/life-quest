@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/Button";
+import type { ReviewLayoutMode } from "@/lib/themes/theme-file";
 
 export type ReviewChecklistStatus = "missing" | "draft" | "done";
 
@@ -9,6 +10,7 @@ export type ReviewChecklistRow = {
 };
 
 type Props = {
+  layout: ReviewLayoutMode;
   /** Overall first, then the live areas in the vault's order — the page order. */
   rows: readonly ReviewChecklistRow[];
   /** The page the deck is on: its card is the one marked as current. */
@@ -18,6 +20,10 @@ type Props = {
   /** The notebook is locked: nothing can be started, only read. */
   locked: boolean;
   busy: boolean;
+  /** The next area still waiting for a completion, for the ledger footer. */
+  nextArea: { slug: string; label: string } | null;
+  /** Jump to the next area that is not done yet. */
+  onJumpNext: () => void;
   /** Start (or resume) one scope: `overall` for the life review, else the slug. */
   onStart: (scope: string) => void;
   /** Open one scope's page: `overall` for the life review, else the slug. */
@@ -41,93 +47,72 @@ const STATUS_TEXT: Record<ReviewChecklistStatus, string> = {
 const GATE_HINT =
   "Complete all the area reviews to unlock the overall review.";
 
-/**
- * A seven-part ring: the parent's completion as a shape, before any words.
- *
- * It reads the same two numbers as the segment row beneath it — the ring is the
- * glance, the segments are the count — so neither can become a second truth.
- */
-function ProgressRing({
-  done,
-  total,
-  size = 46,
-}: {
-  done: number;
-  total: number;
-  size?: number;
-}) {
-  const stroke = 3;
-  const radius = (size - stroke * 2) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const fraction = total === 0 ? 0 : done / total;
+function LockIcon() {
   return (
     <svg
-      className="review-deck__ring"
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
+      className="review-deck__lock"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
       aria-hidden
     >
-      <circle
-        className="review-deck__ring-track"
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
+      <rect x="4" y="10" width="16" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+function StatusMark({ status }: { status: ReviewChecklistStatus }) {
+  if (status === "done") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
         fill="none"
-        strokeWidth={stroke}
-      />
-      <circle
-        className="review-deck__ring-value"
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={circumference * (1 - fraction)}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-      />
-      <text
-        className="review-deck__ring-text"
-        x={size / 2}
-        y={size / 2}
-        textAnchor="middle"
-        dominantBaseline="central"
+        stroke="currentColor"
+        strokeWidth={2.6}
       >
-        {done}/{total}
-      </text>
+        <path d="M4 12l5 5L20 6" />
+      </svg>
+    );
+  }
+  if (status === "draft") {
+    return (
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <circle cx="12" cy="12" r="8" />
     </svg>
   );
 }
 
 /**
- * The review deck: the period's parent review with its seven area reviews in it.
+ * The review ledger (split-ledger) and flush area ribbon (focused-ribbon).
  *
- * THE PARENT HOLDS THE CHILDREN. "Overall life review" is not the first of eight
- * equal lines — it is the card the area cards sit inside, and its completion is
- * drawn twice (a ring and seven segments) so the gate is legible before a word
- * is read. It completes only when its areas do: the sentence says so, and its
- * action is disabled until then.
- *
- * THE CARDS ARE THE PAGES. Each card is a tab: pressing its name opens that page
- * and pressing Start review begins the interview without leaving the deck. The
- * cards never wait on the parent — only the parent waits on them.
- *
- * WIDE OR NARROW. One markup, one component: a container query on the page turns
- * the deck into a rail beside the document or a stack above it. Nothing here
- * measures the window.
- *
- * Status is derived from the notebook summary the page already loaded, so the
- * deck and the document can never disagree: a scope with no page entry has not
- * been started.
+ * Both layouts are one tablist: the Overall synthesis first in DOM order, then
+ * the live areas in vault order. CSS places the synthesis beneath the area rows
+ * in the ledger and right-anchors it in the ribbon, so keyboard order and the
+ * causal order (finish areas → unlock Overall) stay legible without a second
+ * selection model.
  */
 export function ReviewChecklist({
+  layout,
   rows,
   activeScope,
   allAreasDone,
   locked,
   busy,
+  nextArea,
+  onJumpNext,
   onStart,
   onSelect,
   onTabKeyDown,
@@ -137,6 +122,7 @@ export function ReviewChecklist({
   const areas = rows.filter((row) => row.scope !== "overall");
   const done = areas.filter((row) => row.status === "done").length;
   const overallDone = overall?.status === "done";
+  const isLedger = layout === "split-ledger";
 
   const overallStatus: ReviewChecklistStatus | "locked" = !allAreasDone
     ? "locked"
@@ -159,17 +145,29 @@ export function ReviewChecklist({
     : locked
       ? "This review is locked."
       : undefined;
-  const actionLabel = (status: ReviewChecklistStatus | "locked"): string =>
-    status === "draft" ? "Continue review" : "Start review";
+  const overallActionLabel =
+    overallStatus === "done"
+      ? "Done"
+      : overallStatus === "draft"
+        ? "Continue"
+        : "Start life review";
+  const areaActionLabel = (status: ReviewChecklistStatus): string =>
+    status === "draft" ? "Continue" : "Start";
+  const remaining = Math.max(0, areas.length - done);
+  const fraction = areas.length === 0 ? 0 : done / areas.length;
 
   return (
     <section
-      className="review-deck"
+      className={`review-deck review-deck--${isLedger ? "ledger" : "focused-ribbon"}`}
       data-testid="review-checklist"
+      data-layout={layout}
       aria-label="Review checklist"
     >
       <header className="review-deck__cap">
-        <h2 className="review-deck__title">Review checklist</h2>
+        <h2 className="review-deck__title">Areas</h2>
+        <span className="review-deck__cap-count" aria-hidden>
+          {done} / {areas.length}
+        </span>
         <p
           className="review-deck__progress"
           data-testid="review-progress"
@@ -179,7 +177,6 @@ export function ReviewChecklist({
         </p>
       </header>
 
-      {/* The deck is ONE tablist: the parent first, then its areas. */}
       <div
         className="review-deck__pages"
         role="tablist"
@@ -193,72 +190,88 @@ export function ReviewChecklist({
           data-gate={allAreasDone ? "open" : "locked"}
           title={overallTitle}
         >
-          <button
-            type="button"
-            role="tab"
-            id="review-tab-overall"
-            aria-selected={activeScope === "overall"}
-            aria-controls="review-page-panel"
-            tabIndex={activeScope === "overall" ? 0 : -1}
-            data-testid="review-tab-overall"
-            data-scope="overall"
-            data-status={overall?.status ?? "missing"}
-            className={`review-deck__parent-main${
-              activeScope === "overall" ? " is-active" : ""
-            }`}
-            onClick={() => onSelect("overall")}
-            onKeyDown={(event) => onTabKeyDown(event, 0)}
-            ref={(element) => registerTab("overall", element)}
-          >
-            <ProgressRing done={done} total={areas.length} />
-            <span className="review-deck__parent-text">
-              <span className="review-deck__parent-name">Overall life review</span>
-              <span className="review-deck__parent-why">
-                {allAreasDone
-                  ? "Written from the seven area reviews below."
-                  : "Completes once every area review below is complete."}
-              </span>
-            </span>
-          </button>
-
-          <div className="review-deck__parent-side">
-            <span
-              className="review-deck__state"
-              data-status={overallStatus}
-              data-testid="review-checklist-status-overall"
+          <span className="review-deck__section-label" aria-hidden>
+            Synthesis
+          </span>
+          <div className="review-deck__parent-main-row">
+            <button
+              type="button"
+              role="tab"
+              id="review-tab-overall"
+              aria-selected={activeScope === "overall"}
+              aria-controls="review-page-panel"
+              tabIndex={activeScope === "overall" ? 0 : -1}
+              data-testid="review-tab-overall"
+              data-scope="overall"
+              data-status={overall?.status ?? "missing"}
+              className={`review-deck__parent-main${
+                activeScope === "overall" ? " is-active" : ""
+              }`}
+              onClick={() => onSelect("overall")}
+              onKeyDown={(event) => onTabKeyDown(event, 0)}
+              ref={(element) => registerTab("overall", element)}
             >
-              {overallStatus === "locked" ? (
-                <svg
-                  className="review-deck__lock"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2.2}
-                  aria-hidden
-                >
-                  <rect x="4" y="10" width="16" height="11" rx="2" />
-                  <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-                </svg>
-              ) : null}
-              {overallText}
-            </span>
-            {overallStatus === "done" ? null : (
-              <Button
-                variant="outline"
-                className="review-deck__start"
-                data-testid="review-checklist-start-overall"
-                aria-label={
-                  overallStatus === "draft"
-                    ? "Continue the life review"
-                    : "Start the life review"
-                }
-                disabled={overallDisabled}
-                title={overallTitle}
-                onClick={() => onStart("overall")}
+              {isLedger ? (
+                <>
+                  {!allAreasDone ? (
+                    <span className="review-deck__synthesis-lock" aria-hidden>
+                      <LockIcon />
+                    </span>
+                  ) : null}
+                  <span className="review-deck__compact-label">
+                    {!allAreasDone ? <LockIcon /> : null}
+                    Overall {done}/{areas.length}
+                  </span>
+                  <span className="review-deck__parent-text">
+                    <span className="review-deck__parent-name">
+                      Overall life review
+                    </span>
+                    <span className="review-deck__parent-why">
+                      {allAreasDone
+                        ? "Written from the area reviews."
+                        : `Finishes after the ${remaining} remaining area review${remaining === 1 ? "" : "s"} ${remaining === 1 ? "is" : "are"} complete.`}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="review-deck__tab-mark" aria-hidden>
+                    {!allAreasDone ? <LockIcon /> : null}
+                  </span>
+                  <span className="review-deck__tab-label">
+                    Overall {done}/{areas.length}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <div className="review-deck__parent-side">
+              <span
+                className="review-deck__state"
+                data-status={overallStatus}
+                data-testid="review-checklist-status-overall"
               >
-                {actionLabel(overallStatus)}
-              </Button>
-            )}
+                {overallStatus === "locked" ? <LockIcon /> : null}
+                {overallText}
+              </span>
+              {overallStatus === "done" ? null : (
+                <Button
+                  variant="outline"
+                  className="review-deck__start"
+                  data-testid="review-checklist-start-overall"
+                  aria-label={
+                    overallStatus === "draft"
+                      ? "Continue the life review"
+                      : "Start the life review"
+                  }
+                  disabled={overallDisabled}
+                  title={overallTitle}
+                  onClick={() => onStart("overall")}
+                >
+                  {overallActionLabel}
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="review-deck__meter">
@@ -300,29 +313,7 @@ export function ReviewChecklist({
                   ref={(element) => registerTab(area.scope, element)}
                 >
                   <span className="review-deck__mark" aria-hidden>
-                    {area.status === "done" ? (
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2.6}
-                      >
-                        <path d="M4 12l5 5L20 6" />
-                      </svg>
-                    ) : area.status === "draft" ? (
-                      <svg viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="4" fill="currentColor" />
-                      </svg>
-                    ) : (
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2}
-                      >
-                        <circle cx="12" cy="12" r="8" />
-                      </svg>
-                    )}
+                    <StatusMark status={area.status} />
                   </span>
                   <span className="review-deck__tile-name">{area.label}</span>
                 </button>
@@ -337,7 +328,7 @@ export function ReviewChecklist({
                   </span>
                   {area.status === "done" ? (
                     <span className="review-deck__open" aria-hidden>
-                      Open
+                      {isLedger ? "Done" : "Open"}
                     </span>
                   ) : (
                     <Button
@@ -352,7 +343,7 @@ export function ReviewChecklist({
                       disabled={busy || locked}
                       onClick={() => onStart(area.scope)}
                     >
-                      {actionLabel(area.status)}
+                      {areaActionLabel(area.status)}
                     </Button>
                   )}
                 </div>
@@ -362,8 +353,34 @@ export function ReviewChecklist({
         </div>
       </div>
 
+      {!isLedger ? (
+        <div className="review-deck__ribbon-progress" aria-hidden>
+          <span style={{ width: `${fraction * 100}%` }} />
+        </div>
+      ) : null}
+
+      {isLedger && nextArea ? (
+        <footer className="review-deck__ledger-footer">
+          <p className="review-deck__upnext">
+            Up next: <strong>{nextArea.label}</strong>
+          </p>
+          <Button
+            variant="outline"
+            className="review-deck__jump"
+            data-testid="review-next-unreviewed"
+            onClick={onJumpNext}
+          >
+            Jump to next unreviewed →
+          </Button>
+        </footer>
+      ) : null}
+
       {allAreasDone ? null : (
-        <p className="review-deck__hint" data-testid="review-checklist-hint">
+        <p
+          className="review-deck__hint"
+          data-testid="review-checklist-hint"
+          hidden={!isLedger}
+        >
           {GATE_HINT}
         </p>
       )}

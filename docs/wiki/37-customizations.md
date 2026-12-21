@@ -33,8 +33,9 @@ the profile's `backgrounds/`), `validate_theme`, `write_theme` and `store_backgr
   header actions (including **Reset** and **Save theme** whenever your look is modified, plus
   **Import**, **Folder**, and **New theme**), a **Studio theme** hero card with **Mode**
   (`System` / `Light` / `Dark`), visual wireframe tiles for **Default** and every saved theme,
-  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Area lens** and
-  **Agent picker** quick cards side by side), **Customize parts of this theme** (expandable
+  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Area lens**,
+  **Agent picker**, and **Review layout** quick cards — choosing between **Split ledger** and
+  **Focused ribbon** for the multi-area review pages), **Customize parts of this theme** (expandable
   rows for Layout & chrome, Feel & motion, Atmosphere & wallpaper, and Theme widgets), **Area
   themes** (a per-area theme dropdown for every live area in the vault), and a **Customize
   deeper with your companion** co-design card. An inline create panel, save-as-theme panel, and

@@ -79,6 +79,7 @@ import {
   mergeDomainPickerOverride,
   parseAgentPickerChoice,
   parseDomainPickerChoice,
+  REVIEW_LAYOUTS,
   WING_PLACES,
   WING_VARIANTS,
   type CompositionOverride,
@@ -264,6 +265,8 @@ function readStoredChromeOverride(): ThemeChromeOverride {
       const parsed = parseDomainPickerChoice(raw.domainPicker, "domainPicker");
       if (parsed.ok) override.domainPicker = parsed.value;
     }
+    const reviewLayout = pick(raw.reviewLayout, REVIEW_LAYOUTS);
+    if (reviewLayout) override.reviewLayout = reviewLayout;
     return override;
   } catch {
     return {};
@@ -1139,9 +1142,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           chromeOverrideRef.current.domainPicker,
           patch.domainPicker,
         ),
+        reviewLayout: patch.reviewLayout ?? chromeOverrideRef.current.reviewLayout,
       };
       // Drop empty branches so "no overrides" stays a clean empty object.
       for (const key of Object.keys(next) as (keyof ThemeChromeOverride)[]) {
+        if (key === "reviewLayout") {
+          if (next.reviewLayout === undefined) delete next.reviewLayout;
+          continue;
+        }
         if (Object.keys(next[key] ?? {}).length === 0) delete next[key];
       }
       chromeOverrideRef.current = next;
@@ -1978,6 +1986,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (paletteOverride) parts.push("Palette");
     if (chromeOverride.agentPicker) parts.push("Agent picker");
     if (chromeOverride.domainPicker) parts.push("Area lens");
+    if (chromeOverride.reviewLayout) parts.push("Review layout");
     if (
       chromeOverride.wingSwitcher ||
       chromeOverride.domainSwitcher ||

@@ -24,6 +24,7 @@ import {
 import { StudioFields } from "@/components/theme/studio/StudioFields";
 import { AgentPickerCard } from "@/components/customizations/AgentPickerCard";
 import { DomainPickerCard } from "@/components/customizations/DomainPickerCard";
+import { ReviewLayoutCard } from "@/components/customizations/ReviewLayoutCard";
 import { AreaThemesCard } from "@/components/customizations/AreaThemesCard";
 import { CustomizePartsAccordion } from "@/components/customizations/CustomizePartsAccordion";
 import { CompanionStylingCard } from "@/components/customizations/CompanionStylingCard";
@@ -1177,15 +1178,17 @@ export default function CustomizationsPage() {
           >
             <div className="studio-panel__head">
               <h2 id="customizations-components-heading">Components</h2>
-              <span className="studio-panel__count">2</span>
+              <span className="studio-panel__count">3</span>
             </div>
             <p className="customizations-page__components-intro">
-              Change how the area lens and agent picker appear. Picks apply at
-              once and mark your active theme as modified until saved or reset.
+              Change how the area lens, agent picker and review layout appear.
+              Picks apply at once and mark your active theme as modified until
+              saved or reset.
             </p>
             <div className="customizations-components-grid">
               <DomainPickerCard />
               <AgentPickerCard />
+              <ReviewLayoutCard />
             </div>
           </section>
 
