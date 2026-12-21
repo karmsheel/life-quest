@@ -5,7 +5,7 @@ gives you one button. The build number lives at the top of the rail, under the
 **LifeQuest lockup**: quiet text while you are current, a glowing chip when the
 feed names something newer — including a release that lands while you are
 working. The download starts on its own; when it is on disk and verified, a slim
-band at the top of the page reads **LifeQuest 0.4.12 is ready. Restart to
+band at the top of the page reads **LifeQuest 0.4.13 is ready. Restart to
 update**, with one accent button. Restarting closes the window for a moment: the
 installer replaces the app silently and the new build opens itself. There is no
 installer wizard, no second confirmation and nothing to unzip. After the update,
@@ -15,7 +15,7 @@ have a **What's new** door to the same page. See also [Wiki home](./index.md).
 
 ## Where it lives
 
-- The version badge (`v0.4.11`) sits directly under the rail's lockup, centred on
+- The version badge (`v0.4.12`) sits directly under the rail's lockup, centred on
   the column. The foot's one row holds the **Log**, the **vault chip** and the
   sidebar's collapse toggle, which keeps the trailing corner immediately right of
   the chip.
@@ -77,7 +77,7 @@ byte moves.
 1. Restart into the new build. LifeQuest compares the version this window ran
    last with the one it is running now; when the new build is newer, it opens
    **Here's what's new** once, after the vault opens.
-2. Read the panel: the version line says **Updated to v0.4.11**, the date sits
+2. Read the panel: the version line says **Updated to v0.4.12**, the date sits
    beside it, and the changes are under **New**, **Improved** or **Fixed**,
    whichever the release has. Each row is one change with its own mark; the full
    technical record stays on GitHub.
@@ -100,11 +100,11 @@ Settings, and the version number's **What's new** door, are the way back.
 1. Main reads the feed on its hourly clock. A release it has not seen before
    turns the rail's build number into the glowing chip: the number gains the
    accent glow and, when the rail is wide enough, an **Update available** caption
-   appears centred under it — "LifeQuest 0.4.12 is available" lives in the chip's own
+   appears centred under it — "LifeQuest 0.4.13 is available" lives in the chip's own
    tooltip and dialog. Nothing covers the page and nothing takes the focus.
 2. Click the glowing number to open the dialog on the offer already in hand.
 3. If the window is not focused, main also raises a native notification —
-   **LifeQuest 0.4.12 is available**, "Open LifeQuest to download and install it."
+   **LifeQuest 0.4.13 is available**, "Open LifeQuest to download and install it."
    Clicking it restores and focuses the window.
 
 The glow follows the feed's latest answer. If the feed stops offering a release
@@ -116,14 +116,14 @@ that comes back glows again.
 1. Click the version number under the rail's lockup in any state. If an offer is
    already known, the dialog opens on it; if not, it opens on **Checking for
    updates** and reads the feed.
-2. Read the offer: "You are running **v0.4.11**. Version **0.4.12** is ready to
+2. Read the offer: "You are running **v0.4.12**. Version **0.4.13** is ready to
    install." Choose **What's new** to open the full **Here's what's new** sheet
    for the offered release, over the popup — the same sections, rows and draws as
    the post-update panel. Escape or **Got it** closes the sheet and leaves the
    offer popup underneath. The installer's file name and size sit under the
    offer's body.
 3. Nothing to start: the download begins as soon as the offer is known. The
-   dialog shows "Version 0.4.12 is downloading in the background…" and a progress
+   dialog shows "Version 0.4.13 is downloading in the background…" and a progress
    bar, and stays dismissible — it is reporting, not asking.
 4. When the installer is on disk, the dialog's action becomes **Restart to
    update**, and the band appears at the top of the page with the same action.
@@ -140,7 +140,7 @@ makes when a release carries no Windows installer.
 ### When there is nothing new
 
 1. When the feed says this build is current, the dialog is titled **LifeQuest
-   v0.4.11**, the kicker is **Up to date**, and the body reads "That is the newest
+   v0.4.12**, the kicker is **Up to date**, and the body reads "That is the newest
    release — there is nothing to download." **Check again** repeats the read
    (forcing the network); **Close** dismisses.
 2. A **What's new** button sits beside **Close** and **Check again**. Press it to
@@ -156,10 +156,10 @@ makes when a release carries no Windows installer.
 ### Check and preview from Settings
 
 - **Settings → Updates** is titled **Updates** with the subtitle "LifeQuest
-  v0.4.11 · checked from GitHub Releases". Its status line summarises the last
-  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.12 is
-  downloading (you are on v0.4.11).", "LifeQuest 0.4.12 is downloaded — restart to
-  update (you are on v0.4.11).", "Up to date — v0.4.11 is the newest release.",
+  v0.4.12 · checked from GitHub Releases". Its status line summarises the last
+  answer: "Checking GitHub for a newer release…", "LifeQuest 0.4.13 is
+  downloading (you are on v0.4.12).", "LifeQuest 0.4.13 is downloaded — restart to
+  update (you are on v0.4.12).", "Up to date — v0.4.12 is the newest release.",
   "No answer from the update feed yet.", or the failure. **Check now** reads the
   feed again (it reads **Checking…** while it works), **What's new** opens the
   full sheet, and **Release page** appears when a release is being offered.
@@ -178,17 +178,17 @@ makes when a release carries no Windows installer.
 | Part | What it does |
 |---|---|
 | **Update available** | Quiet label centred under the build number, under the rail's lockup, shown while an offer (or the preview) is up and the rail has room for the words. |
-| Version number | `v0.4.11`. Always a button, with a title of "Check for updates" or "LifeQuest 0.4.12 is available". Glows only when there is something to install. |
-| Native notification | Title **LifeQuest 0.4.12 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
+| Version number | `v0.4.12`. Always a button, with a title of "Check for updates" or "LifeQuest 0.4.13 is available". Glows only when there is something to install. |
+| Native notification | Title **LifeQuest 0.4.13 is available**, body "Open LifeQuest to download and install it."; only when the window is unfocused. |
 | Dialog kicker | **Upgrade available**, **Preview — not a real release**, **Checking for updates**, **Up to date**, or **Update check failed**. |
 | Dialog title | The offered version, this build's version, or "Could not check for updates". |
 | **What's new** | The offer popup's and the up-to-date popup's door to the full **Here's what's new** sheet, opened over the popup: the offered release's notes in the offer, the running build's notes once current. |
 | **Here's what's new** | The panel's title, over the released version and date. |
-| **Updated to v0.4.11** | The panel's kicker: the build now running. Settings and the up-to-date popup open it as **LifeQuest v0.4.11**; while an offer is waiting they open it as **What's new in LifeQuest 0.4.12**. |
+| **Updated to v0.4.12** | The panel's kicker: the build now running. Settings and the up-to-date popup open it as **LifeQuest v0.4.12**; while an offer is waiting they open it as **What's new in LifeQuest 0.4.13**. |
 | **New / Improved / Fixed** | The release's sections, each row a change with its own mark. |
 | **All releases / Got it** | The panel's two doors: the release page, or dismissal. |
 | File line | The installer's name and size, when the release carries one. |
-| Update band | **LifeQuest 0.4.12 is ready. Restart to update**, with the accent button and a dismiss cross; only while the installer is downloaded and waiting. |
+| Update band | **LifeQuest 0.4.13 is ready. Restart to update**, with the accent button and a dismiss cross; only while the installer is downloaded and waiting. |
 | Progress bar | Live download progress, labelled "Downloading the installer" for a screen reader. |
 | Actions | **Not now**, **Release page**, **Restart to update** / **Restarting…**; **Close**, **Check again**, **Try again**. **Not now** takes the focus. |
 

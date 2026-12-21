@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-18 · master `2ac20d48`
+Last updated: 2026-12-21 · master (`0.4.12` release bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,47 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.11**, tagged 2026-12-18 |
-| Released since | 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | `2ac20d48` (the 0.4.11 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.12**, tagged 2026-12-21 |
+| Released since | 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
+| Master | the 0.4.12 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.11 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.12 |
 
 ## Release history
+
+### 0.4.12 — 2026-12-21
+
+**Reviews** open in a redesigned workspace with two layouts selectable from **Customizations →
+Components → Review layout** (and **Settings → Appearance**). **Split ledger** (default) pairs a
+full-width workspace bar — period heading, segmented pip progress meter, **Rules** and
+**Analytics** — with a centred square document sheet and a full-height **Notebook Ledger** rail
+listing every live area as one-line rows, **Synthesis — Overall life review** beneath them, and
+**Jump to next unreviewed** at the foot; on narrow sheets the ledger collapses into a horizontal
+ribbon above the sheet. **Focused ribbon** gives the page a single centred column with a flush
+**Area Ribbon** seated on the square sheet's top edge and a right-anchored **Overall** lock tab.
+Overall stays gated until every live area is done, and the **Past reviews** column now shows each
+period's real completion state.
+
+Chats now wear a live **Needs you** state: the dock's status line and the **Chats** rail mark any
+chat that filed a Decision still pending, with a count when more than one is waiting, and clear it
+the moment the Decision is answered. Opening the rename field in the dock, the tab menu or the
+**Chats** row offers a quiet **Name by job** chip seeded from the page and active area
+(`Weekly review`, `Finance capture`), hidden once the draft matches.
+
+**Today & this week** task rows are tightened: the title stays the full-width detail target
+(**Delete task** moves into the detail card), the area selector is square-cornered and outlined
+with a colour dot only when the area carries a custom colour, and **Send to** (with a bot icon) and
+**Mark** (with a tick) sit right-aligned at the end of the meta line. Customizations fixes the Area
+lens and Agent picker mode swaps, icon spacing, theme tiles, and the **Area themes** layout.
+
+Fixed: locked and archived areas are kept out of the command palette index, every review read and
+write, the asset store (listing, reads, shared-asset areas, and cross-grant de-duplication), theme
+tools and widgets; connected `create_page` / `update_page` tools are dispatched again, page edits
+serialise under a per-page lock, `page.created` / `page.updated` logs carry the filing actor, and
+signal-chain record writes serialise so no field is lost; theme files validate optional colours and
+cap their size; approved review proposals are attributed to the filing actor; and the onboarding
+interview note finds its own page by a reserved block id instead of replacing an operator page that
+shared its title.
 
 ### 0.4.11 — 2026-12-18
 
