@@ -255,6 +255,104 @@ async function readLiveAreas(
   return unlockedAreas(listed.value).map((d) => ({ slug: d.slug, name: d.meta.name }));
 }
 
+/**
+ * Whether a review may still show and write `scope`. `overall` always may; an
+ * area scope only while that area is live (unlocked and not archived). A locked
+ * or archived area is absent from every read, list and write in the vault, and
+ * a review page is no exception: its page stays on disk untouched, unseen.
+ */
+async function reviewScopeLive(rootPath: string, scope: string): Promise<boolean> {
+  if (isOverall(scope)) return true;
+  return (await readLiveAreas(rootPath)).some((area) => area.slug === scope);
+}
+
+/** The scopes a review may show: `overall` plus the live areas. */
+async function visibleReviewScopes(rootPath: string): Promise<ReadonlySet<string>> {
+  const live = await readLiveAreas(rootPath);
+  return new Set([OVERALL, ...live.map((area) => area.slug)]);
+}
+
+/**
+ * Lower-cased area heading text → area slug. A whole-review body names an area
+ * by its page title (a notebook) or by the area's name (a legacy file).
+ */
+function areaHeadingSlugs(entries: Iterable<readonly [string, string]>): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const [slug, heading] of entries) map.set(headingText(heading).toLowerCase(), slug);
+  return map;
+}
+
+function notebookAreaHeadings(disk: NotebookDisk): Map<string, string> {
+  return areaHeadingSlugs(
+    [...disk.pages.values()]
+      .filter((page) => !isOverall(page.scope))
+      .map((page) => [page.scope, page.title] as const),
+  );
+}
+
+function domainAreaHeadings(domainNames: Map<string, string>): Map<string, string> {
+  return areaHeadingSlugs([...domainNames.entries()]);
+}
+
+/**
+ * Drop the `## <Area>` blocks of the areas outside `scopes` from a whole-review
+ * body, keeping the title, the four overall headings and any operator extras.
+ */
+function visibleWholeBody(
+  body: string,
+  areaSlugByHeading: Map<string, string>,
+  scopes: ReadonlySet<string>,
+): string {
+  const out: string[] = [];
+  let keep = true;
+  for (const line of body.split("\n")) {
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = heading[1]!.length;
+      if (level === 1) {
+        keep = true;
+      } else if (level === 2) {
+        const slug = areaSlugByHeading.get(headingText(heading[2]!).toLowerCase());
+        if (slug !== undefined) keep = scopes.has(slug);
+      }
+    }
+    if (keep) out.push(line);
+  }
+  return out.join("\n");
+}
+
+/**
+ * A review record reduced to the scopes a review may show: the overall page and
+ * the live areas. A locked or archived area's prose, status and page summary
+ * leave the record, while `rev` stays the notebook's own number so a
+ * compare-and-swap against the full file still holds.
+ */
+function visibleReviewRecord(
+  record: ReviewRecord,
+  scopes: ReadonlySet<string>,
+  areaSlugByHeading: Map<string, string>,
+): ReviewRecord {
+  const keptScopes: Record<string, ReviewScopeState> = {};
+  for (const [scope, state] of Object.entries(record.scopes)) {
+    if (scopes.has(scope)) keptScopes[scope] = state;
+  }
+  return {
+    ...record,
+    scopes: keptScopes,
+    bodyMarkdown: visibleWholeBody(record.bodyMarkdown, areaSlugByHeading, scopes),
+    ...(record.pages ? { pages: record.pages.filter((page) => scopes.has(page.scope)) } : {}),
+  };
+}
+
+/** A notebook reduced the same way; `rev` stays the notebook's own. */
+function visibleNotebook(notebook: ReviewNotebook, scopes: ReadonlySet<string>): ReviewNotebook {
+  return {
+    ...notebook,
+    order: notebook.order.filter((scope) => scopes.has(scope)),
+    pages: notebook.pages.filter((page) => scopes.has(page.scope)),
+  };
+}
+
 function failure(
   code: ReviewWriteCode,
   error: string,
@@ -468,6 +566,14 @@ function orderExtras(
 }
 
 /**
+ * A heading's text on one line: an area name typed with a newline must never
+ * open a new heading or paragraph in the page or the compatibility body.
+ */
+function headingText(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/**
  * Emit a canonical page: H1 title, the four required H2s in fixed order, then
  * the area's template extras it holds (template order), then any other extras in
  * page order. A missing template leaves the extras exactly as they were.
@@ -477,7 +583,7 @@ function emitPageBody(
   page: ParsedPage,
   templateExtras: readonly string[] = [],
 ): string {
-  const blocks: string[] = [`# ${title}`];
+  const blocks: string[] = [`# ${headingText(title)}`];
   const withContent = (heading: string, content: string[]): string =>
     content.length > 0 ? `${heading}\n\n${content.join("\n")}` : heading;
   for (const h of DOMAIN_HEADINGS) {
@@ -817,13 +923,22 @@ export async function getReviewNotebook(
   period: string,
 ): Promise<Result<ReviewNotebook>> {
   try {
+    const scopes = await visibleReviewScopes(rootPath);
     const view = await readNotebookView(rootPath, cadence, period);
     if (!view.ok) return view;
     if (view.value.kind === "missing") return { ok: false, error: "Review file not found" };
     if (view.value.kind === "legacy") {
-      return { ok: true, value: legacyNotebook(view.value.record, view.value.file) };
+      const visible = visibleReviewRecord(
+        view.value.record,
+        scopes,
+        domainAreaHeadings(await readDomainNames(rootPath)),
+      );
+      return { ok: true, value: legacyNotebook(visible, view.value.file) };
     }
-    return { ok: true, value: notebookFromDisk(view.value.disk, view.value.dir) };
+    return {
+      ok: true,
+      value: visibleNotebook(notebookFromDisk(view.value.disk, view.value.dir), scopes),
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -840,6 +955,9 @@ export async function getReviewPageBody(
     return { ok: false, error: DAILY_REVIEW_NO_AREAS };
   }
   try {
+    if (!(await reviewScopeLive(rootPath, scope))) {
+      return { ok: false, error: `Area not found: ${scope}` };
+    }
     const view = await readNotebookView(rootPath, cadence, period);
     if (!view.ok) return view;
     if (view.value.kind === "missing") return { ok: false, error: "Review file not found" };
@@ -1072,7 +1190,7 @@ function assembleCompatRecord(disk: NotebookDisk): ReviewRecord {
       const level = heading[1]!.length;
       if (level === 1 && !skippedTitle) {
         skippedTitle = true;
-        demoted.push(`## ${page.title}`);
+        demoted.push(`## ${headingText(page.title)}`);
         continue;
       }
       demoted.push(headingLine(Math.min(6, level + 1), heading[2]!.trim()));
@@ -1123,11 +1241,25 @@ export async function getReview(
   period: string,
 ): Promise<Result<ReviewRecord>> {
   try {
+    const scopes = await visibleReviewScopes(rootPath);
     const view = await readNotebookView(rootPath, cadence, period);
     if (!view.ok) return view;
     if (view.value.kind === "missing") return { ok: false, error: "Review file not found" };
-    if (view.value.kind === "legacy") return { ok: true, value: view.value.record };
-    return { ok: true, value: assembleCompatRecord(view.value.disk) };
+    if (view.value.kind === "legacy") {
+      return {
+        ok: true,
+        value: visibleReviewRecord(
+          view.value.record,
+          scopes,
+          domainAreaHeadings(await readDomainNames(rootPath)),
+        ),
+      };
+    }
+    const disk = view.value.disk;
+    return {
+      ok: true,
+      value: visibleReviewRecord(assembleCompatRecord(disk), scopes, notebookAreaHeadings(disk)),
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -1315,9 +1447,11 @@ export async function ensureReviewPage(
       const view = await readNotebookView(rootPath, input.cadence, input.period);
       if (!view.ok) return view;
       const domainNames = await readDomainNames(rootPath);
-      if (!isOverall(input.scope) && !domainNames.has(input.scope)) {
+      // A locked or archived area is invisible: no page is ensured or listed for it.
+      if (!(await reviewScopeLive(rootPath, input.scope))) {
         return { ok: false, error: `Area not found: ${input.scope}` };
       }
+      const scopes = await visibleReviewScopes(rootPath);
       if (view.value.kind === "legacy") {
         return {
           ok: false,
@@ -1345,12 +1479,18 @@ export async function ensureReviewPage(
           { cadence: input.cadence, period: input.period, scope: input.scope },
           USER_ACTOR,
         );
-        return { ok: true, value: notebookFromDisk(disk, vaultPaths(rootPath).reviewNotebookDir(input.cadence, input.period)) };
+        return {
+          ok: true,
+          value: visibleNotebook(
+            notebookFromDisk(disk, vaultPaths(rootPath).reviewNotebookDir(input.cadence, input.period)),
+            scopes,
+          ),
+        };
       }
 
       const disk = view.value.disk;
       if (isOverall(input.scope) || disk.pages.has(input.scope)) {
-        return { ok: true, value: notebookFromDisk(disk, view.value.dir) };
+        return { ok: true, value: visibleNotebook(notebookFromDisk(disk, view.value.dir), scopes) };
       }
       if (disk.manifest.locked) {
         return {
@@ -1379,7 +1519,7 @@ export async function ensureReviewPage(
         { cadence: input.cadence, period: input.period, scope: input.scope },
         USER_ACTOR,
       );
-      return { ok: true, value: notebookFromDisk(disk, view.value.dir) };
+      return { ok: true, value: visibleNotebook(notebookFromDisk(disk, view.value.dir), scopes) };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -1491,8 +1631,9 @@ export async function writeReviewPage(
       }
       const disk = view.value.disk;
       const existing = disk.pages.get(input.scope) ?? null;
-      const domainNames = await readDomainNames(rootPath);
-      if (!isOverall(input.scope) && !domainNames.has(input.scope) && existing === null) {
+      // A locked or archived area's page is invisible and unwritable, whether or
+      // not one was written before the area was locked.
+      if (!(await reviewScopeLive(rootPath, input.scope))) {
         return pageFailure("NOT_FOUND", `Area not found: ${input.scope}`);
       }
       const currentPage = existing ? pageBodyFromFile(disk, existing) : undefined;
@@ -1509,7 +1650,7 @@ export async function writeReviewPage(
 
       const title = existing
         ? existing.title
-        : pageTitleFor(input.scope, disk.manifest.title, domainNames);
+        : pageTitleFor(input.scope, disk.manifest.title, await readDomainNames(rootPath));
       const prepared = preparePageWrite(
         existing,
         input.scope,
@@ -1603,6 +1744,9 @@ export async function applyReviewPageBody(
       const disk = view.value.disk;
       const page = disk.pages.get(input.scope);
       if (!page) return pageFailure("NOT_FOUND", `Page not found: ${input.scope}`);
+      if (!(await reviewScopeLive(rootPath, input.scope))) {
+        return pageFailure("NOT_FOUND", `Area not found: ${input.scope}`);
+      }
       if (page.rev !== input.baseRev) {
         return pageFailure("CONFLICT", "STALE", pageBodyFromFile(disk, page));
       }
@@ -1649,6 +1793,9 @@ export async function markReviewDone(
 ): Promise<Result<ReviewRecord>> {
   if (input.cadence === "daily" && !isOverall(input.scope)) {
     return { ok: false, error: DAILY_REVIEW_NO_AREAS };
+  }
+  if (!(await reviewScopeLive(rootPath, input.scope))) {
+    return { ok: false, error: `Domain scope not found: ${input.scope}` };
   }
   return withReviewLock(rootPath, input.cadence, input.period, async () => {
     try {
@@ -1700,7 +1847,14 @@ export async function markReviewDone(
         { cadence: input.cadence, period: input.period, scope: input.scope, locked: disk.manifest.locked },
         input.actor ?? USER_ACTOR,
       );
-      return { ok: true, value: assembleCompatRecord(disk) };
+      return {
+        ok: true,
+        value: visibleReviewRecord(
+          assembleCompatRecord(disk),
+          await visibleReviewScopes(rootPath),
+          notebookAreaHeadings(disk),
+        ),
+      };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -1746,7 +1900,14 @@ export async function unlockReview(
         { cadence, period },
         actor,
       );
-      return { ok: true, value: assembleCompatRecord(disk) };
+      return {
+        ok: true,
+        value: visibleReviewRecord(
+          assembleCompatRecord(disk),
+          await visibleReviewScopes(rootPath),
+          notebookAreaHeadings(disk),
+        ),
+      };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -1765,6 +1926,9 @@ export async function setReviewSessionId(
 ): Promise<Result<ReviewRecord>> {
   if (input.cadence === "daily" && !isOverall(input.scope)) {
     return { ok: false, error: DAILY_REVIEW_NO_AREAS };
+  }
+  if (!(await reviewScopeLive(rootPath, input.scope))) {
+    return { ok: false, error: `Area not found: ${input.scope}` };
   }
   return withReviewLock(rootPath, input.cadence, input.period, async () => {
     try {
@@ -1803,7 +1967,14 @@ export async function setReviewSessionId(
       disk.pages.set(page.scope, page);
       await writePageFile(rootPath, page, input.cadence, input.period);
       await writeManifest(rootPath, disk.manifest);
-      return { ok: true, value: assembleCompatRecord(disk) };
+      return {
+        ok: true,
+        value: visibleReviewRecord(
+          assembleCompatRecord(disk),
+          await visibleReviewScopes(rootPath),
+          notebookAreaHeadings(disk),
+        ),
+      };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -1813,6 +1984,7 @@ export async function setReviewSessionId(
 // ── index ───────────────────────────────────────────────────────────────────
 
 async function indexNotebook(rootPath: string, cadence: ReviewCadence, period: string): Promise<ReviewIndexEntry> {
+  const visible = await visibleReviewScopes(rootPath);
   const view = await readNotebookView(rootPath, cadence, period);
   if (!view.ok) {
     return { cadence, period, locked: false, scopes: {}, error: view.error };
@@ -1824,6 +1996,7 @@ async function indexNotebook(rootPath: string, cadence: ReviewCadence, period: s
     const record = view.value.record;
     const scopes: ReviewIndexEntry["scopes"] = {};
     for (const [scope, state] of Object.entries(record.scopes)) {
+      if (!visible.has(scope)) continue;
       scopes[scope] = { status: state.status, sessionId: state.sessionId };
     }
     return {
@@ -1839,9 +2012,14 @@ async function indexNotebook(rootPath: string, cadence: ReviewCadence, period: s
   const disk = view.value.disk;
   const scopes: ReviewIndexEntry["scopes"] = {};
   let done = 0;
+  let pageCount = 0;
+  const updated: string[] = [disk.manifest.updatedAt];
   for (const scope of disk.manifest.order) {
+    if (!visible.has(scope)) continue;
     const page = disk.pages.get(scope)!;
     scopes[scope] = { status: page.status, sessionId: page.sessionId };
+    updated.push(page.updatedAt);
+    pageCount += 1;
     if (page.status === "done") done += 1;
   }
   return {
@@ -1849,8 +2027,8 @@ async function indexNotebook(rootPath: string, cadence: ReviewCadence, period: s
     period,
     locked: disk.manifest.locked,
     scopes,
-    updatedAt: maxIso(disk.manifest.updatedAt, ...[...disk.pages.values()].map((page) => page.updatedAt)),
-    pageCount: disk.manifest.order.length,
+    updatedAt: maxIso(...updated),
+    pageCount,
     doneCount: done,
   };
 }
@@ -1990,7 +2168,11 @@ async function writeSplitPages(
   let changed = false;
   let structural = false;
   const now = todayIso();
+  const visible = await visibleReviewScopes(rootPath);
   for (const [scope, parsed] of split.pages) {
+    // A locked or archived area's page is invisible and is never written by the
+    // whole-body split: only `overall` and the live areas are touched.
+    if (!visible.has(scope)) continue;
     const existing = disk.pages.get(scope) ?? null;
     const title = existing?.title ?? (isOverall(scope) ? disk.manifest.title : parsed.title ?? scope);
     const validated = validatePage(parsed);
@@ -2066,16 +2248,24 @@ export async function writeReview(
       }
       const disk = view.value.disk;
       const currentCompat = assembleCompatRecord(disk);
-      if (disk.manifest.locked) return failure("LOCKED", "LOCKED", currentCompat);
+      // The record handed back on an error or a conflict is the same visible
+      // slice a read gives: a locked area's page is not in it. `rev` stays the
+      // notebook's own, so the compare-and-swap below still matches the file.
+      const visibleCompat = visibleReviewRecord(
+        currentCompat,
+        await visibleReviewScopes(rootPath),
+        notebookAreaHeadings(disk),
+      );
+      if (disk.manifest.locked) return failure("LOCKED", "LOCKED", visibleCompat);
       const settings = await readSettings(rootPath);
       const notOpen = reviewNotOpenError(settings, disk.manifest.cadence, disk.manifest.period);
-      if (notOpen) return failure("NOT_OPEN", notOpen, currentCompat);
+      if (notOpen) return failure("NOT_OPEN", notOpen, visibleCompat);
       const missing = DOMAIN_HEADINGS.filter((h) => !input.bodyMarkdown.includes(`## ${h}`));
       if (missing.length > 0) {
-        return failure("MALFORMED", `Missing required headings: ${missing.join(", ")}`, currentCompat);
+        return failure("MALFORMED", `Missing required headings: ${missing.join(", ")}`, visibleCompat);
       }
       if (typeof input.baseRev === "number" && input.baseRev !== currentCompat.rev) {
-        return failure("CONFLICT", "CONFLICT", currentCompat);
+        return failure("CONFLICT", "CONFLICT", visibleCompat);
       }
       const domainNames = await readDomainNames(rootPath);
       const live = await readLiveAreas(rootPath);
@@ -2083,7 +2273,7 @@ export async function writeReview(
       // the editor sending what it was handed; treat the four headings check as
       // the contract and let the split write exactly what changed.
       const split = splitWholeBody(input.bodyMarkdown, disk, domainNames, live);
-      if (!split.ok) return failure("MALFORMED", split.error, currentCompat);
+      if (!split.ok) return failure("MALFORMED", split.error, visibleCompat);
       const written = await writeSplitPages(
         rootPath,
         input.cadence,
@@ -2093,11 +2283,19 @@ export async function writeReview(
         live,
         input.actor,
       );
-      if (!written.ok) return failure("MALFORMED", written.error, currentCompat);
+      if (!written.ok) return failure("MALFORMED", written.error, visibleCompat);
       const next = await readNotebookView(rootPath, input.cadence, input.period);
       if (!next.ok) return failure(codeForError(next.error), next.error);
       if (next.value.kind !== "notebook") return failure("MALFORMED", "The notebook vanished while it was written");
-      return { ok: true, value: assembleCompatRecord(next.value.disk) };
+      const nextDisk = next.value.disk;
+      return {
+        ok: true,
+        value: visibleReviewRecord(
+          assembleCompatRecord(nextDisk),
+          await visibleReviewScopes(rootPath),
+          notebookAreaHeadings(nextDisk),
+        ),
+      };
     } catch (e) {
       return failure("MALFORMED", e instanceof Error ? e.message : String(e));
     }
@@ -2166,7 +2364,15 @@ export async function applyLockedReviewBody(
       const next = await readNotebookView(rootPath, cadence, period);
       if (!next.ok) return next;
       if (next.value.kind !== "notebook") return { ok: false, error: "Review notebook not found" };
-      return { ok: true, value: assembleCompatRecord(next.value.disk) };
+      const nextDisk = next.value.disk;
+      return {
+        ok: true,
+        value: visibleReviewRecord(
+          assembleCompatRecord(nextDisk),
+          await visibleReviewScopes(rootPath),
+          notebookAreaHeadings(nextDisk),
+        ),
+      };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }

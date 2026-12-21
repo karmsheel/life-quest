@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { dailyNotesInWindow } from "./daily-notes.ts";
 import { listDomains } from "./domains.ts";
+import { unlockedAreas } from "./domain-lens.ts";
 import { loadGoals } from "./goals.ts";
 import { readLog } from "./log.ts";
 import { loadMapState } from "./map/persist.ts";
@@ -109,6 +110,16 @@ export async function getPeriodPack(
   const weekStartDay = settings.weekStartDay;
   const bounds = periodBounds(input.cadence, input.period, weekStartDay);
   if (!bounds.ok) return { ok: false, error: bounds.error };
+
+  // A locked or archived area is absent from every read: its period pack is
+  // refused rather than filled with that area's log, goals and events.
+  if (input.scope !== "overall") {
+    const listed = await listDomains(rootPath);
+    const live = listed.ok ? unlockedAreas(listed.value).map((d) => d.slug) : [];
+    if (!live.includes(input.scope)) {
+      return { ok: false, error: `Area not found: ${input.scope}` };
+    }
+  }
 
   const { start, end } = bounds.value;
   const isOverall = input.scope === "overall";
