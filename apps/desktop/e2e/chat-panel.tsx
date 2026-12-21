@@ -94,7 +94,9 @@ import {
 } from "@/state/CompanionProvider";
 import { AgentsProvider } from "@/state/AgentsProvider";
 import { ChatDisplayProvider } from "@/state/ChatDisplayProvider";
+import { LiveDataProvider } from "@/state/LiveDataProvider";
 import { VaultProvider } from "@/state/VaultProvider";
+import type { VaultSnapshot } from "@lifequest/vault-core/pure";
 import {
   ThemeProvider,
   useTheme,
@@ -139,9 +141,30 @@ const OTHER_SESSION = {
   lastActive: 1_700_000_100,
 };
 
+/** The blank session a `?freshchat=1` New chat mints: no title, no preview. */
+const BLANK_SESSION = {
+  id: "harness-new-chat",
+  title: "",
+  preview: "",
+  lastActive: 1_700_000_200,
+};
+
 const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 /** A refusal, in the shape main answers — the journal rig needs a gateway that says no. */
 const err = (error: string) => Promise.resolve({ ok: false as const, error });
+
+/**
+ * The stubbed gateway's own session table. Mutable for the job-name rig so a
+ * freshly minted blank chat and its title/preview patches survive a list
+ * re-read the way the real gateway's store does; until a create/patch happens
+ * it answers exactly the two fixture rows every older rig expects.
+ */
+const harnessSessions: Array<{
+  id: string;
+  title: string;
+  preview: string | null;
+  lastActive: number;
+}> = [SESSION, OTHER_SESSION].map((row) => ({ ...row }));
 
 type ChatCall = {
   sessionId: string;
@@ -173,7 +196,49 @@ type ChatCall = {
 const PROMOTED_DIR =
   "domains/financial/data/files/11111111-2222-3333-4444-555555555555";
 const QUERY = new URLSearchParams(window.location.search);
+/**
+ * `?route=/review/weekly` opens the harness on that in-app page so the dock's
+ * page context (and the job-name suggestion it seeds) matches the route.
+ * `?area=Finance` seeds one live area and restores it as the active lens.
+ * `?freshchat=1` makes New chat mint a blank session instead of the fixture.
+ */
+const HARNESS_ROUTE = QUERY.get("route") || "/";
+const AREA_NAME = QUERY.get("area");
+const AREA_SLUG = AREA_NAME
+  ? AREA_NAME.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "area"
+  : null;
+const FRESH_CHAT = QUERY.has("freshchat");
 const ATTACH_FAIL_MODE = QUERY.get("attachfail");
+
+/** The snapshot the harness answers with when `?area=` asks for a live area. */
+const HARNESS_SNAPSHOT = {
+  rootPath: "C:/harness-vault",
+  lifequest: {
+    schemaVersion: 1 as const,
+    id: "harness-vault",
+    name: "Harness Vault",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  },
+  settings: {},
+  domains: AREA_NAME
+    ? [
+        {
+          slug: AREA_SLUG,
+          meta: { name: AREA_NAME.trim(), archivedAt: null },
+        },
+      ]
+    : [],
+  agents: [],
+  decisions: [],
+  log: [],
+  map: null,
+  mapError: null,
+  goals: [],
+  goalsError: null,
+  reviews: [],
+  planning: [],
+  weeklyFileCount: 0,
+} as unknown as VaultSnapshot;
 /** Every promotion on this page is refused (`?attachfail=1`). */
 const ATTACH_FAILS = ATTACH_FAIL_MODE !== null && ATTACH_FAIL_MODE !== "second";
 /** The first promotion succeeds; later ones are refused (`?attachfail=second`). */
@@ -291,6 +356,14 @@ const WITH_DECISION_FENCE = new URLSearchParams(window.location.search).has("dec
  */
 const JOURNAL_MODE = new URLSearchParams(window.location.search).get("journal");
 
+/**
+ * `?needsyou=1` marks the two fixture chats with pending Decisions, so the dock
+ * and rail can prove the per-chat "Needs you" state and its live clearing. The
+ * active chat's journal turn keeps one of its two decision ids; the inactive
+ * chat has one pending Decision from the vault's per-session snapshot only.
+ */
+const NEEDS_YOU_MODE = new URLSearchParams(window.location.search).has("needsyou");
+
 const JOURNAL_TURNS = [
   {
     v: 1,
@@ -337,6 +410,7 @@ const JOURNAL_TURNS = [
  * one and watch the band stop calling it pending.
  */
 let DECISION_STATUS: "pending" | "approved" | "rejected" = "pending";
+let OTHER_DECISION_STATUS: "pending" | "approved" | "rejected" = "pending";
 const decisionRecord = () => ({
   id: "decision-journal-1",
   target: { type: "library" as const, id: "note-project-rule" },
@@ -392,6 +466,65 @@ const databaseRecord = () => ({
   resolvedAt: null,
   reason: null,
 });
+/** A second chat's pending proposal, only when `?needsyou=1` seeds one. */
+const otherDecisionRecord = () => ({
+  id: "decision-other-1",
+  target: { type: "pins" as const, domainSlug: null },
+  domainSlugs: [] as string[],
+  status: OTHER_DECISION_STATUS,
+  title: "Pinned board change — Second chat",
+  rationale: null,
+  proposedTitle: "Pinned board change",
+  previousTitle: null,
+  proposedBodyMarkdown: "{}",
+  previousBodyMarkdown: null,
+  proposedDomainSlugs: null,
+  previousDomainSlugs: null,
+  actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
+  createdAt: "2026-12-07T10:00:02.000Z",
+  resolvedAt: null,
+  reason: null,
+});
+
+/**
+ * The journal turns for a needs-you page: the active chat's third turn keeps
+ * only the one fence id whose Approve button this fixture renders, so answering
+ * it reaches zero pending for that chat while the inactive chat keeps its own.
+ */
+const NEEDS_YOU_JOURNAL_TURNS = JOURNAL_TURNS.map((turn, index) =>
+  index === 2 ? { ...turn, decisionIds: ["decision-journal-1"] } : turn,
+);
+
+/**
+ * The per-session pending index the bridge answers. It mirrors the real vault:
+ * the pending Decisions on disk, grouped by the decision ids each chat's
+ * session journal recorded.
+ */
+function pendingDecisionsSnapshot() {
+  const pendingIds: string[] = [];
+  const bySession: Record<string, string[]> = {};
+  const counts: Record<string, number> = {};
+  if (NEEDS_YOU_MODE) {
+    if (DECISION_STATUS === "pending") {
+      pendingIds.push("decision-journal-1");
+      bySession[SESSION.id] = ["decision-journal-1"];
+      counts[SESSION.id] = 1;
+    }
+    pendingIds.push("decision-journal-2");
+    if (OTHER_DECISION_STATUS === "pending") {
+      pendingIds.push("decision-other-1");
+      bySession[OTHER_SESSION.id] = ["decision-other-1"];
+      counts[OTHER_SESSION.id] = 1;
+    }
+  }
+  return { pendingIds, bySession, counts };
+}
+
+/** The stub's `vault:dataChanged` listeners, so a resolved Decision reaches the UI live. */
+const vaultDataListeners = new Set<() => void>();
+function emitVaultDataChanged(): void {
+  for (const listener of [...vaultDataListeners]) listener();
+}
 (
   window as unknown as {
     __lqSetDecisionStatus: (status: "pending" | "approved" | "rejected") => void;
@@ -864,8 +997,9 @@ let openSessionId = SESSION.id;
 const attachmentFacts = new Map<string, { name: string; size: number }>();
 
 const bridge: Record<string, unknown> = {
-  vaultGetSnapshot: () => ok(null),
+  vaultGetSnapshot: () => ok(AREA_NAME ? HARNESS_SNAPSHOT : null),
   vaultListRecent: () => Promise.resolve([]),
+  domainGetActive: () => Promise.resolve(AREA_SLUG),
   // The real `ThemeProvider` reads these on mount on a `?picker=` page: an empty
   // themes folder, no kept file, and a watcher that answers a real teardown —
   // the provider calls the return value as a function and the Proxy fallback
@@ -886,7 +1020,12 @@ const bridge: Record<string, unknown> = {
       }
     : {}),
   onVaultFileChanged: () => () => {},
-  onVaultDataChanged: () => () => {},
+  onVaultDataChanged: (cb: () => void) => {
+    vaultDataListeners.add(cb);
+    return () => {
+      vaultDataListeners.delete(cb);
+    };
+  },
   phone: {
     // Not `ok(...)`: `phone:queue` answers with the queue itself, unlike the
     // Result-returning calls around it. A stub that wraps it would hand the
@@ -895,7 +1034,7 @@ const bridge: Record<string, unknown> = {
       Promise.resolve({ drafts: PHONE_DRAFTS, count: PHONE_DRAFTS.length }),
     onChanged: () => () => {},
   },
-  companionSessionsList: () => ok([SESSION, OTHER_SESSION]),
+  companionSessionsList: () => ok(harnessSessions.map((row) => ({ ...row }))),
   // The durable session flags main writes (rename / pin / archive), recorded so
   // a driver can prove the name chip's field committed the name it held. The
   // reply is the session main mints; the store patches its row from the patch,
@@ -905,6 +1044,11 @@ const bridge: Record<string, unknown> = {
     patch: { title?: string; pinned?: boolean; archived?: boolean },
   ) => {
     harness.__lqPatchCalls = [...(harness.__lqPatchCalls ?? []), { id, patch }];
+    const index = harnessSessions.findIndex((row) => row.id === id);
+    if (index >= 0) {
+      harnessSessions[index] = { ...harnessSessions[index]!, ...patch };
+      return ok({ ...harnessSessions[index]! });
+    }
     return ok({ ...SESSION, ...patch });
   },
   // The two companions, the active one carrying this page's descriptor. Only a
@@ -926,7 +1070,15 @@ const bridge: Record<string, unknown> = {
     NO_CATALOG
       ? Promise.resolve({ ok: false as const, error: "no catalog" })
       : ok(MODEL_CATALOG),
-  companionSessionCreate: () => ok(SESSION),
+  companionSessionCreate: () => {
+    if (FRESH_CHAT) {
+      if (!harnessSessions.some((row) => row.id === BLANK_SESSION.id)) {
+        harnessSessions.unshift({ ...BLANK_SESSION });
+      }
+      return ok({ ...BLANK_SESSION });
+    }
+    return ok(SESSION);
+  },
   // The session journal, only on request. Without `?journal=` the page answers
   // nothing here, the dock's read falls back to `missing`, and every rig that
   // predates the journal sees exactly the gateway-only page it always had.
@@ -954,7 +1106,7 @@ const bridge: Record<string, unknown> = {
               title: "Budget week",
               createdAt: 1_700_200_000_000,
             },
-            turns: JOURNAL_TURNS,
+            turns: NEEDS_YOU_MODE ? NEEDS_YOU_JOURNAL_TURNS : JOURNAL_TURNS,
             queue: [],
             droppedTail: 0,
           });
@@ -988,11 +1140,18 @@ const bridge: Record<string, unknown> = {
         },
       }
     : {}),
+  // Pending Decisions per chat. Present on every page so the dock's read is a
+  // well-formed empty answer outside the needs-you fixture, never `ok(null)`.
+  sessionPendingDecisions: () => ok(pendingDecisionsSnapshot()),
   // The inspector's read: the same list the Decisions inbox reads. The journal's
   // third turn names this record in `decisionIds`.
   decisionList: () => {
     harness.__lqDecisionListReads = (harness.__lqDecisionListReads ?? 0) + 1;
-    return ok([decisionRecord(), databaseRecord()]);
+    return ok(
+      NEEDS_YOU_MODE
+        ? [decisionRecord(), databaseRecord(), otherDecisionRecord()]
+        : [decisionRecord(), databaseRecord()],
+    );
   },
   // The Decision card's answer, recorded so a driver can prove the turn's own
   // card resolves through `decisions:resolve` rather than a local flag.
@@ -1001,6 +1160,17 @@ const bridge: Record<string, unknown> = {
       ...(harness.__lqDecisionResolves ?? []),
       { id, resolution },
     ];
+    if (NEEDS_YOU_MODE) {
+      if (id === "decision-journal-1") {
+        DECISION_STATUS = resolution === "approved" ? "approved" : "rejected";
+      }
+      if (id === "decision-other-1") {
+        OTHER_DECISION_STATUS = resolution === "approved" ? "approved" : "rejected";
+      }
+      // Main announces every Decision write on `vault:dataChanged`; the dock's
+      // pending counts listen to that signal, so the stub must fire it too.
+      emitVaultDataChanged();
+    }
     return ok(null);
   },
   // The shipping parser is what turns the gateway's epoch-seconds `timestamp`
@@ -1011,6 +1181,9 @@ const bridge: Record<string, unknown> = {
   companionSessionMessages: (id: string) => {
     openSessionId = id;
     harness.__lqGatewayReads = [...(harness.__lqGatewayReads ?? []), id];
+    if (FRESH_CHAT && id === BLANK_SESSION.id) {
+      return ok(messagesFromPayload({ data: [] }));
+    }
     // `?journal=turns` makes the gateway forget the chat on purpose: the turns
     // the page then draws can only have come from the vault.
     if (JOURNAL_MODE === "turns") return err("This chat is not on the agent any more.");
@@ -1062,6 +1235,10 @@ const bridge: Record<string, unknown> = {
   // open long enough to observe the streaming state.
   companionChatStream: async (payload: ChatCall) => {
     harness.__lqChatCalls = [...(harness.__lqChatCalls ?? []), payload];
+    // The gateway's list computes `preview` from the first user message; mirror
+    // that in the stub table so a re-read after the first send keeps it.
+    const row = harnessSessions.find((entry) => entry.id === payload.sessionId);
+    if (row && !(row.preview ?? "").trim()) row.preview = payload.input;
     await new Promise((resolve) => setTimeout(resolve, harness.__lqChatDelay ?? 0));
     return ok(true);
   },
@@ -1237,13 +1414,15 @@ function WhenHarnessesAreKnown({ children }: { children: ReactNode }) {
  * Same tree either way, so every rig is still measuring the app's own layout.
  */
 const shell = (
-  <MemoryRouter>
+  <MemoryRouter initialEntries={[HARNESS_ROUTE]}>
     <VaultProvider>
-      {AGENTS_MODE ? (
-        <AgentsProvider>{dockProviders}</AgentsProvider>
-      ) : (
-        dockProviders
-      )}
+      <LiveDataProvider>
+        {AGENTS_MODE ? (
+          <AgentsProvider>{dockProviders}</AgentsProvider>
+        ) : (
+          dockProviders
+        )}
+      </LiveDataProvider>
     </VaultProvider>
   </MemoryRouter>
 );

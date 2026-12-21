@@ -21,18 +21,20 @@ import type {
   JournalStatus,
   JournalToolRow,
   JournalTurnOutcome,
+  PendingDecisionsBySession,
 } from "@lifequest/vault-core";
 import {
   appendJournalRecord,
   archiveDamagedJournal,
   journalStatus as engineJournalStatus,
+  pendingDecisionsBySession as enginePendingDecisionsBySession,
   queueJournalPrompt,
   readJournal as engineReadJournal,
   setJournalQueueState,
 } from "@lifequest/vault-core";
 import type { Result } from "@lifequest/vault-core";
 import { activeHarnessId } from "./harness/facade.js";
-import { getCurrentRoot } from "./vault-service.js";
+import { decisionList, getCurrentRoot } from "./vault-service.js";
 
 function noVault<T>(): Result<T> {
   return { ok: false, error: "Open a vault to keep a chat's history." };
@@ -113,6 +115,25 @@ export function sessionJournalRepair(id: unknown): Promise<Result<{ archivedTo: 
   if (!sessionId) return Promise.resolve(badRequest("A chat id is required."));
   if (!root) return Promise.resolve(noVault());
   return archiveDamagedJournal(root, sessionId);
+}
+
+/**
+ * Pending Decisions each chat's session journal filed, plus every pending
+ * Decision id in the vault. The renderer combines this with a live turn's own
+ * decision ids that have not been written to the journal yet.
+ */
+export async function sessionPendingDecisions(): Promise<Result<PendingDecisionsBySession>> {
+  const root = getCurrentRoot();
+  if (!root) return noVault();
+  // Use main's cached, labeled decision list rather than re-reading every
+  // Decision file: this answer refreshes on every vault write signal, and the
+  // cache is already invalidated/patched by the same writes.
+  const listed = await decisionList();
+  if (!listed.ok) return listed;
+  const pendingIds = listed.value
+    .filter((decision) => decision.status === "pending")
+    .map((decision) => decision.id);
+  return enginePendingDecisionsBySession(root, { pendingIds });
 }
 
 const TURN_OUTCOMES: readonly JournalTurnOutcome[] = ["done", "stopped", "failed"];

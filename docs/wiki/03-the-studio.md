@@ -245,7 +245,9 @@ The rail:
   theme's accent, so the sidebar's permanent act is not repainted by every
   palette you try. Then pinned chats lead one flat list, then recent ones. Each
   row starts with its chat's mark — the quiet status mark, or the icon of what
-  started the chat — before the name and time.
+  started the chat — before the name and time; a row that has something waiting
+  names it too: **Needs you** when a Decision the chat filed is still pending,
+  the queued count, or **Cannot resume** on a damaged journal.
   Archiving and pinning are row gestures as well as menu commands.
 - A divider, then the governance shelf: **Notebox**, **Decisions**, **Daily
   Journal**, **Automations**. **Decisions** wears a count of every pending
@@ -287,7 +289,11 @@ The chat dock:
   strip above the chat's name; the name in front hangs under them as plain
   neutral-gray text with no box and no pencil, and the whole name is the **Rename
   chat** target — a click opens the rename field in place, a click anywhere
-  outside it or **Enter** saves, and **Escape** cancels and keeps the old name. A
+  outside it or **Enter** saves, and **Escape** cancels and keeps the old name.
+  While the field is open, a quiet **Name by job** chip offers a one-click title
+  seeded from the page and active area (`Weekly review`, `Finance capture`),
+  hiding once the draft matches; the **Chats** row's **Rename** form offers the
+  same chip. A
   tab leads with a small mark: a status mark that is invisible at rest and shows
   as a pulsing dot while the chat works or an accent ring while it waits on an
   approval, or — for a chat the app started rather than the operator — a small
