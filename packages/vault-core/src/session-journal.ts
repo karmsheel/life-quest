@@ -1,6 +1,11 @@
 import fs from "node:fs/promises";
 import type { Result } from "./types.ts";
-import { vaultPaths } from "./paths.ts";
+import { listDecisions } from "./decisions.ts";
+import {
+  assertPhysicalContainment,
+  assertSafeSegment,
+  vaultPaths,
+} from "./paths.ts";
 
 /**
  * THE SESSION JOURNAL.
@@ -104,6 +109,25 @@ export type JournalRecord = JournalHeader | JournalTurn | JournalQueueLine;
 
 /** The preflight answer. `LQ-INF-05`; the composer asks this before it enables. */
 export type JournalStatus = "ready" | "empty" | "missing" | "unavailable";
+
+/**
+ * Pending Decisions as each chat's session journal records them.
+ *
+ * The dock's per-chat "Needs you" state asks one question: which Decisions
+ * filed by this chat are still waiting for the operator? A turn's journal line
+ * carries `decisionIds`, and the vault's Decisions directory says which of
+ * those ids are still `pending`. Reading both here keeps the count on the main
+ * side, where the vault is open, and leaves the renderer to add only the live
+ * turn's ids that have not been flushed to disk yet.
+ */
+export type PendingDecisionsBySession = {
+  /** Every Decision id currently pending in the vault. */
+  pendingIds: string[];
+  /** Pending Decision ids referenced by each chat's journal, keyed by chat id. */
+  bySession: Record<string, string[]>;
+  /** How many pending Decisions each chat's journal references (bySession's length). */
+  counts: Record<string, number>;
+};
 
 /** A queued prompt as the dock and the phone read it, folded from its lines. */
 export type JournalQueueReceipt = {
@@ -656,6 +680,83 @@ export async function setJournalQueueState(
   );
   if (!written.ok) return written;
   return { ok: true, value: { id, text: found.text, at: found.at, state } };
+}
+
+/**
+ * Pending Decisions referenced by each chat's session journal.
+ *
+ * The session journal is the record of what a chat did — including the
+ * Decision ids its turns filed. The Decisions directory is the record of what
+ * waits for an answer. This read crosses the two only through those ids, so a
+ * chat shows "Needs you" exactly while a Decision it filed is still pending;
+ * answering the Decision changes the count with no edit to the journal.
+ *
+ * A damaged journal is skipped rather than counted: its turns cannot be
+ * trusted, and the dock already shows it as `cannot resume`. A missing
+ * sessions directory is an empty index, not an error.
+ */
+export async function pendingDecisionsBySession(
+  root: string,
+  options?: { pendingIds?: readonly string[] },
+): Promise<Result<PendingDecisionsBySession>> {
+  let pendingList: string[];
+  if (options?.pendingIds) {
+    pendingList = [...new Set(options.pendingIds)];
+  } else {
+    const listed = await listDecisions(root);
+    if (!listed.ok) return listed;
+    pendingList = listed.value
+      .filter((decision) => decision.status === "pending")
+      .map((decision) => decision.id);
+  }
+  const pending = new Set(pendingList);
+  const pendingIds = [...pending].sort();
+  const empty: PendingDecisionsBySession = { pendingIds, bySession: {}, counts: {} };
+  if (pending.size === 0) return { ok: true, value: empty };
+
+  let sessionsDir: string;
+  try {
+    sessionsDir = vaultPaths(root).sessionsDir;
+    await assertPhysicalContainment(root, sessionsDir, "read");
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(sessionsDir, { withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      return { ok: true, value: empty };
+    }
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  const bySession: Record<string, string[]> = {};
+  const counts: Record<string, number> = {};
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+    const sessionId = entry.name.slice(0, -".jsonl".length);
+    if (!sessionId) continue;
+    try {
+      assertSafeSegment(sessionId, "session id");
+    } catch {
+      continue;
+    }
+    const read = await readJournal(root, sessionId);
+    if (!read.ok || read.value.status === "unavailable") continue;
+    const ids = new Set<string>();
+    for (const turn of read.value.turns) {
+      for (const id of turn.decisionIds ?? []) {
+        if (pending.has(id)) ids.add(id);
+      }
+    }
+    if (ids.size === 0) continue;
+    const ordered = [...ids].sort();
+    bySession[sessionId] = ordered;
+    counts[sessionId] = ordered.length;
+  }
+  return { ok: true, value: { pendingIds, bySession, counts } };
 }
 
 /** The recovery preflight the composer asks before it enables. */

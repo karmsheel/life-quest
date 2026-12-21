@@ -5,6 +5,13 @@ under `.lifequest/sessions/`, written as each turn settles, and a reload reads i
 asks the agent. A chat whose saved history cannot be read MUST refuse to send rather than
 continue on top of it.
 
+A new chat MUST keep its first-question preview until the operator sets a title. A job-name
+suggestion MAY be offered in the rename field, seeded from the page and active area, but
+MUST be applied only when the operator accepts it.
+
+A chat MUST show **Needs you** while a Decision it filed is still pending; answering the
+Decision MUST clear it.
+
 When the selected companion cannot start, the studio MUST answer with the built-in Pi companion.
 
 While a turn is running, the send gesture MUST queue the message. Steering MUST be a separate,

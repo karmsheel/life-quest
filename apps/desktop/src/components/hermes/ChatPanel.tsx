@@ -46,6 +46,10 @@ import {
   type SignalRecord,
 } from "@lifequest/vault-core/pure";
 import { copyText } from "@/lib/clipboard";
+import {
+  showChatJobSuggestion,
+  suggestChatJobName,
+} from "@/lib/chat-job-name";
 import { useComposerSendKey } from "@/lib/composer-send";
 import { api } from "@/lib/ipc";
 import { pageLabelFor } from "@/lib/page-context";
@@ -305,26 +309,36 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const attachments = sessionId ? chat.attachmentsOf(sessionId) : [];
   /** The messages lined up behind the turn that is running now. */
   const queued = sessionId ? chat.queuedMessages(sessionId) : [];
-  /**
+  /*
    * What this chat is doing, in one line under its name.
    *
-   * Four states, and only four, because the dock can act on exactly that many: it
-   * is working, it has prompts waiting, the agent is not answering, or the vault
-   * found something it will not send on top of. "Needs you" belongs here too and
-   * lands with the Decision work: it needs the pending list per chat, which the
-   * decisions provider owns.
+   * Five states, and only five: it is working, it has prompts waiting, it has
+   * pending Decisions that want you, the agent is not answering, or the vault
+   * found something it will not send on top of. The priority puts the blocking
+   * facts first (cannot resume, offline), then a live turn, then Needs you,
+   * then waiting prompts. A pending command approval stays distinct: it is a
+   * live-run control (`run.approval`, its card and ring), not a filed Decision.
    */
   const cannotResume = run.journal === "unavailable";
   const agentOffline = Boolean(companionContext?.status && companionContext.status.kind !== "ready");
-  const chatState: "working" | "queued" | "offline" | "cannot-resume" | "ready" = cannotResume
+  const pendingDecisionCount = chat.pendingDecisionCountOf(sessionId);
+  const chatState:
+    | "working"
+    | "queued"
+    | "needs-you"
+    | "offline"
+    | "cannot-resume"
+    | "ready" = cannotResume
     ? "cannot-resume"
-    : sending
-      ? "working"
-      : queued.length > 0
-        ? "queued"
-        : agentOffline
-          ? "offline"
-          : "ready";
+    : agentOffline
+      ? "offline"
+      : sending
+        ? "working"
+        : pendingDecisionCount > 0
+          ? "needs-you"
+          : queued.length > 0
+            ? "queued"
+            : "ready";
   /** The harness in front, named the way Settings names it. */
   const harnessLabel = companionContext?.harness === "pi" ? "Pi" : "Hermes";
   const requestIdRef = useRef(requestedSessionId);
@@ -817,6 +831,19 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    */
   const activeSession = sessions.find((s) => s.id === sessionId) ?? null;
   const activeLabel = activeSession ? sessionLabel(activeSession) : "Chat";
+  /**
+   * The one-click job name for the page and area in front (LQ-UX-02 Option B).
+   * It only ever fills the rename field when the operator clicks it; a new chat
+   * keeps its first-question preview untouched.
+   */
+  const jobSuggestion = suggestChatJobName({
+    route: pageContext.route,
+    pageLabel: pageContext.label,
+    domainName: activeDomain?.meta.name ?? null,
+  });
+  const visibleJobSuggestion = showChatJobSuggestion(jobSuggestion, renameDraft)
+    ? jobSuggestion
+    : null;
   /*
     WHOSE CONVERSATION THIS IS.
 
@@ -1782,6 +1809,21 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   }
 
   /**
+   * Take the job-name suggestion in one press: the chip sits outside the form
+   * so it never re-adds Save/Cancel keys, its mousedown is already prevented so
+   * the input does not blur and commit the half-typed draft first, and the
+   * write is the same durable title patch the field's blur saves.
+   */
+  async function applyRenameSuggestion(title: string) {
+    const id = sessionId;
+    if (!id) return;
+    renameCancelledRef.current = true;
+    setRenaming(false);
+    setRenameDraft("");
+    await patchSession(id, { title });
+  }
+
+  /**
    * Save the name the field holds. Clicking anywhere outside the field is the
    * save — there is no Save button to press — and Enter blurs the field so it
    * takes the same path. A blur that follows Escape is the cancel, not a save;
@@ -2607,6 +2649,25 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   </span>
                 </button>
               )}
+              {renaming && visibleJobSuggestion ? (
+                <button
+                  type="button"
+                  className="chat-panel__rename-suggestion"
+                  data-testid="chat-rename-job-suggestion"
+                  title={`Name by job: ${visibleJobSuggestion}`}
+                  aria-label={`Name by job: ${visibleJobSuggestion}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void applyRenameSuggestion(visibleJobSuggestion)}
+                >
+                  <span className="chat-panel__rename-suggestion-prefix">
+                    Name by job
+                  </span>
+                  {" · "}
+                  <span className="chat-panel__rename-suggestion-value">
+                    {visibleJobSuggestion}
+                  </span>
+                </button>
+              ) : null}
               {/*
                 The surface this conversation came from, worn beside the name.
                 It is a label, not a control: it answers "why does this chat
@@ -2657,6 +2718,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 data-state={chatState}
                 data-testid="chat-status-line"
                 data-harness={companionContext?.harness ?? "hermes"}
+                data-pending-decisions={
+                  pendingDecisionCount > 0 ? pendingDecisionCount : undefined
+                }
               >
                 <span className="chat-panel__chat-harness">{harnessLabel}</span>
                 {chatState === "working" ? (
@@ -2667,6 +2731,17 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 {chatState === "queued" ? (
                   <span className="chat-panel__chat-verdict" data-testid="chat-status-queued">
                     {queued.length} queued
+                  </span>
+                ) : null}
+                {chatState === "needs-you" ? (
+                  <span
+                    className="chat-panel__chat-verdict"
+                    data-testid="chat-status-needs-you"
+                    data-count={pendingDecisionCount}
+                  >
+                    {pendingDecisionCount > 1
+                      ? `Needs you · ${pendingDecisionCount}`
+                      : "Needs you"}
                   </span>
                 ) : null}
                 {chatState === "offline" ? (

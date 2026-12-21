@@ -615,6 +615,9 @@ const lifequest = {
     ipcRenderer.invoke("session-journal:queue", id, prompt),
   sessionJournalQueueState: (id: string, promptId: string, state: SessionJournalQueueState) =>
     ipcRenderer.invoke("session-journal:queueState", id, promptId, state),
+  /** Pending Decisions each chat's session journal references, and the vault's pending ids. */
+  sessionPendingDecisions: () =>
+    ipcRenderer.invoke("session-journal:pending-decisions"),
   // One picture a chat bubble wants to draw. The ref is what the transcript
   // stored — a vault-relative path, or the gateway's absolute `native-inputs`
   // hint — and main refuses anything that is not a real picture inside the

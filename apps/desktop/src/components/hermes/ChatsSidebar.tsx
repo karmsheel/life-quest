@@ -23,7 +23,12 @@ import {
 import { useChatSessions } from "@/state/ChatSessionsProvider";
 import { useChatDock } from "@/state/ChatDockProvider";
 import { useOptionalCompanion } from "@/state/CompanionProvider";
+import { useActiveDomain } from "@/components/shell/useActiveDomain";
 import { companionStatusSummary } from "@/lib/companion-status-copy";
+import {
+  showChatJobSuggestion,
+  suggestChatJobName,
+} from "@/lib/chat-job-name";
 import { SESSION_ICON } from "@/lib/session-icon";
 import { platformMarkFor } from "@/lib/platform-mark";
 import { useConfirm } from "@/components/ui/useConfirm";
@@ -120,7 +125,13 @@ function writePinnedOrder(ids: string[]): void {
  */
 export function ChatsSidebar() {
   const chat = useChatSessions();
-  const { open: dockOpen, setOpen: setDockOpen } = useChatDock();
+  const { open: dockOpen, setOpen: setDockOpen, pageContext } = useChatDock();
+  const activeDomain = useActiveDomain();
+  const jobSuggestion = suggestChatJobName({
+    route: pageContext.route,
+    pageLabel: pageContext.label,
+    domainName: activeDomain?.meta.name ?? null,
+  });
   const { ask, dialog } = useConfirm(true);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -380,6 +391,16 @@ export function ChatsSidebar() {
   }
 
   /**
+   * Take the "Name by job" chip in one press: close the row's field and write
+   * the same durable title patch the Save button sends, so the row updates
+   * everywhere the chat is named.
+   */
+  async function applyRenameSuggestion(id: string, title: string) {
+    cancelRename();
+    await chat.patchSession(id, { title });
+  }
+
+  /**
    * Delete asks through the app's own dialog. The row menu closes on the way in:
    * the question is the surface now, and it names the chat it will take.
    */
@@ -403,10 +424,16 @@ export function ChatsSidebar() {
     const archived = s.archived === true;
     const menuOpen = menuId === s.id;
     const renaming = renamingId === s.id;
-    // What this chat is doing, in the same four states the dock's status line
-    // names: waiting prompts, a damaged journal, or nothing to say. `needs you`
-    // arrives with the Decision work, which owns the pending count.
+    const visibleJobSuggestion =
+      renaming && showChatJobSuggestion(jobSuggestion, renameDraft)
+        ? jobSuggestion
+        : null;
+    // What this chat is doing, in the same states the dock's status line
+    // names: waiting prompts, a damaged journal, pending Decisions the chat
+    // filed, or nothing to say. A pending command approval is not a filed
+    // Decision: it keeps its own live ring (`data-approval`) and card.
     const queuedCount = chat.queuedMessages(s.id).length;
+    const pendingDecisionCount = chat.pendingDecisionCountOf(s.id);
     const journalState = run.journal;
     // A chat another surface owns is continued over the gateway WebSocket
     // rather than written through the API transport. The row carries the fact
@@ -434,6 +461,10 @@ export function ChatsSidebar() {
         data-menu-open={menuOpen || undefined}
         data-live={run.sending || undefined}
         data-queued={queuedCount > 0 || undefined}
+        data-needs-you={pendingDecisionCount > 0 || undefined}
+        data-pending-decisions={
+          pendingDecisionCount > 0 ? pendingDecisionCount : undefined
+        }
         data-journal={journalState === "unavailable" ? "unavailable" : undefined}
         data-approval={run.approval !== null || undefined}
         data-icon={iconKind ?? undefined}
@@ -443,30 +474,53 @@ export function ChatsSidebar() {
             className="chats-rail__rename"
             onSubmit={(e) => void commitRename(e, s.id)}
           >
-            <input
-              className="chats-rail__rename-input"
-              value={renameDraft}
-              onChange={(e) => setRenameDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  cancelRename();
+            <div className="chats-rail__rename-row">
+              <input
+                className="chats-rail__rename-input"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    cancelRename();
+                  }
+                }}
+                aria-label="Chat name"
+                autoFocus
+              />
+              <button type="submit" className="chats-rail__text-btn" aria-label="Save chat name">
+                Save
+              </button>
+              <button
+                type="button"
+                className="chats-rail__text-btn"
+                aria-label="Cancel rename"
+                onClick={cancelRename}
+              >
+                Cancel
+              </button>
+            </div>
+            {visibleJobSuggestion ? (
+              <button
+                type="button"
+                className="chats-rail__rename-suggestion"
+                data-testid="chat-rename-job-suggestion"
+                title={`Name by job: ${visibleJobSuggestion}`}
+                aria-label={`Name by job: ${visibleJobSuggestion}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() =>
+                  void applyRenameSuggestion(s.id, visibleJobSuggestion)
                 }
-              }}
-              aria-label="Chat name"
-              autoFocus
-            />
-            <button type="submit" className="chats-rail__text-btn" aria-label="Save chat name">
-              Save
-            </button>
-            <button
-              type="button"
-              className="chats-rail__text-btn"
-              aria-label="Cancel rename"
-              onClick={cancelRename}
-            >
-              Cancel
-            </button>
+              >
+                <span className="chats-rail__rename-suggestion-prefix">
+                  Name by job
+                </span>
+                {" · "}
+                <span className="chats-rail__rename-suggestion-value">
+                  {visibleJobSuggestion}
+                </span>
+              </button>
+            ) : null}
           </form>
         ) : (
           <>
@@ -511,12 +565,23 @@ export function ChatsSidebar() {
                 )}
               </span>
               <span className="chats-rail__label">{label}</span>
-              {/* The two states that wait on the operator speak up here; working
+              {/* The states that wait on the operator speak up here; working
                   and ready leave the row alone, because a live pulse and a quiet
-                  dot already say those. */}
+                  dot already say those. A damaged journal refuses the chat; a
+                  pending Decision the chat filed needs an answer. */}
               {journalState === "unavailable" ? (
                 <span className="chats-rail__state" data-state="cannot-resume">
                   Cannot resume
+                </span>
+              ) : pendingDecisionCount > 0 ? (
+                <span
+                  className="chats-rail__state"
+                  data-state="needs-you"
+                  data-count={pendingDecisionCount}
+                >
+                  {pendingDecisionCount > 1
+                    ? `Needs you · ${pendingDecisionCount}`
+                    : "Needs you"}
                 </span>
               ) : queuedCount > 0 ? (
                 <span className="chats-rail__state" data-state="queued">

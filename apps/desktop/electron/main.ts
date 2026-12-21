@@ -1545,6 +1545,9 @@ function registerIpcHandlers() {
   ipcMain.handle("session-journal:queueState", (_e, id: string, promptId: string, state: string) =>
     journal.sessionJournalQueueState(id, promptId, state),
   );
+  ipcMain.handle("session-journal:pending-decisions", () =>
+    journal.sessionPendingDecisions(),
+  );
   // The gateway's own session-model lock: the composer's Save writes the chat's
   // model here so a chat whose provider retired its model can be moved.
   ipcMain.handle(

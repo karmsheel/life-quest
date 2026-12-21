@@ -9951,11 +9951,13 @@ a.home-mini-list__link:hover {
   opacity: 0.6;
 }
 
-/* The two states that are waiting on the operator read a step stronger than the
-   two that are just facts about the chat. No new colour is introduced: working and
-   queued stay muted, offline and cannot-resume take the transcript's ink. */
+/* The states that are waiting on the operator read a step stronger than the two
+   that are just facts about the chat. No new colour is introduced: working and
+   queued stay muted, offline, cannot-resume and needs-you take the transcript's
+   ink. */
 .chat-panel__chat-status[data-state="offline"] .chat-panel__chat-verdict,
-.chat-panel__chat-status[data-state="cannot-resume"] .chat-panel__chat-verdict {
+.chat-panel__chat-status[data-state="cannot-resume"] .chat-panel__chat-verdict,
+.chat-panel__chat-status[data-state="needs-you"] .chat-panel__chat-verdict {
   color: var(--fg);
 }
 
@@ -10154,6 +10156,53 @@ a.home-mini-list__link:hover {
 .chat-panel__rename-input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
+}
+
+/* The "Name by job" suggestion beside the rename field: a quiet compact chip
+   in the same muted/border language as the source chip. It sits outside the
+   form so the field keeps its no-keys contract, and shrinks/ellipsizes before
+   it can overflow the narrow dock header; wrapping keeps it on its own line if
+   the header runs out of room beside the field. */
+.chat-panel__rename-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.62rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-panel__rename-suggestion:hover {
+  border-color: color-mix(in srgb, var(--border) 70%, var(--fg));
+  color: var(--fg);
+}
+
+.chat-panel__rename-suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__rename-suggestion-prefix {
+  flex: none;
+  color: var(--muted);
+}
+
+.chat-panel__rename-suggestion-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
 }
 
 .chat-panel__header-actions {
@@ -16006,10 +16055,11 @@ button.chat-panel__activity-line:hover {
   text-transform: uppercase;
 }
 
-/* What a row is waiting on, in the dock's own words: a queued prompt, or a chat
-   whose saved history the vault refuses. A caption, not a badge — the same small
-   pill the archived tag wears, in the transcript's ink only for the refusal,
-   because that is the one the operator has to answer. */
+/* What a row is waiting on, in the dock's own words: a queued prompt, a pending
+   Decision the chat filed, or a chat whose saved history the vault refuses. A
+   caption, not a badge — the same small pill the archived tag wears, in the
+   transcript's ink only for the refusal and a pending Decision, because those
+   are the ones the operator has to answer. */
 .chats-rail__state {
   flex: 0 0 auto;
   padding: 0.02rem 0.3rem;
@@ -16022,7 +16072,8 @@ button.chat-panel__activity-line:hover {
   white-space: nowrap;
 }
 
-.chats-rail__state[data-state="cannot-resume"] {
+.chats-rail__state[data-state="cannot-resume"],
+.chats-rail__state[data-state="needs-you"] {
   border-color: color-mix(in srgb, var(--border) 85%, var(--fg));
   color: var(--fg);
 }
@@ -16052,10 +16103,19 @@ button.chat-panel__activity-line:hover {
 
 .chats-rail__rename {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.1rem;
+}
+
+.chats-rail__rename-row {
+  display: flex;
   align-items: center;
   gap: 0.25rem;
   width: 100%;
-  padding: 0.1rem;
+  min-width: 0;
 }
 
 .chats-rail__rename-input {
@@ -16068,6 +16128,50 @@ button.chat-panel__activity-line:hover {
   color: var(--fg);
   font: inherit;
   font-size: 0.75rem;
+}
+
+/* The row's quiet job-name suggestion, hanging under the field so it never
+   squeezes the input or Save/Cancel keys in the narrow rail. */
+.chats-rail__rename-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.62rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chats-rail__rename-suggestion:hover {
+  border-color: color-mix(in srgb, var(--border) 70%, var(--fg));
+  color: var(--fg);
+}
+
+.chats-rail__rename-suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chats-rail__rename-suggestion-prefix {
+  flex: none;
+  color: var(--muted);
+}
+
+.chats-rail__rename-suggestion-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
 }
 
 .chats-rail__text-btn {

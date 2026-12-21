@@ -34,8 +34,9 @@
  * Runs under `node --experimental-strip-types --test
  * tests/session-journal-e2e.test.ts`; no Electron, no dev server, no gateway.
  *
- * Artifact: `e2e/artifacts/session-journal.json` — every step's answer plus the
- * lines counted off disk. The assertions run on the same facts this run writes.
+ * Artifact: `e2e/artifacts/session-journal-engine.json` — every step's answer
+ * plus the lines counted off disk. The assertions run on the same facts this
+ * run writes.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -45,16 +46,19 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
   appendJournalRecord,
+  createDecision,
   createVault,
   journalStatus,
+  pendingDecisionsBySession,
   queueJournalPrompt,
   readJournal,
+  resolveDecision,
   setJournalQueueState,
   vaultPaths,
 } from "@lifequest/vault-core";
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REPORT = path.join(desktopRoot, "e2e/artifacts/session-journal.json");
+const REPORT = path.join(desktopRoot, "e2e/artifacts/session-journal-engine.json");
 
 const CHAT = "6f3c1f1e-journal-e2e";
 const OTHER = "0b7c-journal-e2e-other";
@@ -351,6 +355,103 @@ describe("session journal", () => {
         journalMentionsLifeLog: false,
       };
       assert.equal(log.includes("Woolworths"), false, "chat text must not be copied into the life log");
+
+      // ── 13. pending Decisions are counted per chat, resolved ones excluded ──
+      const pendingOne = await createDecision(root, {
+        target: { type: "pins", domainSlug: null },
+        proposedTitle: "Pending board change one",
+        proposedBodyMarkdown: JSON.stringify({ pins: [] }),
+        actor: { type: "user" },
+      });
+      assert.equal(pendingOne.ok, true, pendingOne.ok ? "" : pendingOne.error);
+      const pendingTwo = await createDecision(root, {
+        target: { type: "pins", domainSlug: null },
+        proposedTitle: "Pending board change two",
+        proposedBodyMarkdown: JSON.stringify({ pins: [] }),
+        actor: { type: "user" },
+      });
+      assert.equal(pendingTwo.ok, true, pendingTwo.ok ? "" : pendingTwo.error);
+      const answered = await createDecision(root, {
+        target: { type: "pins", domainSlug: null },
+        proposedTitle: "Answered board change",
+        proposedBodyMarkdown: JSON.stringify({ pins: [] }),
+        actor: { type: "user" },
+      });
+      assert.equal(answered.ok, true, answered.ok ? "" : answered.error);
+      if (!pendingOne.ok || !pendingTwo.ok || !answered.ok) return;
+      const resolved = await resolveDecision(root, answered.value.id, "rejected");
+      assert.equal(resolved.ok, true, resolved.ok ? "" : resolved.error);
+
+      const pendingChat = "pending-chat-e2e";
+      const secondPendingChat = "second-pending-chat-e2e";
+      const resolvedChat = "resolved-chat-e2e";
+      await appendJournalRecord(
+        root,
+        pendingChat,
+        {
+          kind: "turn",
+          turnId: "pending-turn-1",
+          outcome: "done",
+          settledAt: 1764979000000,
+          user: { text: "Propose one change" },
+          answer: { text: "Filed it for review." },
+          decisionIds: [pendingOne.value.id, answered.value.id],
+        },
+        { harness: "hermes" },
+      );
+      await appendJournalRecord(
+        root,
+        secondPendingChat,
+        {
+          kind: "turn",
+          turnId: "pending-turn-2",
+          outcome: "done",
+          settledAt: 1764979100000,
+          user: { text: "Propose another change" },
+          answer: { text: "Filed it for review." },
+          decisionIds: [pendingTwo.value.id],
+        },
+        { harness: "hermes" },
+      );
+      await appendJournalRecord(
+        root,
+        resolvedChat,
+        {
+          kind: "turn",
+          turnId: "resolved-turn-1",
+          outcome: "done",
+          settledAt: 1764979200000,
+          user: { text: "Propose then answer" },
+          answer: { text: "Answered." },
+          decisionIds: [answered.value.id],
+        },
+        { harness: "hermes" },
+      );
+
+      const pendingIndex = await pendingDecisionsBySession(root);
+      assert.equal(pendingIndex.ok, true, pendingIndex.ok ? "" : pendingIndex.error);
+      if (!pendingIndex.ok) return;
+      assert.equal(
+        pendingIndex.value.counts[pendingChat],
+        1,
+        "the pending id is counted and the resolved id is excluded",
+      );
+      assert.equal(pendingIndex.value.counts[secondPendingChat], 1);
+      assert.equal(
+        pendingIndex.value.counts[resolvedChat],
+        undefined,
+        "a chat whose only Decision is resolved has no pending count",
+      );
+      assert.deepEqual(pendingIndex.value.bySession[pendingChat], [pendingOne.value.id]);
+      assert.deepEqual(pendingIndex.value.bySession[secondPendingChat], [pendingTwo.value.id]);
+      assert.equal(pendingIndex.value.pendingIds.includes(pendingOne.value.id), true);
+      assert.equal(pendingIndex.value.pendingIds.includes(pendingTwo.value.id), true);
+      assert.equal(pendingIndex.value.pendingIds.includes(answered.value.id), false);
+      checks.pendingDecisions = {
+        pendingIds: pendingIndex.value.pendingIds.length,
+        counts: pendingIndex.value.counts,
+        mapped: pendingIndex.value.bySession,
+      };
 
       fs.mkdirSync(path.dirname(REPORT), { recursive: true });
       fs.writeFileSync(

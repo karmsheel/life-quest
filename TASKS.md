@@ -31,12 +31,14 @@ command and artifact that show it works), and the **plan** or spec it follows.
 - **One branch sits unmerged outside this queue.** `docs/lifeos-gap-reaudit` (`84d164f`, the
   2026-12-05 re-audit) is in `.worktrees/` but has never been named here or merged; it needs the
   operator's review, or an explicit decision to drop it, before it closes.
-- **The three remaining Next items need a decision each.** LQ-UX-02's "name by job" would
-  replace the first-question label forever unless it is a suggestion; LQ-UX-06 cannot enforce a
-  per-chat Plan mode through the MCP door while tool calls carry no chat identity; LQ-INF-06 has
-  no chat, transcript, prompt-send or decision-resolve tools on the MCP door, while the phone
-  door already has chat and decision endpoints. The evidence, options and a recommendation for
-  each are in [the queue decisions note](docs/research/2026-12-07-queue-decisions.md).
+- **The two remaining Next items need a decision each.** LQ-UX-02 chose **Option B** and is
+  closed this cycle: a "Name by job" suggestion in the rename field, seeded from the page and
+  active area and applied only when the operator clicks it, so the first-question preview is
+  never overwritten automatically. LQ-UX-06 cannot enforce a per-chat Plan mode through the
+  MCP door while tool calls carry no chat identity; LQ-INF-06 has no chat, transcript,
+  prompt-send or decision-resolve tools on the MCP door, while the phone door already has
+  chat and decision endpoints. The evidence, options and a recommendation for each are in
+  [the queue decisions note](docs/research/2026-12-07-queue-decisions.md).
 
 ## Verified open — the Cloudroom analysis
 
@@ -47,12 +49,12 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 - **Now, built in this cycle's journal merge:** LQ-INF-01, LQ-INF-02, LQ-INF-05, LQ-UX-10,
   LQ-UI-03, LQ-UI-04 and LQ-UI-05 all shipped together. What the journal deliberately does not
   do yet is named in its **Done** row and stays open: the gateway hole-filler (turns another
-  surface wrote), the **needs you** state (it needs a pending count per chat), and the phone
-  door writing its turns into the same file — so LQ-UX-08's caveat still stands.
-- **Next, still open:** LQ-UI-02 (work inspector), LQ-UI-06 (`Mod+K` palette — the vault has no
-  search), LQ-UX-02 (name a chat by its job, archive it), LQ-UX-04 (a due automation that finds
-  nothing still opens a chat), LQ-UX-06 (Plan / Act; "Plan" is a wing, not a mode), and LQ-INF-06
-  (the door serves the tools; no CLI client).
+  surface wrote), and the phone door writing its turns into the same file — so LQ-UX-08's
+  caveat still stands. The per-chat **Needs you** state has since shipped (`176798d0`).
+- **Next, still open after this cycle's work:** LQ-UX-06 (Plan / Act; "Plan" is a wing, not a
+  mode) and LQ-INF-06 (the door serves the tools; no CLI client). The items built since this
+  2026-12-05 snapshot — LQ-UI-02, LQ-UI-06, LQ-UX-02 (Option B), LQ-UX-04 and the per-chat
+  Needs you state — are in **Done this cycle**.
 - **Later, still open:** LQ-UI-08 (link graph), LQ-UI-10 (first-week checklist), LQ-UX-03 (side
   chat), LQ-UX-05 (area skills — the `/skills` name is the career ledger), LQ-UX-07 (import a
   transcript), LQ-UX-09 (a hire's job reports back), LQ-INF-04 (one-level child jobs), LQ-INF-07
@@ -64,6 +66,8 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-21 | LQ-UX-02 (Option B): a quiet **Name by job** suggestion in the dock and rail rename fields, seeded from the page and active area (`Weekly review`, `Finance capture`), applied only when clicked and hidden once the draft matches; new chats still start unnamed and keep their first-question preview | branch `room/what-are-the-outstanding-tasks-that-we-h-3siu` · `apps/desktop/e2e/artifacts/chat-job-rename.{json,png}`, `chat-job-rename-area.png` |
+| 2026-12-21 | Per-chat **Needs you** state: a pending Decision marks the dock status line and every chat's rail row, and approving or rejecting clears that chat live while the other chats keep their own | commit `176798d0` · `apps/desktop/e2e/artifacts/session-journal.json`, `session-journal-needs-you.png` |
 | 2026-12-21 | Silent upgrade proved on a real Windows machine: v0.4.10 -> v0.4.11 via `electron-updater`'s `quitAndInstall(true, true)` and the real electron-builder NSIS installer — silent update (`/S --updated --force-run`), no wizard, old exit 0, installed exe/asar 0.4.11, automatic relaunch with `--updated`. Built from tags v0.4.10/v0.4.11 with isolated app identity, profile and loopback ports/feed, because the operator's machine has a live per-machine LifeQuest install and the app hard-codes `app.setName("LifeQuest")`; real install, profile and vault untouched | local proof · `.scratch/upgrade-proof/silent-upgrade-proof.json`, `01-v0.4.10-update-ready.png`, `02-v0.4.11-relaunched.png`, `03-v0.4.11-dashboard.png` |
 | 2026-12-20 | Security sweep, command palette: the palette index no longer lists projects, goals or map tasks from a locked or archived area — `buildSearchIndex` filters those three sources by live area like pages, notes, doctrine and databases | merge `8696690a` · `apps/desktop/e2e/artifacts/search-index.json` · `apps/desktop/tests/search-engine-e2e.test.ts` |
 | 2026-12-16 | v0.4.9: Agents rebuilt around local Hermes profiles (scan with no gateway/key, one-press Add, per-agent pictures and area scopes, dock agent switcher); chat tabs drag to reorder with pinned tabs leading; database sheets fill the page height; dashboard and shelf controls respect page zoom; locked areas enforced on document and library paths; companion brief writers serialised; update restart band no longer cleared by a late background check; only the packaged app claims the product AUMID | tag `v0.4.9` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |

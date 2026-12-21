@@ -37,6 +37,7 @@ import {
   type SessionIcons,
 } from "@/state/session-icons";
 import { useOptionalCompanion } from "@/state/CompanionProvider";
+import { useLiveData } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
 import type {
   AgentChoiceId,
@@ -47,6 +48,7 @@ import type {
   HermesSession,
   SessionJournalRead,
   SessionJournalStatus,
+  SessionPendingDecisions,
 } from "@/vite-env";
 import type { FocusedCardContext } from "../../electron/companion-client.ts";
 import {
@@ -216,6 +218,17 @@ const EMPTY_RUN: SessionRun = Object.freeze({
   journal: null,
 });
 
+/** The pending-Decision index before the vault has been read. */
+type PendingDecisionsIndex = {
+  pendingIds: Set<string>;
+  bySession: Record<string, string[]>;
+};
+
+const EMPTY_PENDING_DECISIONS: PendingDecisionsIndex = Object.freeze({
+  pendingIds: new Set<string>(),
+  bySession: Object.freeze({}) as Record<string, string[]>,
+});
+
 /** The client-safe session fields the gateway's PATCH accepts. */
 export type CompanionSessionPatch = {
   title?: string;
@@ -378,6 +391,11 @@ type ChatSessionsContextValue = {
 
   runOf: (id: string | null | undefined) => SessionRun;
   updateRun: (id: string, update: (run: SessionRun) => SessionRun) => void;
+  /**
+   * Pending Decisions this chat filed, from the session journal plus any live
+   * turn ids not flushed yet. Zero means no "Needs you" mark on the dock or rail.
+   */
+  pendingDecisionCountOf: (id: string | null | undefined) => number;
 
   /** The single finance receipt waiting for one chat's next turn. */
   receiptOf: (id: string | null | undefined) => ChatReceipt | null;
@@ -498,6 +516,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const { snapshot, refresh } = useVault();
   const activeDomain = useActiveDomain();
   const { slug: boardSlug, locked: boardLocked } = useDashboardBoard();
+  const liveData = useLiveData();
   const {
     requestedAutomationContext,
     contextCards,
@@ -522,6 +541,15 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     () => readStoredRuntimePins(),
   );
   const [archivedView, setArchivedViewState] = useState<ArchivedView>("hide");
+  /**
+   * Pending Decisions from the vault: every pending id, plus the ids each chat's
+   * session journal filed. Kept beside the runs because a chat's count is the
+   * union of this snapshot and the live turn ids not flushed yet.
+   */
+  const [pendingDecisions, setPendingDecisions] = useState<PendingDecisionsIndex>(
+    EMPTY_PENDING_DECISIONS,
+  );
+  const pendingReadSeq = useRef(0);
 
   /**
    * The open vault's stable identity (`lifequest.id`, never the path: a copied
@@ -607,6 +635,91 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const visibleTabsNow = useCallback(
     () => visibleTabOrder(sessionsRef.current, openTabsRef.current),
     [],
+  );
+
+  /**
+   * Re-read which pending Decisions each chat's journal filed.
+   *
+   * The IPC answer is a read-only snapshot of the vault: pending ids plus the
+   * journal's own ids per chat. A slow answer is dropped by sequence number, and
+   * a bridge that does not know the channel (an older main, or a harness stub)
+   * leaves the last answer alone rather than clearing a count it cannot see.
+   */
+  const refreshPendingDecisions = useCallback(() => {
+    const seq = pendingReadSeq.current + 1;
+    pendingReadSeq.current = seq;
+    void Promise.resolve()
+      .then(() => api().sessionPendingDecisions())
+      .then((result) => {
+        if (seq !== pendingReadSeq.current) return;
+        if (!result || !result.ok || !result.value) return;
+        const value = result.value as SessionPendingDecisions;
+        const pendingIds = new Set<string>(
+          Array.isArray(value.pendingIds)
+            ? value.pendingIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+            : [],
+        );
+        const bySession: Record<string, string[]> = {};
+        if (value.bySession && typeof value.bySession === "object") {
+          for (const [sessionId, ids] of Object.entries(value.bySession)) {
+            if (!sessionId || !Array.isArray(ids)) continue;
+            const listed = ids.filter((id): id is string => typeof id === "string" && pendingIds.has(id));
+            if (listed.length > 0) bySession[sessionId] = listed;
+          }
+        }
+        setPendingDecisions((current) => {
+          const sameIds =
+            current.pendingIds.size === pendingIds.size &&
+            [...pendingIds].every((id) => current.pendingIds.has(id));
+          const currentKeys = Object.keys(current.bySession);
+          const nextKeys = Object.keys(bySession);
+          const sameBySession =
+            currentKeys.length === nextKeys.length &&
+            nextKeys.every((key) => {
+              const left = current.bySession[key];
+              const right = bySession[key];
+              return (
+                left !== undefined &&
+                right !== undefined &&
+                left.length === right.length &&
+                left.every((id, index) => id === right[index])
+              );
+            });
+          if (sameIds && sameBySession) return current;
+          return { pendingIds, bySession };
+        });
+      })
+      .catch(() => undefined);
+  }, []);
+
+  /**
+   * A decision filing or answer moves `liveData`; the vault's own write signal
+   * is what makes the per-chat count live across the dock, the rail and every
+   * decision door (turn card, Decisions sheet, phone, MCP).
+   */
+  useEffect(() => {
+    refreshPendingDecisions();
+  }, [vaultId, liveData, refreshPendingDecisions]);
+
+  /**
+   * Pending Decisions for one chat: the journal's pending ids plus any live
+   * turn ids that are already filed but not flushed to the journal yet.
+   */
+  const pendingDecisionCountOf = useCallback(
+    (id: string | null | undefined): number => {
+      if (!id) return 0;
+      const ids = new Set<string>(pendingDecisions.bySession[id] ?? []);
+      const run = runs[id];
+      if (run) {
+        for (const turn of run.turns) {
+          for (const decisionId of turn.decisionIds ?? []) {
+            if (pendingDecisions.pendingIds.has(decisionId)) ids.add(decisionId);
+          }
+        }
+      }
+      return ids.size;
+    },
+    [pendingDecisions, runs],
   );
 
   const runOf = useCallback(
@@ -1566,6 +1679,8 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     closedTabs.current.clear();
     automationContexts.current.clear();
     draining.current.clear();
+    pendingReadSeq.current += 1;
+    setPendingDecisions(EMPTY_PENDING_DECISIONS);
     newChatInFlight.current = null;
     resuming.current = false;
     needsFreshLoadRef.current = false;
@@ -2827,6 +2942,14 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       // Anything that is not a delta is applied in order, after the deltas.
       flushDeltas();
       foldEvent(id, evt);
+      if (evt.type === "decisions.filed") {
+        // A turn just filed Decisions; the journal line is not the only
+        // record, and the live turn's ids are in memory already. Ask the vault
+        // for the pending index at the same moment so the count makes the
+        // filing visible before the settle effect writes the journal line.
+        refreshPendingDecisions();
+        return;
+      }
 
       if (!terminal) return;
       closedTabs.current.delete(id);
@@ -2865,7 +2988,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         deltaTimerHandle.current = null;
       }
     };
-  }, [drainQueue, ensureTab, flushDeltas, foldEvent, ownsSession, refresh, scheduleDeltaFlush, setLivePinIds, updateRun]);
+  }, [drainQueue, ensureTab, flushDeltas, foldEvent, ownsSession, refresh, refreshPendingDecisions, scheduleDeltaFlush, setLivePinIds, updateRun]);
 
   /**
    * The dock's landing is the provider's to arrange: the sidebar lists chats
@@ -2957,6 +3080,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       markSessionIcon,
       runOf,
       updateRun,
+      pendingDecisionCountOf,
       receiptOf,
       setReceiptFor,
       attachmentsOf,
@@ -3014,6 +3138,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       openChatInNewTab,
       openTabs,
       reorderTabs,
+      pendingDecisionCountOf,
       pinnedTabIds,
       tabIds,
       sessionIcons,
