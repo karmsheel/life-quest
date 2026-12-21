@@ -10197,6 +10197,53 @@ a.home-mini-list__link:hover {
   outline-offset: 1px;
 }
 
+/* The "Name by job" suggestion beside the rename field: a quiet compact chip
+   in the same muted/border language as the source chip. It sits outside the
+   form so the field keeps its no-keys contract, and shrinks/ellipsizes before
+   it can overflow the narrow dock header; wrapping keeps it on its own line if
+   the header runs out of room beside the field. */
+.chat-panel__rename-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.62rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-panel__rename-suggestion:hover {
+  border-color: color-mix(in srgb, var(--border) 70%, var(--fg));
+  color: var(--fg);
+}
+
+.chat-panel__rename-suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__rename-suggestion-prefix {
+  flex: none;
+  color: var(--muted);
+}
+
+.chat-panel__rename-suggestion-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
 .chat-panel__header-actions {
   display: flex;
   align-items: center;
@@ -16095,10 +16142,19 @@ button.chat-panel__activity-line:hover {
 
 .chats-rail__rename {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.1rem;
+}
+
+.chats-rail__rename-row {
+  display: flex;
   align-items: center;
   gap: 0.25rem;
   width: 100%;
-  padding: 0.1rem;
+  min-width: 0;
 }
 
 .chats-rail__rename-input {
@@ -16111,6 +16167,50 @@ button.chat-panel__activity-line:hover {
   color: var(--fg);
   font: inherit;
   font-size: 0.75rem;
+}
+
+/* The row's quiet job-name suggestion, hanging under the field so it never
+   squeezes the input or Save/Cancel keys in the narrow rail. */
+.chats-rail__rename-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.62rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chats-rail__rename-suggestion:hover {
+  border-color: color-mix(in srgb, var(--border) 70%, var(--fg));
+  color: var(--fg);
+}
+
+.chats-rail__rename-suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chats-rail__rename-suggestion-prefix {
+  flex: none;
+  color: var(--muted);
+}
+
+.chats-rail__rename-suggestion-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
 }
 
 .chats-rail__text-btn {
