@@ -1735,7 +1735,10 @@ async function applyApprovedBody(
         decision.target.cadence,
         decision.target.period,
         decision.proposedBodyMarkdown,
-        undefined,
+        // The proposal is the agent's; the operator's approval applies it, and
+        // the life log names the actor the Decision was filed by — the same
+        // attribution every other approved write carries.
+        decision.actor,
         // What the Decision was proposed against: the apply keeps a heading whose
         // file content moved on since then (three-way merge), so approving a
         // proposal cannot resurrect another area's stale prose.
@@ -1758,6 +1761,7 @@ async function applyApprovedBody(
         scope: decision.target.scope,
         bodyMarkdown: decision.proposedBodyMarkdown,
         baseRev: typeof decision.target.rev === "number" ? decision.target.rev : current.value.rev,
+        actor: decision.actor,
       });
       if (!applied.ok) {
         if (applied.code === "CONFLICT") {
@@ -1793,7 +1797,12 @@ async function applyApprovedBody(
           terminal: false,
         };
       }
-      const written = await writeReviewSkill(rootPath, cadence, decision.proposedBodyMarkdown);
+      const written = await writeReviewSkill(
+        rootPath,
+        cadence,
+        decision.proposedBodyMarkdown,
+        decision.actor,
+      );
       if (!written.ok) return { ok: false, error: written.error, terminal: false };
       return { ok: true, value: undefined };
     }
