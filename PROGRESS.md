@@ -14,7 +14,7 @@ does. It is short on purpose: one section per release, plus the current state at
 | Current release | **0.4.11**, tagged 2026-12-18 |
 | Released since | 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
 | Master | `2ac20d48` (the 0.4.11 release merge); the next queue is [`TASKS.md`](TASKS.md) |
-| Next | prove the silent upgrade on a real Windows machine, then work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above |
+| Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
 | Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.11 |
 
 ## Release history
@@ -735,10 +735,10 @@ this host before writing a report — rerun it before leaning on it.
 
 ## Next
 
-1. Prove the silent upgrade on a real Windows machine — the one gate 0.4.2 shipped without.
-   This host has no Windows and Wine still paints no window, so the operator's box is the only
-   place it can run.
-2. Take the feature queue from [`TASKS.md`](TASKS.md).
+1. Take the feature queue from [`TASKS.md`](TASKS.md).
+
+The silent upgrade was proved on the operator's real Windows box on 2026-12-21
+(`.scratch/upgrade-proof/silent-upgrade-proof.json`), closing the gate 0.4.2 shipped without.
 
 ## Open limitations
 

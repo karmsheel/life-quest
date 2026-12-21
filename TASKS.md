@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-20 · master `8696690a`
+Last updated: 2026-12-21 · master `e8c06460`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -16,8 +16,8 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Next
 
-1. **Prove the silent upgrade on a real Windows machine.** Owed since 0.4.2; this host has no
-   Windows and the Linux probe cannot run the `.exe`, so it needs the operator's Windows box.
+- Nothing queued. The feature work that used to be behind the silent-upgrade proof is in
+  **Blocked** where a decision is needed.
 
 ## Blocked
 
@@ -64,6 +64,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-21 | Silent upgrade proved on a real Windows machine: v0.4.10 -> v0.4.11 via `electron-updater`'s `quitAndInstall(true, true)` and the real electron-builder NSIS installer — silent update (`/S --updated --force-run`), no wizard, old exit 0, installed exe/asar 0.4.11, automatic relaunch with `--updated`. Built from tags v0.4.10/v0.4.11 with isolated app identity, profile and loopback ports/feed, because the operator's machine has a live per-machine LifeQuest install and the app hard-codes `app.setName("LifeQuest")`; real install, profile and vault untouched | local proof · `.scratch/upgrade-proof/silent-upgrade-proof.json`, `01-v0.4.10-update-ready.png`, `02-v0.4.11-relaunched.png`, `03-v0.4.11-dashboard.png` |
 | 2026-12-20 | Security sweep, command palette: the palette index no longer lists projects, goals or map tasks from a locked or archived area — `buildSearchIndex` filters those three sources by live area like pages, notes, doctrine and databases | merge `8696690a` · `apps/desktop/e2e/artifacts/search-index.json` · `apps/desktop/tests/search-engine-e2e.test.ts` |
 | 2026-12-16 | v0.4.9: Agents rebuilt around local Hermes profiles (scan with no gateway/key, one-press Add, per-agent pictures and area scopes, dock agent switcher); chat tabs drag to reorder with pinned tabs leading; database sheets fill the page height; dashboard and shelf controls respect page zoom; locked areas enforced on document and library paths; companion brief writers serialised; update restart band no longer cleared by a late background check; only the packaged app claims the product AUMID | tag `v0.4.9` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-14 | v0.4.8: Pages rebuilt as a card-board catalog and reading-first canvas with sandboxed live HTML artifacts (themed, read-only SQL-backed, embedded live in Dashboard pins); companion page creates/updates apply directly; Home → Data renamed Databases; past-reviews and document shelves ignore page zoom and Review cadence eyebrow sits as the corner mark; stale doctrine/library/page Decisions refuse to overwrite newer edits; connected Library tools wired with `sourcePath` refused and grant checks enforced; connected metric summaries confined to the granted area; saved view titles JSON-quoted in the companion prompt; staged wiki plan-pack links rewrite to GitHub | tag `v0.4.8` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
