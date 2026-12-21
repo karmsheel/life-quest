@@ -816,19 +816,22 @@ describe("dashboard card context e2e", () => {
     assert.equal(areaFilter.life.titles.length, 3, "the Life lens lost a task");
 
     // ── a row is the sentence, then its decisions ──────────────────────────
-    // The title owns the row's width and the area, the hand-over and the delete
-    // sit on the meta line under it, in that order, flush with the row's end.
+    // The title owns the row's full width (no inline delete icon), and the
+    // outlined square area picker plus the compact right-aligned keys ("Send to"
+    // with bot on the right, "Mark" with tick on the right) sit on the meta
+    // line underneath. Uncoloured areas draw no dot.
     const taskRowLayout = report.checks.taskRowLayout as {
       title: string;
       onMeta: boolean;
       titleBelowMeta: boolean;
       titleSpansBody: boolean;
       areaBeforeKeys: boolean;
-      deleteInHead: boolean;
-      deleteAtRowEnd: boolean;
+      noRowDelete: boolean;
+      areaOutlinedSquare: boolean;
       sendBeforeDone: boolean;
       keysFlushRight: boolean;
       keysOnAreaLine: boolean;
+      iconsOnRight: boolean;
       dot: string | null;
       tick: boolean;
       labels: string[] | null;
@@ -845,35 +848,40 @@ describe("dashboard card context e2e", () => {
       );
       assert.ok(
         row.titleSpansBody,
-        `row "${row.title}" did not give the title the row's width`,
+        `row "${row.title}" did not give the title the row's full width`,
       );
       assert.ok(
         row.areaBeforeKeys,
         `row "${row.title}" did not put the area before its keys`,
       );
       assert.ok(
-        row.deleteInHead,
-        `row "${row.title}" did not put its delete on the title's line`,
+        row.noRowDelete,
+        `row "${row.title}" still rendered an inline delete button on the row`,
       );
       assert.ok(
-        row.deleteAtRowEnd,
-        `row "${row.title}" left its delete away from the row's trailing edge`,
+        row.areaOutlinedSquare,
+        `row "${row.title}" did not style the area picker with square corners, outline, and darker background`,
       );
       assert.ok(
         row.sendBeforeDone,
-        `row "${row.title}" did not put Send to agent before Mark done`,
+        `row "${row.title}" did not put Send to before Mark`,
       );
       assert.ok(
         row.keysFlushRight,
-        `row "${row.title}" left Mark done away from the meta line's end`,
+        `row "${row.title}" left Mark away from the meta line's end`,
       );
       assert.ok(
         row.keysOnAreaLine,
         `row "${row.title}" dropped its keys onto a line of their own instead of sitting beside the area`,
       );
       assert.ok(
-        row.dot !== null && row.dot !== "rgba(0, 0, 0, 0)",
-        `row "${row.title}" drew no area mark`,
+        row.iconsOnRight,
+        `row "${row.title}" did not place the button icons on the right of their labels`,
+      );
+      assert.equal(
+        row.dot,
+        null,
+        `row "${row.title}" drew a dot even though no custom area colour is set`,
       );
       assert.equal(
         row.tick,
@@ -882,7 +890,7 @@ describe("dashboard card context e2e", () => {
       );
       assert.deepEqual(
         row.labels,
-        ["Send to agent", "Mark done"],
+        ["Send to", "Mark"],
         `row "${row.title}" named its keys ${JSON.stringify(row.labels)}`,
       );
     }

@@ -544,7 +544,7 @@ export function TodayWeekCard() {
               const busy = doneBusyId === task.id;
               const currentArea = task.links.domainSlug ?? "";
               const areaInOptions = areas.some((a) => a.slug === currentArea);
-              const dotColor = areaColors.get(currentArea) ?? "var(--muted-foreground)";
+              const dotColor = currentArea ? areaColors.get(currentArea) : undefined;
               const dropBefore =
                 isDropTarget && drop?.beforeId === task.id;
               return (
@@ -555,12 +555,9 @@ export function TodayWeekCard() {
                     dropBefore ? " is-drop-before" : ""
                   }${drag.drag?.id === task.id ? " is-dragging" : ""}`}
                 >
-                  {/* Two lines: the words, then the decisions. A title that
-                      shares its line with the area picker wraps at ~13rem and
-                      turns a one-line task into three, so the row gives the
-                      sentence the whole width, with only the delete beside it,
-                      and puts the area and the two named keys on a quiet line
-                      underneath. */}
+                  {/* Two lines: the words across the full width, then the
+                      decisions underneath. Delete lives in the detail popover
+                      opened from the title so the row stays uncluttered. */}
                   <div className="home-task-row__body">
                     <div className="home-task-row__head">
                       <button
@@ -573,31 +570,17 @@ export function TodayWeekCard() {
                       >
                         {task.title}
                       </button>
-                      {/* The row's own delete, at the top of the trailing edge
-                          where the tick used to be. It is the Act board's
-                          `deleteTask` and immediate like the board's card menu:
-                          a task is a working card, not a record. */}
-                      <button
-                        type="button"
-                        className="home-task-row__delete"
-                        disabled={deleteBusyId !== null}
-                        aria-label={`Delete "${task.title}"`}
-                        title="Delete task"
-                        data-testid={`task-row-delete-${task.id}`}
-                        onClick={() => void deleteTask(task)}
-                      >
-                        <Trash2 size={12} aria-hidden />
-                      </button>
                     </div>
                     <div className="home-task-row__meta">
-                      {/* The area's own mark: the colour a domain already wears
-                          elsewhere in the studio, or the quiet ink when the
-                          operator has not coloured it. */}
-                      <span
-                        className="home-task-row__dot"
-                        style={{ background: dotColor }}
-                        aria-hidden
-                      />
+                      {/* The area's own colour mark, shown only when the
+                          selected area has a custom colour set in the vault. */}
+                      {dotColor ? (
+                        <span
+                          className="home-task-row__dot"
+                          style={{ background: dotColor }}
+                          aria-hidden
+                        />
+                      ) : null}
                       <select
                         className="home-task-row__area"
                         value={currentArea}
@@ -620,12 +603,9 @@ export function TodayWeekCard() {
                         ))}
                       </select>
                       <span className="home-task-row__actions">
-                        {/* Both of the row's moves, named, at the far end of
-                            the meta line: the agent key that drafts a chat with
-                            this task and its project in the composer, and the
-                            finish key beside it. A tick alone read as a form
-                            field; these rows are cards the operator acts on, so
-                            the keys say what pressing them does. */}
+                        {/* Both of the row's moves, right-aligned on the meta
+                            line: compact labels with their icons on the right
+                            so the row saves horizontal room. */}
                         <button
                           type="button"
                           className="home-task-row__send"
@@ -636,8 +616,8 @@ export function TodayWeekCard() {
                           data-testid={`task-handover-${task.id}`}
                           onClick={() => void handOverToAgent(task)}
                         >
+                          Send to
                           <Bot size={11} aria-hidden />
-                          Send to agent
                         </button>
                         <button
                           type="button"
@@ -649,8 +629,8 @@ export function TodayWeekCard() {
                           data-testid={`task-done-${task.id}`}
                           onClick={() => void markDone(task)}
                         >
+                          Mark
                           <Check size={11} aria-hidden />
-                          Mark done
                         </button>
                       </span>
                     </div>

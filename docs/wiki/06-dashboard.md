@@ -174,8 +174,8 @@ not need a trip to Act.
 2. Type the task and choose where it lands: **Today** (the default) or **This
    week**. **Enter** or **Add** writes it.
 3. The new card appears at the foot of that lane — a board card exactly like one
-   dragged there, with the same detail card, area selector, **Send to agent** and
-   **Mark done** keys. Nothing else about it is different, because it is the
+   dragged there, with the same detail card, area selector, **Send to** and
+   **Mark** keys. Nothing else about it is different, because it is the
    board's own `createTask`.
 4. The composer stays open and empties itself for the next thing that came up.
    **Cancel**, **Escape**, or a press anywhere else closes it. A refused write
@@ -194,9 +194,9 @@ unassigned, and leaves the card for its area's board as soon as it is filed.
 The Recurring block is not filtered — a recurring task is a schedule, not a card,
 and carries no area of its own.
 
-1. Press the row's **Mark done** key — the tick at its top right, beside the title — to
-   move that task to **Done** on the board. A failed write prints its reason on the card
-   and leaves the row in place.
+1. Press the row's **Mark** key (with the tick icon at the far right of the row's meta
+   line) to move that task to **Done** on the board. A failed write prints its reason on
+   the card and leaves the row in place.
 2. Drag a row by its title from **Today** into **This week**, or back again. The drag
    ghost names the column the row will land in and a line marks where it will sit; the
    drop writes the same move the Act board's drag does. A dropped row's details do not
@@ -228,10 +228,12 @@ nothing is sent for you.
    on a turn until you do, and the card moves only when the agent calls `move_task` on
    genuine completion.
 
-The row's key wears a bot and the words **Send to agent**, and names the task to a screen
-reader. It sits beside **Mark done** on the row's meta line, with the area's mark and
-selector to their left; the delete keeps the title's line. A pressed key is disabled while
-its chat is being created; a refusal prints on the card and starts no chat.
+The row's key wears the words **Send to** followed by a bot icon, and names the task to a
+screen reader. It sits beside **Mark** (with its tick icon) at the far right of the row's
+meta line, with the square-cornered, outlined area selector to their left (and a coloured
+dot before the selector only when that area carries a custom colour). Deleting a task lives
+in the detail card opened by clicking the title. A pressed key is disabled while its chat
+is being created; a refusal prints on the card and starts no chat.
 
 ### Add a card
 
@@ -350,7 +352,7 @@ same menu.
 | Companion brief (`companion-brief`) | The companion's typed items — watch, prompt, ahead, commitment, pattern — in priority order with the reason beneath; items expire and you dismiss them. Seeded first on the board; an empty brief says so |
 | Goals (`goal-progress`) | A count of open goals in the lens. Each goal names the area it is filed under (or **No area**) and, for a metric goal, its current value, pace and a progress bar — a reading, not a score |
 | Deadline (`deadline`) | A **Deadline pressure** card listing what falls due from today through the next seven days, soonest first: an open goal in the lens whose deadline is inside that window (already-overdue goals included) and every Life Map event from today forward. Each row reads the date (`15 Dec`), the goal or event title, and the area it is filed under (**No area** when it has none). **Dismiss** hides the card until tomorrow, and a week with nothing due draws no card at all |
-| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details, and under it sit the area's colour mark, a compact **Area** selector, a **Send to agent** key that opens a chat with the task's brief already in the composer, and a **Mark done** key with a tick that finishes it — the two keys at the far end of that line. The delete keeps the title's own line, at the row's top right, and the row can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. The card's heading line carries **Add task** at its far end, which opens a one-line composer under the heading and files the words into **Today** (the default) or **This week**. |
+| Today & this week (`today-week`) | The card's **Recurring** block leads across the card's whole width: the recurring tasks that are overdue or due today, each with a tick, and the built-in review rows, which link to the review's page and carry no tick. The heading line reads **Recurring [4]**, the count in square brackets, with **Manage recurring →** right-aligned at its far end. A task due on a later day, even later this same week, waits for its own day. Beneath it, two labelled lanes side by side, **Today** and **This week**, each with its task count. A task row reads in two lines: its title takes the row's whole width and opens the task's details (which carry **Delete task**), and under it sit a square-cornered, outlined **Area** selector (with a colour dot only when the chosen area has a custom colour) and two right-aligned keys — **Send to** with a bot icon that opens a chat with the task's brief already in the composer, and **Mark** with a tick that finishes it. The row can be dragged into the other lane. The card's foot carries **Manage Kanban →**, right-aligned, opening the Task Manager board. The card's heading line carries **Add task** at its far end, which opens a one-line composer under the heading and files the words into **Today** (the default) or **This week**. |
 | Today's practices (`today-practices`) | The active habits from the **Habits** database, one row each with a tick, in attention order (daily, weekly, then alphabetical). A tick appends a dated row to the **Daily practices** log with today's date and the habit's name, and an untick removes only that row; a locked board draws the names with no tick. A missing database, or no active habit, is one quiet line |
 | Recent activity (`recent-log`) | The five newest Life log entries in the lens, one line each: the summary, then the event type and its time |
 | Library (`library-store`) | The asset store by kind — **Images**, **PDFs**, **Documents**, **Links**, **Other** with their counts — and the five newest files by name with the areas they belong to. Text only, no thumbnails; **Open the Library →** opens `/library`. Offered from **Add pin**, never seeded, so an update cannot rearrange a board you arranged |

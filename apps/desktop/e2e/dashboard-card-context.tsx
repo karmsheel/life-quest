@@ -411,6 +411,14 @@ function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {  r
       const run = RUNS[`${String(slug)}::${String(viewId)}`];
       return run ? ok(run) : { ok: false, error: `View not found: ${String(viewId)}` };
     },
+    viewRunSavedWithMeta: async (slug: unknown, viewId: unknown) => {
+      const view = views.find((v) => v.id === viewId);
+      const run = RUNS[`${String(slug)}::${String(viewId)}`];
+      if (!view || !run) {
+        return { ok: false, error: `View not found: ${String(viewId)}` };
+      }
+      return ok({ view, run: ok(run), db: DATABASE });
+    },
     dbGet: async () => ok(DATABASE),
     kitList: async () => ok([]),
     deadlineGetDismissed: async () => ok(false),
