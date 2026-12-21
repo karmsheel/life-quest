@@ -454,7 +454,8 @@
 }
 
 .theme-tile__actions .btn {
-  padding: 0.2rem 0.42rem;
+  padding: 0.2rem 0.45rem;
+  gap: 0.3rem;
   font-size: 0.72rem;
   min-height: 0;
 }
@@ -619,7 +620,7 @@
 /* Components grid (Area Lens + Agent Picker + Review Layout) */
 .customizations-components-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
   gap: 0.75rem;
   align-items: start;
 }
@@ -722,6 +723,29 @@
   background: var(--bg-subtle);
 }
 
+.component-card .theme-layout__row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.component-card .theme-layout__label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.component-card .settings-card__copy {
+  flex: 0 0 auto;
+}
+
+.component-card .ui-segmented--sm {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+}
+
 /* Expandable Parts Accordion (Design A modular rows) */
 .parts-accordion {
   border: 1px solid var(--border);
@@ -811,25 +835,31 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  gap: 0.6rem;
 }
 
 .area-themes__row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  padding: 0.55rem 0.75rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   background: var(--card);
+  min-width: 0;
+}
+
+.area-themes__row--viewing {
+  border-color: var(--primary);
 }
 
 .area-themes__info {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: space-between;
+  gap: 0.5rem;
   min-width: 0;
 }
 
@@ -841,9 +871,14 @@
   white-space: nowrap;
 }
 
+.area-themes__info .customization-card__pill {
+  flex: 0 0 auto;
+}
+
 .area-themes__select {
-  max-width: 10.5rem;
-  padding: 0.3rem 0.5rem;
+  width: 100%;
+  max-width: none;
+  padding: 0.32rem 0.5rem;
   border: 1px solid var(--input);
   border-radius: var(--radius-control);
   background: var(--background);

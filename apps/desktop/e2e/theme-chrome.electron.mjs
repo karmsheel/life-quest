@@ -119,6 +119,10 @@ const CUSTOMIZATIONS_REDESIGN_PNG = path.join(
   artifactsDir,
   "themes-v2-customizations-redesign.png",
 );
+const CUSTOMIZATIONS_AREA_THEMES_PNG = path.join(
+  artifactsDir,
+  "themes-v2-customizations-area-themes.png",
+);
 
 const failures = [];
 const checks = [];
@@ -6476,6 +6480,153 @@ async function main() {
     }),
   );
 
+  // ── 12n: Customizations polish & picker mode-swap regressions ───────────
+  // Verify:
+  //  1. Studio theme tiles omit the redundant Try button.
+  //  2. Buttons with icons use inline-flex with real gap between icon and label.
+  //  3. Agent picker & Area lens mode buttons stay inside their cards (no clipping)
+  //     and switching modes works cleanly even after selecting Custom.
+  //  4. Area themes card shows the Viewing badge without truncating the area name.
+  const tileAndBtnAudit = await evaluate(`(() => {
+    const tryButtons = document.querySelectorAll('[data-testid="customization-try"]').length;
+    const iconBtn = document.querySelector('[data-testid="customizations-import"]');
+    const iconBtnStyle = iconBtn ? getComputedStyle(iconBtn) : null;
+    const agentCard = document.querySelector('[data-testid="customizations-component-agent-picker"]');
+    const domainCard = document.querySelector('[data-testid="customizations-component-domain-picker"]');
+    const withinCard = (card, selector) => {
+      if (!card) return false;
+      const cr = card.getBoundingClientRect();
+      const buttons = [...card.querySelectorAll(selector)];
+      return (
+        buttons.length >= 5 &&
+        buttons.every((b) => {
+          const r = b.getBoundingClientRect();
+          return r.width > 0 && r.left >= cr.left - 1 && r.right <= cr.right + 1;
+        })
+      );
+    };
+    return {
+      tryButtons,
+      btnDisplay: iconBtnStyle?.display ?? null,
+      btnGap: iconBtnStyle ? parseFloat(iconBtnStyle.columnGap || iconBtnStyle.gap || "0") : 0,
+      agentModesFit: withinCard(agentCard, '[data-testid^="customizations-agent-picker-mode-"]'),
+      domainModesFit: withinCard(domainCard, '[data-testid^="customizations-domain-picker-mode-"]'),
+    };
+  })()`);
+
+  // Swap Agent picker: Custom -> Quiet stack -> Side rail -> One mark
+  const clickId = (id) =>
+    evaluate(`(() => { const b = document.querySelector('[data-testid="${id}"]'); if (!b) return false; b.click(); return true; })()`);
+  await clickId("customizations-agent-picker-mode-custom");
+  await sleep(120);
+  await clickId("customizations-agent-picker-mode-quiet-stack");
+  const agentSwappedToQuiet = await untilTrue(
+    `document.querySelector('[data-testid="agent-picker"]')?.getAttribute("data-mode") === "quiet-stack" && document.querySelector('[data-testid="agent-picker"]')?.getAttribute("data-roster") === "inline"`,
+    8_000,
+  );
+  await clickId("customizations-agent-picker-mode-side-rail");
+  const agentSwappedToRail = await untilTrue(
+    `document.querySelector('[data-testid="agent-picker"]')?.getAttribute("data-mode") === "side-rail" && document.querySelector('[data-testid="agent-picker"]')?.getAttribute("data-roster") === "rail"`,
+    8_000,
+  );
+  await clickId("customizations-agent-picker-mode-one-mark");
+  const agentSwappedToOneMark = await untilTrue(
+    `document.querySelector('[data-testid="agent-picker"]')?.getAttribute("data-mode") === "one-mark" && document.querySelector('[data-testid="agent-picker"]')?.getAttribute("data-roster") === "menu"`,
+    8_000,
+  );
+
+  // Swap Area lens: Custom -> Named strip -> Initials -> Life mark
+  await clickId("customizations-domain-picker-mode-custom");
+  await sleep(120);
+  await clickId("customizations-domain-picker-mode-named-strip");
+  const domainSwappedToStrip = await untilTrue(
+    `document.querySelector(".domain-switcher")?.getAttribute("data-mode") === "named-strip" && document.querySelector(".domain-switcher")?.getAttribute("data-arrangement") === "leading"`,
+    8_000,
+  );
+  await clickId("customizations-domain-picker-mode-initials");
+  const domainSwappedToInitials = await untilTrue(
+    `document.querySelector(".domain-switcher")?.getAttribute("data-mode") === "initials" && document.querySelector(".domain-switcher")?.getAttribute("data-labels") === "initials"`,
+    8_000,
+  );
+  await clickId("customizations-domain-picker-mode-life-mark");
+  const domainSwappedToLifeMark = await untilTrue(
+    `document.querySelector(".domain-switcher")?.getAttribute("data-mode") === "life-mark" && document.querySelector(".domain-switcher")?.getAttribute("data-arrangement") === "centre"`,
+    8_000,
+  );
+
+  // Switch to an area so the Viewing badge renders on Area themes, scroll to it,
+  // verify zero text occlusion, and capture a screenshot artifact.
+  if (areaSelectInfo?.name) {
+    await evaluate(`(() => {
+      const switcher = document.querySelector(".domain-switcher");
+      const btns = switcher ? [...switcher.querySelectorAll("button")] : [];
+      const btn = btns.find(
+        (el) => (el.textContent || "").trim().toLowerCase() === ${JSON.stringify(areaSelectInfo.name)}.toLowerCase()
+      );
+      if (btn) btn.click();
+      return Boolean(btn);
+    })()`);
+    await untilTrue(
+      `Boolean(document.querySelector(".area-themes__row--viewing"))`,
+      8_000,
+    );
+  }
+  await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="customizations-area-themes"]');
+    if (el) el.scrollIntoView({ block: "center" });
+    return true;
+  })()`);
+  await sleep(300);
+  const areaLayoutAudit = await evaluate(`(() => {
+    const viewingRow = document.querySelector(".area-themes__row--viewing");
+    const nameEl = viewingRow?.querySelector(".area-themes__name");
+    const badgeEl = viewingRow?.querySelector(".customization-card__pill");
+    const selectEl = viewingRow?.querySelector(".area-themes__select");
+    const nameRect = nameEl?.getBoundingClientRect() ?? null;
+    const badgeRect = badgeEl?.getBoundingClientRect() ?? null;
+    const selectRect = selectEl?.getBoundingClientRect() ?? null;
+    return {
+      hasViewingRow: Boolean(viewingRow),
+      nameNotTruncated: nameEl ? nameEl.scrollWidth <= nameEl.clientWidth + 1 : false,
+      badgeClearOfName:
+        nameRect && badgeRect ? badgeRect.left >= nameRect.right - 1 : false,
+      selectBelowHeader:
+        nameRect && selectRect ? selectRect.top >= nameRect.bottom - 1 : false,
+    };
+  })()`);
+  const areaThemesShot = await win.webContents.capturePage();
+  fs.writeFileSync(CUSTOMIZATIONS_AREA_THEMES_PNG, areaThemesShot.toPNG());
+
+  check(
+    "customizations-polish-pickers-buttons-and-area-themes",
+    tileAndBtnAudit.tryButtons === 0 &&
+      (tileAndBtnAudit.btnDisplay === "inline-flex" ||
+        tileAndBtnAudit.btnDisplay === "flex") &&
+      tileAndBtnAudit.btnGap >= 4 &&
+      tileAndBtnAudit.agentModesFit === true &&
+      tileAndBtnAudit.domainModesFit === true &&
+      agentSwappedToQuiet === true &&
+      agentSwappedToRail === true &&
+      agentSwappedToOneMark === true &&
+      domainSwappedToStrip === true &&
+      domainSwappedToInitials === true &&
+      domainSwappedToLifeMark === true &&
+      areaLayoutAudit.hasViewingRow === true &&
+      areaLayoutAudit.nameNotTruncated === true &&
+      areaLayoutAudit.badgeClearOfName === true &&
+      areaLayoutAudit.selectBelowHeader === true,
+    JSON.stringify({
+      tileAndBtnAudit,
+      agentSwappedToQuiet,
+      agentSwappedToRail,
+      agentSwappedToOneMark,
+      domainSwappedToStrip,
+      domainSwappedToInitials,
+      domainSwappedToLifeMark,
+      areaLayoutAudit,
+    }),
+  );
+
   const report = {
     ranAt: new Date().toISOString(),
     world,
@@ -6521,6 +6672,7 @@ async function main() {
       look: path.relative(desktopRoot, STUDIO_LOOK_PNG),
       gallery: path.relative(desktopRoot, GALLERY_PNG),
       redesign: path.relative(desktopRoot, CUSTOMIZATIONS_REDESIGN_PNG),
+      areaThemes: path.relative(desktopRoot, CUSTOMIZATIONS_AREA_THEMES_PNG),
     },
     theme: THEME,
     refused: BAD_THEME,

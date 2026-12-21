@@ -210,7 +210,13 @@ export function layerAgentPicker(
   override?: Partial<AgentPickerChoice> | null,
 ): AgentPickerChoice {
   const mode = override?.mode ?? theme?.mode ?? DEFAULT_AGENT_PICKER.mode;
-  const recipe = { ...(theme?.recipe ?? {}), ...(override?.recipe ?? {}) };
+  // When the override explicitly names a mode, start from its own recipe so a
+  // theme's custom axes (e.g. Control Room's inline roster) do not block
+  // switching to another mode. An axis-only override keeps layering over both.
+  const recipe =
+    override?.mode !== undefined
+      ? { ...(override.recipe ?? {}) }
+      : { ...(theme?.recipe ?? {}), ...(override?.recipe ?? {}) };
   return Object.keys(recipe).length > 0 ? { mode, recipe } : { mode };
 }
 
@@ -225,12 +231,19 @@ export function layerAgentPicker(
  * would silently overrule the theme's choice, which is the opposite of what
  * "outrank the theme" means. Resolution happens once, later, in `layerChrome`,
  * where the theme's mode is still visible if the override never named one.
+ *
+ * When a patch *does* name a mode (picking a shipped mode or `custom`), drop
+ * stale per-axis overrides from earlier picks so switching out of `custom` or
+ * an axis tweak immediately takes effect.
  */
 export function mergeAgentPickerOverride(
   current?: Partial<AgentPickerChoice> | null,
   patch?: Partial<AgentPickerChoice> | null,
 ): Partial<AgentPickerChoice> {
-  const recipe = { ...(current?.recipe ?? {}), ...(patch?.recipe ?? {}) };
+  const recipe =
+    patch?.mode !== undefined
+      ? { ...(patch.recipe ?? {}) }
+      : { ...(current?.recipe ?? {}), ...(patch?.recipe ?? {}) };
   const mode = patch?.mode ?? current?.mode;
   const merged: Partial<AgentPickerChoice> = {};
   if (mode !== undefined) merged.mode = mode;

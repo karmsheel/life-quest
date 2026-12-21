@@ -90,10 +90,16 @@ export function DomainSwitcher() {
   // (the rail and the trailing cluster keep their floors), so a normal window
   // shows every name and only a genuinely narrow one ellipsizes.
   useLayoutEffect(() => {
-    if (!centred) return;
+    const switcherEl = switcherRef.current;
+    const tabsEl = switcherEl?.querySelector<HTMLElement>(
+      ".domain-switcher__tabs",
+    );
+    if (!centred) {
+      if (tabsEl) tabsEl.style.width = "";
+      return;
+    }
     const leadingEl = leadingRef.current;
     const trailingEl = trailingRef.current;
-    const switcherEl = switcherRef.current;
     if (!leadingEl || !trailingEl || !switcherEl) return;
 
     /** One option's width with its label at its natural length. */
@@ -249,8 +255,9 @@ export function DomainSwitcher() {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", apply);
+      if (tabsEl) tabsEl.style.width = "";
     };
-  }, [centred, leading, trailing]);
+  }, [centred, leading, trailing, recipe.chips, recipe.labels, recipe.mark]);
 
   async function onChange(nextSlug: string | null) {
     if (pending) return;
