@@ -9990,11 +9990,13 @@ a.home-mini-list__link:hover {
   opacity: 0.6;
 }
 
-/* The two states that are waiting on the operator read a step stronger than the
-   two that are just facts about the chat. No new colour is introduced: working and
-   queued stay muted, offline and cannot-resume take the transcript's ink. */
+/* The states that are waiting on the operator read a step stronger than the two
+   that are just facts about the chat. No new colour is introduced: working and
+   queued stay muted, offline, cannot-resume and needs-you take the transcript's
+   ink. */
 .chat-panel__chat-status[data-state="offline"] .chat-panel__chat-verdict,
-.chat-panel__chat-status[data-state="cannot-resume"] .chat-panel__chat-verdict {
+.chat-panel__chat-status[data-state="cannot-resume"] .chat-panel__chat-verdict,
+.chat-panel__chat-status[data-state="needs-you"] .chat-panel__chat-verdict {
   color: var(--fg);
 }
 
@@ -16045,10 +16047,11 @@ button.chat-panel__activity-line:hover {
   text-transform: uppercase;
 }
 
-/* What a row is waiting on, in the dock's own words: a queued prompt, or a chat
-   whose saved history the vault refuses. A caption, not a badge — the same small
-   pill the archived tag wears, in the transcript's ink only for the refusal,
-   because that is the one the operator has to answer. */
+/* What a row is waiting on, in the dock's own words: a queued prompt, a pending
+   Decision the chat filed, or a chat whose saved history the vault refuses. A
+   caption, not a badge — the same small pill the archived tag wears, in the
+   transcript's ink only for the refusal and a pending Decision, because those
+   are the ones the operator has to answer. */
 .chats-rail__state {
   flex: 0 0 auto;
   padding: 0.02rem 0.3rem;
@@ -16061,7 +16064,8 @@ button.chat-panel__activity-line:hover {
   white-space: nowrap;
 }
 
-.chats-rail__state[data-state="cannot-resume"] {
+.chats-rail__state[data-state="cannot-resume"],
+.chats-rail__state[data-state="needs-you"] {
   border-color: color-mix(in srgb, var(--border) 85%, var(--fg));
   color: var(--fg);
 }

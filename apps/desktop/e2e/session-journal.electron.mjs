@@ -33,10 +33,16 @@
  *     card under the reply must call `decisionResolve` with the Decision's id and
  *     "approved", and then show the verdict instead of the two buttons. A local flag
  *     that never reached the record would leave the sheet showing it as pending.
+ *  6. A PENDING DECISION SAYS NEEDS YOU PER CHAT. With `?needsyou=1`, the active
+ *     chat and the inactive one each have a pending Decision: both rail rows wear
+ *     `data-needs-you` / `Needs you`, and the dock status line says `Needs you`.
+ *     Approving or rejecting the active chat's Decision clears its mark live while
+ *     the other chat keeps its own.
  *
  * The pictures are `capturePage` of the shipped panel: `session-journal.png` is the
  * vault-drawn thread with its status line, `session-journal-refused.png` is the
- * refusal with its two exits.
+ * refusal with its two exits, and `session-journal-needs-you.png` shows the dock
+ * status line and both chats-rail rows wearing `Needs you`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -69,6 +75,29 @@ const READ_STATUS = `(() => {
         text: (line.textContent ?? "").replace(/\\s+/g, " ").trim(),
       }
     : null;
+})()`;
+
+/** The dock's "Needs you" line and the two rail rows' per-chat state. */
+const READ_NEEDS_YOU = `(() => {
+  const line = document.querySelector('[data-testid="chat-status-line"]');
+  const verdict = document.querySelector('[data-testid="chat-status-needs-you"]');
+  const rows = [...document.querySelectorAll('.chats-rail__row')].map((row) => {
+    const state = row.querySelector('.chats-rail__state');
+    return {
+      label: (row.querySelector('.chats-rail__label')?.textContent ?? '').trim(),
+      needsYou: row.getAttribute('data-needs-you'),
+      pending: row.getAttribute('data-pending-decisions'),
+      stateKind: state?.getAttribute('data-state') ?? null,
+      stateText: state ? (state.textContent ?? '').trim() : null,
+    };
+  });
+  return {
+    statusState: line?.getAttribute('data-state') ?? null,
+    statusText: line ? (line.textContent ?? '').replace(/\\s+/g, ' ').trim() : null,
+    pendingAttr: line?.getAttribute('data-pending-decisions') ?? null,
+    verdictText: verdict ? (verdict.textContent ?? '').trim() : null,
+    rows,
+  };
 })()`;
 
 /** The thread as text: one entry per drawn turn's ask and answer. */
@@ -144,6 +173,27 @@ const APPROVE_IN_CARD = `(async () => {
     clicked: true,
     verdict: verdict ? (verdict.textContent ?? "").trim() : null,
     approveStillThere: Boolean(document.querySelector('[data-testid="chat-decision-approve"]')),
+  };
+})()`;
+
+const REJECT_IN_CARD = `(async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const card = document.querySelector('[data-testid="chat-decision-fence"]');
+  if (!card) return { clicked: false, reason: "no decision card" };
+  const toggle = card.querySelector("button");
+  if (toggle) {
+    toggle.click();
+    await wait(120);
+  }
+  const reject = document.querySelector('[data-testid="chat-decision-reject"]');
+  if (!reject) return { clicked: false, reason: "no reject button after opening the card" };
+  reject.click();
+  await wait(220);
+  const verdict = document.querySelector('[data-testid="chat-decision-verdict"]');
+  return {
+    clicked: true,
+    verdict: verdict ? (verdict.textContent ?? "").trim() : null,
+    rejectStillThere: Boolean(document.querySelector('[data-testid="chat-decision-reject"]')),
   };
 })()`;
 
@@ -361,10 +411,78 @@ async function main() {
       JSON.stringify(decided),
     );
 
+    // ── 5. a pending Decision wears Needs you in the dock and both chat rows ──
+    await openPage("?journal=turns&needsyou=1");
+    const needs = await run(READ_NEEDS_YOU);
+    const activeRow = needs.rows.find((row) => row.label === "Harness") ?? null;
+    const inactiveRow = needs.rows.find((row) => row.label === "Second chat") ?? null;
+    check(
+      "the dock status line says Needs you for a chat with a pending Decision",
+      needs.statusState === "needs-you" &&
+        (needs.statusText ?? "").includes("Needs you") &&
+        needs.verdictText === "Needs you" &&
+        needs.pendingAttr === "1",
+      JSON.stringify(needs),
+    );
+    check(
+      "the active chat's rail row says Needs you",
+      activeRow?.needsYou === "true" &&
+        activeRow.stateKind === "needs-you" &&
+        (activeRow.stateText ?? "").includes("Needs you"),
+      JSON.stringify(activeRow),
+    );
+    check(
+      "an inactive chat's rail row says Needs you too",
+      inactiveRow?.needsYou === "true" &&
+        inactiveRow.stateKind === "needs-you" &&
+        (inactiveRow.stateText ?? "").includes("Needs you"),
+      JSON.stringify(inactiveRow),
+    );
+    await shoot("session-journal-needs-you");
+
+    const needsApproved = await run(APPROVE_IN_CARD);
+    const afterApproved = await run(READ_NEEDS_YOU);
+    const activeAfterApproved =
+      afterApproved.rows.find((row) => row.label === "Harness") ?? null;
+    const inactiveAfterApproved =
+      afterApproved.rows.find((row) => row.label === "Second chat") ?? null;
+    check(
+      "approving the Decision clears Needs you live in the dock and active row",
+      needsApproved?.verdict === "Approved" &&
+        afterApproved.statusState === "ready" &&
+        afterApproved.verdictText === null &&
+        activeAfterApproved?.needsYou === null &&
+        activeAfterApproved?.stateKind === null,
+      JSON.stringify({ needsApproved, afterApproved }),
+    );
+    check(
+      "the other chat keeps its own Needs you mark",
+      inactiveAfterApproved?.needsYou === "true" &&
+        inactiveAfterApproved?.stateKind === "needs-you",
+      JSON.stringify(inactiveAfterApproved),
+    );
+
+    // ── 6. rejecting clears it the same way ─────────────────────────────────
+    await openPage("?journal=turns&needsyou=1");
+    const rejected = await run(REJECT_IN_CARD);
+    const afterRejected = await run(READ_NEEDS_YOU);
+    const activeAfterRejected =
+      afterRejected.rows.find((row) => row.label === "Harness") ?? null;
+    check(
+      "rejecting the Decision clears Needs you live in the dock and active row",
+      rejected?.verdict === "Rejected" &&
+        afterRejected.statusState === "ready" &&
+        afterRejected.verdictText === null &&
+        activeAfterRejected?.needsYou === null &&
+        activeAfterRejected?.stateKind === null,
+      JSON.stringify({ rejected, afterRejected }),
+    );
+
     report.turns = turns;
     report.status = status;
     report.refusal = { band: refusal, status: refusedStatus, send };
     report.decision = { decided, resolves: afterDecision.decisions };
+    report.needsYou = { before: needs, approved: { result: needsApproved, after: afterApproved }, rejected: { result: rejected, after: afterRejected } };
     report.calls = { first: calls, queue: afterQueue, repair: afterRepair };
     report.screenshots = screenshots;
     report.checks = checks;

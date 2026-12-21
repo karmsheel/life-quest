@@ -94,6 +94,7 @@ import {
 } from "@/state/CompanionProvider";
 import { AgentsProvider } from "@/state/AgentsProvider";
 import { ChatDisplayProvider } from "@/state/ChatDisplayProvider";
+import { LiveDataProvider } from "@/state/LiveDataProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import {
   ThemeProvider,
@@ -291,6 +292,14 @@ const WITH_DECISION_FENCE = new URLSearchParams(window.location.search).has("dec
  */
 const JOURNAL_MODE = new URLSearchParams(window.location.search).get("journal");
 
+/**
+ * `?needsyou=1` marks the two fixture chats with pending Decisions, so the dock
+ * and rail can prove the per-chat "Needs you" state and its live clearing. The
+ * active chat's journal turn keeps one of its two decision ids; the inactive
+ * chat has one pending Decision from the vault's per-session snapshot only.
+ */
+const NEEDS_YOU_MODE = new URLSearchParams(window.location.search).has("needsyou");
+
 const JOURNAL_TURNS = [
   {
     v: 1,
@@ -337,6 +346,7 @@ const JOURNAL_TURNS = [
  * one and watch the band stop calling it pending.
  */
 let DECISION_STATUS: "pending" | "approved" | "rejected" = "pending";
+let OTHER_DECISION_STATUS: "pending" | "approved" | "rejected" = "pending";
 const decisionRecord = () => ({
   id: "decision-journal-1",
   target: { type: "library" as const, id: "note-project-rule" },
@@ -392,6 +402,65 @@ const databaseRecord = () => ({
   resolvedAt: null,
   reason: null,
 });
+/** A second chat's pending proposal, only when `?needsyou=1` seeds one. */
+const otherDecisionRecord = () => ({
+  id: "decision-other-1",
+  target: { type: "pins" as const, domainSlug: null },
+  domainSlugs: [] as string[],
+  status: OTHER_DECISION_STATUS,
+  title: "Pinned board change — Second chat",
+  rationale: null,
+  proposedTitle: "Pinned board change",
+  previousTitle: null,
+  proposedBodyMarkdown: "{}",
+  previousBodyMarkdown: null,
+  proposedDomainSlugs: null,
+  previousDomainSlugs: null,
+  actor: { type: "agent" as const, id: "harness-hermes", name: "Hermes" },
+  createdAt: "2026-12-07T10:00:02.000Z",
+  resolvedAt: null,
+  reason: null,
+});
+
+/**
+ * The journal turns for a needs-you page: the active chat's third turn keeps
+ * only the one fence id whose Approve button this fixture renders, so answering
+ * it reaches zero pending for that chat while the inactive chat keeps its own.
+ */
+const NEEDS_YOU_JOURNAL_TURNS = JOURNAL_TURNS.map((turn, index) =>
+  index === 2 ? { ...turn, decisionIds: ["decision-journal-1"] } : turn,
+);
+
+/**
+ * The per-session pending index the bridge answers. It mirrors the real vault:
+ * the pending Decisions on disk, grouped by the decision ids each chat's
+ * session journal recorded.
+ */
+function pendingDecisionsSnapshot() {
+  const pendingIds: string[] = [];
+  const bySession: Record<string, string[]> = {};
+  const counts: Record<string, number> = {};
+  if (NEEDS_YOU_MODE) {
+    if (DECISION_STATUS === "pending") {
+      pendingIds.push("decision-journal-1");
+      bySession[SESSION.id] = ["decision-journal-1"];
+      counts[SESSION.id] = 1;
+    }
+    pendingIds.push("decision-journal-2");
+    if (OTHER_DECISION_STATUS === "pending") {
+      pendingIds.push("decision-other-1");
+      bySession[OTHER_SESSION.id] = ["decision-other-1"];
+      counts[OTHER_SESSION.id] = 1;
+    }
+  }
+  return { pendingIds, bySession, counts };
+}
+
+/** The stub's `vault:dataChanged` listeners, so a resolved Decision reaches the UI live. */
+const vaultDataListeners = new Set<() => void>();
+function emitVaultDataChanged(): void {
+  for (const listener of [...vaultDataListeners]) listener();
+}
 (
   window as unknown as {
     __lqSetDecisionStatus: (status: "pending" | "approved" | "rejected") => void;
@@ -886,7 +955,12 @@ const bridge: Record<string, unknown> = {
       }
     : {}),
   onVaultFileChanged: () => () => {},
-  onVaultDataChanged: () => () => {},
+  onVaultDataChanged: (cb: () => void) => {
+    vaultDataListeners.add(cb);
+    return () => {
+      vaultDataListeners.delete(cb);
+    };
+  },
   phone: {
     // Not `ok(...)`: `phone:queue` answers with the queue itself, unlike the
     // Result-returning calls around it. A stub that wraps it would hand the
@@ -954,7 +1028,7 @@ const bridge: Record<string, unknown> = {
               title: "Budget week",
               createdAt: 1_700_200_000_000,
             },
-            turns: JOURNAL_TURNS,
+            turns: NEEDS_YOU_MODE ? NEEDS_YOU_JOURNAL_TURNS : JOURNAL_TURNS,
             queue: [],
             droppedTail: 0,
           });
@@ -988,11 +1062,18 @@ const bridge: Record<string, unknown> = {
         },
       }
     : {}),
+  // Pending Decisions per chat. Present on every page so the dock's read is a
+  // well-formed empty answer outside the needs-you fixture, never `ok(null)`.
+  sessionPendingDecisions: () => ok(pendingDecisionsSnapshot()),
   // The inspector's read: the same list the Decisions inbox reads. The journal's
   // third turn names this record in `decisionIds`.
   decisionList: () => {
     harness.__lqDecisionListReads = (harness.__lqDecisionListReads ?? 0) + 1;
-    return ok([decisionRecord(), databaseRecord()]);
+    return ok(
+      NEEDS_YOU_MODE
+        ? [decisionRecord(), databaseRecord(), otherDecisionRecord()]
+        : [decisionRecord(), databaseRecord()],
+    );
   },
   // The Decision card's answer, recorded so a driver can prove the turn's own
   // card resolves through `decisions:resolve` rather than a local flag.
@@ -1001,6 +1082,17 @@ const bridge: Record<string, unknown> = {
       ...(harness.__lqDecisionResolves ?? []),
       { id, resolution },
     ];
+    if (NEEDS_YOU_MODE) {
+      if (id === "decision-journal-1") {
+        DECISION_STATUS = resolution === "approved" ? "approved" : "rejected";
+      }
+      if (id === "decision-other-1") {
+        OTHER_DECISION_STATUS = resolution === "approved" ? "approved" : "rejected";
+      }
+      // Main announces every Decision write on `vault:dataChanged`; the dock's
+      // pending counts listen to that signal, so the stub must fire it too.
+      emitVaultDataChanged();
+    }
     return ok(null);
   },
   // The shipping parser is what turns the gateway's epoch-seconds `timestamp`
@@ -1239,11 +1331,13 @@ function WhenHarnessesAreKnown({ children }: { children: ReactNode }) {
 const shell = (
   <MemoryRouter>
     <VaultProvider>
-      {AGENTS_MODE ? (
-        <AgentsProvider>{dockProviders}</AgentsProvider>
-      ) : (
-        dockProviders
-      )}
+      <LiveDataProvider>
+        {AGENTS_MODE ? (
+          <AgentsProvider>{dockProviders}</AgentsProvider>
+        ) : (
+          dockProviders
+        )}
+      </LiveDataProvider>
     </VaultProvider>
   </MemoryRouter>
 );

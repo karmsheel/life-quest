@@ -98,6 +98,7 @@ import type {
   JournalStatus as SessionJournalStatus,
   JournalAppendInput as SessionJournalAppend,
   JournalHeader as SessionJournalHeader,
+  PendingDecisionsBySession as SessionPendingDecisions,
 } from "@lifequest/vault-core";
 // The same names, re-exported: the renderer's call sites (the dock, the turn
 // reducer) read them from this module, and nothing in the app declares a second
@@ -109,6 +110,7 @@ export type {
   JournalRead as SessionJournalRead,
   JournalStatus as SessionJournalStatus,
   JournalTurn as SessionJournalTurn,
+  PendingDecisionsBySession as SessionPendingDecisions,
 } from "@lifequest/vault-core";
 export type { JournalAppendInput as SessionJournalAppend } from "@lifequest/vault-core";
 // The composer's model/thinking pick, declared once in the main-side module the
@@ -864,6 +866,12 @@ type LifequestApi = {
     promptId: string,
     state: SessionJournalQueueState,
   ) => Promise<Result<SessionJournalQueueReceipt>>;
+  /**
+   * Pending Decisions filed by each chat's saved turns, plus every pending
+   * Decision id in the vault. A chat's live turn ids are unioned in the
+   * renderer between settles, so this stays a read-only snapshot.
+   */
+  sessionPendingDecisions: () => Promise<Result<SessionPendingDecisions>>;
   /**
    * One picture a chat bubble wants to draw. `ref` is what the transcript
    * stored — a vault-relative path, or the gateway's absolute `native-inputs`

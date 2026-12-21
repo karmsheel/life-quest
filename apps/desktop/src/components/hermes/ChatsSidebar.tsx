@@ -403,10 +403,12 @@ export function ChatsSidebar() {
     const archived = s.archived === true;
     const menuOpen = menuId === s.id;
     const renaming = renamingId === s.id;
-    // What this chat is doing, in the same four states the dock's status line
-    // names: waiting prompts, a damaged journal, or nothing to say. `needs you`
-    // arrives with the Decision work, which owns the pending count.
+    // What this chat is doing, in the same states the dock's status line
+    // names: waiting prompts, a damaged journal, pending Decisions the chat
+    // filed, or nothing to say. A pending command approval is not a filed
+    // Decision: it keeps its own live ring (`data-approval`) and card.
     const queuedCount = chat.queuedMessages(s.id).length;
+    const pendingDecisionCount = chat.pendingDecisionCountOf(s.id);
     const journalState = run.journal;
     // A chat another surface owns is continued over the gateway WebSocket
     // rather than written through the API transport. The row carries the fact
@@ -434,6 +436,10 @@ export function ChatsSidebar() {
         data-menu-open={menuOpen || undefined}
         data-live={run.sending || undefined}
         data-queued={queuedCount > 0 || undefined}
+        data-needs-you={pendingDecisionCount > 0 || undefined}
+        data-pending-decisions={
+          pendingDecisionCount > 0 ? pendingDecisionCount : undefined
+        }
         data-journal={journalState === "unavailable" ? "unavailable" : undefined}
         data-approval={run.approval !== null || undefined}
         data-icon={iconKind ?? undefined}
@@ -511,12 +517,23 @@ export function ChatsSidebar() {
                 )}
               </span>
               <span className="chats-rail__label">{label}</span>
-              {/* The two states that wait on the operator speak up here; working
+              {/* The states that wait on the operator speak up here; working
                   and ready leave the row alone, because a live pulse and a quiet
-                  dot already say those. */}
+                  dot already say those. A damaged journal refuses the chat; a
+                  pending Decision the chat filed needs an answer. */}
               {journalState === "unavailable" ? (
                 <span className="chats-rail__state" data-state="cannot-resume">
                   Cannot resume
+                </span>
+              ) : pendingDecisionCount > 0 ? (
+                <span
+                  className="chats-rail__state"
+                  data-state="needs-you"
+                  data-count={pendingDecisionCount}
+                >
+                  {pendingDecisionCount > 1
+                    ? `Needs you · ${pendingDecisionCount}`
+                    : "Needs you"}
                 </span>
               ) : queuedCount > 0 ? (
                 <span className="chats-rail__state" data-state="queued">

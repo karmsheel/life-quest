@@ -223,10 +223,14 @@ vault, not to the app, so the next vault you open does not inherit it.
    it is still in the composer's queue.
    Under the chat's name is one quiet line naming the agent in front — **Pi** or
    **Hermes** — and, when it has something to say, what the chat is doing:
-   **Working**, **1 queued**, **Offline**, or **Cannot resume**. A chat that is
-   simply ready shows only the agent's name. The **Chats** list carries the two
-   states that want you: a queued count, and **Cannot resume** on a row whose
-   saved history the vault refuses to read.
+   **Working**, **1 queued**, **Needs you**, **Offline**, or **Cannot resume**. A
+   chat that is simply ready shows only the agent's name. **Needs you** counts the
+   pending Decisions this chat filed; answering one from the turn card or the
+   Decisions sheet clears it live, and a chat with more than one shows the count.
+   The **Chats** list carries the states that want you: a queued count, **Needs
+   you** on a row whose chat has a pending Decision (whether or not that chat is
+   the one open), and **Cannot resume** on a row whose saved history the vault
+   refuses to read.
    **Cannot resume** stops the chat rather than starting an empty one on top of
    its history: the composer refuses to send and offers two exits. **Resume** moves
    the damaged file aside — it is kept, never deleted — and rebuilds the chat from
