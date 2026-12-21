@@ -85,6 +85,75 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.12": {
+    version: "0.4.12",
+    date: "2026-12-21T00:00:00Z",
+    deck: "Reviews become a workspace with Split ledger and Focused ribbon layouts, chats wear a live Needs you state and a one-click Name by job chip, the dashboard's Today & this week rows tighten, and locked areas stop leaking into search, reviews, assets, and themes.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.12",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layout",
+            title: "Split ledger and Focused ribbon review layouts",
+            detail:
+              "Multi-area review pages open as a workspace with two layouts under Customizations → Components → Review layout: a Split ledger with a Notebook Ledger rail beside the sheet that collapses into a ribbon when narrow, or a Focused ribbon with a flush Area Ribbon on the sheet's top edge. Overall stays locked until every live area is done.",
+          },
+          {
+            icon: "sparkles",
+            title: "Needs you on chats with pending Decisions",
+            detail:
+              "A chat that filed a Decision still pending now wears Needs you in the dock status line and the Chats rail, with a count when more than one is waiting, and clears live as soon as it is answered.",
+          },
+          {
+            icon: "notebook",
+            title: "Name by job one-click chat title",
+            detail:
+              "While the rename field is open in the dock, the tab menu, or the Chats row, a quiet Name by job chip offers a one-click title seeded from the page and active area (Weekly review, Finance capture) and hides once the draft matches.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "rows",
+            title: "Tighter Today & this week task rows",
+            detail:
+              "Each task row keeps the title as its own full-width detail target (Delete task lives in the detail card), a square-cornered outlined area selector with a colour dot only when the area has a custom colour, and right-aligned Send to and Mark keys.",
+          },
+          {
+            icon: "palette",
+            title: "Customizations picker and theme tile polish",
+            detail:
+              "Area lens and Agent picker mode swaps, icon spacing, theme tiles, and the Area themes layout are fixed, and the studio's Components cards add the new Review layout control.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked and archived areas stay out of reach",
+            detail:
+              "The command palette, review reads and writes, the asset store, widgets, and theme tools now ignore locked or archived areas, and identical uploads from outside a caller's grant no longer fold into another area's asset.",
+          },
+          {
+            icon: "wrench",
+            title: "Connected pages, signal chains, and onboarding notes hardened",
+            detail:
+              "Connected create_page and update_page tools now dispatch and page edits serialise per page, signal-chain record writes no longer lose fields, and the onboarding interview note finds its own page by a reserved block id instead of matching an operator page by title.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.11": {
     version: "0.4.11",
     date: "2026-12-18T00:00:00Z",
