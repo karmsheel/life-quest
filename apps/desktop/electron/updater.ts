@@ -34,7 +34,9 @@
  *  3. `latest.yml` is data, and this file is the one that turns data into a
  *     process launch. A file it names must be an asset of *this* repository's
  *     release (`isReleaseAssetUrl`) on a trusted host, or nothing is downloaded
- *     at all — `autoDownload` is off precisely so that check can run first.
+ *     at all — `autoDownload` is off precisely so that check can run first. The
+ *     file checked is the entry `electron-updater` will actually pick
+ *     (`feedInstallerEntry`), and a download is only requested for a vetted one.
  *  4. A prerelease is never an upgrade over a release: `electron-updater` would
  *     compare semver only, and `0.5.0-beta.1` is numerically newer than `0.4.1`.
  *  5. A version tag that cannot be read fails closed — an unreadable version is
@@ -62,6 +64,7 @@ import pkg from "../package.json";
 import {
   compareVersions,
   DEFAULT_TRUST,
+  feedInstallerEntry,
   installerOf,
   isGitHubPage,
   isReleaseAssetUrl,
@@ -535,12 +538,15 @@ function availableDecision(
   info: UpdateInfo,
 ): { ok: true; decision: AvailableDecision } | { ok: false; error: string } {
   const installer = installerOf(info, feedUrl(), trust);
-  const files = Array.isArray(info.files) ? info.files : [];
-  if (files.length > 0 && installer === null) {
-    const declared = asString(files[0]?.url) ?? "(unnamed)";
+  // The entry `electron-updater` will actually download — which is not always
+  // `files[0]` — named by the feed but refused by the policy is a refusal of the
+  // whole offer, and nothing is downloaded (the check below only starts a
+  // download for a vetted installer).
+  const declared = feedInstallerEntry(info, feedUrl());
+  if (declared !== null && installer === null) {
     return {
       ok: false,
-      error: `Refusing to download ${declared} — it is not a LifeQuest setup executable from this app's release.`,
+      error: `Refusing to download ${declared.name} — it is not a LifeQuest setup executable from this app's release.`,
     };
   }
   return {
@@ -667,7 +673,14 @@ export async function checkForUpdate(
     // the middle of the launch's download must not begin a second one, and a
     // finished file must not be fetched again. `downloadUpdate()` joins a flight
     // already in progress, so the state is only claimed while nothing is.
-    if (download?.version !== info.version || download.state !== "ready") {
+    //
+    // And only a vetted installer is ever fetched: a feed that names no file at
+    // all is an offer of its release page, and `electron-updater` must not be
+    // asked to fetch whatever a legacy `path` field might name instead.
+    if (
+      built.decision.installer !== null &&
+      (download?.version !== info.version || download.state !== "ready")
+    ) {
       download = { version: info.version, state: "downloading" };
       void adapter
         .downloadUpdate()
