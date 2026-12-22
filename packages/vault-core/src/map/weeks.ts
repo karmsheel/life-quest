@@ -98,6 +98,34 @@ export function resolveWeek(
   return toResolved(inheritedWeek(state, monday), true);
 }
 
+/**
+ * `resolveWeek` for a caller whose `year` and `monday` came from tool arguments.
+ *
+ * `resolveWeek` throws on a year the store does not hold, which is right for the
+ * renderer (it checks the year exists first) but not for a model-supplied year:
+ * 1999 is an ordinary wrong answer, not an exception out of the tool door.
+ * Returns MALFORMED for a non-numeric year or a non-ISO monday, and NOT_FOUND
+ * for a year the store does not hold.
+ */
+export function resolveWeekForArgs(
+  state: StoreState,
+  year: unknown,
+  monday: unknown,
+): Result<ResolvedWeek> {
+  const yearNumber = typeof year === "number" ? year : Number(year);
+  if (
+    !Number.isInteger(yearNumber) ||
+    typeof monday !== "string" ||
+    !isIsoDate(monday)
+  ) {
+    return fail("MALFORMED", "get_week needs a year number and an ISO date for monday");
+  }
+  if (!state.years.some((y) => y.year === yearNumber)) {
+    return fail("NOT_FOUND", `Year ${yearNumber} not found`);
+  }
+  return ok(resolveWeek(state, yearNumber, monday));
+}
+
 export function detachIfNeeded(
   rec: YearRecord,
   monday: IsoDate,
