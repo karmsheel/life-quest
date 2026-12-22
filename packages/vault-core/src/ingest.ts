@@ -591,6 +591,9 @@ export async function proposeMapping(
   },
 ): Promise<Result<MappingWriteResult>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const now = new Date().toISOString();
     const mappingId = input.mappingId ?? randomUUID();
 
@@ -642,6 +645,9 @@ export async function listMappings(
   databaseId?: string,
 ): Promise<Result<IngestMapping[]>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const dir = vaultPaths(root).domainMappingsDir(slug);
     const mappings: IngestMapping[] = [];
     let entries: import("node:fs").Dirent[];
@@ -671,6 +677,9 @@ export async function getMapping(
   mappingId: string,
 ): Promise<Result<IngestMapping>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const mapping = await readMappingFile(root, slug, mappingId);
     if (!mapping) return { ok: false, error: `Mapping not found: ${mappingId}` };
     return { ok: true, value: mapping };
@@ -685,6 +694,9 @@ export async function listIngestBatches(
   databaseId?: string,
 ): Promise<Result<IngestBatch[]>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const sqlitePath = vaultPaths(root).domainSqlite(slug);
     try {
       await fs.access(sqlitePath);
@@ -742,6 +754,9 @@ export async function listIngestRows(
   batchId: string,
 ): Promise<Result<IngestRow[]>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const sqlitePath = vaultPaths(root).domainSqlite(slug);
     try {
       await fs.access(sqlitePath);
@@ -792,6 +807,9 @@ export async function editIngestRow(
   cells: Record<string, unknown>,
 ): Promise<Result<IngestRow>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const db = await openIngestSqlite(root, slug);
     {
       const existing = db.prepare("SELECT id, batch_id, cells, source_cells, external_id, provenance, duplicate, status, created_at, updated_at FROM ingest_rows WHERE batch_id = ? AND id = ?").get(batchId, rowId) as
@@ -887,6 +905,9 @@ export async function acceptIngestRows(
   actor?: Actor | null,
 ): Promise<Result<IngestAcceptResult>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const db = await openIngestSqlite(root, slug);
     {
       // Get batch
@@ -1024,6 +1045,9 @@ export async function rejectIngestRows(
   actor?: Actor | null,
 ): Promise<Result<{ rejected: number }>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const db = await openIngestSqlite(root, slug);
     {
       let rows: Array<{ id: string; status: string }>;
