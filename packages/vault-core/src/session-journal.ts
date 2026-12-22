@@ -517,11 +517,55 @@ export type JournalWriteOptions = JournalAppendOptions & {
   now?: () => number;
 };
 
+const TORN_TAIL_SCAN_BYTES = 16 * 1024;
+
+/**
+ * Cut a torn final line off a journal before appending behind it.
+ *
+ * A crash mid-append leaves bytes after the last newline. The reader drops them
+ * (they are a fragment), but they stay in the file, so a whole record written
+ * after them turns the fragment into a middle line and every later read refuses
+ * the whole chat (`JOURNAL_CORRUPT`). Truncating to the last newline removes
+ * exactly the bytes the reader already discards, and nothing else. A file that
+ * already ends in a newline is left untouched. Returns the bytes kept.
+ */
+async function trimTornTail(filePath: string, size: number): Promise<number> {
+  const handle = await fs.open(filePath, "r+");
+  try {
+    const last = Buffer.alloc(1);
+    const probe = await handle.read(last, 0, 1, size - 1);
+    if (probe.bytesRead === 1 && last[0] === 0x0a) return size;
+
+    let end = size;
+    let keep = 0;
+    while (end > 0) {
+      const start = Math.max(0, end - TORN_TAIL_SCAN_BYTES);
+      const chunk = Buffer.alloc(end - start);
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, start);
+      const newline = chunk.subarray(0, bytesRead).lastIndexOf(0x0a);
+      if (newline !== -1) {
+        keep = start + newline + 1;
+        break;
+      }
+      end = start;
+    }
+    if (keep < size) {
+      await handle.truncate(keep);
+      await handle.sync();
+    }
+    return keep;
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Append one record, writing the header first when this is the chat's first line.
  *
- * Returns `headerWritten` so a caller (and a rig) can see the file was created
- * rather than assume it.
+ * A torn final line left by a crash is trimmed before the write, so the record
+ * lands behind a whole line instead of behind a fragment the reader would
+ * refuse. Returns `headerWritten` so a caller (and a rig) can see the file was
+ * created rather than assume it.
  */
 export async function appendJournalRecord(
   root: string,
@@ -566,6 +610,10 @@ export async function appendJournalRecord(
       } catch (e) {
         if ((e as { code?: unknown }).code !== "ENOENT") throw e;
       }
+      // A crash can leave a torn final line. The reader drops that fragment,
+      // but appending straight after it would make it a middle line the reader
+      // refuses, burying the whole chat. Trim it off before writing.
+      if (size > 0) size = await trimTornTail(filePath, size);
       if (size === 0) {
         const header: JournalHeader = {
           v: JOURNAL_VERSION,

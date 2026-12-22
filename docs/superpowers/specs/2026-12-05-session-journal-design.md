@@ -89,7 +89,9 @@ Rules that make it a journal and not a dump:
 - **A torn tail is normal, a torn middle is not.** A final line with no trailing `\n`, or one
   that fails `JSON.parse`, is dropped and counted (`droppedTail: 1`) — that is a crash
   mid-write. A bad line *before* a good one is `JOURNAL_CORRUPT`, and the reader refuses the
-  file instead of guessing which half of a turn is real.
+  file instead of guessing which half of a turn is real. The writer trims that fragment
+  (truncates to the last `\n`) before its next append, so the torn line never becomes the bad
+  middle line that would refuse the chat.
 
 ## 4. Who writes it
 
