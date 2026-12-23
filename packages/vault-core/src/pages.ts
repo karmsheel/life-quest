@@ -17,6 +17,7 @@ import {
 } from "./types.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
 import { withPageLock } from "./page-lock.ts";
+import { withPinBoardLock } from "./pin-lock.ts";
 import { parseScriptSource } from "./script-block.ts";
 
 // The three predicates below read a block field that arrives as `unknown` —
@@ -483,30 +484,37 @@ export async function deletePage(
         throw e;
       }
 
-      // Strip matching page pins from domain board and overview board
+      // Strip matching page pins from domain board and overview board. Each
+      // board's read-filter-write is one section under the board lock, so a
+      // concurrent save_view or arrange_dashboard cannot drop a pin (or be
+      // dropped by this one).
       const { listPins, setPins, defaultPins } = await import("./pins.ts");
 
       // Domain board
-      const domainPinsRes = await listPins(root, slug);
-      if (domainPinsRes.ok) {
-        const remaining = domainPinsRes.value.filter(
-          (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
-        );
-        if (remaining.length !== domainPinsRes.value.length) {
-          await setPins(root, slug, remaining, { type: "user" });
+      await withPinBoardLock(root, slug, async () => {
+        const domainPinsRes = await listPins(root, slug);
+        if (domainPinsRes.ok) {
+          const remaining = domainPinsRes.value.filter(
+            (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
+          );
+          if (remaining.length !== domainPinsRes.value.length) {
+            await setPins(root, slug, remaining, { type: "user" });
+          }
         }
-      }
+      });
 
       // Overview board
-      const overviewPinsRes = await listPins(root, null);
-      if (overviewPinsRes.ok) {
-        const remaining = overviewPinsRes.value.filter(
-          (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
-        );
-        if (remaining.length !== overviewPinsRes.value.length) {
-          await setPins(root, null, remaining, { type: "user" });
+      await withPinBoardLock(root, null, async () => {
+        const overviewPinsRes = await listPins(root, null);
+        if (overviewPinsRes.ok) {
+          const remaining = overviewPinsRes.value.filter(
+            (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
+          );
+          if (remaining.length !== overviewPinsRes.value.length) {
+            await setPins(root, null, remaining, { type: "user" });
+          }
         }
-      }
+      });
 
       return { ok: true, value: { id: pageId } };
     } catch (e) {

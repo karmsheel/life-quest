@@ -2253,6 +2253,13 @@ export async function getView(
   if (!VIEW_ID_PATTERN.test(id)) {
     return { ok: false, error: `Invalid view id: ${id}` };
   }
+  // A locked or archived area is invisible to every read: its view files are
+  // no more reachable by id than its rows, and `views-write-path` sweep found
+  // this read (and `deleteView` below) were the only two view paths without
+  // the gate `saveView`/`listViews`/`runViewBlocks` already apply.
+  if (!(await isDomainLive(root, slug))) {
+    return { ok: false, error: `Domain not found or archived: ${slug}` };
+  }
   try {
     const raw = await fs.readFile(vaultPaths(root).domainView(slug, id), "utf8");
     const parsed = JSON.parse(raw) as SavedView;
@@ -2287,9 +2294,16 @@ export async function deleteView(
   root: string,
   slug: string,
   id: string,
+  opts?: { actor?: Actor },
 ): Promise<Result<{ id: string }>> {
   if (!VIEW_ID_PATTERN.test(id)) {
     return { ok: false, error: `Invalid view id: ${id}` };
+  }
+  // Same gate as `saveView`: a destructive call must not reach into an area
+  // the operator has locked or archived. `deleteView` used to remove the file
+  // and log the act with no actor, which is the sweep's second half.
+  if (!(await isDomainLive(root, slug))) {
+    return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
   try {
     await fs.rm(vaultPaths(root).domainView(slug, id), { force: false });
@@ -2301,6 +2315,8 @@ export async function deleteView(
     type: "view.deleted",
     summary: `Deleted view ${id} in ${slug}`,
     payload: { viewId: id },
+    // AGENT-09: a deletion is an attributable write, like `saveView`.
+    actor: opts?.actor ?? USER_ACTOR,
   });
   return { ok: true, value: { id } };
 }
