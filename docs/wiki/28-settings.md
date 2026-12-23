@@ -167,7 +167,7 @@ outside the window and must see the same answer.
 ## Keyboard
 
 **Keyboard shortcuts** — *Keys for moving around the studio*. The page lists
-fifteen movements in four groups; the dock's **Keyboard shortcuts** reference
+sixteen movements in five groups; the dock's **Keyboard shortcuts** reference
 shows the same table and is the other editor.
 
 - **Wings** — **Go to Home** (`Mod+1`), **Go to Define** (`Mod+2`), **Go to
@@ -177,6 +177,8 @@ shows the same table and is the other editor.
   (`Mod+Shift+PageUp`), **Back** (`Alt+←`), **Forward** (`Alt+→`).
 - **Panels** — **Toggle sidebar** (`Mod+B`), **Toggle chat** (`Mod+J`),
   **Toggle full-screen chat** (`Mod+Shift+F`).
+- **Chat** — **Archive chat** (`Mod+Shift+A`), archiving the chat in front (a
+  pinned chat is left alone — unpin it first).
 - **Surfaces** — **Open settings** (`Mod+,`).
 
 **Change** puts a row into *Press keys…*, and the next combination with a real key
