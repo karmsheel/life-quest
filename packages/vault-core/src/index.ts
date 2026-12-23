@@ -73,6 +73,7 @@ export {
   findYear,
   liveYears,
   resolveWeek,
+  resolveWeekForArgs,
   TASK_COLUMNS,
   isTaskColumn,
   RECURRENCE_UNITS,
