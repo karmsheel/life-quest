@@ -65,8 +65,8 @@ settings sheet instead of a smaller menu.
    **→** move between wings while the band has focus. The wing whose id is
    `execute` reads **Act**; its routes and stored question scopes are unchanged.
 2. **Walk the rail.** Click a page under the active wing. **Home** holds
-   Dashboard, Data, Pages, Documents, **Agents** and **Library**; **Define** holds
-   Dream, Vision and Ideal State; **Plan** holds Goals, Skills, Life Map and Blueprints;
+   Dashboard, Data, Pages, Documents, **Agents**, **Library** and **Skills**; **Define** holds
+   Dream, Vision and Ideal State; **Plan** holds Goals, Life Map and Blueprints;
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
    Daily, Weekly, Monthly, Quarterly and Yearly.
    A row with pages inside it is a **section**: **Documents** opens the library and its

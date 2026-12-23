@@ -6,7 +6,7 @@ Back to [Wiki home](./index.md).
 
 ## Where it lives
 
-- **Plan** wing → **Skills** (`/skills`), after Goals.
+- **Home** wing → **Skills** (`/skills`), after Library.
 - The book is the **Career** area. Set up creates that area when it is missing, and opens it when it is locked.
 - The rows are ordinary databases in that area: `career:paths`, `career:skills`, `career:path-skills`, `career:needs`, `career:sources`, `career:routines`. Home → **Databases**, Career lens, opens the same rows.
 - An archived Career area refuses setup until you unarchive it in Settings.
@@ -29,7 +29,7 @@ There are no levels, points, or experience.
 
 ## How to use it
 
-1. Open **Plan** → **Skills**.
+1. Open **Home** → **Skills**.
 2. Choose **Set up the career book** the first time. That creates or opens the Career area and files the six databases.
 3. Add a path. The first one is current. Later ones start as exploring until you set one current.
 4. Add a skill, or add a skill you already learned onto this path. Set the stage and the bar on the row.
