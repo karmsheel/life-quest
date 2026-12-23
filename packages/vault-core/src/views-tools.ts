@@ -10,6 +10,7 @@ import {
 } from "./views.ts";
 import { VIEW_SPEC_SCHEMA, VIEW_VOCABULARY, viewSpecTemplate } from "./view-schema.ts";
 import { getDatabase } from "./domain-databases.ts";
+import { withPinBoardLock } from "./pin-lock.ts";
 import {
   boardLabel,
   isPinBoardLocked,
@@ -395,7 +396,13 @@ export async function executeViewTool(
         return toolError(run.error, specFix(check.db, slug));
       }
       const preview = previewShape(run.value);
-      return writeViewAndPin(root, actor, slug, spec, boardSlug, { span: spanRes.value, spanNamed }, preview, viewId);
+      // The board lock check, the card save and the board read-place-write
+      // are one section: two overlapping save_view calls (the agent door runs
+      // outside the vault write lane) otherwise both read the same pin list and
+      // the later write drops the first card's pin.
+      return withPinBoardLock(root, boardSlug, () =>
+        writeViewAndPin(root, actor, slug, spec, boardSlug, { span: spanRes.value, spanNamed }, preview, viewId),
+      );
     }
 
     case "get_view": {

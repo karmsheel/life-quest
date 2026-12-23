@@ -14,6 +14,7 @@ import {
   type SystemPinKind,
 } from "./types.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
+import { withPinBoardLock } from "./pin-lock.ts";
 
 function isSystemPinKind(kind: string): kind is SystemPinKind {
   return (SYSTEM_PIN_KINDS as readonly string[]).includes(kind);
@@ -342,6 +343,23 @@ export async function setPins(
    */
   opts?: { approvedChange?: boolean },
 ): Promise<Result<PinWriteResult>> {
+  // A board write is a whole-file read-modify-write; every caller takes the
+  // board lock so an agent tool (outside the vault write lane) and an IPC
+  // write cannot interleave and drop each other's pin. Re-entrant, so a
+  // caller holding it across its own read + write (`writeViewAndPin`,
+  // `applyViewDecision`, page deletion) can call this inside its section.
+  return withPinBoardLock(root, domainSlug, () =>
+    setPinsUnlocked(root, domainSlug, pins, actor, opts),
+  );
+}
+
+async function setPinsUnlocked(
+  root: string,
+  domainSlug: string | null,
+  pins: Pin[],
+  actor: Actor,
+  opts?: { approvedChange?: boolean },
+): Promise<Result<PinWriteResult>> {
   try {
     const paths = vaultPaths(root);
     const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
@@ -474,33 +492,38 @@ export async function setPinBoardLocked(
   if (actor.type !== "user") {
     return { ok: false, error: "Only the user can lock or unlock a dashboard" };
   }
-  try {
-    const paths = vaultPaths(root);
-    const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
-    const board = await readBoard(root, domainSlug);
-    // Reading and writing the lock are separate acts: a lock toggle on a board
-    // that has never been arranged must keep the seeded pins, not empty it.
-    // The stored pins are taken as-is — listPins is the validated view, and a
-    // pin dropped for pointing at a dead domain must not be deleted by a lock.
-    // The brief seed runs for the same reason it runs on a read: locking a board
-    // written before the card existed must not be the write that hides it.
-    const pins = board ? seedCompanionBrief(board.pins, board.companionBriefSeeded) : defaultPins();
-    const next: PinBoard = { schemaVersion: 1, pins, locked, companionBriefSeeded: true };
-    await atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  // `setPinBoardLocked` is its own read-modify-write of the whole board file
+  // (lock flag + preserved pins + seed flag), so it takes the board lock like
+  // every other board writer.
+  return withPinBoardLock(root, domainSlug, async () => {
+    try {
+      const paths = vaultPaths(root);
+      const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
+      const board = await readBoard(root, domainSlug);
+      // Reading and writing the lock are separate acts: a lock toggle on a board
+      // that has never been arranged must keep the seeded pins, not empty it.
+      // The stored pins are taken as-is — listPins is the validated view, and a
+      // pin dropped for pointing at a dead domain must not be deleted by a lock.
+      // The brief seed runs for the same reason it runs on a read: locking a board
+      // written before the card existed must not be the write that hides it.
+      const pins = board ? seedCompanionBrief(board.pins, board.companionBriefSeeded) : defaultPins();
+      const next: PinBoard = { schemaVersion: 1, pins, locked, companionBriefSeeded: true };
+      await atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`);
 
-    await appendLog(root, {
-      domainSlug,
-      type: "board.lock_changed",
-      summary: locked
-        ? `Locked the ${boardLabel(domainSlug)}`
-        : `Unlocked the ${boardLabel(domainSlug)}`,
-      payload: { domainSlug, locked },
-      actor,
-    });
+      await appendLog(root, {
+        domainSlug,
+        type: "board.lock_changed",
+        summary: locked
+          ? `Locked the ${boardLabel(domainSlug)}`
+          : `Unlocked the ${boardLabel(domainSlug)}`,
+        payload: { domainSlug, locked },
+        actor,
+      });
 
-    return { ok: true, value: { pins, locked } };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+      return { ok: true, value: { pins, locked } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 }
 
