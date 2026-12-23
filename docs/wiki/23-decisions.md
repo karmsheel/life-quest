@@ -219,7 +219,10 @@ view**.
   the vault stays portable and diffable.
 - **Refusals are per-card, not per-page.** One unreadable decision file is
   reported once in the Log as `decision.unreadable` and skipped; the rest of the
-  inbox still draws, and the broken file is left on disk for repair.
+  inbox still draws, and the broken file is left on disk for repair. Manual
+  decisions follow the same rule: a file that cannot be read — including one
+  whose name the vault's path check refuses — is skipped and logged once as
+  `manual-decision.unreadable`, and the rest of the history still lists.
 - **Reading needs no approval.** The companion can list and read decisions at any
   time; proposing is the part that creates a card, and only approving makes it
   real.

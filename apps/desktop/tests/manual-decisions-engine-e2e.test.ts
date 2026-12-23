@@ -49,9 +49,11 @@ import {
  *     answering an empty history.
  * 10. One hand-broken file blanks the whole manual history, or is silently
  *     rewritten/deleted, or is reported on every read instead of once.
- * 11. A hand-edited file names an agent, and the read path lets a manual record
+ * 11. A file whose own filename the store's path fence refuses (an embedded
+ *     `..`) throws out of the list and blanks the whole manual history.
+ * 12. A hand-edited file names an agent, and the read path lets a manual record
  *     claim a proposer — there is no proposer to name.
- * 12. The artifact is written by a failing run. Failures throw, so the artifact
+ * 13. The artifact is written by a failing run. Failures throw, so the artifact
  *     only exists for a run that held.
  */
 
@@ -297,10 +299,56 @@ describe("manual decisions, end to end", () => {
       ).length,
       1,
     );
+    // A file whose own NAME the path fence refuses (an embedded `..`, a
+    // reserved character) is the same kind of row: skipped and reported once,
+    // never thrown out of the list to blank the rest of the history.
+    const refusedName = "a..b.json";
+    await fs.writeFile(
+      path.join(paths.manualDecisionsDir, refusedName),
+      `${JSON.stringify({ id: "a..b", title: "A hand-placed name the fence refuses" })}\n`,
+    );
+    const withRefusedName = await listManualDecisions(root);
+    assert.equal(
+      withRefusedName.ok,
+      true,
+      withRefusedName.ok ? "" : withRefusedName.error,
+    );
+    if (!withRefusedName.ok) return;
+    assert.equal(withRefusedName.value.length, 3);
+    assert.ok(!withRefusedName.value.some((d) => d.id === "a..b"));
+    const refusedLog = await readLog(root);
+    assert.equal(refusedLog.ok, true, refusedLog.ok ? "" : refusedLog.error);
+    if (!refusedLog.ok) return;
+    assert.equal(
+      refusedLog.value.filter(
+        (e) =>
+          e.type === "manual-decision.unreadable" &&
+          (e.payload as { file?: string } | null)?.file === refusedName,
+      ).length,
+      1,
+    );
+    await listManualDecisions(root);
+    const refusedLogAgain = await readLog(root);
+    assert.equal(refusedLogAgain.ok, true);
+    if (!refusedLogAgain.ok) return;
+    assert.equal(
+      refusedLogAgain.value.filter(
+        (e) =>
+          e.type === "manual-decision.unreadable" &&
+          (e.payload as { file?: string } | null)?.file === refusedName,
+      ).length,
+      1,
+      "a refused name is reported once per process, like a broken file",
+    );
     checks.brokenFile = {
       stillOnDisk: true,
       otherRecordsStillRead: withBroken.value.length,
       reportedOnce: true,
+      refusedName: {
+        skipped: true,
+        otherRecordsStillRead: withRefusedName.value.length,
+        reportedOnce: true,
+      },
     };
 
     // 11. A fresh vault with the directory removed answers an empty history, and
@@ -327,11 +375,11 @@ describe("manual decisions, end to end", () => {
     assert.deepEqual(recreatedList.value, [recreated.value]);
     checks.freshVault = { emptyList: [], recreatedDirectory: true };
 
-    // 12. The repeatable artifact: only a run that held writes one.
+    // 13. The repeatable artifact: only a run that held writes one.
     const report = {
       pass: true,
       vaultRoot: "<temporary, removed after the run>",
-      claims: 11,
+      claims: 12,
       checks,
       files: {
         manualDecisionsDir: ".lifequest/manual-decisions/<id>.json",

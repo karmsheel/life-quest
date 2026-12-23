@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { isDomainLive } from "./domain-databases.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
+import { assertSafeSegment, vaultPaths } from "./paths.ts";
 import {
   USER_ACTOR,
   type Actor,
@@ -68,6 +68,31 @@ async function readManualDecisionFile(filePath: string): Promise<ManualDecisionR
  */
 const reportedUnreadableManualDecisions = new Set<string>();
 
+/** Report one file the history could not read, at most once per process. */
+async function reportUnreadableManualDecision(
+  rootPath: string,
+  reportKey: string,
+  fileName: string,
+  error: unknown,
+): Promise<void> {
+  if (reportedUnreadableManualDecisions.has(reportKey)) return;
+  reportedUnreadableManualDecisions.add(reportKey);
+  try {
+    await appendLog(rootPath, {
+      domainSlug: null,
+      type: "manual-decision.unreadable",
+      summary: `Could not read the manual decision file ${fileName}`,
+      payload: {
+        file: fileName,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      actor: null,
+    });
+  } catch {
+    // The read path is not a write path; a log failure changes nothing.
+  }
+}
+
 /**
  * Every manual decision in the vault, newest first.
  *
@@ -93,27 +118,27 @@ export async function listManualDecisions(
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
       const id = entry.name.replace(/\.json$/, "");
+      // The same segment fence the path builder applies, checked before the
+      // builder throws: a name the store refuses (an embedded `..`, a reserved
+      // character, a trailing space) is one unreadable row — skipped and
+      // reported once like a file that does not parse — not a reason to blank
+      // the whole history. `listDecisions` fences each name the same way.
+      try {
+        assertSafeSegment(id, "manual decision id");
+      } catch (e) {
+        await reportUnreadableManualDecision(
+          rootPath,
+          `${paths.manualDecisionsDir}/${entry.name}`,
+          entry.name,
+          e,
+        );
+        continue;
+      }
       const filePath = paths.manualDecisionJson(id);
       try {
         decisions.push(await readManualDecisionFile(filePath));
       } catch (e) {
-        if (!reportedUnreadableManualDecisions.has(filePath)) {
-          reportedUnreadableManualDecisions.add(filePath);
-          try {
-            await appendLog(rootPath, {
-              domainSlug: null,
-              type: "manual-decision.unreadable",
-              summary: `Could not read the manual decision file ${entry.name}`,
-              payload: {
-                file: entry.name,
-                error: e instanceof Error ? e.message : String(e),
-              },
-              actor: null,
-            });
-          } catch {
-            // The read path is not a write path; a log failure changes nothing.
-          }
-        }
+        await reportUnreadableManualDecision(rootPath, filePath, entry.name, e);
       }
     }
     decisions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
