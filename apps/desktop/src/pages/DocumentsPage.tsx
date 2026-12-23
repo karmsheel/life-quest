@@ -611,7 +611,7 @@ export default function DocumentsPage() {
 
   function deleteOpen() {
     const current = openRef.current;
-    if (!current || busy) return;
+    if (!current || busy || current.locked) return;
     if (current.ref.kind !== "library" && current.ref.kind !== "ideal") return;
     const ref = current.ref;
     const library = ref.kind === "library";
@@ -768,7 +768,11 @@ export default function DocumentsPage() {
                           testId: "note-delete",
                           label: "Delete note",
                           danger: true,
-                          disabled: busy,
+                          // A locked note is read-only, delete included: the
+                          // engine refuses it until the operator unlocks. Keep
+                          // the item in its place so the menu reads the same,
+                          // and show it disabled rather than offer a dead click.
+                          disabled: busy || locked,
                           onSelect: () => void deleteOpen(),
                         },
                       ]

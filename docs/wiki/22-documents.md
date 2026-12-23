@@ -114,6 +114,9 @@ foreign page.
    are written first.
 3. A locked note is read-only in place: the title and body are not editable and
    the areas are disabled. The editor says **Unlock to edit, or propose a change.**
+   The menu's **Delete note** is disabled while the note is locked; unlock it
+   first to delete it. The engine refuses a delete of a locked note with the
+   same message.
 4. Turn the switch back off to edit in place again, or choose **Propose change**
    from the same menu to send a proposed revision to
    [Decisions](./23-decisions.md) while the note stays locked.
@@ -133,10 +136,11 @@ foreign page.
 
 ### Delete a note
 
-**Delete note** is the last item in the note's menu, drawn in the destructive ink.
-It asks first: **Delete note** — *The note is hidden from the library. Its file
-stays in the vault.* Confirming hides the note from the list; the markdown file
-is not erased.
+**Delete note** is the last item in the note's menu, drawn in the destructive ink
+and disabled while the note is locked. Unlock the note first, then choose
+**Delete note**. It asks first: **Delete note** — *The note is hidden from the
+library. Its file stays in the vault.* Confirming hides the note from the list
+and logs `document.deleted`; the markdown file is not erased.
 
 ## About Me
 
@@ -172,7 +176,7 @@ Documents group, at `/documents/about-me`.
 | Tree | **Filter**, **+** for a new library note, then Notes, Ideal State, Projects, and Doctrine. |
 | Editor | The open file's title and body. The body renders as you leave a paragraph. Edits save themselves. Read-only while locked. |
 | **Areas** | On a library note: checkboxes for each unlocked area; none means Life-only. Disabled while locked. |
-| **Note actions** | Three-dot menu at the top right while a note is open: the **Lock** switch first, then **Propose change** while locked, then **Delete note**. Doctrine uses **Document actions** and has no delete. |
+| **Note actions** | Three-dot menu at the top right while a note is open: the **Lock** switch first, then **Propose change** while locked, then **Delete note** (disabled while the note is locked). Doctrine uses **Document actions** and has no delete. |
 
 ## Rules and behaviour
 
