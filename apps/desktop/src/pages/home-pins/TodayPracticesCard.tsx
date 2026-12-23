@@ -275,15 +275,24 @@ export function TodayPracticesCard({
     date: string | null,
   ) {
     if (!ready.lastDoneColumnId) return;
-    const cells = ready.habitRows.get(habitId);
-    if (!cells) return;
-    const next = { ...cells };
-    if (date === null) {
-      delete next[ready.lastDoneColumnId];
-    } else {
-      next[ready.lastDoneColumnId] = date;
-    }
     try {
+      // Re-read the row before writing: a `dbUpsertRow` replaces the WHOLE cell
+      // set, so writing the snapshot the card loaded would silently undo any
+      // edit the operator made to the habit (on the Data page, in the database
+      // view) since the card loaded. A row that is gone stays gone rather than
+      // being re-created by an id-only upsert.
+      const fresh = await api().dbGetRow(
+        ready.habits.domainSlug,
+        ready.habits.database.id,
+        habitId,
+      );
+      if (!fresh.ok) return;
+      const next = { ...fresh.value.cells };
+      if (date === null) {
+        delete next[ready.lastDoneColumnId];
+      } else {
+        next[ready.lastDoneColumnId] = date;
+      }
       await api().dbUpsertRow(ready.habits.domainSlug, ready.habits.database.id, {
         id: habitId,
         cells: next,

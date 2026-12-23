@@ -180,13 +180,40 @@ describe("session journal", () => {
       assert.equal(torn.value.droppedTail, 1, "and the fragment is counted");
       checks.tornTail = { status: torn.value.status, turns: torn.value.turns.length, droppedTail: torn.value.droppedTail };
 
-      // Repair the file so the next check starts from whole lines.
-      const wholeFile = fs
-        .readFileSync(file, "utf8")
-        .split("\n")
-        .filter((line) => line.trim().endsWith("}"))
-        .join("\n");
-      fs.writeFileSync(file, `${wholeFile}\n`, "utf8");
+      // The next append must not bury the chat: the writer trims the fragment
+      // the reader drops, so the torn tail never becomes a bad middle line.
+      const afterTorn = await appendJournalRecord(
+        root,
+        CHAT,
+        {
+          kind: "turn",
+          turnId: "turn-3",
+          outcome: "done",
+          settledAt: 1764978120000,
+          user: { text: "And a coffee" },
+          answer: { text: "Logged the coffee." },
+        },
+        { harness: "hermes" },
+      );
+      assert.equal(afterTorn.ok, true, afterTorn.ok ? "" : afterTorn.error);
+      if (!afterTorn.ok) return;
+      const recovered = await readJournal(root, CHAT);
+      assert.equal(recovered.ok, true, recovered.ok ? "" : recovered.error);
+      if (!recovered.ok) return;
+      assert.equal(recovered.value.status, "ready", "an append after a torn tail keeps the chat readable");
+      assert.deepEqual(
+        recovered.value.turns.map((turn) => turn.turnId),
+        ["turn-1", "turn-2", "turn-3"],
+        "the appended turn lands beside the turns before the fragment",
+      );
+      assert.equal(recovered.value.droppedTail, 0, "the fragment is trimmed, not left in the file");
+      assert.equal(lineCount(file), 4, "header + three turns, the fragment gone");
+      checks.tornTailAppend = {
+        status: recovered.value.status,
+        turns: recovered.value.turns.map((turn) => turn.turnId),
+        droppedTail: recovered.value.droppedTail,
+        lines: lineCount(file),
+      };
 
       // ── 5. a bad line before a good one is damage, and is refused ──────────
       fs.appendFileSync(file, '{"v":1,"kind":"turn"}\n{"v":1,"kind":"turn","turnId":"after-damage"}\n');

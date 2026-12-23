@@ -258,7 +258,8 @@ vault, not to the app, so the next vault you open does not inherit it.
    **Unarchive**, which writes the durable flag back.
 4. Pin and archive also appear on the row itself on hover (or keyboard focus):
    archive first, pin rightmost. A pinned row shows a filled pin at rest, and has no
-   archive control — unpin first.
+   archive control — unpin first. **Mod+Shift+A** archives the chat in front from
+   the keyboard, with the same rule: a pinned chat is left alone.
 
 ### Talk to it
 
@@ -470,8 +471,8 @@ exactly as they were — see [Finance kit](./20-finance-kit.md).
 ### Look up a shortcut without leaving the page
 
 1. Choose **Keyboard shortcuts** in the dock's bottom bar. The panel becomes a
-   reference: every movement in four groups — **Wings**, **Pages**, **Panels**,
-   **Surfaces** — with the keys it answers to. The button is a toggle: choose it
+   reference: every movement in five groups — **Wings**, **Pages**, **Panels**,
+   **Chat**, **Surfaces** — with the keys it answers to. The button is a toggle: choose it
    again (or choose **Back to chat**) and the dock returns to the thread it left.
 2. Each row has a pencil (**Change shortcut for <name>**). Choose it and the row
    waits for keys (**Press keys…**); the next combination with a real key saves.

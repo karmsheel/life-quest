@@ -45,7 +45,7 @@ const DEFAULT_SIZE = { width: 1280, height: 900 };
 
 const STORAGE_KEY = "lifequest-keyboard-shortcuts";
 
-/** The 15 movements and the binding each default resolves to on this Linux bench
+/** The 16 movements and the binding each default resolves to on this Linux bench
  *  (`Mod` is Ctrl here). The contract is `src/lib/shortcuts.ts`. */
 const EXPECTED_DEFAULTS = {
   "wing.home": "Ctrl+1",
@@ -62,14 +62,16 @@ const EXPECTED_DEFAULTS = {
   "panel.sidebar.toggle": "Ctrl+B",
   "panel.chat.toggle": "Ctrl+J",
   "panel.chat.focus": "Ctrl+Shift+F",
+  "chat.archive": "Ctrl+Shift+A",
   "surface.settings.open": "Ctrl+Comma",
 };
 
-/** The page's four groups, in the order the action table declares them. */
+/** The page's five groups, in the order the action table declares them. */
 const EXPECTED_GROUPS = [
   { id: "wings", rows: 7 },
   { id: "pages", rows: 4 },
   { id: "panels", rows: 3 },
+  { id: "chat", rows: 1 },
   { id: "surfaces", rows: 1 },
 ];
 
@@ -388,6 +390,10 @@ const SAMPLE = `(() => {
     searchValue: search ? search.value : null,
     searchFocused: search ? document.activeElement === search : false,
     keyLog: (window.keyboardShortcutsKeyLog || []).slice(-6),
+    patches: (window.keyboardShortcutsPatches || []).slice(),
+    railRows: Array.from(document.querySelectorAll(".chats-rail__row")).map((li) =>
+      (li.querySelector(".chats-rail__label")?.textContent ?? "").trim(),
+    ),
   };
 })()`;
 
@@ -433,8 +439,8 @@ const lastKey = (state) => {
 
 function checkRows(state, label) {
   check(
-    `${label}: the page renders exactly the fifteen movements`,
-    state.rows.length === 15,
+    `${label}: the page renders exactly the sixteen movements`,
+    state.rows.length === 16,
     `${state.rows.length} rows: ${JSON.stringify(state.rows.map((row) => row.id))}`,
   );
   for (const [id, binding] of Object.entries(EXPECTED_DEFAULTS)) {
@@ -840,7 +846,7 @@ async function main() {
           dock.groups.map((group) => ({ id: group.id, rows: group.rows.length })),
           EXPECTED_GROUPS,
         ) &&
-        dock.rows.length === 15,
+        dock.rows.length === 16,
       `root ${dock.shortcutsRoot}, groups ${JSON.stringify(dock.groups)}, rows ${dock.rows.length}`,
     );
     check(
@@ -939,7 +945,7 @@ async function main() {
       dockShortcutsReopened.dock.composerVisible === false &&
         dockShortcutsReopened.dock.footerHidden === true &&
         dockShortcutsReopened.dock.bodyVisible === true &&
-        dockShortcutsReopened.dock.rows.length === 15,
+        dockShortcutsReopened.dock.rows.length === 16,
       `composer ${dockShortcutsReopened.dock.composerVisible}, footer hidden ${dockShortcutsReopened.dock.footerHidden}, body ${dockShortcutsReopened.dock.bodyVisible}, rows ${dockShortcutsReopened.dock.rows.length}`,
     );
 
@@ -988,7 +994,7 @@ async function main() {
     await clickNav("Keyboard", "shortcuts");
     const defaults = await record(
       "defaults",
-      "document.querySelectorAll('[data-shortcut-row]').length === 15",
+      "document.querySelectorAll('[data-shortcut-row]').length === 16",
     );
     await scrollMainTop();
     await frames();
@@ -1015,7 +1021,7 @@ async function main() {
       "no [data-settings-shortcuts]",
     );
     check(
-      "the page has the four groups the action table declares",
+      "the page has the five groups the action table declares",
       same(
         defaults.groups.map((group) => ({ id: group.id, rows: group.rows.length })),
         EXPECTED_GROUPS,
@@ -1065,7 +1071,7 @@ async function main() {
     const searched = await record(
       "searched",
       `document.querySelectorAll(".settings-nav-item").length === 1 &&
-        document.querySelectorAll("[data-shortcut-row]").length === 15`,
+        document.querySelectorAll("[data-shortcut-row]").length === 16`,
     );
     await shot("search");
     check(
@@ -1418,7 +1424,7 @@ async function main() {
       "the reopened reference keeps its composer hidden",
       dockReopened.dock.footerHidden === true &&
         dockReopened.dock.composerVisible === false &&
-        dockReopened.dock.rows.length === 15,
+        dockReopened.dock.rows.length === 16,
       `footer hidden ${dockReopened.dock.footerHidden}, composer ${dockReopened.dock.composerVisible}, rows ${dockReopened.dock.rows.length}`,
     );
 
@@ -1630,7 +1636,7 @@ async function main() {
     await clickNav("Keyboard", "shortcuts");
     const reloadPage = await record(
       "reloadPage",
-      "document.querySelectorAll('[data-shortcut-row]').length === 15",
+      "document.querySelectorAll('[data-shortcut-row]').length === 16",
     );
     await scrollTo('[data-shortcut-row="wing.next"]');
     await shot("reload");
@@ -1916,8 +1922,8 @@ async function main() {
     );
     check(
       "every movement row carries exactly one edit pencil",
-      editDock.editCount === 15 &&
-        editDock.rows.length === 15 &&
+      editDock.editCount === 16 &&
+        editDock.rows.length === 16 &&
         editDock.rows.every((row) => row.edit.present === true),
       `${editDock.editCount} pencils, rows ${JSON.stringify(editDock.rows.map((row) => [row.id, row.edit.present]))}`,
     );
@@ -1929,7 +1935,7 @@ async function main() {
       `labels ${JSON.stringify(editDock.rows.map((row) => [row.id, row.edit.label]))}`,
     );
     check(
-      "the pencils cover all four groups",
+      "the pencils cover all five groups",
       same(
         editDock.groups.map((group) => ({ id: group.id, rows: group.rows.length })),
         EXPECTED_GROUPS,
@@ -2205,6 +2211,41 @@ async function main() {
         dockCleared.overlayOpen === false &&
         String(dockCleared.shellClass).includes("shell--chat-open"),
       `surface ${JSON.stringify(dockCleared.dock.surface)}, overlay ${dockCleared.overlayOpen}, shell ${JSON.stringify(dockCleared.shellClass)}`,
+    );
+
+    // —— 12 (chat archive) — Ctrl+Shift+A archives the chat in front through
+    //        the same provider write the sidebar's archive control uses.
+    at("Ctrl+Shift+A archives the chat in front");
+    await clickSelector('.chat-panel__header--shortcuts button[aria-label="Back to chat"]');
+    const archiveReady = await record(
+      "archiveReady",
+      'document.querySelector(".chat-panel").getAttribute("data-chat-surface") === "thread" && document.querySelectorAll(".chats-rail__row").length > 0',
+    );
+    check(
+      "the dock is back on the thread with the live chat in the sidebar",
+      archiveReady.dock.surface === "thread" &&
+        archiveReady.railRows.includes("Shortcuts"),
+      `surface ${JSON.stringify(archiveReady.dock.surface)}, rail ${JSON.stringify(archiveReady.railRows)}`,
+    );
+    await press("A", ["control", "shift"]);
+    const archivedChat = await record(
+      "archivedChat",
+      '(window.keyboardShortcutsPatches || []).some((entry) => entry.patch && entry.patch.archived === true)',
+    );
+    check(
+      "Ctrl+Shift+A writes archived: true for the chat in front",
+      (archivedChat.patches || []).some(
+        (entry) =>
+          entry.id === "keyboard-shortcuts-session" &&
+          entry.patch &&
+          entry.patch.archived === true,
+      ),
+      `patches ${JSON.stringify(archivedChat.patches)}`,
+    );
+    check(
+      "the archived chat leaves the sidebar's working list",
+      !archivedChat.railRows.includes("Shortcuts"),
+      `rail ${JSON.stringify(archivedChat.railRows)}`,
     );
 
     steps.expectedDefaults = EXPECTED_DEFAULTS;

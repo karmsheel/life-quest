@@ -29,7 +29,7 @@
  */
 
 /** The group a shortcut row sits under on the settings page. */
-export type ShortcutGroupId = "wings" | "pages" | "panels" | "surfaces";
+export type ShortcutGroupId = "wings" | "pages" | "panels" | "chat" | "surfaces";
 
 export type ShortcutActionId =
   | "wing.home"
@@ -46,6 +46,7 @@ export type ShortcutActionId =
   | "panel.sidebar.toggle"
   | "panel.chat.toggle"
   | "panel.chat.focus"
+  | "chat.archive"
   | "surface.settings.open";
 
 export type ShortcutAction = {
@@ -65,6 +66,7 @@ export const SHORTCUT_GROUPS: Array<{ id: ShortcutGroupId; title: string }> = [
   { id: "wings", title: "Wings" },
   { id: "pages", title: "Pages" },
   { id: "panels", title: "Panels" },
+  { id: "chat", title: "Chat" },
   { id: "surfaces", title: "Surfaces" },
 ];
 
@@ -180,6 +182,14 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
     description:
       "Collapse the main page and give the chat dock the whole workspace beside the rail, or bring the page back.",
     defaultBinding: "Mod+Shift+F",
+  },
+  {
+    id: "chat.archive",
+    group: "chat",
+    label: "Archive chat",
+    description:
+      "Archive the chat in front of you. It leaves the working list and its tab closes; find it again with the Chats view options and Unarchive. A pinned chat is left alone — unpin it first.",
+    defaultBinding: "Mod+Shift+A",
   },
   {
     id: "surface.settings.open",

@@ -446,6 +446,9 @@ export async function listDatabases(
   domainSlug?: string | null,
 ): Promise<Result<DatabaseListEntry[]>> {
   try {
+    if (domainSlug != null && !(await isDomainLive(root, domainSlug))) {
+      return { ok: false, error: `Domain not found or archived: ${domainSlug}` };
+    }
     const paths = vaultPaths(root);
     const entries: DatabaseListEntry[] = [];
 
@@ -491,6 +494,9 @@ export async function getDatabase(
   dbId: string,
 ): Promise<Result<DatabaseMeta>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     const registryPath = paths.domainRegistry(slug);
     const registry = await readRegistry(registryPath);
@@ -519,6 +525,9 @@ export async function setDatabaseIcon(
   icon: string | null,
 ): Promise<Result<DatabaseMeta>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     if (icon !== null && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(icon)) {
       return { ok: false, error: `Unknown database icon: ${String(icon)}` };
     }
@@ -551,6 +560,9 @@ export async function addDatabaseColumn(
   },
 ): Promise<Result<DatabaseMeta>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const nameCheck = validateColumnName(input.name);
     if (!nameCheck.ok) return nameCheck;
     if (!isColumnType(input.type)) {
@@ -642,6 +654,9 @@ export async function updateDatabaseColumnOptions(
   options: string[],
 ): Promise<Result<DatabaseMeta>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     if (!Array.isArray(options)) return { ok: false, error: "options must be an array" };
     const paths = vaultPaths(root);
     const registryPath = paths.domainRegistry(slug);
@@ -912,6 +927,9 @@ export async function listRows(
   opts?: { limit?: number; offset?: number },
 ): Promise<Result<DatabaseRow[]>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     const sqlitePath = paths.domainSqlite(slug);
     await assertPhysicalContainment(root, sqlitePath, "read");
@@ -970,6 +988,9 @@ export async function countRows(
   dbId: string,
 ): Promise<Result<number>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     const sqlitePath = paths.domainSqlite(slug);
     await assertPhysicalContainment(root, sqlitePath, "read");
@@ -997,6 +1018,9 @@ export async function getRow(
   rowId: string,
 ): Promise<Result<DatabaseRow>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     const sqlitePath = paths.domainSqlite(slug);
     await assertPhysicalContainment(root, sqlitePath, "read");
@@ -1281,6 +1305,9 @@ export async function updateRowCellsBulk(
   updates: Array<{ id: string; cells: Record<string, unknown> }>,
 ): Promise<Result<{ updated: number }>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     if (updates.length === 0) return { ok: true, value: { updated: 0 } };
     const paths = vaultPaths(root);
     await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
@@ -1318,6 +1345,9 @@ export async function upsertRow(
   input: { id?: string; cells: Record<string, unknown> },
 ): Promise<Result<DatabaseRow>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     const registryPath = paths.domainRegistry(slug);
 
@@ -1379,6 +1409,9 @@ export async function insertRows(
   rows: Array<{ id: string; cells: Record<string, unknown> }>,
 ): Promise<Result<{ ids: string[]; warnings?: string[] }>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     if (rows.length < 1) return { ok: false, error: "rows must not be empty" };
     const paths = vaultPaths(root);
     const registry = await readRegistry(paths.domainRegistry(slug));
@@ -1475,6 +1508,9 @@ export async function insertMovedRows(
   }>,
 ): Promise<Result<{ inserted: number }>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     if (sources.length === 0) return { ok: false, error: "sources must not be empty" };
     if (sources.some((source) => source.sourceDatabaseId === targetDbId)) {
       return { ok: false, error: "A database cannot be merged into itself" };
@@ -1557,6 +1593,9 @@ export async function deleteRow(
   rowId: string,
 ): Promise<Result<{ id: string }>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
     const sqlite = await openDomainSqlite(root, slug);
@@ -1596,6 +1635,9 @@ export async function deleteDatabase(
   actor?: Actor,
 ): Promise<Result<{ id: string; name: string; rowCount: number; columnCount: number }>> {
   try {
+    if (!(await isDomainLive(root, slug))) {
+      return { ok: false, error: `Domain not found or archived: ${slug}` };
+    }
     const paths = vaultPaths(root);
     const registryPath = paths.domainRegistry(slug);
     const removed = await withRegistryLock(registryPath, async () => {
@@ -1730,6 +1772,9 @@ export async function readDatabaseFile(
   slug: string,
   relPath: string,
 ): Promise<Result<{ bytes: Uint8Array; mime: string }>> {
+  if (!(await isDomainLive(root, slug))) {
+    return { ok: false, error: `Domain not found or archived: ${slug}` };
+  }
   const assetId = parseAssetRef(relPath);
   if (assetId) {
     const asset = await readAsset(root, assetId);

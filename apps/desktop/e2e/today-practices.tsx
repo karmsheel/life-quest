@@ -525,6 +525,19 @@ const stubs: Record<string, (...args: unknown[]) => unknown> = {
       ),
     );
   },
+  dbGetRow: async (_domainSlug: unknown, dbId: unknown, rowId: unknown) => {
+    const rows = dbRows.get(String(dbId));
+    const row = rows?.find((entry) => entry.id === String(rowId));
+    if (!row) return { ok: false, error: `Row not found: ${String(rowId)}` };
+    return ok({
+      id: row.id,
+      databaseId: String(dbId),
+      domainSlug: "health",
+      createdAt: "2020-06-15T12:00:00.000Z",
+      updatedAt: "2020-06-15T12:00:00.000Z",
+      cells: structuredClone(row.cells),
+    } satisfies DatabaseRow);
+  },
   dbUpsertRow: async (
     domainSlug: unknown,
     dbId: unknown,
