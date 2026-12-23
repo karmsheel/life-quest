@@ -35,8 +35,8 @@ page exists because the operator's hands are not the default operator's hands.
 
 ### Change a movement
 
-1. Open **Settings → Keyboard**. The movements are listed in four groups —
-   **Wings**, **Pages**, **Panels** and **Surfaces**.
+1. Open **Settings → Keyboard**. The movements are listed in five groups —
+   **Wings**, **Pages**, **Panels**, **Chat** and **Surfaces**.
 2. Find the movement. Its row shows the movement's name, a sentence on what it
    does, its current keys, and **Change**.
 3. Choose **Change**. The row says **Press keys…** and waits. Press the
@@ -80,7 +80,7 @@ page exists because the operator's hands are not the default operator's hands.
 |---|---|
 | Section header | **Keyboard shortcuts**, subtitle **Keys for moving around the studio**. |
 | Hint | *Select **Change**, then press the keys you want. The new shortcut works everywhere in the app and is saved on this computer.* |
-| Group headings | **Wings**, **Pages**, **Panels**, **Surfaces**. |
+| Group headings | **Wings**, **Pages**, **Panels**, **Chat**, **Surfaces**. |
 | Movement row | Name, description, current keycaps, **Change**. A changed row adds `Default: …` and **Reset**. |
 | Recording row | Replaces the keycaps with **Press keys…**; the button becomes **Cancel**. |
 | Footer | How many movements are changed, or *Every movement is on its default key.*, plus **Restore all defaults**. |
@@ -94,11 +94,11 @@ The dock's reference
 | Dock bar | The **Keyboard shortcuts** button, pressed while the reference is the surface; a second press (or **Back to chat** in the header) returns the dock to the thread. |
 | Header | **Back to chat**, the heading **Keyboard shortcuts**, and the **Change in Settings** pencil. |
 | Hint | *Every movement and the keys it answers to.* plus the changed count and **Change in Settings**. |
-| Groups | The same four groups, in the same order. |
+| Groups | The same five groups, in the same order. |
 | Rows | Movement, current keys, and a pencil (`Change shortcut for …`). |
 | Foot | *Pick a pencil, then press the keys you want. Escape cancels; Backspace clears a shortcut.* and the dock's browser-key note. |
 
-## The fifteen movements
+## The sixteen movements
 
 `Mod` is Ctrl on Windows and Cmd on a Mac. The keycaps print the platform's own
 name, so the same default reads Ctrl+1 on Windows and Cmd+1 on a Mac.
@@ -119,6 +119,7 @@ name, so the same default reads Ctrl+1 on Windows and Cmd+1 on a Mac.
 | Panels | Toggle sidebar | `Mod+B` | Collapse or expand the nav rail |
 | Panels | Toggle chat | `Mod+J` | Open or close the chat dock |
 | Panels | Toggle full-screen chat | `Mod+Shift+F` | Collapse the main page and give the chat the workspace right of the rail, or restore the page |
+| Chat | Archive chat | `Mod+Shift+A` | Archive the chat in front: its row leaves the working list and its tab closes. A pinned chat is left alone — unpin it first |
 | Surfaces | Open settings | `Mod+,` | Open the settings sheet over the page |
 
 A wing jump lands on that wing's last page or its default, exactly as a tab click
@@ -267,8 +268,13 @@ not travel with a copied vault folder.
 - The dock's reference is a lookup surface, not a second settings page: the header
   pencil is the way to the full page where the whole table can be restored at
   once.
-- A pinned chat has no close control and Ctrl/Cmd+W will not close its tab. Unpin
-  it first (the tab's right-click menu offers **Unpin**).
+- A pinned chat has no close control, Ctrl/Cmd+W will not close its tab, and the
+  **Archive chat** shortcut leaves it alone. Unpin it first (the tab's right-click
+  menu offers **Unpin**).
+- **Archive chat** (`Mod+Shift+A`) archives the chat in front exactly as the
+  sidebar's archive control does: the row leaves the working list, its tab
+  closes and the strip hands the screen to its neighbour. With no chat in front
+  it does nothing, and with a pinned chat in front it does nothing too.
 - Settings search matches "keyboard", "shortcut", "hotkey", "binding" and
   "movement", so a half-remembered word still finds the page.
 
