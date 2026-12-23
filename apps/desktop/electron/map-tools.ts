@@ -8,7 +8,7 @@ import {
   loadGoals,
   MAP_TOOL_DEFS,
   openVault,
-  resolveWeek,
+  resolveWeekForArgs,
   DOCUMENT_TOOL_DEFS,
   executeDocumentTool,
   REVIEW_TOOL_DEFS,
@@ -75,6 +75,7 @@ import {
   type ProjectCommand,
   type GoalsCommand,
   type MapCommand,
+  type MapStoreState,
   type MapToolDef,
   type Result,
   type SignalRecord,
@@ -216,6 +217,21 @@ async function moveVaultBaseline(): Promise<void> {
     // A vault mid-close, or a module load that failed: the next focus check
     // may prompt once. That is cheaper than failing a write that succeeded.
   }
+}
+
+/**
+ * The `get_week` answer for one call. The arguments are model-supplied, so a
+ * year or monday the caller got wrong must come back as the door's own error
+ * envelope. Casting them straight into `resolveWeek` used to throw on a year
+ * the store does not hold (`resolveWeek` is strict because the renderer checks
+ * first); `resolveWeekForArgs` answers MALFORMED for a bad shape and NOT_FOUND
+ * for an absent year instead.
+ */
+function weekAnswer(map: MapStoreState, rec: Record<string, unknown>): unknown {
+  const week = resolveWeekForArgs(map, rec.year, rec.monday);
+  return week.ok
+    ? { week: week.value }
+    : { error: { code: week.error.code, message: week.error.message } };
 }
 
 async function executeToolInner(
@@ -412,9 +428,7 @@ async function executeToolInner(
     if (!snap.value.map) {
       return { error: { code: "NOT_FOUND", message: snap.value.mapError } };
     }
-    return {
-      week: resolveWeek(snap.value.map, rec.year as number, rec.monday as string),
-    };
+    return weekAnswer(snap.value.map, rec);
   }
   if (name === "list_goals") return { goals: snap.value.goals, goalsError: snap.value.goalsError };
   const projectArgError = projectToolArgumentError(name, rec);
@@ -855,9 +869,7 @@ async function executeConnectedTool(
     if (!snap.value.map) {
       return { error: { code: "NOT_FOUND", message: snap.value.mapError } };
     }
-    return {
-      week: resolveWeek(snap.value.map, rec.year as number, rec.monday as string),
-    };
+    return weekAnswer(snap.value.map, rec);
   }
 
   if (name === "get_state") {

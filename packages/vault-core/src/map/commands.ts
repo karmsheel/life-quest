@@ -8,6 +8,7 @@ import {
   setDefaultWeekdayType,
   setDefaultWeeklyItems,
 } from "./default-week.ts";
+import { commandShapeError } from "./command-shape.ts";
 import { fail } from "./errors.ts";
 import { createEvent, deleteEvent, updateEvent } from "./events.ts";
 import {
@@ -59,6 +60,11 @@ export function applyCommand(
   command: Command,
   ctx: ApplyContext,
 ): Result<StoreState> {
+  // Every door's command passes through here, including the JSON ones cast by
+  // `commandForTool` and approved day-template Decisions; refuse a wrong-typed
+  // field with MALFORMED before a handler reads it (see command-shape.ts).
+  const shapeError = commandShapeError(command);
+  if (shapeError) return fail("MALFORMED", shapeError);
   switch (command.type) {
     case "createYear":
       return createLiveYear(ensureCurrentYear(state, ctx.today), command.year, ctx.today);
