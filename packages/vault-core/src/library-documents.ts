@@ -331,10 +331,16 @@ export async function libraryUpdate(
 export async function libraryDelete(
   rootPath: string,
   id: string,
+  actor: Actor = USER_ACTOR,
 ): Promise<Result<LibraryDocument>> {
   try {
     const loaded = await readLiveLibrary(rootPath, id);
     if (!loaded.ok) return loaded;
+    // A locked note is finished: deleting it is a write to the note, so it
+    // waits for the operator to unlock first — the same gate `libraryUpdate`
+    // applies (and the menu disables Delete note while the note is locked).
+    const editable = assertEditable(loaded.value.locked);
+    if (!editable.ok) return fail(editable.reason);
     const now = new Date().toISOString();
     const next: LibraryDocument = {
       ...loaded.value,
@@ -342,6 +348,14 @@ export async function libraryDelete(
       updatedAt: now,
     };
     await writeLibraryFile(rootPath, next);
+    const logged = await appendLog(rootPath, {
+      domainSlug: next.domainSlugs[0] ?? null,
+      type: "document.deleted",
+      summary: `${actorDisplayName(actor)} deleted ${next.title}`,
+      payload: { id: next.id, title: next.title },
+      actor,
+    });
+    if (!logged.ok) return logged;
     return ok(next);
   } catch (e) {
     return fail(asError(e));
