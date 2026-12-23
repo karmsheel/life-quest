@@ -126,9 +126,9 @@ the window title bar — is the data filter for area-scoped lists.
 
 | Wing | Pages | The question it answers |
 |---|---|---|
-| **Home** | Dashboard, Databases, Pages, Documents (the library and the Daily Journal inside it), Agents, Library | What is happening now, and what do I have? |
+| **Home** | Dashboard, Databases, Pages, Documents (the library and the Daily Journal inside it), Agents, Library, Skills | What is happening now, and what do I have? |
 | **Define** | Dream, Vision, Ideal State | What do I believe, want and aim for? |
-| **Plan** | Goals, Skills, Life Map, Blueprints | What am I reaching for, by when, and in what shape? |
+| **Plan** | Goals, Life Map, Blueprints | What am I reaching for, by when, and in what shape? |
 | **Act** | Projects, Daily Schedule, Task Manager | What am I actually doing? |
 | **Review** | Daily, Weekly, Monthly, Quarterly, Yearly | What happened, and what changes? |
 

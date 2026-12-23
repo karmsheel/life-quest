@@ -1736,7 +1736,7 @@ describe("shell sidebar (docked rail)", () => {
     );
     assert.deepEqual(
       wingSwitch.home.wingRows.map((row) => row.label),
-      ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"],
+      ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library", "Skills"],
       "the Home wing's rows did not come back",
     );
 
