@@ -7,6 +7,7 @@
  * documents at length — this file is where they are written down once.
  */
 import type { UpdateInfo } from "electron-updater";
+import { findFile, resolveFiles } from "electron-updater/out/providers/Provider.js";
 
 /** The repository whose releases are the app's own releases. */
 export const OWNER_REPO = "karmsheel/life-quest";
@@ -177,13 +178,42 @@ export function isReleaseAssetUrl(url: string): boolean {
   ).test(parsed.pathname);
 }
 
-function asString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value : null;
+/**
+ * The file entry `electron-updater` will actually download for this feed.
+ *
+ * It is not simply `files[0]`. The NSIS updater asks `findFile(resolveFiles(…),
+ * "exe")` for the file it fetches, and that prefers the entry whose path carries
+ * the machine's architecture (`…/x64/…`) over the first `.exe` in the list; it
+ * also still understands the legacy single-file `path` shape when `files` is
+ * absent. So the entry is derived with the library's own helpers rather than
+ * re-implemented: the trust check has to vet the file that will be downloaded,
+ * not a different one that merely sits first in the feed.
+ *
+ * Null when the feed names nothing downloadable, or when the entry cannot be
+ * resolved (a file without a checksum makes `resolveFiles` throw) — both fail
+ * closed at the caller like any other refusal.
+ */
+export function feedInstallerEntry(info: UpdateInfo, base: string): UpdateAsset | null {
+  try {
+    const baseUrl = new URL(base);
+    if (!baseUrl.pathname.endsWith("/")) baseUrl.pathname += "/";
+    const files = resolveFiles(info, baseUrl);
+    const picked = findFile(files, "exe");
+    if (!picked) return null;
+    const name = picked.url.pathname.split("/").pop() ?? "";
+    if (!name) return null;
+    const size =
+      typeof picked.info.size === "number" && picked.info.size > 0 ? picked.info.size : 0;
+    return { name, url: picked.url.href, size };
+  } catch {
+    return null;
+  }
 }
 
 /**
- * The installer this app is willing to run: the `-setup.exe` the feed names,
- * resolved against the feed's own base and checked against the download policy.
+ * The installer this app is willing to run: the `-setup.exe` `electron-updater`
+ * will download for this feed (see `feedInstallerEntry`), resolved against the
+ * feed's own base and checked against the download policy.
  *
  * Null when the release carries none — a release published without a Windows
  * installer is still an available upgrade; the offer is then its page.
@@ -193,21 +223,11 @@ export function installerOf(
   base: string,
   policy: TrustPolicy = DEFAULT_TRUST,
 ): UpdateAsset | null {
-  const files = Array.isArray(info.files) ? info.files : [];
-  if (files.length === 0) return null;
-  const file = files[0];
-  const name = asString(file?.url)?.split("/").pop();
-  if (!name) return null;
-  let url: string;
-  try {
-    url = new URL(file.url, base).href;
-  } catch {
-    return null;
-  }
-  if (!/setup.*\.exe$/i.test(name)) return null;
-  if (!isTrustedAssetUrl(url, policy)) return null;
-  if (policy.strictAssetPath && !isReleaseAssetUrl(url)) return null;
-  const size = typeof file.size === "number" && file.size > 0 ? file.size : 0;
-  return { name, url, size };
+  const asset = feedInstallerEntry(info, base);
+  if (!asset) return null;
+  if (!/setup.*\.exe$/i.test(asset.name)) return null;
+  if (!isTrustedAssetUrl(asset.url, policy)) return null;
+  if (policy.strictAssetPath && !isReleaseAssetUrl(asset.url)) return null;
+  return asset;
 }
 

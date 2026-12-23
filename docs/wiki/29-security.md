@@ -261,9 +261,13 @@ every step.
 3. **The file.** It must be named for the Windows setup (`-setup.exe`), be
    `https`, be on `github.com` (or `githubusercontent.com` under the host policy),
    and be an asset of *this* release:
-   `https://github.com/karmsheel/life-quest/releases/download/…`. A feed that
-   names anything else is reported as an error and nothing is downloaded — the
-   download itself does not start until this check passes.
+   `https://github.com/karmsheel/life-quest/releases/download/…`. The file
+   checked is the entry `electron-updater` will actually download — it picks among
+   the feed's entries rather than simply the first one — so the check and the
+   download can never name different files. A feed that names anything else is
+   reported as an error and nothing is downloaded — the download itself does not
+   start until this check passes, and a feed that names no setup at all is offered
+   as its release page with no download.
 4. **The bytes.** `electron-updater` verifies the file's sha512 against the feed's
    before it is offered for install. A mismatch discards the file and the app
    never offers to restart into it.

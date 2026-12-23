@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   compareVersions,
   DEFAULT_TRUST,
+  feedInstallerEntry,
   installerOf,
   isReleaseAssetUrl,
   isTrustedAssetUrl,
@@ -103,6 +104,78 @@ describe("update trust policy", () => {
       "an off-host setup was offered",
     );
     assert.equal(installerOf({ files: [], version: "0.5.0" } as never, base), null);
+  });
+
+  it("vets the entry electron-updater will download, not the first one listed", () => {
+    const base = "https://github.com/karmsheel/life-quest/releases/latest/download/";
+    const setup = "LifeQuest-0.5.0-setup.exe";
+
+    // `findFile` prefers an entry whose path carries the machine's architecture.
+    // The honest setup listed first and an off-host entry listed second: a check
+    // that only read `files[0]` passed while the updater fetched the second one.
+    const decoy = {
+      version: "0.5.0",
+      files: [
+        { url: setup, sha512: "x", size: 10 },
+        { url: `https://evil.example/${process.arch}/${setup}`, sha512: "y", size: 20 },
+      ],
+    };
+    assert.equal(
+      installerOf(decoy as never, base),
+      null,
+      "an off-host entry the updater prefers over files[0] was offered",
+    );
+    assert.equal(
+      feedInstallerEntry(decoy as never, base)?.url,
+      `https://evil.example/${process.arch}/${setup}`,
+      "the decoy no longer reaches the updater's arch preference — findFile changed",
+    );
+
+    // Both entries on this app's own release: the offered asset is the one the
+    // updater will download, so the staged file later matches the offer.
+    const both = {
+      version: "0.5.0",
+      files: [
+        { url: setup, sha512: "x", size: 10 },
+        { url: `LifeQuest-0.5.0-${process.arch}-setup.exe`, sha512: "y", size: 20 },
+      ],
+    };
+    assert.equal(
+      installerOf(both as never, base)?.url,
+      `${base}LifeQuest-0.5.0-${process.arch}-setup.exe`,
+    );
+  });
+
+  it("reads a zip-beside-setup feed and the legacy single-file shape as the updater does", () => {
+    const base = "https://github.com/karmsheel/life-quest/releases/latest/download/";
+    const withZip = {
+      version: "0.5.0",
+      files: [
+        { url: "LifeQuest-0.5.0-win-x64.zip", sha512: "x", size: 10 },
+        { url: "LifeQuest-0.5.0-setup.exe", sha512: "y", size: 20 },
+      ],
+    };
+    assert.equal(installerOf(withZip as never, base)?.name, "LifeQuest-0.5.0-setup.exe");
+
+    // The legacy `path` shape (no `files`) is still downloaded by the updater, so
+    // it is vetted too — and refused when it points off this app's release.
+    const legacy = { version: "0.5.0", path: "LifeQuest-0.5.0-setup.exe", sha512: "x" };
+    assert.equal(installerOf(legacy as never, base)?.name, "LifeQuest-0.5.0-setup.exe");
+    const legacyEvil = {
+      version: "0.5.0",
+      path: "https://evil.example/LifeQuest-0.5.0-setup.exe",
+      sha512: "x",
+    };
+    assert.equal(installerOf(legacyEvil as never, base), null);
+
+    // A feed entry with no checksum cannot be resolved by the updater: fail closed.
+    assert.equal(
+      installerOf(
+        { version: "0.5.0", files: [{ url: "LifeQuest-0.5.0-setup.exe" }] } as never,
+        base,
+      ),
+      null,
+    );
   });
 
   it("keeps the product policy as strict as it ships", () => {
