@@ -1614,20 +1614,27 @@ async function applyViewDecision(
   const spanNamed = body.spanNamed === true;
   const { listPinBoard, placeViewPin, setPins } = await import("./pins.ts");
   const { USER_ACTOR } = await import("./types.ts");
-  const board = await listPinBoard(rootPath, boardSlug);
-  if (!board.ok) return { ok: false, error: board.error, terminal: false };
-  // The approval is the same edit the unlocked board applies at once, so it goes
-  // through the same placement rule: a card the operator approves a change to
-  // must not slide to the bottom of their board on the way in.
-  const placed = placeViewPin(board.value.pins, decision.target.domainSlug, save.value.id, {
-    span,
-    spanNamed,
+  const { withPinBoardLock } = await import("./pin-lock.ts");
+  // The board read, the placement and the write-back are one section under
+  // the board lock: an agent's save_view running at the same time would
+  // otherwise interleave and one pin would be lost. Re-entrant, so `setPins`
+  // inside this section runs in it.
+  return withPinBoardLock(rootPath, boardSlug, async (): Promise<ViewApplyOutcome> => {
+    const board = await listPinBoard(rootPath, boardSlug);
+    if (!board.ok) return { ok: false, error: board.error, terminal: false };
+    // The approval is the same edit the unlocked board applies at once, so it goes
+    // through the same placement rule: a card the operator approves a change to
+    // must not slide to the bottom of their board on the way in.
+    const placed = placeViewPin(board.value.pins, decision.target.domainSlug, save.value.id, {
+      span,
+      spanNamed,
+    });
+    const pinned = await setPins(rootPath, boardSlug, placed.pins, USER_ACTOR, {
+      approvedChange: true,
+    });
+    if (!pinned.ok) return { ok: false, error: pinned.error, terminal: false };
+    return { ok: true, value: { viewId: save.value.id, boardSlug } };
   });
-  const pinned = await setPins(rootPath, boardSlug, placed.pins, USER_ACTOR, {
-    approvedChange: true,
-  });
-  if (!pinned.ok) return { ok: false, error: pinned.error, terminal: false };
-  return { ok: true, value: { viewId: save.value.id, boardSlug } };
 }
 
 /**
