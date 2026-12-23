@@ -65,13 +65,13 @@ const PAGES = [
   { route: "/documents", eyebrow: "Documents", wing: "Home", heading: "Documents" },
   { route: "/personnel", eyebrow: "Agents", wing: "Home", heading: "Agents" },
   { route: "/library", eyebrow: "Library", wing: "Home", heading: "Library" },
+  { route: "/skills", eyebrow: "Skills", wing: "Home", heading: "Skills" },
   // Define
   { route: "/dream", eyebrow: "Dream", wing: "Define", heading: "Dream" },
   { route: "/vision", eyebrow: "Vision", wing: "Define", heading: "Vision" },
   { route: "/ideal-state", eyebrow: "Ideal State", wing: "Define", heading: "Ideal State" },
   // Plan
   { route: "/goals", eyebrow: "Goals", wing: "Plan", heading: "Goals" },
-  { route: "/skills", eyebrow: "Skills", wing: "Plan", heading: "Skills" },
   { route: "/chart", eyebrow: "Life Map", wing: "Plan", heading: "Life Map" },
   { route: "/blueprints", eyebrow: "Blueprints", wing: "Plan", heading: "Blueprints" },
   // Act
@@ -94,9 +94,9 @@ const PAGES = [
 
 /** The rail labels, per wing — the claim that Images moved to Home. */
 const RAILS = {
-  Home: ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"],
+  Home: ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library", "Skills"],
   Define: ["Dream", "Vision", "Ideal State"],
-  Plan: ["Goals", "Skills", "Life Map", "Blueprints"],
+  Plan: ["Goals", "Life Map", "Blueprints"],
   Act: ["Projects", "Daily Schedule", "Task Manager"],
   Review: ["Daily", "Weekly", "Monthly", "Quarterly", "Yearly", "Analytics"],
 };

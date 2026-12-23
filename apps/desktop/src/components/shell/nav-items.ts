@@ -80,7 +80,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Data, Pages, Documents (a section: the library, the Daily Journal and About Me inside it), Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Data, Pages, Documents (a section: the library, the Daily Journal and About Me inside it), Agents, Library, Skills. Define: Dream, Vision, Ideal State. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -228,6 +228,16 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
+    // The career book moved from Plan to Home: skills are what the operator
+    // already has, beside the Library and the Documents they keep.
+    id: "skills",
+    href: "/skills",
+    label: "Skills",
+    icon: Waypoints,
+    section: "main",
+    wing: "home",
+  },
+  {
     id: "dream",
     href: "/dream",
     label: "Dream",
@@ -258,14 +268,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/goals",
     label: "Goals",
     icon: Goal,
-    section: "main",
-    wing: "plan",
-  },
-  {
-    id: "skills",
-    href: "/skills",
-    label: "Skills",
-    icon: Waypoints,
     section: "main",
     wing: "plan",
   },

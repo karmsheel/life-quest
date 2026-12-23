@@ -58,11 +58,12 @@ const PATH_WING: Record<string, WingId> = {
   // only knew the old path left every wing unselected on the new one.
   "/library": "home",
   "/images": "home",
+  // Skills moved from Plan to Home; its path keeps its address.
+  "/skills": "home",
   "/dream": "define",
   "/vision": "define",
   "/ideal-state": "define",
   "/goals": "plan",
-  "/skills": "plan",
   "/projects": "execute",
   "/chart": "plan",
   "/blueprints": "plan",
