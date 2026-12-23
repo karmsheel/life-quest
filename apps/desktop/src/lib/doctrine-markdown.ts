@@ -181,7 +181,9 @@ function inlineFormat(text: string, resolve?: WikiResolver): string {
     /!\[([^\]]*)\]\(([^)]+)\)/g,
     (_m, alt: string, src: string) => {
       if (!MEDIA_SRC.test(src)) return "";
-      return `<img data-media="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`;
+      // `s` is already escaped, so alt and src arrive escaped: escaping them a
+      // second time printed `&quot;`/`&amp;`/`&lt;` literally in alt text.
+      return `<img data-media="${src}" alt="${alt}">`;
     },
   );
   s = s.replace(
