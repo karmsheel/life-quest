@@ -70,11 +70,22 @@ async function main() {
     window.dailyNoteGoto("/documents/daily-journal");
   })()`);
 
-  await waitFor(() =>
-    win.webContents.executeJavaScript(
-      `Boolean(document.querySelector('[data-testid="daily-note-companion"]') && document.querySelectorAll('.daily-note__cal-dot.is-visible').length >= 2)`,
-    ),
+  await waitFor(() => {
+    const probe = win.webContents.executeJavaScript(
+      `Boolean(
+        document.querySelector('.daily-note__compose') &&
+        document.querySelector('[data-testid="daily-note-companion"]') &&
+        document.querySelectorAll('.daily-note__cal-dot.is-visible').length >= 2
+      )`,
+    );
+    return probe;
+  }, 25_000);
+  const wideReady = await win.webContents.executeJavaScript(
+    `Boolean(document.querySelector('.daily-note__compose') && document.querySelector('[data-testid="daily-note-companion"]'))`,
   );
+  if (!wideReady) {
+    throw new Error("Daily Journal page never rendered the compose column and companion");
+  }
   await new Promise((r) => setTimeout(r, 250));
 
   // 1. Measure the wide two-column layout & Library rail section.
