@@ -27,7 +27,10 @@ period it covers.
   keep working. There is no per-date URL and the date is page state; the files were
   never routed and did not change when the page was renamed from Daily Note.
 - Surface: a full page in the centre pane, with the editor on the left and the
-  **Calendar & Recents** companion beside it (stacked below when narrow).
+  **Calendar & Recents** companion beside it. When the page is narrower than 56rem
+  the companion turns into a horizontal strip above the editor — calendar on the
+  left, recents as a row of day cards beside it, year pills along the bottom —
+  and below 38rem the three stack vertically inside that same strip.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -102,7 +105,11 @@ to remember, because the date is the filename.
    (and inert future days), a compact recents feed showing **This week** and
    **Earlier this month** (or the browsed month's entries when stepping to an older
    month) with single-line prose previews, and **Jump by year** pills at the foot to
-   switch years in one click.
+   switch years in one click. On a narrow page (under 56rem) the same block sits
+   above the editor as a horizontal strip: the calendar stays on the left, the
+   recents become a row of horizontally scrolling day cards beside it, and the year
+   pills run along the bottom; under 38rem the calendar, recents and pills stack
+   vertically inside the strip.
 
 With no notes at all, the companion shows: "No notes yet. Today's page is the first one."
 An empty day is an empty editor, not an error and not a page of instructions.
@@ -119,7 +126,7 @@ An empty day is an empty editor, not an error and not a page of instructions.
 | **Choose a day** | The calendar key beside the date; opens the month with the future disabled and the next-month arrow stopping at today's month. |
 | Editor | A live markdown box with square corners, focused on an empty day. |
 | Status line | **Saving…**, **Saved**, **Not saved**, or **No note for this day yet**; it keeps the box's foot's leading edge, level with the day's act. |
-| **Calendar & Recents** | The journal companion beside the editor: a Monday-first month calendar with presence dots on written days, **This week** and **Earlier this month** (or browsed month) rows with single-line excerpts, unreadable files reported in their own group, and **Jump by year** pills at the foot. |
+| **Calendar & Recents** | The journal companion beside the editor: a Monday-first month calendar with presence dots on written days, **This week** and **Earlier this month** (or browsed month) rows with single-line excerpts, unreadable files reported in their own group, and **Jump by year** pills at the foot. Below 56rem it becomes a horizontal strip above the editor (calendar left, recents as horizontally scrolling day cards right, year pills along the bottom), stacking vertically inside that strip below 38rem. |
 | **Focus mode** | A square-cut 56rem page of paper over the blurred page: **Daily Journal** in the shell's eyebrow at its top-left corner, **Full journal** beside the close control to jump straight to the full page, the date below as the page's one heading, the editor filling the measure with no frame of its own, a reserved autosave band, and the day's acts at the foot. The bottom shelf's **Daily Journal** row opens it directly, over the page you are on — closing it returns you there. |
 
 ## Rules and behaviour

@@ -99,7 +99,31 @@ describe("daily journal companion, library rail reorg, and focus mode link", () 
       "only Daily Journal should be lit active under Library",
     );
 
-    // 5. Focus mode "Full journal" button navigates from /notes/focus to /documents/daily-journal.
+    // 5. Narrow window: the companion becomes a horizontal strip ABOVE the editor.
+    const narrow = report.narrowSample;
+    assert.ok(narrow?.companionBox, "narrow companion rendered");
+    assert.ok(narrow?.composeBox, "narrow compose rendered");
+    assert.ok(
+      narrow.companionBox.bottom <= narrow.composeBox.top + 2,
+      `narrow companion (bottom ${narrow.companionBox.bottom}) should sit above compose (top ${narrow.composeBox.top})`,
+    );
+    assert.ok(
+      narrow.companionBox.width > narrow.companionBox.height,
+      `narrow companion (${narrow.companionBox.width}x${narrow.companionBox.height}) should be a horizontal block`,
+    );
+    assert.ok(
+      narrow.calBox && narrow.recentsBox && narrow.calBox.right <= narrow.recentsBox.left + 2,
+      "narrow companion lays calendar beside recents inside the strip",
+    );
+    assert.equal(narrow.recentListDirection, "row", "narrow recents scroll horizontally as day cards");
+    assert.ok(
+      fs.existsSync(
+        path.join(desktopRoot, "e2e/artifacts/daily-journal-companion-narrow.png"),
+      ),
+      "narrow PNG screenshot artifact exists",
+    );
+
+    // 6. Focus mode "Full journal" button navigates from /notes/focus to /documents/daily-journal.
     assert.equal(report.focusBtnReady, true, "Focus mode renders Full journal button");
     assert.equal(
       report.pathAfterOpenJournal,

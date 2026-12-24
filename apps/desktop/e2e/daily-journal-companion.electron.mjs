@@ -141,7 +141,55 @@ async function main() {
     `document.querySelector('[data-testid="daily-note-cal-month"]')?.textContent?.trim() ?? null`,
   );
 
-  // 3. Test Focus Mode "Full journal" navigation button from QuickJournalSheet (/notes/focus over /home).
+  // 3. Narrow window: the calendar companion turns into a horizontal strip
+  //    ABOVE the writing sheet (calendar left, recents right, years below).
+  await win.webContents.executeJavaScript(`window.dailyNoteGoto("/home")`);
+  await new Promise((r) => setTimeout(r, 120));
+  await win.webContents.executeJavaScript(`window.dailyNoteGoto("/documents/daily-journal")`);
+  await waitFor(() =>
+    win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="daily-note-companion"]'))`,
+    ),
+  );
+  // At 1420 the shell's rail and chat dock leave the page ~700px wide: below
+  // the two-column 56rem threshold and above the 38rem stacking threshold, so
+  // this is the sideways strip itself.
+  win.setSize(1420, 900);
+  await new Promise((r) => setTimeout(r, 350));
+  const narrowSample = await win.webContents.executeJavaScript(`(() => {
+    const box = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) };
+    };
+    const page = document.querySelector(".daily-note");
+    const compose = document.querySelector(".daily-note__compose");
+    const companion = document.querySelector('[data-testid="daily-note-companion"]');
+    const cal = document.querySelector(".daily-note__cal");
+    const recents = document.querySelector(".daily-note__recents");
+    const years = document.querySelector(".daily-note__years");
+    const list = document.querySelector(".daily-note__recent-list");
+    return {
+      windowWidth: window.innerWidth,
+      pageWidth: page ? Math.round(page.getBoundingClientRect().width) : null,
+      composeBox: box(compose),
+      companionBox: box(companion),
+      calBox: box(cal),
+      recentsBox: box(recents),
+      yearsBox: box(years),
+      recentListDirection: list ? getComputedStyle(list).flexDirection : null,
+      recentListScrollable: list ? list.scrollWidth > list.clientWidth : null,
+    };
+  })()`);
+  const narrowShot = await win.webContents.capturePage();
+  fs.writeFileSync(
+    path.join(artifactsDir, "daily-journal-companion-narrow.png"),
+    narrowShot.toPNG(),
+  );
+  win.setSize(1600, 920);
+  await new Promise((r) => setTimeout(r, 300));
+
+  // 4. Test Focus Mode "Full journal" navigation button from QuickJournalSheet (/notes/focus over /home).
   await win.webContents.executeJavaScript(`window.dailyNoteGoto("/home")`);
   await new Promise((r) => setTimeout(r, 150));
   await win.webContents.executeJavaScript(`window.dailyNoteGoto("/notes/focus")`);
@@ -171,6 +219,7 @@ async function main() {
 
   const report = {
     pageSample,
+    narrowSample,
     prevYear,
     afterYearJump,
     focusBtnReady: Boolean(focusBtnReady),

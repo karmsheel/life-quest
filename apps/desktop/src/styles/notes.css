@@ -799,6 +799,75 @@
   color: var(--muted-foreground);
 }
 
+/* —— Narrower than two columns: the companion turns sideways above the sheet ——
+   When the page cannot hold both columns, the companion stops being a sidebar
+   and becomes a horizontal strip above the writing sheet: the month calendar on
+   the left, the recents as horizontally scrolling day cards beside it, and the
+   year jump pills along the bottom. The strip is drawn above the editor via
+   `order`, so the date-seeking block leads the page while the day's prose keeps
+   the full width beneath it. */
+@container (max-width: 55.99rem) {
+  .daily-note__history {
+    order: -1;
+    display: grid;
+    grid-template-columns: minmax(12.5rem, 16rem) minmax(0, 1fr);
+    grid-template-areas:
+      "cal recents"
+      "cal years";
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.75rem 1rem;
+    margin: 0 auto;
+    padding: 0.9rem;
+  }
+
+  .daily-note__cal {
+    grid-area: cal;
+  }
+
+  .daily-note__recents {
+    grid-area: recents;
+    min-width: 0;
+  }
+
+  .daily-note__history-empty {
+    grid-area: recents;
+    align-self: center;
+  }
+
+  .daily-note__recent-list {
+    flex-direction: row;
+    gap: 0.35rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .daily-note__recent-item {
+    flex: 0 0 auto;
+    width: 10.5rem;
+  }
+
+  .daily-note__years {
+    grid-area: years;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+/* Too narrow even for the sideways strip: the calendar stacks over the recents
+   inside the same block that still leads the sheet. */
+@container (max-width: 38rem) {
+  .daily-note__history {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "cal"
+      "recents"
+      "years";
+    grid-template-rows: auto auto auto;
+  }
+}
+
 /* Wide enough for both at once: the writing sheet leads on the left and the
    Calendar & Recents companion sits cleanly beside it on the right. */
 @container (min-width: 56rem) {
