@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
 import {
@@ -8,6 +9,7 @@ import {
   parseAutomationInput,
   type AutomationRecord,
   type AutomationRunPatch,
+  type AutomationRunStatus,
 } from "./automation-core.ts";
 import { vaultPaths } from "./paths.ts";
 import type { Result } from "./types.ts";
@@ -138,26 +140,55 @@ async function writeAutomations(
   }
 }
 
+/**
+ * One in-process lock per vault for the automations store. Every writer is a
+ * read-modify-write of `.lifequest/automations.json`: the operator shelf (vault
+ * write lane) and AutomationScheduler's `markAutomationRun` (outside it) can
+ * overlap, and without a lock both read the same stale copy, answer success,
+ * and lose one writer's records or changes.
+ */
+const automationLocks = new Map<string, Promise<unknown>>();
+
+function withAutomationLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(rootPath);
+  const previous = automationLocks.get(key) ?? Promise.resolve();
+  const run = previous.then(fn, fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  automationLocks.set(key, tail);
+  void tail.then(() => {
+    if (automationLocks.get(key) === tail) automationLocks.delete(key);
+  });
+  return run;
+}
+
+const MAX_SESSION_ID_LENGTH = 256;
+const MAX_ERROR_LENGTH = 2000;
+
 export async function createAutomation(
   rootPath: string,
   input: unknown,
 ): Promise<Result<AutomationRecord[]>> {
   const parsed = parseAutomationInput(input);
   if (!parsed.ok) return parsed;
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const now = new Date().toISOString();
-  const record: AutomationRecord = {
-    id: randomUUID(),
-    ...parsed.value,
-    createdAt: now,
-    updatedAt: now,
-    lastRunAt: null,
-    lastRunStatus: null,
-    lastRunSessionId: null,
-    lastError: null,
-  };
-  return writeAutomations(rootPath, [...loaded.value, record]);
+  return withAutomationLock(rootPath, async () => {
+    const loaded = await loadAutomations(rootPath);
+    if (!loaded.ok) return loaded;
+    const now = new Date().toISOString();
+    const record: AutomationRecord = {
+      id: randomUUID(),
+      ...parsed.value,
+      createdAt: now,
+      updatedAt: now,
+      lastRunAt: null,
+      lastRunStatus: null,
+      lastRunSessionId: null,
+      lastError: null,
+    };
+    return writeAutomations(rootPath, [...loaded.value, record]);
+  });
 }
 
 export async function updateAutomation(
@@ -167,42 +198,46 @@ export async function updateAutomation(
 ): Promise<Result<AutomationRecord[]>> {
   const parsed = parseAutomationInput(input);
   if (!parsed.ok) return parsed;
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const index = loaded.value.findIndex((record) => record.id === id);
-  if (index < 0) return { ok: false, error: "Automation not found." };
-  const current = loaded.value[index]!;
-  const now = new Date().toISOString();
-  // A changed schedule starts from now rather than instantly replaying an
-  // occurrence that passed while the old schedule was in force.
-  const scheduleChanged =
-    JSON.stringify(current.trigger) !== JSON.stringify(parsed.value.trigger);
-  const next: AutomationRecord = {
-    ...current,
-    ...parsed.value,
-    updatedAt: now,
-    ...(scheduleChanged
-      ? {
-          lastRunAt: now,
-          lastRunStatus: null,
-          lastRunSessionId: null,
-          lastError: null,
-        }
-      : {}),
-  };
-  const records = loaded.value.slice();
-  records[index] = next;
-  return writeAutomations(rootPath, records);
+  return withAutomationLock(rootPath, async () => {
+    const loaded = await loadAutomations(rootPath);
+    if (!loaded.ok) return loaded;
+    const index = loaded.value.findIndex((record) => record.id === id);
+    if (index < 0) return { ok: false, error: "Automation not found." };
+    const current = loaded.value[index]!;
+    const now = new Date().toISOString();
+    // A changed schedule starts from now rather than instantly replaying an
+    // occurrence that passed while the old schedule was in force.
+    const scheduleChanged =
+      JSON.stringify(current.trigger) !== JSON.stringify(parsed.value.trigger);
+    const next: AutomationRecord = {
+      ...current,
+      ...parsed.value,
+      updatedAt: now,
+      ...(scheduleChanged
+        ? {
+            lastRunAt: now,
+            lastRunStatus: null,
+            lastRunSessionId: null,
+            lastError: null,
+          }
+        : {}),
+    };
+    const records = loaded.value.slice();
+    records[index] = next;
+    return writeAutomations(rootPath, records);
+  });
 }
 
 export async function deleteAutomation(
   rootPath: string,
   id: string,
 ): Promise<Result<AutomationRecord[]>> {
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const records = loaded.value.filter((record) => record.id !== id);
-  return writeAutomations(rootPath, records);
+  return withAutomationLock(rootPath, async () => {
+    const loaded = await loadAutomations(rootPath);
+    if (!loaded.ok) return loaded;
+    const records = loaded.value.filter((record) => record.id !== id);
+    return writeAutomations(rootPath, records);
+  });
 }
 
 export async function markAutomationRun(
@@ -210,24 +245,46 @@ export async function markAutomationRun(
   id: string,
   patch: AutomationRunPatch,
 ): Promise<Result<AutomationRecord[]>> {
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const index = loaded.value.findIndex((record) => record.id === id);
-  // A run can finish after its automation was deleted. That is not a write, and
-  // the scheduler has nothing left to tell.
-  if (index < 0) return loaded;
-  if (!AUTOMATION_RUN_STATUSES.includes(patch.status)) {
+  const rawPatch = patch as unknown;
+  if (!rawPatch || typeof rawPatch !== "object" || Array.isArray(rawPatch)) {
     return { ok: false, error: "Unknown automation run status." };
   }
-  const records = loaded.value.slice();
-  records[index] = {
-    ...records[index]!,
-    lastRunAt: isIso(patch.at) ? patch.at : new Date().toISOString(),
-    lastRunStatus: patch.status,
-    lastRunSessionId:
-      patch.sessionId === undefined ? records[index]!.lastRunSessionId : patch.sessionId,
-    lastError: patch.error === undefined ? null : patch.error,
-    updatedAt: new Date().toISOString(),
-  };
-  return writeAutomations(rootPath, records);
+  const safePatch = rawPatch as Record<string, unknown>;
+  if (
+    typeof safePatch.status !== "string" ||
+    !AUTOMATION_RUN_STATUSES.includes(safePatch.status as AutomationRunStatus)
+  ) {
+    return { ok: false, error: "Unknown automation run status." };
+  }
+  const status = safePatch.status as AutomationRunStatus;
+
+  return withAutomationLock(rootPath, async () => {
+    const loaded = await loadAutomations(rootPath);
+    if (!loaded.ok) return loaded;
+    const index = loaded.value.findIndex((record) => record.id === id);
+    // A run can finish after its automation was deleted. That is not a write, and
+    // the scheduler has nothing left to tell.
+    if (index < 0) return loaded;
+    const current = loaded.value[index]!;
+    const records = loaded.value.slice();
+    records[index] = {
+      ...current,
+      lastRunAt: isIso(safePatch.at) ? safePatch.at : new Date().toISOString(),
+      lastRunStatus: status,
+      lastRunSessionId:
+        safePatch.sessionId === undefined
+          ? current.lastRunSessionId
+          : typeof safePatch.sessionId === "string"
+            ? safePatch.sessionId.slice(0, MAX_SESSION_ID_LENGTH)
+            : null,
+      lastError:
+        safePatch.error === undefined
+          ? null
+          : typeof safePatch.error === "string"
+            ? safePatch.error.slice(0, MAX_ERROR_LENGTH)
+            : null,
+      updatedAt: new Date().toISOString(),
+    };
+    return writeAutomations(rootPath, records);
+  });
 }
