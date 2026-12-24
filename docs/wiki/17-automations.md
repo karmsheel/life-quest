@@ -131,10 +131,11 @@ updatedAt, lastRunAt, lastRunStatus, lastRunSessionId, lastError }`.
   answer into it, and the chat waits in the thread and chat list. The visible signal on the
   shelf is the row's **Last run** line.
 - A run that finds nothing reports nothing: the hidden instruction tells the agent to answer
-  with the `lifequest-nothing-to-report` fence, and the app then archives that chat and
-  records the run as **quiet**. The row reads "Last run … · Nothing to report" and no unread
-  chat is left behind; the visible prompt is your own text, unchanged. Any other answer —
-  including one with no fence — leaves the chat in the list as before.
+  with the `lifequest-nothing-to-report` fence and no other words, and the app then archives that
+  chat and records the run as **quiet** only when the answer is exactly that fence. The row
+  reads "Last run … · Nothing to report" and no unread chat is left behind; the visible prompt is
+  your own text, unchanged. Any other answer — including a report that quotes the fence — leaves
+  the chat in the list as before.
 - A schedule that is missing today's Daily Journal records a `skipped` run with "No Daily
   Journal for today." A run that cannot reach the companion records `failed` with its error;
   the row shows the error under the meta line, and the floor advances so a broken bridge does

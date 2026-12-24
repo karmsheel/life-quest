@@ -288,6 +288,7 @@ export function NavRail() {
                 <NavLink
                   key={child.id}
                   to={child.href}
+                  end
                   className={({ isActive }) =>
                     [
                       "nav-rail__link",
