@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-21 · master `7ed0df19`
+Last updated: 2026-12-24 · master (`0.4.13` release bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,45 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.12**, tagged 2026-12-21 |
-| Released since | 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28), 0.3.5 (11-27) |
-| Master | `7ed0df19` (the 0.4.12 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.4.13**, tagged 2026-12-24 |
+| Released since | 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
+| Master | the 0.4.13 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are green for 0.4.12 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.13 |
 
 ## Release history
+
+### 0.4.13 — 2026-12-24
+
+The **Daily Journal** gains a **Calendar & Recents** companion beside the editor in place of the
+Earlier notes panel: a Monday-first month calendar with presence dots on every day that has a note
+and inert future days, a compact recents feed showing **This week** and **Earlier this month** (or
+the browsed month's entries) with single-line prose previews, and **Jump by year** pills at the
+foot. On a page narrower than 56rem the companion becomes a horizontal strip above the editor —
+calendar on the left, recents as horizontally scrolling day cards beside it, year pills along the
+bottom — and under 38rem the three stack vertically inside that strip. The focus sheet's top band
+gains a **Full journal** button that jumps straight to the full page.
+
+The rail's **Library** row is now a section rather than one page: it still opens the asset store,
+and its chevron folds open **Documents**, **Daily Journal**, and **About Me** beneath it. **Skills**
+moves from the Plan wing to Home, beside the Library.
+
+**Mod+Shift+A** archives the chat in front — a pinned chat is left alone until it is unpinned — and
+the keyboard shortcuts reference gains a new **Chat** group, sixteen movements across five groups.
+
+Fixed: a script block no longer reads a locked or archived area's database, agent-written scripts
+carry read-only queries only, and a locked library note refuses deletion with its menu item
+disabled; views gate reads and deletes on live areas and database doors in locked areas are
+refused; the Pi key is sealed with the endpoint it was entered for and checked at every use, a
+machine with no real OS seal keeps the Pi key in memory for the session, and adapter secrets are
+stored per vault and binding; the update check vets the entry `electron-updater` will actually
+download; the practices card no longer clobbers habit edits; a scheduled run records quiet only
+when its whole answer is the nothing-to-report fence; automation, signal-chain and pin-board writes
+serialise per store; a chat journal trims a torn tail before appending; a books restore validates
+the area, unique ids, case-insensitive column names and `file` cells naming a stored asset; map
+commands validate at the engine and `get_week` guards its year; markdown image alt text is escaped
+once; and a manual-decision file whose name the path fence refuses is skipped and logged once
+instead of breaking the history list.
 
 ### 0.4.12 — 2026-12-21
 
