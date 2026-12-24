@@ -54,10 +54,10 @@ import {
   listPiSessions,
   piSessionLabel,
   readPiSession,
-  writePiSession,
+  updatePiSession,
   type PiStoredSession,
 } from "./pi-sessions.ts";
-import { currentVaultBucket } from "../vault-scope.ts";
+import { currentVaultBucket, onVaultScopeChanged } from "../vault-scope.ts";
 import { publishHarnessStatus } from "./status-bus.ts";
 import type {
   ChatTurnRequest,
@@ -105,8 +105,12 @@ async function probeModels(
   timeoutMs = 8_000,
 ): Promise<ModelProbe> {
   // This is the first outbound request, and it carries the key. A URL the key
-  // may not travel to answers here rather than at the socket.
-  const refusal = endpointRefusal(settings.baseUrl);
+  // may not travel to — or was not entered for — answers here rather than at
+  // the socket. Every caller of probeModels goes through this check, including
+  // the model catalog the chat dock fetches automatically.
+  const refusal = key
+    ? await piKeyRefusal(settings.baseUrl)
+    : endpointRefusal(settings.baseUrl);
   if (refusal) return { ok: false, auth: false, error: refusal };
   const url = `${settings.baseUrl.replace(/\/+$/, "")}/models`;
   const controller = new AbortController();
@@ -592,9 +596,13 @@ function toHarnessSession(session: {
   };
 }
 
-async function listSessions(): Promise<HarnessResult<HarnessSession[]>> {
+async function listSessions(
+  options?: { includeArchived?: boolean },
+): Promise<HarnessResult<HarnessSession[]>> {
   try {
-    const rows = await listPiSessions();
+    const rows = await listPiSessions({
+      includeArchived: options?.includeArchived === true,
+    });
     return { ok: true, value: rows.map(toHarnessSession) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -627,12 +635,16 @@ async function patchSession(
   id: string,
   patch: SessionPatch,
 ): Promise<HarnessResult<HarnessSession>> {
-  const session = await readPiSession(id);
+  // Re-read and write under the session lock: a turn settling its transcript
+  // between this read and write must not be lost (nor overwrite the rename).
+  const session = await updatePiSession(id, (current) => {
+    const next = { ...current };
+    if (typeof patch.title === "string") next.title = patch.title.trim();
+    if (typeof patch.pinned === "boolean") next.pinned = patch.pinned;
+    if (typeof patch.archived === "boolean") next.archived = patch.archived;
+    return next;
+  });
   if (!session) return { ok: false, error: "Chat not found" };
-  if (typeof patch.title === "string") session.title = patch.title.trim();
-  if (typeof patch.pinned === "boolean") session.pinned = patch.pinned;
-  if (typeof patch.archived === "boolean") session.archived = patch.archived;
-  await writePiSession(session);
   return {
     ok: true,
     value: toHarnessSession({
@@ -646,8 +658,19 @@ async function deleteSession(
   id: string,
 ): Promise<HarnessResult<{ id: string; deleted: boolean }>> {
   try {
+    const bucket = currentVaultBucket();
     const deleted = await deletePiSession(id);
-    agents.delete(id);
+    for (const [key, entry] of [...agents.entries()]) {
+      if (entry.sessionId === id && entry.bucket === bucket) agents.delete(key);
+    }
+    // A turn still running for this chat is stopped and flagged: when it
+    // settles it must not write the deleted transcript back to disk.
+    for (const run of runs.values()) {
+      if (run.sessionId !== id || run.bucket !== bucket) continue;
+      run.deleted = true;
+      run.aborted = true;
+      run.agent.abort();
+    }
     return { ok: true, value: { id, deleted } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -658,8 +681,24 @@ async function deleteSession(
 // Turns
 // ---------------------------------------------------------------------------
 
-type LiveAgent = { agent: Agent; signature: string };
+type LiveAgent = {
+  agent: Agent;
+  signature: string;
+  bucket: string;
+  sessionId: string;
+};
+/**
+ * Live agents, keyed by `${bucket}:${session.id}`.
+ *
+ * A chat's transcript is scoped to its vault folder, so its live agent must be
+ * too: a copied vault carrying the same session id would otherwise resume the
+ * previous vault's in-memory history. A switch clears the cache for the same
+ * reason (the turn already running keeps its own reference and its own bucket).
+ */
 const agents = new Map<string, LiveAgent>();
+onVaultScopeChanged(() => {
+  agents.clear();
+});
 
 /**
  * One turn in flight, with the vault bucket it belongs to.
@@ -674,6 +713,8 @@ type LiveRun = {
   sessionId: string;
   agent: Agent;
   aborted: boolean;
+  /** The operator deleted this chat mid-turn: settle must not recreate it. */
+  deleted: boolean;
   bucket: string;
 };
 const runs = new Map<string, LiveRun>();
@@ -739,13 +780,15 @@ function promptFingerprint(prompt: string): string {
 
 async function agentFor(
   session: PiStoredSession,
+  bucket: string,
   settings: PiEndpointSettings,
   modelId: string,
   signature: string,
   tools: AgentTool<any>[],
   systemPrompt: string,
 ): Promise<{ agent: Agent; built: Built }> {
-  const cached = agents.get(session.id);
+  const cacheKey = `${bucket}:${session.id}`;
+  const cached = agents.get(cacheKey);
   if (cached && cached.signature === signature) {
     cached.agent.state.tools = tools;
     return { agent: cached.agent, built: await buildModels(settings, modelId) };
@@ -762,7 +805,7 @@ async function agentFor(
     sessionId: session.id,
     getApiKey: () => built.key ?? undefined,
   });
-  agents.set(session.id, { agent, signature });
+  agents.set(cacheKey, { agent, signature, bucket, sessionId: session.id });
   return { agent, built };
 }
 
@@ -782,8 +825,8 @@ async function chatStream(
   if (!modelId) {
     return { ok: false, error: statusMessage(await piEnsure()) };
   }
-  let session = await readPiSession(request.sessionId);
-  if (!session) session = await createPiSession("", bucket);
+  let session = await readPiSession(request.sessionId, bucket);
+  if (!session) session = await createPiSession("", bucket, request.sessionId);
 
   const tools = await vaultTools();
   // The attachments have to reach the PROMPT, not only the content array: an
@@ -809,10 +852,17 @@ async function chatStream(
   // and a cache hit would otherwise keep replaying the old one (see
   // `promptFingerprint`).
   const signature = `${settings.baseUrl}|${modelId}|${tools.length}|${tools.map((t) => t.name).join(",")}|${promptFingerprint(systemPrompt)}`;
-  const { agent } = await agentFor(session, settings, modelId, signature, tools, systemPrompt);
+  const { agent } = await agentFor(session, bucket, settings, modelId, signature, tools, systemPrompt);
 
   const runId = randomUUID();
-  const live: LiveRun = { runId, sessionId: session.id, agent, aborted: false, bucket };
+  const live: LiveRun = {
+    runId,
+    sessionId: session.id,
+    agent,
+    aborted: false,
+    deleted: false,
+    bucket,
+  };
   runs.set(runId, live);
   onEvent({ type: "run.started", runId });
   // Everything appended from here on is this turn's own transcript, which is
@@ -880,22 +930,27 @@ async function chatStream(
   }
 
   const messages = persistable(agent.state.messages);
-  const preview = firstUserText(messages) ?? session.preview;
-  try {
-    await writePiSession(
-      {
-        ...session,
-        messages,
-        preview,
-        lastActive: Date.now(),
-      },
-      // The run's own bucket, not whatever is open now: a turn that outlives a
-      // vault switch still settles into the vault it started in. This is also
-      // the settle write for a stopped or failed run.
-      live.bucket,
-    );
-  } catch {
-    // A transcript we cannot persist is a lost resume, not a failed turn.
+  // Settle through the session lock and a fresh read: a rename, pin or archive
+  // that landed mid-turn keeps its field, and a chat the operator deleted
+  // mid-turn is not recreated. The run's own bucket is used, not whatever is
+  // open now: a turn that outlives a vault switch still settles into the vault
+  // it started in. This is also the settle write for a stopped or failed run.
+  if (!live.deleted) {
+    try {
+      const preview = firstUserText(messages) ?? session.preview;
+      await updatePiSession(
+        session.id,
+        (current) => ({
+          ...current,
+          messages,
+          preview: preview ?? current.preview,
+          lastActive: Date.now(),
+        }),
+        live.bucket,
+      );
+    } catch {
+      // A transcript we cannot persist is a lost resume, not a failed turn.
+    }
   }
 
   // The turn's authoritative facts, from the transcript the agent just wrote.
