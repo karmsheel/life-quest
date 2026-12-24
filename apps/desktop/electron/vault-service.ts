@@ -3037,6 +3037,9 @@ export async function companionChatStreamWithPack(
   if (!isSafeSessionId(sessionId)) {
     return { ok: false, error: "This chat's id is not valid, so nothing was sent." };
   }
+  // The turn belongs to the vault open when it starts: a switch mid-turn must
+  // not file this vault's proposed changes into the vault the operator moved to.
+  const turnRoot = currentRoot;
   // The slot is the only source of the image, so a turn that names a receipt
   // main is not holding is refused rather than sent as a text-only turn the
   // operator would read as "the agent ignored my photo".
@@ -3054,8 +3057,8 @@ export async function companionChatStreamWithPack(
       size: taken.bytes,
       mime: "image/jpeg",
       dataUrl: taken.dataUrl,
-      absolutePath: currentRoot
-        ? await storedAttachmentAbsolutePath(currentRoot, taken.relPath)
+      absolutePath: turnRoot
+        ? await storedAttachmentAbsolutePath(turnRoot, taken.relPath)
         : taken.relPath,
     };
   }
@@ -3064,21 +3067,21 @@ export async function companionChatStreamWithPack(
   // sent as a turn that quietly lacks it.
   let attachments: TurnAttachment[] | null = null;
   if (attachmentRequests && attachmentRequests.length > 0) {
-    if (!currentRoot) {
+    if (!turnRoot) {
       return { ok: false, error: "No vault is open" };
     }
-    const resolved = await resolveTurnAttachments(currentRoot, attachmentRequests);
+    const resolved = await resolveTurnAttachments(turnRoot, attachmentRequests);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     attachments = resolved.value;
   }
 
   const fileUnsolicited = await getFileUnsolicited().catch(() => true);
   const ctx: CompanionInstructionsInput = { ...instructionsContext, fileUnsolicited };
-  if (currentRoot) {
-    const snap = await openVault(currentRoot);
+  if (turnRoot) {
+    const snap = await openVault(turnRoot);
     if (snap.ok) {
       const reviewContext = await buildBoundReviewContext(
-        currentRoot,
+        turnRoot,
         snap.value,
         sessionId,
       );
@@ -3138,8 +3141,8 @@ export async function companionChatStreamWithPack(
     attachments,
   );
   flushDelta();
-  if (result.ok && currentRoot) {
-    const root = currentRoot;
+  if (result.ok && turnRoot) {
+    const root = turnRoot;
     try {
       const verdict = collectImpliedTurn({
         fileUnsolicited,

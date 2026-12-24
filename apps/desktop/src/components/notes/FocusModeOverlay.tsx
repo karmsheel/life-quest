@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Sparkles } from "lucide-react";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 import { SheetOverlay } from "@/components/shell/SheetOverlay";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
@@ -90,6 +90,7 @@ export function FocusModeOverlay({
   status,
   error,
   actions = [],
+  onOpenFullJournal,
   onClose,
 }: {
   /** The day the note belongs to, for the editor's media slug. */
@@ -105,6 +106,8 @@ export function FocusModeOverlay({
   error: string | null;
   /** The day's own acts, offered at the foot of the page. */
   actions?: FocusModeAction[];
+  /** Navigate to the full Daily Journal page (calendar + archive). */
+  onOpenFullJournal?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -126,6 +129,18 @@ export function FocusModeOverlay({
           day; the layout pins it out of the page's flow, so the date keeps the
           paper's true centre. */}
       <WingEyebrow page="Daily Journal" className="focus-overlay__eyebrow" />
+      {onOpenFullJournal ? (
+        <Button
+          variant="ghost"
+          className="focus-overlay__open-journal"
+          data-testid="focus-overlay-open-journal"
+          title="Open the full Daily Journal page"
+          onClick={onOpenFullJournal}
+        >
+          Full journal
+          <ArrowUpRight size={13} aria-hidden />
+        </Button>
+      ) : null}
       {/* The page's heading: the day, centred over the prose. The sheet's own
           title is hidden rather than removed — it still names the surface for a
           screen reader and for the frame's accessible name, but the page the
