@@ -378,10 +378,11 @@ refuses the change if the definition moved in between. The companion's tools are
 
 ### JSON restore is deliberate
 
-`books.json` is not watched or auto-imported. A restore validates schema version, database
-ids, column types, timestamps and every cell before it touches anything, then backs the
-SQLite file up and replaces it. The registry merge keeps databases that are not in the
-export.
+`books.json` is not watched or auto-imported. A restore validates schema version, that the file
+is an export of this area, unique database ids, case-insensitive unique column names, column
+types, timestamps and every cell — including that a `file` cell names a stored asset for this
+area — before it touches anything, then backs the SQLite file up and replaces it. The registry
+merge keeps databases that are not in the export.
 
 ## Tips and edge cases
 

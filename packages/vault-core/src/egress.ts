@@ -196,21 +196,40 @@ export async function assertPublicHttpsUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function readCappedBody(response: Response, maxBytes: number): Promise<string> {
-  if (!response.body) return "";
+async function readCappedBody(
+  response: Response,
+  maxBytes: number,
+): Promise<{ text: string; truncated: boolean }> {
+  if (!response.body) return { text: "", truncated: false };
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let done = false;
+  let truncated = false;
   try {
     while (total < maxBytes) {
-      const { done, value } = await reader.read();
+      const next = await reader.read();
+      done = next.done;
       if (done) break;
+      const value = next.value;
       if (!value || value.byteLength === 0) continue;
       const room = maxBytes - total;
       const take = value.byteLength > room ? value.subarray(0, room) : value;
       chunks.push(take);
       total += take.byteLength;
-      if (take.byteLength < value.byteLength) break;
+      if (take.byteLength < value.byteLength) {
+        truncated = true;
+        break;
+      }
+    }
+    if (!done && total >= maxBytes) {
+      // Exactly at the cap: one read tells whether anything is still buffered.
+      try {
+        const next = await reader.read();
+        if (!next.done) truncated = true;
+      } catch {
+        truncated = true;
+      }
     }
   } finally {
     try {
@@ -225,7 +244,7 @@ async function readCappedBody(response: Response, maxBytes: number): Promise<str
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(merged);
+  return { text: new TextDecoder().decode(merged), truncated };
 }
 
 function isRedirectStatus(status: number): boolean {
@@ -236,6 +255,12 @@ export type EgressFetchOptions = {
   timeoutMs?: number;
   maxBytes?: number;
   maxRedirects?: number;
+  /** Request method, GET when omitted. A redirect may drop it to GET per HTTP. */
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Request body (already serialised). Never sent on a 303/301/302 redirect. */
+  body?: string;
+  /** Extra request headers. Refused credentials stay out of the URL, not here. */
+  headers?: Record<string, string>;
   /**
    * Test-only escape hatch. Production callers never set it; a request to a
    * loopback/private address (or over plain http) is refused without it. It is
@@ -248,6 +273,8 @@ export type EgressFetchResult = {
   status: number;
   body: string;
   url: string;
+  /** True when the body hit the byte cap and more bytes were still arriving. */
+  truncated: boolean;
 };
 
 /**
@@ -263,6 +290,12 @@ export async function fetchPublicText(
   const maxRedirects = options.maxRedirects ?? EGRESS_MAX_REDIRECTS;
   const privateAllowed = options.allowPrivateNetwork === true;
   const deadline = AbortSignal.timeout(timeoutMs);
+  let method: NonNullable<EgressFetchOptions["method"]> = options.method ?? "GET";
+  let body: string | undefined = options.body;
+  const headers: Record<string, string> = {
+    accept: "text/plain, application/json;q=0.9, */*;q=0.8",
+    ...(options.headers ?? {}),
+  };
 
   let current = privateAllowed ? new URL(rawUrl) : await assertPublicHttpsUrl(rawUrl);
 
@@ -270,9 +303,11 @@ export async function fetchPublicText(
     let response: Response;
     try {
       response = await fetch(current, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body }),
         redirect: "manual",
         signal: deadline,
-        headers: { accept: "text/plain, application/json;q=0.9, */*;q=0.8" },
       });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -297,12 +332,17 @@ export async function fetchPublicText(
       if (hop >= maxRedirects) {
         throw new EgressError(`${rawUrl} redirected more than ${maxRedirects} times`);
       }
+      // 303 always becomes a bodyless GET; 301/302 did the same for POST forms.
+      if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
+        method = "GET";
+        body = undefined;
+      }
       const next = new URL(location, current);
       current = privateAllowed ? next : await assertPublicHttpsUrl(next.toString());
       continue;
     }
 
-    const body = await readCappedBody(response, maxBytes);
-    return { status: response.status, body, url: current.toString() };
+    const capped = await readCappedBody(response, maxBytes);
+    return { status: response.status, body: capped.text, url: current.toString(), truncated: capped.truncated };
   }
 }

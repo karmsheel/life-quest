@@ -610,6 +610,17 @@ export {
 } from "./notebox-metrics.ts";
 export type { NoteboxMetricDefinition, NoteboxMetricsInstall } from "./notebox-metrics.ts";
 export type { ProjectToolResult } from "./projects.ts";
+export {
+  EGRESS_MAX_BODY_BYTES,
+  EGRESS_MAX_REDIRECTS,
+  EGRESS_TIMEOUT_MS,
+  EgressError,
+  assertAllowedHttpsUrl,
+  assertPublicHttpsUrl,
+  fetchPublicText,
+  isBlockedAddress,
+} from "./egress.ts";
+export type { EgressFetchOptions, EgressFetchResult } from "./egress.ts";
 
 import { MAP_TOOL_DEFS, GOALS_TOOL_DEFS } from "./map/tools.ts";
 import { DOCUMENT_TOOL_DEFS } from "./document-tools.ts";
