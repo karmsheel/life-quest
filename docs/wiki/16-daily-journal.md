@@ -7,15 +7,16 @@ period it covers.
 
 ## Where it lives
 
-- Wing: **Home**. The journal's full page is a page inside **Documents**: the rail's
-  **Documents** row opens the library, and the chevron beside it folds open the pages
-  that live in the library's space, with **Daily Journal** as the first of them.
+- Wing: **Home**. The journal's full page lives inside the **Library** section: the
+  rail's **Library** row opens the asset store, and its chevron folds open
+  **Documents**, **Daily Journal**, and **About Me**.
 - Rail: the bottom shelf keeps a **Daily Journal** row (icon **NotebookPen**), and
   it is quick access to the day, not a page: pressing it opens today's note in
   **focus mode** — one day, one page of paper — over whatever page you were
   reading. The page underneath stays exactly where it was, and closing the paper
-  hands it back. The journal's full page, with the editor, the pager and the
-  earlier notes, is the section's page inside **Documents**.
+  hands it back. A **Full journal** button on the paper's top-right band jumps
+  straight to the full Daily Journal page (`/documents/daily-journal`) with the
+  calendar and archive.
 - Route: `/documents/daily-journal` for the full page, `/notes/focus` for the
   shelf's quick sheet. The shelf's address is a sheet address, like Settings: it
   changes the address bar while the paper is up, but the page behind the paper is
@@ -25,8 +26,8 @@ period it covers.
   lands on the full page, so pins, chat context and stored page links that name it
   keep working. There is no per-date URL and the date is page state; the files were
   never routed and did not change when the page was renamed from Daily Note.
-- Surface: a full page in the centre pane, with the editor and the **Earlier notes** panel
-  beside it (the panel moves to the page's other edge when the chat dock swaps sides).
+- Surface: a full page in the centre pane, with the editor on the left and the
+  **Calendar & Recents** companion beside it (stacked below when narrow).
 
 This page is part of the [Wiki home](./index.md).
 
@@ -43,8 +44,9 @@ to remember, because the date is the filename.
 
 ## How to use it
 
-1. Open the journal from **Home → Documents → Daily Journal** (or the old `/notes`
-   address, which redirects there). The page lands on today and opens an empty editor
+1. Open the journal from **Home → Library → Daily Journal** (or the old `/notes`
+   address, which redirects there), or press **Full journal** from the top-right of
+   focus mode. The page lands on today and opens an empty editor
    with the cursor in it, or the day's existing note. Choosing **Daily Journal** on the
    bottom shelf instead is quick access: today's note opens in focus mode over the page
    you are already reading, and closing it leaves you there (step 7).
@@ -95,17 +97,14 @@ to remember, because the date is the filename.
    page is where you left it. Opened with nothing behind it (a stored `/notes/focus` link
    or a cold start), the address falls back to the journal's own focus mode over the full
    page, and closing the paper lands you on that page.
-8. Jump to any earlier day from the **Earlier notes** panel: a framed folder index beside
-   the editor. This week is the open folder (**This week**) with its days listed under it,
-   and every earlier week folds under its own folder toggle such as `W36 (31 Aug - 5 Sep)`;
-   opening one draws its days and turns its folder glyph from closed to open. A day with a
-   note is a file row and a button, indented under the week folder it belongs to; the date,
-   its weekday and the moment it was last edited are its three columns, under the panel's
-   **Date**, **Day** and **Last edited** header.
-   The panel sits at a smaller type step than the page's prose, because it is an index you
-   skim to pick a day rather than a page you read.
+8. Jump to any earlier day from the **Calendar & Recents** companion beside the editor:
+   a live Monday-first month calendar with presence dots on every day that has a note
+   (and inert future days), a compact recents feed showing **This week** and
+   **Earlier this month** (or the browsed month's entries when stepping to an older
+   month) with single-line prose previews, and **Jump by year** pills at the foot to
+   switch years in one click.
 
-With no notes at all, **Earlier notes** shows: "No notes yet. Today's page is the first one."
+With no notes at all, the companion shows: "No notes yet. Today's page is the first one."
 An empty day is an empty editor, not an error and not a page of instructions.
 
 ## The screen
@@ -120,8 +119,8 @@ An empty day is an empty editor, not an error and not a page of instructions.
 | **Choose a day** | The calendar key beside the date; opens the month with the future disabled and the next-month arrow stopping at today's month. |
 | Editor | A live markdown box with square corners, focused on an empty day. |
 | Status line | **Saving…**, **Saved**, **Not saved**, or **No note for this day yet**; it keeps the box's foot's leading edge, level with the day's act. |
-| **Earlier notes** | The journal index as a framed folder panel: **Date**, **Day**, **Last edited** columns; **This week** as the open folder, earlier weeks as folder toggles; unreadable files reported in their own group as "unreadable". Drawn one type step below the page's prose. |
-| **Focus mode** | A square-cut 56rem page of paper over the blurred page: **Daily Journal** in the shell's eyebrow at its top-left corner, on the close control's line; the date below it as the page's one heading; the editor filling the measure on a wide margin with no frame of its own and air under the heading; a reserved autosave band, and the day's acts at the foot, clearing the trailing edge and the bottom edge by the same air. The bottom shelf's **Daily Journal** row opens it directly, over the page you are on — closing it returns you there. |
+| **Calendar & Recents** | The journal companion beside the editor: a Monday-first month calendar with presence dots on written days, **This week** and **Earlier this month** (or browsed month) rows with single-line excerpts, unreadable files reported in their own group, and **Jump by year** pills at the foot. |
+| **Focus mode** | A square-cut 56rem page of paper over the blurred page: **Daily Journal** in the shell's eyebrow at its top-left corner, **Full journal** beside the close control to jump straight to the full page, the date below as the page's one heading, the editor filling the measure with no frame of its own, a reserved autosave band, and the day's acts at the foot. The bottom shelf's **Daily Journal** row opens it directly, over the page you are on — closing it returns you there. |
 
 ## Rules and behaviour
 
