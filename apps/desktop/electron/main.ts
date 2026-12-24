@@ -22,7 +22,10 @@ import { fileURLToPath } from "node:url";
 // enough that the cost is irrelevant. A no-op on Windows, which has no /dev/shm.
 app.commandLine.appendSwitch("disable-dev-shm-usage");
 import { stopMcp, setMcpPorts } from "./mcp-server.js";
-import { setAdapterBaseUrls } from "./adapter-endpoints.ts";
+import {
+  setAdapterBaseUrls,
+  setAdapterEgressAllowPrivateNetwork,
+} from "./adapter-endpoints.ts";
 import {
   channelMayChangeData,
   noteDataChanged,
@@ -400,6 +403,9 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
     // rig's server answers those bases. The product leaves them at the shipped
     // hosts because this line does not run in a shipped build.
     setAdapterBaseUrls(E2E.adapters);
+    // The twin the rig answers from is on loopback, which the shipped egress
+    // guard refuses; this seam-only flag lets a `url` adapter reach it.
+    setAdapterEgressAllowPrivateNetwork(true);
   }
 }
 

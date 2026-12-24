@@ -176,18 +176,22 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
-    // Home's Documents row is now a section rather than one page: the row still
-    // opens the library at `/documents`, and the pages written inside the
-    // library's space hang under it. The Daily Journal is the first of them —
-    // the day's own page, with the editor, the pager and the earlier notes that
-    // the shelf's focus row leaves behind.
-    id: "documents",
-    href: "/documents",
-    label: "Documents",
-    icon: FileText,
+    // The vault's one library section: the asset store at `/library`, with
+    // operator-authored markdown Documents, the Daily Journal, and About Me
+    // hanging under it. `id` stays "images" so a saved rail pin keeps pointing here.
+    id: "images",
+    href: "/library",
+    label: "Library",
+    icon: ImageIcon,
     section: "main",
     wing: "home",
     children: [
+      {
+        id: "documents",
+        href: "/documents",
+        label: "Documents",
+        icon: FileText,
+      },
       {
         id: "daily-journal",
         href: "/documents/daily-journal",
@@ -195,10 +199,7 @@ export const NAV_ITEMS: NavItem[] = [
         icon: NotebookPen,
       },
       {
-        // Under the Daily Journal: the operator's own note, the one the
-        // companion reads on every turn. It is a document rather than a
-        // setting — somewhere it can be written at length — so it lives in the
-        // library's space instead of behind a Settings tab.
+        // The operator's own note, the one the companion reads on every turn.
         id: "about-me",
         href: "/documents/about-me",
         label: "About Me",
@@ -211,19 +212,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/personnel",
     label: "Agents",
     icon: Users,
-    section: "main",
-    wing: "home",
-  },
-  {
-    // The vault's one asset store: the pictures a vision is made of, the PDFs
-    // and documents the operator keeps, the recordings and the links — and the
-    // one document they are written beside. Under Home, not Define: the library
-    // is part of what the operator already has, not part of what they define.
-    // `id` stays "images" so a saved rail pin keeps pointing here.
-    id: "images",
-    href: "/library",
-    label: "Library",
-    icon: ImageIcon,
     section: "main",
     wing: "home",
   },

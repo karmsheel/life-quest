@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
+import { vaultPaths, assertPhysicalContainment } from "./paths.ts";
 import {
   ADAPTER_KINDS,
   type AdapterKind,
@@ -17,9 +17,25 @@ import {
   type SyncResult,
   type Actor,
 } from "./types.ts";
-import { getDatabase, isDomainLive, listRows, upsertRow, deleteRow } from "./domain-databases.ts";
+import {
+  getDatabase,
+  isDomainLive,
+  listRows,
+  readRegistry,
+  upsertRow,
+  deleteRow,
+  withRegistryLock,
+} from "./domain-databases.ts";
 import { createDecision } from "./decisions.ts";
-import { ingestFingerprint, proposeMapping } from "./ingest.ts";
+import { assertAllowedHttpsUrl } from "./egress.ts";
+import { parseAsOf, parseRate } from "./finance-fx.ts";
+import {
+  INGEST_MAX_COLUMNS,
+  INGEST_MAX_ROWS,
+  ingestFingerprint,
+  proposeMapping,
+} from "./ingest.ts";
+import { FINANCE_DOMAIN_SLUG } from "./types.ts";
 
 function isAdapterKind(v: string): v is AdapterKind {
   return (ADAPTER_KINDS as readonly string[]).includes(v);
@@ -165,55 +181,65 @@ export async function linkDatabaseAdapter(
       }
     }
 
-    // Get current database meta
-    const dbRes = await getDatabase(root, slug, dbId);
-    if (!dbRes.ok) return dbRes;
-    const db = dbRes.value;
-
-    // If there's an existing adapter, delete its old secret
-    if (db.adapter) {
-      await deps.secrets.delete(db.adapter.bindingId).catch(() => undefined);
+    // A url adapter names its own endpoint. Refuse one the egress guard would
+    // never dial (plain http, credentials, a private literal) when the operator
+    // links it, rather than storing it and failing at the sync on next open.
+    if (input.kind === "url") {
+      try {
+        assertAllowedHttpsUrl(input.secret);
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
     }
 
     // For url, generate a UUID bindingId
     const bindingId = input.kind === "url" ? randomUUID() : input.bindingId!;
+    const registryPath = vaultPaths(root).domainRegistry(slug);
 
-    // Store the secret
-    await deps.secrets.put(bindingId, input.secret);
+    // Secret and registry travel under the registry lock: the registry is a
+    // read-modify-write that concurrent sync/column writers also hold, and
+    // re-reading inside the lock keeps their update from vanishing.
+    const linked = await withRegistryLock(
+      registryPath,
+      async (): Promise<Result<DatabaseMeta>> => {
+        const registry = await readRegistry(registryPath);
+        const existing = registry.databases.find((d) => d.id === dbId);
+        if (!existing) {
+          return { ok: false, error: `Database not found: ${dbId}` };
+        }
 
-    // Update registry
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
-    const registry = await readJsonFile<{ databases: DatabaseMeta[] }>(registryPath, { databases: [] });
+        // A re-link replaces the binding; its old secret goes with it.
+        if (existing.adapter) {
+          await deps.secrets.delete(existing.adapter.bindingId).catch(() => undefined);
+        }
+        await deps.secrets.put(bindingId, input.secret);
 
-    const existing = registry.databases.find((d) => d.id === dbId);
-    if (!existing) {
-      return { ok: false, error: `Database not found: ${dbId}` };
-    }
-
-    const now = new Date().toISOString();
-    const binding: DatabaseAdapterBinding = {
-      kind: input.kind,
-      bindingId,
-      mappingId: null,
-      lastSyncedAt: null,
-    };
-
-    existing.adapter = binding;
-    existing.sotMode = input.sotMode;
-    existing.updatedAt = now;
-
-    await writeJsonFile(registryPath, registry);
+        const now = new Date().toISOString();
+        const binding: DatabaseAdapterBinding = {
+          kind: input.kind,
+          bindingId,
+          mappingId: null,
+          lastSyncedAt: null,
+        };
+        existing.adapter = binding;
+        existing.sotMode = input.sotMode;
+        existing.updatedAt = now;
+        await assertPhysicalContainment(root, registryPath, "write");
+        await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+        return { ok: true, value: existing };
+      },
+    );
+    if (!linked.ok) return linked;
 
     // Log
     await appendLog(root, {
       domainSlug: slug,
       type: "adapter.linked",
-      summary: `Linked ${input.kind} adapter to ${existing.name}`,
+      summary: `Linked ${input.kind} adapter to ${linked.value.name}`,
       payload: { databaseId: dbId, kind: input.kind, bindingId },
     });
 
-    return { ok: true, value: existing };
+    return linked;
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -235,51 +261,50 @@ export async function unlinkDatabaseAdapter(
       return { ok: false, error: "Adapter links are operator-only" };
     }
 
-    const dbRes = await getDatabase(root, slug, dbId);
-    if (!dbRes.ok) return dbRes;
-    const db = dbRes.value;
+    const registryPath = vaultPaths(root).domainRegistry(slug);
+    // Same critical section as every other registry writer: re-read inside it.
+    const outcome = await withRegistryLock(
+      registryPath,
+      async (): Promise<
+        Result<{ meta: DatabaseMeta; old: DatabaseAdapterBinding }>
+      > => {
+        const registry = await readRegistry(registryPath);
+        const existing = registry.databases.find((d) => d.id === dbId);
+        if (!existing) {
+          return { ok: false, error: `Database not found: ${dbId}` };
+        }
+        const oldBinding = existing.adapter;
+        if (!oldBinding) {
+          return { ok: false, error: "Database is not linked" };
+        }
 
-    if (!db.adapter) {
-      return { ok: false, error: "Database is not linked" };
-    }
+        // Delete the secret
+        await deps.secrets.delete(oldBinding.bindingId).catch(() => undefined);
 
-    // Delete the secret
-    await deps.secrets.delete(db.adapter.bindingId).catch(() => undefined);
-
-    // Update registry
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
-    const registry = await readJsonFile<{ databases: DatabaseMeta[] }>(registryPath, { databases: [] });
-
-    const existing = registry.databases.find((d) => d.id === dbId);
-    if (!existing) {
-      return { ok: false, error: `Database not found: ${dbId}` };
-    }
-
-    const oldBinding = existing.adapter;
-    // The registry was re-read after the secret was cleared, so this is a
-    // second chance to see a binding the earlier read had; a database with no
-    // adapter on it has nothing to unlink.
-    if (!oldBinding) {
-      return { ok: false, error: "Database is not linked" };
-    }
-    const now = new Date().toISOString();
-
-    existing.adapter = null;
-    existing.sotMode = "local-only";
-    existing.updatedAt = now;
-
-    await writeJsonFile(registryPath, registry);
+        const now = new Date().toISOString();
+        existing.adapter = null;
+        existing.sotMode = "local-only";
+        existing.updatedAt = now;
+        await assertPhysicalContainment(root, registryPath, "write");
+        await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+        return { ok: true, value: { meta: existing, old: oldBinding } };
+      },
+    );
+    if (!outcome.ok) return outcome;
 
     // Log
     await appendLog(root, {
       domainSlug: slug,
       type: "adapter.unlinked",
-      summary: `Unlinked ${oldBinding.kind} adapter from ${existing.name}`,
-      payload: { databaseId: dbId, kind: oldBinding.kind, bindingId: oldBinding.bindingId },
+      summary: `Unlinked ${outcome.value.old.kind} adapter from ${outcome.value.meta.name}`,
+      payload: {
+        databaseId: dbId,
+        kind: outcome.value.old.kind,
+        bindingId: outcome.value.old.bindingId,
+      },
     });
 
-    return { ok: true, value: existing };
+    return { ok: true, value: outcome.value.meta };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -399,6 +424,12 @@ export async function syncDatabase(
 
     if (!pull.columns || pull.columns.length === 0) {
       return { ok: false, error: "Pull returned no columns" };
+    }
+    if (pull.columns.length > INGEST_MAX_COLUMNS || pull.rows.length > INGEST_MAX_ROWS) {
+      return {
+        ok: false,
+        error: `Adapter returned too much data (limit ${INGEST_MAX_COLUMNS} columns and ${INGEST_MAX_ROWS} rows)`,
+      };
     }
 
     // Check mapping
@@ -732,14 +763,29 @@ export async function syncDatabase(
       await saveSyncQueue(root, slug, queue);
     }
 
-    // URL FX
-    if (db.adapter.kind === "url" && pull.fx && typeof pull.fx.usdZarRate === "number" && Number.isFinite(pull.fx.usdZarRate) && pull.fx.asOf) {
-      const registryPath = vaultPaths(root).domainRegistry("financial");
-      const registry = await readJsonFile<{ finance?: { usdZarRate: number | null; usdZarAsOf: string | null } }>(registryPath, {});
-      if (registry.finance) {
-        registry.finance.usdZarRate = pull.fx.usdZarRate;
-        registry.finance.usdZarAsOf = pull.fx.asOf;
-        await writeJsonFile(registryPath, registry);
+    // URL adapter FX: ONLY the finance domain's own URL adapter may move the
+    // vault's USD→ZAR rate — never another area, and never while finance is
+    // locked or archived. The values go through the same validators the FX
+    // refresh uses (`parseRate`/`parseAsOf`), and the registry write takes the
+    // per-path lock so it cannot race `refreshFxNow()` and lose its answer.
+    if (
+      db.adapter.kind === "url" &&
+      slug === FINANCE_DOMAIN_SLUG &&
+      pull.fx &&
+      (await isDomainLive(root, FINANCE_DOMAIN_SLUG))
+    ) {
+      const rate = parseRate(pull.fx.usdZarRate);
+      const asOf = parseAsOf(pull.fx.asOf);
+      if (rate !== null && asOf !== null) {
+        const registryPath = vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG);
+        await withRegistryLock(registryPath, async () => {
+          const registry = await readRegistry(registryPath);
+          if (!registry.finance) return;
+          registry.finance.usdZarRate = rate;
+          registry.finance.usdZarAsOf = asOf;
+          await assertPhysicalContainment(root, registryPath, "write");
+          await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+        });
       }
     }
 
@@ -748,15 +794,16 @@ export async function syncDatabase(
     await saveConflicts(root, slug, conflicts);
     await saveSyncQueue(root, slug, queue);
 
-    // Update adapter lastSyncedAt
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
-    const registry = await readJsonFile<{ databases: DatabaseMeta[] }>(registryPath, { databases: [] });
-    const existing = registry.databases.find((d) => d.id === dbId);
-    if (existing && existing.adapter) {
+    // Update adapter lastSyncedAt (re-read under the registry lock)
+    const registryPath = vaultPaths(root).domainRegistry(slug);
+    await withRegistryLock(registryPath, async () => {
+      const registry = await readRegistry(registryPath);
+      const existing = registry.databases.find((d) => d.id === dbId);
+      if (!existing || !existing.adapter) return;
       existing.adapter.lastSyncedAt = new Date().toISOString();
-      await writeJsonFile(registryPath, registry);
-    }
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+    });
 
     result.conflicts = conflicts.conflicts;
     return { ok: true, value: result };

@@ -280,10 +280,19 @@ export function renderAutomationPrompt(
  */
 export const QUIET_RUN_FENCE = "lifequest-nothing-to-report";
 
-const QUIET_RUN_RE = /```lifequest-nothing-to-report[^\S\n]*\r?\n([\s\S]*?)```/;
+const QUIET_RUN_RE = /^```lifequest-nothing-to-report[^\S\n]*\n[\s\S]*?```$/;
 
+/**
+ * Whether an assistant answer means "nothing to report".
+ *
+ * Only the whole answer counts: the instruction says to answer with exactly
+ * this fence and no other words. A fence quoted inside a longer reply — the
+ * Daily Journal showed one, or the agent mentioned the rule — leaves the
+ * answer a report and the chat stays visible; matching the fence anywhere hid
+ * the report and archived its chat as quiet.
+ */
 export function isQuietRun(answer: string): boolean {
-  return QUIET_RUN_RE.test(answer);
+  return QUIET_RUN_RE.test(answer.trim());
 }
 
 /** The hidden instructions that let a run stay quiet. */
