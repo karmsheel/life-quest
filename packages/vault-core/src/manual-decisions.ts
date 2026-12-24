@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { appendLog } from "./log.ts";
 import { assertSafeSegment, vaultPaths } from "./paths.ts";
 import {

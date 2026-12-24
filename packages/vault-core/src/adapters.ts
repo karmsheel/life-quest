@@ -17,7 +17,8 @@ import {
   type SyncResult,
   type Actor,
 } from "./types.ts";
-import { getDatabase, isDomainLive, listRows, upsertRow, deleteRow } from "./domain-databases.ts";
+import { getDatabase, listRows, upsertRow, deleteRow } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { createDecision } from "./decisions.ts";
 import { ingestFingerprint, proposeMapping } from "./ingest.ts";
 

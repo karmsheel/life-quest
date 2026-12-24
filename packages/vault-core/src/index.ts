@@ -9,6 +9,8 @@ export * from "./unlock.ts";
 export * from "./paths.ts";
 export * from "./file-policy.ts";
 export * from "./atomic-write.ts";
+export * from "./file-lock.ts";
+export * from "./area-fence.ts";
 export * from "./log.ts";
 export * from "./session-journal.ts";
 export * from "./create-vault.ts";
@@ -390,7 +392,6 @@ export {
 } from "./companion-brief.ts";
 export type { CompanionBriefWriteResult } from "./companion-brief.ts";
 export {
-  isDomainLive,
   createDatabase,
   listDatabases,
   getDatabase,

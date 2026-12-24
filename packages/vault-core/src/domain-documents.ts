@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { assetRef, parseAssetRef, readAsset, saveAsset, getAsset } from "./assets.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import {
   actorDisplayName,
   assertEditable,

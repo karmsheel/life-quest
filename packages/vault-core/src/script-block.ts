@@ -5,7 +5,8 @@ import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
 import { withPageLock } from "./page-lock.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import { isDomainLive, openDomainSqliteReadOnly } from "./domain-databases.ts";
+import { openDomainSqliteReadOnly } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { toSqlBindable } from "./sql-bind.ts";
 import { EGRESS_MAX_BODY_BYTES, fetchPublicText } from "./egress.ts";
 import type {

@@ -1,5 +1,5 @@
 import type { MapToolDef } from "./map/tools.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { appendLog } from "./log.ts";
 import { createSignal, listSignals, updateSignal } from "./signal-chain.ts";
 import {

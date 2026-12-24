@@ -1,5 +1,5 @@
 import { listDomains } from "./domains.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { unlockedAreas } from "./domain-lens.ts";
 import { todayLocalIso } from "./map/dates.ts";
 import {

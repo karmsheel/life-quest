@@ -13,6 +13,7 @@
  * `captureUtterance` the chat already uses.
  */
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
@@ -107,14 +108,8 @@ export async function writePhoneMetric(
  * holding a cookie no roster lists. The read is in here for the same reason —
  * outside, it is the same stale snapshot.
  */
-let deviceTail: Promise<unknown> = Promise.resolve();
-function serialisedDeviceWrite<T>(fn: () => Promise<T>): Promise<T> {
-  const run = deviceTail.then(fn, fn);
-  deviceTail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function serialisedDeviceWrite<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(phonePaths(root).devicesJson), fn);
 }
 
 type DevicesFile = { schemaVersion: 1; devices: PhoneDevice[] };
@@ -161,7 +156,7 @@ export async function addPhoneDevice(
   if (!input.tokenHash.trim()) {
     return { ok: false, error: "A device token hash is required" };
   }
-  return serialisedDeviceWrite(async () => {
+  return serialisedDeviceWrite(root, async () => {
     const file = await readDevicesFile(root);
     if (file.devices.length >= PHONE_MAX_DEVICES) {
       return {
@@ -187,7 +182,7 @@ export async function removePhoneDevice(
   root: string,
   id: string,
 ): Promise<Result<{ removed: boolean }>> {
-  return serialisedDeviceWrite(async () => {
+  return serialisedDeviceWrite(root, async () => {
     const file = await readDevicesFile(root);
     const next = file.devices.filter((device) => device.id !== id);
     const removed = next.length !== file.devices.length;
@@ -200,7 +195,7 @@ export async function touchPhoneDevice(
   root: string,
   id: string,
 ): Promise<Result<PhoneDevice | null>> {
-  return serialisedDeviceWrite(async () => {
+  return serialisedDeviceWrite(root, async () => {
     const file = await readDevicesFile(root);
     const device = file.devices.find((row) => row.id === id);
     if (!device) return { ok: true, value: null };

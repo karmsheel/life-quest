@@ -2,6 +2,7 @@ import { app, safeStorage } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Result } from "@lifequest/vault-core";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 
 /**
  * DOOR-02 / SUPP-05: this file holds OS-encrypted secrets, but on Linux without
@@ -129,14 +130,9 @@ async function loadSecrets(): Promise<SecretsFile> {
 async function saveSecrets(data: SecretsFile): Promise<void> {
   const file = secretsPath();
   await ensureUserDataDir(file);
-  const tmp = `${file}.tmp`;
-  // Mode on the temp file so the rename publishes it already 0600; the chmod
-  // after the rename also repairs an inode that predates this rule.
-  await fs.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: SECRET_FILE_MODE,
-  });
-  await fs.rename(tmp, file);
+  // `atomicWriteFile` creates the temp 0600 and publishes it by rename; the
+  // chmod after the rename also repairs an inode that predates this rule.
+  await atomicWriteFile(file, `${JSON.stringify(data, null, 2)}\n`);
   await bestEffortChmod(file, SECRET_FILE_MODE);
 }
 
@@ -177,15 +173,8 @@ function decryptString(b64: string): string {
  * Reads take no lock: the save publishes by atomic rename, so a reader sees one
  * whole snapshot, never half of an update.
  */
-let secretsChain: Promise<unknown> = Promise.resolve();
-
 function withSecretsLock<T>(work: () => Promise<T>): Promise<T> {
-  const next = secretsChain.then(work, work);
-  secretsChain = next.then(
-    () => undefined,
-    () => undefined,
-  );
-  return next;
+  return withFileLock(fileLockKey(secretsPath()), work);
 }
 
 export async function hasHermesKey(vaultId: string): Promise<boolean> {

@@ -24,6 +24,8 @@ import QRCode from "qrcode";
 import {
   PHONE_PORT,
   atomicWriteFile,
+  fileLockKey,
+  withFileLock,
   listPhoneDrafts,
   readPhoneDevices,
   readPhoneSettings,
@@ -194,15 +196,8 @@ async function writeMachineConfig(config: PhoneMachineConfig): Promise<void> {
  * Reads take no lock: `atomicWriteFile` publishes by rename, so a reader sees
  * one whole snapshot, never half of an update.
  */
-let machineConfigChain: Promise<unknown> = Promise.resolve();
-
 function withMachineConfigLock<T>(work: () => Promise<T>): Promise<T> {
-  const run = machineConfigChain.then(work, work);
-  machineConfigChain = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+  return withFileLock(fileLockKey(configPath()), work);
 }
 
 async function readVaultName(root: string): Promise<string> {

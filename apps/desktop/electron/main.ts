@@ -15,6 +15,7 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 // Chromium 140 (Electron 38) allocates renderer shared memory in /dev/shm.
 // On a locked-down host — a container, or this project's headless bench — that
 // directory is not writable and the renderer dies before the first window with
@@ -2729,18 +2730,11 @@ const writeThemeStateFile = async (state: ThemeStateFile): Promise<void> => {
       : {}),
     ...(state.live ? { live: state.live } : {}),
   };
-  await fs.promises.writeFile(`${themeStateFile()}.tmp`, `${JSON.stringify(next, null, 2)}\n`);
-  await fs.promises.rename(`${themeStateFile()}.tmp`, themeStateFile());
+  await atomicWriteFile(themeStateFile(), `${JSON.stringify(next, null, 2)}\n`);
 };
 /** Serialize every read-modify-write on `theme-state.json` so concurrent IPC calls never clobber each other. */
-let themeStateQueue: Promise<unknown> = Promise.resolve();
 function withThemeStateLock<T>(task: () => Promise<T>): Promise<T> {
-  const run = themeStateQueue.then(task, task);
-  themeStateQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+  return withFileLock(fileLockKey(themeStateFile()), task);
 }
 
 const writeThemeState = async (keptFile: string | null): Promise<void> =>

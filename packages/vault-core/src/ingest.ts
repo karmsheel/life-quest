@@ -6,14 +6,8 @@ import { DatabaseSync } from "node:sqlite";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
 import { createDecision, resolveDecision } from "./decisions.ts";
-import {
-  getDatabase,
-  isDomainLive,
-  listRows,
-  openDomainSqlite,
-  saveDatabaseFile,
-  upsertRow,
-} from "./domain-databases.ts";
+import { getDatabase, listRows, openDomainSqlite, saveDatabaseFile, upsertRow } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import {
   type Actor,
   type DatabaseMeta,

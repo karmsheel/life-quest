@@ -19,15 +19,8 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
-import {
-  closeDomainSqlite,
-  countRows,
-  isDomainLive,
-  listRows,
-  openDomainSqlite,
-  readRegistry,
-  validateCells,
-} from "./domain-databases.ts";
+import { closeDomainSqlite, countRows, listRows, openDomainSqlite, readRegistry, validateCells } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 
 export async function exportDomainBooks(
   root: string,
