@@ -373,8 +373,14 @@ secrets are stored per vault and binding, so a copied vault naming another
 vault's Sheet or Notion id cannot use — or unlink — that vault's token.
 
 A connected agent cannot fetch at all: `run_script_block` refuses fetches from an
-agent caller, and a script an agent writes with `apply_script_block` only fetches
-when the operator runs it from the page. The URL is the operator's.
+agent caller, and `apply_script_block`, `create_page` and `update_page` refuse a
+script block that carries fetches when the writer is an agent. Only the operator's
+own page save may put a fetch URL on a page; it runs from the page's **Run** button.
+
+The read-only script validator refuses write/attach/pragma statements (including
+`pragma_*` table-valued functions, which would expose the host path), and blocks
+allocation helpers such as `randomblob`, `zeroblob`, `printf` and `format`. A script
+block also refuses to run against a locked or archived area.
 
 ## What the app refuses to do
 

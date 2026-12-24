@@ -58,7 +58,17 @@ const FORBIDDEN_WORDS = [
  * 500 MB allocation inside the synchronous main-process call, so the argument is
  * not something a bounds check on the result set can contain.
  */
-const BANNED_FUNCTIONS = ["randomblob", "zeroblob", "readfile", "writefile", "load_extension"];
+const BANNED_FUNCTIONS = [
+  "randomblob",
+  "zeroblob",
+  "readfile",
+  "writefile",
+  "load_extension",
+  // `printf`/`format` can allocate an arbitrary-sized string from a width
+  // argument (`printf('%.*c', 1_000_000, 'x')`), bypassing the blob guards.
+  "printf",
+  "format",
+];
 
 type ScriptParam = string | number | boolean | null;
 
@@ -83,6 +93,10 @@ function checkReadOnly(sql: string): Result<string> {
   if (!normalized.ok) return normalized;
   const body = normalized.value;
   if (!/^(select|with)\b/i.test(body)) return { ok: false, error: READ_ONLY_ERROR };
+  // `pragma_*` table-valued functions (`pragma_database_list`,
+  // `pragma_table_info`, ...) have no word boundary after `pragma`; they leak
+  // host paths and schema metadata through a SELECT.
+  if (/\bpragma_/i.test(body)) return { ok: false, error: READ_ONLY_ERROR };
   for (const word of FORBIDDEN_WORDS) {
     if (new RegExp(`\\b${word}\\b`, "i").test(body)) {
       return { ok: false, error: READ_ONLY_ERROR };
@@ -300,6 +314,11 @@ export async function runScriptBlock(
     if (typeof input.source !== "string") {
       return { ok: false, error: "Script source must be a string" };
     }
+    // A locked or archived area is not readable through the operator's page
+    // Run either — applyScriptBlock already gates on the same rule.
+    if (!(await isDomainLive(root, input.domainSlug))) {
+      return { ok: false, error: `Domain not found or archived: ${input.domainSlug}` };
+    }
     const trimmed = input.source.trim();
     const warnings: string[] = [];
     if (!trimmed) {
@@ -352,6 +371,17 @@ export async function applyScriptBlock(
       if (!name) return { ok: false, error: "Script name is required" };
       if (typeof input.source !== "string") {
         return { ok: false, error: "Script source must be a string" };
+      }
+      // Same parse and 16 KB cap `runScriptBlock` applies: a script block is a
+      // read-only SELECT or a small JSON object, never an unbounded blob.
+      const parsed = parseScriptSource(input.source);
+      if (!parsed.ok) return parsed;
+      if (input.actor?.type === "agent" && parsed.value.fetches.length > 0) {
+        return {
+          ok: false,
+          error:
+            "Script fetches are the operator's: an agent may write read-only queries only.",
+        };
       }
 
       if (!(await isDomainLive(root, input.domainSlug))) {
