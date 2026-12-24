@@ -48,7 +48,7 @@ What you do as the operator:
 | File | Holds | Protection |
 |---|---|---|
 | `secrets.json` in the app's `userData` | The Hermes API key per vault, and adapter secrets | Encrypted with Electron `safeStorage`, stored base64; file `0600` in a `0700` directory |
-| `pi-endpoint.json` and `pi-endpoint.key` in `userData` | The built-in companion's endpoint URL, model and provider name (no secret), and its API key | Endpoint is plain JSON; the key is sealed with `safeStorage`, or held in memory for the session on a machine with no OS keyring |
+| `pi-endpoint.json` and `pi-endpoint.key` in `userData` | The built-in companion's endpoint URL, model and provider name (no secret), and its API key together with the endpoint it was entered for | Endpoint fields are plain JSON; in `pi-endpoint.key` the key and its bound endpoint are sealed in one `safeStorage` record (`0600` on POSIX), or held in memory for the session when `safeStorage` has no real seal (no OS keyring, including Linux `basic_text`) |
 | `pairing-secrets/connected-agent-secrets.json` in `userData` | The companion bearer (256-bit), a SHA-256 hex of each connected agent's bearer (never the raw bearer), invite-code hashes with expiry and used-at stamps | `0600` in `0700`; repaired on read if an older build left looser modes |
 | The Hermes profile's `config.yaml` | The companion's `Authorization` header for the `lifequest` MCP entry | Written `0600` by the app when a door binds |
 | The Hermes profile's `.env` | The host's `API_SERVER_KEY` | Written `0600` by the app |
@@ -92,16 +92,27 @@ basic_text backend. Secrets in secrets.json are protected by file permissions on
 ```
 
 For Pi the same condition is handled without a warning: when encryption is not
-available the key is kept in memory for the session, and the setup form says
-"This machine has no OS keyring, so the key is kept for this session only." On
-Windows the per-user ACL on `%APPDATA%\LifeQuest` is the protection around the
-`0600` file mode.
+available — no OS keyring, or Linux resolving to the `basic_text` backend that
+`isEncryptionAvailable()` still calls available — the key is kept in memory for
+the session, and the setup form says "This machine has no OS keyring, so the key
+is kept for this session only." The sealed record is written `0600` on POSIX; on
+Windows the per-user ACL on `%APPDATA%\LifeQuest` is the protection.
+
+The endpoint a Pi key was entered for is sealed inside `pi-endpoint.key` beside
+the key, not kept in a separate plaintext file: deleting a file cannot rebind
+the key to a new host. Every request that carries the key checks the rule at the
+moment of use — chat turns, the model-list probe the chat dock fetches, and
+phone transcription — so an edit to `pi-endpoint.json` on disk is refused rather
+than sent. A key sealed by an older build is adopted once on first use and then
+migrated into the sealed record.
 
 ### Pi transcripts, and the vault's chat journal
 
 The built-in companion owns its own sessions. One JSON file per chat lives in
-`%APPDATA%\LifeQuest\pi-sessions\<id>.json`, written atomically, and an id that is
-not a plain `[A-Za-z0-9_-]` segment is refused as a file name rather than sanitised
+`%APPDATA%\LifeQuest\pi-sessions\<vault id>\<chat id>.json`, written atomically
+under a per-chat lock so a turn settling and a rename mid-turn both survive. An
+id that is not a plain `[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}` segment — the same
+rule the chat IPC holds it to — is refused as a file name rather than sanitised
 silently. That store stays with the companion; it never enters the vault.
 
 The studio's own transcripts are a separate thing. `LAWS/COMPANION.md` requires a
@@ -396,8 +407,10 @@ The same code has limits, and hiding them would be worse than stating them:
 - There is no **single-instance lock**: two copies can race the profile and ports.
 - The companion bearer is minted per vault and stable; there is no rotate/revoke
   control for it yet.
-- On a machine with **no OS keyring**, a Pi API key lasts for the session only —
-  the honest alternative to plaintext, but it must be re-entered after a restart.
+- On a machine with **no OS keyring** (including Linux when `safeStorage` falls
+  back to its plaintext `basic_text` backend), a Pi API key lasts for the session
+  only — the honest alternative to plaintext, but it must be re-entered after a
+  restart.
 - The egress check resolves DNS twice, so a rebinding name can still point at an
   address the check did not see. Redirects and address checks stop the ordinary
   forms.

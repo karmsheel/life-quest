@@ -77,7 +77,8 @@ setup form.
 3. Choose **Save and connect**. The button reads **Saving…** while it works.
 4. The endpoint and model are stored in `%APPDATA%\LifeQuest\pi-endpoint.json`; the
    key is sealed by the OS and never written into the vault. On a machine with no
-   OS keyring the form says so and keeps the key for that session only. The key
+   OS keyring (including Linux when Electron falls back to its plaintext backend)
+   the form says so and keeps the key for that session only. The key
    belongs to the endpoint it was entered for: changing **Endpoint** clears it, so
    type the new endpoint's key, and a remote endpoint must be `https` — plain
    `http` is accepted only for this machine or a local network address.
