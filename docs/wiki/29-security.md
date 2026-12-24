@@ -47,7 +47,7 @@ What you do as the operator:
 
 | File | Holds | Protection |
 |---|---|---|
-| `secrets.json` in the app's `userData` | The Hermes API key per vault, and adapter secrets | Encrypted with Electron `safeStorage`, stored base64; file `0600` in a `0700` directory |
+| `secrets.json` in the app's `userData` | The Hermes API key per vault, and adapter secrets per vault and binding | Encrypted with Electron `safeStorage`, stored base64; file `0600` in a `0700` directory |
 | `pi-endpoint.json` and `pi-endpoint.key` in `userData` | The built-in companion's endpoint URL, model and provider name (no secret), and its API key | Endpoint is plain JSON; the key is sealed with `safeStorage`, or held in memory for the session on a machine with no OS keyring |
 | `pairing-secrets/connected-agent-secrets.json` in `userData` | The companion bearer (256-bit), a SHA-256 hex of each connected agent's bearer (never the raw bearer), invite-code hashes with expiry and used-at stamps | `0600` in `0700`; repaired on read if an older build left looser modes |
 | The Hermes profile's `config.yaml` | The companion's `Authorization` header for the `lifequest` MCP entry | Written `0600` by the app when a door binds |
@@ -340,9 +340,10 @@ document:
 
 ## Egress controls
 
-Stored content can ask the network out in exactly two places: a page script block's
-`fetches` (run by the operator from the page's own **Run** button) and the finance
-FX refresh (whose URL comes from the vault's `registry.json`). Both go through
+Stored content can ask the network out in three places: a page script block's
+`fetches` (run by the operator from the page's own **Run** button), the finance
+FX refresh (whose URL comes from the vault's `registry.json`), and a linked
+database adapter's `url` sync (pull, push and delete). All go through
 `packages/vault-core/src/egress.ts`, which enforces:
 
 - `https` only, no credentials in the url, no private hostname suffixes;
@@ -351,7 +352,14 @@ FX refresh (whose URL comes from the vault's `registry.json`). Both go through
   cloud metadata range are refused;
 - redirects are followed manually (at most 3) and re-checked on each hop, so an
   https url cannot bounce to `http://127.0.0.1`;
-- a 5 s budget for the whole chain and a 64 KiB streamed body cap.
+- a whole-request time budget and a streamed body cap (5 s and 64 KiB for page
+  scripts and FX reads; 15 s and 32 MB for an adapter reply, which is then
+  refused past 20,000 rows or 256 columns).
+
+A `url` adapter's endpoint is checked with the same guard when it is linked, so a
+plain `http:` or private-address URL is refused before it is stored. Adapter
+secrets are stored per vault and binding, so a copied vault naming another
+vault's Sheet or Notion id cannot use — or unlink — that vault's token.
 
 A connected agent cannot fetch at all: `run_script_block` refuses fetches from an
 agent caller, and a script an agent writes with `apply_script_block` only fetches

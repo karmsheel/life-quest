@@ -277,12 +277,34 @@ export async function getHermesKey(vaultId: string): Promise<string | null> {
 }
 
 // KAR-59 adapter secrets
-export async function hasAdapterSecret(bindingId: string): Promise<boolean> {
+//
+// Keyed by (vaultId, bindingId), not by bindingId alone. A Sheet or Notion
+// binding id is the remote's own plaintext id, which sits in `registry.json`
+// — a file a copied or shared vault carries. Keyed globally, a second vault
+// naming the same sheet silently authenticated with the first vault's token on
+// open, and unlinking there deleted the first vault's secret.
+function adapterSecretKey(vaultId: string, bindingId: string): string {
+  return `${vaultId}\u0000${bindingId}`;
+}
+
+/** Legacy read of a bare-bindingId entry written before secrets were vault-keyed. */
+function legacyAdapterSecretKey(bindingId: string): string | null {
+  // A scoped key contains a NUL; a bare binding id never does.
+  return bindingId.includes("\u0000") ? null : bindingId;
+}
+
+export async function hasAdapterSecret(
+  vaultId: string,
+  bindingId: string,
+): Promise<boolean> {
   const data = await loadSecrets();
-  return Boolean(data.adapterSecrets[bindingId]);
+  if (data.adapterSecrets[adapterSecretKey(vaultId, bindingId)]) return true;
+  const legacy = legacyAdapterSecretKey(bindingId);
+  return legacy !== null && Boolean(data.adapterSecrets[legacy]);
 }
 
 export function setAdapterSecret(
+  vaultId: string,
   bindingId: string,
   secret: string,
 ): Promise<Result<true>> {
@@ -293,7 +315,11 @@ export function setAdapterSecret(
         return { ok: false, error: "Secret must not be empty" };
       }
       const data = await loadSecrets();
-      data.adapterSecrets[bindingId] = encryptString(trimmed);
+      data.adapterSecrets[adapterSecretKey(vaultId, bindingId)] = encryptString(trimmed);
+      // Take over an unowned legacy entry so the old key stops being readable
+      // by any other vault that names the same binding.
+      const legacy = legacyAdapterSecretKey(bindingId);
+      if (legacy !== null) delete data.adapterSecrets[legacy];
       await saveSecrets(data);
       return { ok: true, value: true as const };
     } catch (e) {
@@ -302,11 +328,16 @@ export function setAdapterSecret(
   });
 }
 
-export function clearAdapterSecret(bindingId: string): Promise<Result<true>> {
+export function clearAdapterSecret(
+  vaultId: string,
+  bindingId: string,
+): Promise<Result<true>> {
   return withSecretsLock(async () => {
     try {
       const data = await loadSecrets();
-      delete data.adapterSecrets[bindingId];
+      delete data.adapterSecrets[adapterSecretKey(vaultId, bindingId)];
+      const legacy = legacyAdapterSecretKey(bindingId);
+      if (legacy !== null) delete data.adapterSecrets[legacy];
       await saveSecrets(data);
       return { ok: true, value: true as const };
     } catch (e) {
@@ -316,9 +347,15 @@ export function clearAdapterSecret(bindingId: string): Promise<Result<true>> {
 }
 
 /** Returns decrypted adapter secret, or null if missing. */
-export async function getAdapterSecret(bindingId: string): Promise<string | null> {
+export async function getAdapterSecret(
+  vaultId: string,
+  bindingId: string,
+): Promise<string | null> {
   const data = await loadSecrets();
-  const enc = data.adapterSecrets[bindingId];
+  const legacy = legacyAdapterSecretKey(bindingId);
+  const enc =
+    data.adapterSecrets[adapterSecretKey(vaultId, bindingId)] ??
+    (legacy !== null ? data.adapterSecrets[legacy] : undefined);
   if (!enc) return null;
   return decryptString(enc);
 }

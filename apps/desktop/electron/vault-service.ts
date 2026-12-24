@@ -625,15 +625,19 @@ async function patchDecisionCache(
  * One definition, six callers: it used to be six copies of the same literal,
  * which is why the mismatch went unnoticed.
  */
-function adapterSecretStore(): AdapterSecretStore {
+function adapterSecretStore(vaultId: string): AdapterSecretStore {
+  // Adapter secrets live per vault: a binding id (a Sheet or Notion id) is
+  // plaintext in `registry.json`, so a shared vault carrying the same id must
+  // not inherit or delete another vault's token.
+  const owner = vaultId.trim() || "no-vault";
   return {
-    get: (bindingId) => getAdapterSecret(bindingId),
+    get: (bindingId) => getAdapterSecret(owner, bindingId),
     put: async (bindingId, secret) => {
-      const stored = await setAdapterSecret(bindingId, secret);
+      const stored = await setAdapterSecret(owner, bindingId, secret);
       if (!stored.ok) throw new Error(stored.error);
     },
     delete: async (bindingId) => {
-      await clearAdapterSecret(bindingId).catch(() => undefined);
+      await clearAdapterSecret(owner, bindingId).catch(() => undefined);
     },
   };
 }
@@ -1143,7 +1147,7 @@ export async function vaultOpen(
     }
     // KAR-59: sync linked adapters on open (try/catch — sync failure must not block open)
     try {
-      const secretStore = adapterSecretStore();
+      const secretStore = adapterSecretStore(res.value.lifequest.id);
       await syncLinkedDatabases(res.value.rootPath, null, {
         secrets: secretStore,
         transport: adapterTransport,
@@ -1318,7 +1322,7 @@ export async function ingestAccept(slug: string, batchId: string, rowIds?: strin
     // KAR-59: sync that database after accept. A sync failure does not roll back posted rows.
     if (res.ok && databaseId) {
       try {
-        const secretStore = adapterSecretStore();
+        const secretStore = adapterSecretStore(currentVaultId ?? "");
         await syncDatabase(root, slug, databaseId, {
           secrets: secretStore,
           transport: adapterTransport,
@@ -3286,15 +3290,15 @@ function unfiledMessage(lost: readonly string[], filed: number, proposed: number
 
 // KAR-59 adapter secrets
 export async function secretsHasAdapterSecret(bindingId: string): Promise<boolean> {
-  return getAdapterSecret(bindingId).then((v) => v !== null);
+  return getAdapterSecret(currentVaultId ?? "", bindingId).then((v) => v !== null);
 }
 
 export async function secretsSetAdapterSecret(bindingId: string, secret: string): Promise<Result<true>> {
-  return setAdapterSecret(bindingId, secret);
+  return setAdapterSecret(currentVaultId ?? "", bindingId, secret);
 }
 
 export async function secretsClearAdapterSecret(bindingId: string): Promise<Result<true>> {
-  return clearAdapterSecret(bindingId);
+  return clearAdapterSecret(currentVaultId ?? "", bindingId);
 }
 
 // KAR-59 adapter sync
@@ -3309,14 +3313,14 @@ export async function dbLinkAdapter(
   },
 ): Promise<Result<unknown>> {
   return withVault(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     return linkDatabaseAdapter(root, slug, dbId, { ...input, actor: USER_ACTOR }, { secrets: secretStore });
   });
 }
 
 export async function dbUnlinkAdapter(slug: string, dbId: string): Promise<Result<unknown>> {
   return withVault(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     return unlinkDatabaseAdapter(root, slug, dbId, { secrets: secretStore }, USER_ACTOR);
   });
 }
@@ -3325,7 +3329,7 @@ export async function dbSync(slug: string, dbId?: string): Promise<Result<SyncRe
   // Two shapes answer this one: one database's result, or every linked one's.
   // The type argument is what tells `withVault` they are the same Result.
   return withVault<SyncResult | SyncResult[]>(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     if (dbId) {
       return syncDatabase(root, slug, dbId, {
         secrets: secretStore,
@@ -3351,7 +3355,7 @@ export async function dbResolveConflict(
   choice: "keep-local" | "keep-remote" | "skip",
 ): Promise<Result<SyncConflict | null>> {
   return withVault(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     return resolveSyncConflict(root, slug, conflictId, choice, {
       secrets: secretStore,
       transport: adapterTransport,

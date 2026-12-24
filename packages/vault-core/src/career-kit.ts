@@ -1,13 +1,14 @@
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
+import { vaultPaths, assertPhysicalContainment } from "./paths.ts";
 import {
   ensureVaultDatabaseGitignore,
   listRows,
   openDomainSqlite,
   readRegistry,
   upsertRow,
+  withRegistryLock,
 } from "./domain-databases.ts";
 import { createDomain, unlockDomain } from "./domains.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
@@ -445,32 +446,38 @@ function mergeColumns(existing: DatabaseColumn[], defs: ColDef[]): DatabaseColum
 async function writeKitRegistry(root: string): Promise<void> {
   const paths = vaultPaths(root);
   const registryPath = paths.domainRegistry(CAREER_DOMAIN_SLUG);
-  const registry = await readRegistry(registryPath);
-  const now = new Date().toISOString();
-  for (const def of CAREER_DB_DEFS) {
-    const existing = registry.databases.find((database) => database.id === def.id);
-    if (existing) {
-      existing.columns = mergeColumns(existing.columns, def.columns);
-      existing.updatedAt = now;
-    } else {
-      registry.databases.push({
-        id: def.id,
-        name: def.name,
-        sotMode: "local-only",
-        adapter: null,
-        columns: mergeColumns([], def.columns),
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
-  }
-  const merged: DomainDatabaseRegistry = {
-    schemaVersion: 1,
-    databases: registry.databases,
-    installedKits: Array.from(new Set([...registry.installedKits, CAREER_KIT_ID])),
-  };
   await fs.mkdir(paths.domainDataDir(CAREER_DOMAIN_SLUG), { recursive: true });
-  await atomicWriteFile(registryPath, `${JSON.stringify(merged, null, 2)}\n`);
+  // Same per-path registry lock every other writer holds, re-read inside it:
+  // an unlocked read-modify-write here could drop a concurrent column or
+  // adapter change (and vice versa).
+  await withRegistryLock(registryPath, async () => {
+    const registry = await readRegistry(registryPath);
+    const now = new Date().toISOString();
+    for (const def of CAREER_DB_DEFS) {
+      const existing = registry.databases.find((database) => database.id === def.id);
+      if (existing) {
+        existing.columns = mergeColumns(existing.columns, def.columns);
+        existing.updatedAt = now;
+      } else {
+        registry.databases.push({
+          id: def.id,
+          name: def.name,
+          sotMode: "local-only",
+          adapter: null,
+          columns: mergeColumns([], def.columns),
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+    const merged: DomainDatabaseRegistry = {
+      schemaVersion: 1,
+      databases: registry.databases,
+      installedKits: Array.from(new Set([...registry.installedKits, CAREER_KIT_ID])),
+    };
+    await assertPhysicalContainment(root, registryPath, "write");
+    await atomicWriteFile(registryPath, `${JSON.stringify(merged, null, 2)}\n`);
+  });
 }
 
 async function ensureSqlite(root: string): Promise<void> {

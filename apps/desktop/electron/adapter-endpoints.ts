@@ -33,6 +33,23 @@ const SHIPPED: AdapterBaseUrls = {
 let inForce: AdapterBaseUrls = { ...SHIPPED };
 
 /**
+ * Test-only escape hatch for a `url` adapter pointing at a loopback twin.
+ *
+ * The shipped transport refuses private addresses through `egress.ts`; this
+ * flag is flipped only by the E2E seam (dead code in a packaged build) and by
+ * an in-process rig, never through IPC or a vault file.
+ */
+let egressAllowPrivateNetwork = false;
+
+export function adapterEgressAllowPrivateNetwork(): boolean {
+  return egressAllowPrivateNetwork;
+}
+
+export function setAdapterEgressAllowPrivateNetwork(allowed: boolean): void {
+  egressAllowPrivateNetwork = allowed === true;
+}
+
+/**
  * The bases in force. Read at call time, not import time: the seam runs during
  * boot, and a module captured earlier would still hold the shipped hosts.
  */
