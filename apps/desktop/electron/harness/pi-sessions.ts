@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { currentVaultBucket } from "../vault-scope.ts";
+import { isSafeSessionId } from "../../shared/session-id.ts";
 
 export type PiStoredSession = {
   id: string;
@@ -62,6 +63,11 @@ function bucketDir(bucket: string = currentVaultBucket()): string {
 /**
  * Ids are file names; anything else is refused rather than sanitized silently.
  *
+ * The grammar is `isSafeSessionId`, the same one the IPC funnel holds an id to:
+ * a chat the app will continue is a chat whose transcript file can exist. A
+ * narrower rule here rejected ids the rest of the app accepts and made every
+ * turn write a fresh orphan file instead.
+ *
  * `bucket` is explicit because a turn belongs to the vault it STARTED in: a run
  * that outlives a vault switch must still write its transcript to the vault
  * that owns the chat, never into the vault the operator has moved to.
@@ -70,7 +76,7 @@ function sessionFile(
   id: string,
   bucket: string = currentVaultBucket(),
 ): string | null {
-  if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return null;
+  if (!isSafeSessionId(id)) return null;
   return path.join(bucketDir(bucket), `${id}.json`);
 }
 
@@ -85,7 +91,9 @@ function summaryOf(session: PiStoredSession): PiSessionSummary {
   };
 }
 
-export async function listPiSessions(): Promise<PiSessionSummary[]> {
+export async function listPiSessions(
+  options: { includeArchived?: boolean } = {},
+): Promise<PiSessionSummary[]> {
   let names: string[];
   try {
     names = await fs.readdir(bucketDir());
@@ -93,18 +101,22 @@ export async function listPiSessions(): Promise<PiSessionSummary[]> {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw e;
   }
+  const includeArchived = options.includeArchived === true;
   const rows: PiSessionSummary[] = [];
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     const row = await readPiSession(name.slice(0, -".json".length));
-    if (row && !row.archived) rows.push(summaryOf(row));
+    if (row && (includeArchived || !row.archived)) rows.push(summaryOf(row));
   }
   rows.sort((a, b) => b.lastActive - a.lastActive);
   return rows;
 }
 
-export async function readPiSession(id: string): Promise<PiStoredSession | null> {
-  const file = sessionFile(id);
+export async function readPiSession(
+  id: string,
+  bucket: string = currentVaultBucket(),
+): Promise<PiStoredSession | null> {
+  const file = sessionFile(id, bucket);
   if (!file) return null;
   try {
     const raw = await fs.readFile(file, "utf8");
@@ -131,10 +143,14 @@ export async function readPiSession(id: string): Promise<PiStoredSession | null>
 export async function createPiSession(
   title = "",
   bucket: string = currentVaultBucket(),
+  id?: string,
 ): Promise<PiStoredSession> {
   const now = Date.now();
   const session: PiStoredSession = {
-    id: randomUUID(),
+    // A caller that already holds a chat id (a turn resuming a chat whose file
+    // is missing) keeps that id; a random UUID would orphan the chat it was
+    // continuing.
+    id: isSafeSessionId(id) ? id : randomUUID(),
     title: title.trim(),
     preview: null,
     createdAt: now,
@@ -145,6 +161,42 @@ export async function createPiSession(
   };
   await writePiSession(session, bucket);
   return session;
+}
+
+/**
+ * One chain per session file.
+ *
+ * A turn settles with the transcript it just produced while the dock can rename,
+ * pin or archive the same chat mid-turn, and two writers that both read, change
+ * one field and write back silently lose the other's change (and race on the
+ * shared `.tmp` path). Every mutation of a session file runs through this chain.
+ */
+const writeChains = new Map<string, Promise<unknown>>();
+
+function withSessionLock<T>(file: string, work: () => Promise<T>): Promise<T> {
+  const previous = writeChains.get(file) ?? Promise.resolve();
+  const run = previous.then(work, work);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  writeChains.set(file, tail);
+  void tail.then(() => {
+    if (writeChains.get(file) === tail) writeChains.delete(file);
+  });
+  return run;
+}
+
+async function writeSessionUnlocked(
+  session: PiStoredSession,
+  bucket: string,
+): Promise<void> {
+  const file = sessionFile(session.id, bucket);
+  if (!file) throw new Error(`Refusing an unsafe session id: ${session.id}`);
+  await fs.mkdir(bucketDir(bucket), { recursive: true });
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(tmp, `${JSON.stringify(session)}\n`, "utf8");
+  await fs.rename(tmp, file);
 }
 
 /**
@@ -160,22 +212,49 @@ export async function writePiSession(
   }
   const file = sessionFile(session.id, bucket);
   if (!file) throw new Error(`Refusing an unsafe session id: ${session.id}`);
-  await fs.mkdir(bucketDir(bucket), { recursive: true });
-  const tmp = `${file}.tmp`;
-  await fs.writeFile(tmp, `${JSON.stringify(session)}\n`, "utf8");
-  await fs.rename(tmp, file);
+  await withSessionLock(file, () => writeSessionUnlocked(session, bucket));
+}
+
+/**
+ * Read-modify-write one chat under its lock.
+ *
+ * The mutator sees the file as it is now, so a turn settling its transcript and
+ * a rename landing mid-turn both survive: each writes back the other's field.
+ * Returns the updated record, or null when the chat does not exist (deleted
+ * while the turn ran — a settle must not recreate it).
+ */
+export async function updatePiSession(
+  id: string,
+  mutate: (current: PiStoredSession) => PiStoredSession | null,
+  bucket: string = currentVaultBucket(),
+): Promise<PiStoredSession | null> {
+  if (safeBucket(bucket) !== bucket) {
+    throw new Error(`Refusing an unsafe vault bucket: ${bucket}`);
+  }
+  const file = sessionFile(id, bucket);
+  if (!file) return null;
+  return withSessionLock(file, async () => {
+    const current = await readPiSession(id, bucket);
+    if (!current) return null;
+    const next = mutate(current);
+    if (!next) return null;
+    await writeSessionUnlocked(next, bucket);
+    return next;
+  });
 }
 
 export async function deletePiSession(id: string): Promise<boolean> {
   const file = sessionFile(id);
   if (!file) return false;
-  try {
-    await fs.rm(file);
-    return true;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw e;
-  }
+  return withSessionLock(file, async () => {
+    try {
+      await fs.rm(file);
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw e;
+    }
+  });
 }
 
 /**
