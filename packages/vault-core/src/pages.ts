@@ -139,6 +139,10 @@ function validateBlocks(
       if (typeof b.source !== "string") {
         return { ok: false, error: "script block requires a source string" };
       }
+      const parsed = parseScriptSource(b.source);
+      if (!parsed.ok) {
+        return { ok: false, error: `script block source invalid: ${parsed.error}` };
+      }
     }
     if (b.kind === "scenario-compare") {
       if (typeof b.assumptionSetId !== "string" || !(b.assumptionSetId as string).trim()) {
@@ -188,6 +192,26 @@ function validateBlocks(
     }
   }
   return { ok: true, value: blocks as PageBlock[] };
+}
+
+/**
+ * Script fetches are the operator's: an agent writing page blocks must not
+ * smuggle a fetch URL onto a page for the operator's Run button to execute.
+ */
+function refuseAgentScriptFetches(blocks: PageBlock[], actor: Actor | undefined): Result<true> {
+  if (actor?.type !== "agent") return { ok: true, value: true };
+  for (const block of blocks) {
+    if (block.kind !== "script") continue;
+    const parsed = parseScriptSource(block.source);
+    if (parsed.ok && parsed.value.fetches.length > 0) {
+      return {
+        ok: false,
+        error:
+          "Script fetches are the operator's: an agent may write read-only queries only.",
+      };
+    }
+  }
+  return { ok: true, value: true };
 }
 
 async function readRegistry(
@@ -305,6 +329,8 @@ export async function createPage(
       const registry = await readRegistry(paths.domainRegistry(slug));
       const validation = validateBlocks(input.blocks, registry);
       if (!validation.ok) return validation;
+      const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
+      if (!fetchesRefused.ok) return fetchesRefused;
       blocks = validation.value;
     }
 
@@ -375,6 +401,8 @@ export async function updatePage(
         const registry = await readRegistry(registryPath);
         const validation = validateBlocks(input.blocks, registry);
         if (!validation.ok) return validation;
+        const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
+        if (!fetchesRefused.ok) return fetchesRefused;
         blocks = validation.value;
       }
       if (input.appendBlocks !== undefined) {
@@ -382,6 +410,8 @@ export async function updatePage(
         const registry = await readRegistry(registryPath);
         const validation = validateBlocks(input.appendBlocks, registry);
         if (!validation.ok) return validation;
+        const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
+        if (!fetchesRefused.ok) return fetchesRefused;
         blocks = [...blocks, ...validation.value];
       }
 

@@ -332,6 +332,8 @@ const bridge: Record<string, unknown> = {
   // real, quiet Result rather than the proxy's "unmodelled call" refusal.
   themesList: () => Promise.resolve(ok([])),
   themeGetState: () => Promise.resolve(ok({ keptFile: null })),
+  themeSyncLive: () => Promise.resolve(ok(null)),
+  sessionPendingDecisions: () => Promise.resolve(ok([])),
   domainGetActive: () => ok(null),
   domainSetActive: () => ok(null),
   // Every read answers a copy, as the real IPC hop does: handing the renderer
@@ -438,7 +440,17 @@ const bridge: Record<string, unknown> = {
   dailyNoteList: () => {
     harness.dailyNoteCalls?.push("dailyNoteList");
     const rows: DailyNoteIndexEntry[] = [...journal.values()]
-      .map((note) => ({ date: note.date, updatedAt: note.updatedAt }))
+      .map((note) => {
+        const firstLine = note.bodyMarkdown
+          .split(/\r?\n/)
+          .map((l) => l.trim().replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+/, ""))
+          .find(Boolean);
+        return {
+          date: note.date,
+          updatedAt: note.updatedAt,
+          excerpt: firstLine ? firstLine.slice(0, 120) : undefined,
+        };
+      })
       .sort((a, b) => (a.date < b.date ? -1 : 1));
     for (const date of harness.dailyNoteUnreadable ?? []) {
       rows.push({ date, updatedAt: null, error: "Invalid daily note date" });

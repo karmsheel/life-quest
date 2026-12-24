@@ -646,6 +646,29 @@ export async function assetExists(rootPath: string, id: string): Promise<boolean
 }
 
 /**
+ * Whether an id names a visible asset TAGGED with this area.
+ *
+ * A database `file` cell (a receipt on a transaction, a picture in a table)
+ * belongs to the table's area, so its asset must carry that area too. The
+ * existence-only check let a one-area connected agent write another area's
+ * `asset:<uuid>` into its own table and have the thumbnail door serve it.
+ */
+export async function assetExistsInArea(
+  rootPath: string,
+  id: string,
+  areaSlug: string,
+): Promise<boolean> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) return false;
+  if (typeof areaSlug !== "string" || !areaSlug.trim()) return false;
+  const index = await readIndex(rootPath);
+  if (!index.ok) return false;
+  const asset = index.value.assets.find((entry) => entry.id === id.toLowerCase());
+  if (!asset) return false;
+  if (!asset.areaSlugs.includes(areaSlug)) return false;
+  return visibleAsset(asset, await liveAreasFor(rootPath, [asset])) !== null;
+}
+
+/**
  * Store one asset: bytes, or a link.
  *
  * The bytes are written BEFORE the index, so a crash between the two leaves an
@@ -1162,19 +1185,51 @@ export async function linkAssetArea(
 async function assetReference(rootPath: string, id: string): Promise<string | null> {
   const ref = assetRef(id);
 
-  // 1. A database `file` cell.
-  const { listDatabases, listRows } = await import("./domain-databases.ts");
-  const databases = await listDatabases(rootPath);
-  if (databases.ok) {
-    for (const entry of databases.value) {
-      const fileColumns = entry.database.columns.filter((column) => column.type === "file");
+  // 1. A database `file` cell — in ANY area, locked or live, because locking an
+  //    area must not let its attachments be deleted out from under it.
+  const { openDomainSqliteReadOnly, readRegistry } = await import("./domain-databases.ts");
+  const paths = vaultPaths(rootPath);
+  let slugs: string[] = [];
+  try {
+    slugs = (await fs.readdir(paths.domainsDir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    slugs = [];
+  }
+  for (const slug of slugs) {
+    let registry;
+    try {
+      registry = await readRegistry(paths.domainRegistry(slug));
+    } catch {
+      continue;
+    }
+    const sqlite = await openDomainSqliteReadOnly(rootPath, slug).catch(() => null);
+    if (!sqlite) continue;
+    for (const database of registry.databases) {
+      const fileColumns = database.columns.filter((column) => column.type === "file");
       if (fileColumns.length === 0) continue;
-      const rows = await listRows(rootPath, entry.domainSlug, entry.database.id);
-      if (!rows.ok) continue;
-      for (const row of rows.value) {
+      let rows: Array<{ cells: string }>;
+      try {
+        rows = sqlite
+          .prepare("SELECT cells FROM rows WHERE database_id = ?")
+          .all(database.id) as Array<{ cells: string }>;
+      } catch {
+        continue;
+      }
+      for (const row of rows) {
+        let cells: Record<string, unknown>;
+        try {
+          cells = JSON.parse(row.cells) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
         for (const column of fileColumns) {
-          if (parseAssetRef(row.cells[column.name]) === id) {
-            return `the ${entry.database.name} row in ${entry.domainSlug} (${column.name})`;
+          // Cells are keyed by column id; the name is only a fallback for a
+          // legacy row, never the key for a user- or agent-created column.
+          const value = cells[column.id] ?? cells[column.name];
+          if (parseAssetRef(value) === id) {
+            return `the ${database.name} row in ${slug} (${column.name})`;
           }
         }
       }

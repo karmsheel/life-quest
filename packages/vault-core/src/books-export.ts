@@ -19,8 +19,17 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
-import { closeDomainSqlite, countRows, listRows, openDomainSqlite, readRegistry, validateCells } from "./domain-databases.ts";
 import { isDomainLive } from "./area-fence.ts";
+import {
+  checkFileCellsExist,
+  closeDomainSqlite,
+  countRows,
+  listRows,
+  openDomainSqlite,
+  readRegistry,
+  validateCells,
+  withRegistryLock,
+} from "./domain-databases.ts";
 
 export async function exportDomainBooks(
   root: string,
@@ -114,6 +123,7 @@ function checkExportedDatabase(
     return { ok: false, error: `books.json database ${index + 1} has no columns array` };
   }
   const columnIds = new Set<string>();
+  const columnNames = new Set<string>();
   const columns: DatabaseColumn[] = [];
   for (const rawColumn of candidate.columns) {
     if (!rawColumn || typeof rawColumn !== "object") {
@@ -131,7 +141,18 @@ function checkExportedDatabase(
     if (typeof column.name !== "string" || !column.name.trim() || !isColumnType(column.type)) {
       return { ok: false, error: `books.json database ${index + 1} has an invalid column` };
     }
+    // Names are unique case-insensitively on the live write path too
+    // (`addDatabaseColumn`, `createDatabase`); a restored table with two
+    // `Amount` columns makes every later by-name lookup take just the first.
+    const nameKey = column.name.trim().toLowerCase();
+    if (columnNames.has(nameKey)) {
+      return {
+        ok: false,
+        error: `books.json database ${index + 1} repeats the column name "${column.name.trim()}"`,
+      };
+    }
     columnIds.add(column.id);
+    columnNames.add(nameKey);
     const restoredColumn: DatabaseColumn = {
       id: column.id,
       name: column.name,
@@ -166,6 +187,36 @@ function checkExportedDatabase(
       rows: candidate.rows as DatabaseRow[],
     },
   };
+}
+
+/**
+ * Merge a books.json export's database schemas into a registry, adding each
+ * database the registry does not already have. A restored database has no
+ * adapter (books.json does not carry one), so it is always local-only.
+ */
+function mergeExportedRegistry(
+  registry: DomainDatabaseRegistry,
+  exported: DomainBooksDatabase[],
+): DomainDatabaseRegistry {
+  const now = new Date().toISOString();
+  const merged: DomainDatabaseRegistry = {
+    ...registry,
+    databases: [...registry.databases],
+  };
+  for (const exportedDb of exported) {
+    const existing = merged.databases.find((d) => d.id === exportedDb.id);
+    if (existing) continue;
+    merged.databases.push({
+      id: exportedDb.id,
+      name: exportedDb.name,
+      sotMode: "local-only",
+      adapter: null,
+      columns: exportedDb.columns,
+      createdAt: exportedDb.rows[0]?.createdAt ?? now,
+      updatedAt: now,
+    } as DatabaseMeta);
+  }
+  return merged;
 }
 
 /**
@@ -220,35 +271,32 @@ export async function restoreDomainBooks(
     ) {
       return { ok: false, error: "books.json is not a valid export payload" };
     }
+    if (parsed.domainSlug !== slug) {
+      return {
+        ok: false,
+        error: `books.json is an export of a different area, not ${slug}`,
+      };
+    }
 
     // ── phase 1: validate everything, write nothing ───────────────────────
     const exported: DomainBooksDatabase[] = [];
+    const seenDatabaseIds = new Set<string>();
     for (let i = 0; i < parsed.databases.length; i++) {
       const checked = checkExportedDatabase(parsed.databases[i], i);
       if (!checked.ok) return checked;
+      if (seenDatabaseIds.has(checked.database.id)) {
+        return {
+          ok: false,
+          error: `books.json lists database ${checked.database.id} more than once`,
+        };
+      }
+      seenDatabaseIds.add(checked.database.id);
       exported.push(checked.database);
     }
 
     const registryPath = paths.domainRegistry(slug);
     const registry = await readRegistry(registryPath);
-    const merged: DomainDatabaseRegistry = {
-      ...registry,
-      databases: [...registry.databases],
-    };
-    for (const exportedDb of exported) {
-      const existing = merged.databases.find((d) => d.id === exportedDb.id);
-      if (!existing) {
-        merged.databases.push({
-          id: exportedDb.id,
-          name: exportedDb.name,
-          sotMode: exportedDb.sotMode,
-          adapter: null,
-          columns: exportedDb.columns,
-          createdAt: exportedDb.rows[0]?.createdAt ?? new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        } as DatabaseMeta);
-      }
-    }
+    const merged: DomainDatabaseRegistry = mergeExportedRegistry(registry, exported);
 
     // A restore replaces the WHOLE book, not just the databases the file names.
     // A database that is live and holds rows but is missing from this file would
@@ -299,6 +347,18 @@ export async function restoreDomainBooks(
         if (!validation.ok) {
           return { ok: false, error: `books.json row ${row.id}: ${validation.error}` };
         }
+        // A `file` cell must still name an asset the store holds for this area;
+        // the writer refuses an unknown id, so a restored row must too.
+        const assets = await checkFileCellsExist(
+          root,
+          merged,
+          slug,
+          exportedDb.id,
+          row.cells as Record<string, unknown>,
+        );
+        if (!assets.ok) {
+          return { ok: false, error: `books.json row ${row.id}: ${assets.error}` };
+        }
         totalRows += 1;
         if (totalRows > RESTORE_MAX_ROWS) {
           return { ok: false, error: `books.json holds more than ${RESTORE_MAX_ROWS} rows` };
@@ -341,9 +401,15 @@ export async function restoreDomainBooks(
     // that inserts the restored rows is the one the rest of the app will use.
     const sqlite = await openDomainSqlite(root, slug);
 
-    // Write updated registry
-    await assertPhysicalContainment(root, registryPath, "write");
-    await atomicWriteFile(registryPath, JSON.stringify(merged, null, 2) + "\n");
+    // Write updated registry under the same per-path lock every other writer
+    // holds, re-reading inside it so a concurrent column/adapter change is not
+    // clobbered by the pre-restore snapshot.
+    await withRegistryLock(registryPath, async () => {
+      const fresh = await readRegistry(registryPath);
+      const next = mergeExportedRegistry(fresh, exported);
+      await assertPhysicalContainment(root, registryPath, "write");
+      await atomicWriteFile(registryPath, JSON.stringify(next, null, 2) + "\n");
+    });
 
     // Insert rows, preserving original timestamps
     const insertStmt = sqlite.prepare(

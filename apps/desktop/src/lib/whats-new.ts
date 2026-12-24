@@ -85,6 +85,75 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.4.13": {
+    version: "0.4.13",
+    date: "2026-12-24T00:00:00Z",
+    deck: "The Daily Journal gains a Calendar & Recents companion and a narrow-window strip, the rail's Library section gathers Documents, Daily Journal and About Me with Skills beside it under Home, Mod+Shift+A archives the chat in front, and stored keys, locked areas, script blocks and the update check are hardened.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.13",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "calendar",
+            title: "Calendar & Recents beside the journal",
+            detail:
+              "The Daily Journal's Earlier notes panel becomes a Calendar & Recents companion: a Monday-first month calendar with presence dots on written days, a recents feed for This week and Earlier this month with one-line excerpts, and Jump by year pills at the foot. Below 56rem it turns into a horizontal strip above the editor (calendar left, recents as day cards beside it, year pills along the bottom) and stacks vertically under 38rem.",
+          },
+          {
+            icon: "layout",
+            title: "Library rail section, with Skills beside it under Home",
+            detail:
+              "The rail's Library row now opens the asset store and folds open Documents, Daily Journal and About Me as one section, the journal's focus sheet carries a Full journal button straight to the full page, and Skills moves from Plan to Home beside the Library.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "zap",
+            title: "Archive a chat from the keyboard",
+            detail:
+              "Mod+Shift+A archives the chat in front — a pinned chat is left alone until you unpin it — and the shortcuts reference gains a Chat group, sixteen movements across five groups.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked and archived areas stay closed everywhere",
+            detail:
+              "A script block no longer reads a locked or archived area's database and an agent-written script carries queries only, a locked library note refuses deletion with its menu item disabled, views gate reads and deletes on live areas, and database doors in locked areas are refused.",
+          },
+          {
+            icon: "shield",
+            title: "Keys stay with the endpoint and vault they were entered for",
+            detail:
+              "The Pi key is sealed together with the endpoint it was entered for and every request checks that binding at use, a machine with no real OS seal keeps the key in memory for the session, adapter secrets are stored per vault and binding, and the update check vets the entry electron-updater will actually download.",
+          },
+          {
+            icon: "wrench",
+            title: "Stores, journals and boards read their own writes intact",
+            detail:
+              "A scheduled run is recorded quiet only when its whole answer is the nothing-to-report fence, automation, signal-chain and pin-board writes serialise per store, chat journals trim a torn tail before appending, and the practices card no longer clobbers habit edits.",
+          },
+          {
+            icon: "wrench",
+            title: "Restore, map and markdown validators tightened",
+            detail:
+              "A books restore checks the export belongs to this area with unique ids, case-insensitive unique columns and file cells that name a stored asset; map commands validate at the engine and get_week guards its year; markdown image alt text is escaped once; and a manual-decision file whose name the path fence refuses is skipped and logged instead of taking the history down.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.12": {
     version: "0.4.12",
     date: "2026-12-21T00:00:00Z",

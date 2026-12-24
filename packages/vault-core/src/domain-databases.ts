@@ -11,7 +11,7 @@ import {
   vaultPaths,
 } from "./paths.ts";
 import { MIME_BY_EXT } from "./images.ts";
-import { assetExists, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
+import { assetExistsInArea, getAsset, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
 import {
   DATABASE_COLUMN_TYPES,
   DATABASE_SOT_MODES,
@@ -228,6 +228,13 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
   if (cached?.readWrite) return cached.readWrite;
   await assertPhysicalContainment(root, sqlitePath, "write");
   await assertNoSymlinkLeaf(sqlitePath);
+  // The cache was read before the awaits above, so a concurrent cold open may
+  // have finished while this one was waiting on the guards. Re-read it now,
+  // synchronously before the create: otherwise both would open a handle and
+  // the later `set` would drop the first from the pool, leaking its file lock
+  // on Windows (`EBUSY` on restore/delete).
+  const current = domainSqlites.get(sqlitePath);
+  if (current?.readWrite) return current.readWrite;
   const db = new DatabaseSync(sqlitePath);
   db.exec("PRAGMA journal_mode=WAL;");
   db.exec("PRAGMA synchronous=NORMAL;");
@@ -240,7 +247,7 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
     cells TEXT NOT NULL,
     PRIMARY KEY (database_id, id)
   );`);
-  domainSqlites.set(sqlitePath, { ...(cached ?? { readOnly: null }), readWrite: db });
+  domainSqlites.set(sqlitePath, { ...(current ?? cached ?? { readOnly: null }), readWrite: db });
   return db;
 }
 
@@ -266,9 +273,13 @@ export async function openDomainSqliteReadOnly(
   } catch {
     return null; // No book yet: the caller answers "nothing", never a new file.
   }
+  // Re-read after the awaits: a concurrent cold reader may have pooled a handle
+  // while this one waited (same race as `openDomainSqlite`).
+  const current = domainSqlites.get(sqlitePath);
+  if (current?.readOnly) return current.readOnly;
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   db.exec("PRAGMA busy_timeout=5000;");
-  domainSqlites.set(sqlitePath, { ...(cached ?? { readWrite: null }), readOnly: db });
+  domainSqlites.set(sqlitePath, { ...(current ?? cached ?? { readWrite: null }), readOnly: db });
   return db;
 }
 
@@ -730,7 +741,7 @@ export async function validateRowCells(
     const registry = await readRegistry(vaultPaths(root).domainRegistry(slug));
     const typed = validateCells(registry, dbId, slug, cells);
     if (!typed.ok) return typed;
-    return checkFileCellsExist(root, registry, dbId, cells);
+    return checkFileCellsExist(root, registry, slug, dbId, cells);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -748,6 +759,7 @@ export async function validateRowCells(
 export async function checkFileCellsExist(
   root: string,
   registry: DomainDatabaseRegistry,
+  slug: string,
   dbId: string,
   cells: Record<string, unknown>,
 ): Promise<Result<true>> {
@@ -760,8 +772,14 @@ export async function checkFileCellsExist(
     // cell could name an asset the store had never held.
     const id = parseAssetRef(cells[column.id]);
     if (!id) continue;
-    if (!(await assetExists(root, id))) {
-      return { ok: false, error: `Column ${column.name} names an asset that is not in the store` };
+    // The asset must belong to this area too: checking only that SOME id exists
+    // let a one-area agent probe and plant another area's `asset:<uuid>` into
+    // its own table, where the thumbnail door would serve it back.
+    if (!(await assetExistsInArea(root, id, slug))) {
+      return {
+        ok: false,
+        error: `Column ${column.name} names an asset that is not in the store`,
+      };
     }
   }
   return { ok: true, value: true };
@@ -1317,7 +1335,7 @@ export async function upsertRow(
     // Validate cells against registry
     const validation = validateCells(registry, dbId, slug, cells);
     if (!validation.ok) return validation;
-    const assetsCheck = await checkFileCellsExist(root, registry, dbId, cells);
+    const assetsCheck = await checkFileCellsExist(root, registry, slug, dbId, cells);
     if (!assetsCheck.ok) return assetsCheck;
 
     const id = input.id ?? randomUUID();
@@ -1378,7 +1396,7 @@ export async function insertRows(
       const normalised = await normaliseFinancePayeeCells(root, slug, dbId, row.cells);
       const validation = validateCells(registry, dbId, slug, normalised.cells);
       if (!validation.ok) return validation;
-      const assetsCheck = await checkFileCellsExist(root, registry, dbId, normalised.cells);
+      const assetsCheck = await checkFileCellsExist(root, registry, slug, dbId, normalised.cells);
       if (!assetsCheck.ok) return assetsCheck;
       for (const issue of normalised.issues) warnings.add(PAYEE_ISSUE_TEXT[issue]);
       normalisedRows.push({ id: row.id, cells: normalised.cells, normalised });
@@ -1483,7 +1501,7 @@ export async function insertMovedRows(
         }
         const validation = validateCells(registry, targetDbId, slug, row.cells);
         if (!validation.ok) return validation;
-        const assetsCheck = await checkFileCellsExist(root, registry, targetDbId, row.cells);
+        const assetsCheck = await checkFileCellsExist(root, registry, slug, targetDbId, row.cells);
         if (!assetsCheck.ok) return assetsCheck;
       }
     }
@@ -1733,6 +1751,13 @@ export async function readDatabaseFile(
   }
   const assetId = parseAssetRef(relPath);
   if (assetId) {
+    // The thumbnail door serves a database attachment only from an asset the
+    // table's own area holds; a raw `asset:<uuid>` naming another area's file
+    // is refused as missing.
+    const owned = await getAsset(root, assetId);
+    if (!owned.ok || !owned.value.areaSlugs.includes(slug)) {
+      return { ok: false, error: "Asset not found" };
+    }
     const asset = await readAsset(root, assetId);
     if (!asset.ok) return asset;
     if (!IMAGE_MIMES.has(asset.value.mime)) {

@@ -69,6 +69,29 @@ function canonicalBody(body: string): string {
   return trimmed === "" ? "" : `${trimmed}\n`;
 }
 
+/**
+ * First readable line of a note's markdown body, stripped of common markup and
+ * trimmed to a single-line preview for the journal companion.
+ */
+function excerptFromBody(body: string): string | undefined {
+  for (const rawLine of body.split(/\r?\n/)) {
+    const cleaned = rawLine
+      .trim()
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^>\s+/, "")
+      .replace(/^[-*+]\s+(?:\[[ xX]\]\s+)?/, "")
+      .replace(/^\d+\.\s+/, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`~]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleaned) {
+      return cleaned.length > 120 ? `${cleaned.slice(0, 119).trimEnd()}…` : cleaned;
+    }
+  }
+  return undefined;
+}
+
 /** Read one day's note. A date with no file is `Daily note not found`. */
 export async function getDailyNote(
   rootPath: string,
@@ -170,7 +193,11 @@ export async function listDailyNotes(
     const note = await getDailyNote(rootPath, date);
     index.push(
       note.ok
-        ? { date, updatedAt: note.value.updatedAt }
+        ? {
+            date,
+            updatedAt: note.value.updatedAt,
+            excerpt: excerptFromBody(note.value.bodyMarkdown),
+          }
         : { date, updatedAt: null, error: note.error },
     );
   }

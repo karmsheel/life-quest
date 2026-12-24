@@ -16,7 +16,7 @@ import {
   type Result,
   type ScenarioCompareReport,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { readRegistry, withRegistryLock } from "./domain-databases.ts";
 
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,17 +30,7 @@ export function round2(n: number): number {
 }
 
 async function checkKitInstalled(root: string): Promise<Result<true>> {
-  try {
-    const paths = vaultPaths(root);
-    const metaRaw = await (await import("node:fs/promises")).readFile(
-      paths.domainJson(FINANCE_DOMAIN_SLUG),
-      "utf8",
-    );
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: "Install the Finance kit first" };
-    }
-  } catch {
+  if (!(await isDomainLive(root, FINANCE_DOMAIN_SLUG))) {
     return { ok: false, error: "Install the Finance kit first" };
   }
   const registry = await readRegistry(

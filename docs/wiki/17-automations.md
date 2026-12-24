@@ -101,8 +101,9 @@ updatedAt, lastRunAt, lastRunStatus, lastRunSessionId, lastError }`.
   write materialises the file.
 - An explicit empty array is a vault whose operator deleted every automation, and it stays
   empty.
-- Every change is written atomically. A store that is not valid JSON, or holds an invalid
-  record, is reported rather than silently repaired.
+- Every change is written atomically and serialised per vault, so a scheduled run's
+  last-run update cannot overwrite an edit or lose a concurrent job. A store that is
+  not valid JSON, or holds an invalid record, is reported rather than silently repaired.
 
 ### Manual runs
 
@@ -131,10 +132,11 @@ updatedAt, lastRunAt, lastRunStatus, lastRunSessionId, lastError }`.
   answer into it, and the chat waits in the thread and chat list. The visible signal on the
   shelf is the row's **Last run** line.
 - A run that finds nothing reports nothing: the hidden instruction tells the agent to answer
-  with the `lifequest-nothing-to-report` fence, and the app then archives that chat and
-  records the run as **quiet**. The row reads "Last run … · Nothing to report" and no unread
-  chat is left behind; the visible prompt is your own text, unchanged. Any other answer —
-  including one with no fence — leaves the chat in the list as before.
+  with the `lifequest-nothing-to-report` fence and no other words, and the app then archives that
+  chat and records the run as **quiet** only when the answer is exactly that fence. The row
+  reads "Last run … · Nothing to report" and no unread chat is left behind; the visible prompt is
+  your own text, unchanged. Any other answer — including a report that quotes the fence — leaves
+  the chat in the list as before.
 - A schedule that is missing today's Daily Journal records a `skipped` run with "No Daily
   Journal for today." A run that cannot reach the companion records `failed` with its error;
   the row shows the error under the meta line, and the floor advances so a broken bridge does
@@ -171,7 +173,9 @@ updatedAt, lastRunAt, lastRunStatus, lastRunSessionId, lastError }`.
 - Names and prompts are length-limited by the engine, and an invalid hour or weekday is
   refused at save time with the editor's own error.
 - Pages in context are quoted as data. Text inside a Daily Journal note that reads like an
-  instruction is still not an instruction to the agent.
+  instruction is still not an instruction to the agent. Marker-shaped lines (including
+  after a bare `\r`) are defused, and a newline or control character in the automation's
+  name cannot break the hidden header.
 - Database writes are not automations. The settings that used to sit beside this feature are
   gone; what the companion does when it adds a database or row is described in
   [Data and databases](./19-data-and-databases.md).
