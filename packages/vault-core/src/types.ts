@@ -1017,10 +1017,11 @@ export type DailyNote = {
   bodyMarkdown: string;
 };
 
-/** An index row: the date a note exists for, and when it was last written. */
+/** An index row: the date a note exists for, when it was last written, and a brief prose excerpt. */
 export type DailyNoteIndexEntry = {
   date: string;
   updatedAt: string | null;
+  excerpt?: string;
   error?: string;
 };
 

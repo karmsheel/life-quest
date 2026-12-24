@@ -51,7 +51,7 @@ const SIZE = { width: 1280, height: 900 };
 /** The wings the rail must carry, in order — the rename's whole point. */
 const WING_TABS = ["Home", "Define", "Plan", "Act", "Review"];
 /** The wing rails, as the operator sees them. */
-const HOME_RAIL = ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"];
+const HOME_RAIL = ["Dashboard", "Databases", "Pages", "Library", "Agents", "Skills"];
 const DEFINE_RAIL = ["Dream", "Vision", "Ideal State"];
 /** Dream keeps three of the four doctrine cards; Vision carries the fourth. */
 const DREAM_CARDS = ["Beliefs & Premise", "Purpose", "Strategy (How)"];
@@ -104,15 +104,27 @@ const SAMPLE = `(() => {
         .join("\\n\\n")
         .trim()
     : null;
+  const pageBox = page ? page.querySelector('[data-testid="shell-page"] > *') : null;
   return {
     route: window.defineWingRoute ?? null,
     tabs,
     activeTab: (tabs.find((t) => t.selected) ?? {}).label ?? null,
     rail: links(document.querySelector('[data-nav-group="wing"]')),
+    libraryOpen:
+      document
+        .querySelector('[data-nav-group-row="images"]')
+        ?.getAttribute("data-group-open") ?? null,
+    libraryChildren: Array.from(
+      document.querySelectorAll('[data-nav-group-row="images"] [data-subpage]'),
+    ).map((a) => ({
+      label: text(a.querySelector(".nav-rail__label")),
+      href: a.getAttribute("href"),
+      active: a.classList.contains("nav-rail__link--active"),
+    })),
     pinned: links(document.querySelector('[data-nav-group="governance"]')),
     pinnedBottom: links(document.querySelector('[data-nav-group="footer"]')),
     pageHeading: text(page && page.querySelector("h1")),
-    pageRootClass: page && page.firstElementChild ? page.firstElementChild.className : null,
+    pageRootClass: pageBox ? pageBox.className : null,
     groups,
     editorTitle: text(document.querySelector(".doc-editor__title")),
     editorValue,
@@ -319,14 +331,14 @@ async function main() {
     const wingLabels = (links) =>
       links.map((l) => l.label).filter((label) => label !== "Daily Journal");
     check(
-      "the Home rail carries Documents, after Pages",
+      "the Home rail carries Library, after Pages",
       same(wingLabels(home.rail), HOME_RAIL),
       `rail ${JSON.stringify(wingLabels(home.rail))}`,
     );
     check(
-      "Documents points at /documents from the Home rail",
-      home.rail.find((l) => l.label === "Documents")?.href === "/documents",
-      `href ${home.rail.find((l) => l.label === "Documents")?.href}`,
+      "Library points at /library from the Home rail",
+      home.rail.find((l) => l.label === "Library")?.href === "/library",
+      `href ${home.rail.find((l) => l.label === "Library")?.href}`,
     );
     check(
       "the governed shelf and the Log are untouched",
@@ -492,10 +504,47 @@ async function main() {
       `route ${backOnVision.route}, h1 ${backOnVision.pageHeading}`,
     );
 
-    // 5 — Documents, now a Home page.
+    // 5 — Library, and the Documents page nested under it.
     check("Home tab clicked", await wingTab("Home"), "no Home tab in the rail switcher");
     await waitFor(`window.defineWingRoute === "/home"`, "the Home wing");
-    check("Documents rail row clicked", await railLink("Documents"), "no Documents row in the Home rail");
+    check(
+      "Library group fold clicked",
+      await run(`(() => {
+        const btn = document.querySelector('[data-nav-group-row="images"] .nav-rail__group-toggle');
+        if (!btn) return false;
+        btn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, view: window }));
+        return true;
+      })()`),
+      "no Library group fold in the Home rail",
+    );
+    await waitFor(
+      `document.querySelector('[data-nav-group-row="images"]')?.getAttribute("data-group-open") === "true"`,
+      "the Library group opens",
+    );
+    const library = await sample();
+    check(
+      "the Library group opened on the rail",
+      library.libraryOpen === "true",
+      `data-group-open ${library.libraryOpen}`,
+    );
+    check(
+      "the Library group lists Documents, Daily Journal and About Me",
+      same(
+        library.libraryChildren.map((c) => c.label),
+        ["Documents", "Daily Journal", "About Me"],
+      ),
+      `children ${JSON.stringify(library.libraryChildren.map((c) => c.label))}`,
+    );
+    check(
+      "Documents points at /documents under Library",
+      library.libraryChildren.find((c) => c.label === "Documents")?.href === "/documents",
+      `href ${library.libraryChildren.find((c) => c.label === "Documents")?.href}`,
+    );
+    check(
+      "Documents rail row clicked",
+      await clickIn(".nav-rail__link--sub", "Documents"),
+      "no Documents sub-page row under Library",
+    );
     await waitFor(
       `document.querySelector(".documents-page h1") !== null`,
       "the Documents page",
@@ -513,7 +562,7 @@ async function main() {
       `h1 ${documents.documentsHeading}, composer ${documents.documentsComposer}`,
     );
     check(
-      "the Home rail still carries Documents",
+      "the Home rail still carries the Library section",
       same(documents.rail.map((l) => l.label), HOME_RAIL),
       `rail ${JSON.stringify(documents.rail.map((l) => l.label))}`,
     );
