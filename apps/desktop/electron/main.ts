@@ -1837,7 +1837,9 @@ function registerIpcHandlers() {
       vault.imagesUpdate(id, patch),
   );
   ipcMain.handle("images:delete", (_e, id: string) => vault.imagesDelete(id));
-  ipcMain.handle("images:boardGet", () => vault.imagesBoardGet());
+  ipcMain.handle("images:boardGet", (_e, domainSlug?: string | null) =>
+    vault.imagesBoardGet(domainSlug),
+  );
   ipcMain.handle(
     "images:boardSave",
     (_e, input: Parameters<typeof vault.imagesBoardSave>[0]) =>

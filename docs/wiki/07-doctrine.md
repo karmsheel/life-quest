@@ -87,6 +87,13 @@ base area, is a group like any other in the indexes.
    editor at `/vision/:slug/what`. Below the doctrine card, the same page
    carries the **Vision board** — a block document of text, headings, bullets
    and pictures, edited in place — which is a vision document, not doctrine.
+   The board follows the **area lens**: on **Life** it is the vault-level board,
+   and on an area lens it is that area's own board, titled **<Area> Vision
+   board**. Use the **Canvas** / **Document** switch in the board's header to
+   choose a visual multi-column mood board or a linear document. In **Canvas**
+   each non-heading tile carries an **Expand tile** / **Compact tile** control
+   that toggles its span between one and two columns; headings always run the
+   full width.
 9. If a vault has no unlocked area at all, either index says **No live areas
    yet.**
 
@@ -283,11 +290,19 @@ own evolution record rather than only the latest text.
 - **Strategy (How) has two doors but one file.** Editing it from Dream and from
   Blueprints edits `domains/<slug>/how.md`; there is no second Strategy
   document.
-- **The Vision board is not doctrine.** It is a block document at
-  `assets/board.json`, drawn below the doctrine card on the Vision page, with
-  its own picture blocks and autosave; the doctrine document beside it is still
-  the area's formal vision. A vault from before the asset consolidation is read
-  from the legacy `images/board.json` until its migration moves it.
+- **The Vision board is not doctrine.** It is a block document: the Life lens
+  edits `assets/board.json`, and an area lens edits
+  `domains/<slug>/vision-board.json`. It is drawn below the doctrine cards on
+  the Vision page, with its own picture blocks, layout (`canvas` or `document`),
+  per-tile `span` (`1` or `2`) and autosave; the doctrine document beside it is
+  still the area's formal vision. The area lens decides which board you are
+  editing, and a locked or archived area's board is neither read nor written. A
+  vault from before the asset consolidation is read from the legacy
+  `images/board.json` until its migration moves it. Pictures dropped on an area
+  board are filed under that area in the Library, and an asset cited by an area
+  board refuses deletion until its block is removed. The `get_vision_board` tool
+  accepts an optional `domainSlug` (`"life"` or omitted for the Life board, a
+  live area slug for an area board) and answers the layout and blocks.
 - **A locked document does not freeze the companion's view.** Agents can still
   read it with `get_doctrine`; only writing is gated.
 - **Proposals are compared, not merged.** The Decisions card shows the current

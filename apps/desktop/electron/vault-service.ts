@@ -2678,13 +2678,17 @@ export async function imagesDelete(id: string): Promise<Result<{ id: string }>> 
 }
 
 /** The one vision document beside the library. Missing reads as empty. */
-export async function imagesBoardGet(): Promise<Result<VisionBoard>> {
-  return withVaultRead((root) => getAssetBoard(root));
+export async function imagesBoardGet(
+  domainSlug?: string | null,
+): Promise<Result<VisionBoard>> {
+  return withVaultRead((root) => getAssetBoard(root, domainSlug));
 }
 
-/** Replace the vision document's blocks. */
+/** Replace the vision document's blocks and layout. */
 export async function imagesBoardSave(input: {
   blocks: unknown;
+  layout?: unknown;
+  domainSlug?: string | null;
 }): Promise<Result<VisionBoard>> {
   return withVault((root) => saveAssetBoard(root, input));
 }

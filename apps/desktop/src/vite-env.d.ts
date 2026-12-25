@@ -65,6 +65,7 @@ import type {
   VaultImage,
   VisionBoard,
   VisionBoardBlock,
+  VisionBoardLayout,
   PeriodPack,
   Pin,
   PinBoardRead,
@@ -1181,9 +1182,11 @@ type LifequestApi = {
     patch: ImageUpdatePatch,
   ) => Promise<Result<VaultImage>>;
   imagesDelete: (id: string) => Promise<Result<{ id: string }>>;
-  imagesBoardGet: () => Promise<Result<VisionBoard>>;
+  imagesBoardGet: (domainSlug?: string | null) => Promise<Result<VisionBoard>>;
   imagesBoardSave: (input: {
     blocks: VisionBoardBlock[];
+    layout?: VisionBoardLayout;
+    domainSlug?: string | null;
   }) => Promise<Result<VisionBoard>>;
   /**
    * The Library: the unified asset store. Every file the vault keeps — a

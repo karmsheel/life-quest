@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { Asset, VisionBoardBlock } from "@lifequest/vault-core";
+import type { Asset, VisionBoardBlock, VisionBoardLayout } from "@lifequest/vault-core";
 import { newBlockId } from "./block-id.ts";
 import { looksLikeImage } from "./image-files.ts";
 
@@ -30,6 +30,9 @@ export type VisionBoardEditorProps = {
   /** One line under the heading, naming where pictures come from. */
   lead?: string;
   blocks: VisionBoardBlock[];
+  /** How the board is drawn: a visual multi-column canvas or a linear document. */
+  layout?: VisionBoardLayout;
+  onLayoutChange?: (next: VisionBoardLayout) => void;
   /** The library's pictures, for image blocks and the picture picker. */
   images: Asset[];
   /** asset id → blob URL; a block whose picture has none is drawn as missing. */
@@ -92,6 +95,8 @@ export function VisionBoardEditor({
   title = "The vision",
   lead = "Write it as blocks. Add pictures from the library beside this document, drop one in, or paste one into a text block.",
   blocks,
+  layout = "canvas",
+  onLayoutChange,
   images,
   urls,
   missingImages,
@@ -166,6 +171,13 @@ export function VisionBoardEditor({
     },
     [commit],
   );
+
+  function toggleSpan(block: VisionBoardBlock) {
+    const span = block.span === 2 ? 1 : 2;
+    if (block.kind === "text" || block.kind === "bullets" || block.kind === "image") {
+      replaceBlock(block.id, { ...block, span });
+    }
+  }
 
   function insertAfter(id: string, block: VisionBoardBlock) {
     const current = blocksRef.current;
@@ -364,8 +376,19 @@ export function VisionBoardEditor({
   function renderBlock(block: VisionBoardBlock, index: number) {
     const first = index === 0;
     const last = index === blocks.length - 1;
+    const spanToggle =
+      layout === "canvas" && block.kind !== "heading" ? (
+        <BlockButton
+          label={block.span === 2 ? "Compact tile" : "Expand tile"}
+          onClick={() => toggleSpan(block)}
+          testId="block-toggle-span"
+        >
+          {block.span === 2 ? "↔" : "⇔"}
+        </BlockButton>
+      ) : null;
     const controls = (
       <div className="vblock__controls" aria-label="Block controls">
+        {spanToggle}
         <BlockButton
           label="Move block up"
           onClick={() => moveBlock(block.id, -1)}
@@ -398,6 +421,7 @@ export function VisionBoardEditor({
           key={block.id}
           className="vblock"
           data-kind="heading"
+          data-span={block.span ?? 1}
           data-testid={`vblock-${block.id}`}
           ref={(el) => {
             blockRefs.current.set(block.id, el);
@@ -426,6 +450,7 @@ export function VisionBoardEditor({
           key={block.id}
           className="vblock"
           data-kind="text"
+          data-span={block.span ?? 1}
           data-testid={`vblock-${block.id}`}
           ref={(el) => {
             blockRefs.current.set(block.id, el);
@@ -455,6 +480,7 @@ export function VisionBoardEditor({
           key={block.id}
           className="vblock"
           data-kind="bullets"
+          data-span={block.span ?? 1}
           data-testid={`vblock-${block.id}`}
           ref={(el) => {
             blockRefs.current.set(block.id, el);
@@ -501,6 +527,7 @@ export function VisionBoardEditor({
         key={block.id}
         className="vblock"
         data-kind="image"
+        data-span={block.span ?? 1}
         data-testid={`vblock-${block.id}`}
       >
         {controls}
@@ -546,15 +573,42 @@ export function VisionBoardEditor({
       onDrop={onDrop}
     >
       <header className="vision-board__header">
-        <div className="vision-board__heading">
-          <h2 id="vision-board-heading">{title}</h2>
-          <span
-            className="vision-board__status"
-            data-testid="vision-board-status"
-            data-status={status}
+        <div className="vision-board__head-row">
+          <div className="vision-board__heading">
+            <h2 id="vision-board-heading">{title}</h2>
+            <span
+              className="vision-board__status"
+              data-testid="vision-board-status"
+              data-status={status}
+            >
+              {statusLabel}
+            </span>
+          </div>
+          <div
+            className="vision-board__mode-switch"
+            role="group"
+            aria-label="Board layout"
+            data-testid="vision-board-layout"
           >
-            {statusLabel}
-          </span>
+            <button
+              type="button"
+              className="vision-board__mode-btn"
+              aria-pressed={layout === "canvas"}
+              data-testid="vision-board-mode-canvas"
+              onClick={() => onLayoutChange?.("canvas")}
+            >
+              Canvas
+            </button>
+            <button
+              type="button"
+              className="vision-board__mode-btn"
+              aria-pressed={layout === "document"}
+              data-testid="vision-board-mode-document"
+              onClick={() => onLayoutChange?.("document")}
+            >
+              Document
+            </button>
+          </div>
         </div>
         <p className="vision-board__lead">{lead}</p>
       </header>
@@ -564,7 +618,13 @@ export function VisionBoardEditor({
           The document is empty. Start with a text block, or add a picture.
         </p>
       ) : (
-        <div className="vision-board__blocks">
+        <div
+          className={
+            layout === "canvas"
+              ? "vision-board__blocks vision-board__blocks--canvas"
+              : "vision-board__blocks"
+          }
+        >
           {blocks.map((block, index) => renderBlock(block, index))}
         </div>
       )}

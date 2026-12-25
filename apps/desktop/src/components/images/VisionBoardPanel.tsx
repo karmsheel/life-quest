@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Asset, VisionBoardBlock } from "@lifequest/vault-core";
+import type { Asset, VisionBoardBlock, VisionBoardLayout } from "@lifequest/vault-core";
 import { VisionBoardEditor, type BoardStatus } from "./VisionBoardEditor";
 import { looksLikeImage, prepareImageFile } from "./image-files";
 import { useAssetUrls } from "@/components/library/useAssetUrls";
+import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { api } from "@/lib/ipc";
+import { useVault } from "@/state/VaultProvider";
 
 /** How long the page waits after the last change before it writes the document. */
 const AUTOSAVE_DELAY_MS = 700;
@@ -11,6 +13,11 @@ const AUTOSAVE_DELAY_MS = 700;
 /**
  * The vision board: the one long document written in blocks, on the Vision
  * page under Define.
+ *
+ * The board is scoped to the active area lens: the Life lens edits the
+ * vault-level board (`assets/board.json`), and an area lens edits that area's
+ * own board (`domains/<slug>/vision-board.json`). Pictures dropped on an area
+ * board are filed under that area in the Library.
  *
  * The pictures themselves live in the Images library; this panel only names
  * them by id. So the document keeps its place when a picture is removed from
@@ -24,8 +31,18 @@ const AUTOSAVE_DELAY_MS = 700;
  * through the same library call the Images page uses, then inserted as a block.
  */
 export function VisionBoardPanel() {
+  const { snapshot } = useVault();
+  const lens = useDomainLens();
+  const boardScopeSlug = lens.kind === "domain" ? lens.slug : null;
+  const areaName =
+    lens.kind === "domain"
+      ? (snapshot?.domains.find((domain) => domain.slug === lens.slug)?.meta.name ?? lens.slug)
+      : null;
+  const title = areaName ? `${areaName} Vision board` : "Vision board";
+
   const [images, setImages] = useState<Asset[] | null>(null);
   const [blocks, setBlocks] = useState<VisionBoardBlock[]>([]);
+  const [layout, setLayout] = useState<VisionBoardLayout>("canvas");
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<BoardStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -34,19 +51,50 @@ export function VisionBoardPanel() {
   imagesRef.current = images;
   const blocksRef = useRef<VisionBoardBlock[]>([]);
   blocksRef.current = blocks;
+  const layoutRef = useRef<VisionBoardLayout>("canvas");
+  layoutRef.current = layout;
+  const scopeRef = useRef<string | null | undefined>(undefined);
   const dirty = useRef(false);
   const saveTimer = useRef<number | null>(null);
 
   const { urls, missing } = useAssetUrls(images);
 
-  // ── load the pictures and the document once ───────────────────────────────
+  // ── load the pictures and the board for the active area lens ──────────────
   useEffect(() => {
     let cancelled = false;
+    const previousScope = scopeRef.current;
+    const scopeChanged = previousScope !== undefined && previousScope !== boardScopeSlug;
+
+    // Leaving one area's board for another (or Life): flush the draft we were
+    // about to save under the scope it belongs to before reading the next one.
+    if (scopeChanged) {
+      if (saveTimer.current !== null) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      if (dirty.current) {
+        void api()
+          .imagesBoardSave({
+            blocks: blocksRef.current,
+            layout: layoutRef.current,
+            domainSlug: previousScope ?? null,
+          })
+          .catch(() => undefined);
+      }
+      dirty.current = false;
+      setBlocks([]);
+      blocksRef.current = [];
+      setLayout("canvas");
+      layoutRef.current = "canvas";
+      setLoaded(false);
+    }
+    scopeRef.current = boardScopeSlug;
+
     void (async () => {
       try {
         const [library, board] = await Promise.all([
           api().assetsList({ kind: "image" }),
-          api().imagesBoardGet(),
+          api().imagesBoardGet(boardScopeSlug),
         ]);
         if (cancelled) return;
         if (library.ok) {
@@ -57,6 +105,11 @@ export function VisionBoardPanel() {
         }
         if (board.ok) {
           setBlocks(board.value.blocks);
+          blocksRef.current = board.value.blocks;
+          const nextLayout = board.value.layout ?? "canvas";
+          setLayout(nextLayout);
+          layoutRef.current = nextLayout;
+          dirty.current = false;
           setStatus("saved");
         } else {
           setStatus("error");
@@ -76,28 +129,41 @@ export function VisionBoardPanel() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [boardScopeSlug]);
 
   // ── autosave ──────────────────────────────────────────────────────────────
-  const writeBoard = useCallback(async (next: VisionBoardBlock[]) => {
-    setStatus("saving");
-    try {
-      const result = await api().imagesBoardSave({ blocks: next });
-      if (!result.ok) {
+  const writeBoard = useCallback(
+    async (
+      next: VisionBoardBlock[],
+      scope: string | null = scopeRef.current ?? null,
+      boardLayout: VisionBoardLayout = layoutRef.current,
+    ) => {
+      setStatus("saving");
+      try {
+        const result = await api().imagesBoardSave({
+          blocks: next,
+          layout: boardLayout,
+          domainSlug: scope,
+        });
+        if (scopeRef.current !== scope) return;
+        if (!result.ok) {
+          setStatus("error");
+          setError(result.error);
+          return;
+        }
+        dirty.current = false;
+        setStatus("saved");
+        setError(null);
+      } catch (e) {
+        if (scopeRef.current !== scope) return;
         setStatus("error");
-        setError(result.error);
-        return;
+        setError(
+          e instanceof Error ? e.message : "The vision board was not saved",
+        );
       }
-      dirty.current = false;
-      setStatus("saved");
-      setError(null);
-    } catch (e) {
-      setStatus("error");
-      setError(
-        e instanceof Error ? e.message : "The vision board was not saved",
-      );
-    }
-  }, []);
+    },
+    [],
+  );
 
   const commitBlocks = useCallback(
     (next: VisionBoardBlock[]) => {
@@ -108,10 +174,20 @@ export function VisionBoardPanel() {
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => {
         saveTimer.current = null;
-        void writeBoard(blocksRef.current);
+        void writeBoard(blocksRef.current, scopeRef.current ?? null, layoutRef.current);
       }, AUTOSAVE_DELAY_MS);
     },
     [writeBoard],
+  );
+
+  const changeLayout = useCallback(
+    (next: VisionBoardLayout) => {
+      if (next === layoutRef.current) return;
+      setLayout(next);
+      layoutRef.current = next;
+      commitBlocks(blocksRef.current);
+    },
+    [commitBlocks],
   );
 
   // A page that is left with a write still on the clock saves it rather than
@@ -121,7 +197,11 @@ export function VisionBoardPanel() {
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
       if (dirty.current) {
         void api()
-          .imagesBoardSave({ blocks: blocksRef.current })
+          .imagesBoardSave({
+            blocks: blocksRef.current,
+            layout: layoutRef.current,
+            domainSlug: scopeRef.current ?? null,
+          })
           .catch(() => undefined);
       }
     };
@@ -137,47 +217,51 @@ export function VisionBoardPanel() {
       event.preventDefault();
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
-      void writeBoard(blocksRef.current);
+      void writeBoard(blocksRef.current, scopeRef.current ?? null, layoutRef.current);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [loaded, writeBoard]);
 
   /** Pictures dropped or pasted into the document go into the library first. */
-  const uploadFiles = useCallback(async (files: File[]): Promise<Asset[]> => {
-    const list = files.filter(looksLikeImage);
-    if (list.length === 0) return [];
-    const saved: Asset[] = [];
-    let lastError: string | null = null;
-    for (const file of list) {
-      try {
-        const prepared = await prepareImageFile(file);
-        const result = await api().assetsSave({
-          bytes: prepared.bytes,
-          mime: prepared.mime,
-          name: prepared.name,
-          width: prepared.width,
-          height: prepared.height,
-        });
-        if (!result.ok) {
-          lastError = result.error;
-          continue;
+  const uploadFiles = useCallback(
+    async (files: File[]): Promise<Asset[]> => {
+      const list = files.filter(looksLikeImage);
+      if (list.length === 0) return [];
+      const saved: Asset[] = [];
+      let lastError: string | null = null;
+      for (const file of list) {
+        try {
+          const prepared = await prepareImageFile(file);
+          const result = await api().assetsSave({
+            bytes: prepared.bytes,
+            mime: prepared.mime,
+            name: prepared.name,
+            width: prepared.width,
+            height: prepared.height,
+            areaSlugs: boardScopeSlug ? [boardScopeSlug] : [],
+          });
+          if (!result.ok) {
+            lastError = result.error;
+            continue;
+          }
+          saved.push(result.value);
+        } catch (e) {
+          lastError =
+            e instanceof Error
+              ? e.message
+              : "That picture could not be added to the library";
         }
-        saved.push(result.value);
-      } catch (e) {
-        lastError =
-          e instanceof Error
-            ? e.message
-            : "That picture could not be added to the library";
       }
-    }
-    if (saved.length > 0) {
-      setImages((prev) => [...(prev ?? []), ...saved]);
-      setError(null);
-    }
-    if (lastError) setError(lastError);
-    return saved;
-  }, []);
+      if (saved.length > 0) {
+        setImages((prev) => [...(prev ?? []), ...saved]);
+        setError(null);
+      }
+      if (lastError) setError(lastError);
+      return saved;
+    },
+    [boardScopeSlug],
+  );
 
   return (
     <div className="vision-board-panel" data-testid="vision-board-panel">
@@ -192,9 +276,11 @@ export function VisionBoardPanel() {
       ) : null}
       {loaded ? (
         <VisionBoardEditor
-          title="Vision board"
+          title={title}
           lead="Write the vision as blocks. Pictures come from the Images library — add one with Picture, or drop one straight into the document."
           blocks={blocks}
+          layout={layout}
+          onLayoutChange={changeLayout}
           images={images ?? []}
           urls={urls}
           missingImages={missing}
@@ -204,7 +290,7 @@ export function VisionBoardPanel() {
         />
       ) : (
         <section className="vision-board" data-testid="vision-board-loading">
-          <h2>Vision board</h2>
+          <h2>{title}</h2>
           <p className="vision-board__empty">Loading the vision board…</p>
         </section>
       )}
