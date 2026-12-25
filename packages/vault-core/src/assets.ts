@@ -42,7 +42,7 @@ import {
   assertPhysicalContainment,
   vaultPaths,
 } from "./paths.ts";
-import { DOCUMENT_KINDS, IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
+import { BASE_AREA_SLUG, DOCUMENT_KINDS, IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
 import type {
   Asset,
   AssetFilter,
@@ -53,6 +53,7 @@ import type {
   Result,
   VisionBoard,
   VisionBoardBlock,
+  VisionBoardLayout,
 } from "./types.ts";
 
 /** The unified ceiling, matching the database file door's 25 MB. */
@@ -126,7 +127,12 @@ export type SniffedAsset = {
 };
 
 type IndexFile = { version: 1; assets: Asset[] };
-type BoardFile = { version: 1; blocks: VisionBoardBlock[]; updatedAt: string };
+type BoardFile = {
+  version: 1;
+  blocks: VisionBoardBlock[];
+  layout?: VisionBoardLayout;
+  updatedAt: string;
+};
 
 const BOARD_MAX_BLOCKS = 1000;
 const BOARD_TEXT_MAX = 20_000;
@@ -428,15 +434,23 @@ function withAssetLibraryLock<T>(rootPath: string, work: () => Promise<T>): Prom
 }
 
 /**
- * One vision-board write at a time.
+ * One vision-board write at a time, per board file.
  *
  * The board is a whole-document replace, and the page autosaves on a timer,
  * on Ctrl/Cmd+S and on unmount. Two saves in flight together race: the older
  * one can land after the newer and silently revert the last edits. Serialising
- * keeps them in call order so the newest document is the one on disk.
+ * keeps them in call order so the newest document is the one on disk. Keyed by
+ * the resolved board path so each area's own board writes independently.
  */
-function withAssetBoardLock<T>(rootPath: string, work: () => Promise<T>): Promise<T> {
-  return withFileLock(`${fileLockKey(rootPath)}\u0000assets-board`, work);
+function withAssetBoardLock<T>(
+  rootPath: string,
+  boardPath: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  return withFileLock(
+    `${fileLockKey(rootPath)}\u0000vision-board\u0000${path.resolve(boardPath)}`,
+    work,
+  );
 }
 
 /** Optional policy for one save; omitted by the operator's own doors. */
@@ -1230,13 +1244,21 @@ async function assetReference(rootPath: string, id: string): Promise<string | nu
     }
   }
 
-  // 2. The vision board.
-  const board = await getAssetBoard(rootPath);
-  if (board.ok) {
+  // 2. The vision boards: the Life board and every live area's own board.
+  const boards: Array<{ label: string; slug: string | null }> = [
+    { label: "the vision board", slug: null },
+  ];
+  for (const slug of [...(await liveAreaSlugs(rootPath))].sort()) {
+    if (slug === BASE_AREA_SLUG) continue;
+    boards.push({ label: `the ${slug} vision board`, slug });
+  }
+  for (const entry of boards) {
+    const board = await getAssetBoard(rootPath, entry.slug);
+    if (!board.ok) continue;
     const block = board.value.blocks.find(
-      (entry) => entry.kind === "image" && entry.imageId === id,
+      (candidate) => candidate.kind === "image" && candidate.imageId === id.toLowerCase(),
     );
-    if (block) return "the vision board";
+    if (block) return entry.label;
   }
 
   // 3. A signal-chain record.
@@ -1343,8 +1365,63 @@ export async function deleteAsset(
 // `images/board.json` is read from there until the migration moves it, so the
 // Vision page works across the cutover with no operator step.
 
+/** `"life"`, `""`, null or undefined all name the vault-level Life board. */
+function normalizeBoardScope(domainSlug: string | null | undefined): string | null {
+  if (typeof domainSlug !== "string") return null;
+  const slug = domainSlug.trim();
+  if (!slug || slug === BASE_AREA_SLUG) return null;
+  return slug;
+}
+
+function validateLayout(raw: unknown): Result<VisionBoardLayout | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === "canvas" || raw === "document") return { ok: true, value: raw };
+  return { ok: false, error: "The vision board layout must be canvas or document" };
+}
+
+function validateSpan(raw: unknown): Result<1 | 2 | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === 1 || raw === 2) return { ok: true, value: raw };
+  return { ok: false, error: "A block span must be 1 or 2" };
+}
+
+function parseBoardFile(raw: string): Result<BoardFile> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch (e) {
+    return { ok: false, error: `Could not read the vision document: ${message(e)}` };
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return { ok: false, error: "The vision document is malformed" };
+  }
+  const file = parsed as BoardFile;
+  const checked = validateBlocks(file.blocks);
+  if (!checked.ok) {
+    return { ok: false, error: `The vision document is malformed: ${checked.error}` };
+  }
+  const layout = validateLayout(file.layout);
+  if (!layout.ok) {
+    return { ok: false, error: `The vision document is malformed: ${layout.error}` };
+  }
+  return {
+    ok: true,
+    value: {
+      version: 1,
+      blocks: checked.value,
+      layout: layout.value ?? "canvas",
+      updatedAt:
+        typeof file.updatedAt === "string" && file.updatedAt
+          ? file.updatedAt
+          : new Date(0).toISOString(),
+    },
+  };
+}
+
 async function readBoardFile(rootPath: string): Promise<Result<BoardFile>> {
   const paths = vaultPaths(rootPath);
+  // The Life board falls back to the pre-consolidation `images/board.json`
+  // until the migration moves it.
   for (const candidate of [paths.assetsBoardJson, paths.imagesBoardJson]) {
     let raw: string;
     try {
@@ -1355,61 +1432,123 @@ async function readBoardFile(rootPath: string): Promise<Result<BoardFile>> {
       if (isMissing(e)) continue;
       return { ok: false, error: `Could not read the vision document: ${message(e)}` };
     }
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (!parsed || typeof parsed !== "object") {
-        return { ok: false, error: "The vision document is malformed" };
-      }
-      const file = parsed as BoardFile;
-      const checked = validateBlocks(file.blocks);
-      if (!checked.ok) {
-        return { ok: false, error: `The vision document is malformed: ${checked.error}` };
-      }
-      return {
-        ok: true,
-        value: {
-          version: 1,
-          blocks: checked.value,
-          updatedAt:
-            typeof file.updatedAt === "string" && file.updatedAt
-              ? file.updatedAt
-              : new Date(0).toISOString(),
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `Could not read the vision document: ${message(e)}` };
-    }
+    return parseBoardFile(raw);
   }
   return {
     ok: true,
-    value: { version: 1, blocks: [], updatedAt: new Date(0).toISOString() },
+    value: { version: 1, blocks: [], layout: "canvas", updatedAt: new Date(0).toISOString() },
   };
 }
 
-/** The vision document. A vault that has never saved one reads as empty. */
-export async function getAssetBoard(rootPath: string): Promise<Result<VisionBoard>> {
-  const file = await readBoardFile(rootPath);
-  if (!file.ok) return file;
-  return { ok: true, value: { blocks: file.value.blocks, updatedAt: file.value.updatedAt } };
+/**
+ * Read one area's own board at `domains/<slug>/vision-board.json`. Fails closed
+ * on a locked, archived or invalid area; a missing file reads as an empty
+ * canvas board.
+ */
+async function readAreaBoardFile(
+  rootPath: string,
+  boardPath: string,
+): Promise<Result<BoardFile>> {
+  return withAssetBoardLock(rootPath, boardPath, async () => {
+    try {
+      await assertPhysicalContainment(rootPath, boardPath, "read");
+      await assertNoSymlinkLeaf(boardPath);
+      let raw: string;
+      try {
+        raw = await fs.readFile(boardPath, "utf8");
+      } catch (e) {
+        if (isMissing(e)) {
+          return {
+            ok: true as const,
+            value: {
+              version: 1,
+              blocks: [],
+              layout: "canvas",
+              updatedAt: new Date(0).toISOString(),
+            },
+          };
+        }
+        throw e;
+      }
+      return parseBoardFile(raw);
+    } catch (e) {
+      return { ok: false, error: `Could not read the vision document: ${message(e)}` };
+    }
+  });
 }
 
-/** Replace the vision document. The whole block list is the write. */
+/**
+ * The vision document. With no `domainSlug` (or `null`, `""`, or `"life"`) it
+ * is the vault-level Life board at `assets/board.json`. With a live area slug
+ * it is that area's own board at `domains/<slug>/vision-board.json`. A board
+ * that has never been saved reads as empty.
+ */
+export async function getAssetBoard(
+  rootPath: string,
+  domainSlug?: string | null,
+): Promise<Result<VisionBoard>> {
+  const scope = normalizeBoardScope(domainSlug);
+  if (scope === null) {
+    const file = await readBoardFile(rootPath);
+    if (!file.ok) return file;
+    return {
+      ok: true,
+      value: {
+        blocks: file.value.blocks,
+        layout: file.value.layout ?? "canvas",
+        updatedAt: file.value.updatedAt,
+      },
+    };
+  }
+  const area = await openLiveDomain(rootPath, scope);
+  if (!area.ok) return { ok: false, error: area.error };
+  const file = await readAreaBoardFile(rootPath, area.value.paths.visionBoardJson);
+  if (!file.ok) return file;
+  return {
+    ok: true,
+    value: {
+      blocks: file.value.blocks,
+      layout: file.value.layout ?? "canvas",
+      updatedAt: file.value.updatedAt,
+    },
+  };
+}
+
+/** Replace the vision document. The whole block list and layout are the write. */
 export async function saveAssetBoard(
   rootPath: string,
-  input: { blocks: unknown },
+  input: { blocks: unknown; layout?: unknown; domainSlug?: string | null },
 ): Promise<Result<VisionBoard>> {
   const checked = validateBlocks(input?.blocks);
   if (!checked.ok) return checked;
-  return withAssetBoardLock(rootPath, async () => {
+  const layoutChecked = validateLayout(input?.layout);
+  if (!layoutChecked.ok) return layoutChecked;
+  const layout = layoutChecked.value ?? "canvas";
+  const scope = normalizeBoardScope(input?.domainSlug);
+  let boardPath: string;
+  if (scope === null) {
+    boardPath = vaultPaths(rootPath).assetsBoardJson;
+  } else {
+    const area = await openLiveDomain(rootPath, scope);
+    if (!area.ok) return { ok: false, error: area.error };
+    boardPath = area.value.paths.visionBoardJson;
+  }
+  return withAssetBoardLock(rootPath, boardPath, async () => {
     try {
-      const paths = vaultPaths(rootPath);
-      await assertPhysicalContainment(rootPath, paths.assetsBoardJson, "write");
+      await assertPhysicalContainment(rootPath, boardPath, "write");
+      await assertNoSymlinkLeaf(boardPath);
       const value: VisionBoard = {
         blocks: checked.value,
+        layout,
         updatedAt: new Date().toISOString(),
       };
-      const body: BoardFile = { version: 1, blocks: value.blocks, updatedAt: value.updatedAt };
-      await atomicWriteFile(paths.assetsBoardJson, `${JSON.stringify(body, null, 2)}\n`);
+      const body: BoardFile = {
+        version: 1,
+        blocks: value.blocks,
+        layout,
+        updatedAt: value.updatedAt,
+      };
+      await atomicWriteFile(boardPath, `${JSON.stringify(body, null, 2)}\n`);
       return { ok: true, value };
     } catch (e) {
       return { ok: false, error: `Could not save the vision document: ${message(e)}` };
@@ -1442,6 +1581,10 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
     if (typeof kind !== "string" || !(BLOCK_KINDS as readonly string[]).includes(kind)) {
       return { ok: false, error: `Unknown block kind: ${String(kind)}` };
     }
+    const spanChecked = validateSpan(block.span);
+    if (!spanChecked.ok) return spanChecked;
+    const span = spanChecked.value;
+    const spanField = span === undefined ? {} : { span };
     if (kind === "text" || kind === "heading") {
       if (typeof block.text !== "string") {
         return { ok: false, error: `${kind} block requires text` };
@@ -1452,8 +1595,8 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
       }
       blocks.push(
         kind === "text"
-          ? { id: block.id, kind: "text", text: block.text }
-          : { id: block.id, kind: "heading", text: block.text },
+          ? { id: block.id, kind: "text", text: block.text, ...spanField }
+          : { id: block.id, kind: "heading", text: block.text, ...spanField },
       );
       continue;
     }
@@ -1472,7 +1615,7 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
         }
         items.push(item);
       }
-      blocks.push({ id: block.id, kind: "bullets", items });
+      blocks.push({ id: block.id, kind: "bullets", items, ...spanField });
       continue;
     }
     // image
@@ -1490,6 +1633,7 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
       kind: "image",
       imageId: block.imageId.toLowerCase(),
       caption: typeof block.caption === "string" ? block.caption : "",
+      ...spanField,
     });
   }
   const size = JSON.stringify(blocks).length;

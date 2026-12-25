@@ -1,5 +1,6 @@
 /** Browser-safe pure helpers (no node:fs / node:crypto). */
 export * from "./types.ts";
+export type { VisionBoardLayout } from "./types.ts";
 export * from "./chat-questions.ts";
 export * from "./decision-inbox.ts";
 // Browser-safe: imports only `period.ts`/`types.ts`, so the renderer can answer

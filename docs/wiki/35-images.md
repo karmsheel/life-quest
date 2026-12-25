@@ -17,8 +17,11 @@ find again.
   rail pin or a stored link still lands here.
 - **Define** wing → **Vision** (`/vision`) carries the **Vision board** below its
   doctrine cards. That is where pictures are composed into a vision document.
+  The board is scoped to the **area lens**: **Life** edits `assets/board.json`
+  and an area lens edits `domains/<slug>/vision-board.json`.
 - The files live at the vault root: `assets/files/<uuid>/<name>`,
-  `assets/index.json` and `assets/board.json`.
+  `assets/index.json` and `assets/board.json` (with each area's own board under
+  `domains/<slug>/vision-board.json`).
 
 Back to [Wiki home](./index.md).
 
@@ -111,6 +114,32 @@ document), so you know what to change rather than being told "in use".
    saved**, and a refusal names the vault's reason.
 7. With no blocks the document says **The document is empty. Start with a text
    block, or add a picture.**
+8. The header carries a **Canvas** / **Document** switch. **Canvas** draws the
+   blocks as a multi-column mood board of tiles; **Document** draws the same
+   blocks as one linear column. In **Canvas** mode each non-heading tile has an
+   **Expand tile** / **Compact tile** control that toggles its span between one
+   and two columns; headings always span the full row, and a wide tile clamps to
+   one column in a narrow container.
+9. To generate a picture instead of uploading one, choose **Generate** in the
+   **Add** toolbar beside **Picture**. The inline panel takes a prompt, a
+   **Size** (Square 1024×1024, Landscape 1536×1024, Portrait 1024×1536) and an
+   optional **Model** (default `gpt-image-1`). **Generate & add** sends the
+   request through the companion's configured OpenAI-compatible endpoint using
+   its OS-stored API key (via the sealed transport — the key never enters the
+   vault), sniffs the returned bytes as a real picture, saves it in the Library
+   under the active live area with the tags `vision` and `ai-generated`, and
+   inserts it as a picture block captioned with the model's revised prompt.
+   **Close** dismisses the panel; a refusal stays inline so the prompt is not
+   lost. With no key configured the panel says **Configure an API key in
+   Companion settings to generate vision images.**, and a locked or archived
+   area refuses before any API call.
+10. Switch the **area lens** to edit another board. **Life** edits the vault-level
+    `assets/board.json`; an area lens edits that area's own
+    `domains/<slug>/vision-board.json` and titles the panel **<Area> Vision
+    board**. A pending draft is flushed to the board it belongs to before the next
+    one loads. A picture dropped or pasted while an area lens is active is filed
+    under that area in the Library (a generated picture is filed under the
+    active live area too).
 
 ### Open the document from the library
 
@@ -138,11 +167,12 @@ library and the document it feeds are one click apart in either direction.
 
 | Part | What it does |
 |---|---|
-| Heading | **Vision board**, with **Saved** / **Saving…** / **Not saved**. |
-| Blocks | Text, heading, bullets and picture blocks, each with move-up, move-down and remove controls. |
+| Heading | **Vision board** (or **<Area> Vision board** on an area lens), with **Saved** / **Saving…** / **Not saved**, and the **Canvas** / **Document** switch. |
+| Blocks | Text, heading, bullets and picture blocks, each with move-up, move-down and remove controls; in **Canvas** mode non-heading tiles also carry **Expand tile** / **Compact tile**. |
 | Picture block | The picture, its caption field, and **This picture is no longer in the library.** when it is gone. |
-| **Add** toolbar | **Text**, **Heading**, **Bullets**, **Picture**. |
+| **Add** toolbar | **Text**, **Heading**, **Bullets**, **Picture**, **Generate**. |
 | **Add a picture** | The picture picker, with **Close**. |
+| **Generate a vision image** | The inline generation panel: a prompt, **Size** (Square / Landscape / Portrait), a **Model** (default `gpt-image-1`), an inline refusal, **Generate & add** (reads **Generating…** while busy), and **Close**. |
 
 ### Bring an older vault's files across
 
@@ -188,7 +218,8 @@ Files are the assets; JSON is the index and the document.
 |---|---|
 | `assets/files/<uuid>/<name>` | The original bytes, kept exactly as uploaded, under the asset's own directory |
 | `assets/index.json` | The index: id, name, kind, mime, bytes, sha256, caption, areas, tags, source, createdAt |
-| `assets/board.json` | The vision document: ordered typed blocks and its update time (a vault that still has `images/board.json` is read from there until the migration) |
+| `assets/board.json` | The Life lens's vision document: ordered typed blocks, its layout (`canvas` or `document`) and its update time (a vault that still has `images/board.json` is read from there until the migration) |
+| `domains/<slug>/vision-board.json` | An area lens's own vision document: the same block list, defaulting to layout `canvas`; each block carries an optional tile `span` of `1` or `2` |
 
 The index is a cache beside the source of truth: an index row whose file has
 gone is still listed and drawn as missing rather than silently dropped, so you
@@ -219,15 +250,19 @@ upload from an area the caller does not see becomes a new asset in the caller's
 own area instead of folding into that record.
 
 A deletion is reference-checked. The store refuses while a database `file` cell
-(`asset:<id>`), a vision-board block, a signal-chain capture, or a doctrine
-document still cites the asset, and the refusal names which one.
+(`asset:<id>`), a vision-board block (on the Life board or any live area's
+board), a signal-chain capture, or a doctrine document still cites the asset,
+and the refusal names which one.
 
 The board is a document, not rich text. Its block kinds are `text`, `heading`,
 `bullets` and `image`; an image block names an asset id, and a block whose
 picture has gone is kept and drawn as missing rather than silently removed.
 Validation on write bounds it: at most 1,000 blocks, unique safe ids, known
 kinds, 20,000 characters of text, 500 for a heading, 200 bullet lines of 2,000
-characters, 2,000 for a caption, and 2 MB serialized for the whole document.
+characters, 2,000 for a caption, optional `span` `1` or `2`, layout `canvas` or
+`document`, and 2 MB serialized for the whole document. An area board is read
+and written only through the live-area capability gate: a locked, archived or
+invalid area answers not found and writes nothing.
 
 The Library is the destination for every new attachment in the app:
 
@@ -267,6 +302,13 @@ reference check.
 - A picture library from an older vault still reads: its pictures are listed
   from `images/library.json` until the migration moves them into `assets/`, and
   the board reads `images/board.json` until then too.
+- **Generate** files its picture in the same Library: a generated image is a
+  normal asset (sniffed PNG, JPEG, GIF or WebP) tagged `vision` and
+  `ai-generated`, with the model's revised prompt as its caption, filed under
+  the active live area. The API key is stored by the OS outside the vault and
+  bound to the Companion endpoint; a `url` returned by the API is fetched
+  without the key, and HTML/SVG/corrupt bytes are refused before anything is
+  saved. A locked or archived area fails closed without spending a call.
 
 ## Related
 

@@ -912,10 +912,23 @@ const lifequest = {
     ipcRenderer.invoke("images:update", id, patch) as Promise<Result<unknown>>,
   imagesDelete: (id: string) =>
     ipcRenderer.invoke("images:delete", id) as Promise<Result<unknown>>,
-  imagesBoardGet: () =>
-    ipcRenderer.invoke("images:boardGet") as Promise<Result<unknown>>,
-  imagesBoardSave: (input: { blocks: unknown[] }) =>
+  imagesBoardGet: (domainSlug?: string | null) =>
+    ipcRenderer.invoke("images:boardGet", domainSlug) as Promise<Result<unknown>>,
+  imagesBoardSave: (input: {
+    blocks: unknown[];
+    layout?: "canvas" | "document";
+    domainSlug?: string | null;
+  }) =>
     ipcRenderer.invoke("images:boardSave", input) as Promise<Result<unknown>>,
+  // Define → Vision board: one generated picture, saved into the Library. The
+  // key stays in the main process; the renderer only names the prompt.
+  visionGenerateImage: (input: {
+    prompt: string;
+    size?: "1024x1024" | "1536x1024" | "1024x1536";
+    model?: string;
+    domainSlug?: string | null;
+  }) =>
+    ipcRenderer.invoke("vision:generateImage", input) as Promise<Result<unknown>>,
 
   // The Library: the unified asset store. Same rule — bytes in, ids out.
   assetsList: (filter?: {
