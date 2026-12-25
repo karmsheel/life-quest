@@ -58,6 +58,7 @@ import {
   formatRemoteProfileRef,
   isSafeSegment,
 } from "../shared/hermes-profile-ref.ts";
+import { endpointRefusal } from "../shared/pi-endpoint.ts";
 import {
   getActiveInviteDoorPort,
   registerInviteTunnelPort,
@@ -716,8 +717,11 @@ async function openSshTunnel(
   conn: HermesSshConnection,
   remoteHost: string,
   remotePort: number,
+  allowReverseForward = true,
 ): Promise<ActiveSshTunnel> {
-  const invitePort = getActiveInviteDoorPort();
+  // Only a connection for an added/active agent may open the reverse forward
+  // into the Invite MCP door. A scan (discovery) keeps the local forward only.
+  const invitePort = allowReverseForward ? getActiveInviteDoorPort() : null;
   if (invitePort === null) {
     return openSshTunnelOnce(conn, remoteHost, remotePort, null);
   }
@@ -899,18 +903,28 @@ function teardownConnection(connectionId: string): void {
 async function connectSsh(
   conn: HermesSshConnection,
   profileHint?: string,
+  options: { discovery?: boolean } = {},
 ): Promise<LiveSshState> {
+  const discovery = options.discovery === true;
   const hermesCmd = await locateRemoteHermes(conn);
   const probe = await probeRemoteTickets(conn, hermesCmd);
   const targetProfile = profileHint || conn.remoteProfile || "default";
+  // Discovery is a read: it only attaches to a gateway that is ALREADY
+  // running. `--start` and the Invite-door reverse tunnel belong to a
+  // connection the operator added/activated, never to a profile scan.
   const endpoint = await attachRemoteGateway(
     conn,
     hermesCmd,
     targetProfile,
-    !probe.windowsServiceSession,
+    !discovery && !probe.windowsServiceSession,
   );
   const parsedOrigin = validateLoopbackOrigin(endpoint.apiOrigin)!;
-  const tunnel = await openSshTunnel(conn, parsedOrigin.host, parsedOrigin.port);
+  const tunnel = await openSshTunnel(
+    conn,
+    parsedOrigin.host,
+    parsedOrigin.port,
+    !discovery,
+  );
   const ticketsCmd = `${hermesCmd} --profile ${isSafeSegment(targetProfile) ? targetProfile : "default"} gateway tickets --serve --json`;
   const tickets = new SshTicketChannel(conn, ticketsCmd, endpoint.instanceId);
   try {
@@ -931,6 +945,38 @@ async function connectSsh(
   };
 }
 
+async function resolveDesktopConnection(
+  hermesRootDir: string,
+  connectionId: string,
+): Promise<HermesDesktopConnection> {
+  const conn = await findHermesDesktopConnection(hermesRootDir, connectionId);
+  if (!conn) {
+    throw new Error(
+      `Hermes Desktop connection "${connectionId}" was not found in gateway-connections.json.`,
+    );
+  }
+  return conn;
+}
+
+/** Open a connection state; `discovery` keeps it read-only (no start, no `-R`). */
+async function buildConnectionState(
+  conn: HermesDesktopConnection,
+  profileHint?: string,
+  discovery = false,
+): Promise<LiveConnectionState> {
+  return conn.kind === "ssh"
+    ? await connectSsh(conn, profileHint, { discovery })
+    : { kind: "remote", conn, baseUrl: conn.url };
+}
+
+/** Close one state's own processes/tunnels (used for a scan-opened connection). */
+function closeConnectionState(state: LiveConnectionState): void {
+  if (state.kind === "ssh") {
+    state.tickets.close();
+    state.tunnel.close();
+  }
+}
+
 async function ensureLiveConnection(
   hermesRootDir: string,
   connectionId: string,
@@ -947,16 +993,8 @@ async function ensureLiveConnection(
   if (inFlight) return inFlight;
 
   const task = (async () => {
-    const conn = await findHermesDesktopConnection(hermesRootDir, connectionId);
-    if (!conn) {
-      throw new Error(
-        `Hermes Desktop connection "${connectionId}" was not found in gateway-connections.json.`,
-      );
-    }
-    const state: LiveConnectionState =
-      conn.kind === "ssh"
-        ? await connectSsh(conn, profileHint)
-        : { kind: "remote", conn, baseUrl: conn.url };
+    const conn = await resolveDesktopConnection(hermesRootDir, connectionId);
+    const state = await buildConnectionState(conn, profileHint);
     liveConnections.set(connectionId, state);
     return state;
   })().finally(() => {
@@ -1030,64 +1068,82 @@ async function probeConnectionProfiles(
   hermesRootDir: string,
   conn: HermesDesktopConnection,
 ): Promise<RemoteDiscoveredProfile[]> {
-  const state = await ensureLiveConnection(hermesRootDir, conn.id, conn.remoteProfile);
-  const res = await remoteRestFetch(state, "/api/profiles", {
-    timeoutMs: DISCOVER_TIMEOUT_MS,
-  });
-  if (!res.ok) {
-    throw new Error(`${conn.label} returned HTTP ${res.status} for /api/profiles.`);
-  }
-  const payload = (await res.json()) as {
-    profiles?: unknown[];
-  };
-  const rows = Array.isArray(payload?.profiles) ? payload.profiles : [];
-  const out: RemoteDiscoveredProfile[] = [];
-  const seen = new Set<string>();
-  for (const item of rows) {
-    if (!item || typeof item !== "object") continue;
-    const row = item as Record<string, unknown>;
-    const name = typeof row.name === "string" ? row.name.trim() : "";
-    if (!name || !isSafeSegment(name) || seen.has(name)) continue;
-    seen.add(name);
-    const displayName =
-      typeof row.display_name === "string" &&
-      row.display_name.trim() &&
-      row.display_name_from_machine !== true
-        ? row.display_name.trim()
-        : null;
-    out.push({
-      ref: formatRemoteProfileRef(conn.id, name),
-      profile: name,
-      displayName,
-      connectionId: conn.id,
-      connectionLabel: conn.label,
-      connectionKind: conn.kind,
-      ...(conn.kind === "ssh" ? { host: conn.host } : { url: conn.url }),
-      isDefault: name === "default",
-      hasSoul: Boolean(row.has_soul ?? row.soul_set ?? false),
-      hasConfig: true,
-      hasAvatar: Boolean(row.has_avatar),
+  // A scan is a read. A connection that is already live (this vault's active
+  // agent) is reused as-is; anything the scan has to open itself runs without
+  // `--start` and without the Invite-door reverse tunnel, and is torn down
+  // before returning — so a saved machine the operator never added gets no
+  // started gateway and no persistent tunnel into the local MCP door.
+  const cached = liveConnections.get(conn.id);
+  const reuse = Boolean(cached && isLiveStateHealthy(cached));
+  let own: LiveConnectionState | null = null;
+  try {
+    let state: LiveConnectionState;
+    if (reuse && cached) {
+      state = cached;
+    } else {
+      own = await buildConnectionState(conn, conn.remoteProfile, true);
+      state = own;
+    }
+    const res = await remoteRestFetch(state, "/api/profiles", {
+      timeoutMs: DISCOVER_TIMEOUT_MS,
     });
+    if (!res.ok) {
+      throw new Error(`${conn.label} returned HTTP ${res.status} for /api/profiles.`);
+    }
+    const payload = (await res.json()) as {
+      profiles?: unknown[];
+    };
+    const rows = Array.isArray(payload?.profiles) ? payload.profiles : [];
+    const out: RemoteDiscoveredProfile[] = [];
+    const seen = new Set<string>();
+    for (const item of rows) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as Record<string, unknown>;
+      const name = typeof row.name === "string" ? row.name.trim() : "";
+      if (!name || !isSafeSegment(name) || seen.has(name)) continue;
+      seen.add(name);
+      const displayName =
+        typeof row.display_name === "string" &&
+        row.display_name.trim() &&
+        row.display_name_from_machine !== true
+          ? row.display_name.trim()
+          : null;
+      out.push({
+        ref: formatRemoteProfileRef(conn.id, name),
+        profile: name,
+        displayName,
+        connectionId: conn.id,
+        connectionLabel: conn.label,
+        connectionKind: conn.kind,
+        ...(conn.kind === "ssh" ? { host: conn.host } : { url: conn.url }),
+        isDefault: name === "default",
+        hasSoul: Boolean(row.has_soul ?? row.soul_set ?? false),
+        hasConfig: true,
+        hasAvatar: Boolean(row.has_avatar),
+      });
+    }
+    // If the gateway returned an empty profiles array, at least offer `default`
+    // (or the connection's pinned `remoteProfile`) so the user can bind it.
+    if (out.length === 0) {
+      const fallback = conn.remoteProfile || "default";
+      out.push({
+        ref: formatRemoteProfileRef(conn.id, fallback),
+        profile: fallback,
+        displayName: null,
+        connectionId: conn.id,
+        connectionLabel: conn.label,
+        connectionKind: conn.kind,
+        ...(conn.kind === "ssh" ? { host: conn.host } : { url: conn.url }),
+        isDefault: fallback === "default",
+        hasSoul: false,
+        hasConfig: true,
+        hasAvatar: false,
+      });
+    }
+    return out;
+  } finally {
+    if (own) closeConnectionState(own);
   }
-  // If the gateway returned an empty profiles array, at least offer `default`
-  // (or the connection's pinned `remoteProfile`) so the user can bind it.
-  if (out.length === 0) {
-    const fallback = conn.remoteProfile || "default";
-    out.push({
-      ref: formatRemoteProfileRef(conn.id, fallback),
-      profile: fallback,
-      displayName: null,
-      connectionId: conn.id,
-      connectionLabel: conn.label,
-      connectionKind: conn.kind,
-      ...(conn.kind === "ssh" ? { host: conn.host } : { url: conn.url }),
-      isDefault: fallback === "default",
-      hasSoul: false,
-      hasConfig: true,
-      hasAvatar: false,
-    });
-  }
-  return out;
 }
 
 /**
@@ -1320,6 +1376,12 @@ async function getRemoteWs(
           async () => state.conn.token,
           {
             buildDial: async () => {
+              // The session token rides the WS URL (`?token=`), which does not
+              // go through `secretFetch`, so the same scheme law (LAWS/SECRETS
+              // §3) is applied here: no plain ws:// to a host that is not this
+              // machine or its local network.
+              const urlRefusal = endpointRefusal(state.baseUrl);
+              if (urlRefusal) throw new Error(urlRefusal);
               const parsed = new URL(state.baseUrl);
               const scheme = parsed.protocol === "https:" ? "wss" : "ws";
               const prefix = parsed.pathname.replace(/\/+$/, "");

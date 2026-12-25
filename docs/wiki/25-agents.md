@@ -57,9 +57,13 @@ grant on the MCP surface.
 ### Add Hermes agents to this vault
 
 1. Choose **Scan Hermes agents**. The scan reads the local Hermes Desktop
-   profiles on this machine directly, and also reads Hermes Desktop's saved
+   profiles on this machine directly, and also reaches Hermes Desktop's saved
    remote machines (`gateway-connections.json`) for **SSH** and token-authenticated
-   **Remote URL** connections. A scan in flight reads **Scanning…**.
+   **Remote URL** connections — attaching only to a gateway that is already
+   running there; a scan never starts a remote gateway and opens no tunnel. A
+   token-authenticated **Remote URL** must be `https://` unless the host is this
+   machine or its local network (a plain `http://` remote entry is skipped rather
+   than sending its token in clear text). A scan in flight reads **Scanning…**.
 2. Every local and reachable remote profile appears in the discover grid with
    its name, its agent id, its machine badge (for remote agents, such as
    `Homelab · SSH` or `VPS · Remote`), and with the picture Hermes Desktop
@@ -73,7 +77,8 @@ grant on the MCP surface.
 4. For a remote **SSH** agent, LifeQuest piggybacks on Hermes Desktop's SSH
    gateway-attach protocol (`hermes gateway attach` + `hermes gateway tickets`),
    opens an automatic SSH reverse tunnel back to LifeQuest's Invite MCP door
-   (`127.0.0.1:8646`), and registers a dedicated **read-only scoped MCP grant**
+   (`127.0.0.1:8646`) once you add the agent (or it is the one answering), and
+   registers a dedicated **read-only scoped MCP grant**
    for the areas you picked (editable or revocable under **External MCP agents**
    — the vault's master companion token is never written to a remote machine).
    For a direct **Remote URL** agent, chat runs over the saved URL and token;
