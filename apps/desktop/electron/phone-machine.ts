@@ -16,8 +16,7 @@
  * ability to answer decisions with it.
  */
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
+import { createJsonStore } from "@lifequest/vault-core";
 
 /** A paired phone's record is tiny; this only stops an unbounded file. */
 const MAX_RECORDS = 64;
@@ -49,36 +48,28 @@ function sameHash(a: string, b: string): boolean {
   return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
-/**
- * Writes are serialised per device file: two phones pairing at once must not
- * read-modify-write over each other and lose a record.
- */
-function serialised<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
-  return withFileLock(fileLockKey(filePath), fn);
-}
-
 export function createPhoneMachineDevices(filePath: string): PhoneMachineDevices {
-  async function readRows(): Promise<FileRow[]> {
-    try {
-      const parsed = JSON.parse(await fs.readFile(filePath, "utf8")) as Partial<FileShape>;
+  const store = createJsonStore<FileRow[]>({
+    path: filePath,
+    fallback: () => [],
+    // Absent or unreadable: no phone is authorised on this machine. Fail
+    // closed — a corrupt file must not become a wildcard.
+    onCorrupt: () => [],
+    parse: (raw) => {
+      const parsed = raw as Partial<FileShape> | null;
       return Array.isArray(parsed?.devices) ? parsed.devices.filter(isRow) : [];
-    } catch {
-      // Absent or unreadable: no phone is authorised on this machine. Fail
-      // closed — a corrupt file must not become a wildcard.
-      return [];
-    }
-  }
-
-  async function writeRows(rows: FileRow[]): Promise<void> {
-    const body: FileShape = { schemaVersion: 1, devices: rows.slice(0, MAX_RECORDS) };
-    await atomicWriteFile(filePath, `${JSON.stringify(body, null, 2)}\n`);
-  }
+    },
+    serialize: (rows) => {
+      const body: FileShape = { schemaVersion: 1, devices: rows.slice(0, MAX_RECORDS) };
+      return `${JSON.stringify(body, null, 2)}\n`;
+    },
+  });
 
   return {
     async holds(id, tokenHash) {
       if (!id || !tokenHash) return false;
       try {
-        const row = (await readRows()).find((entry) => entry.id === id);
+        const row = (await store.read()).find((entry) => entry.id === id);
         return !!row && sameHash(row.tokenHash, tokenHash);
       } catch {
         return false;
@@ -87,20 +78,19 @@ export function createPhoneMachineDevices(filePath: string): PhoneMachineDevices
 
     async remember(id, tokenHash) {
       if (!id || !tokenHash) throw new Error("A device id and token hash are required");
-      await serialised(filePath, async () => {
-        const rows = (await readRows()).filter((row) => row.id !== id);
+      await store.transact((current) => {
+        const rows = current.filter((row) => row.id !== id);
         rows.unshift({ id, tokenHash, pairedAt: new Date().toISOString() });
-        await writeRows(rows);
+        return { next: rows };
       });
     },
 
     async forget(id) {
       if (!id) return;
-      await serialised(filePath, async () => {
-        const rows = await readRows();
+      await store.transact((rows) => {
         const next = rows.filter((row) => row.id !== id);
-        if (next.length === rows.length) return;
-        await writeRows(next);
+        if (next.length === rows.length) return { skip: true, result: undefined };
+        return { next, result: undefined };
       });
     },
   };

@@ -56,7 +56,12 @@ import {
 } from "./assets.ts";
 import { isActiveContentName } from "./file-policy.ts";
 import { appendLog } from "./log.ts";
-import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import {
+  assertNoSymlinkLeaf,
+  assertPhysicalContainment,
+  unsafeAdminDomainPaths,
+  vaultPaths,
+} from "./paths.ts";
 import type {
   Actor,
   Asset,
@@ -673,8 +678,7 @@ async function readFileColumns(
   slug: string,
   sink: { refusals: Array<{ item: string; reason: string }>; unparseable: string[] },
 ): Promise<FileColumn[]> {
-  const paths = vaultPaths(rootPath);
-  const registryPath = paths.domainRegistry(slug);
+  const registryPath = unsafeAdminDomainPaths(rootPath, slug).registry;
   let raw: string;
   try {
     raw = await fs.readFile(registryPath, "utf8");
@@ -895,7 +899,7 @@ async function scanDoctrineMedia(
   }
 
   for (const slug of slugs.sort()) {
-    const dir = vaultPaths(rootPath).domainMediaDir(slug);
+    const dir = unsafeAdminDomainPaths(rootPath, slug).mediaDir;
     let files: string[] = [];
     try {
       const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -924,8 +928,9 @@ async function scanDoctrineMedia(
     // The doctrine documents themselves: the pictures they cite are what the
     // rewrite has to change.
     let entries: Array<{ name: string }> = [];
+    const domainDir = unsafeAdminDomainPaths(rootPath, slug).dir;
     try {
-      const listing = await fs.readdir(vaultPaths(rootPath).domainDir(slug), { withFileTypes: true });
+      const listing = await fs.readdir(domainDir, { withFileTypes: true });
       entries = listing.filter((entry) => entry.isFile() && entry.name.endsWith(".md")).map((entry) => ({
         name: entry.name,
       }));
@@ -935,7 +940,7 @@ async function scanDoctrineMedia(
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const relPath = `domains/${slug}/${entry.name}`;
       try {
-        const markdown = await fs.readFile(path.join(vaultPaths(rootPath).domainDir(slug), entry.name), "utf8");
+        const markdown = await fs.readFile(path.join(domainDir, entry.name), "utf8");
         if (!markdown.includes("media/")) continue;
         documents.push({ relPath, markdown });
         for (const match of markdown.matchAll(MEDIA_REF)) {
@@ -1676,9 +1681,10 @@ async function verifyReferences(rootPath: string): Promise<ConsolidationReport["
 
   // Doctrine documents, whose media references are prose.
   for (const slug of slugs.sort()) {
+    const domainDir = unsafeAdminDomainPaths(rootPath, slug).dir;
     let names: string[] = [];
     try {
-      const listing = await fs.readdir(paths.domainDir(slug), { withFileTypes: true });
+      const listing = await fs.readdir(domainDir, { withFileTypes: true });
       names = listing.filter((entry) => entry.isFile() && entry.name.endsWith(".md")).map((entry) => entry.name);
     } catch {
       continue;
@@ -1687,7 +1693,7 @@ async function verifyReferences(rootPath: string): Promise<ConsolidationReport["
       const relPath = `domains/${slug}/${name}`;
       let markdown: string;
       try {
-        markdown = await fs.readFile(path.join(paths.domainDir(slug), name), "utf8");
+        markdown = await fs.readFile(path.join(domainDir, name), "utf8");
       } catch {
         continue;
       }

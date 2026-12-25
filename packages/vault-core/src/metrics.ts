@@ -6,7 +6,7 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
 import { addDatabaseColumn, createDatabase, getDatabase, insertRows, listDatabases } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { todayLocalIso } from "./map/dates.ts";
 import { isValidLocalIsoDate, periodBounds, previousPeriod } from "./period.ts";
 import { applyViewDefaults, runView, validateViewSpecForVault } from "./views.ts";
@@ -388,10 +388,12 @@ export async function getMetric(
   if (!METRIC_ID_PATTERN.test(id)) {
     return { ok: false, code: "NOT_FOUND", error: `Metric not found: ${id}` };
   }
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) {
+    return { ok: false, code: "NOT_FOUND", error: area.error };
+  }
   try {
-    // The builder validates the segment and throws on a traversing slug/id
-    // (VAULT-06); inside the try so this read keeps its Result contract.
-    const file = vaultPaths(root).domainMetric(slug, id);
+    const file = area.value.paths.metric(id);
     const raw = await fs.readFile(file, "utf8");
     let parsed: unknown;
     try {
@@ -431,9 +433,13 @@ export async function listMetricDefinitions(
   root: string,
   slug: string,
 ): Promise<MetricResult<{ metrics: MetricDefinition[]; problems: MetricDefinitionProblem[] }>> {
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) {
+    return { ok: false, code: "NOT_FOUND", error: area.error };
+  }
   let names: string[];
   try {
-    names = (await fs.readdir(vaultPaths(root).domainMetricsDir(slug)))
+    names = (await fs.readdir(area.value.paths.metricsDir))
       .filter((n) => n.endsWith(".json"))
       .sort();
   } catch {
@@ -831,9 +837,13 @@ export async function defineMetric(
   input: DefineMetricInput,
   actor: Actor = USER_ACTOR,
 ): Promise<MetricResult<MetricDefinition>> {
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) {
+    return { ok: false, code: "NOT_FOUND", error: area.error };
+  }
   let file: string;
   try {
-    file = vaultPaths(root).domainMetric(slug, typeof input.id === "string" ? input.id.trim() : "");
+    file = area.value.paths.metric(typeof input.id === "string" ? input.id.trim() : "");
   } catch (e) {
     return { ok: false, code: "MALFORMED", error: e instanceof Error ? e.message : String(e) };
   }
@@ -1076,7 +1086,11 @@ export async function applyMetricDefinitionChange(
       };
     }
 
-    const file = vaultPaths(root).domainMetric(slug, id);
+    const applyArea = await openLiveDomain(root, slug);
+    if (!applyArea.ok) {
+      return { ok: false, stale: false, error: applyArea.error };
+    }
+    const file = applyArea.value.paths.metric(id);
     if (target.action === "delete") {
       try {
         await fs.rm(file);

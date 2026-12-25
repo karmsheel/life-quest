@@ -337,13 +337,6 @@ export function vaultPaths(root: string) {
           "." +
           assertSafeSegment(ext, "signal attachment extension"),
       ),
-    domainDir: (slug: string) => build("domains", assertDomainSlug(slug)),
-    domainJson: (slug: string) => build("domains", assertDomainSlug(slug), "domain.json"),
-    documentMd: (slug: string, kind: string) =>
-      build("domains", assertDomainSlug(slug), assertSafeSegment(kind, "document kind") + ".md"),
-    domainMediaDir: (slug: string) => build("domains", assertDomainSlug(slug), "media"),
-    domainMediaFile: (slug: string, name: string) =>
-      build("domains", assertDomainSlug(slug), "media", assertSafeSegment(name, "media name")),
     decisionJson: (id: string) =>
       build(".lifequest", "decisions", assertSafeSegment(id, "decision id") + ".json"),
     signalChainJson: (id: string) =>
@@ -552,78 +545,128 @@ export function vaultPaths(root: string) {
     assetDir: (id: string) => build("assets", "files", assertSafeSegment(id, "asset id")),
     assetFile: (id: string, name: string) =>
       build("assets", "files", assertSafeSegment(id, "asset id"), assertSafeSegment(name, "asset name")),
-    // KAR-55 domain database paths
-    domainDataDir: (slug: string) => build("domains", assertDomainSlug(slug), "data"),
-    domainSqlite: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "domain.sqlite"),
-    domainRegistry: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "registry.json"),
-    domainBooks: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "books.json"),
-    domainFilesDir: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "files"),
-    domainFile: (slug: string, fileId: string, name: string) =>
-      build(
-        "domains",
-        assertDomainSlug(slug),
-        "data",
-        "files",
-        assertSafeSegment(fileId, "file id"),
-        assertSafeSegment(name, "file name"),
-      ),
-    domainMappingsDir: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "mappings"),
-    domainMapping: (slug: string, mappingId: string) =>
-      build(
-        "domains",
-        assertDomainSlug(slug),
-        "data",
-        "mappings",
-        assertSafeSegment(mappingId, "mapping id") + ".json",
-      ),
-    // KAR-59 adapter sync files
-    domainSyncIndex: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "sync-index.json"),
-    domainSyncQueue: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "sync-queue.json"),
-    domainConflicts: (slug: string) =>
-      build("domains", assertDomainSlug(slug), "data", "conflicts.json"),
-    // KAR-60 page and pin paths
-    domainPagesDir: (slug: string) => build("domains", assertDomainSlug(slug), "pages"),
-    domainPage: (slug: string, pageId: string) =>
-      build(
-        "domains",
-        assertDomainSlug(slug),
-        "pages",
-        assertSafeSegment(pageId, "page id") + ".json",
-      ),
-    domainPins: (slug: string) => build("domains", assertDomainSlug(slug), "pins.json"),
-    // Agent-built dashboard views (plan.md design, 2026-09-30)
-    domainViewsDir: (slug: string) => build("domains", assertDomainSlug(slug), "views"),
-    domainView: (slug: string, viewId: string) =>
-      build(
-        "domains",
-        assertDomainSlug(slug),
-        "views",
-        assertSafeSegment(viewId, "view id") + ".json",
-      ),
-    // Metric definitions (2026-11-26 metrics design): one operator-owned JSON
-    // per metric, exactly like a saved view, so a definition is a git-portable
-    // object with no wholesale file to clobber.
-    domainMetricsDir: (slug: string) => build("domains", assertDomainSlug(slug), "metrics"),
-    domainMetric: (slug: string, metricId: string) =>
-      build(
-        "domains",
-        assertDomainSlug(slug),
-        "metrics",
-        assertSafeSegment(metricId, "metric id") + ".json",
-      ),
     get overviewPins(): string {
       return build(".lifequest", "overview-pins.json");
     },
     get cacheDir(): string {
       return build(".lifequest", "cache");
     },
+  };
+}
+
+/**
+ * Every path inside a single area directory (`domains/<slug>/...`).
+ *
+ * Intentionally absent from `vaultPaths(root)` so callers cannot construct a
+ * domain content path from an unchecked `slug: string`. Runtime code obtains
+ * these paths ONLY through `openLiveDomain(root, slug)` in `area-fence.ts`,
+ * which proves the area is live (unlocked and not archived) and inside an
+ * optional connected-agent grant.
+ */
+export type DomainPaths = {
+  readonly dir: string;
+  readonly json: string;
+  readonly documentMd: (kind: string) => string;
+  readonly mediaDir: string;
+  readonly mediaFile: (name: string) => string;
+  readonly dataDir: string;
+  readonly sqlite: string;
+  readonly registry: string;
+  readonly books: string;
+  readonly filesDir: string;
+  readonly file: (fileId: string, name: string) => string;
+  readonly mappingsDir: string;
+  readonly mapping: (mappingId: string) => string;
+  readonly syncIndex: string;
+  readonly syncQueue: string;
+  readonly conflicts: string;
+  readonly pagesDir: string;
+  readonly page: (pageId: string) => string;
+  readonly pins: string;
+  readonly viewsDir: string;
+  readonly view: (viewId: string) => string;
+  readonly metricsDir: string;
+  readonly metric: (metricId: string) => string;
+};
+
+/**
+ * Unchecked domain path builder — reserved strictly for area-lifecycle and
+ * migration modules (`area-fence.ts`, `domains.ts`, `open-vault.ts`,
+ * `onboarding.ts`, `career-kit.ts`, `library-consolidation.ts`) and test
+ * fixtures inspecting raw files on disk.
+ *
+ * All other runtime code MUST call `openLiveDomain(root, slug)` instead.
+ */
+export function unsafeAdminDomainPaths(rootPath: string, slug: string): DomainPaths {
+  const root = path.resolve(rootPath);
+  const safeSlug = assertDomainSlug(slug);
+  const build = (...segments: string[]): string => path.join(root, "domains", safeSlug, ...segments);
+  return {
+    get dir(): string {
+      return build();
+    },
+    get json(): string {
+      return build("domain.json");
+    },
+    documentMd: (kind: string) => build(assertSafeSegment(kind, "document kind") + ".md"),
+    get mediaDir(): string {
+      return build("media");
+    },
+    mediaFile: (name: string) => build("media", assertSafeSegment(name, "media name")),
+    get dataDir(): string {
+      return build("data");
+    },
+    get sqlite(): string {
+      return build("data", "domain.sqlite");
+    },
+    get registry(): string {
+      return build("data", "registry.json");
+    },
+    get books(): string {
+      return build("data", "books.json");
+    },
+    get filesDir(): string {
+      return build("data", "files");
+    },
+    file: (fileId: string, name: string) =>
+      build(
+        "data",
+        "files",
+        assertSafeSegment(fileId, "file id"),
+        assertSafeSegment(name, "file name"),
+      ),
+    get mappingsDir(): string {
+      return build("data", "mappings");
+    },
+    mapping: (mappingId: string) =>
+      build("data", "mappings", assertSafeSegment(mappingId, "mapping id") + ".json"),
+    get syncIndex(): string {
+      return build("data", "sync-index.json");
+    },
+    get syncQueue(): string {
+      return build("data", "sync-queue.json");
+    },
+    get conflicts(): string {
+      return build("data", "conflicts.json");
+    },
+    get pagesDir(): string {
+      return build("pages");
+    },
+    page: (pageId: string) =>
+      build("pages", assertSafeSegment(pageId, "page id") + ".json"),
+    get pins(): string {
+      return build("pins.json");
+    },
+    get viewsDir(): string {
+      return build("views");
+    },
+    view: (viewId: string) =>
+      build("views", assertSafeSegment(viewId, "view id") + ".json"),
+    get metricsDir(): string {
+      return build("metrics");
+    },
+    metric: (metricId: string) =>
+      build("metrics", assertSafeSegment(metricId, "metric id") + ".json"),
   };
 }
 

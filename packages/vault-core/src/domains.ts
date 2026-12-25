@@ -6,7 +6,7 @@ import { readOrCreateDoctrineFile } from "./domain-documents.ts";
 import { serializeFrontmatter } from "./frontmatter.ts";
 import { closeDomainSqlite } from "./domain-databases.ts";
 import { appendLog } from "./log.ts";
-import { clearVaultPathCache, vaultPaths } from "./paths.ts";
+import { clearVaultPathCache, unsafeAdminDomainPaths, vaultPaths } from "./paths.ts";
 import {
   AREA_SEEDS,
   BASE_AREA_SLUG,
@@ -44,7 +44,7 @@ export function slugifyDomainName(name: string): string {
 async function slugExists(rootPath: string, slug: string): Promise<boolean> {
   const paths = vaultPaths(rootPath);
   try {
-    await fs.access(paths.domainDir(slug));
+    await fs.access(unsafeAdminDomainPaths(rootPath, slug).dir);
     return true;
   } catch {
     return false;
@@ -71,9 +71,10 @@ export async function materialiseAreaSeed(
     createdAt: now,
     updatedAt: now,
   };
-  await fs.mkdir(paths.domainDir(seed.slug), { recursive: true });
+  const dp = unsafeAdminDomainPaths(rootPath, seed.slug);
+  await fs.mkdir(dp.dir, { recursive: true });
   await atomicWriteFile(
-    paths.domainJson(seed.slug),
+    dp.json,
     `${JSON.stringify(meta, null, 2)}\n`,
   );
   invalidateAreaFence(rootPath);
@@ -86,7 +87,7 @@ export async function materialiseAreaSeed(
       },
       "",
     );
-    await atomicWriteFile(paths.documentMd(seed.slug, kind), md);
+    await atomicWriteFile(dp.documentMd(kind), md);
   }
 }
 
@@ -164,13 +165,14 @@ export async function loadDomainRecord(
   slug: string,
 ): Promise<DomainRecord> {
   const paths = vaultPaths(rootPath);
+  const dp = unsafeAdminDomainPaths(rootPath, slug);
   // safeJoin via domainJson / documentMd guards traversal
-  const metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
+  const metaRaw = await fs.readFile(dp.json, "utf8");
   const meta = JSON.parse(metaRaw) as DomainMeta;
   const documents = {} as Record<DocumentKind, DoctrineDocument>;
   for (const kind of DOCUMENT_KINDS) {
     documents[kind] = await readOrCreateDoctrineFile(
-      paths.documentMd(slug, kind),
+      dp.documentMd(kind),
       kind,
     );
   }
@@ -245,8 +247,9 @@ export async function createDomain(
       updatedAt: now,
     };
 
-    await fs.mkdir(paths.domainDir(slug), { recursive: true });
-    await atomicWriteFile(paths.domainJson(slug), `${JSON.stringify(meta, null, 2)}\n`);
+    const dp = unsafeAdminDomainPaths(rootPath, slug);
+    await fs.mkdir(dp.dir, { recursive: true });
+    await atomicWriteFile(dp.json, `${JSON.stringify(meta, null, 2)}\n`);
     invalidateAreaFence(rootPath);
 
     for (const kind of DOCUMENT_KINDS) {
@@ -258,7 +261,7 @@ export async function createDomain(
         },
         "",
       );
-      await atomicWriteFile(paths.documentMd(slug, kind), md);
+      await atomicWriteFile(dp.documentMd(kind), md);
     }
 
     const logRes = await appendLog(paths.root, {
@@ -284,7 +287,7 @@ export async function updateDomain(
   try {
     const paths = vaultPaths(rootPath);
     // Throws if slug escapes root
-    const metaPath = paths.domainJson(slug);
+    const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
     let meta: DomainMeta;
     try {
       meta = JSON.parse(await fs.readFile(metaPath, "utf8")) as DomainMeta;
@@ -323,7 +326,7 @@ function locateDomainDir(
   const paths = vaultPaths(rootPath);
   let dir: string;
   try {
-    dir = paths.domainDir(slug);
+    dir = unsafeAdminDomainPaths(rootPath, slug).dir;
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
@@ -339,7 +342,7 @@ export async function archiveDomain(
 ): Promise<Result<DomainRecord>> {
   try {
     const paths = vaultPaths(rootPath);
-    const metaPath = paths.domainJson(slug);
+    const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
     let meta: DomainMeta;
     try {
       meta = JSON.parse(await fs.readFile(metaPath, "utf8")) as DomainMeta;
@@ -382,7 +385,7 @@ export async function unarchiveDomain(
     const located = locateDomainDir(rootPath, slug);
     if ("error" in located) return { ok: false, error: located.error };
     const { paths } = located;
-    const metaPath = paths.domainJson(slug);
+    const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
     let meta: DomainMeta;
     try {
       meta = JSON.parse(await fs.readFile(metaPath, "utf8")) as DomainMeta;
@@ -429,7 +432,7 @@ export async function unlockDomain(
     const located = locateDomainDir(rootPath, slug);
     if ("error" in located) return { ok: false, error: located.error };
     const { paths } = located;
-    const metaPath = paths.domainJson(slug);
+    const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
     let meta: DomainMeta;
     try {
       meta = JSON.parse(await fs.readFile(metaPath, "utf8")) as DomainMeta;
@@ -475,7 +478,7 @@ export async function deleteDomain(
     let meta: DomainMeta;
     try {
       meta = JSON.parse(
-        await fs.readFile(paths.domainJson(slug), "utf8"),
+        await fs.readFile(unsafeAdminDomainPaths(rootPath, slug).json, "utf8"),
       ) as DomainMeta;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") {

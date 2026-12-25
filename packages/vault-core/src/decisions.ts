@@ -32,7 +32,8 @@ import {
 } from "./types.ts";
 import type { Command as MapCommand } from "./map/types.ts";
 import { getDatabase, readRegistry } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
+import { readCareerBook } from "./career-kit.ts";
 import { checkDatabaseCells } from "./domain-databases.ts";
 import { documentTargetLabel } from "./documents.ts";
 import {
@@ -996,15 +997,8 @@ export async function createDecision(
       // Kit install is not lockable. Finance must already be a live area.
       // Career may be missing: approving the decision creates the area.
       if (input.target.kit === "career") {
-        let archived = false;
-        try {
-          const meta = JSON.parse(
-            await fs.readFile(vaultPaths(rootPath).domainJson("career"), "utf8"),
-          ) as { archivedAt?: string | null };
-          archived = meta.archivedAt != null;
-        } catch {
-          archived = false;
-        }
+        const careerBook = await readCareerBook(rootPath);
+        const archived = careerBook.ok && careerBook.value.archived;
         if (archived) {
           return {
             ok: false,
@@ -1030,11 +1024,11 @@ export async function createDecision(
       }
     } else if (input.target.type === "assumption-set") {
       // Assumption sets are not lockable. Financial domain must be live and kit installed.
-      const live = await isDomainLive(rootPath, "financial");
-      if (!live) {
+      const finArea = await openLiveDomain(rootPath, "financial");
+      if (!finArea.ok) {
         return { ok: false, error: "Domain not found or archived: financial" };
       }
-      const registry = await readRegistry(vaultPaths(rootPath).domainRegistry("financial"));
+      const registry = await readRegistry(finArea.value.paths.registry);
       if (!registry.installedKits.includes("finance")) {
         return { ok: false, error: "Install the Finance kit first" };
       }
@@ -1991,7 +1985,9 @@ async function applyApprovedBody(
         }
       }
       // Write mapping file
-      const mappingPath = paths.domainMapping(decision.target.domainSlug, decision.target.mappingId);
+      const mapArea = await openLiveDomain(rootPath, decision.target.domainSlug);
+      if (!mapArea.ok) return { ok: false, error: mapArea.error, terminal: false };
+      const mappingPath = mapArea.value.paths.mapping(decision.target.mappingId);
       await assertPhysicalContainment(rootPath, mappingPath, "write");
       await atomicWriteFile(mappingPath, `${JSON.stringify(mapping, null, 2)}\n`);
       // Log
@@ -2482,8 +2478,9 @@ async function applyApprovedBody(
           terminal: false,
         };
       }
-      const paths = vaultPaths(rootPath);
-      const docPath = paths.documentMd(decision.target.domainSlug, decision.target.kind);
+      const docArea = await openLiveDomain(rootPath, decision.target.domainSlug);
+      if (!docArea.ok) return { ok: false, error: docArea.error, terminal: false };
+      const docPath = docArea.value.paths.documentMd(decision.target.kind);
       await assertPhysicalContainment(rootPath, docPath, "read");
 
       let raw: string;

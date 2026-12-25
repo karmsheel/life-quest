@@ -1,14 +1,14 @@
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment } from "./paths.ts";
 import {
   ensureVaultDatabaseGitignore,
   openDomainSqlite,
   readRegistry,
   withRegistryLock,
 } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain, type LiveDomainHandle } from "./area-fence.ts";
 import {
   MENTORS_KIT_ID,
   MENTORS_DOMAIN_SLUG,
@@ -107,8 +107,8 @@ function mergeColumns(existing: DatabaseColumn[], defs: ColDef[]): DatabaseColum
   return result;
 }
 
-async function writeKitRegistry(root: string): Promise<void> {
-  const registryPath = vaultPaths(root).domainRegistry(MENTORS_DOMAIN_SLUG);
+async function writeKitRegistry(live: LiveDomainHandle): Promise<void> {
+  const registryPath = live.paths.registry;
   await withRegistryLock(registryPath, async () => {
     const existing = await readRegistry(registryPath);
     const now = new Date().toISOString();
@@ -141,17 +141,16 @@ async function writeKitRegistry(root: string): Promise<void> {
       installedKits: Array.from(new Set([...existing.installedKits, MENTORS_KIT_ID])),
       ...(existing.finance ? { finance: existing.finance } : {}),
     };
-    await assertPhysicalContainment(root, registryPath, "write");
+    await assertPhysicalContainment(live.root, registryPath, "write");
     await atomicWriteFile(registryPath, `${JSON.stringify(merged, null, 2)}\n`);
   });
 }
 
-async function writeStarterPage(root: string): Promise<void> {
-  const paths = vaultPaths(root);
-  const pagesDir = paths.domainPagesDir(MENTORS_DOMAIN_SLUG);
+async function writeStarterPage(live: LiveDomainHandle): Promise<void> {
+  const pagesDir = live.paths.pagesDir;
   await fs.mkdir(pagesDir, { recursive: true });
 
-  const filePath = paths.domainPage(MENTORS_DOMAIN_SLUG, MENTORS_PAGE_IDS.directory);
+  const filePath = live.paths.page(MENTORS_PAGE_IDS.directory);
   try {
     await fs.access(filePath);
     // Preserve an existing starter page so a repair never overwrites operator edits.
@@ -200,7 +199,7 @@ async function writeStarterPage(root: string): Promise<void> {
     createdAt: now,
     updatedAt: now,
   };
-  await assertPhysicalContainment(root, filePath, "write");
+  await assertPhysicalContainment(live.root, filePath, "write");
   await atomicWriteFile(filePath, `${JSON.stringify(page, null, 2)}\n`);
 }
 
@@ -212,24 +211,25 @@ export async function applyMentorsKitInstall(
   root: string,
   actor: Actor = USER_ACTOR,
 ): Promise<Result<KitInstallResult>> {
-  const paths = vaultPaths(root);
   const slug = MENTORS_DOMAIN_SLUG;
-  if (!(await isDomainLive(root, slug))) {
+  const liveRes = await openLiveDomain(root, slug);
+  if (!liveRes.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
+  const live = liveRes.value;
 
-  const registry = await readRegistry(paths.domainRegistry(slug));
+  const registry = await readRegistry(live.paths.registry);
   if (registry.installedKits.includes(MENTORS_KIT_ID)) {
     return { ok: true, value: { applied: true, alreadyInstalled: true } };
   }
 
-  await fs.mkdir(paths.domainDataDir(slug), { recursive: true });
-  await fs.mkdir(paths.domainPagesDir(slug), { recursive: true });
+  await fs.mkdir(live.paths.dataDir, { recursive: true });
+  await fs.mkdir(live.paths.pagesDir, { recursive: true });
 
-  await writeKitRegistry(root);
+  await writeKitRegistry(live);
   await openDomainSqlite(root, slug);
   await ensureVaultDatabaseGitignore(root);
-  await writeStarterPage(root);
+  await writeStarterPage(live);
 
   await appendLog(root, {
     domainSlug: slug,
@@ -253,14 +253,13 @@ export async function installMentorsKit(
   root: string,
   actor: Actor,
 ): Promise<Result<KitInstallResult>> {
-  const paths = vaultPaths(root);
   const slug = MENTORS_DOMAIN_SLUG;
-
-  if (!(await isDomainLive(root, slug))) {
+  const liveRes = await openLiveDomain(root, slug);
+  if (!liveRes.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
 
-  const registry = await readRegistry(paths.domainRegistry(slug));
+  const registry = await readRegistry(liveRes.value.paths.registry);
   if (registry.installedKits.includes(MENTORS_KIT_ID)) {
     return { ok: true, value: { applied: true, alreadyInstalled: true } };
   }

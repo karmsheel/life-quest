@@ -17,6 +17,7 @@ import {
   readLog,
   rejectIngestRows,
   unlockDomain,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "@lifequest/vault-core";
 import type { Actor, Result } from "@lifequest/vault-core";
@@ -90,8 +91,8 @@ async function seedFinancialVault(): Promise<string> {
     createdAt: now,
     updatedAt: now,
   };
-  fs.mkdirSync(vaultPaths(root).domainMappingsDir("financial"), { recursive: true });
-  fs.writeFileSync(vaultPaths(root).domainMapping("financial", MAPPING_ID), `${JSON.stringify(mapping, null, 2)}\n`);
+  fs.mkdirSync(unsafeAdminDomainPaths(root, "financial").mappingsDir, { recursive: true });
+  fs.writeFileSync(unsafeAdminDomainPaths(root, "financial").mapping(MAPPING_ID), `${JSON.stringify(mapping, null, 2)}\n`);
   return root;
 }
 

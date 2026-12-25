@@ -72,7 +72,11 @@ renderer (React 19, no Node)
 ```
 
 The queue is the point: writes never race. Read paths also go through the service, so a read
-sees every write queued before it (`electron/vault-service.ts`).
+sees every write queued before it (`packages/vault-core/src/vault-lane.ts`, wired across
+`electron/vault-service.ts`, `electron/map-tools.ts`, and `electron/phone-door.ts`). Whole-file
+JSON stores (`secrets`, `recent`, `phone`, `automations`, etc.) share the re-entrant lock and
+transactional write primitive in `packages/vault-core/src/file-lock.ts` and
+`packages/vault-core/src/json-store.ts`.
 
 ### 2. The companion becomes a writer
 
@@ -135,7 +139,7 @@ the period × metric matrix through the `analytics:matrix` door and logs or edit
 | IPC surface (renderer → main) | `apps/desktop/src/vite-env.d.ts` (`LifequestApi`), mirrored by `electron/preload.ts` |
 | IPC result envelope | `{ ok: true; value } \| { ok: false; error }` — `Result<T>` in `packages/vault-core/src/types.ts`, repeated in `electron/preload.ts` |
 | Channel names | Feature-prefixed (`vault:`, `chat:`, `theme:`, `agents:`…), registered in `electron/main.ts` and feature modules |
-| Vault layout | `packages/vault-core/src/paths.ts`; documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
+| Vault layout | `packages/vault-core/src/paths.ts` + `area-fence.ts` (`openLiveDomain` capability for domain paths); documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
 | Vault schema | `SCHEMA_VERSION = 1` in `packages/vault-core/src/types.ts`; a higher version is refused by `open-vault.ts`, never migrated |
 | Theme file (v2) | `apps/desktop/shared/theme-file.ts` + [`DESIGN.md`](DESIGN.md) appendix |
 | MCP tools | `electron/*-tools.ts` (`map-tools`, `theme-tools`, `vault-agents`…) |

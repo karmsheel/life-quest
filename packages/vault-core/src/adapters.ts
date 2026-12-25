@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths, assertPhysicalContainment } from "./paths.ts";
+import { assertPhysicalContainment } from "./paths.ts";
 import {
   ADAPTER_KINDS,
   type AdapterKind,
@@ -17,7 +17,7 @@ import {
   type SyncResult,
   type Actor,
 } from "./types.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain } from "./area-fence.ts";
 import {
   getDatabase,
   listRows,
@@ -148,7 +148,8 @@ export async function linkDatabaseAdapter(
 ): Promise<Result<DatabaseMeta>> {
   try {
     // Validate domain is live
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
 
@@ -194,7 +195,7 @@ export async function linkDatabaseAdapter(
 
     // For url, generate a UUID bindingId
     const bindingId = input.kind === "url" ? randomUUID() : input.bindingId!;
-    const registryPath = vaultPaths(root).domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     // Secret and registry travel under the registry lock: the registry is a
     // read-modify-write that concurrent sync/column writers also hold, and
@@ -253,7 +254,8 @@ export async function unlinkDatabaseAdapter(
   actor: Actor,
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
 
@@ -261,7 +263,7 @@ export async function unlinkDatabaseAdapter(
       return { ok: false, error: "Adapter links are operator-only" };
     }
 
-    const registryPath = vaultPaths(root).domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     // Same critical section as every other registry writer: re-read inside it.
     const outcome = await withRegistryLock(
       registryPath,
@@ -313,33 +315,39 @@ export async function unlinkDatabaseAdapter(
 // ─── Sync ───
 
 async function loadSyncIndex(root: string, slug: string): Promise<SyncIndexFile> {
-  const paths = vaultPaths(root);
-  return readJsonFile<SyncIndexFile>(paths.domainSyncIndex(slug), { entries: {} });
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  return readJsonFile<SyncIndexFile>(area.value.paths.syncIndex, { entries: {} });
 }
 
 async function saveSyncIndex(root: string, slug: string, index: SyncIndexFile): Promise<void> {
-  const paths = vaultPaths(root);
-  await writeJsonFile(paths.domainSyncIndex(slug), index);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  await writeJsonFile(area.value.paths.syncIndex, index);
 }
 
 async function loadSyncQueue(root: string, slug: string): Promise<SyncQueueFile> {
-  const paths = vaultPaths(root);
-  return readJsonFile<SyncQueueFile>(paths.domainSyncQueue(slug), { items: [] });
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  return readJsonFile<SyncQueueFile>(area.value.paths.syncQueue, { items: [] });
 }
 
 async function saveSyncQueue(root: string, slug: string, queue: SyncQueueFile): Promise<void> {
-  const paths = vaultPaths(root);
-  await writeJsonFile(paths.domainSyncQueue(slug), queue);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  await writeJsonFile(area.value.paths.syncQueue, queue);
 }
 
 async function loadConflicts(root: string, slug: string): Promise<ConflictsFile> {
-  const paths = vaultPaths(root);
-  return readJsonFile<ConflictsFile>(paths.domainConflicts(slug), { conflicts: [] });
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  return readJsonFile<ConflictsFile>(area.value.paths.conflicts, { conflicts: [] });
 }
 
 async function saveConflicts(root: string, slug: string, conflicts: ConflictsFile): Promise<void> {
-  const paths = vaultPaths(root);
-  await writeJsonFile(paths.domainConflicts(slug), conflicts);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  await writeJsonFile(area.value.paths.conflicts, conflicts);
 }
 
 export async function syncDatabase(
@@ -353,7 +361,8 @@ export async function syncDatabase(
   },
 ): Promise<Result<SyncResult>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
 
@@ -771,21 +780,23 @@ export async function syncDatabase(
     if (
       db.adapter.kind === "url" &&
       slug === FINANCE_DOMAIN_SLUG &&
-      pull.fx &&
-      (await isDomainLive(root, FINANCE_DOMAIN_SLUG))
+      pull.fx
     ) {
-      const rate = parseRate(pull.fx.usdZarRate);
-      const asOf = parseAsOf(pull.fx.asOf);
-      if (rate !== null && asOf !== null) {
-        const registryPath = vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG);
-        await withRegistryLock(registryPath, async () => {
-          const registry = await readRegistry(registryPath);
-          if (!registry.finance) return;
-          registry.finance.usdZarRate = rate;
-          registry.finance.usdZarAsOf = asOf;
-          await assertPhysicalContainment(root, registryPath, "write");
-          await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
-        });
+      const finArea = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+      if (finArea.ok) {
+        const rate = parseRate(pull.fx.usdZarRate);
+        const asOf = parseAsOf(pull.fx.asOf);
+        if (rate !== null && asOf !== null) {
+          const registryPath = finArea.value.paths.registry;
+          await withRegistryLock(registryPath, async () => {
+            const registry = await readRegistry(registryPath);
+            if (!registry.finance) return;
+            registry.finance.usdZarRate = rate;
+            registry.finance.usdZarAsOf = asOf;
+            await assertPhysicalContainment(root, registryPath, "write");
+            await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+          });
+        }
       }
     }
 
@@ -795,7 +806,7 @@ export async function syncDatabase(
     await saveSyncQueue(root, slug, queue);
 
     // Update adapter lastSyncedAt (re-read under the registry lock)
-    const registryPath = vaultPaths(root).domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     await withRegistryLock(registryPath, async () => {
       const registry = await readRegistry(registryPath);
       const existing = registry.databases.find((d) => d.id === dbId);

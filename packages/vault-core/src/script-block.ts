@@ -4,9 +4,9 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
 import { withPageLock } from "./page-lock.ts";
-import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment } from "./paths.ts";
 import { openDomainSqliteReadOnly } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { toSqlBindable } from "./sql-bind.ts";
 import { EGRESS_MAX_BODY_BYTES, fetchPublicText } from "./egress.ts";
 import type {
@@ -370,13 +370,9 @@ async function runQueries(
     return { ok: false, error: `Invalid domain slug: ${domainSlug}` };
   }
 
-  // safeJoin throws on traversal — a bad slug fails closed here.
-  let sqlitePath: string;
-  try {
-    sqlitePath = vaultPaths(root).domainSqlite(domainSlug);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  const area = await openLiveDomain(root, domainSlug);
+  if (!area.ok) return area;
+  const sqlitePath = area.value.paths.sqlite;
 
   try {
     await assertPhysicalContainment(root, sqlitePath, "read");
@@ -550,7 +546,9 @@ export async function applyScriptBlock(
         updatedAt: new Date().toISOString(),
       };
 
-      const filePath = vaultPaths(root).domainPage(input.domainSlug, input.pageId);
+      const area = await openLiveDomain(root, input.domainSlug);
+      if (!area.ok) return area;
+      const filePath = area.value.paths.page(input.pageId);
       await assertPhysicalContainment(root, filePath, "write");
       await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
 
