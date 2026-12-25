@@ -8,6 +8,7 @@ import {
   assertEditable,
   lockedFromFrontmatter,
 } from "./documents.ts";
+import { appendDoctrineRevision } from "./doctrine-history.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
 import {
@@ -158,6 +159,7 @@ export async function saveDocument(
   bodyMarkdown: string,
   title?: string,
   actor: Actor = USER_ACTOR,
+  changeNote?: string,
 ): Promise<Result<DoctrineDocument>> {
   try {
     if (!isDocumentKind(kind)) {
@@ -187,12 +189,35 @@ export async function saveDocument(
 
     const now = new Date().toISOString();
     const nextTitle = title !== undefined ? title : existing.title;
+    // The file writer normalises a non-empty body to end with one newline, so
+    // compare against that same form: a caller passing the same text without
+    // the newline is not a change.
+    const nextBody =
+      bodyMarkdown === "" || bodyMarkdown.endsWith("\n")
+        ? bodyMarkdown
+        : `${bodyMarkdown}\n`;
     const md = serializeFrontmatter(
       doctrineMatter(nextTitle, existing.locked, now),
-      bodyMarkdown,
+      nextBody,
     );
     await assertPhysicalContainment(rootPath, filePath, "write");
     await atomicWriteFile(filePath, md);
+
+    // Append-only evolution snapshot: only a real change (title or body) is a
+    // revision; a no-op save leaves the history untouched.
+    if (existing.bodyMarkdown !== nextBody || existing.title !== nextTitle) {
+      const revisionRes = await appendDoctrineRevision(rootPath, slug, kind, {
+        savedAt: now,
+        title: nextTitle,
+        previousTitle: existing.title,
+        bodyMarkdown: nextBody,
+        previousBodyMarkdown: existing.bodyMarkdown,
+        note: changeNote ?? null,
+        source: "save",
+        actor,
+      });
+      if (!revisionRes.ok) return revisionRes;
+    }
 
     const logRes = await appendLog(rootPath, {
       domainSlug: slug,

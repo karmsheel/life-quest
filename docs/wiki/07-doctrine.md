@@ -70,7 +70,9 @@ base area, is a group like any other in the indexes.
    as markdown, and the paragraph under the caret is its own raw markdown.
    Clicking a rendered paragraph opens it for editing.
 5. Click **Save**. The button is disabled until something changed and reads
-   **Saving…** while the write runs; a **Saved** line confirms it.
+   **Saving…** while the write runs; a **Saved** line confirms it. When the
+   document has changed, an optional **Why did this evolve? (optional)** field
+   sits beside **Save** so you can record a short reflection with the revision.
 6. When the document says what you want, open the three-dot **Document actions**
    menu at the page's top-right corner and choose its first item, the **Lock**
    switch. The badge beside the document's name changes to **Locked**, the
@@ -129,6 +131,8 @@ error and status lines; and the action row.
 | Lock hint | `Document is locked. Unlock to edit, or propose a change.` |
 | **Title** | The document's frontmatter title, shown and edited separately from the body |
 | Body box | One live-preview markdown page; placeholder `Write this document.` |
+| Change note | Optional field shown beside **Save** while the document has unsaved changes: `Why did this evolve? (optional)` |
+| **Evolution** | Collapsible history section below the action row; reads `Evolution` or `Evolution · N` and starts collapsed |
 | Status line | **Saved**, **Locked**, **Unlocked**, or the vault's refusal |
 | **Document actions** menu | The page's one control: the **Lock** switch first, then **Propose change** while locked |
 | Error line | The vault's reason when a read or write is refused, plus **Retry** after a failed load |
@@ -227,6 +231,46 @@ a pending Decision. Read it in [LAWS/DOCTRINE.md](../../LAWS/DOCTRINE.md).
 **History.** A save appends `document.updated` to the Life log, and a lock
 change appends `document.lock_changed`, both naming the document and who did it.
 They appear on the [Log](./26-log.md) page.
+
+## Evolution & history
+
+Every real change to a doctrine document leaves an append-only snapshot, so
+**Beliefs & Premise**, **Principles**, and the other three documents keep their
+own evolution record rather than only the latest text.
+
+- **Where it lives.** One JSONL file per document kind per area:
+  `domains/<slug>/history/<kind>.jsonl` (for example
+  `domains/health/history/premise.jsonl`). Each line is one revision with its
+  id, timestamp (`savedAt`), the new and previous title and body, the optional
+  note, the source, and the actor. Nothing rewrites the file; each change is
+  appended.
+- **When a revision is recorded.** Saving a document in the editor appends a
+  `source: "save"` revision only when the title or the body actually changed; a
+  save that changes neither records nothing. Approving a doctrine
+  [Decision](./23-decisions.md) appends a `source: "decision"` revision carrying
+  the Decision's rationale as the note and the Decision's actor. A locked
+  document cannot be saved in place, so nothing is recorded until it is unlocked
+  or a Decision is approved.
+- **The change note.** While the document is unlocked and has unsaved changes,
+  the **Why did this evolve? (optional)** field appears beside **Save**. Its text
+  is trimmed, capped at 500 characters, and stored as the revision's note; leaving
+  it blank stores no note. It clears after a successful save.
+- **The Evolution panel.** Below the editor's action row sits a quiet,
+  collapsed **Evolution** section (`Evolution · N` once revisions exist). It is
+  visible both while the document is unlocked and while it is locked, so you can
+  review how a locked Premise or Principles document evolved. Expanding it lists
+  the revisions newest first with the date and time, who made the change (**You**
+  or the agent's name), whether it was **Saved** or an **Approved decision**, the
+  note when there is one, and a compact line diff of the previous body against
+  the new body: removed lines are marked `-`, added lines `+`, and long unchanged
+  stretches are folded into a count so the changes stand out. When no revisions
+  exist it reads `No revisions yet — each save records how your thinking evolved.`
+- **The companion.** Agents read the timeline with the `get_doctrine_history`
+  tool, passing a `domainSlug` and a `kind`, which returns
+  `{ domainSlug, kind, revisions }` newest first. A locked or archived area
+  answers not found, a connected agent outside its grant sees `NOT_FOUND`, and
+  one inside the grant sees the revisions. Reading history never changes data, so
+  `get_doctrine_history` is a read-only tool.
 
 ## Tips and edge cases
 

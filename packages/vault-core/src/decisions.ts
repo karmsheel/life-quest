@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { getDocument } from "./domain-documents.ts";
+import { appendDoctrineRevision } from "./doctrine-history.ts";
 import { libraryGet, normalizeDomains } from "./library-documents.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
@@ -2525,6 +2526,11 @@ async function applyApprovedBody(
 
       // Write proposed title when proposedTitle is non-null; otherwise keep existing title.
       const nextTitle = decision.proposedTitle !== null ? decision.proposedTitle : existingTitle;
+      const proposedBody = decision.proposedBodyMarkdown;
+      const nextBody =
+        proposedBody === "" || proposedBody.endsWith("\n")
+          ? proposedBody
+          : `${proposedBody}\n`;
 
       const md = serializeFrontmatter(
         {
@@ -2532,10 +2538,30 @@ async function applyApprovedBody(
           locked: existingLocked,
           updatedAt: now,
         },
-        decision.proposedBodyMarkdown,
+        nextBody,
       );
       await assertPhysicalContainment(rootPath, docPath, "write");
       await atomicWriteFile(docPath, md);
+      if (body !== nextBody || existingTitle !== nextTitle) {
+        const revisionRes = await appendDoctrineRevision(
+          rootPath,
+          decision.target.domainSlug,
+          decision.target.kind,
+          {
+            savedAt: now,
+            title: nextTitle,
+            previousTitle: existingTitle,
+            bodyMarkdown: nextBody,
+            previousBodyMarkdown: body,
+            note: decision.rationale ?? null,
+            source: "decision",
+            actor: decision.actor,
+          },
+        );
+        if (!revisionRes.ok) {
+          return { ok: false, error: revisionRes.error, terminal: false };
+        }
+      }
       return { ok: true, value: undefined };
     } else {
       // Library: load record (including locked), write title + body, keep locked.

@@ -110,6 +110,38 @@ function documentFor(slug: string, kind: Kind, index: number) {
 
 type Docs = Record<string, ReturnType<typeof documentFor>>;
 
+/**
+ * The evolution timeline for `health/what`, newest first: one Decision approval
+ * by the companion and one earlier save by the operator, each with a changed
+ * line so the collapsible panel's diff has something real to draw.
+ */
+const DOCTRINE_REVISIONS = [
+  {
+    id: "rev-what-2",
+    kind: "what" as const,
+    savedAt: "2026-02-14T09:30:00.000Z",
+    title: "health — what",
+    previousTitle: "health — what",
+    bodyMarkdown: "A calm, strong body at 60.\n\nSwim twice a week.",
+    previousBodyMarkdown: "A calm, strong body at 60.",
+    note: "Added swimming after it kept me consistent.",
+    source: "decision" as const,
+    actor: { type: "agent" as const, id: "companion", name: "Hermes" },
+  },
+  {
+    id: "rev-what-1",
+    kind: "what" as const,
+    savedAt: "2026-01-20T18:05:00.000Z",
+    title: "health — what",
+    previousTitle: "Vision & Desire",
+    bodyMarkdown: "A calm, strong body at 60.",
+    previousBodyMarkdown: "Be fit.",
+    note: "First principles draft.",
+    source: "save" as const,
+    actor: { type: "user" as const },
+  },
+];
+
 const healthDocs: Docs = Object.fromEntries(
   KINDS.map((kind, index) => [kind, documentFor("health", kind, index)]),
 );
@@ -232,6 +264,10 @@ const bridge: Record<string, unknown> = {
       return ok({ bytes: assetImagePng(), mime: "image/png" });
     }
     return Promise.resolve({ ok: false as const, error: `Media not found: ${rel}` });
+  },
+  documentHistory: (slug: string, kind: Kind) => {
+    if (slug === "health" && kind === "what") return ok(DOCTRINE_REVISIONS);
+    return ok([]);
   },
   libraryList: () => ok({ records: [], skipped: 0 }),
   assetsList: () => ok([]),

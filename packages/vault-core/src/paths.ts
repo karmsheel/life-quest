@@ -567,6 +567,8 @@ export type DomainPaths = {
   readonly dir: string;
   readonly json: string;
   readonly documentMd: (kind: string) => string;
+  readonly historyDir: string;
+  readonly documentHistoryJsonl: (kind: string) => string;
   readonly mediaDir: string;
   readonly mediaFile: (name: string) => string;
   readonly dataDir: string;
@@ -609,6 +611,11 @@ export function unsafeAdminDomainPaths(rootPath: string, slug: string): DomainPa
       return build("domain.json");
     },
     documentMd: (kind: string) => build(assertSafeSegment(kind, "document kind") + ".md"),
+    get historyDir(): string {
+      return build("history");
+    },
+    documentHistoryJsonl: (kind: string) =>
+      build("history", assertSafeSegment(kind, "document kind") + ".jsonl"),
     get mediaDir(): string {
       return build("media");
     },

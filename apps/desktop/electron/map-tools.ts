@@ -708,6 +708,17 @@ function buildToolSpecs(): ToolSpec[] {
       continue;
     }
 
+    if (name === "get_doctrine_history") {
+      specs.push(
+        spec(name, {
+          access: "read",
+          connectedGate: requireGrantedDomainRead,
+          run: (ctx) => executeDocumentTool(ctx.root, ctx.actor, name, ctx.args),
+        }),
+      );
+      continue;
+    }
+
     if (name === "create_library_document") {
       specs.push(
         spec(name, {

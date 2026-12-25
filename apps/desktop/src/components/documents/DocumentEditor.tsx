@@ -10,12 +10,14 @@ import {
   DOCUMENT_KIND_LABELS,
   type DocumentKind,
   type DoctrineDocument,
+  type DoctrineRevision,
   type Result,
 } from "@lifequest/vault-core/pure";
 import { DOCUMENT_KIND_COACHING } from "@/lib/doctrine-copy";
 import { api } from "@/lib/ipc";
 import { useVault } from "@/state/VaultProvider";
 import { PageMenu } from "@/components/ui/PageMenu";
+import { DoctrineHistoryPanel } from "./DoctrineHistoryPanel";
 import { DocumentLockBadge } from "./DocumentLockBadge";
 import { LiveMarkdownEditor } from "./LiveMarkdownEditor";
 import { ProposeChangeDialog } from "./ProposeChangeDialog";
@@ -59,6 +61,8 @@ export function DocumentEditor({
   const [saving, setSaving] = useState(false);
   const [lockPending, setLockPending] = useState(false);
   const [proposeOpen, setProposeOpen] = useState(false);
+  const [revisions, setRevisions] = useState<DoctrineRevision[]>([]);
+  const [changeNote, setChangeNote] = useState("");
   /** Last reloadGeneration applied — used to quiet-rehydrate after vault refresh. */
   const appliedGenerationRef = useRef(reloadGeneration);
   /** Bumped on each load so stale documentGet results are ignored. */
@@ -70,12 +74,36 @@ export function DocumentEditor({
     latestDraftRef.current = draft;
   }, [draft]);
 
+  /**
+   * Read the evolution history defensively. An older bridge stub may return
+   * `null`, an error, or a non-array; history is a quiet side-panel and must
+   * never be the reason the editor fails to load.
+   */
+  const fetchHistory = useCallback(
+    async (requestSlug: string, requestKind: DocumentKind): Promise<DoctrineRevision[]> => {
+      try {
+        const history = api().documentHistory;
+        if (typeof history !== "function") return [];
+        const result = (await history(
+          requestSlug,
+          requestKind,
+        )) as Result<DoctrineRevision[]> | null;
+        if (!result || !result.ok || !Array.isArray(result.value)) return [];
+        return result.value;
+      } catch {
+        return [];
+      }
+    },
+    [],
+  );
+
   const load = useCallback(
     async (opts?: { quiet?: boolean }) => {
       if (!slug) {
         setDocument(null);
         setDraft("");
         setTitleDraft("");
+        setRevisions([]);
         setLoadError("Document not found");
         setLoading(false);
         return;
@@ -93,9 +121,13 @@ export function DocumentEditor({
       setActionMessage(null);
 
       try {
-        const result = await api().documentGet(requestSlug, requestKind);
+        const [result, history] = await Promise.all([
+          api().documentGet(requestSlug, requestKind),
+          fetchHistory(requestSlug, requestKind),
+        ]);
         // Ignore out-of-order responses after domain/kind switch or re-load.
         if (gen !== loadGenRef.current) return;
+        setRevisions(history);
         if (!result.ok) {
           setDocument(null);
           setLoadError(result.error);
@@ -114,7 +146,7 @@ export function DocumentEditor({
         }
       }
     },
-    [slug, kind],
+    [slug, kind, fetchHistory],
   );
 
   // Initial load + domain/kind switch.
@@ -160,6 +192,7 @@ export function DocumentEditor({
       kind,
       sent,
       titleChanged ? titleDraft.trim() : undefined,
+      changeNote.trim() || undefined,
     );
     if (!result.ok) {
       setActionError(result.error);
@@ -183,6 +216,8 @@ export function DocumentEditor({
     try {
       const saved = await persistBody(document);
       if (!saved) return;
+      setChangeNote("");
+      setRevisions(await fetchHistory(slug, kind));
       setActionMessage("Saved");
       await refresh();
     } catch (err) {
@@ -360,6 +395,18 @@ export function DocumentEditor({
           primary button that cannot commit anything. */}
       {!locked ? (
         <div className="doc-editor__actions">
+          {isDirty ? (
+            <input
+              type="text"
+              className="doc-editor__change-note"
+              data-testid="document-change-note"
+              placeholder="Why did this evolve? (optional)"
+              aria-label="What changed and why (optional)"
+              value={changeNote}
+              onChange={(e) => setChangeNote(e.target.value)}
+              disabled={busy}
+            />
+          ) : null}
           <button
             type="button"
             className="btn btn-primary"
@@ -370,6 +417,8 @@ export function DocumentEditor({
           </button>
         </div>
       ) : null}
+
+      <DoctrineHistoryPanel revisions={revisions} />
 
       <ProposeChangeDialog
         open={proposeOpen}

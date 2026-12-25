@@ -132,6 +132,7 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
       }),
     ),
   sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
+  documentHistory: () => Promise.resolve(ok([])),
   sessionPendingDecisions: () =>
     Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   receiptReady: () => Promise.resolve(ok(false)),

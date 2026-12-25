@@ -149,6 +149,28 @@ const SAMPLE = `(() => {
       : null,
     editorReadOnly: editorBox ? editorBox.getAttribute("data-read-only") === "true" : null,
     editorBackHref: back ? back.getAttribute("href") : null,
+    doctrineHistory: (() => {
+      const root = document.querySelector('[data-testid="doctrine-history"]');
+      if (!root) return null;
+      const toggle = root.querySelector('[data-testid="doctrine-history-toggle"]');
+      return {
+        present: true,
+        expanded: toggle ? toggle.getAttribute("aria-expanded") : null,
+        toggleLabel: toggle
+          ? text(toggle.querySelector(".doctrine-history__toggle-label"))
+          : null,
+        items: root.querySelectorAll('[data-testid="doctrine-history-item"]').length,
+        notes: Array.from(root.querySelectorAll('[data-testid="doctrine-history-note"]')).map(
+          (el) => text(el),
+        ),
+        added: Array.from(root.querySelectorAll(".doctrine-history__line--added")).map((el) =>
+          text(el),
+        ),
+        removed: Array.from(root.querySelectorAll(".doctrine-history__line--removed")).map((el) =>
+          text(el),
+        ),
+      };
+    })(),
     documentsHeading: text(document.querySelector(".documents-page h1")),
     documentsComposer: Boolean(document.querySelector(".documents-page .doc-tree")),
     calls: (window.defineWingCalls ?? []).slice(),
@@ -435,9 +457,10 @@ async function main() {
         .every((c) => String(c.href).startsWith("/dream/")),
       `hrefs ${JSON.stringify(dream.groups.flatMap((g) => g.cards.map((c) => c.href)))}`,
     );
+    const dreamCols = (dream.groups[0]?.gridColumns ?? "").split(" ").length;
     check(
-      "the grid is as wide as the page's cards",
-      (dream.groups[0]?.gridColumns ?? "").split(" ").length === DREAM_CARDS.length,
+      "Dream lays its four cards out cleanly (2×2 when narrow, 4-up when wide)",
+      dreamCols === 2 || dreamCols === DREAM_CARDS.length,
       `grid-template-columns ${dream.groups[0]?.gridColumns}`,
     );
     check(
@@ -576,6 +599,51 @@ async function main() {
       `media reads ${JSON.stringify(mediaReads)}`,
     );
 
+    // 4b — the Evolution timeline: collapsed by default, expands to notes + diff.
+    const collapsedHistory = editor.doctrineHistory;
+    check(
+      "the editor draws a collapsed Evolution section",
+      collapsedHistory?.present === true &&
+        collapsedHistory?.expanded === "false" &&
+        collapsedHistory?.toggleLabel === "Evolution · 2" &&
+        collapsedHistory?.items === 0,
+      `history ${JSON.stringify(collapsedHistory)}`,
+    );
+    check(
+      "Evolution toggle clicked",
+      await clickIn('[data-testid="doctrine-history-toggle"]', null),
+      "no Evolution toggle in the document editor",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="doctrine-history-toggle"]')?.getAttribute("aria-expanded") === "true"`,
+      "the Evolution panel to expand",
+    );
+    const expandedEditor = await sample();
+    const expandedHistory = expandedEditor.doctrineHistory;
+    check(
+      "the expanded Evolution panel lists both revisions",
+      expandedHistory?.expanded === "true" && expandedHistory?.items === 2,
+      `history ${JSON.stringify(expandedHistory)}`,
+    );
+    check(
+      "the expanded Evolution panel shows the reflection note",
+      (expandedHistory?.notes ?? []).some(
+        (note) => (note ?? "").includes("Added swimming after it kept me consistent."),
+      ),
+      `notes ${JSON.stringify(expandedHistory?.notes)}`,
+    );
+    check(
+      "the expanded Evolution panel draws added and removed diff lines",
+      (expandedHistory?.added ?? []).some((line) => (line ?? "").includes("+ Swim twice a week.")) &&
+        (expandedHistory?.removed ?? []).some((line) => (line ?? "").includes("- Be fit.")),
+      `added ${JSON.stringify(expandedHistory?.added)} removed ${JSON.stringify(expandedHistory?.removed)}`,
+    );
+    await run(`(async () => {
+      document.querySelector('[data-testid="doctrine-history"]')?.scrollIntoView({ block: "nearest" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    })()`);
+    screenshots.push(await shoot("evolution"));
+
     check(
       "Back clicked",
       await run(`(async () => {
@@ -703,7 +771,16 @@ async function main() {
     );
 
     // 7 — nothing threw on the way, and nothing spilled out of the window.
-    const states = { home, dream, vision, editor, documents, deepVision, deepDocuments };
+    const states = {
+      home,
+      dream,
+      vision,
+      editor,
+      editorExpanded: expandedEditor,
+      documents,
+      deepVision,
+      deepDocuments,
+    };
     const logged = Object.entries(states).flatMap(([step, state]) =>
       (state.errors ?? []).map((message) => `${step}: ${message}`),
     );

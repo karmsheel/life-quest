@@ -16,6 +16,7 @@ import {
   libraryGet,
 } from "./library-documents.ts";
 import { getDocument, saveDocument } from "./domain-documents.ts";
+import { listDoctrineRevisions } from "./doctrine-history.ts";
 import { listDomains } from "./domains.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
 import { isDomainLive } from "./area-fence.ts";
@@ -66,6 +67,18 @@ export const DOCUMENT_TOOL_DEFS: MapToolDef[] = [
         body: { type: "string" },
         domainSlugs: { type: "array", items: { type: "string" } },
       },
+    },
+  },
+  {
+    name: "get_doctrine_history",
+    description: "Read the append-only evolution history of a doctrine document (newest first)",
+    parameters: {
+      type: "object",
+      properties: {
+        domainSlug: { type: "string" },
+        kind: { type: "string", enum: [...DOCUMENT_KINDS] },
+      },
+      required: ["domainSlug", "kind"],
     },
   },
 ];
@@ -334,6 +347,30 @@ export async function executeDocumentTool(
         return { error: { code: "MALFORMED", message: decisionResult.error } };
       }
       return { decisionId: decisionResult.value.id, status: decisionResult.value.status };
+    }
+
+    case "get_doctrine_history": {
+      const domainSlug = args.domainSlug;
+      const kind = args.kind;
+      if (typeof domainSlug !== "string" || typeof kind !== "string") {
+        return { error: { code: "MALFORMED", message: "domainSlug and kind are required" } };
+      }
+      if (!isDocumentKind(kind)) {
+        return { error: { code: "MALFORMED", message: `Unknown document kind: ${kind}` } };
+      }
+      if (!(await isDomainLive(root, domainSlug))) {
+        return {
+          error: {
+            code: "NOT_FOUND",
+            message: `Document not found: ${domainSlug}/${kind}`,
+          },
+        };
+      }
+      const historyResult = await listDoctrineRevisions(root, domainSlug, kind);
+      if (!historyResult.ok) {
+        return { error: { code: "MALFORMED", message: historyResult.error } };
+      }
+      return { domainSlug, kind, revisions: historyResult.value };
     }
 
     default:

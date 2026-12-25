@@ -341,6 +341,27 @@ export type DoctrineDocument = {
   mtimeMs: number;
 };
 
+/**
+ * One append-only snapshot of a doctrine document's evolution.
+ *
+ * Recorded whenever a save or an approved Decision actually changes the title
+ * or the body; it keeps both sides so the editor can show a line diff without
+ * needing the earlier revision on disk. `note` is the operator's optional
+ * reflection on why the document changed, or the Decision's rationale.
+ */
+export type DoctrineRevision = {
+  id: string;
+  kind: DocumentKind;
+  savedAt: string;
+  title: string;
+  previousTitle: string;
+  bodyMarkdown: string;
+  previousBodyMarkdown: string;
+  note: string | null;
+  source: "save" | "decision";
+  actor: Actor;
+};
+
 export type DomainRecord = {
   slug: string;
   meta: DomainMeta;

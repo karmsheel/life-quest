@@ -66,6 +66,7 @@ import {
   listDatabases,
   listDailyNotes,
   listDecisions,
+  listDoctrineRevisions,
   listIdealStates,
   listImages,
   listAssets,
@@ -238,6 +239,7 @@ import {
   type ManualDecisionInput,
   type ManualDecisionRecord,
   type DoctrineDocument,
+  type DoctrineRevision,
   type DomainMeta,
   type DomainRecord,
   type LibraryCreateInput,
@@ -1782,14 +1784,22 @@ export async function documentSave(
   kind: DocumentKind,
   bodyMarkdown: string,
   title?: string,
+  changeNote?: string,
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
-    const res = await saveDocument(root, slug, kind, bodyMarkdown, title);
+    const res = await saveDocument(root, slug, kind, bodyMarkdown, title, USER_ACTOR, changeNote);
     // The save rewrote one tracked file; the baseline moves with it so the next
     // focus check does not report the app's own edit.
     if (res.ok) await captureDoctrineBaseline(root);
     return res;
   });
+}
+
+export async function documentHistory(
+  slug: string,
+  kind: DocumentKind,
+): Promise<Result<DoctrineRevision[]>> {
+  return withVaultRead((root) => listDoctrineRevisions(root, slug, kind));
 }
 
 export async function documentSetLocked(
