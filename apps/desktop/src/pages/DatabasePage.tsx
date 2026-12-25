@@ -391,8 +391,11 @@ export default function DatabasePage() {
     : searchedRows;
 
   const resolvedGlyph = resolveDatabaseGlyphId(meta.name, meta.id, meta.icon);
-  const badge = meta.id.startsWith("finance:")
-    ? "Kit"
+  const badge =
+    meta.id.startsWith("finance:") ||
+    meta.id.startsWith("mentors:") ||
+    meta.id.startsWith("career:")
+      ? "Kit"
     : meta.sotMode === "linked-canonical"
       ? "Linked"
       : meta.sotMode === "local-canonical-mirror"

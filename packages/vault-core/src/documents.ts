@@ -49,7 +49,11 @@ export function documentTargetLabel(
   }
   if (target.type === "mapping") return fallbackTitle ? `${fallbackTitle}` : "Ingest mapping";
   if (target.type === "kit-install") {
-    return target.kit === "career" ? "Career kit" : "Finance kit";
+    return target.kit === "career"
+      ? "Career kit"
+      : target.kit === "mentors"
+        ? "Digital Mentors kit"
+        : "Finance kit";
   }
   if (target.type === "assumption-set") return "Assumption set";
   if (target.type === "goal") return "Goal";

@@ -143,6 +143,7 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "library:setLocked",
   // the finance kit and what it reads
   "kit:installFinance",
+  "kit:installMentors",
   "kit:setCaptureAccount",
   "fx:refresh",
   "fx:setSource",

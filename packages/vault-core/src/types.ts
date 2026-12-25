@@ -113,7 +113,7 @@ export type DocumentTarget =
   | { type: "page"; domainSlug: string; pageId: string }
   | { type: "pins"; domainSlug: string | null }
   | { type: "mapping"; domainSlug: string; mappingId: string }
-  | { type: "kit-install"; kit: "finance" | "career" }
+  | { type: "kit-install"; kit: "finance" | "career" | "mentors" }
   | { type: "assumption-set"; rowId: string }
   | { type: "goal" }
   | { type: "day-template" }
@@ -1997,6 +1997,18 @@ export const FINANCE_PAGE_IDS = {
   netWorth: "finance-page-net-worth",
   scenario1: "finance-page-scenario-1",
   scenario2: "finance-page-scenario-2",
+} as const;
+
+export const MENTORS_KIT_ID = "mentors" as const;
+export const MENTORS_DOMAIN_SLUG = BASE_AREA_SLUG;
+
+export const MENTORS_DB_IDS = {
+  mentors: "mentors:mentors",
+  resources: "mentors:resources",
+} as const;
+
+export const MENTORS_PAGE_IDS = {
+  directory: "mentors-page-directory",
 } as const;
 
 export type DatabaseRow = {

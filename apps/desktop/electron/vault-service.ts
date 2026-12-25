@@ -165,6 +165,7 @@ import {
   updateAutomation,
   applyMapCommand,
   installFinanceKit,
+  installMentorsKit,
   applyCareerCommand,
   readCareerBook,
   type CareerBook,
@@ -1812,6 +1813,10 @@ export async function documentMediaRead(
 // KAR-61 finance kit
 export async function kitInstallFinance(): Promise<Result<unknown>> {
   return withVault((root) => installFinanceKit(root, USER_ACTOR));
+}
+
+export async function kitInstallMentors(): Promise<Result<unknown>> {
+  return withVault((root) => installMentorsKit(root, USER_ACTOR));
 }
 
 export async function kitList(slug: string): Promise<Result<string[]>> {
