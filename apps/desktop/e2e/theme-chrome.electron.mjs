@@ -119,6 +119,10 @@ const CUSTOMIZATIONS_REDESIGN_PNG = path.join(
   artifactsDir,
   "themes-v2-customizations-redesign.png",
 );
+const CUSTOMIZATIONS_WING_SWITCHER_PNG = path.join(
+  artifactsDir,
+  "themes-v2-customizations-wing-switcher.png",
+);
 const CUSTOMIZATIONS_AREA_THEMES_PNG = path.join(
   artifactsDir,
   "themes-v2-customizations-area-themes.png",
@@ -296,7 +300,11 @@ const SAMPLE = `(async () => {
       return main ? getComputedStyle(main).backgroundImage.slice(0, 80) : null;
     })(),
     radiusLg: radius,
-    wingCompact: Boolean(document.querySelector(".nav-rail__wings--compact")),
+    wingInitials: Boolean(document.querySelector(".nav-rail__wings--initials")),
+    wingIcons: Boolean(document.querySelector(".nav-rail__wings--icons")),
+    wingIconCount: document.querySelectorAll(
+      ".nav-rail__wings--icons .nav-rail__wing-icon",
+    ).length,
     railWingLabels: [...document.querySelectorAll(".nav-rail__wings [role='radio']")].map((el) =>
       (el.textContent ?? "").trim(),
     ),
@@ -1187,15 +1195,25 @@ async function main() {
       domainSwitcher: { place: "below-titlebar", variant: "segmented" },
     },
   });
-  const icons = await waitFor((s) => s.wingTitlebar && s.domainBelow && s.preview);
+  const icons = await waitFor(
+    (s) => s.wingTitlebar && s.wingIcons && s.wingIconCount === 5 && s.domainBelow && s.preview,
+  );
   check(
     "the-second-placement-moves-and-swaps-variant",
     icons &&
       icons.wingTitlebar &&
-      icons.wingText === "H" &&
+      icons.wingIcons === true &&
+      icons.wingIconCount === 5 &&
+      icons.wingText === "" &&
       icons.domainBelow &&
       icons.lensInStrip === false,
-    JSON.stringify({ wingText: icons?.wingText, below: icons?.domainBelow, strip: icons?.lensInStrip }),
+    JSON.stringify({
+      wingIcons: icons?.wingIcons,
+      wingIconCount: icons?.wingIconCount,
+      wingText: icons?.wingText,
+      below: icons?.domainBelow,
+      strip: icons?.lensInStrip,
+    }),
   );
 
   // Keyboard and aria where a moved control now lives: both switchers are radio
@@ -1435,31 +1453,31 @@ async function main() {
     JSON.stringify({ revertedAgain, kept: backToKept?.kept, wing: backToKept?.wingTitlebar, domain: backToKept?.domainBottom }),
   );
 
-  // ── 6b: the remaining variants — compact wings, the rail's lens, icons, lists
+  // ── 6b: the remaining variants — initials wings, the rail's lens, icons, lists
   writeThemeFile("variant-lab.json", {
     name: "variant-lab",
     label: "Variant Lab",
     chrome: {
-      wingSwitcher: { place: "rail-top", variant: "compact" },
+      wingSwitcher: { place: "rail-top", variant: "initials" },
       domainSwitcher: { place: "left-rail", variant: "icons" },
     },
   });
   const variants = await waitFor(
-    (s) => s.railWings && s.wingCompact && s.domainLeftRail && s.domainIcons && s.preview,
+    (s) => s.railWings && s.wingInitials && s.domainLeftRail && s.domainIcons && s.preview,
   );
   check(
-    "compact-wings-and-the-rail-lens",
+    "initials-wings-and-the-rail-lens",
     variants &&
       variants.railWings === true &&
-      variants.wingCompact === true &&
-      variants.railWingLabels.join(",") === "Home,Def,Plan,Exec,Rev" &&
+      variants.wingInitials === true &&
+      variants.railWingLabels.join(",") === "H,D,P,A,R" &&
       variants.domainLeftRail === true &&
       variants.domainIcons === true &&
       variants.lensInStrip === false &&
       variants.areaInitials.length >= 2 &&
       variants.areaInitials.every((letter) => letter.length === 1),
     JSON.stringify({
-      compact: variants?.wingCompact,
+      initials: variants?.wingInitials,
       labels: variants?.railWingLabels,
       railLens: variants?.domainLeftRail,
       icons: variants?.areaInitials,
@@ -2357,7 +2375,8 @@ async function main() {
       s.railRect &&
       s.mainRect &&
       s.railRect.left >= s.mainRect.right - 16 &&
-      s.wingText === "H" &&
+      s.wingIcons &&
+      s.wingIconCount === 5 &&
       s.domainPill,
   );
   check(
@@ -2372,7 +2391,8 @@ async function main() {
       pressedNarrow === true &&
       overriddenChrome?.wingTitlebar === true &&
       overriddenChrome.wingFloating === false &&
-      overriddenChrome.wingText === "H" &&
+      overriddenChrome.wingIcons === true &&
+      overriddenChrome.wingIconCount === 5 &&
       overriddenChrome.domainBottom === true &&
       overriddenChrome.domainBelow === false &&
       overriddenChrome.domainPill === true &&
@@ -6554,6 +6574,80 @@ async function main() {
     8_000,
   );
 
+  // Wing switcher component card: Labels -> Initials -> Icons (real SVGs) -> placement toggle
+  await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="customizations-component-wing-switcher"]');
+    if (el) el.scrollIntoView({ block: "center" });
+    return true;
+  })()`);
+  await sleep(150);
+  const wingCardAudit = await evaluate(`(() => {
+    const card = document.querySelector('[data-testid="customizations-component-wing-switcher"]');
+    if (!card) return { present: false };
+    const cr = card.getBoundingClientRect();
+    const buttons = [...card.querySelectorAll('[data-testid^="customizations-wing-switcher-variant-"]')];
+    const labels = buttons.map((b) => (b.textContent || "").trim());
+    const modesFit =
+      buttons.length === 3 &&
+      buttons.every((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width > 0 && r.left >= cr.left - 1 && r.right <= cr.right + 1;
+      });
+    return { present: true, labels, modesFit };
+  })()`);
+
+  await clickId("customizations-wing-switcher-variant-initials");
+  const wingSwappedToInitials = await untilTrue(
+    `Boolean(document.querySelector(".nav-rail__wings--initials")) && [...document.querySelectorAll(".nav-rail__wings [role='radio']")].map((el) => (el.textContent || "").trim()).join(",") === "H,D,P,A,R"`,
+    8_000,
+  );
+  await clickId("customizations-wing-switcher-variant-icons");
+  const wingSwappedToIcons = await untilTrue(
+    `Boolean(document.querySelector(".nav-rail__wings--icons")) && document.querySelectorAll(".nav-rail__wings--icons .nav-rail__wing-icon").length === 5 && [...document.querySelectorAll(".nav-rail__wings [role='radio']")].every((el) => (el.textContent || "").trim() === "" && Boolean(el.getAttribute("aria-label")))`,
+    8_000,
+  );
+  await sleep(200);
+  const wingSwitcherShot = await win.webContents.capturePage();
+  fs.writeFileSync(CUSTOMIZATIONS_WING_SWITCHER_PNG, wingSwitcherShot.toPNG());
+
+  await clickId("customizations-component-wing-switcher-toggle");
+  const wingDetailsOpen = await untilTrue(
+    `Boolean(document.querySelector('[data-testid="customizations-component-wing-switcher-details"]'))`,
+    5_000,
+  );
+  await clickId("customizations-wing-switcher-place-titlebar-left");
+  const wingMovedToTitlebar = await untilTrue(
+    `Boolean(document.querySelector('[data-chrome-place="titlebar-left"] .nav-rail__wings--icons'))`,
+    8_000,
+  );
+  await clickId("customizations-wing-switcher-place-rail-top");
+  await clickId("customizations-wing-switcher-variant-labels");
+  const wingRestoredToLabels = await untilTrue(
+    `Boolean(document.querySelector(".nav-rail__wings--labels")) && [...document.querySelectorAll(".nav-rail__wings [role='radio']")].map((el) => (el.textContent || "").trim()).join(",") === "Home,Define,Plan,Act,Review"`,
+    8_000,
+  );
+  await clickId("customizations-component-wing-switcher-toggle");
+
+  check(
+    "customizations-wing-switcher-card-and-variants",
+    wingCardAudit.present === true &&
+      wingCardAudit.modesFit === true &&
+      wingCardAudit.labels?.join(",") === "Labels,Initials,Icons" &&
+      wingSwappedToInitials === true &&
+      wingSwappedToIcons === true &&
+      wingDetailsOpen === true &&
+      wingMovedToTitlebar === true &&
+      wingRestoredToLabels === true,
+    JSON.stringify({
+      wingCardAudit,
+      wingSwappedToInitials,
+      wingSwappedToIcons,
+      wingDetailsOpen,
+      wingMovedToTitlebar,
+      wingRestoredToLabels,
+    }),
+  );
+
   // Switch to an area so the Viewing badge renders on Area themes, scroll to it,
   // verify zero text occlusion, and capture a screenshot artifact.
   if (areaSelectInfo?.name) {
@@ -6672,6 +6766,7 @@ async function main() {
       look: path.relative(desktopRoot, STUDIO_LOOK_PNG),
       gallery: path.relative(desktopRoot, GALLERY_PNG),
       redesign: path.relative(desktopRoot, CUSTOMIZATIONS_REDESIGN_PNG),
+      wingSwitcher: path.relative(desktopRoot, CUSTOMIZATIONS_WING_SWITCHER_PNG),
       areaThemes: path.relative(desktopRoot, CUSTOMIZATIONS_AREA_THEMES_PNG),
     },
     theme: THEME,

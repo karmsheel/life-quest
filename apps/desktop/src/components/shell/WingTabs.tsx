@@ -1,9 +1,17 @@
+import {
+  CalendarCheck,
+  Compass,
+  Home,
+  Map,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import type { WingSwitcherVariant } from "@/lib/themes/theme-file";
 import { WING_IDS, WING_LABELS, type WingId } from "./wing.ts";
 import { useWing } from "./WingProvider";
 
-/** The icon variant's mark for each wing: one letter, named for a screen reader. */
+/** The initials variant's mark for each wing: one letter, named for a screen reader. */
 const WING_INITIALS: Record<WingId, string> = {
   home: "H",
   define: "D",
@@ -12,13 +20,13 @@ const WING_INITIALS: Record<WingId, string> = {
   review: "R",
 };
 
-/** The compact variant's word: the fewest letters that still name the wing. */
-const WING_SHORT: Record<WingId, string> = {
-  home: "Home",
-  define: "Def",
-  plan: "Plan",
-  execute: "Exec",
-  review: "Rev",
+/** The icons variant's mark for each wing: one distinct glyph per phase of the loop. */
+const WING_ICONS: Record<WingId, LucideIcon> = {
+  home: Home,
+  define: Compass,
+  plan: Map,
+  execute: Zap,
+  review: CalendarCheck,
 };
 
 /**
@@ -32,8 +40,8 @@ const WING_SHORT: Record<WingId, string> = {
  * The control itself is `@ui-sdk/react`'s segmented control (the first
  * primitive adopted from the library): keyboard roving, the radio semantics and
  * the focus rules are the library's, while the classes and the palette stay the
- * app's. A theme may ask for the compact `icons` variant; it changes the label,
- * never the value the shell stores.
+ * app's. A theme or operator pick may choose `labels`, `initials`, or `icons`;
+ * it changes the presentation, never the value the shell stores.
  */
 export function WingTabs({
   variant = "labels",
@@ -51,26 +59,33 @@ export function WingTabs({
         if (next) selectWing(next as WingId);
       }}
     >
-      {WING_IDS.map((wing) => (
-        <SegmentedControlItem
-          key={wing}
-          className="ui-segmented__option"
-          value={wing}
-          aria-label={variant === "labels" ? undefined : WING_LABELS[wing]}
-        >
-          {variant === "icons" ? (
-            <span className="nav-rail__wing-initial" aria-hidden="true">
-              {WING_INITIALS[wing]}
-            </span>
-          ) : variant === "compact" ? (
-            <span className="nav-rail__wing-short" aria-hidden="true">
-              {WING_SHORT[wing]}
-            </span>
-          ) : (
-            WING_LABELS[wing]
-          )}
-        </SegmentedControlItem>
-      ))}
+      {WING_IDS.map((wing) => {
+        const Icon = WING_ICONS[wing];
+        return (
+          <SegmentedControlItem
+            key={wing}
+            className="ui-segmented__option"
+            value={wing}
+            aria-label={variant === "labels" ? undefined : WING_LABELS[wing]}
+            title={variant === "labels" ? undefined : WING_LABELS[wing]}
+          >
+            {variant === "initials" ? (
+              <span className="nav-rail__wing-initial" aria-hidden="true">
+                {WING_INITIALS[wing]}
+              </span>
+            ) : variant === "icons" ? (
+              <Icon
+                size={13}
+                strokeWidth={1.9}
+                className="nav-rail__wing-icon"
+                aria-hidden="true"
+              />
+            ) : (
+              WING_LABELS[wing]
+            )}
+          </SegmentedControlItem>
+        );
+      })}
     </SegmentedControl>
   );
 }
