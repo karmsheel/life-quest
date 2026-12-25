@@ -66,6 +66,7 @@ import type {
   VaultImage,
   VisionBoard,
   VisionBoardBlock,
+  VisionBoardLayout,
   PeriodPack,
   Pin,
   PinBoardRead,
@@ -1183,10 +1184,23 @@ type LifequestApi = {
     patch: ImageUpdatePatch,
   ) => Promise<Result<VaultImage>>;
   imagesDelete: (id: string) => Promise<Result<{ id: string }>>;
-  imagesBoardGet: () => Promise<Result<VisionBoard>>;
+  imagesBoardGet: (domainSlug?: string | null) => Promise<Result<VisionBoard>>;
   imagesBoardSave: (input: {
     blocks: VisionBoardBlock[];
+    layout?: VisionBoardLayout;
+    domainSlug?: string | null;
   }) => Promise<Result<VisionBoard>>;
+  /**
+   * Define → Vision board: generate one picture on the companion's configured
+   * endpoint and save it into the Library. The key never crosses this bridge;
+   * the answer is the stored asset and any revised prompt the model returned.
+   */
+  visionGenerateImage: (input: {
+    prompt: string;
+    size?: "1024x1024" | "1536x1024" | "1024x1536";
+    model?: string;
+    domainSlug?: string | null;
+  }) => Promise<Result<{ asset: Asset; revisedPrompt: string | null }>>;
   /**
    * The Library: the unified asset store. Every file the vault keeps — a
    * picture, a PDF, a document, a video, a recording, a link — is an asset, and

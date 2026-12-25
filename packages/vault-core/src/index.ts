@@ -1,4 +1,5 @@
 export * from "./types.ts";
+export type { VisionBoardLayout } from "./types.ts";
 export * from "./chat-questions.ts";
 export * from "./decision-inbox.ts";
 export * from "./review-availability.ts";

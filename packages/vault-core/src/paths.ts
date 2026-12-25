@@ -592,6 +592,8 @@ export type DomainPaths = {
   readonly view: (viewId: string) => string;
   readonly metricsDir: string;
   readonly metric: (metricId: string) => string;
+  /** This area's own Vision board (`domains/<slug>/vision-board.json`). */
+  readonly visionBoardJson: string;
 };
 
 /**
@@ -677,6 +679,9 @@ export function unsafeAdminDomainPaths(rootPath: string, slug: string): DomainPa
     },
     metric: (metricId: string) =>
       build("metrics", assertSafeSegment(metricId, "metric id") + ".json"),
+    get visionBoardJson(): string {
+      return build("vision-board.json");
+    },
   };
 }
 
