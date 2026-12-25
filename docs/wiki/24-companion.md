@@ -531,10 +531,14 @@ the arrangement you left; leaving full-screen chat gives back the split.
   of them out of context, and a page taken out comes back into context on the next
   page they open — the pill re-arms on every navigation.
 - **The companion can read anything in the vault and most writes wait.** Reads
-  need no approval. Writes to doctrine, library notes, reviews, projects, goal
+  need no approval, including the Vision board (`get_vision_board`) and Ideal
+  State documents (`list_ideal_states`, `get_ideal_state`). Writes to doctrine,
+  library notes, reviews, projects, goal
   records, Blueprint templates, pins, ingest mappings, posted ledger edits,
   database merges and whole-database deletions, and dashboard views go through
-  [Decisions](./23-decisions.md). Direct writes are adding data (a new database, a
+  [Decisions](./23-decisions.md). An agent edit to doctrine always files a
+  pending Decision, whether or not the document is locked; Ideal State has no
+  agent write tool at all. Direct writes are adding data (a new database, a
   new row, a batch of rows — after the confirmation in chat, and a database name
   must be new in that area), Daily Schedule tasks, a conversational transaction
   whose amount and account are unambiguous, page script blocks, and the companion

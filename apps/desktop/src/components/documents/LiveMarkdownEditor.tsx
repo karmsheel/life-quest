@@ -817,6 +817,7 @@ export function LiveMarkdownEditor({
               <textarea
                 ref={area}
                 className="note-live__input"
+                data-page-context="value"
                 data-testid={testId ? `${testId}-input` : undefined}
                 value={block}
                 rows={1}

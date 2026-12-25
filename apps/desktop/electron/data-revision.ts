@@ -137,6 +137,11 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "images:update",
   "images:delete",
   "images:boardSave",
+  // Define → Ideal State: the operator's titled documents. Each create, update
+  // or delete writes (or removes) a markdown file under notes/ideal-state/.
+  "ideal-state:create",
+  "ideal-state:update",
+  "ideal-state:delete",
   "library:create",
   "library:update",
   "library:delete",
@@ -249,6 +254,10 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "list_library_notes",
   "get_library_note",
   "list_connected_agents",
+  // Define wing reads: the Vision board and the Ideal State document index/body.
+  "get_vision_board",
+  "list_ideal_states",
+  "get_ideal_state",
 ]);
 
 /**

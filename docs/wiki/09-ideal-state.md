@@ -166,9 +166,12 @@ the write is not gated on.
 page has no page lock: there is no page-level three-dot control at all, and the
 only three-dot controls on the page are the per-row **Document actions** menus.
 There is no Lock switch, no lock badge, and no proposal path: an edit you make
-is written directly. The companion has no tool path to these files — it cannot
-create, open, or edit them through its tools — but the page you have open is
-still in its context by default, as every page is; that law is
+is written directly. The companion can read these documents — `list_ideal_states`
+and `get_ideal_state` return their titles and markdown, and the open document's
+title and prose ride the page context — but writes remain operator-only: no
+shipped tool creates, edits, or deletes an Ideal State document, and there is no
+lock or Decision path. The page you have open is still in the companion's
+context by default, as every page is; that law is
 [LAWS/COMPANION.md](../../LAWS/COMPANION.md).
 
 **A file that cannot be read stays visible.** If a file in the directory is

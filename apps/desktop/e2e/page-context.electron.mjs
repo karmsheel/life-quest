@@ -58,6 +58,10 @@
  *     space rather than welded into "OverviewUnlocked".
  * 10. `the-pill-survives-the-turns-it-sends` — three turns later the pill is
  *     still on and still naming the screen, so a turn does not quietly spend it.
+ * 11. `marked-fields-are-quoted-and-unmarked-controls-are-skipped` — on a Define
+ *     screen with the real Vision board editor and a marked Ideal State-style
+ *     title, the turn quotes the heading, prose, bullets, picture, caption and
+ *     title, and never quotes an unmarked search input or draft textarea.
  *
  * The bridge is a stub (a dev-server page has no preload), so this rig ends at
  * the recorded call and the instruction text built from it. What the gateway
@@ -88,6 +92,7 @@ const RAIL_MARKER = "RAIL-CHROME-MARKER";
 const OFF_TURN = "What is on my screen?";
 const GOALS_TURN = "Where are the goals up to?";
 const DASHBOARD_TURN = "Add me an expense summary widget";
+const DEFINE_TURN = "What does my vision board say?";
 
 /**
  * The pill, the add control beside it, and the page, in one pass.
@@ -507,6 +512,54 @@ async function main() {
       afterTurns.calls >= 3,
     `after ${afterTurns.calls} turn(s) the pill read ${JSON.stringify(afterTurns.pill)}`,
   );
+
+  // ── 10. marked fields are quoted, unmarked controls stay out ──────────────
+  await go(win, "/define");
+  await waitFor(
+    win,
+    "Boolean(document.querySelector('[data-testid=\"vision-board\"]'))",
+    "the Vision board",
+  );
+  const defineTurn = await send(win, DEFINE_TURN);
+  const definePage = defineTurn?.instructionsContext?.pageContext ?? null;
+  const defineBody = definePage?.body ?? "";
+  checks.defineTurn = {
+    route: definePage?.route ?? null,
+    body: defineBody,
+    heading: defineBody.includes("### The life I am building"),
+    text: defineBody.includes("A quiet house by the sea."),
+    bullets:
+      defineBody.includes("- Write every morning") && defineBody.includes("- Walk at dusk"),
+    image: defineBody.includes("[image] Morning light"),
+    caption: defineBody.includes("Caption: Morning light"),
+    title: defineBody.includes("## The calm future"),
+    skipsUnmarkedInput: !defineBody.includes("UNMARKED-SEARCH-VALUE"),
+    skipsUnmarkedTextarea: !defineBody.includes("UNMARKED-DRAFT-VALUE"),
+  };
+  check(
+    "marked-fields-are-quoted-and-unmarked-controls-are-skipped",
+    definePage?.route === "/define" &&
+      checks.defineTurn.heading === true &&
+      checks.defineTurn.text === true &&
+      checks.defineTurn.bullets === true &&
+      checks.defineTurn.image === true &&
+      checks.defineTurn.caption === true &&
+      checks.defineTurn.title === true &&
+      checks.defineTurn.skipsUnmarkedInput === true &&
+      checks.defineTurn.skipsUnmarkedTextarea === true,
+    `the Define turn read route=${JSON.stringify(checks.defineTurn.route)} ` +
+      `heading=${checks.defineTurn.heading} text=${checks.defineTurn.text} ` +
+      `bullets=${checks.defineTurn.bullets} image=${checks.defineTurn.image} ` +
+      `caption=${checks.defineTurn.caption} title=${checks.defineTurn.title} ` +
+      `skipsInput=${checks.defineTurn.skipsUnmarkedInput} ` +
+      `skipsTextarea=${checks.defineTurn.skipsUnmarkedTextarea}; body:\n${defineBody}`,
+  );
+  await win.webContents.executeJavaScript(
+    `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
+  );
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  const defineShot = await win.webContents.capturePage();
+  fs.writeFileSync(path.join(artifactsDir, "page-context-define.png"), defineShot.toPNG());
 
   // ── nothing unexpected, nothing on fire ───────────────────────────────────
   const unexpected = await win.webContents.executeJavaScript(
