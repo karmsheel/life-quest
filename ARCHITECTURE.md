@@ -85,7 +85,8 @@ Pi (child process, OpenAI-compatible endpoint)  ─┐
 Hermes (external gateway, default :8642)        ─┤
                                                 ▼
                             MCP door on 127.0.0.1 (local + invite/pairing)
-                            → the same vault-service tools the UI uses
+                            → single declarative pipeline (`electron/tool-pipeline.ts` + `TOOL_REGISTRY` in `electron/map-tools.ts`)
+                            → authz gate → schema validation → vault-lane execution → connected projection
                             → locks and Decisions enforced in main, not in the agent
 ```
 

@@ -90,7 +90,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
       type: "object",
       properties: {
         domainSlug: {
-          type: "string",
+          type: ["string", "null"],
           description: "The dashboard: an area slug like 'financial', or null for the Life dashboard.",
         },
       },
@@ -164,7 +164,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
           description: "The domain that owns the view and its database, e.g. 'financial'.",
         },
         boardSlug: {
-          type: "string",
+          type: ["string", "null"],
           description:
             "The dashboard to pin it on: a domain slug, or null for the Overview board. An absent " +
             "value means the Overview board.",
@@ -187,7 +187,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
             "get_dashboard or list_views; leave it out for a new card.",
         },
       },
-      required: ["domainSlug", "boardSlug", "spec"],
+      required: ["domainSlug", "spec"],
     },
   },
   {
@@ -227,7 +227,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
       type: "object",
       properties: {
         domainSlug: {
-          type: "string",
+          type: ["string", "null"],
           description: "The dashboard: an area slug like 'financial', or null for the Life dashboard.",
         },
         pins: {
@@ -283,7 +283,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
         domainSlug: { type: "string", description: "The domain, e.g. 'financial'." },
         spec: VIEW_SPEC_SCHEMA,
         boardSlug: {
-          type: "string",
+          type: ["string", "null"],
           description:
             "Optional: the dashboard you intend to pin on, so the reply can tell you whether that write will land or file a Decision.",
         },

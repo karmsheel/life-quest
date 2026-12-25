@@ -239,6 +239,12 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "get_page",
   "list_signals",
   "get_signal",
+  "list_assets",
+  "get_asset",
+  "run_script_block",
+  "list_phone_drafts",
+  "get_theme",
+  "validate_theme",
   // Metric definitions and their period comparison (2026-11-26 metrics design),
   // and the review page contract: all reads, so none of them may fire the
   // whole-vault repaint a write does.
