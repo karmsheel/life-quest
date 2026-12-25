@@ -137,6 +137,29 @@ describe("automation and script-block security guards", () => {
     assert.match(formatRun.ok ? "" : formatRun.error, /cannot use format/);
     checks.formatRefused = formatRun.ok ? null : formatRun.error;
 
+    // A banned function is the same function in any SQLite identifier quoting,
+    // and a comment before the call paren does not make it a different token.
+    const quotedBypasses = [
+      ['SELECT length("randomblob"(1000)) AS n', /cannot use randomblob/],
+      ["SELECT length('zeroblob' = 'zeroblob') AS n", null],
+      ["SELECT length([printf]('%.*c', 100, 'x')) AS n", /cannot use printf/],
+      ["SELECT length(`format`('%.*c', 100, 'x')) AS n", /cannot use format/],
+      ["SELECT length(zeroblob /*x*/ (1000)) AS n", /cannot use zeroblob/],
+      ["SELECT length(\"zeroblob\"(10)) AS n", /cannot use zeroblob/],
+    ] as const;
+    const quotedResults: Array<{ source: string; error: string | null }> = [];
+    for (const [source, expected] of quotedBypasses) {
+      const run = await runScriptBlock(scriptRoot, { domainSlug: "life", source });
+      if (expected === null) {
+        assert.equal(run.ok, true, `harmless query refused: ${run.ok ? "" : run.error}`);
+        continue;
+      }
+      assert.equal(run.ok, false, `banned function bypassed the guard: ${source}`);
+      quotedResults.push({ source, error: run.ok ? null : run.error });
+      if (!run.ok) assert.match(run.error, expected);
+    }
+    checks.quotedFunctionRefused = quotedResults;
+
     const harmless = await runScriptBlock(scriptRoot, {
       domainSlug: "life",
       source: "SELECT 1 AS n",

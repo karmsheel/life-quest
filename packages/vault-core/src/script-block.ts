@@ -72,6 +72,134 @@ const BANNED_FUNCTIONS = [
 
 type ScriptParam = string | number | boolean | null;
 
+type SqlToken = { kind: "word"; value: string; quoted: boolean } | { kind: "punct"; value: string };
+
+const FORBIDDEN_SET = new Set(FORBIDDEN_WORDS.map((word) => word.toLowerCase()));
+const BANNED_FUNCTIONS_SET = new Set(BANNED_FUNCTIONS.map((fn) => fn.toLowerCase()));
+
+/**
+ * Split SQL into just the tokens the read-only checks need: bare words,
+ * quoted identifiers (unquoted), and punctuation. Single-quoted strings,
+ * comments, and numeric literals are dropped: SQLite gives them no power to
+ * call a function or name a keyword.
+ *
+ * This exists because the regex checks could not see a banned function when
+ * the caller wrote it as a quoted identifier (`"randomblob"(N)`, `[printf](…)`,
+ * `` `format`(…) ``) or put a comment between the name and the opening paren.
+ * SQLite treats all of those as the same function call.
+ */
+function tokenizeSql(sql: string): Result<SqlToken[]> {
+  const tokens: SqlToken[] = [];
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    const c = sql[i]!;
+    if (/\s/.test(c)) {
+      i += 1;
+      continue;
+    }
+    // -- line comment
+    if (c === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < n && sql[i] !== "\n" && sql[i] !== "\r") i += 1;
+      continue;
+    }
+    // /* block comment */
+    if (c === "/" && sql[i + 1] === "*") {
+      const close = sql.indexOf("*/", i + 2);
+      if (close === -1) return { ok: false, error: READ_ONLY_ERROR };
+      i = close + 2;
+      continue;
+    }
+    // 'single-quoted string' ('' escapes a quote)
+    if (c === "'") {
+      i += 1;
+      for (;;) {
+        if (i >= n) return { ok: false, error: READ_ONLY_ERROR };
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    // "double-quoted identifier" ("" escapes a quote)
+    if (c === '"') {
+      let value = "";
+      i += 1;
+      for (;;) {
+        if (i >= n) return { ok: false, error: READ_ONLY_ERROR };
+        if (sql[i] === '"') {
+          if (sql[i + 1] === '"') {
+            value += '"';
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        value += sql[i]!;
+        i += 1;
+      }
+      tokens.push({ kind: "word", value, quoted: true });
+      continue;
+    }
+    // `backtick-quoted identifier` (`` escapes a backtick)
+    if (c === "`") {
+      let value = "";
+      i += 1;
+      for (;;) {
+        if (i >= n) return { ok: false, error: READ_ONLY_ERROR };
+        if (sql[i] === "`") {
+          if (sql[i + 1] === "`") {
+            value += "`";
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        value += sql[i]!;
+        i += 1;
+      }
+      tokens.push({ kind: "word", value, quoted: true });
+      continue;
+    }
+    // [bracket-quoted identifier]
+    if (c === "[") {
+      const close = sql.indexOf("]", i + 1);
+      if (close === -1) return { ok: false, error: READ_ONLY_ERROR };
+      tokens.push({ kind: "word", value: sql.slice(i + 1, close), quoted: true });
+      i = close + 1;
+      continue;
+    }
+    // numeric literal (a digit, or a dot followed by a digit)
+    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(sql[i + 1] ?? ""))) {
+      i += 1;
+      while (i < n && /[0-9A-Za-z_.]/.test(sql[i]!)) i += 1;
+      continue;
+    }
+    // bare identifier / keyword
+    if (/[A-Za-z_\u0080-\uffff]/.test(c)) {
+      let value = "";
+      while (i < n && /[A-Za-z0-9_$\u0080-\uffff]/.test(sql[i]!)) {
+        value += sql[i]!;
+        i += 1;
+      }
+      tokens.push({ kind: "word", value, quoted: false });
+      continue;
+    }
+    tokens.push({ kind: "punct", value: c });
+    i += 1;
+  }
+  return { ok: true, value: tokens };
+}
+
 type ParsedScript = {
   queries: Array<{ sql: string; params: ScriptParam[] }>;
   fetches: Array<{ url: string }>;
@@ -93,18 +221,25 @@ function checkReadOnly(sql: string): Result<string> {
   if (!normalized.ok) return normalized;
   const body = normalized.value;
   if (!/^(select|with)\b/i.test(body)) return { ok: false, error: READ_ONLY_ERROR };
-  // `pragma_*` table-valued functions (`pragma_database_list`,
-  // `pragma_table_info`, ...) have no word boundary after `pragma`; they leak
-  // host paths and schema metadata through a SELECT.
-  if (/\bpragma_/i.test(body)) return { ok: false, error: READ_ONLY_ERROR };
-  for (const word of FORBIDDEN_WORDS) {
-    if (new RegExp(`\\b${word}\\b`, "i").test(body)) {
+  const tokenized = tokenizeSql(body);
+  if (!tokenized.ok) return tokenized;
+  const tokens = tokenized.value;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (token.kind !== "word") continue;
+    const lower = token.value.toLowerCase();
+    // `pragma_*` table-valued functions (`pragma_database_list`,
+    // `pragma_table_info`, ...) have no word boundary after `pragma`; they leak
+    // host paths and schema metadata through a SELECT. Quoting the name does
+    // not change what SQLite resolves it to.
+    if (lower.startsWith("pragma_") || FORBIDDEN_SET.has(lower)) {
       return { ok: false, error: READ_ONLY_ERROR };
     }
-  }
-  for (const fn of BANNED_FUNCTIONS) {
-    if (new RegExp(`\\b${fn}\\s*\\(`, "i").test(body)) {
-      return { ok: false, error: `Script queries cannot use ${fn}()` };
+    if (BANNED_FUNCTIONS_SET.has(lower)) {
+      const next = tokens[index + 1];
+      if (next && next.kind === "punct" && next.value === "(") {
+        return { ok: false, error: `Script queries cannot use ${lower}()` };
+      }
     }
   }
   return { ok: true, value: body };
