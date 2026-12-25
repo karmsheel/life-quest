@@ -15,7 +15,7 @@
 import { listDailyNotes } from "./daily-notes.ts";
 import { getDocument } from "./domain-documents.ts";
 import { listDatabases, listRows } from "./domain-databases.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { liveAreaSlugs } from "./area-fence.ts";
 import { listDomains } from "./domains.ts";
 import { loadGoals } from "./goals.ts";
 import { listIdealStates } from "./ideal-state.ts";
@@ -95,9 +95,6 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
   const entries: SearchEntry[] = [];
 
   const domains = await listDomains(rootPath);
-  const live = domains.ok
-    ? domains.value.filter((record) => isLiveAreaMeta(record.meta))
-    : [];
   const nameBySlug = new Map(domains.ok ? domains.value.map((d) => [d.slug, d.meta.name]) : []);
   const areaOf = (slug: string | null | undefined): string | null =>
     slug ? (nameBySlug.get(slug) ?? slug) : null;
@@ -105,7 +102,10 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
   // note, doctrine and database sources filter liveness themselves; the
   // project, goal and map-task sources do not, so filter them here. A record
   // with no area is vault-level and stays visible.
-  const liveSlugs = new Set(live.map((record) => record.slug));
+  const liveSlugs = await liveAreaSlugs(rootPath);
+  const liveRecords = domains.ok
+    ? domains.value.filter((record) => liveSlugs.has(record.slug))
+    : [];
   const areaVisible = (slug: string | null | undefined): boolean =>
     slug == null || liveSlugs.has(slug);
 
@@ -136,7 +136,7 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
     }
   }
 
-  for (const record of live) {
+  for (const record of liveRecords) {
     for (const kind of DOCTRINE_ORDER) {
       const doc = await getDocument(rootPath, record.slug, kind);
       if (!doc.ok) continue;

@@ -13,7 +13,7 @@ import {
   type FxRateSource,
   type Result,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { isDomainLive } from "./area-fence.ts";
 
 /**
  * The USD→ZAR rate, read from a source the operator names.
@@ -137,13 +137,7 @@ export function parseAsOf(value: unknown): string | null {
 /** Whether the rate source can be written at all: kit installed, domain live. */
 async function fxWritable(root: string): Promise<Result<true>> {
   const paths = vaultPaths(root);
-  try {
-    await assertPhysicalContainment(root, paths.domainJson(FINANCE_DOMAIN_SLUG), "read");
-    const meta = JSON.parse(await fs.readFile(paths.domainJson(FINANCE_DOMAIN_SLUG), "utf8"));
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${FINANCE_DOMAIN_SLUG}` };
-    }
-  } catch {
+  if (!(await isDomainLive(root, FINANCE_DOMAIN_SLUG))) {
     return { ok: false, error: `Domain not found or archived: ${FINANCE_DOMAIN_SLUG}` };
   }
   const registry = await readRegistry(paths.domainRegistry(FINANCE_DOMAIN_SLUG));

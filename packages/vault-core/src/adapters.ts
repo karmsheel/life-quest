@@ -17,9 +17,9 @@ import {
   type SyncResult,
   type Actor,
 } from "./types.ts";
+import { isDomainLive } from "./area-fence.ts";
 import {
   getDatabase,
-  isDomainLive,
   listRows,
   readRegistry,
   upsertRow,

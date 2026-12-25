@@ -13,6 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Result } from "@lifequest/vault-core";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 
 /** KAR-70: an invite code is 128 bits, shown once, single-use, 24h to live. */
 const INVITE_BYTES = 16;
@@ -176,14 +177,9 @@ async function writeSecretsFile(
 ): Promise<void> {
   await ensureSecretsDir(secretsDir);
   const file = secretsPath(secretsDir);
-  const tmp = `${file}.tmp`;
-  // The mode is set on the temp file so the rename publishes it already 0600;
-  // the chmod after the rename also repairs an inode that predates this rule.
-  await fs.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: SECRET_FILE_MODE,
-  });
-  await fs.rename(tmp, file);
+  // `atomicWriteFile` creates the temp 0600 and publishes it by rename; the
+  // chmod after the rename also repairs an inode that predates this rule.
+  await atomicWriteFile(file, `${JSON.stringify(data, null, 2)}\n`);
   await bestEffortChmod(file, SECRET_FILE_MODE);
 }
 
@@ -195,11 +191,10 @@ function fingerprintForHash(vault: PairingVaultSecrets, hash: string): string | 
 }
 
 /**
- * KAR-70: one chain per secrets file. The invite door holds this lock across
+ * KAR-70: one lock per secrets file. The invite door holds this lock across
  * its whole introduction, so a code cannot be checked by two callers and spent
  * by both.
  */
-const locks = new Map<string, Promise<unknown>>();
 
 export function withSecretsLock<T>(
   secretsDir: string,
@@ -242,16 +237,7 @@ export function withSecretsLock<T>(
     }
   };
 
-  const prior = locks.get(secretsPath(secretsDir)) ?? Promise.resolve();
-  const next = prior.then(run, run);
-  locks.set(
-    secretsPath(secretsDir),
-    next.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  return next;
+  return withFileLock(fileLockKey(secretsPath(secretsDir)), run);
 }
 
 /** A read that needs no lock: it takes no write, so it cannot race a mutation. */

@@ -15,7 +15,7 @@ import {
   type PageWriteResult,
   type Result,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import { withPageLock } from "./page-lock.ts";
 import { withPinBoardLock } from "./pin-lock.ts";
 import { parseScriptSource } from "./script-block.ts";
@@ -214,19 +214,6 @@ function refuseAgentScriptFetches(blocks: PageBlock[], actor: Actor | undefined)
   return { ok: true, value: true };
 }
 
-async function isDomainLive(root: string, slug: string): Promise<boolean> {
-  try {
-    const metaPath = vaultPaths(root).domainJson(slug);
-    await assertPhysicalContainment(root, metaPath, "read");
-    await assertNoSymlinkLeaf(metaPath);
-    const raw = await fs.readFile(metaPath, "utf8");
-    const meta = JSON.parse(raw);
-    return isLiveAreaMeta(meta);
-  } catch {
-    return false;
-  }
-}
-
 async function readRegistry(
   registryPath: string,
 ): Promise<{ databases: Array<{ id: string; columns: Array<{ id: string }> }> } | null> {
@@ -271,22 +258,8 @@ export async function listPages(
     const paths = vaultPaths(root);
     const entries: PageListEntry[] = [];
 
-    const slugs: string[] = domainSlug == null ? [] : [domainSlug];
-    if (domainSlug == null) {
-      // Union: read all live domains
-      try {
-        const domainEntries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-        for (const entry of domainEntries) {
-          if (!entry.isDirectory()) continue;
-          const metaPath = paths.domainJson(entry.name);
-          try {
-            const raw = await fs.readFile(metaPath, "utf8");
-            const meta = JSON.parse(raw);
-            if (isLiveAreaMeta(meta)) slugs.push(entry.name);
-          } catch {}
-        }
-      } catch {}
-    }
+    const slugs: string[] =
+      domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
     for (const slug of slugs) {
       const pagesDir = paths.domainPagesDir(slug);

@@ -9,7 +9,7 @@ import {
   lockedFromFrontmatter,
 } from "./documents.ts";
 import { appendLog } from "./log.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { USER_ACTOR, type Actor } from "./types.ts";
 import type {
   LibraryCreateInput,

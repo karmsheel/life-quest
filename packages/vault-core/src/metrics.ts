@@ -1,17 +1,12 @@
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
-import {
-  addDatabaseColumn,
-  createDatabase,
-  getDatabase,
-  insertRows,
-  isDomainLive,
-  listDatabases,
-} from "./domain-databases.ts";
+import { addDatabaseColumn, createDatabase, getDatabase, insertRows, listDatabases } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { todayLocalIso } from "./map/dates.ts";
 import { isValidLocalIsoDate, periodBounds, previousPeriod } from "./period.ts";
 import { applyViewDefaults, runView, validateViewSpecForVault } from "./views.ts";
@@ -819,23 +814,8 @@ async function validateDefinitionInput(
  * Electron main process, so a promise chain keyed by the target file is enough
  * — the same reasoning (and shape) as the registry lock in domain-databases.ts.
  */
-const metricLocks = new Map<string, Promise<unknown>>();
-
-async function withMetricLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const previous = metricLocks.get(key) ?? Promise.resolve();
-  const run = previous.then(fn, fn);
-  metricLocks.set(
-    key,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  try {
-    return await run;
-  } finally {
-    if (metricLocks.get(key) === undefined) metricLocks.delete(key);
-  }
+function withMetricLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(key), fn);
 }
 
 /**
@@ -1203,23 +1183,8 @@ const METRIC_EVENT_COLUMNS: Array<{ name: string; type: "date" | "text" | "numbe
  * registry lock) makes the second call re-read and reuse the first call's
  * database instead.
  */
-const metricsDbLocks = new Map<string, Promise<unknown>>();
-
-async function withMetricsDbLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const previous = metricsDbLocks.get(key) ?? Promise.resolve();
-  const run = previous.then(fn, fn);
-  metricsDbLocks.set(
-    key,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  try {
-    return await run;
-  } finally {
-    if (metricsDbLocks.get(key) === undefined) metricsDbLocks.delete(key);
-  }
+function withMetricsDbLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(key, fn);
 }
 
 /**

@@ -33,7 +33,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { liveAreaSlugs } from "./area-fence.ts";
 import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
 import {
   assertNoSymlinkLeaf,
@@ -418,13 +420,11 @@ export function parseAssetRef(value: unknown): string | null {
  * Save, update and delete are read-modify-write over one JSON file, and the
  * doors above them (a composer drop, an agent tool, a database cell) can be in
  * flight together. Without this the later write would silently drop the
- * earlier one. The chain holds no state beyond ordering.
+ * earlier one. The shared keyed file lock holds the read and the write
+ * together.
  */
-let assetChain: Promise<unknown> = Promise.resolve();
-function serialized<T>(work: () => Promise<T>): Promise<T> {
-  const next = assetChain.then(work, work);
-  assetChain = next.catch(() => undefined);
-  return next;
+function withAssetLibraryLock<T>(rootPath: string, work: () => Promise<T>): Promise<T> {
+  return withFileLock(`${fileLockKey(rootPath)}\u0000assets-index`, work);
 }
 
 /**
@@ -435,11 +435,8 @@ function serialized<T>(work: () => Promise<T>): Promise<T> {
  * one can land after the newer and silently revert the last edits. Serialising
  * keeps them in call order so the newest document is the one on disk.
  */
-let boardChain: Promise<unknown> = Promise.resolve();
-function serializedBoard<T>(work: () => Promise<T>): Promise<T> {
-  const next = boardChain.then(work, work);
-  boardChain = next.catch(() => undefined);
-  return next;
+function withAssetBoardLock<T>(rootPath: string, work: () => Promise<T>): Promise<T> {
+  return withFileLock(`${fileLockKey(rootPath)}\u0000assets-board`, work);
 }
 
 /** Optional policy for one save; omitted by the operator's own doors. */
@@ -565,9 +562,9 @@ async function liveAreasFor(
   for (const asset of assets) for (const slug of asset.areaSlugs) slugs.add(slug);
   const live = new Set<string>();
   if (slugs.size === 0) return live;
-  const { isDomainLive } = await import("./domain-databases.ts");
+  const liveSlugs = await liveAreaSlugs(rootPath);
   for (const slug of slugs) {
-    if (await isDomainLive(rootPath, slug)) live.add(slug);
+    if (liveSlugs.has(slug)) live.add(slug);
   }
   return live;
 }
@@ -587,9 +584,9 @@ function visibleAsset(asset: Asset, live: ReadonlySet<string>): Asset | null {
  */
 async function checkAreas(rootPath: string, slugs: string[]): Promise<Result<true>> {
   if (slugs.length === 0) return { ok: true, value: true };
-  const { isDomainLive } = await import("./domain-databases.ts");
+  const liveSlugs = await liveAreaSlugs(rootPath);
   for (const slug of slugs) {
-    if (!(await isDomainLive(rootPath, slug))) {
+    if (!liveSlugs.has(slug)) {
       return { ok: false, error: `Unknown area: ${slug}` };
     }
   }
@@ -697,7 +694,7 @@ export async function saveAsset(
   if (input.url !== undefined && input.bytes === undefined) {
     const url = normalizeAssetUrl(input.url);
     if (!url) return { ok: false, error: "Links must be an absolute http or https URL." };
-    return serialized(async () => {
+    return withAssetLibraryLock(rootPath, async () => {
       try {
         const index = await readIndex(rootPath);
         if (!index.ok) return index;
@@ -786,7 +783,7 @@ export async function saveAsset(
   const relPath = `assets/files/${id}/${fileName}`;
   const sha256 = sha256Of(bytes);
 
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -941,7 +938,7 @@ export async function adoptAsset(
   if (!Number.isInteger(input.bytes) || input.bytes < 0) {
     return { ok: false, error: "Invalid asset size" };
   }
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1097,7 +1094,7 @@ export async function updateAsset(
   if (typeof id !== "string" || !ASSET_ID.test(id)) {
     return { ok: false, error: "Invalid asset id" };
   }
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1157,7 +1154,7 @@ export async function linkAssetArea(
   if (!slug) return { ok: false, error: "areaSlug is required" };
   const allowed = await checkAreas(rootPath, [slug]);
   if (!allowed.ok) return allowed;
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1325,7 +1322,7 @@ export async function deleteAsset(
   if (referenced) {
     return { ok: false, error: `That asset is still used by ${referenced}.` };
   }
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1415,7 +1412,7 @@ export async function saveAssetBoard(
 ): Promise<Result<VisionBoard>> {
   const checked = validateBlocks(input?.blocks);
   if (!checked.ok) return checked;
-  return serializedBoard(async () => {
+  return withAssetBoardLock(rootPath, async () => {
     try {
       const paths = vaultPaths(rootPath);
       await assertPhysicalContainment(rootPath, paths.assetsBoardJson, "write");

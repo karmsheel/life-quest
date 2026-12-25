@@ -5,13 +5,8 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { calendarDateFromParts } from "./calendar-date.ts";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
-import {
-  deleteRow,
-  getRow,
-  isDomainLive,
-  listRows,
-  upsertRow,
-} from "./domain-databases.ts";
+import { deleteRow, getRow, listRows, upsertRow } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { readRegistry } from "./domain-databases.ts";
 import { listInstalledKits } from "./finance-kit.ts";
 import { sanitisePayee } from "./payee.ts";

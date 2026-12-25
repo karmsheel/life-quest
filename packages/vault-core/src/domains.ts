@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { invalidateAreaFence } from "./area-fence.ts";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { readOrCreateDoctrineFile } from "./domain-documents.ts";
 import { serializeFrontmatter } from "./frontmatter.ts";
@@ -75,6 +76,7 @@ export async function materialiseAreaSeed(
     paths.domainJson(seed.slug),
     `${JSON.stringify(meta, null, 2)}\n`,
   );
+  invalidateAreaFence(rootPath);
   for (const kind of DOCUMENT_KINDS) {
     const md = serializeFrontmatter(
       {
@@ -245,6 +247,7 @@ export async function createDomain(
 
     await fs.mkdir(paths.domainDir(slug), { recursive: true });
     await atomicWriteFile(paths.domainJson(slug), `${JSON.stringify(meta, null, 2)}\n`);
+    invalidateAreaFence(rootPath);
 
     for (const kind of DOCUMENT_KINDS) {
       const md = serializeFrontmatter(
@@ -354,6 +357,7 @@ export async function archiveDomain(
     meta.archivedAt = now;
     meta.updatedAt = now;
     await atomicWriteFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+    invalidateAreaFence(rootPath);
 
     const logRes = await appendLog(paths.root, {
       domainSlug: slug,
@@ -394,6 +398,7 @@ export async function unarchiveDomain(
       meta.archivedAt = null;
       meta.updatedAt = now;
       await atomicWriteFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+      invalidateAreaFence(rootPath);
 
       const logRes = await appendLog(paths.root, {
         domainSlug: slug,
@@ -443,6 +448,7 @@ export async function unlockDomain(
     meta.unlockedAt = now;
     meta.updatedAt = now;
     await atomicWriteFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+    invalidateAreaFence(rootPath);
 
     const logRes = await appendLog(paths.root, {
       domainSlug: slug,
@@ -492,6 +498,7 @@ export async function deleteDomain(
     closeDomainSqlite(rootPath, slug);
     clearVaultPathCache();
     await fs.rm(dir, { recursive: true, force: false });
+    invalidateAreaFence(rootPath);
 
     const logRes = await appendLog(paths.root, {
       domainSlug: slug,

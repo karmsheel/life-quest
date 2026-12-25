@@ -1,12 +1,6 @@
 import { atomicWriteFile } from "./atomic-write.ts";
-import {
-  isDomainLive,
-  listRows,
-  normaliseFinancePayeeCells,
-  readRegistry,
-  updateRowCellsBulk,
-  withRegistryLock,
-} from "./domain-databases.ts";
+import { listRows, normaliseFinancePayeeCells, readRegistry, updateRowCellsBulk, withRegistryLock } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { rebaseSyncBaselines } from "./adapters.ts";
 import { appendLog } from "./log.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";

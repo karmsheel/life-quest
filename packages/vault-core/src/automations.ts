@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import {
   AUTOMATION_RUN_STATUSES,
   DEFAULT_ANALYZE_AUTOMATION,
@@ -147,21 +148,8 @@ async function writeAutomations(
  * overlap, and without a lock both read the same stale copy, answer success,
  * and lose one writer's records or changes.
  */
-const automationLocks = new Map<string, Promise<unknown>>();
-
 function withAutomationLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(rootPath);
-  const previous = automationLocks.get(key) ?? Promise.resolve();
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  automationLocks.set(key, tail);
-  void tail.then(() => {
-    if (automationLocks.get(key) === tail) automationLocks.delete(key);
-  });
-  return run;
+  return withFileLock(`${fileLockKey(rootPath)}\u0000automations`, fn);
 }
 
 const MAX_SESSION_ID_LENGTH = 256;

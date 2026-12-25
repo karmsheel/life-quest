@@ -19,11 +19,11 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
+import { isDomainLive } from "./area-fence.ts";
 import {
   checkFileCellsExist,
   closeDomainSqlite,
   countRows,
-  isDomainLive,
   listRows,
   openDomainSqlite,
   readRegistry,

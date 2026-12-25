@@ -14,7 +14,7 @@
  * the Notebox is one chain, and "notes added" must mean the same number on
  * every area's review page.
  */
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { defineMetric } from "./metrics.ts";
 import {
   USER_ACTOR,
