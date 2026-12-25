@@ -80,6 +80,8 @@ import {
   type Result,
   type SignalRecord,
   type Actor as VaultActor,
+  withVaultRead,
+  withVaultWrite,
 } from "@lifequest/vault-core";
 import { noteDataChanged, toolMayChangeData } from "./data-revision.ts";
 import { invalidateDecisionList } from "./decision-list-cache.ts";
@@ -177,8 +179,17 @@ export async function executeTool(
   actor: VaultActor = AGENT_ACTOR,
   grant?: ConnectedGrant,
 ): Promise<unknown> {
-  const result = await executeToolInner(root, activeSlug, name, args, actor, grant);
-  if (toolMayChangeData(name)) {
+  // Route every MCP tool call through the same per-vault fair RW coordinator
+  // that `vault-service.ts` (IPC) and `phone-door.ts` use: read-only tools run
+  // concurrently with UI/phone reads, while mutating tools serialize strictly
+  // against every other door touching this vault.
+  const mutates = toolMayChangeData(name);
+  const run = (): Promise<unknown> =>
+    executeToolInner(root, activeSlug, name, args, actor, grant);
+  const result = mutates
+    ? await withVaultWrite(root, run)
+    : await withVaultRead(root, run);
+  if (mutates) {
     // The tool door writes rows, documents and Decisions without passing the
     // IPC registrar, so its writes invalidate the inbox's cached list here.
     // Coarse on purpose: a tool this classification does not name may have

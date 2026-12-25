@@ -72,7 +72,11 @@ renderer (React 19, no Node)
 ```
 
 The queue is the point: writes never race. Read paths also go through the service, so a read
-sees every write queued before it (`electron/vault-service.ts`).
+sees every write queued before it (`packages/vault-core/src/vault-lane.ts`, wired across
+`electron/vault-service.ts`, `electron/map-tools.ts`, and `electron/phone-door.ts`). Whole-file
+JSON stores (`secrets`, `recent`, `phone`, `automations`, etc.) share the re-entrant lock and
+transactional write primitive in `packages/vault-core/src/file-lock.ts` and
+`packages/vault-core/src/json-store.ts`.
 
 ### 2. The companion becomes a writer
 

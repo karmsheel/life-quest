@@ -10,6 +10,8 @@ export * from "./paths.ts";
 export * from "./file-policy.ts";
 export * from "./atomic-write.ts";
 export * from "./file-lock.ts";
+export * from "./json-store.ts";
+export * from "./vault-lane.ts";
 export * from "./area-fence.ts";
 export * from "./log.ts";
 export * from "./session-journal.ts";
