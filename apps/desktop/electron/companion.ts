@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { shell } from "electron";
 import { companionMcpUrl, getLocalDoorCredentialState } from "./mcp-server.ts";
+import { secretFetch } from "./secret-transport.ts";
 import {
   DEFAULT_API_PORT,
   PROFILE_NAME,
@@ -306,11 +307,14 @@ async function health(baseUrl: string): Promise<boolean> {
 
 async function capabilities(baseUrl: string, key: string): Promise<unknown | null> {
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/capabilities`, {
-      headers: { Authorization: `Bearer ${key}` },
+    const cleanBase = baseUrl.replace(/\/$/, "");
+    const res = await secretFetch({
+      url: `${cleanBase}/v1/capabilities`,
+      endpointBase: cleanBase,
+      binding: { boundEndpoint: cleanBase, resolveSecret: () => key },
       // An endpoint that accepts the connection and then never answers must not
       // hold the cold start: bound it the way `health` bounds itself.
-      signal: AbortSignal.timeout(8000),
+      timeoutMs: 8000,
     });
     if (!res.ok) return null;
     return (await res.json()) as unknown;
@@ -1259,12 +1263,16 @@ async function hermesFetch(
 ): Promise<Response> {
   const st = readyOrError();
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${st.apiKey}`);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   const base = st.baseUrl.replace(/\/$/, "");
-  return fetch(`${base}${pathname}`, { ...init, headers });
+  return secretFetch({
+    url: `${base}${pathname}`,
+    endpointBase: base,
+    binding: { boundEndpoint: base, resolveSecret: () => st.apiKey },
+    init: { ...init, headers },
+  });
 }
 
 /**

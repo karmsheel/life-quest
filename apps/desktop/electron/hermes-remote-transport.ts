@@ -28,6 +28,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { secretFetch, type SecretBinding } from "./secret-transport.ts";
 import {
   findHermesDesktopConnection,
   loadHermesDesktopConnections,
@@ -976,13 +977,24 @@ async function remoteRestFetch(
     timeoutMs?: number;
   } = {},
 ): Promise<Response> {
+  const cleanBase = state.baseUrl.replace(/\/$/, "");
   const headers = new Headers();
+  let binding: SecretBinding | null = null;
   if (state.kind === "ssh") {
-    const ticket = await state.tickets.mint("native-http", opts.profile ?? null);
-    headers.set("X-Hermes-Gateway-Ticket", ticket);
+    binding = {
+      boundEndpoint: cleanBase,
+      headerName: "X-Hermes-Gateway-Ticket",
+      headerPrefix: "",
+      resolveSecret: () => state.tickets.mint("native-http", opts.profile ?? null),
+    };
   } else {
     if (state.conn.token) {
-      headers.set("X-Hermes-Session-Token", state.conn.token);
+      binding = {
+        boundEndpoint: cleanBase,
+        headerName: "X-Hermes-Session-Token",
+        headerPrefix: "",
+        resolveSecret: () => state.conn.token ?? null,
+      };
     }
     for (const [key, value] of Object.entries(state.conn.headers)) {
       headers.set(key, value);
@@ -993,12 +1005,17 @@ async function remoteRestFetch(
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(opts.body);
   }
-  const url = `${state.baseUrl.replace(/\/$/, "")}${pathname}`;
-  return fetch(url, {
-    method: opts.method ?? "GET",
-    headers,
-    ...(body !== undefined ? { body } : {}),
-    signal: AbortSignal.timeout(opts.timeoutMs ?? REST_TIMEOUT_MS),
+  const url = `${cleanBase}${pathname}`;
+  return secretFetch({
+    url,
+    endpointBase: cleanBase,
+    binding,
+    init: {
+      method: opts.method ?? "GET",
+      headers,
+      ...(body !== undefined ? { body } : {}),
+    },
+    timeoutMs: opts.timeoutMs ?? REST_TIMEOUT_MS,
   });
 }
 
