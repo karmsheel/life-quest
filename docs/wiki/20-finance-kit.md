@@ -14,7 +14,7 @@ locked like the other four, and the kit is installed into it once it is unlocked
 - **Install**: **Home** wing → **Dashboard** or **Databases**, **Data settings** → **Finance**
   card → **Install Finance kit**. Every finance page block also offers the same
   button when the kit is missing.
-- Ledgers: Home → **Databases** (`/data`), **Life** or **Finance** lens; the seven
+- Ledgers: Home → **Databases** (`/data`), **Life** or **Finance** lens; the eight
   databases open at `/data/financial/<databaseId>`.
 - Starter pages: Home → **Pages** (`/pages`), **Finance** lens; each page opens
   at `/pages/financial/<pageId>`.
@@ -47,7 +47,7 @@ at one operator-visible rate.
 2. Choose **Install Finance kit** on the Dashboard card, the Data rail, or a
    finance page block. There is no second confirmation: the card itself is the
    offer.
-3. The install creates seven databases in `domains/financial/data/`, the pages
+3. The install creates eight databases in `domains/financial/data/`, the pages
    under `domains/financial/pages/`, two assumption sets, and pins on the
    **Finance** board and the **Life** board. The databases start empty; the two
    assumption sets are named **Scenario 1** and **Scenario 2**.
@@ -70,6 +70,7 @@ columns:
 | **Accounts** | `name`, `type` (checking, credit, cash, brokerage, property, other), `currency` (ZAR, USD), `opening_balance`, `opening_as_of`, `apr` |
 | **Categories** | `name` |
 | **Transactions** | `date`, `amount`, `account` (relation), `category` (relation), `payee`, `notes`, `source_file` (file), `provenance`, `external_id`, `transfer_id` |
+| **Manual captures** | `date`, `amount`, `payee`, `description`, `category` (relation), `source` (`phone`, `chat`, `manual`), `logged_on`, `recon_status` (`unreconciled`, `matched`, `unmatched`, `dismissed`), `matched_transaction` (relation), `matched_amount`, `recon_note`, `reconciled_on`, `source_file` (file) |
 | **Budgets** | `period` (`YYYY-MM` or `YYYY`), `category` (relation), `amount`, `currency` |
 | **Recurring** | `name`, `amount`, `currency`, `cadence` (weekly, monthly, yearly), `next_date`, `account`, `category`, `kind` (inflow, outflow) |
 | **Holdings** | `name`, `account`, `quantity`, `price`, `market_value`, `price_currency`, `as_of`, `expected_return` |
@@ -118,22 +119,32 @@ happens.
    promoting a second picture replaces the first.
 3. The companion reads the turn, including the image when one is attached, and
    calls its capture tool. A posted capture answers with a receipt line naming
-   the amount, currency, date, account, category and payee — for example
-   `-85 ZAR on 2026-10-29 • Cheque • Food • Woolies`. The row lands in
-   **Transactions** with `provenance` set to `chat:<thread>`.
-4. If the amount or account is not clear, nothing posts. The tool asks
-   **What amount?** or `Which ZAR account? …` and the companion relays it. You
-   answer in the thread; the next capture posts. "Actually make it R80" is a
-   correction of the same row, not a second purchase.
+   the amount, currency, date, category and payee — for example
+   `-85 ZAR on 2026-10-29 • Cheque • Food • Woolies (Manual captures · unreconciled)`.
+   The row lands in **Manual captures** (`finance:manual-captures`) with
+   `source` set to `chat` (or `phone` for a confirmed phone draft) and
+   `recon_status` set to `unreconciled`, writing nothing to **Transactions** and
+   filing no Decision. Statement import is the writer into **Transactions**
+   (`finance:transactions`), and reconciling matches unreconciled captures
+   one-to-one against imported statement rows on the same date or a day either
+   side within tolerance, setting `matched_transaction`, `matched_amount`,
+   `recon_status: "matched"`, and `reconciled_on` while keeping the original
+   captured `amount` untouched. Dashboards read only `finance:transactions`,
+   never both.
+4. If the amount is not clear, nothing posts. The tool asks **What amount?** and
+   the companion relays it. You answer in the thread; the next capture posts.
+   "Actually make it R80" is a correction of the same Manual captures row, not a
+   second entry.
 5. To undo the thread's last capture, ask the companion to undo it. The row is
-   deleted; a receipt image it cited stays in the vault.
+   deleted from **Manual captures**; a receipt image it cited stays in the vault.
 
 The payee is the merchant or item only. A date, a known account name, a category
 word or filler such as **spent on** is stripped, so `9/28/26 spent on petrol at
 Engen` posts with payee **Petrol at Engen**. Your sentence is kept verbatim in
-`notes`, so the words you typed are never lost. A leading date in the sentence
-sets the transaction date: `9/28/26` and `28/09/2026` both read 2026-09-28,
-`03/04/2026` is read day/month, and an explicit `YYYY-MM-DD` still wins.
+`description` on **Manual captures** (and in `notes` on **Transactions**), so
+the words you typed are never lost. A leading date in the sentence sets the
+capture date: `9/28/26` and `28/09/2026` both read 2026-09-28, `03/04/2026` is
+read day/month, and an explicit `YYYY-MM-DD` still wins.
 
 A category named in the sentence still wins. Otherwise a keyword rule picks a
 category that exists in the vault: **petrol**, **fuel**, **diesel**, **garage**,
@@ -209,7 +220,7 @@ What the install writes.
 
 | Item | Location |
 |---|---|
-| Seven databases and their columns | `domains/financial/data/registry.json` |
+| Eight databases and their columns | `domains/financial/data/registry.json` |
 | `installedKits: ["finance"]` and the finance settings | the same registry |
 | Live rows | `domains/financial/data/domain.sqlite` |
 | Six starter pages | `domains/financial/pages/<pageId>.json` |
@@ -224,9 +235,13 @@ engine's agent path files a **Finance kit** Decision and writes nothing until it
 is approved; the companion's tool surface in this build does not expose that
 path, so the operator installs from the card.
 
-Conversational capture needs no Decision. When the amount and the account are
-unambiguous, the companion posts the row directly and names what it logged. When
-either is ambiguous it asks and posts nothing. The operator's own edits in
+Conversational capture needs no Decision. Captures are notes in **Manual
+captures**, not ledger entries: when the amount is unambiguous, the companion
+posts the unreconciled row directly into **Manual captures** and names what it
+logged. When the amount is missing it asks and posts nothing. Statement import
+writes to **Transactions** (`finance:transactions`) and automatically runs
+one-to-one reconciliation; you can also run **Reconcile** from the **Manual
+captures** sheet or via `reconcile_captures`. The operator's own edits in
 **Data** are direct too.
 
 Every other agent write follows the app-wide database split. A new database and

@@ -1170,6 +1170,7 @@ function registerIpcHandlers() {
   ipcMain.handle("kit:list", (_e, slug: string) => vault.kitList(slug));
   ipcMain.handle("kit:financeSettings", () => vault.kitFinanceSettings());
   ipcMain.handle("kit:setCaptureAccount", (_e, accountRowId: string | null) => vault.kitSetCaptureAccount(accountRowId));
+  ipcMain.handle("kit:reconcileCaptures", () => vault.kitReconcileCaptures());
 
   // The USD→ZAR rate: read in the MAIN process, never in the renderer, so a
   // source the operator pastes is reached by the app's own network access and

@@ -1462,7 +1462,7 @@ export function buildInstructions(
                 `…and ${phoneDrafts.length - 10} more; call list_phone_drafts for the rest.`,
               ]
             : []),
-          "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
+          "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one — it writes an unreconciled entry into Manual captures (source \"phone\"), never into finance:transactions, and files no Decision. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
         ].join("\n");
   // The one part of this prompt that depends on how the companion is wired.
   // Absent from the shared block so a second harness cannot drift from the
@@ -1485,7 +1485,7 @@ export function buildInstructions(
     `Vault: ${input.vaultOpen ? "open" : "closed"}`,
     ...toolTransport,
     THEME_VOCABULARY,
-    "Money the operator states must be logged with capture_transaction (or undo_capture / correct_capture in that thread). Do not claim a row was posted unless the tool result says posted: true. If the tool returns ask, ask that and do not invent an account.",
+    "Money the operator states must be logged with capture_transaction (or undo_capture / correct_capture in that thread), which writes an unreconciled entry to Manual captures (source \"chat\", recon_status \"unreconciled\") with no Decision and nothing in finance:transactions. Statement import is the only writer into finance:transactions; use reconcile_captures to match unreconciled Manual captures one-to-one against imported statement rows. Do not claim a capture was posted unless the tool result says posted: true. If the tool returns ask, ask that. Dashboards must read only finance:transactions for ledger totals and trends, never both finance:transactions and finance:manual-captures.",
     "Three operator surfaces are read directly, never guessed at: list_projects / get_project for the operator's projects — a project is not a document, so get_document on a project id refuses and names the right tool, and create_project / update_project (addUpdate logs progress) / close_project file a Decision instead of writing; the Life-Chain through list_signals / get_signal, which is also how you check a capture is not already there, and create_signal, which applies at once and is logged under your name; and list_pages / get_page / create_page / update_page for a domain's pages, where create_page and update_page apply at once and are logged under your name.",
     receiptLine,
     attachmentsLine,

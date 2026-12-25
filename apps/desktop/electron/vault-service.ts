@@ -172,6 +172,8 @@ import {
   updateAutomation,
   applyMapCommand,
   installFinanceKit,
+  ensureManualCapturesDatabase,
+  reconcileManualCaptures,
   installMentorsKit,
   applyCareerCommand,
   readCareerBook,
@@ -1158,6 +1160,11 @@ export async function vaultOpen(
     // before linked adapters sync, so a repair is never read as a local edit
     // and pushed over a remote row.
     try {
+      await ensureManualCapturesDatabase(res.value.rootPath);
+    } catch {
+      // Missing Manual captures migration must not block opening the vault.
+    }
+    try {
       await normaliseFinancePayeeHistory(res.value.rootPath);
     } catch {
       // A repair that cannot run is not a reason to refuse the vault; the next
@@ -1876,6 +1883,10 @@ export async function kitFinanceSettings(): Promise<Result<unknown>> {
 
 export async function kitSetCaptureAccount(accountRowId: string | null): Promise<Result<unknown>> {
   return withVault((root) => setFinanceCaptureAccount(root, accountRowId));
+}
+
+export async function kitReconcileCaptures(): Promise<Result<import("@lifequest/vault-core").ReconcileManualCapturesResult>> {
+  return withVault((root) => reconcileManualCaptures(root, { actor: USER_ACTOR }));
 }
 
 // KAR-57 finance FX (USD→ZAR): the rate comes from a source the operator names,

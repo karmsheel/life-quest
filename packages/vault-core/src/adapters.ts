@@ -35,7 +35,8 @@ import {
   ingestFingerprint,
   proposeMapping,
 } from "./ingest.ts";
-import { FINANCE_DOMAIN_SLUG } from "./types.ts";
+import { FINANCE_DB_IDS, FINANCE_DOMAIN_SLUG } from "./types.ts";
+import { reconcileManualCaptures } from "./finance-reconcile.ts";
 
 function isAdapterKind(v: string): v is AdapterKind {
   return (ADAPTER_KINDS as readonly string[]).includes(v);
@@ -817,6 +818,19 @@ export async function syncDatabase(
     });
 
     result.conflicts = conflicts.conflicts;
+
+    if (
+      slug === FINANCE_DOMAIN_SLUG &&
+      dbId === FINANCE_DB_IDS.transactions &&
+      result.pulled > 0
+    ) {
+      try {
+        await reconcileManualCaptures(root);
+      } catch {
+        // Reconciliation failure must never fail a completed sync.
+      }
+    }
+
     return { ok: true, value: result };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

@@ -1396,6 +1396,7 @@ type LifequestApi = {
   kitList: (slug: string) => Promise<Result<unknown>>;
   kitFinanceSettings: () => Promise<Result<unknown>>;
   kitSetCaptureAccount: (accountRowId: string | null) => Promise<Result<unknown>>;
+  kitReconcileCaptures: () => Promise<Result<import("@lifequest/vault-core").ReconcileManualCapturesResult>>;
   /**
    * Read the USD→ZAR rate from the configured source and store it. The fetch
    * happens in the main process, so this is the renderer's only way to ask for

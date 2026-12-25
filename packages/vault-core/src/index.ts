@@ -496,8 +496,17 @@ export {
   getFinanceKitSettings,
   applyFinanceKitInstall,
   ensureFinanceMetrics,
+  ensureManualCapturesDatabase,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  RECONCILE_DATE_WINDOW_DAYS,
+  RECONCILE_AMOUNT_TOLERANCE_ABS,
+  RECONCILE_AMOUNT_TOLERANCE_PCT,
+  matchCapturesToTransactions,
+  reconcileManualCaptures,
+} from "./finance-reconcile.ts";
+export type { ReconcileManualCapturesOptions } from "./finance-reconcile.ts";
 export {
   MENTORS_KIT_ID,
   MENTORS_DOMAIN_SLUG,

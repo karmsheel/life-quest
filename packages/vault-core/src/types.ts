@@ -1972,6 +1972,14 @@ export type FinanceKitSettings = {
   payeeSanitiserVersion?: number;
 };
 
+export type CaptureSource = "phone" | "chat" | "manual";
+
+export type ManualCaptureReconStatus =
+  | "unreconciled"
+  | "matched"
+  | "unmatched"
+  | "dismissed";
+
 export type CaptureOutcome =
   | { posted: false; ask: string; rowId: null }
   | {
@@ -1984,7 +1992,31 @@ export type CaptureOutcome =
       accountName: string;
       categoryName: string;
       payee: string | null;
+      source?: CaptureSource;
+      reconStatus?: ManualCaptureReconStatus;
+      databaseId?: string;
     };
+
+export type ReconcileMatch = {
+  captureId: string;
+  transactionId: string;
+  capturedDate: string;
+  transactionDate: string;
+  capturedAmount: number;
+  matchedAmount: number;
+  dateDiffDays: number;
+  amountDiff: number;
+  reconNote: string | null;
+  reconciledOn: string;
+};
+
+export type ReconcileManualCapturesResult = {
+  scanned: number;
+  matched: number;
+  unmatched: number;
+  alreadyReconciled: number;
+  matches: ReconcileMatch[];
+};
 
 export type KitInstallResult =
   | {
@@ -2008,6 +2040,7 @@ export const FINANCE_DB_IDS = {
   accounts: "finance:accounts",
   categories: "finance:categories",
   transactions: "finance:transactions",
+  manualCaptures: "finance:manual-captures",
   budgets: "finance:budgets",
   recurring: "finance:recurring",
   holdings: "finance:holdings",

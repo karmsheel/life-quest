@@ -150,6 +150,7 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "kit:installFinance",
   "kit:installMentors",
   "kit:setCaptureAccount",
+  "kit:reconcileCaptures",
   "fx:refresh",
   "fx:setSource",
   "finance:saveAssumptionSet",
