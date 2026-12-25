@@ -94,8 +94,21 @@ base area, is a group like any other in the indexes.
    each non-heading tile carries an **Expand tile** / **Compact tile** control
    that toggles its span between one and two columns; headings always run the
    full width.
-9. If a vault has no unlocked area at all, either index says **No live areas
-   yet.**
+9. To make a picture on the spot, choose **Generate** in the board's **Add**
+   toolbar. The inline panel asks for a prompt (**Describe the scene, feeling,
+   or future moment you want to visualize…**), a **Size** (Square 1024×1024,
+   Landscape 1536×1024 or Portrait 1024×1536) and an optional **Model**
+   (default `gpt-image-1`); **Generate & add** sends the request through the
+   companion's configured endpoint and files the new picture in the Library,
+   then inserts it as a picture block captioned with the model's revised
+   prompt. **Close** dismisses the panel, and a refusal stays inline in the
+   panel so you can retry without retyping. The generation uses the
+   companion's OpenAI-compatible endpoint and its OS-stored API key through the
+   sealed transport — the key is never stored in the vault. A vault with no key
+   configured says **Configure an API key in Companion settings to generate
+   vision images.** A locked or archived area refuses before any call is made.
+10. If a vault has no unlocked area at all, either index says **No live areas
+    yet.**
 
 ## The screen
 
@@ -303,6 +316,13 @@ own evolution record rather than only the latest text.
   board refuses deletion until its block is removed. The `get_vision_board` tool
   accepts an optional `domainSlug` (`"life"` or omitted for the Life board, a
   live area slug for an area board) and answers the layout and blocks.
+- **Generated pictures are Library assets.** **Generate** on the Vision board
+  calls the companion's OpenAI-compatible endpoint with the OS-stored API key
+  (bound to that endpoint, never stored in the vault), sniffs the returned bytes
+  as PNG, JPEG, GIF or WebP before saving, and files the picture under the
+  active live area with the tags `vision` and `ai-generated`. A refused or
+  corrupt response writes nothing, and a locked or archived area never spends
+  an API call.
 - **A locked document does not freeze the companion's view.** Agents can still
   read it with `get_doctrine`; only writing is gated.
 - **Proposals are compared, not merged.** The Decisions card shows the current

@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Asset, VisionBoardBlock, VisionBoardLayout } from "@lifequest/vault-core";
-import { VisionBoardEditor, type BoardStatus } from "./VisionBoardEditor";
+import type { Asset, Result, VisionBoardBlock, VisionBoardLayout } from "@lifequest/vault-core";
+import {
+  VisionBoardEditor,
+  type BoardStatus,
+  type VisionGenerateImageInput,
+} from "./VisionBoardEditor";
 import { looksLikeImage, prepareImageFile } from "./image-files";
 import { useAssetUrls } from "@/components/library/useAssetUrls";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { api } from "@/lib/ipc";
 import { useVault } from "@/state/VaultProvider";
+
+/** What the panel's generate callback answers with: the stored Library asset. */
+type GeneratedVisionImage = {
+  asset: Asset;
+  revisedPrompt: string | null;
+};
 
 /** How long the page waits after the last change before it writes the document. */
 const AUTOSAVE_DELAY_MS = 700;
@@ -29,6 +39,8 @@ const AUTOSAVE_DELAY_MS = 700;
  * pictures), the autosave, and the errors; `VisionBoardEditor` owns only the
  * interaction state. A picture dropped or pasted into the document is uploaded
  * through the same library call the Images page uses, then inserted as a block.
+ * A generated picture goes through the companion's sealed endpoint on main and
+ * comes back as the same kind of Library asset, tagged to the active area.
  */
 export function VisionBoardPanel() {
   const { snapshot } = useVault();
@@ -263,6 +275,39 @@ export function VisionBoardPanel() {
     [boardScopeSlug],
   );
 
+  /**
+   * Generate one vision image on the companion's endpoint; it is saved into the
+   * Library by main and appended to this panel's picture list so the new image
+   * block resolves to a blob URL straight away.
+   */
+  const generateImage = useCallback(
+    async (
+      input: VisionGenerateImageInput,
+    ): Promise<Result<GeneratedVisionImage>> => {
+      try {
+        const result = await api().visionGenerateImage({
+          prompt: input.prompt,
+          size: input.size,
+          model: input.model,
+          domainSlug: boardScopeSlug,
+        });
+        if (!result.ok) return result;
+        setImages((prev) => [...(prev ?? []), result.value.asset]);
+        setError(null);
+        return { ok: true, value: result.value };
+      } catch (e) {
+        return {
+          ok: false,
+          error:
+            e instanceof Error
+              ? e.message
+              : "The image could not be generated.",
+        };
+      }
+    },
+    [boardScopeSlug],
+  );
+
   return (
     <div className="vision-board-panel" data-testid="vision-board-panel">
       {error ? (
@@ -286,6 +331,7 @@ export function VisionBoardPanel() {
           missingImages={missing}
           status={status}
           onUploadFiles={uploadFiles}
+          onGenerateImage={generateImage}
           onChange={commitBlocks}
         />
       ) : (

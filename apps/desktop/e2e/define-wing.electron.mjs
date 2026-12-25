@@ -59,6 +59,8 @@ const VISION_CARD = "Vision & Desire";
 /** The saved-image reference the health `what` fixture carries (see define-wing.tsx). */
 const ASSET_IMAGE_REF = "asset:3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a1b";
 const ASSET_MEDIA_READ = `documentMediaRead:health:${ASSET_IMAGE_REF}`;
+/** The caption the stubbed `visionGenerateImage` returns (see define-wing.tsx). */
+const GENERATED_CAPTION = "A calm morning by the sea.";
 
 const SAMPLE = `(() => {
   const text = (el) => (el && el.textContent ? el.textContent.trim() : null);
@@ -72,6 +74,41 @@ const SAMPLE = `(() => {
   });
   const images = (root) =>
     Array.from((root ?? document).querySelectorAll("img[data-media]")).map(image);
+  const visionBoard = (() => {
+    const board = document.querySelector('[data-testid="vision-board"]');
+    if (!board) return null;
+    const canvasBtn = board.querySelector('[data-testid="vision-board-mode-canvas"]');
+    const docBtn = board.querySelector('[data-testid="vision-board-mode-document"]');
+    const blocksWrap = board.querySelector(".vision-board__blocks");
+    const blocks = Array.from(board.querySelectorAll(".vblock")).map((block) => {
+      const img = block.querySelector("img.vblock__image");
+      const caption = block.querySelector('[data-testid="block-image-caption"]');
+      return {
+        kind: block.getAttribute("data-kind"),
+        span: block.getAttribute("data-span"),
+        text: block.querySelector(".vblock__text")?.value ?? null,
+        hasImage: Boolean(img),
+        imgSrc: img ? img.getAttribute("src") : null,
+        imgComplete: img ? img.complete : null,
+        imgNaturalWidth: img ? img.naturalWidth : null,
+        imgAlt: img ? img.getAttribute("alt") : null,
+        caption: caption ? caption.value : null,
+        missing: Boolean(block.querySelector('[data-testid="block-image-missing"]')),
+      };
+    });
+    return {
+      present: true,
+      layout: board.getAttribute("data-layout"),
+      canvasPressed: canvasBtn ? canvasBtn.getAttribute("aria-pressed") === "true" : null,
+      documentPressed: docBtn ? docBtn.getAttribute("aria-pressed") === "true" : null,
+      canvasClass: blocksWrap
+        ? blocksWrap.classList.contains("vision-board__blocks--canvas")
+        : null,
+      blocks,
+      generateOpen: Boolean(board.querySelector('[data-testid="vision-generate-panel"]')),
+      generateError: text(board.querySelector('[data-testid="vision-generate-error"]')),
+    };
+  })();
   const page = document.querySelector("[data-page-context-root]");
   const links = (root) =>
     Array.from(
@@ -138,6 +175,7 @@ const SAMPLE = `(() => {
     })),
     pinned: links(document.querySelector('[data-nav-group="governance"]')),
     pinnedBottom: links(document.querySelector('[data-nav-group="footer"]')),
+    visionBoard,
     pageHeading: text(page && page.querySelector("h1")),
     pageRootClass: pageBox ? pageBox.className : null,
     groups,
@@ -535,6 +573,167 @@ async function main() {
     );
     screenshots.push(await shoot("vision"));
 
+    // 3b — the Vision board on the same page: Canvas/Document layout, a wide
+    // tile, and AI image generation through the stubbed sealed bridge.
+    await waitFor(
+      `document.querySelector('[data-testid="vision-board"]') !== null &&
+        document.querySelector('[data-testid="vision-board-mode-canvas"]')?.getAttribute("aria-pressed") === "true"`,
+      "the Vision board to load in Canvas mode",
+    );
+    const boardLoaded = await sample();
+    check(
+      "the Vision board opened in Canvas mode",
+      boardLoaded.visionBoard?.canvasPressed === true &&
+        boardLoaded.visionBoard?.documentPressed === false &&
+        boardLoaded.visionBoard?.layout === "canvas",
+      `visionBoard ${JSON.stringify(boardLoaded.visionBoard)}`,
+    );
+    check(
+      "Vision board Document clicked",
+      await clickIn('[data-testid="vision-board-mode-document"]', null),
+      "no Document mode button on the Vision board",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-board-mode-document"]')?.getAttribute("aria-pressed") === "true" &&
+        document.querySelector('[data-testid="vision-board"]')?.getAttribute("data-layout") === "document"`,
+      "the Vision board to switch to Document layout",
+    );
+    check(
+      "Vision board Canvas clicked",
+      await clickIn('[data-testid="vision-board-mode-canvas"]', null),
+      "no Canvas mode button on the Vision board",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-board-mode-canvas"]')?.getAttribute("aria-pressed") === "true" &&
+        document.querySelector('[data-testid="vision-board"]')?.getAttribute("data-layout") === "canvas"`,
+      "the Vision board to switch back to Canvas layout",
+    );
+    check(
+      "board Add Text clicked",
+      await clickIn('[data-testid="board-add-text"]', null),
+      "no Add Text button on the Vision board",
+    );
+    await waitFor(
+      `document.querySelector('.vblock[data-kind="text"]') !== null &&
+        document.querySelector(".vision-board__blocks")?.classList.contains("vision-board__blocks--canvas") === true`,
+      "a text block to appear on the Vision board in Canvas mode",
+    );
+    check(
+      "block Expand tile clicked",
+      await run(`(() => {
+        const block = document.querySelector('.vblock[data-kind="text"]');
+        const btn = block ? block.querySelector('[data-testid="block-toggle-span"]') : null;
+        if (!btn) return false;
+        btn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, view: window }));
+        return true;
+      })()`),
+      "no Expand tile control on the text block",
+    );
+    await waitFor(
+      `document.querySelector('.vblock[data-kind="text"]')?.getAttribute("data-span") === "2"`,
+      "the text block to toggle to a two-column span",
+    );
+    const wideBoard = await sample();
+    check(
+      "the Vision board text block is a wide two-column tile",
+      wideBoard.visionBoard?.blocks?.some((block) => block.kind === "text" && block.span === "2") === true,
+      `blocks ${JSON.stringify(wideBoard.visionBoard?.blocks)}`,
+    );
+
+    check(
+      "Generate button clicked",
+      await clickIn('[data-testid="board-generate-image"]', null),
+      "no Generate button on the Vision board",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-generate-panel"]') !== null`,
+      "the Generate panel to open",
+    );
+    check(
+      "the Generate panel opened with the default model/size and a disabled submit",
+      await run(`(() => {
+        const prompt = document.querySelector('[data-testid="vision-generate-prompt"]');
+        const size = document.querySelector('[data-testid="vision-generate-size"]');
+        const model = document.querySelector('[data-testid="vision-generate-model"]');
+        const submit = document.querySelector('[data-testid="vision-generate-submit"]');
+        return Boolean(prompt && size && model && submit) &&
+          model.value === "gpt-image-1" &&
+          size.value === "1024x1024" &&
+          submit.disabled === true;
+      })()`),
+      "Generate panel controls missing or defaults wrong",
+    );
+    check(
+      "the Generate prompt filled",
+      await run(`(() => {
+        const el = document.querySelector('[data-testid="vision-generate-prompt"]');
+        if (!el) return false;
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+        setter.call(el, "A calm sunrise over the sea");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`),
+      "no prompt textarea in the Generate panel",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-generate-submit"]')?.disabled === false`,
+      "Generate & add to enable once the prompt is non-empty",
+    );
+    check(
+      "Generate & add clicked",
+      await clickIn('[data-testid="vision-generate-submit"]', null),
+      "no Generate & add button in the Generate panel",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-generate-panel"]') === null &&
+        (() => {
+          const img = document.querySelector('.vblock[data-kind="image"] img.vblock__image');
+          return Boolean(img) &&
+            (img.getAttribute("src") ?? "").startsWith("blob:") &&
+            img.complete &&
+            img.naturalWidth === 1;
+        })()`,
+      "the generated picture to land on the Vision canvas and decode",
+      20_000,
+    );
+    const generatedBoard = await sample();
+    const generatedBlocks = generatedBoard.visionBoard?.blocks ?? [];
+    const generatedImage = generatedBlocks.find((block) => block.kind === "image");
+    check(
+      "the generated picture block is on the Vision canvas and decodes",
+      generatedImage?.hasImage === true &&
+        String(generatedImage?.imgSrc ?? "").startsWith("blob:") === true &&
+        generatedImage?.imgComplete === true &&
+        generatedImage?.imgNaturalWidth === 1 &&
+        generatedImage?.missing === false,
+      `image ${JSON.stringify(generatedImage)}`,
+    );
+    check(
+      "the generated picture block carries the revised-prompt caption",
+      generatedImage?.caption === GENERATED_CAPTION,
+      `caption ${JSON.stringify(generatedImage?.caption)}`,
+    );
+    check(
+      "the Generate panel closed after the picture landed",
+      generatedBoard.visionBoard?.generateOpen === false &&
+        generatedBoard.visionBoard?.generateError === null,
+      `visionBoard ${JSON.stringify(generatedBoard.visionBoard)}`,
+    );
+    check(
+      "the Vision board keeps the wide text tile beside the generated image in Canvas mode",
+      generatedBlocks.some((block) => block.kind === "text" && block.span === "2") &&
+        generatedBoard.visionBoard?.canvasClass === true,
+      `blocks ${JSON.stringify(generatedBlocks)}`,
+    );
+    check(
+      "visionGenerateImage was called with the prompt, default size and model",
+      (generatedBoard.calls ?? []).includes(
+        "visionGenerateImage:1024x1024:gpt-image-1:A calm sunrise over the sea",
+      ),
+      `calls ${JSON.stringify(generatedBoard.calls)}`,
+    );
+    screenshots.push(await shoot("vision-canvas"));
+
     // 4 — the card into the editor, and back out of it.
     check("Vision card clicked", await firstCard(), "no doctrine card to click");
     await waitFor(
@@ -775,6 +974,9 @@ async function main() {
       home,
       dream,
       vision,
+      boardLoaded,
+      wideBoard,
+      generatedBoard,
       editor,
       editorExpanded: expandedEditor,
       documents,

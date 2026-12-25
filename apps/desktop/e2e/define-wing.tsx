@@ -83,6 +83,34 @@ const ASSET_IMAGE_PNG_BASE64 =
 const assetImagePng = () =>
   Uint8Array.from(atob(ASSET_IMAGE_PNG_BASE64), (char) => char.charCodeAt(0));
 
+/**
+ * The asset the stubbed `visionGenerateImage` answers with.
+ *
+ * A real 1×1 PNG bytes-wise and a complete `Asset` record, so the Vision
+ * board's new image block can resolve it through `assetsRead` into a `blob:`
+ * URL and the rig can prove the picture decodes (`naturalWidth === 1`).
+ */
+const GENERATED_ASSET_ID = "b7c1e2d3-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+const GENERATED_CAPTION = "A calm morning by the sea.";
+const generatedAsset = () => ({
+  id: GENERATED_ASSET_ID,
+  relPath: `assets/files/${GENERATED_ASSET_ID}/vision-generated.png`,
+  name: "vision-generated.png",
+  mime: "image/png",
+  kind: "image" as const,
+  bytes: assetImagePng().byteLength,
+  sha256: "0".repeat(64),
+  width: 1,
+  height: 1,
+  caption: GENERATED_CAPTION,
+  url: null,
+  areaSlugs: [],
+  projectIds: [],
+  tags: ["vision", "ai-generated"],
+  source: { kind: "upload" as const },
+  createdAt: "2026-01-01T00:00:00.000Z",
+});
+
 /** The bodies the fixture hangs on each document, one per kind and domain. */
 const BODIES: Record<Kind, string> = {
   premise: "I believe health compounds.",
@@ -271,7 +299,36 @@ const bridge: Record<string, unknown> = {
   },
   libraryList: () => ok({ records: [], skipped: 0 }),
   assetsList: () => ok([]),
+  assetsRead: (id: string) =>
+    id === GENERATED_ASSET_ID
+      ? ok({ bytes: assetImagePng(), mime: "image/png", name: "vision-generated.png" })
+      : Promise.resolve({ ok: false as const, error: "Asset not found" }),
   imagesBoardGet: () => ok({ blocks: [], updatedAt: "2026-01-01T00:00:00.000Z" }),
+  imagesBoardSave: (input: {
+    blocks?: unknown[];
+    layout?: "canvas" | "document";
+    domainSlug?: string | null;
+  }) => {
+    const blocks = Array.isArray(input?.blocks) ? input.blocks : [];
+    const layout = input?.layout ?? "canvas";
+    calls.push(`imagesBoardSave:${layout}:${blocks.length}`);
+    return ok({
+      blocks,
+      layout,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+  },
+  visionGenerateImage: (input: {
+    prompt: string;
+    size?: string;
+    model?: string;
+    domainSlug?: string | null;
+  }) => {
+    calls.push(
+      `visionGenerateImage:${input?.size ?? ""}:${input?.model ?? ""}:${input?.prompt ?? ""}`,
+    );
+    return ok({ asset: generatedAsset(), revisedPrompt: GENERATED_CAPTION });
+  },
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),
     setTitleBarOverlay: () => Promise.resolve(),

@@ -286,6 +286,12 @@ import {
 import { getFileUnsolicited } from "./companion-filing.js";
 import { readChatImage } from "./chat-image.js";
 import { prepareReceipt } from "./receipt-image.js";
+import {
+  commitVisionImage,
+  prepareVisionImage,
+  type GeneratedVisionImage,
+  type VisionImageSize,
+} from "./vision-image-gen.js";
 import { pendingReceipt } from "./pending-receipt.js";
 import {
   storedAttachmentAbsolutePath,
@@ -2691,6 +2697,45 @@ export async function imagesBoardSave(input: {
   domainSlug?: string | null;
 }): Promise<Result<VisionBoard>> {
   return withVault((root) => saveAssetBoard(root, input));
+}
+
+/**
+ * Define → Vision board: generate a picture on the companion's configured
+ * endpoint and file it in the Library.
+ *
+ * The outbound call and the live-area gate run OUTSIDE the vault lanes — a
+ * generation can take half a minute, and holding a write lock that long stalls
+ * every other read and write — and only the final `saveAsset` enters the write
+ * lane, so a generation racing a vault switch fails closed instead of filing
+ * the picture into the wrong vault.
+ */
+export async function visionGenerateImage(input: {
+  prompt: string;
+  size?: VisionImageSize;
+  model?: string;
+  domainSlug?: string | null;
+}): Promise<Result<GeneratedVisionImage>> {
+  const captured = await withVaultRead(async (openRoot) => ({
+    ok: true as const,
+    value: openRoot,
+  }));
+  if (!captured.ok) return captured;
+  const root = captured.value;
+
+  const prepared = await prepareVisionImage(root, input);
+  if (!prepared.ok) return prepared;
+
+  return withVault(async (openRoot) => {
+    if (openRoot !== root) {
+      return {
+        ok: false,
+        error: "The vault changed while the image was generating.",
+      };
+    }
+    const saved = await commitVisionImage(openRoot, prepared.value);
+    if (saved.ok) noteDataChanged();
+    return saved;
+  });
 }
 
 // ── The Library: the unified asset store ────────────────────────────────────

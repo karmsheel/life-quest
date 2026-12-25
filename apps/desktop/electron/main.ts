@@ -1845,6 +1845,14 @@ function registerIpcHandlers() {
     (_e, input: Parameters<typeof vault.imagesBoardSave>[0]) =>
       vault.imagesBoardSave(input),
   );
+  // Define → Vision board: generate one picture on the companion's sealed
+  // endpoint and store it in the Library (the key never leaves main). Named in
+  // data-revision.ts so open pages refresh.
+  ipcMain.handle(
+    "vision:generateImage",
+    (_e, input: Parameters<typeof vault.visionGenerateImage>[0]) =>
+      vault.visionGenerateImage(input),
+  );
 
   // The Library: the unified asset store. Every file the vault keeps goes
   // through these seven doors, and the renderer never names a path — it hands

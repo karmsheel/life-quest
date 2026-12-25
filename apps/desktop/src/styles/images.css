@@ -899,6 +899,156 @@
   display: block;
 }
 
+/* ── the calm inline Generate panel ─────────────────────────────────────
+   A sibling of the picture picker under the Add toolbar: same hairline
+   border, 2px corners and flat sheet, sized for one prompt and two small
+   controls so the board itself stays the loudest thing on the page. */
+
+.vision-board__generate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.65rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--images-radius);
+  background: var(--background);
+  box-shadow: var(--shadow-xs);
+}
+
+.vision-board__generate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.vision-board__generate-close {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.vision-board__generate-close:hover {
+  color: var(--foreground);
+}
+
+.vision-board__generate-prompt {
+  display: block;
+  width: 100%;
+  min-height: 4.2rem;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--images-radius);
+  background: var(--bg-subtle);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+}
+
+.vision-board__generate-prompt::placeholder {
+  color: var(--muted-foreground);
+}
+
+.vision-board__generate-prompt:focus-visible {
+  border-color: var(--ring);
+}
+
+.vision-board__generate-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.vision-board__generate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.vision-board__generate-label {
+  color: var(--muted-foreground);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vision-board__generate-select,
+.vision-board__generate-model {
+  margin: 0;
+  padding: 0.24rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--images-radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  outline: none;
+}
+
+.vision-board__generate-model {
+  width: 11rem;
+}
+
+.vision-board__generate-select:focus-visible,
+.vision-board__generate-model:focus-visible {
+  border-color: var(--ring);
+}
+
+.vision-board__generate-error {
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--destructive) 40%, var(--border));
+  border-radius: var(--images-radius);
+  background: color-mix(in srgb, var(--destructive) 10%, var(--bg-panel));
+  color: var(--destructive);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.vision-board__generate-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.vision-board__generate-submit {
+  appearance: none;
+  margin: 0;
+  padding: 0.28rem 0.75rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--images-radius);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.vision-board__generate-submit:hover:not(:disabled) {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+
+.vision-board__generate-submit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* ── drop target ─────────────────────────────────────────────────────────── */
 
 .images-studio__drop {

@@ -120,12 +120,26 @@ document), so you know what to change rather than being told "in use".
    **Expand tile** / **Compact tile** control that toggles its span between one
    and two columns; headings always span the full row, and a wide tile clamps to
    one column in a narrow container.
-9. Switch the **area lens** to edit another board. **Life** edits the vault-level
-   `assets/board.json`; an area lens edits that area's own
-   `domains/<slug>/vision-board.json` and titles the panel **<Area> Vision
-   board**. A pending draft is flushed to the board it belongs to before the next
-   one loads. A picture dropped or pasted while an area lens is active is filed
-   under that area in the Library.
+9. To generate a picture instead of uploading one, choose **Generate** in the
+   **Add** toolbar beside **Picture**. The inline panel takes a prompt, a
+   **Size** (Square 1024×1024, Landscape 1536×1024, Portrait 1024×1536) and an
+   optional **Model** (default `gpt-image-1`). **Generate & add** sends the
+   request through the companion's configured OpenAI-compatible endpoint using
+   its OS-stored API key (via the sealed transport — the key never enters the
+   vault), sniffs the returned bytes as a real picture, saves it in the Library
+   under the active live area with the tags `vision` and `ai-generated`, and
+   inserts it as a picture block captioned with the model's revised prompt.
+   **Close** dismisses the panel; a refusal stays inline so the prompt is not
+   lost. With no key configured the panel says **Configure an API key in
+   Companion settings to generate vision images.**, and a locked or archived
+   area refuses before any API call.
+10. Switch the **area lens** to edit another board. **Life** edits the vault-level
+    `assets/board.json`; an area lens edits that area's own
+    `domains/<slug>/vision-board.json` and titles the panel **<Area> Vision
+    board**. A pending draft is flushed to the board it belongs to before the next
+    one loads. A picture dropped or pasted while an area lens is active is filed
+    under that area in the Library (a generated picture is filed under the
+    active live area too).
 
 ### Open the document from the library
 
@@ -156,8 +170,9 @@ library and the document it feeds are one click apart in either direction.
 | Heading | **Vision board** (or **<Area> Vision board** on an area lens), with **Saved** / **Saving…** / **Not saved**, and the **Canvas** / **Document** switch. |
 | Blocks | Text, heading, bullets and picture blocks, each with move-up, move-down and remove controls; in **Canvas** mode non-heading tiles also carry **Expand tile** / **Compact tile**. |
 | Picture block | The picture, its caption field, and **This picture is no longer in the library.** when it is gone. |
-| **Add** toolbar | **Text**, **Heading**, **Bullets**, **Picture**. |
+| **Add** toolbar | **Text**, **Heading**, **Bullets**, **Picture**, **Generate**. |
 | **Add a picture** | The picture picker, with **Close**. |
+| **Generate a vision image** | The inline generation panel: a prompt, **Size** (Square / Landscape / Portrait), a **Model** (default `gpt-image-1`), an inline refusal, **Generate & add** (reads **Generating…** while busy), and **Close**. |
 
 ### Bring an older vault's files across
 
@@ -287,6 +302,13 @@ reference check.
 - A picture library from an older vault still reads: its pictures are listed
   from `images/library.json` until the migration moves them into `assets/`, and
   the board reads `images/board.json` until then too.
+- **Generate** files its picture in the same Library: a generated image is a
+  normal asset (sniffed PNG, JPEG, GIF or WebP) tagged `vision` and
+  `ai-generated`, with the model's revised prompt as its caption, filed under
+  the active live area. The API key is stored by the OS outside the vault and
+  bound to the Companion endpoint; a `url` returned by the API is fetched
+  without the key, and HTML/SVG/corrupt bytes are refused before anything is
+  saved. A locked or archived area fails closed without spending a call.
 
 ## Related
 
