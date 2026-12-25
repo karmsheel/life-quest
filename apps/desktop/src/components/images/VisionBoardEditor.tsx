@@ -407,6 +407,8 @@ export function VisionBoardEditor({
           <input
             className="vblock__heading"
             data-block-input
+            data-page-context="value"
+            data-page-context-prefix="### "
             data-testid="block-heading"
             value={block.text}
             placeholder="Heading"
@@ -433,6 +435,7 @@ export function VisionBoardEditor({
           <textarea
             className="vblock__text"
             data-block-input
+            data-page-context="value"
             data-testid="block-text"
             value={block.text}
             placeholder="Write…"
@@ -467,6 +470,8 @@ export function VisionBoardEditor({
                 <input
                   className="vblock__bullet-input"
                   data-block-input={itemIndex === 0 ? true : undefined}
+                  data-page-context="value"
+                  data-page-context-prefix="- "
                   data-bullet-index={itemIndex}
                   data-testid="block-bullet"
                   value={item}
@@ -516,6 +521,8 @@ export function VisionBoardEditor({
         )}
         <input
           className="vblock__caption"
+          data-page-context="value"
+          data-page-context-prefix="Caption: "
           data-testid="block-image-caption"
           value={block.caption}
           placeholder="Add a caption"

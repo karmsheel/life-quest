@@ -208,12 +208,12 @@ Ctrl/Cmd+1 through Ctrl/Cmd+6 for a heading on the caret's line, with Ctrl/Cmd+0
 returning that line to prose.
 
 **Images.** Paste or drop an image into the body box. PNG, JPEG, GIF, and WebP
-are accepted up to 8 MB. The file is copied to
-`domains/<slug>/media/<id>.<ext>`, and markdown pointing at it
-(`![](media/<id>.<ext>)`) is inserted where the caret was. Other image types and
-larger files are refused. Media is per area, so the same image is not shared
-between areas. The Images page is a separate vault-level library; the two stores
-do not mix.
+are accepted up to 8 MB. The file is saved in the vault's unified Library asset
+store (`assets/`), and markdown citing it (`![](asset:<uuid>)`) is inserted
+where the caret was. Other image types and larger files are refused. The image
+is filed under the document's area, so a locked area's picture does not render.
+Images an older vault saved under `domains/<slug>/media/<id>.<ext>` still render
+from `![](media/<id>.<ext>)`.
 
 **The law.** The doctrine law is short and the app follows it: each area must
 hold the four sections; a locked document must not be edited in place; agents
@@ -236,9 +236,10 @@ They appear on the [Log](./26-log.md) page.
   Blueprints edits `domains/<slug>/how.md`; there is no second Strategy
   document.
 - **The Vision board is not doctrine.** It is a block document at
-  `images/board.json`, drawn below the doctrine card on the Vision page, with
+  `assets/board.json`, drawn below the doctrine card on the Vision page, with
   its own picture blocks and autosave; the doctrine document beside it is still
-  the area's formal vision.
+  the area's formal vision. A vault from before the asset consolidation is read
+  from the legacy `images/board.json` until its migration moves it.
 - **A locked document does not freeze the companion's view.** Agents can still
   read it with `get_doctrine`; only writing is gated.
 - **Proposals are compared, not merged.** The Decisions card shows the current

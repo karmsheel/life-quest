@@ -128,6 +128,12 @@ export const COMPANION_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "dismiss_phone_draft",
   "get_companion_brief",
   "set_companion_brief",
+  // The Define wing's reads: the Vision board and Ideal State documents are
+  // vault-level, not scoped to any domain grant, so there is no domain for a
+  // grant to contain them — the companion keeps both, as it keeps the brief.
+  "get_vision_board",
+  "list_ideal_states",
+  "get_ideal_state",
   // The onboarding interview is the companion's own door: a connected agent has
   // no interview to run, and the proposal is the studio's word, not a domain's.
   "propose_onboarding_unlock",

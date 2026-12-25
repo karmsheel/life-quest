@@ -44,6 +44,12 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
+import { version } from "../package.json";
+import {
+  LAST_VERSION_KEY,
+  WHATS_NEW_SEEN_KEY,
+  normalizeVersion,
+} from "@/lib/whats-new";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import { DoctrineEditorPage } from "@/components/doctrine/DoctrineEditorPage";
@@ -61,6 +67,22 @@ const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 const KINDS = ["premise", "what", "why", "how"] as const;
 type Kind = (typeof KINDS)[number];
 
+/**
+ * A doctrine image saved through the unified asset store.
+ *
+ * `saveDocumentMedia` returns `asset:<uuid>` for a pasted/dropped picture, and
+ * the health `what` document below carries one so the rig can prove the card
+ * and the editor both draw it — the markdown renderer used to strip every
+ * `asset:` destination. The bytes are a real 1×1 PNG, so the renderer's `<img>`
+ * decodes rather than only holding a blob URL.
+ */
+const ASSET_IMAGE_ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a1b";
+const ASSET_IMAGE_REF = `asset:${ASSET_IMAGE_ID}`;
+const ASSET_IMAGE_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const assetImagePng = () =>
+  Uint8Array.from(atob(ASSET_IMAGE_PNG_BASE64), (char) => char.charCodeAt(0));
+
 /** The bodies the fixture hangs on each document, one per kind and domain. */
 const BODIES: Record<Kind, string> = {
   premise: "I believe health compounds.",
@@ -70,12 +92,17 @@ const BODIES: Record<Kind, string> = {
 };
 
 function documentFor(slug: string, kind: Kind, index: number) {
+  // Health's Vision & Desire carries a saved-image reference: the fixture that
+  // proves a doctrine document with `![](asset:<uuid>)` renders the picture on
+  // the Vision card and in the editor, with the surrounding text unchanged.
+  const assetImage =
+    slug === "health" && kind === "what" ? `\n\n![Doctrine asset](${ASSET_IMAGE_REF})` : "";
   return {
     kind,
     title: `${slug} — ${kind}`,
     locked: false,
     updatedAt: `2026-01-0${index + 1}T00:00:00.000Z`,
-    bodyMarkdown: `${BODIES[kind]} (${slug})`,
+    bodyMarkdown: `${BODIES[kind]} (${slug})${assetImage}`,
     mtimeMs: 1_700_000_000_000 + index,
   };
 }
@@ -155,6 +182,8 @@ const SESSION = {
 
 /** Every `documentGet` the pages ask for, in order — the editor's own read. */
 const calls: string[] = [];
+/** Every `documentMediaRead` the pages ask for — the Vision card and the editor. */
+const mediaReads: string[] = [];
 /** Anything the page logged as an error: a stub that lied, or a thrown render. */
 const errors: string[] = [];
 
@@ -196,7 +225,16 @@ const bridge: Record<string, unknown> = {
       ? ok(doc)
       : Promise.resolve({ ok: false as const, error: "NOT_FOUND" });
   },
+  documentMediaRead: (slug: string, rel: string) => {
+    mediaReads.push(`documentMediaRead:${slug}:${rel}`);
+    if (rel === ASSET_IMAGE_REF) {
+      return ok({ bytes: assetImagePng(), mime: "image/png" });
+    }
+    return Promise.resolve({ ok: false as const, error: `Media not found: ${rel}` });
+  },
   libraryList: () => ok({ records: [], skipped: 0 }),
+  assetsList: () => ok([]),
+  imagesBoardGet: () => ok({ blocks: [], updatedAt: "2026-01-01T00:00:00.000Z" }),
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),
     setTitleBarOverlay: () => Promise.resolve(),
@@ -221,11 +259,13 @@ const harness = window as unknown as {
   lifequest: unknown;
   defineWingRoute?: string;
   defineWingCalls?: string[];
+  defineWingMediaReads?: string[];
   defineWingErrors?: string[];
   defineWingReady?: Promise<void>;
 };
 harness.lifequest = stubbed;
 harness.defineWingCalls = calls;
+harness.defineWingMediaReads = mediaReads;
 harness.defineWingErrors = errors;
 window.addEventListener("error", (event) => {
   errors.push(String(event.message));
@@ -252,6 +292,16 @@ function RouteProbe() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from define-wing.html");
+
+// Keep the post-update What's New sheet closed so the rig's screenshots show
+// the Define and Home pages rather than a version-bump modal over them.
+try {
+  const currentVersion = normalizeVersion(version);
+  window.localStorage.setItem(LAST_VERSION_KEY, currentVersion);
+  window.localStorage.setItem(WHATS_NEW_SEEN_KEY, currentVersion);
+} catch {
+  // Storage may be unavailable in a locked-down context.
+}
 
 // A cold-load case (a deep link) is how the driver exercises `wingForPath`: the
 // entry rides the query string because `MemoryRouter` owns the URL in here.

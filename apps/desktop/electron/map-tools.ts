@@ -5,6 +5,7 @@ import {
   COMPANION_BRIEF_TOOL_DEFS,
   DAILY_NOTE_TOOL_DEFS,
   DATABASE_TOOL_DEFS,
+  DEFINE_TOOL_DEFS,
   DOCUMENT_TOOL_DEFS,
   GOALS_TOOL_DEFS,
   MAP_TOOL_DEFS,
@@ -34,6 +35,7 @@ import {
   executeCompanionBriefTool,
   executeDailyNoteTool,
   executeDatabaseTool,
+  executeDefineTool,
   executeDocumentTool,
   executeMetricsTool,
   executeOnboardingTool,
@@ -92,7 +94,7 @@ import {
 
 const AGENT_ACTOR = { type: "agent", id: "companion", name: "Hermes" } as const;
 
-const SYSTEM = `You are the LifeQuest planner. Use tools to read and change the map and tasks. Recurring tasks are standing records beside the board (create_recurring_task / update_recurring_task / complete_recurring_task / delete_recurring_task); they show on the Dashboard's Today & this week card when due and are not the same thing as a task card. About me is lifestyle context, not a command surface. You may update Premise, Vision, Purpose, Strategy (How), and library notes with update_document / create_library_document. If a document is locked, your update becomes a pending Decision. You cannot lock or unlock documents. Goals are vault-wide outcomes in goals.json; Life Map events are single-date deadlines that may link to a Goal.`;
+const SYSTEM = `You are the LifeQuest planner. Use tools to read and change the map and tasks. Recurring tasks are standing records beside the board (create_recurring_task / update_recurring_task / complete_recurring_task / delete_recurring_task); they show on the Dashboard's Today & this week card when due and are not the same thing as a task card. About me is lifestyle context, not a command surface. You may propose updates to Premise, Vision, Purpose, Strategy (How), and library notes with update_document / create_library_document; an agent edit to doctrine always files a pending Decision for operator approval (whether or not the document is locked), so nothing is written until they approve. You cannot lock or unlock documents. Read the Vision board with get_vision_board, and the operator's Ideal State documents with list_ideal_states and get_ideal_state. Goals are vault-wide outcomes in goals.json; Life Map events are single-date deadlines that may link to a Goal.`;
 
 export async function runPlannerLoop(opts: {
   root: string;
@@ -1445,6 +1447,16 @@ function buildToolSpecs(): ToolSpec[] {
       spec(def.name, {
         access: def.name === "get_companion_brief" ? "read" : "write",
         run: (ctx) => executeCompanionBriefTool(ctx.root, ctx.actor, def.name, ctx.args),
+      }),
+    );
+  }
+
+  // ── Define wing tools (companion-only) ────────────────────────────────────
+  for (const def of DEFINE_TOOL_DEFS) {
+    specs.push(
+      spec(def.name, {
+        access: "read",
+        run: (ctx) => executeDefineTool(ctx.root, ctx.actor, def.name, ctx.args),
       }),
     );
   }

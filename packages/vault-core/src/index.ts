@@ -380,6 +380,10 @@ export {
   executeCompanionBriefTool,
 } from "./companion-brief-tools.ts";
 export {
+  DEFINE_TOOL_DEFS,
+  executeDefineTool,
+} from "./define-tools.ts";
+export {
   readCompanionBrief,
   setCompanionBrief,
   dismissBriefItem,
@@ -652,6 +656,7 @@ import { SIGNAL_TOOL_DEFS } from "./signal-tools.ts";
 import { ASSET_TOOL_DEFS } from "./asset-tools.ts";
 import { ONBOARDING_TOOL_DEFS } from "./onboarding-tools.ts";
 import { PHONE_TOOL_DEFS } from "./phone-tools.ts";
+import { DEFINE_TOOL_DEFS } from "./define-tools.ts";
 import type { MapToolDef } from "./map/tools.ts";
 
 /**
@@ -677,6 +682,7 @@ export const ALL_TOOL_DEFS: MapToolDef[] = [
   ...COMPANION_BRIEF_TOOL_DEFS,
   ...ONBOARDING_TOOL_DEFS,
   ...PHONE_TOOL_DEFS,
+  ...DEFINE_TOOL_DEFS,
 ];
 
 // ── Phone client ────────────────────────────────────────────────────────────

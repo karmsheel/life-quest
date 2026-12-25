@@ -56,9 +56,22 @@ const DEFINE_RAIL = ["Dream", "Vision", "Ideal State"];
 /** Dream keeps three of the four doctrine cards; Vision carries the fourth. */
 const DREAM_CARDS = ["Beliefs & Premise", "Purpose", "Strategy (How)"];
 const VISION_CARD = "Vision & Desire";
+/** The saved-image reference the health `what` fixture carries (see define-wing.tsx). */
+const ASSET_IMAGE_REF = "asset:3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a1b";
+const ASSET_MEDIA_READ = `documentMediaRead:health:${ASSET_IMAGE_REF}`;
 
 const SAMPLE = `(() => {
   const text = (el) => (el && el.textContent ? el.textContent.trim() : null);
+  const image = (img) => ({
+    media: img.getAttribute("data-media"),
+    src: img.getAttribute("src"),
+    alt: img.getAttribute("alt"),
+    naturalWidth: img.naturalWidth,
+    naturalHeight: img.naturalHeight,
+    complete: img.complete,
+  });
+  const images = (root) =>
+    Array.from((root ?? document).querySelectorAll("img[data-media]")).map(image);
   const page = document.querySelector("[data-page-context-root]");
   const links = (root) =>
     Array.from(
@@ -86,6 +99,8 @@ const SAMPLE = `(() => {
         href: c.getAttribute("href"),
         help: text(c.querySelector(".doctrine-index__help")),
         body: text(c.querySelector(".doctrine-index__card-body")),
+        images: images(c.querySelector(".doctrine-index__card-body")),
+        missingImages: c.querySelectorAll(".doctrine-index__card-body .md-image-missing").length,
       })),
     };
   });
@@ -128,6 +143,10 @@ const SAMPLE = `(() => {
     groups,
     editorTitle: text(document.querySelector(".doc-editor__title")),
     editorValue,
+    editorImages: editorBox ? images(editorBox) : null,
+    editorMissingImages: editorBox
+      ? editorBox.querySelectorAll(".md-image-missing").length
+      : null,
     editorReadOnly: editorBox ? editorBox.getAttribute("data-read-only") === "true" : null,
     editorBackHref: back ? back.getAttribute("href") : null,
     documentsHeading: text(document.querySelector(".documents-page h1")),
@@ -262,6 +281,8 @@ async function main() {
   };
 
   const screenshots = [];
+  /** Every `documentMediaRead` the card and the editor sent, for the artifact. */
+  let mediaReads = [];
   let report;
   const reportFile = path.join(artifactsDir, "define-wing.json");
   const writeReport = () => {
@@ -416,6 +437,13 @@ async function main() {
     // 3 — the Vision page in the same wing.
     check("Vision rail row clicked", await railLink("Vision"), "no Vision row in the Define rail");
     await waitFor(`window.defineWingRoute === "/vision"`, "the Vision page");
+    await waitFor(
+      `(() => {
+        const img = document.querySelector('.doctrine-index__card-body img[data-media="${ASSET_IMAGE_REF}"]');
+        return Boolean(img) && (img.getAttribute("src") ?? "").startsWith("blob:") && img.complete && img.naturalWidth === 1;
+      })()`,
+      "the asset image on the Vision card to resolve",
+    );
     const vision = await sample();
     check("the Vision page is at /vision", vision.route === "/vision", `route ${vision.route}`);
     check("the Vision page belongs to Define", vision.activeTab === "Define", `active ${vision.activeTab}`);
@@ -450,6 +478,25 @@ async function main() {
       (vision.groups[0]?.gridColumns ?? "").split(" ").length === 1,
       `grid-template-columns ${vision.groups[0]?.gridColumns}`,
     );
+    const visionCard = vision.groups[0]?.cards[0];
+    const visionImages = visionCard?.images ?? [];
+    check(
+      "the Vision card draws the pasted asset image",
+      visionImages.length === 1 && visionImages[0]?.media === ASSET_IMAGE_REF,
+      `images ${JSON.stringify(visionImages)}`,
+    );
+    check(
+      "the Vision card's asset image resolved to a decoded blob URL",
+      visionImages[0]?.src?.startsWith("blob:") === true &&
+        visionImages[0]?.complete === true &&
+        visionImages[0]?.naturalWidth === 1,
+      `image ${JSON.stringify(visionImages[0])}`,
+    );
+    check(
+      "the Vision card did not replace the asset image with a missing marker",
+      visionCard?.missingImages === 0,
+      `missing ${visionCard?.missingImages}`,
+    );
     screenshots.push(await shoot("vision"));
 
     // 4 — the card into the editor, and back out of it.
@@ -457,6 +504,13 @@ async function main() {
     await waitFor(
       `document.querySelector(".doc-editor__title") !== null`,
       "the Vision & Desire editor",
+    );
+    await waitFor(
+      `(() => {
+        const img = document.querySelector('.doc-editor .note-live img[data-media="${ASSET_IMAGE_REF}"]');
+        return Boolean(img) && (img.getAttribute("src") ?? "").startsWith("blob:") && img.complete && img.naturalWidth === 1;
+      })()`,
+      "the asset image in the document editor to resolve",
     );
     const editor = await sample();
     check(
@@ -483,6 +537,30 @@ async function main() {
       "the editor's Back returns to the Vision page",
       editor.editorBackHref === "/vision",
       `back href ${editor.editorBackHref}`,
+    );
+    const editorImages = editor.editorImages ?? [];
+    check(
+      "the document editor draws the pasted asset image",
+      editorImages.length === 1 && editorImages[0]?.media === ASSET_IMAGE_REF,
+      `images ${JSON.stringify(editorImages)}`,
+    );
+    check(
+      "the editor's asset image resolved to a decoded blob URL",
+      editorImages[0]?.src?.startsWith("blob:") === true &&
+        editorImages[0]?.complete === true &&
+        editorImages[0]?.naturalWidth === 1,
+      `image ${JSON.stringify(editorImages[0])}`,
+    );
+    check(
+      "the editor did not replace the asset image with a missing marker",
+      editor.editorMissingImages === 0,
+      `missing ${editor.editorMissingImages}`,
+    );
+    mediaReads = await run(`(window.defineWingMediaReads ?? []).slice()`);
+    check(
+      "both the card and the editor read the asset through documentMediaRead",
+      mediaReads.filter((call) => call === ASSET_MEDIA_READ).length >= 2,
+      `media reads ${JSON.stringify(mediaReads)}`,
     );
 
     check(
@@ -633,7 +711,15 @@ async function main() {
       url,
       ranAt: new Date().toISOString(),
       window: { ...SIZE },
-      expectations: { WING_TABS, HOME_RAIL, DEFINE_RAIL, DREAM_CARDS, VISION_CARD },
+      expectations: {
+        WING_TABS,
+        HOME_RAIL,
+        DEFINE_RAIL,
+        DREAM_CARDS,
+        VISION_CARD,
+        ASSET_IMAGE_REF,
+      },
+      mediaReads,
       states,
       screenshots,
       failures,

@@ -1,6 +1,16 @@
 import type { WikiResolver } from "./wiki-links.ts";
 
+/**
+ * The two destinations the image rule will draw: a legacy per-area media path
+ * (`media/<name>`) and an `asset:<uuid>` reference into the vault's unified
+ * asset store. The UUID grammar is the same one `ASSET_REF` enforces in
+ * `packages/vault-core/src/assets.ts`; anything else — a traversal segment, a
+ * malformed ref, another scheme — is dropped rather than printed as an
+ * attribute.
+ */
 const MEDIA_SRC = /^media\/[A-Za-z0-9._-]+$/;
+const ASSET_SRC =
+  /^asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A wiki token: `[[target]]`, not an embed, no nested brackets. */
 const WIKI_TOKEN = /(?<!!)\[\[([^[\]]+)\]\]/g;
@@ -180,7 +190,7 @@ function inlineFormat(text: string, resolve?: WikiResolver): string {
   s = s.replace(
     /!\[([^\]]*)\]\(([^)]+)\)/g,
     (_m, alt: string, src: string) => {
-      if (!MEDIA_SRC.test(src)) return "";
+      if (!MEDIA_SRC.test(src) && !ASSET_SRC.test(src)) return "";
       // `s` is already escaped, so alt and src arrive escaped: escaping them a
       // second time printed `&quot;`/`&amp;`/`&lt;` literally in alt text.
       return `<img data-media="${src}" alt="${alt}">`;

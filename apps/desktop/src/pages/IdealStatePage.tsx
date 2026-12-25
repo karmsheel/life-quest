@@ -664,6 +664,8 @@ export default function IdealStatePage() {
                   <input
                     ref={titleRef}
                     className="ideal-state__title"
+                    data-page-context="value"
+                    data-page-context-prefix="## "
                     data-testid="ideal-state-title"
                     value={title}
                     onChange={(event) => onTitleChange(event.target.value)}

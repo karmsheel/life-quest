@@ -28,6 +28,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import type {
+  Asset,
   ComposedViewRunResult,
   DatabaseMeta,
   DomainRecord,
@@ -35,8 +36,10 @@ import type {
   PinBoardRead,
   SavedView,
   VaultSnapshot,
+  VisionBoardBlock,
 } from "@lifequest/vault-core";
 import { ChatPanel } from "@/components/hermes/ChatPanel";
+import { VisionBoardEditor } from "@/components/images/VisionBoardEditor";
 import HomePage from "@/pages/HomePage";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
@@ -300,6 +303,68 @@ function GoalsScreen() {
   );
 }
 
+const DEFINE_IMAGE: Asset = {
+  id: "probe-vision-image",
+  relPath: "assets/files/probe/vision.png",
+  name: "vision.png",
+  mime: "image/png",
+  kind: "image",
+  bytes: 8,
+  sha256: null,
+  width: null,
+  height: null,
+  caption: "A sunlit desk",
+  areaSlugs: [],
+  projectIds: [],
+  tags: [],
+  source: { kind: "upload" },
+  createdAt: NOW,
+};
+
+const DEFINE_BLOCKS: VisionBoardBlock[] = [
+  { id: "probe-heading", kind: "heading", text: "The life I am building" },
+  { id: "probe-text", kind: "text", text: "A quiet house by the sea." },
+  { id: "probe-bullets", kind: "bullets", items: ["Write every morning", "Walk at dusk"] },
+  {
+    id: "probe-image",
+    kind: "image",
+    imageId: DEFINE_IMAGE.id,
+    caption: "Morning light",
+  },
+];
+
+/**
+ * A Define screen with the real Vision board editor, a title field marked the
+ * way Ideal State marks its own, and two ordinary unmarked form controls. The
+ * outline must quote the marked fields and leave the unmarked controls out.
+ */
+function DefineScreen() {
+  return (
+    <section className="home-dashboard">
+      <h1 className="home-dashboard__title">Vision</h1>
+      <VisionBoardEditor
+        blocks={DEFINE_BLOCKS}
+        images={[DEFINE_IMAGE]}
+        urls={{ [DEFINE_IMAGE.id]: "data:image/png;base64,iVBORw0KGgo=" }}
+        missingImages={{}}
+        status="saved"
+        onUploadFiles={async () => []}
+        onChange={() => {}}
+      />
+      <label>
+        Document title
+        <input
+          data-page-context="value"
+          data-page-context-prefix="## "
+          defaultValue="The calm future"
+        />
+      </label>
+      <input aria-label="Search the vault" defaultValue="UNMARKED-SEARCH-VALUE" />
+      <textarea aria-label="Draft note" defaultValue="UNMARKED-DRAFT-VALUE" />
+    </section>
+  );
+}
+
 /** The seam the driver walks the app through. */
 function RouterProbe() {
   const navigate = useNavigate();
@@ -331,6 +396,7 @@ createRoot(root).render(
                 <Routes>
                   <Route path="/home" element={<HomePage />} />
                   <Route path="/goals" element={<GoalsScreen />} />
+                  <Route path="/define" element={<DefineScreen />} />
                 </Routes>
               </div>
             </div>
