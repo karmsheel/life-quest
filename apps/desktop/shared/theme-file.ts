@@ -49,7 +49,23 @@ export type WingSwitcherPlace =
   | "titlebar-left"
   | "floating-left"
   | "hidden";
-export type WingSwitcherVariant = "labels" | "icons" | "compact";
+export type WingSwitcherVariant = "labels" | "initials" | "icons";
+export const WING_VARIANT_LABELS: Record<WingSwitcherVariant, string> = {
+  labels: "Labels",
+  initials: "Initials",
+  icons: "Icons",
+};
+export const WING_VARIANT_BLURBS: Record<WingSwitcherVariant, string> = {
+  labels: "Full wing names in a row (Home, Define, Plan, Act, Review).",
+  initials: "Single-letter initials for each wing (H, D, P, A, R).",
+  icons: "An icon for each wing, keeping the switcher compact and visual.",
+};
+export const WING_PLACE_LABELS: Record<WingSwitcherPlace, string> = {
+  "rail-top": "Rail top",
+  "titlebar-left": "Titlebar left",
+  "floating-left": "Floating left",
+  hidden: "Hidden",
+};
 export type DomainSwitcherPlace =
   | "titlebar-center"
   | "left-rail"
@@ -391,8 +407,8 @@ export const WING_PLACES: readonly WingSwitcherPlace[] = [
 ];
 export const WING_VARIANTS: readonly WingSwitcherVariant[] = [
   "labels",
+  "initials",
   "icons",
-  "compact",
 ];
 export const DOMAIN_PLACES: readonly DomainSwitcherPlace[] = [
   "titlebar-center",
@@ -1232,7 +1248,7 @@ export function resolveMaterial(
 export const THEME_VOCABULARY = [
   "A theme is presentation only: a JSON file at <app profile>/themes/<name>.json, never in the vault, and it needs no Decision.",
   "Shape: { name (slug), label, description?, chrome?, material?, scene?, colors?, darkColors? }.",
-  "chrome.wingSwitcher.place: rail-top | titlebar-left | floating-left | hidden (variant labels | icons).",
+  "chrome.wingSwitcher.place: rail-top | titlebar-left | floating-left | hidden (variant labels | initials | icons).",
   "chrome.domainSwitcher.place: titlebar-center | below-titlebar | bottom-center | floating-bottom-right | hidden (variant segmented | pill | icons | list, kept so an older file still wears a shape — segmented is life-mark, pill is life-mark with pill chips, icons is initials, list is stack; frame pill | bare — bare drops the dock's container so the rows are the whole control). When chrome.domainPicker is also set, the picker wins and the variant is placement history.",
   "chrome.domainPicker: the area lens, as data. mode: life-mark (default — a round LIFE button centred, area names on either side) | named-strip (LIFE leads one row of chips, no circle) | initials (the centred LIFE circle, each area as a letter) | stack (LIFE on top, areas as rows) | custom (the operator's own combination). Optional chrome.domainPicker.recipe layers over the mode: arrangement centre | leading | stack, mark circle | chip, labels names | initials, chips segment | pill. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field. Place and frame stay on chrome.domainSwitcher.",
   "chrome.agentPicker: the chat dock's agent picker, as data. mode: one-mark (default — only the answering agent's mark, roster in a menu) | named-chip (same trigger, the agent named beside it) | quiet-stack (both marks inline, no capsule, one click to switch) | side-rail (a slim vertical strip on the dock's outer edge, the composer left clean) | custom (the operator's own combination). Optional chrome.agentPicker.recipe layers over the mode: roster menu | inline | rail, labels none | agent | all, ring accent | hairline, size compact | default | large. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field.",

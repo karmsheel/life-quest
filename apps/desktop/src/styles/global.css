@@ -17545,6 +17545,17 @@ button.chat-panel__activity-line:hover {
   letter-spacing: 0.02em;
 }
 
+.nav-rail__wing-icon {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.nav-rail__wings--icons .ui-segmented__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ——— theme preview bar —————————————————————————————————————————————————————
    The consent gate: a theme the companion just wrote is worn for ten seconds
    unless the operator keeps it. Bottom-centre, above the dock's own bottom
@@ -18164,18 +18175,11 @@ button.chat-panel__activity-line:hover {
   line-height: 1.45;
 }
 
-/* ——— variant matrix: compact wings, the rail's lens, icons and lists ————————
+/* ——— variant matrix: the rail's lens, icons and lists ———————————————————————
    The theme file's third rung: the same controls, wearing their declared
    variants. Every rule here is a variant of an existing control — none of them
    invents a new component, and none of them can be reached by a theme file
    except through the closed enums in the shared theme model. */
-
-/* The compact wing switcher: the fewest letters that still name each wing, at
-   the rail's tight padding. The full word stays in the option's aria-label. */
-.nav-rail__wings--compact .ui-segmented__option {
-  padding: 0.45rem 0.15rem;
-  font-size: 0.5625rem;
-}
 
 /* The area lens in the rail's column: under the wings, above the pages, full
    width — the rail's second level of navigation. */
