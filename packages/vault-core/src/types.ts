@@ -362,6 +362,23 @@ export type DoctrineRevision = {
   actor: Actor;
 };
 
+/**
+ * One append-only snapshot of `.lifequest/about.md`'s evolution.
+ *
+ * About Me is the special agent-owned context document updated over time by
+ * the companion and the operator. Each change records both sides and an
+ * optional note explaining what evolved.
+ */
+export type AboutRevision = {
+  id: string;
+  savedAt: string;
+  bodyMarkdown: string;
+  previousBodyMarkdown: string;
+  note: string | null;
+  source: "save" | "agent";
+  actor: Actor;
+};
+
 export type DomainRecord = {
   slug: string;
   meta: DomainMeta;

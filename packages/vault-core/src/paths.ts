@@ -353,6 +353,9 @@ export function vaultPaths(root: string) {
     get aboutMd(): string {
       return build(".lifequest", "about.md");
     },
+    get aboutHistoryJsonl(): string {
+      return build(".lifequest", "about-history.jsonl");
+    },
     /**
      * The companion's brief. One record for the whole studio — the card exists
      * per board, the items do not — so it lives beside the other single-record

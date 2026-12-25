@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import type {
+  AboutRevision,
   AgentHire,
   Asset,
   AssetFilter,
@@ -658,6 +659,7 @@ type LifequestApi = {
     slug: string,
     kind: DocumentKind,
   ) => Promise<Result<DoctrineRevision[]>>;
+  aboutMeHistory: () => Promise<Result<AboutRevision[]>>;
   documentSetLocked: (
     slug: string,
     kind: DocumentKind,

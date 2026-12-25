@@ -1,24 +1,30 @@
 # Library
 
-The Library is the vault's one asset store. Every file you keep — a photograph,
-a PDF, a scanned document, a video, a voice recording, a web link — is an
-**asset** with a display name, a caption, the areas it belongs to and your own
-tags. The single idea: a file is a file in your vault, not an attachment inside
-a note, and one store means the picture you upload here is the picture the vision
-board can cite, the file a database row can attach, and the file an agent can
-find again.
+The Library is the vault's single surface for all primary source material:
+every file you keep (pictures, PDFs, uploaded documents, video, voice
+recordings, web links), every authored vault document (**Notes**, **About Me**,
+**Doctrine**, **Projects**, and **Ideal State**), and every **Daily Journal**
+entry. Instead of nesting separate pages in the left rail, everything lives
+under **Library** behind kind tabs, document sub-type tags, search, area, and
+tag filters. Clicking any document or journal card opens its editor directly.
 
 ## Where it lives
 
 - **Home** wing → **Library**, rail label **Library**, icon Image, route
-  `/library`. It opens in the centre pane as a page, and the area lens does not
-  filter it — the store belongs to the whole vault, not one area.
+  `/library`. It is a single flat row on the left rail — **Documents**, **Daily
+  Journal**, and **About Me** are no longer nested sub-pages under it. Library
+  stays highlighted in the rail while you edit a document, journal entry, or
+  **About Me** opened from it.
 - `/images` is the page's old address. It redirects to `/library`, so a saved
   rail pin or a stored link still lands here.
 - **Define** wing → **Vision** (`/vision`) carries the **Vision board** below its
   doctrine cards. That is where pictures are composed into a vision document.
-- The files live at the vault root: `assets/files/<uuid>/<name>`,
-  `assets/index.json` and `assets/board.json`.
+- Asset files live at the vault root: `assets/files/<uuid>/<name>`,
+  `assets/index.json` and `assets/board.json`. Authored notes live in
+  `documents/`, Ideal State in `notes/ideal-state/`, projects in `projects/`,
+  doctrine in `domains/<slug>/`, daily notes in `notes/daily/`, and About Me in
+  `.lifequest/about.md` (with its evolution history in
+  `.lifequest/about-history.jsonl`).
 
 Back to [Wiki home](./index.md).
 
@@ -73,13 +79,33 @@ and opens it in your browser.
 
 ### Filter the grid
 
-- The kind tabs — **All**, **Images**, **PDFs**, **Documents**, **Links**,
-  **Other** — each carry a count. **Documents** is the documents alone; **Other**
-  is video, audio and anything the store could not classify, so a tab never
-  hides a file with no home.
-- **Area** narrows to one area, **Vault** to the assets with no area, **All** to
+- The kind tabs — **All**, **Images**, **PDFs**, **Documents**, **Daily
+  Journal**, **Links**, **Other** — each carry a count.
+  - **All** lists every asset, authored document, **About Me**, and **Daily
+    Journal** entry in the vault.
+  - **Documents** brings together authored vault documents (**Notes**, **About
+    Me**, **Doctrine**, **Projects**, **Ideal State**) and uploaded document
+    files, with a sub-type chip strip to filter by special document tag.
+  - **Daily Journal** lists every written day with its weekday and excerpt;
+    clicking a card opens that day in `/documents/daily-journal`.
+  - **Other** holds video, audio and anything the store could not classify, so
+    no file is ever hidden.
+- A search input filters by title, file name, caption, excerpt, area, or tag.
+- **Area** narrows to one area, **Vault** to vault-wide items (unassigned
+  assets, **About Me**, **Ideal State**, **Daily Journal**), **All** to
   everything.
-- **Tag** narrows to one of the labels already in the library.
+- **Tag** narrows to one of the labels already in the library (asset tags and
+  built-in document tags).
+
+### Consolidate older vault files
+
+When a vault still holds files in pre-store folders (`images/`,
+`domains/<slug>/data/files/`, `domains/<slug>/media/`,
+`.lifequest/signal-chain/files/`, or `attachments/`), **Library** surfaces an
+amber banner showing the exact file count, total bytes, and source folders, with
+a **Consolidate into Library** button. Pressing it files the consolidation
+proposal in [Decisions](./23-decisions.md) so approving moves those files into
+`assets/` and rewrites references cleanly.
 
 ### Remove an asset
 

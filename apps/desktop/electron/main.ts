@@ -1137,6 +1137,7 @@ function registerIpcHandlers() {
     (_e, slug: string, kind: Parameters<typeof vault.documentHistory>[1]) =>
       vault.documentHistory(slug, kind),
   );
+  ipcMain.handle("about:history", () => vault.aboutMeHistory());
   ipcMain.handle(
     "document:setLocked",
     (
