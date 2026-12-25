@@ -82,6 +82,13 @@ import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import { applyAppSkin } from "./apply-app-skin";
+import {
+  fail,
+  installMockBridge,
+  mockHermesSession,
+  mockVaultSnapshot,
+  ok,
+} from "./mock-bridge";
 import "@/styles/global.css";
 
 // The app's own skin first: this rig judges the page the operator sees, so it has
@@ -99,10 +106,6 @@ try {
   /* ignore */
 }
 const skinName = applyAppSkin(requestedMode, requestedSkin);
-
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
-const fail = (error: string): Result<never> => ({ ok: false, error });
 
 type WriteCall = { date: string; body: string; shown: string | null };
 
@@ -255,42 +258,19 @@ seed(
 
 harness.dailyNoteSeed = seed;
 
-const SNAPSHOT: VaultSnapshot = {
-  rootPath: "C:\\harness\\vault",
+const SNAPSHOT: VaultSnapshot = mockVaultSnapshot({
   lifequest: {
     schemaVersion: 1,
     id: "harness-vault",
     name: "Daily Note Rig",
     createdAt: "2026-01-01T00:00:00.000Z",
   },
-  settings: {
-    hermesBaseUrl: "http://127.0.0.1:1",
-    theme: "dark",
-    weekStartDay: "monday",
-    autoApproveInserts: [],
-  },
-  domains: [],
-  agents: [],
-  decisions: [],
-  log: [],
   map: null,
-  mapError: null,
-  goals: [],
-  goalsError: null,
-  reviews: [],
-  planning: [],
-  weeklyFileCount: 0,
-};
+});
 
-const SESSION: HermesSession = {
-  id: "harness-session",
-  title: "Harness",
+const SESSION: HermesSession = mockHermesSession({
   preview: "Daily note rig",
-  lastActive: 1_700_000_000,
-  pinned: false,
-  archived: false,
-  revision: 0,
-};
+});
 
 /**
  * The chats the dock lists. One is on screen from the first paint — that is what
@@ -313,200 +293,115 @@ const storedMessages = new Map<
 
 let chatCounter = 0;
 
-/** Every bridge method the page is allowed to reach. Anything else is named. */
-const bridge: Record<string, unknown> = {
-  vaultGetSnapshot: () => ok(SNAPSHOT),
-  vaultListRecent: () => Promise.resolve([]),
-  onVaultFileChanged: () => () => {},
-  // The Review page this rig can navigate to subscribes to the vault's change
-  // signal, so the channel is modelled as a quiet watcher — this rig is about
-  // the daily note, and nothing on it writes the review.
-  onVaultDataChanged: () => () => {},
-  // The theme folder watcher. ThemeProvider calls whatever this returns as its
-  // effect cleanup, so the harness has to answer with a real unsubscribe: the
-  // proxy below would hand back a Promise (the "unmodelled bridge call" answer),
-  // and StrictMode's first unmount would then crash the page on cleanup.
-  onThemesChanged: () => () => {},
-  // ThemeProvider reads the profile's theme folder and its kept file on mount.
-  // This rig is about the journal, so the folder is empty and the answer is a
-  // real, quiet Result rather than the proxy's "unmodelled call" refusal.
-  themesList: () => Promise.resolve(ok([])),
-  themeGetState: () => Promise.resolve(ok({ keptFile: null })),
-  themeSyncLive: () => Promise.resolve(ok(null)),
-  sessionPendingDecisions: () => Promise.resolve(ok([])),
-  domainGetActive: () => ok(null),
-  domainSetActive: () => ok(null),
-  // Every read answers a copy, as the real IPC hop does: handing the renderer
-  // this fixture's own rows would let a later write here teach it about a chat
-  // the bridge never told it about.
-  companionSessionsList: () => ok(sessions.map((session) => ({ ...session }))),
-  companionSessionCreate: (title: string) => {
-    chatCounter += 1;
-    const session: HermesSession = {
-      id: `harness-chat-${chatCounter}`,
-      title,
-      preview: null,
-      lastActive: Date.now() / 1000,
-      pinned: false,
-      archived: false,
-      revision: 0,
-    };
-    sessions.unshift(session);
-    storedMessages.set(session.id, []);
-    return ok({ ...session });
+installMockBridge(
+  {
+    vaultGetSnapshot: () => ok(SNAPSHOT),
+    companionSessionsList: () => ok(sessions.map((session) => ({ ...session }))),
+    companionSessionCreate: (title) => {
+      chatCounter += 1;
+      const session: HermesSession = mockHermesSession({
+        id: `harness-chat-${chatCounter}`,
+        title,
+        preview: null,
+        lastActive: Date.now() / 1000,
+      });
+      sessions.unshift(session);
+      storedMessages.set(session.id, []);
+      return ok({ ...session });
+    },
+    companionSessionMessages: (id) =>
+      ok((storedMessages.get(id) ?? []).map((message) => ({ ...message }))),
+    sessionJournalAppend: () => ok({ headerWritten: true }),
+    companionChatStream: (payload) => {
+      harness.dailyNoteChatCalls?.push({
+        sessionId: payload.sessionId,
+        input: payload.input,
+        instructionsContext: payload.instructionsContext as ChatCall["instructionsContext"],
+      });
+      const messages = storedMessages.get(payload.sessionId) ?? [];
+      messages.push({ role: "user", content: payload.input, at: Date.now() });
+      storedMessages.set(payload.sessionId, messages);
+      return ok(true as const);
+    },
+    automationList: () => ok([DEFAULT_ANALYZE_AUTOMATION]),
+    dailyNoteGet: (date) => {
+      harness.dailyNoteCalls?.push(`dailyNoteGet:${date}`);
+      harness.dailyNoteGets?.push(date);
+      const note = journal.get(date);
+      return note ? ok(note) : fail("Daily note not found");
+    },
+    dailyNoteWrite: (date, body) => {
+      harness.dailyNoteCalls?.push(`dailyNoteWrite:${date}`);
+      const shown =
+        document
+          .querySelector('[data-testid="daily-note-day"]')
+          ?.getAttribute("data-date") ?? null;
+      harness.dailyNoteWrites?.push({ date, body, shown });
+      if (harness.dailyNoteThrowWrite) {
+        return Promise.reject(new Error("The bridge dropped the write"));
+      }
+      if (harness.dailyNoteFailWrite) {
+        return fail("The vault refused the write");
+      }
+      const canonicalBody = canonical(body);
+      if (canonicalBody.trim() === "") {
+        return fail("A daily note needs something written in it");
+      }
+      if (date > (harness.dailyNoteToday ?? date)) {
+        return fail(`A daily note cannot be written for a future day: ${date}`);
+      }
+      const existing = journal.get(date);
+      const stamp = new Date().toISOString();
+      const note: DailyNote = {
+        date,
+        createdAt: existing?.createdAt ?? stamp,
+        updatedAt: stamp,
+        bodyMarkdown: canonicalBody,
+      };
+      journal.set(date, note);
+      return ok(note);
+    },
+    dailyNoteList: () => {
+      harness.dailyNoteCalls?.push("dailyNoteList");
+      const rows: DailyNoteIndexEntry[] = [...journal.values()]
+        .map((note) => {
+          const firstLine = note.bodyMarkdown
+            .split(/\r?\n/)
+            .map((l) => l.trim().replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+/, ""))
+            .find(Boolean);
+          return {
+            date: note.date,
+            updatedAt: note.updatedAt,
+            excerpt: firstLine ? firstLine.slice(0, 120) : undefined,
+          };
+        })
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+      for (const date of harness.dailyNoteUnreadable ?? []) {
+        rows.push({ date, updatedAt: null, error: "Invalid daily note date" });
+        rows.sort((a, b) => (a.date < b.date ? -1 : 1));
+      }
+      return ok(rows);
+    },
+    dailyNoteWindow: (start, end) => {
+      harness.dailyNoteCalls?.push(`dailyNoteWindow:${start}..${end}`);
+      harness.dailyNoteWindowCalls?.push({ start, end });
+      if (harness.dailyNoteEmptyWindow) return ok([]);
+      const notes = [...journal.values()]
+        .filter((note) => note.date >= start && note.date <= end)
+        .filter((note) => note.date <= (harness.dailyNoteToday ?? note.date))
+        .filter((note) => note.bodyMarkdown.trim() !== "")
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+      return ok(notes);
+    },
+    reviewGet: () => fail("Review file not found"),
+    reviewNotebookGet: () => fail("Review not found"),
   },
-  companionSessionMessages: (id: string) =>
-    ok((storedMessages.get(id) ?? []).map((message) => ({ ...message }))),
-  // The dock reads the vault's session journal before the gateway and writes
-  // each settled turn back to it. This rig's chats live in the gateway stub, so
-  // the journal answers "nothing yet" and accepts the write.
-  sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
-  sessionJournalAppend: () => Promise.resolve(ok({ headerWritten: true })),
-  companionChatStream: (payload: ChatCall) => {
-    harness.dailyNoteChatCalls?.push(payload);
-    const messages = storedMessages.get(payload.sessionId) ?? [];
-    messages.push({ role: "user", content: payload.input, at: Date.now() });
-    storedMessages.set(payload.sessionId, messages);
-    return ok(true);
-  },
-  // The shell's own dependencies: the dock reads the open board's lock, the
-  // composer asks which models the profile offers, and the rail reads the
-  // Decisions inbox for its pending badge. None is this rig's subject; all are
-  // modelled so that "an unmodelled call" stays a real signal.
-  companionModelOptions: () =>
-    ok({ providers: [], current: { model: "harness", provider: "harness" } }),
-  pinsList: () => ok({ pins: [], locked: false }),
-  decisionList: () => ok([]),
-  onCompanionStream: () => () => {},
-  windowChrome: {
-    get: () => Promise.resolve({ overlay: true, platform: "win32" }),
-    setTitleBarOverlay: () => Promise.resolve(),
-    minimize: () => {},
-    toggleMaximize: () => {},
-    close: () => {},
-    isMaximized: () => Promise.resolve(false),
-    onMaximizeChange: () => () => {},
-  },
-  automationList: () => ok([DEFAULT_ANALYZE_AUTOMATION]),
-  dailyNoteGet: (date: string) => {
-    harness.dailyNoteCalls?.push(`dailyNoteGet:${date}`);
-    harness.dailyNoteGets?.push(date);
-    const note = journal.get(date);
-    return Promise.resolve(note ? ok(note) : fail("Daily note not found"));
-  },
-  dailyNoteWrite: (date: string, body: string) => {
-    harness.dailyNoteCalls?.push(`dailyNoteWrite:${date}`);
-    // The day the page was *showing* when it asked for the write, read off the
-    // page's own day label. A write to a day the operator is not on is the one
-    // way autosave can put prose on the wrong date, so it is recorded here.
-    const shown =
-      document
-        .querySelector('[data-testid="daily-note-day"]')
-        ?.getAttribute("data-date") ?? null;
-    harness.dailyNoteWrites?.push({ date, body, shown });
-    // A bridge that drops the call instead of answering: the write neither landed
-    // nor was refused, which is the one outcome the page cannot reason about.
-    if (harness.dailyNoteThrowWrite) {
-      return Promise.reject(new Error("The bridge dropped the write"));
-    }
-    if (harness.dailyNoteFailWrite) {
-      return Promise.resolve(fail("The vault refused the write"));
-    }
-    // The vault's own rule, mirrored here: a note must have something written in
-    // it. Without this the rig would prove a clear "lands" while the real engine
-    // refuses it — a harness that agrees with the page instead of with the vault.
-    const canonicalBody = canonical(body);
-    if (canonicalBody.trim() === "") {
-      return Promise.resolve(fail("A daily note needs something written in it"));
-    }
-    // And the other rule: a note cannot be written for a day that has not
-    // happened. The page closes the future itself; this is the vault behind it.
-    if (date > (harness.dailyNoteToday ?? date)) {
-      return Promise.resolve(
-        fail(`A daily note cannot be written for a future day: ${date}`),
-      );
-    }
-    const existing = journal.get(date);
-    const stamp = new Date().toISOString();
-    const note: DailyNote = {
-      date,
-      createdAt: existing?.createdAt ?? stamp,
-      updatedAt: stamp,
-      bodyMarkdown: canonicalBody,
-    };
-    journal.set(date, note);
-    return Promise.resolve(ok(note));
-  },
-  dailyNoteList: () => {
-    harness.dailyNoteCalls?.push("dailyNoteList");
-    const rows: DailyNoteIndexEntry[] = [...journal.values()]
-      .map((note) => {
-        const firstLine = note.bodyMarkdown
-          .split(/\r?\n/)
-          .map((l) => l.trim().replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+/, ""))
-          .find(Boolean);
-        return {
-          date: note.date,
-          updatedAt: note.updatedAt,
-          excerpt: firstLine ? firstLine.slice(0, 120) : undefined,
-        };
-      })
-      .sort((a, b) => (a.date < b.date ? -1 : 1));
-    for (const date of harness.dailyNoteUnreadable ?? []) {
-      rows.push({ date, updatedAt: null, error: "Invalid daily note date" });
-      rows.sort((a, b) => (a.date < b.date ? -1 : 1));
-    }
-    return Promise.resolve(ok(rows));
-  },
-  // The read the Review page's panel makes: the notes inside an inclusive window,
-  // oldest first, prose only, and never a day that has not happened — the same
-  // shape, order and exclusions the vault returns. A harness that skipped the
-  // future rule would let the panel "prove" it shows a day that is still to come.
-  dailyNoteWindow: (start: string, end: string) => {
-    harness.dailyNoteCalls?.push(`dailyNoteWindow:${start}..${end}`);
-    harness.dailyNoteWindowCalls?.push({ start, end });
-    if (harness.dailyNoteEmptyWindow) return Promise.resolve(ok([]));
-    const notes = [...journal.values()]
-      .filter((note) => note.date >= start && note.date <= end)
-      .filter((note) => note.date <= (harness.dailyNoteToday ?? note.date))
-      .filter((note) => note.bodyMarkdown.trim() !== "")
-      .sort((a, b) => (a.date < b.date ? -1 : 1));
-    return Promise.resolve(ok(notes));
-  },
-  // The review itself is not this rig's subject; a period with no file is the
-  // ordinary empty state and keeps the page on its preview branch.
-  reviewGet: () => Promise.resolve(fail("Review file not found")),
-  // The review page's notebook is a later read than its file, and it is a page
-  // this rig only visits for the daily-notes panel beside it. A period nobody
-  // has reviewed is the ordinary empty state, and the page's own words for it
-  // are "not found" — the same answer the other rigs give, so the panel draws
-  // over an empty notebook rather than the run failing on a bridge call this
-  // rig was never about.
-  reviewNotebookGet: () => Promise.resolve(fail("Review not found")),
-  // The chat in the dock asks whether the receipt kit is installed before it
-  // offers to file one. This rig's subject is the day, not receipts, so it
-  // answers "no" — the same answer every other rig without a kit gives — and
-  // the chat still opens. Leaving it unmodelled would make every run that
-  // opens a chat fail on an unmodelled bridge call that the surface never
-  // needed to reach.
-  receiptReady: () => Promise.resolve(ok(false)),
-};
-
-const stubbed = new Proxy(bridge, {
-  get(target, prop) {
-    const found = target[prop as string];
-    if (found !== undefined) return found;
-    return (...args: unknown[]) => {
-      const name = String(prop);
+  {
+    onUnexpectedCall: (name) => {
       harness.dailyNoteUnexpectedCalls?.push(name);
-      void args;
-      return Promise.resolve(fail(`unmodelled bridge call: ${name}`));
-    };
+    },
   },
-  has: () => true,
-});
-
-(window as unknown as { lifequest: unknown }).lifequest = stubbed;
+);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from daily-note.html");

@@ -81,6 +81,9 @@ The repo has no linter or formatter; these are the conventions the code already 
   say why, and prefer what is already there (Node built-ins, `lucide-react`, `node:sqlite`).
 - **No unit test written after the code.** E2E is the mechanism. If a system must be tested in
   isolation, write down all the ways it can fail first, then write the test, then the code.
+- **New E2E harness pages use `installMockBridge` (`apps/desktop/e2e/mock-bridge.ts`)** and add
+  themselves to `apps/desktop/tsconfig.e2e.json` instead of hand-rolling untyped
+  `Record<string, unknown>` stubs of `window.lifequest`.
 - **A service the app integrates with gets a digital twin, not a live account.** Mirror its routes
   under `e2e/twins/`, point the base URL at the twin and prove the exchange against the remote
   state the test owns — never against the operator's real spreadsheet, mailbox or ledger. A sync

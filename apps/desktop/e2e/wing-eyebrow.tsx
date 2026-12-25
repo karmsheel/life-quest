@@ -55,40 +55,21 @@ import DailySchedulePage from "@/pages/DailySchedulePage";
 import ActPage from "@/pages/ActPage";
 import ReviewPage from "@/pages/ReviewPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
+import {
+  fail,
+  installMockBridge,
+  mockDomainRecord,
+  mockHermesSession,
+  mockMapState,
+  mockVaultSnapshot,
+  ok,
+} from "./mock-bridge";
 import "@/styles/global.css";
-
-const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 
 /** Two live domains, so a page that showed only one would still look right. */
 const DOMAINS = [
-  {
-    slug: "health",
-    meta: {
-      slug: "health",
-      name: "Health",
-      description: null,
-      color: null,
-      sortOrder: 0,
-      archivedAt: null,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-    documents: {},
-  },
-  {
-    slug: "financial",
-    meta: {
-      slug: "financial",
-      name: "Financial",
-      description: null,
-      color: null,
-      sortOrder: 1,
-      archivedAt: null,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-    documents: {},
-  },
+  mockDomainRecord("health", { name: "Health", meta: { sortOrder: 0 } }),
+  mockDomainRecord("financial", { name: "Financial", meta: { sortOrder: 1 } }),
 ];
 
 /**
@@ -96,12 +77,7 @@ const DOMAINS = [
  * from it, and the map year provider reaches for `map.years` on every render.
  * One live year is enough for both pages to draw their chrome.
  */
-const MAP_STATE = {
-  dayTypes: [],
-  // The default week: one day-type slot per weekday, and the weekly checklist
-  // that rides with it. The Blueprints page reads both by index, so the
-  // shapes are the real ones and not empty stand-ins.
-  defaultWeek: { dayTypeByWeekday: [null, null, null, null, null, null, null], weeklyItems: [] },
+const MAP_STATE = mockMapState({
   years: [
     {
       year: 2026,
@@ -111,144 +87,79 @@ const MAP_STATE = {
       detachedWeeks: {},
     },
   ],
-  tasks: [],
-  liveDays: {},
-  aboutMe: "",
-};
+});
 
-const SNAPSHOT = {
+const SNAPSHOT = mockVaultSnapshot({
   rootPath: "C:/wing-eyebrow-vault",
   lifequest: {
-    schemaVersion: 1 as const,
+    schemaVersion: 1,
     id: "wing-eyebrow-vault",
     name: "Wing Eyebrow Vault",
     createdAt: "2026-01-01T00:00:00.000Z",
   },
-  settings: {
-    hermesBaseUrl: "http://127.0.0.1:1",
-    theme: "dark" as const,
-    weekStartDay: "monday" as const,
-  },
   domains: DOMAINS,
-  agents: [],
-  decisions: [],
-  log: [],
   map: MAP_STATE,
-  mapError: null,
-  goals: [],
-  goalsError: null,
-  reviews: [],
-  planning: [],
-  weeklyFileCount: 0,
-};
+});
 
-const SESSION = {
+const SESSION = mockHermesSession({
   id: "wing-eyebrow-session",
   title: "Wing eyebrow harness",
   preview: "Wing eyebrow harness",
-  lastActive: 1_700_000_000,
-};
+});
 
 /** Any page that threw: the stub lied, or a render failed. */
 const errors: string[] = [];
 
-const bridge: Record<string, unknown> = {
+installMockBridge({
   vaultGetSnapshot: () => ok(SNAPSHOT),
-  vaultListRecent: () => Promise.resolve([]),
-  onVaultFileChanged: () => () => {},
-  // The review cadences are among the routes this rig walks, and that page
-  // subscribes to the vault's change signal. A quiet watcher is enough here.
-  onVaultDataChanged: () => () => {},
-  // ThemeProvider reads the profile's theme files at mount and subscribes for
-  // writes from the companion. The generic `ok(null)` fallback below is wrong
-  // for all three: `themesList` is iterated, and `onThemesChanged` hands back an
-  // unsubscribe the effect calls on cleanup — a Promise there throws in the
-  // StrictMode cleanup and React unmounts the page, leaving the driver waiting
-  // on a ready flag that never comes.
-  themesList: () => ok([]),
-  themeGetState: () => ok({ keptFile: null }),
-  onThemesChanged: () => () => {},
   companionSessionsList: () => ok([SESSION]),
   companionSessionCreate: () => ok(SESSION),
   companionSessionMessages: () =>
     ok([{ role: "user" as const, content: "Wing eyebrow harness" }]),
-  onCompanionStream: () => () => {},
-  documentGet: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" }),
+  documentGet: () => fail("NOT_FOUND"),
   libraryList: () => ok({ records: [], skipped: 0 }),
-  // The Library's own shape: an empty store, so the page draws its empty state.
   assetsList: () => ok([]),
-  assetsRead: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" }),
-  // The vision board's own shape: the blocks it is drawn from.
-  imagesBoardGet: () => ok({ blocks: [] }),
+  assetsRead: () => fail("NOT_FOUND"),
+  imagesBoardGet: () =>
+    ok({ schemaVersion: 1 as const, updatedAt: "2026-01-01T00:00:00.000Z", blocks: [] }),
   idealStateList: () => ok([]),
-  // The board's own shape: the pins that are on it, and whether it is locked.
-  pinsList: () => ok({ pins: [], locked: false }),
   viewList: () => ok([]),
   pageList: () => ok([]),
   dbList: () => ok([]),
-  // The projects board's own shape: the records, not a bare list.
-  projectsList: () => ok({ records: [] }),
+  projectsList: () => ok({ records: [], skipped: 0 }),
   logList: () => ok([]),
-  decisionList: () => ok([]),
   kitList: () => ok([]),
-  // The Agents page reads both rosters and filters one of them, so an empty
-  // list — not a null — is what the page expects.
   agentsList: () => ok([]),
   connectedAgentsList: () => ok([]),
   connectedAgentsListInvites: () => ok([]),
   hermesScanAgents: () => ok([]),
   kitFinanceSettings: () => ok(null),
-  goalsApply: () => ok(null),
-  planningStartOrResume: () => ok(null),
-  mapApply: () => ok(null),
-  // A period nobody has reviewed yet: the notebook read is this page's empty
-  // state, matched on the words "not found", so every cadence route draws its
-  // title and eyebrow without a fixture per period.
-  reviewNotebookGet: () =>
-    Promise.resolve({ ok: false as const, error: "Review not found" }),
-  reviewPageGet: () =>
-    Promise.resolve({ ok: false as const, error: "Review page not found" }),
-  reviewPageEnsure: () => ok(null),
+  goalsApply: () => ok(SNAPSHOT),
+  planningStartOrResume: () =>
+    ok({ sessionId: SESSION.id, created: false, kickoff: "", session: SESSION }),
+  mapApply: () => ok(SNAPSHOT),
+  reviewNotebookGet: () => fail("Review not found"),
+  reviewPageGet: () => fail("Review page not found"),
+  reviewPageEnsure: () => fail("Review not found"),
   reviewSkillGet: () =>
     ok({ cadence: "weekly", markdown: "", snapshots: [], problems: [], exists: false }),
-  // The Analytics matrix: this rig only needs the page to draw its empty state.
-  analyticsMatrix: (input: { cadence?: string } = {}) =>
+  analyticsMatrix: (input) =>
     ok({
-      cadence: input.cadence ?? "weekly",
+      cadence: (input.cadence as "weekly") ?? "weekly",
       lens: null,
       periods: [],
       rows: [],
       problems: [],
       asOf: new Date().toISOString(),
     }),
-  windowChrome: {
-    get: () => Promise.resolve({ overlay: true, platform: "win32" }),
-    setTitleBarOverlay: () => Promise.resolve(),
-    minimize: () => {},
-    toggleMaximize: () => {},
-    close: () => {},
-    isMaximized: () => Promise.resolve(false),
-    onMaximizeChange: () => () => {},
-  },
-};
-
-const stubbed = new Proxy(bridge, {
-  get(target, prop) {
-    const found = target[prop as string];
-    if (found !== undefined) return found;
-    return () => ok(null);
-  },
-  has: () => true,
 });
 
 const harness = window as unknown as {
-  lifequest: unknown;
   wingEyebrowRoute?: string;
   wingEyebrowNavigate?: (path: string) => void;
   wingEyebrowErrors?: string[];
   wingEyebrowReady?: Promise<void>;
 };
-harness.lifequest = stubbed;
 harness.wingEyebrowErrors = errors;
 window.addEventListener("error", (event) => {
   errors.push(String(event.message));

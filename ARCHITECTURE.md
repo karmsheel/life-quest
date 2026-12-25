@@ -45,7 +45,7 @@ No Prisma, no Next.js, no hosted database at runtime. The Next.js + Prisma tree 
 | `apps/desktop/electron/harness/` | The companion seam: Pi and Hermes implementations behind one registry |
 | `apps/desktop/src/` | Renderer: `App.tsx` routes, `components/` (22 feature dirs), `pages/`, `state/` (React context providers), `styles/`, `lib/` |
 | `apps/desktop/shared/` | Isomorphic contracts: theme file v2, composition, agent picker (imported by both sides) |
-| `apps/desktop/e2e/` | Rig drivers, harness pages, fixtures; `artifacts/` holds reports and pictures (gitignored) |
+| `apps/desktop/e2e/` | Rig drivers, harness pages, fixtures, and the typed `LifequestApi` mock factory (`mock-bridge.ts`, gated by `tsconfig.e2e.json`); `artifacts/` holds reports and pictures (gitignored) |
 | `apps/desktop/tests/` | `node:test` wrappers over the rigs (they outnumber the rigs; not every test drives one); `scripts/test.mjs` runs them |
 | `packages/vault-core/src/` | Vault filesystem library: create/open, paths, documents, decisions, databases, books |
 | `docs/wiki/` | The operator's guide, 38 pages, gated by `npm run docs:check` |
