@@ -13,7 +13,7 @@ import {
   type Result,
   type SystemPinKind,
 } from "./types.ts";
-import { liveAreaSlugs } from "./area-fence.ts";
+import { liveAreaSlugs, openLiveDomain } from "./area-fence.ts";
 import { withPinBoardLock } from "./pin-lock.ts";
 
 function isSystemPinKind(kind: string): kind is SystemPinKind {
@@ -196,9 +196,20 @@ export function placeViewPin(
  * lock gate that asked the filtered list would see a board whose only difference
  * from an unlocked one is which cards survived.
  */
+async function resolveBoardPath(
+  root: string,
+  domainSlug: string | null,
+): Promise<Result<string>> {
+  if (domainSlug == null) return { ok: true, value: vaultPaths(root).overviewPins };
+  const area = await openLiveDomain(root, domainSlug);
+  if (!area.ok) return area;
+  return { ok: true, value: area.value.paths.pins };
+}
+
 async function readBoard(root: string, domainSlug: string | null): Promise<PinBoard | null> {
-  const paths = vaultPaths(root);
-  const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
+  const pathRes = await resolveBoardPath(root, domainSlug);
+  if (!pathRes.ok) return null;
+  const filePath = pathRes.value;
   try {
     const raw = await fs.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw);
@@ -232,8 +243,9 @@ export async function isPinBoardLocked(
 
 async function pageExists(root: string, slug: string, pageId: string): Promise<boolean> {
   try {
-    const pagePath = vaultPaths(root).domainPage(slug, pageId);
-    await fs.access(pagePath);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return false;
+    await fs.access(area.value.paths.page(pageId));
     return true;
   } catch {
     return false;
@@ -243,7 +255,9 @@ async function pageExists(root: string, slug: string, pageId: string): Promise<b
 async function viewExists(root: string, slug: string, viewId: string): Promise<boolean> {
   if (!VIEW_ID_PATTERN.test(viewId)) return false;
   try {
-    await fs.access(vaultPaths(root).domainView(slug, viewId));
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return false;
+    await fs.access(area.value.paths.view(viewId));
     return true;
   } catch {
     return false;
@@ -255,8 +269,11 @@ export async function listPinBoard(
   domainSlug?: string | null,
 ): Promise<Result<PinBoardRead>> {
   try {
-    const paths = vaultPaths(root);
     const slug = domainSlug ?? null;
+    if (slug !== null) {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return area;
+    }
     const board = await readBoard(root, slug);
     if (!board) {
       // Missing file → the seeded defaults, and unlocked. Reading never writes.
@@ -349,8 +366,9 @@ async function setPinsUnlocked(
   opts?: { approvedChange?: boolean },
 ): Promise<Result<PinWriteResult>> {
   try {
-    const paths = vaultPaths(root);
-    const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
+    const pathRes = await resolveBoardPath(root, domainSlug);
+    if (!pathRes.ok) return pathRes;
+    const filePath = pathRes.value;
 
     // Validate shape
     const liveSlugs = await liveAreaSlugs(root);
@@ -473,8 +491,9 @@ export async function setPinBoardLocked(
   // every other board writer.
   return withPinBoardLock(root, domainSlug, async () => {
     try {
-      const paths = vaultPaths(root);
-      const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
+      const pathRes = await resolveBoardPath(root, domainSlug);
+      if (!pathRes.ok) return pathRes;
+      const filePath = pathRes.value;
       const board = await readBoard(root, domainSlug);
       // Reading and writing the lock are separate acts: a lock toggle on a board
       // that has never been arranged must keep the seeded pins, not empty it.

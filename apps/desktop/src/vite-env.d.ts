@@ -1386,6 +1386,7 @@ type LifequestApi = {
   >;
   // KAR-61 finance kit
   kitInstallFinance: () => Promise<Result<unknown>>;
+  kitInstallMentors: () => Promise<Result<unknown>>;
   kitList: (slug: string) => Promise<Result<unknown>>;
   kitFinanceSettings: () => Promise<Result<unknown>>;
   kitSetCaptureAccount: (accountRowId: string | null) => Promise<Result<unknown>>;

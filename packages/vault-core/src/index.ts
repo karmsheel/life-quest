@@ -10,6 +10,8 @@ export * from "./paths.ts";
 export * from "./file-policy.ts";
 export * from "./atomic-write.ts";
 export * from "./file-lock.ts";
+export * from "./json-store.ts";
+export * from "./vault-lane.ts";
 export * from "./area-fence.ts";
 export * from "./log.ts";
 export * from "./session-journal.ts";
@@ -486,6 +488,16 @@ export {
   ensureFinanceMetrics,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  MENTORS_KIT_ID,
+  MENTORS_DOMAIN_SLUG,
+  MENTORS_DB_IDS,
+  MENTORS_PAGE_IDS,
+  MENTOR_RESOURCE_KINDS,
+  MENTOR_RESOURCE_STATUSES,
+  installMentorsKit,
+  applyMentorsKitInstall,
+} from "./mentors-kit.ts";
 export {
   CAREER_KIT_ID,
   CAREER_DOMAIN_SLUG,

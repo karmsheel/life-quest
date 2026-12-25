@@ -300,6 +300,8 @@ const lifequest = {
   // KAR-61 finance kit
   kitInstallFinance: () =>
     ipcRenderer.invoke("kit:installFinance") as Promise<Result<unknown>>,
+  kitInstallMentors: () =>
+    ipcRenderer.invoke("kit:installMentors") as Promise<Result<unknown>>,
   kitList: (slug: string) =>
     ipcRenderer.invoke("kit:list", slug) as Promise<Result<unknown>>,
   kitFinanceSettings: () =>

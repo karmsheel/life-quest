@@ -1160,6 +1160,7 @@ function registerIpcHandlers() {
 
   // KAR-61 finance kit
   ipcMain.handle("kit:installFinance", () => vault.kitInstallFinance());
+  ipcMain.handle("kit:installMentors", () => vault.kitInstallMentors());
   ipcMain.handle("kit:list", (_e, slug: string) => vault.kitList(slug));
   ipcMain.handle("kit:financeSettings", () => vault.kitFinanceSettings());
   ipcMain.handle("kit:setCaptureAccount", (_e, accountRowId: string | null) => vault.kitSetCaptureAccount(accountRowId));

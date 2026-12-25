@@ -14,6 +14,7 @@
  */
 import fs from "node:fs/promises";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
+import { isDomainLive } from "./area-fence.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
@@ -534,12 +535,7 @@ export function parseSignalRecord(raw: unknown): SignalRecord | null {
 }
 
 async function domainExists(rootPath: string, slug: string): Promise<boolean> {
-  try {
-    await fs.access(vaultPaths(rootPath).domainDir(slug));
-    return true;
-  } catch {
-    return false;
-  }
+  return isDomainLive(rootPath, slug);
 }
 
 /**

@@ -32,7 +32,8 @@ import {
 } from "./types.ts";
 import type { Command as MapCommand } from "./map/types.ts";
 import { getDatabase, readRegistry } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
+import { readCareerBook } from "./career-kit.ts";
 import { checkDatabaseCells } from "./domain-databases.ts";
 import { documentTargetLabel } from "./documents.ts";
 import {
@@ -144,7 +145,10 @@ export function normalizeDecision(raw: Record<string, unknown>): DecisionRecord 
         mappingId: String(t.mappingId),
       };
     } else if (t.type === "kit-install") {
-      target = { type: "kit-install", kit: t.kit === "career" ? "career" : "finance" };
+      target = {
+        type: "kit-install",
+        kit: t.kit === "career" ? "career" : t.kit === "mentors" ? "mentors" : "finance",
+      };
     } else if (t.type === "assumption-set") {
       target = {
         type: "assumption-set",
@@ -457,7 +461,10 @@ function isMappingExplicitTarget(raw: Record<string, unknown>): boolean {
 }
 
 function isKitInstallExplicitTarget(raw: Record<string, unknown>): boolean {
-  return raw.type === "kit-install" && (raw.kit === "finance" || raw.kit === "career");
+  return (
+    raw.type === "kit-install" &&
+    (raw.kit === "finance" || raw.kit === "career" || raw.kit === "mentors")
+  );
 }
 
 function isAssumptionSetExplicitTarget(raw: Record<string, unknown>): boolean {
@@ -795,7 +802,11 @@ export async function createDecision(
         return { ok: false, error: "domainSlug and mappingId are required" };
       }
     } else if (input.target.type === "kit-install") {
-      if (input.target.kit !== "finance" && input.target.kit !== "career") {
+      if (
+        input.target.kit !== "finance" &&
+        input.target.kit !== "career" &&
+        input.target.kit !== "mentors"
+      ) {
         return { ok: false, error: `Invalid kit: ${String(input.target.kit)}` };
       }
     } else if (input.target.type === "assumption-set") {
@@ -986,15 +997,8 @@ export async function createDecision(
       // Kit install is not lockable. Finance must already be a live area.
       // Career may be missing: approving the decision creates the area.
       if (input.target.kit === "career") {
-        let archived = false;
-        try {
-          const meta = JSON.parse(
-            await fs.readFile(vaultPaths(rootPath).domainJson("career"), "utf8"),
-          ) as { archivedAt?: string | null };
-          archived = meta.archivedAt != null;
-        } catch {
-          archived = false;
-        }
+        const careerBook = await readCareerBook(rootPath);
+        const archived = careerBook.ok && careerBook.value.archived;
         if (archived) {
           return {
             ok: false,
@@ -1003,6 +1007,13 @@ export async function createDecision(
         }
         docLocked = false;
         domainSlugForLog = "career";
+      } else if (input.target.kit === "mentors") {
+        const live = await isDomainLive(rootPath, "life");
+        if (!live) {
+          return { ok: false, error: "Domain not found or archived: life" };
+        }
+        docLocked = false;
+        domainSlugForLog = "life";
       } else {
         const live = await isDomainLive(rootPath, "financial");
         if (!live) {
@@ -1013,11 +1024,11 @@ export async function createDecision(
       }
     } else if (input.target.type === "assumption-set") {
       // Assumption sets are not lockable. Financial domain must be live and kit installed.
-      const live = await isDomainLive(rootPath, "financial");
-      if (!live) {
+      const finArea = await openLiveDomain(rootPath, "financial");
+      if (!finArea.ok) {
         return { ok: false, error: "Domain not found or archived: financial" };
       }
-      const registry = await readRegistry(vaultPaths(rootPath).domainRegistry("financial"));
+      const registry = await readRegistry(finArea.value.paths.registry);
       if (!registry.installedKits.includes("finance")) {
         return { ok: false, error: "Install the Finance kit first" };
       }
@@ -1100,7 +1111,13 @@ export async function createDecision(
             : input.target.type === "mapping"
               ? [input.target.domainSlug]
               : input.target.type === "kit-install"
-                ? [input.target.kit === "career" ? "career" : "financial"]
+                ? [
+                    input.target.kit === "career"
+                      ? "career"
+                      : input.target.kit === "mentors"
+                        ? "life"
+                        : "financial",
+                  ]
                 : input.target.type === "assumption-set"
                   ? ["financial"]
                   : input.target.type === "database-row" ||
@@ -1968,7 +1985,9 @@ async function applyApprovedBody(
         }
       }
       // Write mapping file
-      const mappingPath = paths.domainMapping(decision.target.domainSlug, decision.target.mappingId);
+      const mapArea = await openLiveDomain(rootPath, decision.target.domainSlug);
+      if (!mapArea.ok) return { ok: false, error: mapArea.error, terminal: false };
+      const mappingPath = mapArea.value.paths.mapping(decision.target.mappingId);
       await assertPhysicalContainment(rootPath, mappingPath, "write");
       await atomicWriteFile(mappingPath, `${JSON.stringify(mapping, null, 2)}\n`);
       // Log
@@ -1987,7 +2006,15 @@ async function applyApprovedBody(
       const installRes =
         decision.target.kit === "career"
           ? await (await import("./career-kit.ts")).applyCareerKitInstall(rootPath, decision.actor)
-          : await (await import("./finance-kit.ts")).applyFinanceKitInstall(rootPath, decision.actor);
+          : decision.target.kit === "mentors"
+            ? await (await import("./mentors-kit.ts")).applyMentorsKitInstall(
+                rootPath,
+                decision.actor,
+              )
+            : await (await import("./finance-kit.ts")).applyFinanceKitInstall(
+                rootPath,
+                decision.actor,
+              );
       if (!installRes.ok) return { ok: false, error: installRes.error, terminal: false };
       return { ok: true, value: undefined };
     }
@@ -2451,8 +2478,9 @@ async function applyApprovedBody(
           terminal: false,
         };
       }
-      const paths = vaultPaths(rootPath);
-      const docPath = paths.documentMd(decision.target.domainSlug, decision.target.kind);
+      const docArea = await openLiveDomain(rootPath, decision.target.domainSlug);
+      if (!docArea.ok) return { ok: false, error: docArea.error, terminal: false };
+      const docPath = docArea.value.paths.documentMd(decision.target.kind);
       await assertPhysicalContainment(rootPath, docPath, "read");
 
       let raw: string;

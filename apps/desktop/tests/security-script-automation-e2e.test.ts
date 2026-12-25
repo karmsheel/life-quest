@@ -44,6 +44,7 @@ import {
   runScriptBlock,
   unlockDomain,
   upsertRow,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "@lifequest/vault-core";
 
@@ -100,7 +101,7 @@ describe("automation and script-block security guards", () => {
     checks.liveRead = liveRead.ok ? liveRead.value.queries[0]?.rows : null;
 
     // Lock the area while its database and data stay on disk.
-    const metaPath = vaultPaths(scriptRoot).domainJson("business");
+    const metaPath = unsafeAdminDomainPaths(scriptRoot, "business").json;
     const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as Record<string, unknown>;
     meta.unlockedAt = null;
     fs.writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`);

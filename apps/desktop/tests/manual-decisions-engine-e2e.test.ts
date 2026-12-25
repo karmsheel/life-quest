@@ -12,6 +12,7 @@ import {
   openVault,
   readLog,
   unlockDomain,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "@lifequest/vault-core";
 
@@ -187,7 +188,7 @@ describe("manual decisions, end to end", () => {
     if (!unknown.ok) {
       assert.match(unknown.error, /Domain not found or archived: travel/);
     }
-    const healthPath = paths.domainJson("health");
+    const healthPath = unsafeAdminDomainPaths(root, "health").json;
     const health = JSON.parse(await fs.readFile(healthPath, "utf8")) as Record<
       string,
       unknown

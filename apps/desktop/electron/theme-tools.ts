@@ -22,10 +22,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { app } from "electron";
 import {
   assertPhysicalContainment,
-  type MapToolDef,
 } from "@lifequest/vault-core";
 import {
   DEFAULT_BACKGROUND_IMAGE,
@@ -40,8 +38,6 @@ import {
   type ThemeFile,
   type ThemeScene,
 } from "../shared/theme-file.ts";
-import { listBackgrounds, storeBackground } from "./theme-background.ts";
-import { MAX_THEME_BYTES, saveThemeFile } from "./theme-store.ts";
 
 import { THEME_TOOL_DEFS } from "./theme-tool-defs.ts";
 export { THEME_TOOL_DEFS };
@@ -54,12 +50,17 @@ function malformed(message: string): ToolError {
   return { error: { code: "MALFORMED", message } };
 }
 
-function themesDirectory(): string {
-  return path.join(app.getPath("userData"), "themes");
+async function userDataDir(): Promise<string> {
+  const { app } = await import("electron");
+  return app.getPath("userData");
 }
 
-function stateFile(): string {
-  return path.join(app.getPath("userData"), "theme-state.json");
+async function themesDirectory(): Promise<string> {
+  return path.join(await userDataDir(), "themes");
+}
+
+async function stateFile(): Promise<string> {
+  return path.join(await userDataDir(), "theme-state.json");
 }
 
 type StoredThemeState = {
@@ -70,7 +71,7 @@ type StoredThemeState = {
 
 async function readThemeState(): Promise<StoredThemeState> {
   try {
-    const raw = JSON.parse(await fs.promises.readFile(stateFile(), "utf8")) as {
+    const raw = JSON.parse(await fs.promises.readFile(await stateFile(), "utf8")) as {
       keptFile?: unknown;
       areaThemes?: unknown;
       live?: unknown;
@@ -118,7 +119,10 @@ type ThemeSummary = {
 };
 
 async function listThemes(): Promise<ThemeSummary[]> {
-  const dir = themesDirectory();
+  const [{ MAX_THEME_BYTES }, dir] = await Promise.all([
+    import("./theme-store.ts"),
+    themesDirectory(),
+  ]);
   let names: string[] = [];
   try {
     names = (await fs.promises.readdir(dir))
@@ -168,6 +172,7 @@ async function listThemes(): Promise<ThemeSummary[]> {
 async function getTheme(): Promise<unknown> {
   const state = await readThemeState();
   const keptFile = state.keptFile;
+  const { listBackgrounds } = await import("./theme-background.ts");
   // The inventory is the profile's, not the vault's, so it is readable with no
   // vault open — same as the theme files it sits beside.
   const [themes, backgrounds] = await Promise.all([
@@ -222,6 +227,7 @@ async function writeTheme(args: Record<string, unknown>): Promise<unknown> {
   // The one write path, shared with the Customizations editor: validation, the
   // history snapshot and the atomic rename all happen inside the store, so a
   // companion write is undoable in exactly the way an operator's Save is.
+  const { saveThemeFile } = await import("./theme-store.ts");
   const written = await saveThemeFile(file, JSON.stringify(theme, null, 2));
   if (!written.ok) return malformed(written.error);
   const keptFile = await readKeptFile();
@@ -294,6 +300,7 @@ async function storeBackgroundPicture(
   } catch {
     return malformed("source must be a picture inside the vault");
   }
+  const { storeBackground } = await import("./theme-background.ts");
   const stored = await storeBackground(contained);
   if (!stored.ok) return malformed(stored.error);
   const image: ThemeBackgroundImage = {

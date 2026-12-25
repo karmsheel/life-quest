@@ -1,9 +1,9 @@
 import { atomicWriteFile } from "./atomic-write.ts";
 import { listRows, normaliseFinancePayeeCells, readRegistry, updateRowCellsBulk, withRegistryLock } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain } from "./area-fence.ts";
 import { rebaseSyncBaselines } from "./adapters.ts";
 import { appendLog } from "./log.ts";
-import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment } from "./paths.ts";
 import { PAYEE_SANITISER_VERSION } from "./payee.ts";
 import {
   FINANCE_DB_IDS,
@@ -60,11 +60,11 @@ export async function normaliseFinancePayeeHistory(
   root: string,
 ): Promise<Result<PayeeMigrationOutcome>> {
   try {
-    if (!(await isDomainLive(root, FINANCE_DOMAIN_SLUG))) {
+    const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+    if (!area.ok) {
       return { ok: true, value: NOTHING_TO_DO };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(FINANCE_DOMAIN_SLUG);
+    const registryPath = area.value.paths.registry;
     const registry = await readRegistry(registryPath);
     if (!registry.installedKits.includes(FINANCE_KIT_ID)) {
       return { ok: true, value: NOTHING_TO_DO };

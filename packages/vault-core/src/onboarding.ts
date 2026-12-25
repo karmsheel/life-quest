@@ -13,6 +13,7 @@ import { createPage, listPages, updatePage } from "./pages.ts";
 import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "./paths.ts";
 import {
@@ -332,10 +333,9 @@ export async function readOnboardingAreaStates(
   root: string,
 ): Promise<Result<OnboardingAreaStates>> {
   try {
-    const paths = vaultPaths(root);
     const states: Record<string, OnboardingAreaState> = {};
     for (const slug of ONBOARDING_SEEDED_AREA_SLUGS) {
-      const metaPath = paths.domainJson(slug);
+      const metaPath = unsafeAdminDomainPaths(root, slug).json;
       await assertPhysicalContainment(root, metaPath, "read");
       await assertNoSymlinkLeaf(metaPath);
       let raw: string;

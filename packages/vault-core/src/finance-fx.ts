@@ -4,7 +4,7 @@ import { readRegistry, withRegistryLock } from "./domain-databases.ts";
 import { fetchPublicText } from "./egress.ts";
 import { appendLog } from "./log.ts";
 import { todayLocalIso } from "./map/dates.ts";
-import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertNoSymlinkLeaf, assertPhysicalContainment } from "./paths.ts";
 import {
   FINANCE_DOMAIN_SLUG,
   FINANCE_KIT_ID,
@@ -13,7 +13,7 @@ import {
   type FxRateSource,
   type Result,
 } from "./types.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain, type LiveDomainHandle } from "./area-fence.ts";
 
 /**
  * The USD→ZAR rate, read from a source the operator names.
@@ -135,16 +135,16 @@ export function parseAsOf(value: unknown): string | null {
 }
 
 /** Whether the rate source can be written at all: kit installed, domain live. */
-async function fxWritable(root: string): Promise<Result<true>> {
-  const paths = vaultPaths(root);
-  if (!(await isDomainLive(root, FINANCE_DOMAIN_SLUG))) {
+async function fxWritable(root: string): Promise<Result<LiveDomainHandle>> {
+  const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!area.ok) {
     return { ok: false, error: `Domain not found or archived: ${FINANCE_DOMAIN_SLUG}` };
   }
-  const registry = await readRegistry(paths.domainRegistry(FINANCE_DOMAIN_SLUG));
+  const registry = await readRegistry(area.value.paths.registry);
   if (!registry.installedKits.includes(FINANCE_KIT_ID)) {
     return { ok: false, error: "Install the Finance kit first" };
   }
-  return { ok: true, value: true };
+  return { ok: true, value: area.value };
 }
 
 /** The kit's settings block, created in its installed shape when absent. */
@@ -242,8 +242,7 @@ export async function refreshFxRate(
   const writable = await fxWritable(root);
   if (!writable.ok) return writable;
 
-  const paths = vaultPaths(root);
-  const registryPath = paths.domainRegistry(FINANCE_DOMAIN_SLUG);
+  const registryPath = writable.value.paths.registry;
   await assertPhysicalContainment(root, registryPath, "read");
   await assertNoSymlinkLeaf(registryPath);
   const registry = await readRegistry(registryPath);
@@ -365,8 +364,7 @@ export async function setFxRateSource(
   const writable = await fxWritable(root);
   if (!writable.ok) return writable;
 
-  const paths = vaultPaths(root);
-  const registryPath = paths.domainRegistry(FINANCE_DOMAIN_SLUG);
+  const registryPath = writable.value.paths.registry;
 
   // Read-modify-write under the same per-path lock as every other registry
   // writer, re-reading inside it. A kit install, a capture-account change or a

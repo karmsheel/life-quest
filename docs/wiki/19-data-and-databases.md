@@ -24,9 +24,12 @@ grey eyebrow **Databases** and the title **Databases**.
   selector it always had.
 - Clicking a database opens `/data/:slug/:dbId` — the database page. Opening one is
   remembered, so the **RECENT** strip can offer it again.
-- **Data settings** in the header holds **Install Finance kit**, the **Capture**
-  default-account selector and the **Exchange rate** panel when the **Finance** area is live;
-  the kit itself is covered in [Finance kit](./20-finance-kit.md).
+- **Data settings** in the header holds **Install Digital Mentors kit** (which adds the
+  **Mentors** and **Mentor resources** databases plus a **Digital Mentors** starter page into
+  **Life** for tracking prompts, strategies, tools, books, frameworks and recommendations with
+  attribution and lookback notes), **Install Finance kit**, the **Capture** default-account
+  selector and the **Exchange rate** panel when the **Finance** area is live; the Finance kit
+  itself is covered in [Finance kit](./20-finance-kit.md).
 
 Back to [Wiki home](./index.md).
 
