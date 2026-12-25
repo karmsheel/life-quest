@@ -12,24 +12,8 @@ import type {
 import {
   DATABASE_COLUMN_TYPES,
 } from "./types.ts";
-import {
-  addDatabaseColumn,
-  checkDatabaseCells,
-  countRows,
-  createDatabase,
-  getDatabase,
-  getRow,
-  insertRows,
-  rowDisplayLabel,
-  isDomainLive,
-  listDatabases,
-  describePayeeIssues,
-  listRows,
-  normaliseFinancePayeeCells,
-  stampAgentProvenance,
-  upsertRow,
-  validateRowCells,
-} from "./domain-databases.ts";
+import { addDatabaseColumn, checkDatabaseCells, countRows, createDatabase, getDatabase, getRow, insertRows, rowDisplayLabel, listDatabases, describePayeeIssues, listRows, normaliseFinancePayeeCells, stampAgentProvenance, upsertRow, validateRowCells } from "./domain-databases.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import {
   MERGE_SOURCES_MAX,
   databaseRowFingerprint,
@@ -532,19 +516,7 @@ async function requireLiveDomain(
  * question the kits field exists to answer.
  */
 async function liveDomainSlugs(root: string): Promise<string[]> {
-  const paths = vaultPaths(root);
-  const slugs: string[] = [];
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-  } catch {
-    return slugs;
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    if (await isDomainLive(root, entry.name)) slugs.push(entry.name);
-  }
-  return slugs;
+  return [...(await liveAreaSlugs(root))];
 }
 
 /**

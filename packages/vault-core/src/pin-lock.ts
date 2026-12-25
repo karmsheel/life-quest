@@ -1,5 +1,5 @@
 import path from "node:path";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { withFileLock } from "./file-lock.ts";
 
 /**
  * One in-process lock per pin board file.
@@ -14,18 +14,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * outside that lane). Without a lock the second read starts before the first
  * write lands, both callers answer success, and the loser's pin is gone.
  *
- * The lock is RE-ENTRANT for the same board within one async call chain: a
- * section holding it across a read and the write that replaces it calls
- * `setPins` inside that section, and a plain mutex would queue the nested
- * call behind its own caller forever. `AsyncLocalStorage` carries "which
- * boards this call chain already holds" so nested entry runs at once.
+ * The shared keyed lock (`file-lock.ts`) is re-entrant, so a section holding
+ * it across a read and the write that replaces it may call `setPins` inside
+ * that section without queuing the nested call behind its own caller.
  */
-const boardLocks = new Map<string, Promise<unknown>>();
-const heldBoards = new AsyncLocalStorage<ReadonlySet<string>>();
-
 function boardKey(root: string, domainSlug: string | null): string {
-  // `\u0000` separates the two parts; a slug can never contain it.
-  return `${path.resolve(root)}\u0000${domainSlug ?? "\u0000overview"}`;
+  // `\u0000` separates the parts; a slug can never contain it.
+  return `${path.resolve(root)}\u0000pins\u0000${domainSlug ?? "\u0000overview"}`;
 }
 
 export function withPinBoardLock<T>(
@@ -33,22 +28,5 @@ export function withPinBoardLock<T>(
   domainSlug: string | null,
   fn: () => Promise<T>,
 ): Promise<T> {
-  const key = boardKey(root, domainSlug);
-  const held = heldBoards.getStore();
-  if (held?.has(key)) return fn();
-  const previous = boardLocks.get(key) ?? Promise.resolve();
-  const enter = (): Promise<T> =>
-    heldBoards.run(new Set([...(held ?? []), key]), fn);
-  // Chain onto the previous holder regardless of how it settled, so a failed
-  // section does not poison every later one.
-  const run = previous.then(enter, enter);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  boardLocks.set(key, tail);
-  void tail.then(() => {
-    if (boardLocks.get(key) === tail) boardLocks.delete(key);
-  });
-  return run;
+  return withFileLock(boardKey(root, domainSlug), fn);
 }

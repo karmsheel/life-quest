@@ -28,6 +28,7 @@
  * because one image went away would be worse than a gap to fix.
  */
 import { randomUUID } from "node:crypto";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
@@ -164,11 +165,8 @@ function captionOf(raw: unknown): string {
  * drop the earlier one. The chain holds no state beyond ordering, and a failed
  * job does not poison the queue for the next one.
  */
-let libraryChain: Promise<unknown> = Promise.resolve();
-function serialized<T>(work: () => Promise<T>): Promise<T> {
-  const next = libraryChain.then(work, work);
-  libraryChain = next.catch(() => undefined);
-  return next;
+function withLibraryLock<T>(rootPath: string, work: () => Promise<T>): Promise<T> {
+  return withFileLock(`${fileLockKey(rootPath)}\u0000images-library`, work);
 }
 
 /** Read the index. A missing file is an empty library, not an error. */
@@ -271,7 +269,7 @@ export async function saveImage(
   const paths = vaultPaths(rootPath);
   const filePath = paths.imageFile(id, ext);
 
-  return serialized(async () => {
+  return withLibraryLock(rootPath, async () => {
     try {
       const library = await readLibrary(rootPath);
       if (!library.ok) return library;
@@ -336,7 +334,7 @@ export async function updateImage(
   if (typeof id !== "string" || !IMAGE_ID.test(id)) {
     return { ok: false, error: "Invalid image id" };
   }
-  return serialized(async () => {
+  return withLibraryLock(rootPath, async () => {
     try {
       const library = await readLibrary(rootPath);
       if (!library.ok) return library;
@@ -367,7 +365,7 @@ export async function deleteImage(
   if (typeof id !== "string" || !IMAGE_ID.test(id)) {
     return { ok: false, error: "Invalid image id" };
   }
-  return serialized(async () => {
+  return withLibraryLock(rootPath, async () => {
     try {
       const library = await readLibrary(rootPath);
       if (!library.ok) return library;

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { listDomains } from "./domains.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { ensureFinanceMetrics, listInstalledKits } from "./finance-kit.ts";
 import { appendLog } from "./log.ts";
 import { metricDisplayValue } from "./metrics.ts";

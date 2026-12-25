@@ -3,14 +3,8 @@ import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import {
-  ensureVaultDatabaseGitignore,
-  isDomainLive,
-  listRows,
-  openDomainSqlite,
-  readRegistry,
-  withRegistryLock,
-} from "./domain-databases.ts";
+import { ensureVaultDatabaseGitignore, listRows, openDomainSqlite, readRegistry, withRegistryLock } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { defineMetric, type DefineMetricInput } from "./metrics.ts";
 import {
   FINANCE_KIT_ID,
@@ -29,7 +23,6 @@ import {
   type PageRecord,
 } from "./types.ts";
 import { USER_ACTOR } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
 
 // Re-export constants
 export const FINANCE_KIT_ID_CONST = FINANCE_KIT_ID;
@@ -547,19 +540,7 @@ export async function applyFinanceKitInstall(
   // 1. Refuse if financial is missing or archived
   const paths = vaultPaths(root);
   const slug = FINANCE_DOMAIN_SLUG;
-
-  let metaRaw: string;
-  try {
-    metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
-  } catch {
-    return { ok: false, error: `Domain not found or archived: ${slug}` };
-  }
-  try {
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-  } catch {
+  if (!(await isDomainLive(root, slug))) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
 
@@ -646,13 +627,7 @@ export async function installFinanceKit(root: string, actor: Actor): Promise<Res
   const slug = FINANCE_DOMAIN_SLUG;
 
   // Validate financial exists and is live
-  try {
-    const metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-  } catch {
+  if (!(await isDomainLive(root, slug))) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
 
@@ -705,19 +680,7 @@ export async function setFinanceCaptureAccount(
   // 1. Refuse if kit is missing or financial is archived
   const paths = vaultPaths(root);
   const slug = FINANCE_DOMAIN_SLUG;
-
-  let metaRaw: string;
-  try {
-    metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
-  } catch {
-    return { ok: false, error: `Domain not found or archived: ${slug}` };
-  }
-  try {
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-  } catch {
+  if (!(await isDomainLive(root, slug))) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
 

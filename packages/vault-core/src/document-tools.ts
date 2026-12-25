@@ -16,7 +16,7 @@ import {
 import { getDocument, saveDocument } from "./domain-documents.ts";
 import { listDomains } from "./domains.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { createDecision } from "./decisions.ts";
 import { projectGet } from "./projects.ts";
 

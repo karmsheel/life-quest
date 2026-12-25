@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "../file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "../atomic-write.ts";
@@ -324,23 +325,8 @@ export async function loadMapState(rootPath: string): Promise<
  * `ensureMapOnOpen` takes the same lock because its normalization can write the
  * file on a read path.
  */
-const mapLocks = new Map<string, Promise<unknown>>();
-
 function withMapLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(rootPath);
-  const previous = mapLocks.get(key) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a failed
-  // command does not poison every later one.
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  mapLocks.set(key, tail);
-  void tail.then(() => {
-    if (mapLocks.get(key) === tail) mapLocks.delete(key);
-  });
-  return run;
+  return withFileLock(`${fileLockKey(rootPath)}\u0000map`, fn);
 }
 
 export function ensureMapOnOpen(

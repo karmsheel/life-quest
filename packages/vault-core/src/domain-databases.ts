@@ -26,7 +26,8 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { isDomainLive, liveAreaSlugs, requireLiveArea } from "./area-fence.ts";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { sanitisePayee, type PayeeLintIssue } from "./payee.ts";
 
 function isColumnType(v: unknown): v is DatabaseColumnType {
@@ -282,19 +283,6 @@ export async function openDomainSqliteReadOnly(
   return db;
 }
 
-export async function isDomainLive(root: string, slug: string): Promise<boolean> {
-  try {
-    const metaPath = vaultPaths(root).domainJson(slug);
-    await assertPhysicalContainment(root, metaPath, "read");
-    await assertNoSymlinkLeaf(metaPath);
-    const raw = await fs.readFile(metaPath, "utf8");
-    const meta = JSON.parse(raw);
-    return isLiveAreaMeta(meta);
-  } catch {
-    return false;
-  }
-}
-
 async function ensureVaultDatabaseGitignore(root: string): Promise<void> {
   const paths = vaultPaths(root);
   const gitDir = paths.root + "/.git";
@@ -331,29 +319,11 @@ async function ensureVaultDatabaseGitignore(root: string): Promise<void> {
 
 /**
  * KAR-64: `createDatabase` and `addDatabaseColumn` are read-modify-write cycles on
- * registry.json with no locking, and this design adds the agent as a second
- * concurrent writer alongside the operator. An in-process async mutex keyed by
- * registry path is enough — the engine runs in one Electron main process.
+ * registry.json, and the agent is a second concurrent writer alongside the
+ * operator. The shared keyed file lock keeps the read and the write together.
  */
-const registryLocks = new Map<string, Promise<unknown>>();
-
-export async function withRegistryLock<T>(registryPath: string, fn: () => Promise<T>): Promise<T> {
-  const previous = registryLocks.get(registryPath) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a rejected
-  // critical section does not poison every later one.
-  const run = previous.then(fn, fn);
-  registryLocks.set(
-    registryPath,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  try {
-    return await run;
-  } finally {
-    if (registryLocks.get(registryPath) === undefined) registryLocks.delete(registryPath);
-  }
+export function withRegistryLock<T>(registryPath: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(registryPath), fn);
 }
 
 export async function createDatabase(
@@ -457,28 +427,15 @@ export async function listDatabases(
   domainSlug?: string | null,
 ): Promise<Result<DatabaseListEntry[]>> {
   try {
-    if (domainSlug != null && !(await isDomainLive(root, domainSlug))) {
-      return { ok: false, error: `Domain not found or archived: ${domainSlug}` };
+    if (domainSlug != null) {
+      const live = await requireLiveArea(root, domainSlug);
+      if (!live.ok) return live;
     }
     const paths = vaultPaths(root);
     const entries: DatabaseListEntry[] = [];
 
-    const slugs: string[] = domainSlug == null ? [] : [domainSlug];
-    if (domainSlug == null) {
-      // Union: read all live domains
-      try {
-        const entries_dirs = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-        for (const entry of entries_dirs) {
-          if (!entry.isDirectory()) continue;
-          const metaPath = paths.domainJson(entry.name);
-          try {
-            const raw = await fs.readFile(metaPath, "utf8");
-            const meta = JSON.parse(raw);
-            if (isLiveAreaMeta(meta)) slugs.push(entry.name);
-          } catch {}
-        }
-      } catch {}
-    }
+    const slugs: string[] =
+      domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
     for (const slug of slugs) {
       const registryPath = paths.domainRegistry(slug);
@@ -505,9 +462,8 @@ export async function getDatabase(
   dbId: string,
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
+    const live = await requireLiveArea(root, slug);
+    if (!live.ok) return live;
     const paths = vaultPaths(root);
     const registryPath = paths.domainRegistry(slug);
     const registry = await readRegistry(registryPath);

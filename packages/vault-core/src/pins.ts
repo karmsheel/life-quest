@@ -13,7 +13,7 @@ import {
   type Result,
   type SystemPinKind,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { liveAreaSlugs } from "./area-fence.ts";
 import { withPinBoardLock } from "./pin-lock.ts";
 
 function isSystemPinKind(kind: string): kind is SystemPinKind {
@@ -264,19 +264,7 @@ export async function listPinBoard(
     }
 
     // Validate pins against live domains and existing pages
-    const liveSlugs = new Set<string>();
-    try {
-      const domainEntries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-      for (const entry of domainEntries) {
-        if (!entry.isDirectory()) continue;
-        const metaPath = paths.domainJson(entry.name);
-        try {
-          const raw = await fs.readFile(metaPath, "utf8");
-          const meta = JSON.parse(raw);
-          if (isLiveAreaMeta(meta)) liveSlugs.add(entry.name);
-        } catch {}
-      }
-    } catch {}
+    const liveSlugs = await liveAreaSlugs(root);
 
     const validPins: Pin[] = [];
     for (const pin of board.pins) {
@@ -365,19 +353,7 @@ async function setPinsUnlocked(
     const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
 
     // Validate shape
-    const liveSlugs = new Set<string>();
-    try {
-      const domainEntries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-      for (const entry of domainEntries) {
-        if (!entry.isDirectory()) continue;
-        const metaPath = paths.domainJson(entry.name);
-        try {
-          const raw = await fs.readFile(metaPath, "utf8");
-          const meta = JSON.parse(raw);
-          if (isLiveAreaMeta(meta)) liveSlugs.add(entry.name);
-        } catch {}
-      }
-    } catch {}
+    const liveSlugs = await liveAreaSlugs(root);
 
     for (const pin of pins) {
       if (pin.kind === "system") {

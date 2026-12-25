@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
 import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 import { todayLocalIso as localIsoDate } from "@lifequest/vault-core/pure";
 
 export type RecentEntry = {
@@ -199,45 +199,19 @@ export async function loadPrefs(): Promise<UserPrefs> {
  * Reads take no lock: the write publishes by atomic rename, so a reader sees
  * one whole snapshot, never half of an update.
  */
-let prefsChain: Promise<unknown> = Promise.resolve();
-
 function withPrefsLock<T>(work: () => Promise<T>): Promise<T> {
-  const next = prefsChain.then(work, work);
-  prefsChain = next.then(
-    () => undefined,
-    () => undefined,
-  );
-  return next;
+  return withFileLock(fileLockKey(prefsPath()), work);
 }
 
 /**
  * Write the whole file, temp-and-rename, with the caller already holding the
- * chain (that is what keeps the temp name unique without a lock of its own).
- *
- * Windows can refuse the rename while a reader still holds the target open —
- * another process, an antivirus scanner — so the rename is retried a few times;
- * the temp file is complete and the retry is safe. A permanent refusal still
- * surfaces after the last attempt, and the temp file is removed either way.
+ * lock. `atomicWriteFile` keeps the temp name unique and retries the rename
+ * while Windows holds the target open.
  */
 async function writePrefs(prefs: UserPrefs): Promise<void> {
   const file = prefsPath();
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  await fs.writeFile(tmp, `${JSON.stringify(prefs, null, 2)}\n`, "utf8");
-  const transient = new Set(["EPERM", "EBUSY", "EACCES"]);
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await fs.rename(tmp, file);
-      return;
-    } catch (e) {
-      const code = (e as { code?: string }).code ?? "";
-      if (!transient.has(code) || attempt >= 4) {
-        await fs.rm(tmp, { force: true }).catch(() => undefined);
-        throw e;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
-    }
-  }
+  await atomicWriteFile(file, `${JSON.stringify(prefs, null, 2)}\n`);
 }
 
 /**

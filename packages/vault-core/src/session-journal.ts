@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import type { Result } from "./types.ts";
 import { listDecisions } from "./decisions.ts";
 import {
@@ -158,19 +159,8 @@ const TERMINAL_QUEUE_STATES: readonly JournalQueueState[] = ["done", "deleted"];
  * chain is keyed by the resolved path and never rejects, so one failed append
  * cannot wedge every later one.
  */
-const writeChains = new Map<string, Promise<unknown>>();
-
 function serialized<T>(filePath: string, work: () => Promise<T>): Promise<T> {
-  const previous = writeChains.get(filePath) ?? Promise.resolve();
-  const next = previous.then(work, work);
-  // Keep the chain alive without holding the results, and drop it once it is the
-  // tail so a long-lived app does not accumulate one promise per chat forever.
-  const settled = next.catch(() => undefined);
-  writeChains.set(filePath, settled);
-  void settled.then(() => {
-    if (writeChains.get(filePath) === settled) writeChains.delete(filePath);
-  });
-  return next;
+  return withFileLock(fileLockKey(filePath), work);
 }
 
 function fail(code: string, detail?: string): { ok: false; error: string } {

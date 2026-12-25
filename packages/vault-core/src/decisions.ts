@@ -31,7 +31,8 @@ import {
   type ReviewCadence,
 } from "./types.ts";
 import type { Command as MapCommand } from "./map/types.ts";
-import { getDatabase, isDomainLive, readRegistry } from "./domain-databases.ts";
+import { getDatabase, readRegistry } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { checkDatabaseCells } from "./domain-databases.ts";
 import { documentTargetLabel } from "./documents.ts";
 import {

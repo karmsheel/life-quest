@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
@@ -126,28 +127,16 @@ export type ReviewAreaChecklist = {
  * into a notebook. Writes to a period the migration has not reached are refused
  * with `LEGACY_LAYOUT` rather than half-written in the old shape.
  */
-const reviewLocks = new Map<string, Promise<void>>();
-
 function withReviewLock<T>(
   rootPath: string,
   cadence: string,
   period: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  const key = `${rootPath}\u0000${cadence}\u0000${period}`;
-  const previous = reviewLocks.get(key) ?? Promise.resolve();
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
+  return withFileLock(
+    `${fileLockKey(rootPath)}\u0000reviews\u0000${cadence}\u0000${period}`,
+    fn,
   );
-  reviewLocks.set(key, tail);
-  // The map is only an ordering aid; dropping a settled tail keeps it from
-  // growing with one entry per period a session ever touched.
-  void tail.finally(() => {
-    if (reviewLocks.get(key) === tail) reviewLocks.delete(key);
-  });
-  return run;
 }
 
 function todayIso(): string {

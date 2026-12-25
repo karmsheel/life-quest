@@ -6,13 +6,8 @@ import { appendLog } from "./log.ts";
 import { mondayOnOrBefore, todayLocalIso } from "./map/dates.ts";
 import { isoWeekOf } from "./period.ts";
 import { vaultPaths } from "./paths.ts";
-import {
-  isDomainLive,
-  getDatabase,
-  openDomainSqliteReadOnly,
-  rowDisplayLabel,
-  readRegistry,
-} from "./domain-databases.ts";
+import { getDatabase, openDomainSqliteReadOnly, rowDisplayLabel, readRegistry } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import {
   FINANCE_DB_IDS,
   USER_ACTOR,

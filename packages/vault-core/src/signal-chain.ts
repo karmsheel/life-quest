@@ -13,6 +13,7 @@
  * through the same physical-containment guard as the rest of the vault.
  */
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
@@ -675,23 +676,8 @@ async function writeSignalFile(
  * process), and it is taken before the read so the read sees what the previous
  * writer wrote.
  */
-const signalLocks = new Map<string, Promise<unknown>>();
-
 function withSignalLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(rootPath);
-  const previous = signalLocks.get(key) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a failed
-  // write does not poison every later one.
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  signalLocks.set(key, tail);
-  void tail.then(() => {
-    if (signalLocks.get(key) === tail) signalLocks.delete(key);
-  });
-  return run;
+  return withFileLock(`${fileLockKey(rootPath)}\u0000signal-chain`, fn);
 }
 
 /**

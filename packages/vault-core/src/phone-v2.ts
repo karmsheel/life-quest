@@ -8,18 +8,13 @@
  * `.lifequest/phone/`, beside `devices.json` and `drafts/`.
  */
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { todayLocalIso } from "./calendar-date.ts";
-import {
-  deleteRow,
-  insertRows,
-  isDomainLive,
-  listDatabases,
-  listRows,
-  upsertRow,
-} from "./domain-databases.ts";
+import { deleteRow, insertRows, listDatabases, listRows, upsertRow } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { liveDomainSlugs, unlockedAreas } from "./domain-lens.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
@@ -64,24 +59,12 @@ import type {
 const MAX_IDEMPOTENCY_ENTRIES = 500;
 const MAX_TRANSCRIPTION_ENTRIES = 500;
 
-let idempotencyTail: Promise<unknown> = Promise.resolve();
-function serialisedIdempotency<T>(fn: () => Promise<T>): Promise<T> {
-  const run = idempotencyTail.then(fn, fn);
-  idempotencyTail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function serialisedIdempotency<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(idempotencyFile(root)), fn);
 }
 
-let transcriptionTail: Promise<unknown> = Promise.resolve();
-function serialisedTranscription<T>(fn: () => Promise<T>): Promise<T> {
-  const run = transcriptionTail.then(fn, fn);
-  transcriptionTail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function serialisedTranscription<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(transcriptionsFile(root)), fn);
 }
 
 async function readJson<T>(filePath: string): Promise<T | null> {
@@ -142,7 +125,7 @@ export async function recordPhoneIdempotency(
   resourceId: string,
 ): Promise<PhoneIdempotencyRecord> {
   const key = `${scope}:${clientId}`;
-  return serialisedIdempotency(async () => {
+  return serialisedIdempotency(root, async () => {
     const records = await readIdempotencyRecords(root);
     const existing = records.find((row) => row.key === key);
     if (existing) return existing;
@@ -203,7 +186,7 @@ export async function setPhoneTranscriptionState(
   status: PhoneTranscriptionStatus,
   error: string | null = null,
 ): Promise<PhoneTranscriptionRecord> {
-  return serialisedTranscription(async () => {
+  return serialisedTranscription(root, async () => {
     const records = await readTranscriptionRecords(root);
     const entry: PhoneTranscriptionRecord = {
       signalId,
@@ -301,6 +284,9 @@ async function readAreasAndProjects(
   if (listed.ok) {
     for (const project of listed.value.records) {
       if (project.status === "done" || project.status === "closed") continue;
+      // A locked or archived area is invisible to the phone: a project filed
+      // to one (before the area was locked) is not offered in any picker.
+      if (project.domainSlug !== null && !liveSlugs.has(project.domainSlug)) continue;
       projects.push({
         id: project.id,
         title: project.title,

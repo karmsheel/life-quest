@@ -15,6 +15,7 @@ import { app } from "electron";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 import { currentVaultBucket } from "../vault-scope.ts";
 import { isSafeSessionId } from "../../shared/session-id.ts";
 
@@ -171,20 +172,8 @@ export async function createPiSession(
  * one field and write back silently lose the other's change (and race on the
  * shared `.tmp` path). Every mutation of a session file runs through this chain.
  */
-const writeChains = new Map<string, Promise<unknown>>();
-
 function withSessionLock<T>(file: string, work: () => Promise<T>): Promise<T> {
-  const previous = writeChains.get(file) ?? Promise.resolve();
-  const run = previous.then(work, work);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  writeChains.set(file, tail);
-  void tail.then(() => {
-    if (writeChains.get(file) === tail) writeChains.delete(file);
-  });
-  return run;
+  return withFileLock(fileLockKey(file), work);
 }
 
 async function writeSessionUnlocked(
@@ -194,9 +183,7 @@ async function writeSessionUnlocked(
   const file = sessionFile(session.id, bucket);
   if (!file) throw new Error(`Refusing an unsafe session id: ${session.id}`);
   await fs.mkdir(bucketDir(bucket), { recursive: true });
-  const tmp = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(tmp, `${JSON.stringify(session)}\n`, "utf8");
-  await fs.rename(tmp, file);
+  await atomicWriteFile(file, `${JSON.stringify(session)}\n`);
 }
 
 /**

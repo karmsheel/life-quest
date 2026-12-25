@@ -17,7 +17,7 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import { atomicWriteFile } from "@lifequest/vault-core";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 
 /** A paired phone's record is tiny; this only stops an unbounded file. */
 const MAX_RECORDS = 64;
@@ -50,17 +50,11 @@ function sameHash(a: string, b: string): boolean {
 }
 
 /**
- * Writes are serialised per process: two phones pairing at once must not
+ * Writes are serialised per device file: two phones pairing at once must not
  * read-modify-write over each other and lose a record.
  */
-let tail: Promise<unknown> = Promise.resolve();
-function serialised<T>(fn: () => Promise<T>): Promise<T> {
-  const run = tail.then(fn, fn);
-  tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function serialised<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(filePath), fn);
 }
 
 export function createPhoneMachineDevices(filePath: string): PhoneMachineDevices {
@@ -93,7 +87,7 @@ export function createPhoneMachineDevices(filePath: string): PhoneMachineDevices
 
     async remember(id, tokenHash) {
       if (!id || !tokenHash) throw new Error("A device id and token hash are required");
-      await serialised(async () => {
+      await serialised(filePath, async () => {
         const rows = (await readRows()).filter((row) => row.id !== id);
         rows.unshift({ id, tokenHash, pairedAt: new Date().toISOString() });
         await writeRows(rows);
@@ -102,7 +96,7 @@ export function createPhoneMachineDevices(filePath: string): PhoneMachineDevices
 
     async forget(id) {
       if (!id) return;
-      await serialised(async () => {
+      await serialised(filePath, async () => {
         const rows = await readRows();
         const next = rows.filter((row) => row.id !== id);
         if (next.length === rows.length) return;

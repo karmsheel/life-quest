@@ -1,7 +1,16 @@
 import { BASE_AREA_SLUG } from "./types.ts";
 
 export type DomainLens =
-  | { kind: "overview" }
+  | {
+      kind: "overview";
+      /**
+       * The vault's live area slugs, when the caller knows them. Life sees the
+       * base area and every live area; a locked or archived area is invisible
+       * everywhere, so its records are not in the overview either. Absent (a
+       * unit test, an unopened vault) keeps the old "everything" meaning.
+       */
+      liveSlugs?: readonly string[];
+    }
   | { kind: "domain"; slug: string };
 
 export function overviewLens(): DomainLens {
@@ -12,6 +21,35 @@ export function domainLens(slug: string): DomainLens {
   return { kind: "domain", slug };
 }
 
+/**
+ * The lens the app shows: an overview lens carries the live area slugs, so
+ * every `recordVisible`/`filterByLens` consumer hides locked and archived
+ * areas without asking about liveness itself. `null` live slugs (no snapshot
+ * yet) leave the lens as it was.
+ */
+export function withLiveAreas(
+  lens: DomainLens,
+  liveSlugs: readonly string[] | null,
+): DomainLens {
+  if (lens.kind !== "overview" || liveSlugs === null) return lens;
+  return { kind: "overview", liveSlugs };
+}
+
+/**
+ * Whether an overview lens lets a record through. The record's areas are its
+ * own slug(s); a record with none lives in the base area and stays in view.
+ * Without a slug list the overview lens shows everything, as it always did.
+ */
+export function overviewShows(
+  lens: { liveSlugs?: readonly string[] },
+  domainSlugs: readonly (string | null)[],
+): boolean {
+  if (lens.liveSlugs === undefined) return true;
+  const named = domainSlugs.filter((slug): slug is string => slug !== null);
+  if (named.length === 0) return true;
+  return named.some((slug) => lens.liveSlugs!.includes(slug));
+}
+
 export function lensSlug(lens: DomainLens): string | null {
   return lens.kind === "domain" ? lens.slug : null;
 }
@@ -20,7 +58,7 @@ export function recordVisible(
   lens: DomainLens,
   domainSlug: string | null,
 ): boolean {
-  if (lens.kind === "overview") return true;
+  if (lens.kind === "overview") return overviewShows(lens, [domainSlug]);
   return domainSlug === lens.slug;
 }
 
@@ -28,7 +66,7 @@ export function recordVisibleMulti(
   lens: DomainLens,
   domainSlugs: readonly string[],
 ): boolean {
-  if (lens.kind === "overview") return true;
+  if (lens.kind === "overview") return overviewShows(lens, domainSlugs);
   return domainSlugs.includes(lens.slug);
 }
 
