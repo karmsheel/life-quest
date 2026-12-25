@@ -84,7 +84,7 @@ import {
 import { noteDataChanged, toolMayChangeData } from "./data-revision.ts";
 import { invalidateDecisionList } from "./decision-list-cache.ts";
 import { hermesChatWithTools } from "./hermes-proxy.ts";
-import { THEME_TOOL_DEFS, executeThemeTool } from "./theme-tools.ts";
+import { THEME_TOOL_DEFS } from "./theme-tool-defs.ts";
 
 const AGENT_ACTOR = { type: "agent", id: "companion", name: "Hermes" } as const;
 
@@ -274,6 +274,7 @@ async function executeToolInner(
   // root still rides along because one of them copies a vault picture into the
   // profile — the tool refuses on its own when there is no vault.
   if (THEME_TOOL_DEFS.some((t) => t.name === name)) {
+    const { executeThemeTool } = await import("./theme-tools.ts");
     return executeThemeTool(name, rec, root);
   }
 

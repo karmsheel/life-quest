@@ -9,7 +9,9 @@ import os from "node:os";
 import type { AgentHarness } from "./agent-harness.ts";
 import { hermesHarness } from "./hermes-harness.ts";
 import { piHarness } from "./pi-harness.ts";
-import { resolveHermesCli } from "../companion-profile.ts";
+import { hermesRoot, resolveHermesCli } from "../companion-profile.ts";
+import { loadHermesDesktopConnections } from "../hermes-desktop-connections.ts";
+import { parseHermesProfileRef } from "../../shared/hermes-profile-ref.ts";
 import { readPiSettings } from "./pi-settings.ts";
 import { getHarnessId } from "../recent-vaults.ts";
 import {
@@ -77,7 +79,17 @@ export async function loadHarnessSelection(): Promise<HarnessId> {
       // stays bound to its vault so reconnecting is a switch, not a re-add.
       if (stored === "hermes") {
         try {
-          if (!(await resolveHermesCli(process.env, os.homedir()))) {
+          const hasLocalCli = Boolean(
+            await resolveHermesCli(process.env, os.homedir()),
+          );
+          const hasRemoteConnections = hasLocalCli
+            ? false
+            : (
+                await loadHermesDesktopConnections(
+                  hermesRoot(process.env, os.homedir()),
+                )
+              ).connections.length > 0;
+          if (!hasLocalCli && !hasRemoteConnections) {
             active = "pi";
             return active;
           }
@@ -472,18 +484,50 @@ export async function harnessSummaries(): Promise<HarnessSummary[]> {
   const bound = currentVaultAgentBinding();
   const activeProfile = bound?.hermesProfile ?? null;
   const rows: HarnessSummary[] = [];
+  const remoteProfiles = vaultHermesProfiles().filter(
+    (entry) => parseHermesProfileRef(entry)?.kind === "remote",
+  );
+  const remoteConnMap = new Map<string, { label: string; kind: "ssh" | "remote" }>();
+  if (remoteProfiles.length > 0) {
+    const { connections } = await loadHermesDesktopConnections(
+      hermesRoot(process.env, os.homedir()),
+    );
+    for (const conn of connections) {
+      remoteConnMap.set(conn.id, { label: conn.label, kind: conn.kind });
+    }
+  }
   for (const profile of vaultHermesProfiles()) {
-    rows.push({
-      id: `hermes:${profile}`,
-      name: profileTitle(profile),
-      blurb: `Hermes · ${profile}`,
-      kind: "external",
-      active: active === "hermes" && activeProfile === profile,
-      icon: "hermes",
-      profile,
-      avatarDataUrl: await hermesProfileAvatarDataUrl(profile),
-      capabilities: HERMES_CAPABILITIES,
-    });
+    const parsed = parseHermesProfileRef(profile);
+    if (parsed?.kind === "remote") {
+      const conn = remoteConnMap.get(parsed.connectionId);
+      const label = conn?.label ?? parsed.connectionId;
+      const kind = conn?.kind ?? "ssh";
+      const transportTag = kind === "ssh" ? "SSH" : "Remote";
+      rows.push({
+        id: `hermes:${profile}`,
+        name: profileTitle(parsed.profile),
+        blurb: `${label} · ${transportTag}`,
+        kind: "external",
+        active: active === "hermes" && activeProfile === profile,
+        icon: "hermes",
+        profile,
+        remote: { connectionId: parsed.connectionId, label, kind },
+        avatarDataUrl: null,
+        capabilities: HERMES_CAPABILITIES,
+      });
+    } else {
+      rows.push({
+        id: `hermes:${profile}`,
+        name: profileTitle(profile),
+        blurb: `Hermes · ${profile}`,
+        kind: "external",
+        active: active === "hermes" && activeProfile === profile,
+        icon: "hermes",
+        profile,
+        avatarDataUrl: await hermesProfileAvatarDataUrl(profile),
+        capabilities: HERMES_CAPABILITIES,
+      });
+    }
   }
   rows.push({
     id: "pi",

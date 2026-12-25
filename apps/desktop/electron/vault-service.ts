@@ -76,6 +76,7 @@ import {
   markConnectedAgent,
   markReviewDone,
   openVault,
+  registerScopedConnectedAgent,
   normaliseFinancePayeeHistory,
   projectCreate,
   projectGet,
@@ -311,8 +312,12 @@ import {
 import { storedKeyRefusal } from "../shared/pi-endpoint.ts";
 import { isSafeSessionId } from "../shared/session-id.ts";
 import {
+  bindRemoteAgentId,
   dropInvite,
+  dropRemoteAgentBearer,
   ensureCompanionToken,
+  ensureRemoteAgentBearer,
+  getRemoteAgentBearer,
   listUnusedInvites,
   mintInvite,
 } from "./pairing-secrets.js";
@@ -1058,6 +1063,87 @@ export async function connectedAgentsDropInvite(
       };
     }
     return { ok: true, value: { dropped: true } };
+  });
+}
+
+/**
+ * Mint (or reuse) a scoped Invite-door bearer and active read-only ConnectedAgent
+ * row for a remote Hermes agent added to the open vault. Runs on the vault queue
+ * so `.lifequest/connected-agents.json` is never written concurrently.
+ */
+export async function connectedAgentsProvisionRemote(input: {
+  profileRef: string;
+  displayName: string;
+  domainSlugs?: string[];
+}): Promise<Result<{ bearer: string; fingerprint: string; agent: ConnectedAgent }>> {
+  return enqueue(async () => {
+    if (!currentRoot || !currentVaultId) {
+      return noVaultError<{ bearer: string; fingerprint: string; agent: ConnectedAgent }>();
+    }
+    const secrets = pairingSecretsDir();
+    const record = await ensureRemoteAgentBearer(
+      secrets,
+      currentVaultId,
+      input.profileRef,
+    );
+    const registered = await registerScopedConnectedAgent(currentRoot, {
+      name: input.displayName,
+      fingerprint: record.fingerprint,
+      ...(input.domainSlugs ? { domainSlugs: input.domainSlugs } : {}),
+    });
+    if (!registered.ok) return registered;
+    await bindRemoteAgentId(
+      secrets,
+      currentVaultId,
+      input.profileRef,
+      registered.value.id,
+    );
+    noteDataChanged();
+    return {
+      ok: true,
+      value: {
+        bearer: record.bearer,
+        fingerprint: record.fingerprint,
+        agent: registered.value,
+      },
+    };
+  });
+}
+
+/** Look up the stored scoped bearer for a remote agent in the open vault, if any. */
+export async function connectedAgentsGetRemoteBearer(
+  profileRef: string,
+): Promise<string | null> {
+  if (!currentVaultId) return null;
+  const record = await getRemoteAgentBearer(
+    pairingSecretsDir(),
+    currentVaultId,
+    profileRef,
+  );
+  return record?.bearer ?? null;
+}
+
+/**
+ * Revoke and forget the scoped MCP grant for a remote Hermes agent that was
+ * removed from the open vault.
+ */
+export async function connectedAgentsRevokeRemote(
+  profileRef: string,
+): Promise<Result<true>> {
+  return enqueue(async () => {
+    if (!currentRoot || !currentVaultId) return { ok: true, value: true };
+    const dropped = await dropRemoteAgentBearer(
+      pairingSecretsDir(),
+      currentVaultId,
+      profileRef,
+    );
+    if (dropped?.agentId) {
+      await markConnectedAgent(currentRoot, dropped.agentId, "revoked").catch(
+        () => null,
+      );
+      noteDataChanged();
+    }
+    return { ok: true, value: true };
   });
 }
 

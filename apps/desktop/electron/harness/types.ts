@@ -194,6 +194,12 @@ export type HarnessSummary = {
    * Absent before a vault exists, where the rows are the two engines themselves.
    */
   profile?: string;
+  /** Present when this Hermes agent runs on a remote Hermes Desktop machine. */
+  remote?: {
+    connectionId: string;
+    label: string;
+    kind: "ssh" | "remote";
+  };
   /**
    * The face Hermes Desktop gives this profile, as a small PNG `data:` URL.
    * Null or absent means the row draws its mark instead.
