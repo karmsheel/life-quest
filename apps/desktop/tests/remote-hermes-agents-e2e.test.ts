@@ -367,6 +367,7 @@ function writeFakeSshBinary(dir: string, remoteGatewayPort: number): string {
   const script = `#!/usr/bin/env node
 const net = require("node:net");
 const readline = require("node:readline");
+const fs = require("node:fs");
 
 const args = process.argv.slice(2);
 const REMOTE_PORT = ${remoteGatewayPort};
@@ -387,6 +388,12 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!isTunnel) {
   remoteCmd = args[args.length - 1] || "";
+}
+if (process.env.LQ_FAKE_SSH_LOG) {
+  fs.appendFileSync(
+    process.env.LQ_FAKE_SSH_LOG,
+    JSON.stringify({ args, remoteCmd, reverseForward }) + "\\n",
+  );
 }
 
 if (isTunnel && localForward) {
@@ -529,6 +536,7 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
     const hermesHome = path.join(tmpRoot, "hermes");
     const vaultRoot = path.join(tmpRoot, "vault");
     const secretsDir = path.join(tmpRoot, "secrets");
+    const sshLog = path.join(tmpRoot, "ssh-calls.log");
     fs.mkdirSync(hermesHome, { recursive: true });
     fs.mkdirSync(secretsDir, { recursive: true });
 
@@ -550,7 +558,17 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
 
     const fakeSsh = writeFakeSshBinary(tmpRoot, sshTwin.port);
     const prevSshBin = process.env.LIFEQUEST_SSH_BIN;
+    const prevSshLog = process.env.LQ_FAKE_SSH_LOG;
     process.env.LIFEQUEST_SSH_BIN = fakeSsh;
+    process.env.LQ_FAKE_SSH_LOG = sshLog;
+    const readSshCalls = (): { args: string[]; remoteCmd: string; reverseForward: string | null }[] => {
+      if (!fs.existsSync(sshLog)) return [];
+      return fs
+        .readFileSync(sshLog, "utf8")
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== "")
+        .map((line) => JSON.parse(line));
+    };
 
     // 1. Verify parser filters unsupported & malicious entries while keeping valid ssh + token remote.
     const connectionsDoc = {
@@ -576,6 +594,15 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
           headers: {
             "X-Custom-Edge": { encoding: "plain", value: "edge-secret-42" },
           },
+        },
+        {
+          id: "plain-http-remote",
+          kind: "remote",
+          label: "Plain HTTP Box",
+          url: "http://remote-hermes.example.com:8642",
+          authMode: "token",
+          token: { encoding: "plain", value: "would-travel-in-clear" },
+          headers: {},
         },
         {
           id: "nous-cloud",
@@ -612,7 +639,10 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       parsed.connections.map((c) => `${c.kind}:${c.id}`),
       ["ssh:homelab", "remote:vps-url"],
     );
-    assert.equal(parsed.skipped.length, 3);
+    assert.equal(parsed.skipped.length, 4);
+    const plainHttpSkip = parsed.skipped.find((s) => s.id === "plain-http-remote");
+    assert.ok(plainHttpSkip, "A non-local plain-http remote connection must be skipped");
+    assert.match(plainHttpSkip!.reason, /https/i);
 
     // 2. Boot a real vault and real Invite MCP door on test ports.
     const created = await createVault(vaultRoot, "Remote Proof Vault");
@@ -646,12 +676,42 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
         ["remote:homelab:coder", "remote:homelab:default", "remote:vps-url:planner"],
       );
 
+      // Scanning is a READ: it attaches only to a gateway that is already
+      // running — never `--start`s one and never opens the Invite-door
+      // reverse tunnel for a saved machine the operator has not added.
+      const discoveryCalls = readSshCalls();
+      const discoveryAttach = discoveryCalls.filter((c) =>
+        c.remoteCmd.includes("gateway attach"),
+      );
+      assert.ok(discoveryAttach.length > 0, "Expected the scan to attach read-only");
+      assert.equal(
+        discoveryAttach.some((c) => /\s--start\b/.test(c.remoteCmd)),
+        false,
+        "A profile scan must never start a remote Hermes gateway (--start)",
+      );
+      assert.equal(
+        discoveryCalls.some((c) => c.reverseForward !== null),
+        false,
+        "A profile scan must never open a reverse tunnel into the Invite MCP door (-R)",
+      );
+
       // 4. Ensure SSH profile & verify automatic reverse tunnel was allocated.
       const sshReady = await remoteEnsureProfile(hermesHome, "homelab", "coder");
       assert.equal(sshReady.connectionKind, "ssh");
       assert.ok(
         sshReady.mcpReversePort && sshReady.mcpReversePort > 0,
         "Expected SSH reverse tunnel port to be allocated for Invite MCP door",
+      );
+      const ensureCalls = readSshCalls();
+      assert.ok(
+        ensureCalls.some(
+          (c) => c.remoteCmd.includes("gateway attach") && /\s--start\b/.test(c.remoteCmd),
+        ),
+        "Activating an added SSH agent must attach with --start",
+      );
+      assert.ok(
+        ensureCalls.some((c) => c.reverseForward !== null),
+        "Activating an added SSH agent must open the reverse tunnel",
       );
 
       // 5. Mint dedicated scoped bearer (NOT master companion token) & register active read-only Career grant.
@@ -811,6 +871,13 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
             pass: true,
             discoveredRefs: discovery.profiles.map((p) => p.ref),
             sshReversePort: sshReady.mcpReversePort,
+            scanNeverStartedGateway: discoveryAttach.every((c) => !/\s--start\b/.test(c.remoteCmd)),
+            scanNeverTunneled: discoveryCalls.every((c) => c.reverseForward === null),
+            plainHttpRemoteSkipped: Boolean(plainHttpSkip),
+            activatedAgentStarted: ensureCalls.some(
+              (c) => c.remoteCmd.includes("gateway attach") && /\s--start\b/.test(c.remoteCmd),
+            ),
+            activatedAgentTunneled: ensureCalls.some((c) => c.reverseForward !== null),
             mcpToolsListed: toolsList.length,
             sshReply: sshEvents[0] ?? null,
             urlReply: urlEvents[0] ?? null,
@@ -828,6 +895,8 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       await urlTwin.close();
       if (prevSshBin === undefined) delete process.env.LIFEQUEST_SSH_BIN;
       else process.env.LIFEQUEST_SSH_BIN = prevSshBin;
+      if (prevSshLog === undefined) delete process.env.LQ_FAKE_SSH_LOG;
+      else process.env.LQ_FAKE_SSH_LOG = prevSshLog;
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });

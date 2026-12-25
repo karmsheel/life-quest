@@ -10,6 +10,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isSafeSegment } from "../shared/hermes-profile-ref.ts";
+import { endpointRefusal } from "../shared/pi-endpoint.ts";
 
 export const GATEWAY_CONNECTIONS_FILENAME = "gateway-connections.json";
 
@@ -191,6 +192,14 @@ function parseRemoteEntry(
   const url = normalizeRemoteUrl(raw.url);
   if (!url) {
     return { skipReason: "Missing or invalid remote gateway URL." };
+  }
+  // The stored session token rides every request and the WebSocket URL, so a
+  // plain-http remote host would carry it in clear text. Same law as every
+  // other credential (LAWS/SECRETS §3, `endpointRefusal`): skip the entry
+  // instead of connecting — http is only for this machine or its local network.
+  const urlRefusal = endpointRefusal(url);
+  if (urlRefusal) {
+    return { skipReason: urlRefusal };
   }
   const tokenRes = unwrapPlainSecret(raw.token);
   if (!tokenRes.ok) {
