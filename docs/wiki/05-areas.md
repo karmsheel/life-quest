@@ -34,15 +34,16 @@ home](./index.md) has the full page index.
   Dashboard shows the Life board. New databases and pages created while the lens
   is on Life land in the base `life` area with no selector.
 - **The seeded areas**: a new vault writes all eight area folders at creation,
-  including the seven locked ones, each with its four empty doctrine documents.
+  including the seven locked ones, each with its five empty doctrine documents.
   An older vault gains **Spiritual** and **Career**, locked, the next time it opens.
 
 ## What it is for
 
 A whole life is too large to hold as one undifferentiated list, and splitting it
 into apps is worse than splitting it into areas. An area gives one part of a life
-a place to say what it believes, what it wants, why, and how — the four doctrine
-documents — and then a place for the work and the numbers that follow from them.
+a place to say what it believes, what principles it keeps, what it wants, why, and how —
+the five doctrine documents — and then a place for the work and the numbers that follow
+from them.
 The lens lets the same pages answer a narrower question without a second set of
 pages.
 
@@ -67,8 +68,9 @@ A new vault creates these eight, in this order:
 | **Spiritual** | `spiritual` | No — locked |
 | **Career** | `career` | No — locked |
 
-The four doctrine documents are **Beliefs & Premise** (`premise.md`), **Vision &
-Desire** (`what.md`), **Purpose** (`why.md`) and **Strategy (How)** (`how.md`).
+The five doctrine documents are **Beliefs & Premise** (`premise.md`), **Principles**
+(`principles.md`), **Vision & Desire** (`what.md`), **Purpose** (`why.md`) and
+**Strategy (How)** (`how.md`).
 Seed order becomes each area's `sortOrder` (0–7). The Areas page shows that
 order. The lens keeps it too, split so **LIFE** sits in the centre of the bar.
 
@@ -84,7 +86,7 @@ Everything under `domains/<slug>/` belongs to that area:
 | It owns | Where it lives | What it is |
 |---|---|---|
 | Identity | `domain.json` | Name, description, colour, sort order, lock state, archive timestamp |
-| Doctrine | `premise.md`, `what.md`, `why.md`, `how.md` | The four documents, with lock state in frontmatter |
+| Doctrine | `premise.md`, `principles.md`, `what.md`, `why.md`, `how.md` | The five documents, with lock state in frontmatter |
 | Database | `data/domain.sqlite` | Tables, columns and rows for this area |
 | Database support | `data/registry.json`, `data/books.json`, `data/files/`, `data/mappings/`, `data/sync-*.json`, `data/conflicts.json` | Registry, JSON export, attachments, ingest mappings and sync state |
 | Pages | `pages/<pageId>.json` | Canvases of blocks you author |
@@ -123,7 +125,7 @@ area; its own folder is where unscoped records land.
 2. In the small popup, type a name (the placeholder is *e.g. Woodworking*) and
    press **Enter** — or press **Create**. **Escape** or **Cancel** closes it
    without creating; a failed write leaves it open with the vault's error.
-3. The area is appended to the end of the list with four empty, unlocked doctrine
+3. The area is appended to the end of the list with five empty, unlocked doctrine
    documents and its own folder. Its slug is derived from the name: lowercase
    letters and digits, runs of anything else become `-`, leading and trailing
    hyphens are trimmed, and an empty result falls back to `domain`. A duplicate
@@ -244,14 +246,14 @@ Life (general) captures as well as the ones tagged to that area
   leak one: `list_documents` skips it, `get_document` answers not found, a
   doctrine Decision cannot be filed for it or applied into it, and a goal fence
   naming it is refused where it is filed.
-- Unlocking is a flag flip. The folder, its four doctrine documents and its
+- Unlocking is a flag flip. The folder, its five doctrine documents and its
   database already exist, so nothing is created or moved, and unlocking does not
   change the lens.
 - A created area needs only a name and gets a derived, immutable slug. Creating
   writes a `domain.created` log line and unlocking a `domain.unlocked` one (the
   Log prints them as `area.created` / `area.unlocked`), while seeding a locked
   area writes none.
-- Every area starts with four empty, unlocked doctrine documents. Locking is a
+- Every area starts with five empty, unlocked doctrine documents. Locking is a
   document action, not an area action; see [Doctrine](./07-doctrine.md).
 - A live area appears in the lens; an archived or locked one does not. Archiving
   never deletes files or data.

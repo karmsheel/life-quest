@@ -1,10 +1,11 @@
 import {
   DOCUMENT_KIND_LABELS,
+  DOCTRINE_ORDER,
   isAreaLive,
   type DocumentKind,
 } from "@lifequest/vault-core/pure";
 
-const KINDS: readonly DocumentKind[] = ["premise", "what", "why", "how"];
+const KINDS: readonly DocumentKind[] = DOCTRINE_ORDER;
 
 const KIND_ALIASES: Record<string, DocumentKind> = (() => {
   const map: Record<string, DocumentKind> = {};

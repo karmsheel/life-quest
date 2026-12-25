@@ -272,7 +272,7 @@ The notice does not appear for the app's own writes: a document you edit, a task
 companion ticks, an area you delete all move the baseline the notice compares against.
 A file that was only *touched* — same bytes, new timestamp — is not a change either,
 which is what keeps a sync client's churn quiet. The tracked files are every area's
-`premise.md`, `what.md`, `why.md` and `how.md`, plus `.lifequest/map.json`,
+`premise.md`, `principles.md`, `what.md`, `why.md` and `how.md`, plus `.lifequest/map.json`,
 `.lifequest/about.md` and `.lifequest/goals.json`.
 
 ### Agent changes are not showing up

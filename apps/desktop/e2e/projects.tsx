@@ -81,6 +81,7 @@ const DOMAINS: DomainRecord[] = [
     },
     documents: {
       premise: doc("premise", "Beliefs & Premise", "Slow is smooth; smooth is fast."),
+      principles: doc("principles", "Principles", "Never trade sleep for a workout."),
       what: doc("what", "Vision & Desire", "A calm, strong body at 60."),
       why: doc("why", "Purpose", "Make the work that only I can make."),
       how: doc("how", "Strategy (How)", "Protect the mornings; batch the admin."),
@@ -99,6 +100,7 @@ const DOMAINS: DomainRecord[] = [
     },
     documents: {
       premise: doc("premise", "Beliefs & Premise", "Spend on what compounds."),
+      principles: doc("principles", "Principles", "Never carry consumer debt."),
       what: doc("what", "Vision & Desire", "Nine months of runway."),
       why: doc("why", "Purpose", "Buy back my own time."),
       how: doc("how", "Strategy (How)", "One spreadsheet, no surprises."),

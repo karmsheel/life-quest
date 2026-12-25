@@ -14824,7 +14824,7 @@ button.chat-panel__activity-line:hover {
 
 .doctrine-index__cards {
   display: grid;
-  /* One column per card the page carries — Dream three, Vision one. The count
+  /* One column per card the page carries — Dream four, Vision one. The count
      is `--doctrine-cols`, set by the index itself; the rules below outrank it on
      a narrow window, so a page never gets more columns than it has room for. */
   grid-template-columns: repeat(var(--doctrine-cols, 4), minmax(0, 1fr));

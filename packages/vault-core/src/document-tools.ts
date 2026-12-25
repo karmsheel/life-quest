@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { MapToolDef } from "./map/tools.ts";
-import type {
-  Actor,
-  DocumentKind,
-  DoctrineDocument,
-  LibraryDocument,
-  LibraryUpdatePatch,
+import {
+  DOCUMENT_KINDS,
+  DOCTRINE_ORDER,
+  type Actor,
+  type DocumentKind,
+  type DoctrineDocument,
+  type LibraryDocument,
+  type LibraryUpdatePatch,
 } from "./types.ts";
 import {
   libraryCreate,
@@ -120,7 +122,7 @@ export async function executeDocumentTool(
         // Locked areas do not exist for the companion either: their doctrine is
         // not a document it can read or list.
         if (!isLiveAreaMeta(domain.meta)) continue;
-        for (const kind of ["premise", "what", "why", "how"] as DocumentKind[]) {
+        for (const kind of DOCTRINE_ORDER) {
           const doc = await getDocument(root, domain.slug, kind);
           if (doc.ok) {
             records.push(asDoctrineRecord(doc.value, domain.slug));
@@ -362,5 +364,5 @@ function sameDomains(a: string[], b: string[]): boolean {
 }
 
 function isDocumentKind(kind: string): kind is DocumentKind {
-  return (["premise", "what", "why", "how"] as const).includes(kind as DocumentKind);
+  return (DOCUMENT_KINDS as readonly string[]).includes(kind);
 }

@@ -17,7 +17,7 @@
  *     Home wing's
  *     rail carries Dashboard / Data / Pages / Documents / Agents / Images — Images
  *     moved to Home, it was not duplicated.
- *  3. Dream lost the Vision & Desire card and kept the other three; Vision
+ *  3. Dream lost the Vision & Desire card and kept the other four; Vision
  *     carries exactly that one card, and no page carries a card twice.
  *  4. The Vision card opens the `what` document of its own domain under
  *     `/vision/{slug}/what`, and that editor's Back link returns to `/vision`.
@@ -53,8 +53,8 @@ const WING_TABS = ["Home", "Define", "Plan", "Act", "Review"];
 /** The wing rails, as the operator sees them. */
 const HOME_RAIL = ["Dashboard", "Databases", "Pages", "Library", "Agents", "Skills"];
 const DEFINE_RAIL = ["Dream", "Vision", "Ideal State"];
-/** Dream keeps three of the four doctrine cards; Vision carries the fourth. */
-const DREAM_CARDS = ["Beliefs & Premise", "Purpose", "Strategy (How)"];
+/** Dream keeps four of the five doctrine cards; Vision carries the fifth. */
+const DREAM_CARDS = ["Beliefs & Premise", "Principles", "Purpose", "Strategy (How)"];
 const VISION_CARD = "Vision & Desire";
 /** The saved-image reference the health `what` fixture carries (see define-wing.tsx). */
 const ASSET_IMAGE_REF = "asset:3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a1b";
@@ -406,9 +406,22 @@ async function main() {
       `groups ${JSON.stringify(dream.groups.map((g) => g.heading))}`,
     );
     check(
-      "Dream carries the three cards it kept",
+      "Dream carries the four cards it kept",
       same(dream.groups[0]?.cards.map((c) => c.title), DREAM_CARDS),
       `cards ${JSON.stringify(dream.groups[0]?.cards.map((c) => c.title))}`,
+    );
+    check(
+      "the Principles card opens this domain's principles document under /dream",
+      dream.groups[0]?.cards.find((c) => c.title === "Principles")?.href ===
+        "/dream/health/principles",
+      `cards ${JSON.stringify(dream.groups[0]?.cards.map((c) => [c.title, c.href]))}`,
+    );
+    check(
+      "the Principles card previews its own body",
+      (dream.groups[0]?.cards.find((c) => c.title === "Principles")?.body ?? "").includes(
+        "(health)",
+      ),
+      `cards ${JSON.stringify(dream.groups[0]?.cards.map((c) => [c.title, c.body]))}`,
     );
     check(
       "the Vision & Desire card is gone from Dream",

@@ -64,7 +64,7 @@ import "@/styles/global.css";
 
 const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 
-const KINDS = ["premise", "what", "why", "how"] as const;
+const KINDS = ["premise", "principles", "what", "why", "how"] as const;
 type Kind = (typeof KINDS)[number];
 
 /**
@@ -86,6 +86,7 @@ const assetImagePng = () =>
 /** The bodies the fixture hangs on each document, one per kind and domain. */
 const BODIES: Record<Kind, string> = {
   premise: "I believe health compounds.",
+  principles: "Never trade sleep for a workout; show up on the bad days.",
   what: "A calm, strong body at 60.",
   why: "So the work I do outlives me.",
   how: "Three sessions a week, no exceptions.",

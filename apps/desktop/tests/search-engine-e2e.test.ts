@@ -198,8 +198,8 @@ describe("vault search index", () => {
       }
       assert.equal(
         entries.filter((entry) => entry.kind === "doctrine").length,
-        4,
-        "the seeded Life area's four doctrine documents are not all indexed",
+        5,
+        "the seeded Life area's five doctrine documents are not all indexed",
       );
 
       // ── a query finds the authored titles, with their own addresses ──────
@@ -266,6 +266,9 @@ describe("vault search index", () => {
       const premise = searchEntries(entries, "premise")[0];
       assert.equal(premise?.route, "/dream/life/premise");
       assert.equal(premise?.area, "Life");
+      const principles = searchEntries(entries, "principles")[0];
+      assert.equal(principles?.route, "/dream/life/principles");
+      assert.equal(principles?.area, "Life");
 
       // ── a locked area's records never reach the palette ──────────────────
       // A locked or archived area is invisible to every list; the page, note,

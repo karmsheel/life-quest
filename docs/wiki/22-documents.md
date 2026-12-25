@@ -92,8 +92,8 @@ The preview and the note body use one constrained markdown renderer:
 A wiki link resolves two ways:
 
 - `[[<area>/<kind>]]` or `[[<Area name>/<Doctrine label>]]` — a doctrine
-  document. `kind` is `premise`, `what`, `why` or `how`, and the label form accepts
-  **Beliefs & Premise**, **Vision & Desire**, **Purpose** and **Strategy (How)**.
+  document. `kind` is `premise`, `principles`, `what`, `why` or `how`, and the label form accepts
+  **Beliefs & Premise**, **Principles**, **Vision & Desire**, **Purpose** and **Strategy (How)**.
   Clicking it opens that file in this page's editor.
 - `[[<note title>]]` — a library note, matched case-insensitively against the
   titles. It resolves only when exactly one note has that title; clicking it opens

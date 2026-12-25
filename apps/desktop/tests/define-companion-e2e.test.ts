@@ -9,10 +9,17 @@ import {
   ALL_TOOL_DEFS,
   COMPANION_ONLY_TOOLS,
   DEFINE_TOOL_DEFS,
+  SCHEMA_VERSION,
   createIdealState,
   createVault,
+  getDocument,
+  listDecisions,
+  openVault,
+  resolveDecision,
   saveAsset,
   saveAssetBoard,
+  saveDocument,
+  setDocumentLocked,
   toolAllowed,
   type ConnectedGrant,
 } from "@lifequest/vault-core";
@@ -71,7 +78,13 @@ registerHooks({
  *     whole-vault repaint).
  *  5. `COMPANION_SOUL` still says "Do not rewrite Premise…", or never names
  *     the new Define read tools, or carries no bumped `SOUL_STAMP`.
- *  6. The artifact is written by a failing run. Failures throw, so it only
+ *  6. Principles is not a first-class doctrine section: no `principles.md`
+ *     created on a fresh vault/open (or a schema bump), `get_doctrine` omits
+ *     `principles` for the companion or a granted connected agent, an agent
+ *     `update_document` on `principles` writes instead of filing a pending
+ *     Decision, approving it drops the lock state, or a locked `principles`
+ *     document accepts an in-place edit.
+ *  7. The artifact is written by a failing run. Failures throw, so it only
  *     exists for a run that held.
  *
  * Artifact: `e2e/artifacts/define-companion.json`.
@@ -318,11 +331,198 @@ describe("define companion e2e", () => {
       );
     }
     assert.equal(COMPANION_SOUL.includes(SOUL_STAMP), true, "COMPANION_SOUL carries no SOUL_STAMP");
-    assert.equal(SOUL_STAMP, "<!-- lifequest-soul: 10 -->", "SOUL_STAMP was not bumped to 10");
+    assert.equal(SOUL_STAMP, "<!-- lifequest-soul: 11 -->", "SOUL_STAMP was not bumped to 11");
     checks.prompt = {
       soulStamp: SOUL_STAMP,
       soulNamesTools: toolNames.filter((name) => COMPANION_SOUL.includes(name)),
       forbidsRewrite: COMPANION_SOUL.includes("Do not rewrite Premise"),
+    };
+
+    // ── 6. Principles: auto-created file, doctrine reads, agent Decision, lock ──
+    // A fresh vault creates `principles.md` for every area, with no schema bump.
+    assert.equal(SCHEMA_VERSION, 1, "the schema version changed for Principles");
+    const principlesFile = path.join(vaultRoot, "domains", "life", "principles.md");
+    assert.equal(
+      fs.existsSync(principlesFile),
+      true,
+      "createVault did not create domains/life/principles.md",
+    );
+    assert.match(
+      fs.readFileSync(principlesFile, "utf8"),
+      /^title: Principles$/m,
+      "the created principles.md does not carry the Principles title",
+    );
+
+    // A vault whose `principles.md` is missing gains it back on open, empty and
+    // unlocked, the same rule every other doctrine file follows.
+    fs.rmSync(principlesFile, { force: true });
+    const opened = await openVault(vaultRoot);
+    assert.equal(opened.ok, true, `openVault failed: ${opened.ok ? "" : opened.error}`);
+    if (!opened.ok) return;
+    assert.equal(opened.value.lifequest.schemaVersion, 1, "openVault changed the schema version");
+    const lifeArea = opened.value.domains.find((domain) => domain.slug === "life");
+    assert.ok(lifeArea, "the Life area vanished from the snapshot");
+    assert.equal(lifeArea!.documents.principles.kind, "principles");
+    assert.equal(lifeArea!.documents.principles.title, "Principles");
+    assert.equal(lifeArea!.documents.principles.locked, false);
+    assert.equal(lifeArea!.documents.principles.bodyMarkdown, "");
+    assert.equal(
+      fs.existsSync(principlesFile),
+      true,
+      "openVault did not recreate the missing principles.md",
+    );
+    checks.principlesFile = {
+      path: "domains/life/principles.md",
+      schemaVersion: SCHEMA_VERSION,
+      title: lifeArea!.documents.principles.title,
+      recreatedOnOpen: fs.existsSync(principlesFile),
+    };
+
+    // `get_doctrine` returns principles for the companion, single-domain and all.
+    const companionDoctrine = (await executeTool(vaultRoot, null, "get_doctrine", {
+      domainSlug: "life",
+    })) as { slug?: string; principles?: { kind?: string; title?: string } } & ToolError;
+    assert.equal(
+      companionDoctrine.principles?.kind,
+      "principles",
+      `get_doctrine (companion, single domain) omitted principles: ${JSON.stringify(companionDoctrine)}`,
+    );
+    assert.equal(companionDoctrine.principles?.title, "Principles");
+    const companionAll = (await executeTool(vaultRoot, null, "get_doctrine", {})) as {
+      domains?: Array<{ slug?: string; principles?: { kind?: string } }>;
+    } & ToolError;
+    const lifeListed = companionAll.domains?.find((domain) => domain.slug === "life");
+    assert.equal(
+      lifeListed?.principles?.kind,
+      "principles",
+      `get_doctrine (companion, all domains) omitted principles: ${JSON.stringify(companionAll)}`,
+    );
+
+    // A granted connected agent sees principles too — and only in its granted area.
+    const principlesGrant: ConnectedGrant = {
+      agentId: "agent-principles",
+      name: "Principles Bot",
+      access: "write",
+      domainSlugs: ["life"],
+      schedule: false,
+    };
+    const principlesActor = {
+      type: "agent",
+      id: "agent-principles",
+      name: "Principles Bot",
+    } as const;
+    const agentDoctrine = (await executeTool(
+      vaultRoot,
+      null,
+      "get_doctrine",
+      {},
+      undefined,
+      principlesGrant,
+    )) as { domains?: Array<{ slug?: string; principles?: { kind?: string } }> } & ToolError;
+    assert.deepEqual(
+      agentDoctrine.domains?.map((domain) => domain.slug),
+      ["life"],
+      `a granted agent saw outside its grant: ${JSON.stringify(agentDoctrine)}`,
+    );
+    assert.equal(
+      agentDoctrine.domains?.[0]?.principles?.kind,
+      "principles",
+      `get_doctrine (connected agent) omitted principles: ${JSON.stringify(agentDoctrine)}`,
+    );
+
+    // The operator locks Principles; an agent edit files a pending Decision,
+    // the file does not change, and approving it writes the body and keeps the lock.
+    const locked = await setDocumentLocked(vaultRoot, "life", "principles", true);
+    assert.equal(locked.ok, true, `setDocumentLocked(principles) failed: ${locked.ok ? "" : locked.error}`);
+    if (!locked.ok) return;
+    assert.equal(locked.value.locked, true);
+
+    const proposedBody = "Standing rule: no decisions after 9pm.";
+    const agentUpdate = (await executeTool(
+      vaultRoot,
+      null,
+      "update_document",
+      { domainSlug: "life", kind: "principles", body: proposedBody },
+      principlesActor,
+      principlesGrant,
+    )) as { decisionId?: string; status?: string; record?: unknown } & ToolError;
+    assert.equal(
+      agentUpdate.status,
+      "pending",
+      `an agent update to principles did not file a pending Decision: ${JSON.stringify(agentUpdate)}`,
+    );
+    assert.equal(typeof agentUpdate.decisionId, "string");
+    assert.equal(agentUpdate.record, undefined, "an agent update wrote principles.md directly");
+
+    const decisions = await listDecisions(vaultRoot);
+    assert.equal(decisions.ok, true, `listDecisions failed: ${decisions.ok ? "" : decisions.error}`);
+    if (!decisions.ok) return;
+    const pending = decisions.value.find((decision) => decision.id === agentUpdate.decisionId);
+    assert.ok(pending, "the filed Decision is not in the inbox");
+    assert.deepEqual(
+      pending!.target,
+      { type: "doctrine", domainSlug: "life", kind: "principles" },
+      "the Decision did not target the principles document",
+    );
+    const beforeApprove = await getDocument(vaultRoot, "life", "principles");
+    assert.equal(beforeApprove.ok, true);
+    if (!beforeApprove.ok) return;
+    assert.equal(
+      beforeApprove.value.bodyMarkdown,
+      "",
+      "principles.md changed before the Decision was approved",
+    );
+
+    const approved = await resolveDecision(vaultRoot, agentUpdate.decisionId!, "approved");
+    assert.equal(approved.ok, true, `approving the principles Decision failed: ${approved.ok ? "" : approved.error}`);
+    const afterApprove = await getDocument(vaultRoot, "life", "principles");
+    assert.equal(afterApprove.ok, true);
+    if (!afterApprove.ok) return;
+    assert.equal(afterApprove.value.bodyMarkdown.trim(), proposedBody);
+    assert.equal(afterApprove.value.locked, true, "approving a Decision dropped the Principles lock");
+
+    // A locked Principles document refuses an in-place edit...
+    const refused = await saveDocument(vaultRoot, "life", "principles", "Edited in place");
+    assert.equal(refused.ok, false, "a locked principles document accepted an in-place edit");
+    if (refused.ok) return;
+    assert.match(refused.error, /locked/i, `unexpected refusal: ${refused.error}`);
+
+    // ...and an unlocked one saves and re-locks.
+    const unlocked = await setDocumentLocked(vaultRoot, "life", "principles", false);
+    assert.equal(unlocked.ok, true, `unlocking principles failed: ${unlocked.ok ? "" : unlocked.error}`);
+    const saved = await saveDocument(
+      vaultRoot,
+      "life",
+      "principles",
+      "Say no before the calendar fills.",
+      "Principles",
+    );
+    assert.equal(saved.ok, true, `saveDocument(principles) failed: ${saved.ok ? "" : saved.error}`);
+    if (!saved.ok) return;
+    assert.equal(saved.value.kind, "principles");
+    assert.equal(saved.value.bodyMarkdown.trim(), "Say no before the calendar fills.");
+    const relocked = await setDocumentLocked(vaultRoot, "life", "principles", true);
+    assert.equal(relocked.ok, true, `re-locking principles failed: ${relocked.ok ? "" : relocked.error}`);
+    if (relocked.ok) assert.equal(relocked.value.locked, true);
+
+    checks.principles = {
+      getDoctrine: {
+        companionSingle: companionDoctrine.principles,
+        companionAll: lifeListed?.principles,
+        connectedAgent: agentDoctrine.domains?.[0]?.principles,
+      },
+      agentDecision: {
+        decisionId: agentUpdate.decisionId,
+        target: pending!.target,
+        approved: approved.ok,
+        lockedAfterApprove: afterApprove.value.locked,
+        bodyAfterApprove: afterApprove.value.bodyMarkdown.trim(),
+      },
+      lock: {
+        refusedEdit: refused.error,
+        savedBody: saved.value.bodyMarkdown.trim(),
+        relocked: relocked.ok && relocked.value.locked,
+      },
     };
 
     // ── the artifact (only a held run reaches this point) ───────────────────

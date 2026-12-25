@@ -42,7 +42,7 @@ import {
   assertPhysicalContainment,
   vaultPaths,
 } from "./paths.ts";
-import { IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
+import { DOCUMENT_KINDS, IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
 import type {
   Asset,
   AssetFilter,
@@ -1278,7 +1278,7 @@ async function documentReference(rootPath: string, ref: string): Promise<string 
   for (const slug of slugs) {
     const area = await openLiveDomain(rootPath, slug);
     if (!area.ok) continue;
-    for (const kind of ["premise", "what", "why", "how"]) {
+    for (const kind of DOCUMENT_KINDS) {
       try {
         const filePath = area.value.paths.documentMd(kind);
         const raw = await fs.readFile(filePath, "utf8");

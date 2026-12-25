@@ -1,12 +1,12 @@
 # Doctrine
 
-Doctrine is the four-part definition of every area: its **Beliefs & Premise**,
-its **Vision & Desire**, its **Purpose**, and its **Strategy (How)**. The Dream
-page carries three of the four as cards, the Vision page carries the vision on
-its own, and the Blueprints page keeps a second door into the same Strategy
-(How) document. Each document is plain markdown in the vault, edited in one
-live-preview box, and locked when you are done with it. Agents never write
-doctrine directly; their changes wait in Decisions.
+Doctrine is the five-part definition of every area: its **Beliefs & Premise**,
+its **Principles**, its **Vision & Desire**, its **Purpose**, and its **Strategy
+(How)**. The Dream page carries four of the five as cards, the Vision page
+carries the vision on its own, and the Blueprints page keeps a second door into
+the same Strategy (How) document. Each document is plain markdown in the vault,
+edited in one live-preview box, and locked when you are done with it. Agents
+never write doctrine directly; their changes wait in Decisions.
 
 This page covers the documents and their editor. For the pages that host them,
 see [Blueprints](./08-blueprints.md) (Strategy (How) and the week),
@@ -32,24 +32,25 @@ Return to [Wiki home](./index.md).
 ## What it is for
 
 An area is more than a folder. Doctrine asks you to state what you believe about
-that area of your life, what you want it to look like, why it matters, and how
-you will get there. The four documents are read in that order, so the app keeps
-them as four separate files rather than one long note. Writing them is a Define
-activity; the app then uses the same documents elsewhere: the Life Map shows the
-active area's Vision & Desire as a strip, and agents read all four with
-`get_doctrine` when they need context.
+that area of your life, what principles you hold yourself to, what you want it
+to look like, why it matters, and how you will get there. The five documents are
+read in that order, so the app keeps them as five separate files rather than one
+long note. Writing them is a Define activity; the app then uses the same
+documents elsewhere: the Life Map shows the active area's Vision & Desire as a
+strip, and agents read all five with `get_doctrine` when they need context.
 
-The four kinds are fixed. Their on-disk names are shorter than their rail
+The five kinds are fixed. Their on-disk names are shorter than their rail
 labels:
 
 | Kind | Label | File |
 |---|---|---|
 | `premise` | Beliefs & Premise | `domains/<slug>/premise.md` |
+| `principles` | Principles | `domains/<slug>/principles.md` |
 | `what` | Vision & Desire | `domains/<slug>/what.md` |
 | `why` | Purpose | `domains/<slug>/why.md` |
 | `how` | Strategy (How) | `domains/<slug>/how.md` |
 
-Every area has all four files, including the seven seeded areas while they are
+Every area has all five files, including the seven seeded areas while they are
 still locked — you simply cannot see them until the area is unlocked. Life, the
 base area, is a group like any other in the indexes.
 
@@ -58,8 +59,8 @@ base area, is a group like any other in the indexes.
 1. Choose the **area lens** in the window title bar. **Life** groups the cards
    by every unlocked area, in area sort order; an area lens narrows the list to
    that area alone.
-2. Open **Dream** from the rail. Each unlocked area shows three cards: **Beliefs
-   & Premise**, **Purpose**, and **Strategy (How)**. A card shows the document
+2. Open **Dream** from the rail. Each unlocked area shows four cards: **Beliefs
+   & Premise**, **Principles**, **Purpose**, and **Strategy (How)**. A card shows the document
    label, its **Locked** or **Unlocked** badge, and either the rendered markdown
    or, while the body is empty, that kind's coaching paragraph.
 3. Click a card to open its editor. The top line reads **Back** · area name ·
@@ -93,8 +94,8 @@ Dream and Vision wear the shared studio sheet: a grey eyebrow, a 1.5rem
 title and a short lead across the full page, with each area's doctrine cards in
 a studio panel (2px corners, area name and document count).
 
-**Dream index.** The page opens with the wing eyebrow, the title, and one line: *Beliefs, purpose, and strategy for each area.* One section per unlocked area, headed by the area name. Inside
-it, three cards in the order Premise, Purpose, Strategy (How), each with a lock
+**Dream index.** The page opens with the wing eyebrow, the title, and one line: *Beliefs, principles, purpose, and strategy for each area.* One section per unlocked area, headed by the area name. Inside
+it, four cards in the order Premise, Principles, Purpose, Strategy (How), each with a lock
 badge and a body that is either rendered markdown or the coaching copy for that
 kind. Empty is decided on trimmed whitespace, so a body of blank lines still
 reads as empty.
@@ -145,6 +146,8 @@ file.
 
 > **Beliefs & Premise** — Your Premise refers to the foundational beliefs you hold about this category. What do you believe? What deeply held beliefs are shaping your life? Are your beliefs empowering? Do they move you at a deep level or are they holding you back? What is your Premise for this area of your life, or what would you like it to be?
 
+> **Principles** — Your Principles are the standing rules of conduct and non-negotiable standards you live by in this area. How do you show up, decide, and behave when things are hard or tempting? Name the operating rules that turn your beliefs into consistent action.
+
 > **Vision & Desire** — Your Vision refers to the ideal state you would like to achieve in this important category. Ask yourself: How do you want this area of your life to feel? What do you want it to look like? What do you want to be doing on a consistent basis? Clearly describe your ideal Vision.
 
 > **Purpose** — Your Purpose refers to the compelling reasons behind what you want in this category. What energizes you? What empowers you to take action? What motivates you to achieve your Vision? Describe WHY you want to make the most out of this area of your life.
@@ -157,14 +160,15 @@ file.
 folder, named after its kind. The frontmatter holds `title`, `locked`, and
 `updatedAt`; the body below it is exactly the markdown you wrote. A missing
 doctrine file is created empty with the default label as its title when the area
-is loaded, so an older vault gains `premise.md` without failing to open.
+is loaded, so an older vault gains `premise.md` and `principles.md` without
+failing to open.
 
 **Editing.** The editor keeps a draft in memory and writes only on **Save**. A
 changed title is saved only when it is non-empty; clearing the title keeps the
 file's existing title. Unsaved edits are lost when you leave the page or reload
 the vault, because a reload re-reads the file and resets the draft.
 
-**Locking.** The lock is per document, and each of the four locks independently.
+**Locking.** The lock is per document, and each of the five locks independently.
 It lives in the document's **Document actions** menu, as the menu's first item —
 the same three-dot control and the same leading switch on every lockable page,
 with the Dashboard's **Pin board** and a library note's **Propose change** and
@@ -216,7 +220,7 @@ Images an older vault saved under `domains/<slug>/media/<id>.<ext>` still render
 from `![](media/<id>.<ext>)`.
 
 **The law.** The doctrine law is short and the app follows it: each area must
-hold the four sections; a locked document must not be edited in place; agents
+hold the five sections; a locked document must not be edited in place; agents
 must not lock or unlock; and an agent change to a locked document must appear as
 a pending Decision. Read it in [LAWS/DOCTRINE.md](../../LAWS/DOCTRINE.md).
 
@@ -230,8 +234,8 @@ They appear on the [Log](./26-log.md) page.
   State editors, the doctrine editor has no autosave. If you close it with
   unsaved text, that text is gone.
 - **The Dream page does not show Vision & Desire.** That document has its own
-  page and its own card there. The Dream cards are exactly three: Premise,
-  Purpose, Strategy (How).
+  page and its own card there. The Dream cards are exactly four: Premise,
+  Principles, Purpose, Strategy (How).
 - **Strategy (How) has two doors but one file.** Editing it from Dream and from
   Blueprints edits `domains/<slug>/how.md`; there is no second Strategy
   document.
