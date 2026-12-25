@@ -6,6 +6,7 @@
  * rather show a partial board than a blank one.
  */
 import { listDecisions } from "./decisions.ts";
+import { liveAreaSlugs } from "./area-fence.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
 import { projectList } from "./projects.ts";
@@ -48,6 +49,12 @@ export async function readPhoneStudio(
   now = new Date(),
 ): Promise<PhoneStudioSnapshot> {
   const notes: string[] = [];
+  // Locked and archived areas are invisible to the phone, as in the Notebox:
+  // a goal or project filed to one is not listed. A vault whose areas cannot
+  // be read hides every scoped row rather than guessing (`liveAreaSlugs`).
+  const liveSlugs = await liveAreaSlugs(root);
+  const inLiveArea = (domainSlug: string | null): boolean =>
+    domainSlug === null || liveSlugs.has(domainSlug);
 
   let decisions: PhoneStudioSnapshot["decisions"] = [];
   try {
@@ -76,7 +83,7 @@ export async function readPhoneStudio(
     if (!loaded.ok) notes.push("Goals could not be read.");
     else {
       goals = loaded.value
-        .filter((goal) => goal.status === "open")
+        .filter((goal) => goal.status === "open" && inLiveArea(goal.domainSlug))
         .sort((a, b) => a.name.localeCompare(b.name))
         .slice(0, 20)
         .map((goal) => ({ id: goal.id, name: goal.name }));
@@ -91,7 +98,12 @@ export async function readPhoneStudio(
     if (!listed.ok) notes.push("Projects could not be read.");
     else {
       projects = listed.value.records
-        .filter((project) => project.status !== "done" && project.status !== "closed")
+        .filter(
+          (project) =>
+            project.status !== "done" &&
+            project.status !== "closed" &&
+            inLiveArea(project.domainSlug),
+        )
         .sort((a, b) => a.title.localeCompare(b.title))
         .slice(0, 20)
         .map((project) => ({

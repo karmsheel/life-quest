@@ -5,7 +5,7 @@ import { isCalendarDate } from "./calendar-date.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
 import { loadGoals } from "./goals.ts";
-import { listDomains } from "./domains.ts";
+import { requireLiveArea } from "./area-fence.ts";
 import { openVault } from "./open-vault.ts";
 import { listSignals } from "./signal-chain.ts";
 import { assertPhysicalContainment, assertSafeSegment, vaultPaths } from "./paths.ts";
@@ -30,7 +30,6 @@ import {
   type SignalRecord,
   type Task,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
 
 function fail<T>(error: string): Result<T> {
   return { ok: false, error };
@@ -205,10 +204,8 @@ async function assertDomainLive(
   domainSlug: string | null,
 ): Promise<Result<void>> {
   if (domainSlug === null) return ok(undefined);
-  const domains = await listDomains(rootPath);
-  if (!domains.ok) return fail(domains.error);
-  const live = domains.value.some((d) => d.slug === domainSlug && isLiveAreaMeta(d.meta));
-  if (!live) return fail(`Domain not found or archived: ${domainSlug}`);
+  const live = await requireLiveArea(rootPath, domainSlug);
+  if (!live.ok) return fail(live.error);
   return ok(undefined);
 }
 
@@ -493,7 +490,14 @@ export async function projectGet(
   rootPath: string,
   id: string,
 ): Promise<Result<Project>> {
-  return readProject(rootPath, id);
+  const loaded = await readProject(rootPath, id);
+  if (!loaded.ok) return loaded;
+  // A locked or archived area is invisible: a project filed to one is not
+  // readable by id either — the project page, a palette jump, the companion's
+  // get_project — and answers as a miss rather than naming the area.
+  const area = await assertDomainLive(rootPath, loaded.value.domainSlug);
+  if (!area.ok) return fail(`Project not found: ${id}`);
+  return loaded;
 }
 
 /** Operator create. Writes the file immediately; the agent path files a Decision. */
@@ -617,6 +621,11 @@ export async function projectUpdate(
     if (!loaded.ok) return loaded;
 
     const current = loaded.value;
+    // A locked or archived area is invisible, so a project filed to one cannot
+    // be edited (or moved out) until the area is unlocked again: the check
+    // covers the area the project is in now, not only a slug the patch names.
+    const area = await assertDomainLive(rootPath, current.domainSlug);
+    if (!area.ok) return area;
     const raw = patch as unknown as Record<string, unknown>;
     const next: Project = { ...current };
     let changed = false;
@@ -798,6 +807,10 @@ export async function projectClose(
   try {
     const loaded = await readProject(rootPath, id);
     if (!loaded.ok) return loaded;
+    // Same rule as projectUpdate: a project in a locked or archived area is
+    // out of reach until the area is unlocked.
+    const area = await assertDomainLive(rootPath, loaded.value.domainSlug);
+    if (!area.ok) return area;
     if (loaded.value.status === "closed") return loaded;
     const next: Project = {
       ...loaded.value,

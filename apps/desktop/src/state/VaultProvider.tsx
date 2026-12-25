@@ -14,7 +14,9 @@ import {
   domainLens,
   isAreaLive,
   lensSlug,
+  liveDomainSlugs,
   overviewLens,
+  withLiveAreas,
   type DomainLens,
 } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
@@ -74,9 +76,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<VaultSnapshot | null>(null);
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
-  const [lens, setLensState] = useState<DomainLens>(overviewLens());
-  const lensRef = useRef(lens);
-  lensRef.current = lens;
+  const [lensState, setLensState] = useState<DomainLens>(overviewLens());
+  const lensRef = useRef(lensState);
+  lensRef.current = lensState;
+  /**
+   * The lens the app shows. On Life (overview) it carries the vault's live
+   * area slugs, so every `recordVisible`/`filterByLens` consumer hides records
+   * in a locked or archived area without asking about liveness itself.
+   */
+  const lens = useMemo(
+    () =>
+      withLiveAreas(lensState, snapshot ? liveDomainSlugs(snapshot.domains) : null),
+    [lensState, snapshot],
+  );
   const vaultIdRef = useRef<string | null>(null);
   const activeSlug = lensSlug(lens);
   const [booting, setBooting] = useState(true);
