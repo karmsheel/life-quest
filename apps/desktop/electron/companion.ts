@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { shell } from "electron";
 import { companionMcpUrl, getLocalDoorCredentialState } from "./mcp-server.ts";
+import { secretFetch } from "./secret-transport.ts";
 import {
   DEFAULT_API_PORT,
   PROFILE_NAME,
@@ -28,6 +29,28 @@ import {
   endpointSupportsContinuation,
   type GatewayEndpoint,
 } from "./hermes-gateway-ws.ts";
+import {
+  provisionRemoteMcpServer,
+  remoteAnswerApproval,
+  remoteChatStream,
+  remoteEnsureProfile,
+  remoteModelOptions,
+  remoteOwnsRun,
+  remoteRunSteer,
+  remoteRunStop,
+  remoteSessionCreate,
+  remoteSessionDelete,
+  remoteSessionMessages,
+  remoteSessionPatch,
+  remoteSessionsList,
+  shutdownAllRemoteConnections,
+  type RemoteReadyInfo,
+} from "./hermes-remote-transport.ts";
+import {
+  isRemoteProfileRef,
+  isSafeHermesProfileRef,
+  parseHermesProfileRef,
+} from "../shared/hermes-profile-ref.ts";
 import { getFileUnsolicited } from "./companion-filing.ts";
 import {
   getCompanionProfile,
@@ -98,9 +121,27 @@ export type PublicCompanionStatus = HarnessStatus;
  * companion answered. A port and a profile path are Hermes facts; they stay
  * present but optional, because a built-in companion has neither.
  */
+/** Metadata for a currently ready remote Hermes profile (detail formatting only). */
+const remoteReadyMeta = new Map<string, RemoteReadyInfo>();
+
 export function publicStatus(status: CompanionStatus): PublicCompanionStatus {
   if (status.kind !== "ready") return status;
   const { apiKey: _key, ...rest } = status;
+  const remote = remoteReadyMeta.get(rest.profilePath);
+  if (remote) {
+    const transport = remote.connectionKind === "ssh" ? "SSH" : "Remote";
+    const mcpNote =
+      remote.connectionKind === "ssh"
+        ? remote.mcpReversePort
+          ? " · MCP tunnelled"
+          : " · chat only"
+        : "";
+    return {
+      ...rest,
+      harness: "hermes",
+      detail: `Ready · ${remote.connectionLabel} (${transport})${mcpNote}`,
+    };
+  }
   const how = rest.startedByLifeQuest ? "started by LifeQuest" : "attached";
   return {
     ...rest,
@@ -266,11 +307,14 @@ async function health(baseUrl: string): Promise<boolean> {
 
 async function capabilities(baseUrl: string, key: string): Promise<unknown | null> {
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/capabilities`, {
-      headers: { Authorization: `Bearer ${key}` },
+    const cleanBase = baseUrl.replace(/\/$/, "");
+    const res = await secretFetch({
+      url: `${cleanBase}/v1/capabilities`,
+      endpointBase: cleanBase,
+      binding: { boundEndpoint: cleanBase, resolveSecret: () => key },
       // An endpoint that accepts the connection and then never answers must not
       // hold the cold start: bound it the way `health` bounds itself.
-      signal: AbortSignal.timeout(8000),
+      timeoutMs: 8000,
     });
     if (!res.ok) return null;
     return (await res.json()) as unknown;
@@ -730,7 +774,7 @@ async function activeProfileName(): Promise<string> {
   if (scope) {
     try {
       const binding = await getVaultAgentBinding(scope.id);
-      if (binding.hermesProfile && isSafeProfileName(binding.hermesProfile)) {
+      if (binding.hermesProfile && isSafeHermesProfileRef(binding.hermesProfile)) {
         return binding.hermesProfile;
       }
     } catch {
@@ -745,7 +789,7 @@ async function activeProfileName(): Promise<string> {
   if (!profileLoaded) {
     try {
       const stored = await getCompanionProfile();
-      if (stored && isSafeProfileName(stored)) activeProfile = stored;
+      if (stored && isSafeHermesProfileRef(stored)) activeProfile = stored;
     } catch {
       // An unreadable prefs file leaves the app on its own profile.
     }
@@ -764,7 +808,9 @@ async function activeProfileName(): Promise<string> {
  * can never point the door at a profile the app is not on.
  */
 export async function activeProfileHome(): Promise<string> {
-  return profileDir(hermesRoot(process.env, os.homedir()), await activeProfileName());
+  const active = await activeProfileName();
+  if (isRemoteProfileRef(active)) return "";
+  return profileDir(hermesRoot(process.env, os.homedir()), active);
 }
 
 /**
@@ -833,6 +879,63 @@ export async function companionEnsure(): Promise<PublicCompanionStatus> {
   const run = (async () => {
     const profile = await activeProfileName();
     lastEnsuredFor = profile;
+    const parsed = parseHermesProfileRef(profile);
+    if (parsed?.kind === "remote") {
+      const root = hermesRoot(process.env, os.homedir());
+      try {
+        const info = await remoteEnsureProfile(
+          root,
+          parsed.connectionId,
+          parsed.profile,
+        );
+        // For SSH remote agents, auto-wire the remote profile's `lifequest` MCP
+        // server through the active SSH reverse tunnel using this agent's scoped
+        // Invite-door bearer (never the vault's master companion token).
+        if (info.connectionKind === "ssh" && info.mcpReversePort) {
+          try {
+            const vault = await import("./vault-service.ts");
+            let bearer = await vault.connectedAgentsGetRemoteBearer(profile);
+            if (!bearer) {
+              const provisioned = await vault.connectedAgentsProvisionRemote({
+                profileRef: profile,
+                displayName: `${parsed.profile} (${info.connectionLabel})`,
+              });
+              if (provisioned.ok) bearer = provisioned.value.bearer;
+            }
+            if (bearer) {
+              await provisionRemoteMcpServer(
+                root,
+                parsed.connectionId,
+                parsed.profile,
+                bearer,
+              );
+            }
+          } catch {
+            // Chat still works if MCP wiring fails; the operator can inspect grants.
+          }
+        }
+        remoteReadyMeta.set(profile, info);
+        const status: CompanionStatus = {
+          kind: "ready",
+          port: info.port,
+          baseUrl: info.baseUrl,
+          startedByLifeQuest: false,
+          profilePath: profile,
+          cliPath: "",
+          childPid: null,
+          apiKey: "",
+        };
+        const published = publish(status);
+        void probePinnedModel(status);
+        return published;
+      } catch (e) {
+        remoteReadyMeta.delete(profile);
+        return publish({
+          kind: "gateway_exited",
+          detail: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
     const status = await ensureCompanion(realIo(), profile);
     const published = publish(status);
     // Deliberately not awaited: every launch calls this, and the probe is a
@@ -878,7 +981,7 @@ export async function companionProfilesList(): Promise<{
  */
 export async function companionUseProfile(name: string): Promise<PublicCompanionStatus> {
   const trimmed = (name ?? "").trim();
-  if (!isSafeProfileName(trimmed)) {
+  if (!isSafeHermesProfileRef(trimmed)) {
     return { kind: "profile_error", message: `Not a usable profile name: "${name}"` };
   }
   activeProfile = trimmed;
@@ -970,6 +1073,9 @@ export function companionConfirmDoors(): Promise<CompanionDoorCheck> {
 }
 
 async function confirmDoorsOnce(): Promise<CompanionDoorCheck> {
+  if (isRemoteProfileRef(await activeProfileName())) {
+    return { kind: "no-door" };
+  }
   const { getMcpDoors, getMcpDoorState } = await import("./mcp-server.ts");
   // A local door that failed to bind — 8643 held by another process — has
   // nothing for the companion to reach. That failure is Settings' to report, and
@@ -1071,8 +1177,25 @@ export async function companionWriteMcpProfile(
   companionToken: string | null,
 ): Promise<boolean> {
   try {
+    const active = await activeProfileName();
+    const parsed = parseHermesProfileRef(active);
+    if (parsed?.kind === "remote") {
+      // Never write the vault's master companion token for a remote agent:
+      // SSH remote agents use their own scoped Invite-door bearer via reverse tunnel.
+      const vault = await import("./vault-service.ts");
+      const bearer = await vault.connectedAgentsGetRemoteBearer(active);
+      if (!bearer) return false;
+      const root = hermesRoot(process.env, os.homedir());
+      const res = await provisionRemoteMcpServer(
+        root,
+        parsed.connectionId,
+        parsed.profile,
+        bearer,
+      );
+      return res.ok;
+    }
     const root = hermesRoot(process.env, os.homedir());
-    const configPath = path.join(profileDir(root, await activeProfileName()), "config.yaml");
+    const configPath = path.join(profileDir(root, active), "config.yaml");
     const rootConfigPath = path.join(root, "config.yaml");
     const door = getLocalDoorCredentialState();
     if (door.attempted && !door.bound) {
@@ -1089,6 +1212,8 @@ export async function companionWriteMcpProfile(
 
 export async function companionShutdown(): Promise<void> {
   shutdownContinuation();
+  shutdownAllRemoteConnections();
+  remoteReadyMeta.clear();
   await shutdownCompanion(current, realIo());
 }
 
@@ -1122,7 +1247,9 @@ function readyOrError(): CompanionStatus & { kind: "ready" } {
   }
   const bound = currentVaultAgentBinding()?.hermesProfile ?? null;
   if (bound) {
-    const expected = profileDir(hermesRoot(process.env, os.homedir()), bound);
+    const expected = isRemoteProfileRef(bound)
+      ? bound
+      : profileDir(hermesRoot(process.env, os.homedir()), bound);
     // A ready status with no profile path cannot be shown to be this vault's,
     // so it is refused as well: waiting is better than another vault's answer.
     if (status.profilePath !== expected) throw new Error(SWITCHING_AGENT);
@@ -1136,12 +1263,16 @@ async function hermesFetch(
 ): Promise<Response> {
   const st = readyOrError();
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${st.apiKey}`);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   const base = st.baseUrl.replace(/\/$/, "");
-  return fetch(`${base}${pathname}`, { ...init, headers });
+  return secretFetch({
+    url: `${base}${pathname}`,
+    endpointBase: base,
+    binding: { boundEndpoint: base, resolveSecret: () => st.apiKey },
+    init: { ...init, headers },
+  });
 }
 
 /**
@@ -1262,6 +1393,15 @@ export async function companionSessionsList(
   { ok: true; value: HermesSession[] } | { ok: false; error: string }
 > {
   try {
+    const parsed = parseHermesProfileRef(await activeProfileName());
+    if (parsed?.kind === "remote") {
+      return remoteSessionsList(
+        hermesRoot(process.env, os.homedir()),
+        parsed.connectionId,
+        parsed.profile,
+        options,
+      );
+    }
     const includeArchived = options.includeArchived === true;
     const res = await gatewayCall("Listing chats", () =>
       hermesFetch("/api/sessions?limit=200"),
@@ -1288,6 +1428,15 @@ export async function companionSessionCreate(
   title: string,
 ): Promise<{ ok: true; value: HermesSession } | { ok: false; error: string }> {
   try {
+    const parsed = parseHermesProfileRef(await activeProfileName());
+    if (parsed?.kind === "remote") {
+      return remoteSessionCreate(
+        hermesRoot(process.env, os.homedir()),
+        parsed.connectionId,
+        parsed.profile,
+        title,
+      );
+    }
     const trimmed = title.trim();
     const res = await gatewayCall("Starting a chat", () =>
       hermesFetch("/api/sessions", {
@@ -1367,6 +1516,17 @@ export async function companionSessionMessages(
   | { ok: false; error: string }
 > {
   try {
+    const parsed = parseHermesProfileRef(await activeProfileName());
+    if (parsed?.kind === "remote") {
+      const res = await remoteSessionMessages(
+        hermesRoot(process.env, os.homedir()),
+        parsed.connectionId,
+        parsed.profile,
+        id,
+      );
+      if (!res.ok) return res;
+      return { ok: true, value: sanitizeTranscriptRows(res.value) };
+    }
     const res = await gatewayCall("Reading a chat", () =>
       hermesFetch(`/api/sessions/${encodeURIComponent(id)}/messages`),
     );
@@ -1446,6 +1606,16 @@ export async function companionSessionPatch(
   patch: CompanionSessionPatch,
 ): Promise<{ ok: true; value: HermesSession } | { ok: false; error: string }> {
   try {
+    const parsed = parseHermesProfileRef(await activeProfileName());
+    if (parsed?.kind === "remote") {
+      return remoteSessionPatch(
+        hermesRoot(process.env, os.homedir()),
+        parsed.connectionId,
+        parsed.profile,
+        id,
+        patch,
+      );
+    }
     const body: Record<string, unknown> = {};
     if (typeof patch.title === "string") body.title = patch.title;
     if (typeof patch.pinned === "boolean") body.pinned = patch.pinned;
@@ -1493,6 +1663,18 @@ export async function companionSessionDelete(
   { ok: true; value: { id: string; deleted: boolean } } | { ok: false; error: string }
 > {
   try {
+    const parsed = parseHermesProfileRef(await activeProfileName());
+    if (parsed?.kind === "remote") {
+      const res = await remoteSessionDelete(
+        hermesRoot(process.env, os.homedir()),
+        parsed.connectionId,
+        parsed.profile,
+        id,
+      );
+      if (!res.ok) return res;
+      sessionSourceCache.delete(id);
+      return { ok: true, value: { id, deleted: true } };
+    }
     const res = await gatewayCall("Deleting a chat", () =>
       hermesFetch(`/api/sessions/${encodeURIComponent(id)}`, {
         method: "DELETE",
@@ -1951,6 +2133,25 @@ export async function companionChatStream(
   attachment?: TurnAttachment | null,
   attachments?: TurnAttachment[] | null,
 ): Promise<ChatStreamOutcome> {
+  const parsed = parseHermesProfileRef(await activeProfileName());
+  if (parsed?.kind === "remote") {
+    if (attachment || (attachments && attachments.length > 0)) {
+      return {
+        ok: false,
+        error:
+          "Attachments are not carried over remote Hermes connections yet. Send plain text or switch to a local agent.",
+      };
+    }
+    return remoteChatStream(
+      hermesRoot(process.env, os.homedir()),
+      parsed.connectionId,
+      parsed.profile,
+      sessionId,
+      input,
+      ctx,
+      onEvent,
+    );
+  }
   // A chat another surface owns is continued over the gateway's canonical
   // WebSocket (see `hermes-gateway-ws.ts`): the API transport would refuse it,
   // because Hermes will not run a second agent beside the chat's live owner.
@@ -2131,6 +2332,14 @@ export async function companionModelOptions(): Promise<
   { ok: true; value: CompanionModelCatalog } | { ok: false; error: string }
 > {
   try {
+    const parsed = parseHermesProfileRef(await activeProfileName());
+    if (parsed?.kind === "remote") {
+      return remoteModelOptions(
+        hermesRoot(process.env, os.homedir()),
+        parsed.connectionId,
+        parsed.profile,
+      );
+    }
     const res = await hermesFetch("/api/model/options");
     if (!res.ok) {
       return { ok: false, error: `Model catalog failed (${res.status})` };
@@ -2148,6 +2357,11 @@ export async function companionApproval(
   requestId: string,
   allow: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (remoteOwnsRun(runId)) {
+    return remoteAnswerApproval(runId, requestId, allow)
+      ? { ok: true }
+      : { ok: false, error: "That approval is no longer waiting." };
+  }
   // A continued chat's approval waits on its WebSocket as a server request; its
   // run id names the turn that transport owns. Answering it here is what keeps
   // the approval card identical across transports.
@@ -2180,6 +2394,16 @@ export async function companionApproval(
 export async function companionRunStop(
   runId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (remoteOwnsRun(runId)) {
+    try {
+      const stopped = await remoteRunStop(runId);
+      return stopped
+        ? { ok: true }
+        : { ok: false, error: "That turn is no longer running." };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
   // A continued chat's Stop is `session.interrupt` on its gateway socket; the
   // gateway answers the RPC and ends the run with its own terminal frame.
   const continuation = continuationOwningRun(runId);
@@ -2237,6 +2461,20 @@ export async function companionRunSteer(
   if (!steerText) {
     return { ok: false, error: "Type what you want the agent to do instead." };
   }
+  if (remoteOwnsRun(runId)) {
+    try {
+      const steered = await remoteRunSteer(runId, steerText);
+      return steered
+        ? { ok: true }
+        : {
+            ok: false,
+            error:
+              "That turn is no longer running, so the message could not be steered into it.",
+          };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
   try {
     const res = await hermesFetch(`/v1/runs/${encodeURIComponent(runId)}/steer`, {
       method: "POST",
@@ -2268,30 +2506,17 @@ export async function companionRunSteer(
 
 export async function companionOpenProfileFolder(): Promise<void> {
   if (current.kind !== "ready") return;
+  if (isRemoteProfileRef(current.profilePath)) return;
   await shell.openPath(current.profilePath);
 }
 
-/**
- * What the companion is told, and what it has been given to read — for Settings.
- *
- * The system prompt is assembled from three places the operator cannot see from
- * inside the app: the profile's SOUL.md, the per-turn `instructions` this app
- * appends to every chat turn, and the skill library Hermes keeps beside the
- * profile. Showing them is the point; the reason it matters is the empty-schema
- * failure, where the answer to "why can my companion not make a card?" was in
- * none of the three.
- *
- * `instructions` is built from the same context the chat path would send for the
- * turn in front of the operator — the active domain lens, its board, that board's
- * lock, About me, and the filing pref — so what Settings shows is what the agent
- * would actually receive, not a generic sample.
- */
 export async function companionPrompts(): Promise<
   { ok: true; value: CompanionPrompts } | { ok: false; error: string }
 > {
   try {
     const root = hermesRoot(process.env, os.homedir());
-    const dir = profileDir(root, await activeProfileName());
+    const active = await activeProfileName();
+    const dir = isRemoteProfileRef(active) ? "" : profileDir(root, active);
     const context = await currentInstructionsContext();
     const instructions = buildInstructions(context);
     const value = await readCompanionPrompts({ profilePath: dir, instructions, context });

@@ -33,7 +33,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { liveAreaSlugs } from "./area-fence.ts";
+import { liveAreaSlugs, openLiveDomain } from "./area-fence.ts";
 import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
@@ -1188,19 +1188,13 @@ async function assetReference(rootPath: string, id: string): Promise<string | nu
   // 1. A database `file` cell — in ANY area, locked or live, because locking an
   //    area must not let its attachments be deleted out from under it.
   const { openDomainSqliteReadOnly, readRegistry } = await import("./domain-databases.ts");
-  const paths = vaultPaths(rootPath);
-  let slugs: string[] = [];
-  try {
-    slugs = (await fs.readdir(paths.domainsDir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    slugs = [];
-  }
+  const slugs = [...(await liveAreaSlugs(rootPath))].sort();
   for (const slug of slugs) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) continue;
     let registry;
     try {
-      registry = await readRegistry(paths.domainRegistry(slug));
+      registry = await readRegistry(area.value.paths.registry);
     } catch {
       continue;
     }
@@ -1280,19 +1274,13 @@ async function signalReference(rootPath: string, id: string): Promise<string | n
 
 /** Whether any doctrine document's markdown names `asset:<id>`. */
 async function documentReference(rootPath: string, ref: string): Promise<string | null> {
-  const paths = vaultPaths(rootPath);
-  let slugs: string[];
-  try {
-    slugs = (await fs.readdir(paths.domainsDir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return null;
-  }
+  const slugs = [...(await liveAreaSlugs(rootPath))].sort();
   for (const slug of slugs) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) continue;
     for (const kind of ["premise", "what", "why", "how"]) {
       try {
-        const filePath = paths.documentMd(slug, kind);
+        const filePath = area.value.paths.documentMd(kind);
         const raw = await fs.readFile(filePath, "utf8");
         if (raw.includes(ref)) return `the ${slug} ${kind} document`;
       } catch {

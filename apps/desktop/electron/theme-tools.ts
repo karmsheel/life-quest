@@ -22,10 +22,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { app } from "electron";
 import {
   assertPhysicalContainment,
-  type MapToolDef,
 } from "@lifequest/vault-core";
 import {
   DEFAULT_BACKGROUND_IMAGE,
@@ -40,69 +38,9 @@ import {
   type ThemeFile,
   type ThemeScene,
 } from "../shared/theme-file.ts";
-import { listBackgrounds, storeBackground } from "./theme-background.js";
-import { MAX_THEME_BYTES, saveThemeFile } from "./theme-store.js";
 
-export const THEME_TOOL_DEFS: MapToolDef[] = [
-  {
-    name: "get_theme",
-    description:
-      "Read the app's theme files, the one currently kept, per-area theme assignments, the live mode/palette/overrides the operator is currently wearing, and the pictures stored in the profile. Use it before writing so you iterate from what the operator is wearing instead of guessing. Returns keptFile, areaThemes, live (mode, resolvedMode, palette, modified, activeArea, activeThemeFile, overrides), each theme's resolved scene, chrome, material, composition, and backgrounds/ inventory.",
-    parameters: { type: "object", properties: {}, required: [] },
-  },
-  {
-    name: "validate_theme",
-    description:
-      "Dry-run one theme object without writing anything. Returns ok, or the field error (and, for palettes, the WCAG pair that fails contrast) in a sentence you can act on.",
-    parameters: {
-      type: "object",
-      properties: {
-        theme: {
-          type: "object",
-          description:
-            "The theme object: { name (slug), label, description?, chrome?, material?, scene?, composition?, colors?, darkColors? }.",
-        },
-      },
-      required: ["theme"],
-    },
-  },
-  {
-    name: "write_theme",
-    description:
-      "Write a theme file into the app profile's themes/ directory. The operator's window wears it at once as a 10-second preview with Keep and Revert, so never describe it to them as applied until they keep it. This is presentation only: no Decision, nothing written to the vault.",
-    parameters: {
-      type: "object",
-      properties: {
-        theme: {
-          type: "object",
-          description:
-            "The theme object: { name (slug), label, description?, chrome?, material?, scene?, composition?, colors?, darkColors? }.",
-        },
-        file: {
-          type: "string",
-          description:
-            "Optional file name to write (lowercase slug + .json). Defaults to <name>.json.",
-        },
-      },
-      required: ["theme"],
-    },
-  },
-  {
-    name: "store_background_picture",
-    description:
-      "Copy a picture from the open vault into the app profile's backgrounds/ folder and return the stored file name. The source must be an image file inside the vault (e.g. images/files/<id>.png) — never a URL or a path outside the vault. Nothing the operator sees changes until a theme names the returned file in scene.background.image.file; write_theme then previews and Keep/Revert is still the consent.",
-    parameters: {
-      type: "object",
-      properties: {
-        source: {
-          type: "string",
-          description: "Vault-relative image path, e.g. images/files/<id>.png",
-        },
-      },
-      required: ["source"],
-    },
-  },
-];
+import { THEME_TOOL_DEFS } from "./theme-tool-defs.ts";
+export { THEME_TOOL_DEFS };
 
 const THEME_FILE = /^[a-z0-9][a-z0-9-]{1,39}\.json$/;
 
@@ -112,12 +50,17 @@ function malformed(message: string): ToolError {
   return { error: { code: "MALFORMED", message } };
 }
 
-function themesDirectory(): string {
-  return path.join(app.getPath("userData"), "themes");
+async function userDataDir(): Promise<string> {
+  const { app } = await import("electron");
+  return app.getPath("userData");
 }
 
-function stateFile(): string {
-  return path.join(app.getPath("userData"), "theme-state.json");
+async function themesDirectory(): Promise<string> {
+  return path.join(await userDataDir(), "themes");
+}
+
+async function stateFile(): Promise<string> {
+  return path.join(await userDataDir(), "theme-state.json");
 }
 
 type StoredThemeState = {
@@ -128,7 +71,7 @@ type StoredThemeState = {
 
 async function readThemeState(): Promise<StoredThemeState> {
   try {
-    const raw = JSON.parse(await fs.promises.readFile(stateFile(), "utf8")) as {
+    const raw = JSON.parse(await fs.promises.readFile(await stateFile(), "utf8")) as {
       keptFile?: unknown;
       areaThemes?: unknown;
       live?: unknown;
@@ -176,7 +119,10 @@ type ThemeSummary = {
 };
 
 async function listThemes(): Promise<ThemeSummary[]> {
-  const dir = themesDirectory();
+  const [{ MAX_THEME_BYTES }, dir] = await Promise.all([
+    import("./theme-store.ts"),
+    themesDirectory(),
+  ]);
   let names: string[] = [];
   try {
     names = (await fs.promises.readdir(dir))
@@ -226,6 +172,7 @@ async function listThemes(): Promise<ThemeSummary[]> {
 async function getTheme(): Promise<unknown> {
   const state = await readThemeState();
   const keptFile = state.keptFile;
+  const { listBackgrounds } = await import("./theme-background.ts");
   // The inventory is the profile's, not the vault's, so it is readable with no
   // vault open — same as the theme files it sits beside.
   const [themes, backgrounds] = await Promise.all([
@@ -280,6 +227,7 @@ async function writeTheme(args: Record<string, unknown>): Promise<unknown> {
   // The one write path, shared with the Customizations editor: validation, the
   // history snapshot and the atomic rename all happen inside the store, so a
   // companion write is undoable in exactly the way an operator's Save is.
+  const { saveThemeFile } = await import("./theme-store.ts");
   const written = await saveThemeFile(file, JSON.stringify(theme, null, 2));
   if (!written.ok) return malformed(written.error);
   const keptFile = await readKeptFile();
@@ -352,6 +300,7 @@ async function storeBackgroundPicture(
   } catch {
     return malformed("source must be a picture inside the vault");
   }
+  const { storeBackground } = await import("./theme-background.ts");
   const stored = await storeBackground(contained);
   if (!stored.ok) return malformed(stored.error);
   const image: ThemeBackgroundImage = {

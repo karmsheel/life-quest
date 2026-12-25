@@ -36,7 +36,7 @@ import {
   type ConnectedAgent,
   type ConnectedGrant,
 } from "@lifequest/vault-core";
-import { THEME_TOOL_DEFS } from "./theme-tools.ts";
+import { THEME_TOOL_DEFS } from "./theme-tool-defs.ts";
 import {
   checkInvite,
   companionBearer,
@@ -196,7 +196,11 @@ function sendRefusal(
  * omit a default port; an arbitrary name is not, even when a DNS answer points
  * it at the loopback address.
  */
-function hostAllowed(rawHost: string | undefined, port: number): boolean {
+function hostAllowed(
+  rawHost: string | undefined,
+  port: number,
+  extraPorts?: ReadonlySet<number>,
+): boolean {
   const value = (rawHost ?? "").trim().toLowerCase();
   if (!value) return false;
   const match = /^([^:]+)(?::(\d+))?$/.exec(value);
@@ -204,11 +208,16 @@ function hostAllowed(rawHost: string | undefined, port: number): boolean {
   const name = match[1] ?? "";
   if (!(LOOPBACK_HOST_NAMES as readonly string[]).includes(name)) return false;
   if (match[2] === undefined) return true;
-  return Number.parseInt(match[2], 10) === port;
+  const presentedPort = Number.parseInt(match[2], 10);
+  return presentedPort === port || Boolean(extraPorts?.has(presentedPort));
 }
 
 /** DOOR-03: an absent Origin is fine (CLI clients); a present one must be this door. */
-function originAllowed(rawOrigin: string | undefined, port: number): boolean {
+function originAllowed(
+  rawOrigin: string | undefined,
+  port: number,
+  extraPorts?: ReadonlySet<number>,
+): boolean {
   const value = (rawOrigin ?? "").trim();
   if (!value) return true;
   let url: URL;
@@ -219,16 +228,29 @@ function originAllowed(rawOrigin: string | undefined, port: number): boolean {
   }
   if (url.protocol !== "http:") return false;
   if (!(LOOPBACK_HOST_NAMES as readonly string[]).includes(url.hostname.toLowerCase())) return false;
-  return Number.parseInt(url.port || "80", 10) === port;
+  const presentedPort = Number.parseInt(url.port || "80", 10);
+  return presentedPort === port || Boolean(extraPorts?.has(presentedPort));
 }
 
 /** What the SDK's own rebinding protection is told is allowed (defence in depth). */
-function allowedHostHeaders(port: number): string[] {
-  return [`127.0.0.1:${port}`, `localhost:${port}`, "127.0.0.1", "localhost"];
+function allowedHostHeaders(port: number, extraPorts?: ReadonlySet<number>): string[] {
+  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, "127.0.0.1", "localhost"];
+  if (extraPorts) {
+    for (const extra of extraPorts) {
+      hosts.push(`127.0.0.1:${extra}`, `localhost:${extra}`);
+    }
+  }
+  return hosts;
 }
 
-function allowedOriginHeaders(port: number): string[] {
-  return [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+function allowedOriginHeaders(port: number, extraPorts?: ReadonlySet<number>): string[] {
+  const origins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+  if (extraPorts) {
+    for (const extra of extraPorts) {
+      origins.push(`http://127.0.0.1:${extra}`, `http://localhost:${extra}`);
+    }
+  }
+  return origins;
 }
 
 type RateWindow = { startedAt: number; count: number };
@@ -654,6 +676,11 @@ export async function startPairingDoors(opts: {
    * companion authorises once, and both reset on rebind.
    */
   doorsState: () => { boundAt: number; companionSeenAt: number | null };
+  /**
+   * Register an active SSH reverse-tunnel loopback port on the Invite door so
+   * `Host: 127.0.0.1:<port>` passes DOOR-03 while that tunnel is open.
+   */
+  registerInviteTunnelPort: (port: number) => () => void;
 }> {
   const now = opts.now ?? (() => new Date());
   // Mutable: rebind swaps these, so later requests serve the newly opened
@@ -663,6 +690,7 @@ export async function startPairingDoors(opts: {
   const secretsDir = opts.secretsDir;
   let boundAt = now().getTime();
   let companionSeenAt: number | null = null;
+  const inviteTunnelPorts = new Set<number>();
 
   function listen(port: number, kind: DoorKind): Promise<Binding> {
     // Requests only arrive once listen succeeded, so this is the port the Host
@@ -711,12 +739,13 @@ export async function startPairingDoors(opts: {
     introductions: RateWindow,
   ): Promise<void> {
     const port = portOf();
+    const extraPorts = kind === "invite" ? inviteTunnelPorts : undefined;
     // DOOR-03: before auth, before the transport. A request addressed to a name
     // that is not this loopback door is the DNS-rebinding shape and gets 403,
     // not an auth error it could use as an oracle.
     if (
-      !hostAllowed(header(req, "host"), port) ||
-      !originAllowed(header(req, "origin"), port)
+      !hostAllowed(header(req, "host"), port, extraPorts) ||
+      !originAllowed(header(req, "origin"), port, extraPorts)
     ) {
       sendRefusal(res, 403, "FORBIDDEN", "This door is local to 127.0.0.1");
       return;
@@ -789,8 +818,8 @@ export async function startPairingDoors(opts: {
     // with exactly the loopback names for the port this process bound.
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
-      allowedHosts: allowedHostHeaders(port),
-      allowedOrigins: allowedOriginHeaders(port),
+      allowedHosts: allowedHostHeaders(port, extraPorts),
+      allowedOrigins: allowedOriginHeaders(port, extraPorts),
       enableDnsRebindingProtection: true,
     });
     res.on("close", () => {
@@ -830,6 +859,15 @@ export async function startPairingDoors(opts: {
       companionSeenAt = null;
     },
     doorsState: () => ({ boundAt, companionSeenAt }),
+    registerInviteTunnelPort: (tunnelPort: number) => {
+      if (!Number.isInteger(tunnelPort) || tunnelPort < 1 || tunnelPort > 65535) {
+        return () => {};
+      }
+      inviteTunnelPorts.add(tunnelPort);
+      return () => {
+        inviteTunnelPorts.delete(tunnelPort);
+      };
+    },
   };
 }
 

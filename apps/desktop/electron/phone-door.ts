@@ -76,6 +76,8 @@ import {
   togglePhonePractice,
   touchPhoneDevice,
   updateSignal,
+  withVaultRead,
+  withVaultWrite,
   withdrawPhoneDraft,
   type MapCommand,
   type PhoneChatMessage,
@@ -341,10 +343,14 @@ export async function createPhoneDoor(
   const lastTouched = new Map<string, number>();
 
   const runVaultWrite = <T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> =>
-    options.vault ? options.vault.runWrite(fn) : fn(options.root);
+    options.vault
+      ? options.vault.runWrite(fn)
+      : withVaultWrite(options.root, () => fn(options.root));
 
   const runVaultRead = <T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> =>
-    options.vault ? options.vault.runRead(fn) : fn(options.root);
+    options.vault
+      ? options.vault.runRead(fn)
+      : withVaultRead(options.root, () => fn(options.root));
 
   const originAllowed = (req: IncomingMessage): boolean => {
     const origin = req.headers.origin;

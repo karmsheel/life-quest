@@ -168,7 +168,11 @@ function renderStructured(
     case "kit-install":
       return (
         <p className="decision-lead">
-          {target.kit === "career" ? "Install the Career kit." : "Install the Finance kit."}
+          {target.kit === "career"
+            ? "Install the Career kit."
+            : target.kit === "mentors"
+              ? "Install the Digital Mentors kit."
+              : "Install the Finance kit."}
         </p>
       );
     case "assumption-set":

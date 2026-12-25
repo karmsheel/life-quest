@@ -29,6 +29,7 @@ import {
   syncLinkedDatabases,
   unlockDomain,
   upsertRow,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "@lifequest/vault-core";
 import type { AdapterSecretStore, AdapterTransport, DatabaseRow } from "@lifequest/vault-core";
@@ -700,9 +701,9 @@ describe("finance payee hygiene e2e", () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      fs.mkdirSync(vaultPaths(root).domainMappingsDir("financial"), { recursive: true });
+      fs.mkdirSync(unsafeAdminDomainPaths(root, "financial").mappingsDir, { recursive: true });
       fs.writeFileSync(
-        vaultPaths(root).domainMapping("financial", mappingId),
+        unsafeAdminDomainPaths(root, "financial").mapping(mappingId),
         `${JSON.stringify(mapping, null, 2)}\n`,
       );
 
@@ -840,7 +841,7 @@ describe("finance payee hygiene e2e", () => {
 
       // Seed the rows into the vault's own database, bypassing every write path:
       // this is the unrepaired history the migration exists to heal.
-      const historySqlite = new DatabaseSync(vaultPaths(historyRoot).domainSqlite("financial"));
+      const historySqlite = new DatabaseSync(unsafeAdminDomainPaths(historyRoot, "financial").sqlite);
       try {
         historySqlite.exec("PRAGMA journal_mode=WAL;");
         const insert = historySqlite.prepare(
@@ -1059,7 +1060,7 @@ describe("finance payee hygiene e2e", () => {
       };
       // Seed the unrepaired row straight into the vault's database, the way an
       // older version of the app left it.
-      const syncSqlite = new DatabaseSync(vaultPaths(syncRoot).domainSqlite("financial"));
+      const syncSqlite = new DatabaseSync(unsafeAdminDomainPaths(syncRoot, "financial").sqlite);
       try {
         syncSqlite.exec("PRAGMA journal_mode=WAL;");
         const seededAt = new Date().toISOString();
@@ -1096,9 +1097,9 @@ describe("finance payee hygiene e2e", () => {
       // Decision to file and goes straight to the row compare.
       const PULL_COLUMNS = ["Date", "Description", "Amount", "External ID"];
       const syncMappingId = "mapping-sheet-statement";
-      fs.mkdirSync(vaultPaths(syncRoot).domainMappingsDir("financial"), { recursive: true });
+      fs.mkdirSync(unsafeAdminDomainPaths(syncRoot, "financial").mappingsDir, { recursive: true });
       fs.writeFileSync(
-        vaultPaths(syncRoot).domainMapping("financial", syncMappingId),
+        unsafeAdminDomainPaths(syncRoot, "financial").mapping(syncMappingId),
         `${JSON.stringify(
           {
             id: syncMappingId,
@@ -1121,7 +1122,7 @@ describe("finance payee hygiene e2e", () => {
 
       // The baseline as the last sync left it: the polluted cells, with the
       // remote side already converted to the column types (amount is a number).
-      const syncIndexPath = vaultPaths(syncRoot).domainSyncIndex("financial");
+      const syncIndexPath = unsafeAdminDomainPaths(syncRoot, "financial").syncIndex;
       const remoteBaseline = {
         date: "2026-09-28",
         amount: -321,

@@ -4,6 +4,7 @@ import {
   adapterBaseUrls,
   adapterEgressAllowPrivateNetwork,
 } from "./adapter-endpoints.ts";
+import { secretFetch } from "./secret-transport.ts";
 
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -15,8 +16,19 @@ const FETCH_TIMEOUT_MS = 15_000;
  */
 const ADAPTER_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 
-function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+function fetchWithTimeout(
+  url: string,
+  baseUrl: string,
+  token: string,
+  init?: RequestInit,
+): Promise<Response> {
+  return secretFetch({
+    url,
+    endpointBase: baseUrl,
+    binding: { boundEndpoint: baseUrl, resolveSecret: () => token },
+    init,
+    timeoutMs: FETCH_TIMEOUT_MS,
+  });
 }
 
 /**
@@ -150,9 +162,7 @@ async function pullGoogleSheet(
   token: string,
 ): Promise<Result<RemotePull>> {
   const url = sheetValuesUrl(spreadsheetId, "A1:ZZ");
-  const res = await fetchWithTimeout(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await fetchWithTimeout(url, adapterBaseUrls().googleSheet, token);
   if (!res.ok) {
     return { ok: false, error: `Google Sheets API error: ${res.status}` };
   }
@@ -192,9 +202,7 @@ async function pushGoogleSheet(
 ): Promise<Result<true>> {
   // Find the row by external_id column, then update it
   const readUrl = sheetValuesUrl(spreadsheetId, "A1:ZZ");
-  const readRes = await fetchWithTimeout(readUrl, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const readRes = await fetchWithTimeout(readUrl, adapterBaseUrls().googleSheet, token);
   if (!readRes.ok) {
     return { ok: false, error: `Google Sheets read error: ${readRes.status}` };
   }
@@ -223,14 +231,18 @@ async function pushGoogleSheet(
   // The header order is the remote's, so each value is looked up by the name
   // that row of the sheet carries — never by position.
   const body = { values: [headers.map((h) => bySource[h] ?? "")] };
-  const updateRes = await fetchWithTimeout(updateUrl, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const updateRes = await fetchWithTimeout(
+    updateUrl,
+    adapterBaseUrls().googleSheet,
+    token,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-  });
+  );
   if (!updateRes.ok) {
     return { ok: false, error: `Google Sheets update error: ${updateRes.status}` };
   }
@@ -244,10 +256,9 @@ async function pullNotion(
   token: string,
 ): Promise<Result<RemotePull>> {
   const url = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
-  const res = await fetchWithTimeout(url, {
+  const res = await fetchWithTimeout(url, adapterBaseUrls().notion, token, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -312,10 +323,9 @@ async function pushNotion(
 ): Promise<Result<true>> {
   // Find the page by external_id property
   const searchUrl = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
-  const searchRes = await fetchWithTimeout(searchUrl, {
+  const searchRes = await fetchWithTimeout(searchUrl, adapterBaseUrls().notion, token, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -346,10 +356,9 @@ async function pushNotion(
   }
 
   const updateUrl = notionUrl(`pages/${encodeURIComponent(pageId)}`);
-  const updateRes = await fetchWithTimeout(updateUrl, {
+  const updateRes = await fetchWithTimeout(updateUrl, adapterBaseUrls().notion, token, {
     method: "PATCH",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -367,10 +376,9 @@ async function deleteNotion(
   externalId: string,
 ): Promise<Result<true>> {
   const searchUrl = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
-  const searchRes = await fetchWithTimeout(searchUrl, {
+  const searchRes = await fetchWithTimeout(searchUrl, adapterBaseUrls().notion, token, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -393,10 +401,9 @@ async function deleteNotion(
   const pageId = searchData.results[0]!.id;
 
   const archiveUrl = notionUrl(`pages/${encodeURIComponent(pageId)}`);
-  const archiveRes = await fetchWithTimeout(archiveUrl, {
+  const archiveRes = await fetchWithTimeout(archiveUrl, adapterBaseUrls().notion, token, {
     method: "PATCH",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },

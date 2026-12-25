@@ -45,7 +45,7 @@ No Prisma, no Next.js, no hosted database at runtime. The Next.js + Prisma tree 
 | `apps/desktop/electron/harness/` | The companion seam: Pi and Hermes implementations behind one registry |
 | `apps/desktop/src/` | Renderer: `App.tsx` routes, `components/` (22 feature dirs), `pages/`, `state/` (React context providers), `styles/`, `lib/` |
 | `apps/desktop/shared/` | Isomorphic contracts: theme file v2, composition, agent picker (imported by both sides) |
-| `apps/desktop/e2e/` | Rig drivers, harness pages, fixtures; `artifacts/` holds reports and pictures (gitignored) |
+| `apps/desktop/e2e/` | Rig drivers, harness pages, fixtures, and the typed `LifequestApi` mock factory (`mock-bridge.ts`, gated by `tsconfig.e2e.json`); `artifacts/` holds reports and pictures (gitignored) |
 | `apps/desktop/tests/` | `node:test` wrappers over the rigs (they outnumber the rigs; not every test drives one); `scripts/test.mjs` runs them |
 | `packages/vault-core/src/` | Vault filesystem library: create/open, paths, documents, decisions, databases, books |
 | `docs/wiki/` | The operator's guide, 38 pages, gated by `npm run docs:check` |
@@ -72,7 +72,11 @@ renderer (React 19, no Node)
 ```
 
 The queue is the point: writes never race. Read paths also go through the service, so a read
-sees every write queued before it (`electron/vault-service.ts`).
+sees every write queued before it (`packages/vault-core/src/vault-lane.ts`, wired across
+`electron/vault-service.ts`, `electron/map-tools.ts`, and `electron/phone-door.ts`). Whole-file
+JSON stores (`secrets`, `recent`, `phone`, `automations`, etc.) share the re-entrant lock and
+transactional write primitive in `packages/vault-core/src/file-lock.ts` and
+`packages/vault-core/src/json-store.ts`.
 
 ### 2. The companion becomes a writer
 
@@ -81,7 +85,8 @@ Pi (child process, OpenAI-compatible endpoint)  ─┐
 Hermes (external gateway, default :8642)        ─┤
                                                 ▼
                             MCP door on 127.0.0.1 (local + invite/pairing)
-                            → the same vault-service tools the UI uses
+                            → single declarative pipeline (`electron/tool-pipeline.ts` + `TOOL_REGISTRY` in `electron/map-tools.ts`)
+                            → authz gate → schema validation → vault-lane execution → connected projection
                             → locks and Decisions enforced in main, not in the agent
 ```
 
@@ -135,7 +140,7 @@ the period × metric matrix through the `analytics:matrix` door and logs or edit
 | IPC surface (renderer → main) | `apps/desktop/src/vite-env.d.ts` (`LifequestApi`), mirrored by `electron/preload.ts` |
 | IPC result envelope | `{ ok: true; value } \| { ok: false; error }` — `Result<T>` in `packages/vault-core/src/types.ts`, repeated in `electron/preload.ts` |
 | Channel names | Feature-prefixed (`vault:`, `chat:`, `theme:`, `agents:`…), registered in `electron/main.ts` and feature modules |
-| Vault layout | `packages/vault-core/src/paths.ts`; documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
+| Vault layout | `packages/vault-core/src/paths.ts` + `area-fence.ts` (`openLiveDomain` capability for domain paths); documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
 | Vault schema | `SCHEMA_VERSION = 1` in `packages/vault-core/src/types.ts`; a higher version is refused by `open-vault.ts`, never migrated |
 | Theme file (v2) | `apps/desktop/shared/theme-file.ts` + [`DESIGN.md`](DESIGN.md) appendix |
 | MCP tools | `electron/*-tools.ts` (`map-tools`, `theme-tools`, `vault-agents`…) |
@@ -186,7 +191,9 @@ packaged smoke test proves, because it is the only place the three actually meet
 - The renderer has no Node access; every privileged action crosses the bridge.
 - Vault writes are serialized in one queue; no handler writes around it.
 - Locks and Decisions are enforced in main/vault-core, never trusted to an agent.
-- The renderer never holds a raw API key; secrets live in OS secure storage.
+- The renderer never holds a raw API key; secrets live in OS secure storage, and credentialed
+  outbound HTTP in main goes through `electron/secret-transport.ts` (`secretFetch` enforces
+  scheme, endpoint binding, origin lock, and manual redirect blocking before reading a secret).
 - A vault schema bump is a decision, not a side effect of a feature.
 - The E2E seam is compiled out of packaged builds.
 - One dev server per machine: Vite runs `strictPort`, and the MCP doors are single-instance.

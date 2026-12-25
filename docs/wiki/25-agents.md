@@ -56,20 +56,38 @@ grant on the MCP surface.
 
 ### Add Hermes agents to this vault
 
-1. Choose **Scan Hermes agents**. The scan reads the Hermes Desktop profiles on
-   this machine directly — no gateway URL, no API key, nothing sent anywhere. A
-   scan in flight reads **Scanning…** and the block reads "Probing Hermes…".
-2. Every profile the scan finds appears in the discover grid with its name and its
-   agent id, and with the picture Hermes Desktop already has for it.
+1. Choose **Scan Hermes agents**. The scan reads the local Hermes Desktop
+   profiles on this machine directly, and also reaches Hermes Desktop's saved
+   remote machines (`gateway-connections.json`) for **SSH** and token-authenticated
+   **Remote URL** connections — attaching only to a gateway that is already
+   running there; a scan never starts a remote gateway and opens no tunnel. A
+   token-authenticated **Remote URL** must be `https://` unless the host is this
+   machine or its local network (a plain `http://` remote entry is skipped rather
+   than sending its token in clear text). A scan in flight reads **Scanning…**.
+2. Every local and reachable remote profile appears in the discover grid with
+   its name, its agent id, its machine badge (for remote agents, such as
+   `Homelab · SSH` or `VPS · Remote`), and with the picture Hermes Desktop
+   already has for local profiles. Unreachable remote machines are listed
+   quietly without blocking local profiles.
 3. Press **Add to LifeQuest** on a card (or **Create new Hermes agent**) to open
    the confirmation modal. There you can review any shared-memory warning, choose
    which areas the agent can access (**All areas** or specific unlocked areas),
    and optionally set it as the default agent for one or more areas before
    confirming.
-4. Add as many as you need. Each one is a separate agent, with its own picture,
+4. For a remote **SSH** agent, LifeQuest piggybacks on Hermes Desktop's SSH
+   gateway-attach protocol (`hermes gateway attach` + `hermes gateway tickets`),
+   opens an automatic SSH reverse tunnel back to LifeQuest's Invite MCP door
+   (`127.0.0.1:8646`) once you add the agent (or it is the one answering), and
+   registers a dedicated **read-only scoped MCP grant**
+   for the areas you picked (editable or revocable under **External MCP agents**
+   — the vault's master companion token is never written to a remote machine).
+   For a direct **Remote URL** agent, chat runs over the saved URL and token;
+   pair it over the Invite door through a tunnel if you also want it to call
+   vault MCP tools.
+5. Add as many as you need. Each one is a separate agent, with its own picture,
    its own area scope, its own isolated chat history and tab strip, and its own
    place in the dock's switcher.
-5. The roster lives with the vault, so opening the same vault on another machine
+6. The roster lives with the vault, so opening the same vault on another machine
    offers the same agents there.
 
 Confirming the modal binds that profile to the vault and writes any chosen area

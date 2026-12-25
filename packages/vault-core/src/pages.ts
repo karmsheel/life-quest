@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertNoSymlinkLeaf, assertPhysicalContainment } from "./paths.ts";
 import {
   PAGE_BLOCK_KINDS,
   METRIC_AGGS,
@@ -15,7 +15,7 @@ import {
   type PageWriteResult,
   type Result,
 } from "./types.ts";
-import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
+import { isDomainLive, liveAreaSlugs, openLiveDomain } from "./area-fence.ts";
 import { withPageLock } from "./page-lock.ts";
 import { withPinBoardLock } from "./pin-lock.ts";
 import { parseScriptSource } from "./script-block.ts";
@@ -255,21 +255,22 @@ export async function listPages(
   domainSlug?: string | null,
 ): Promise<Result<PageListEntry[]>> {
   try {
-    const paths = vaultPaths(root);
     const entries: PageListEntry[] = [];
 
     const slugs: string[] =
       domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
     for (const slug of slugs) {
-      const pagesDir = paths.domainPagesDir(slug);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) continue;
+      const pagesDir = area.value.paths.pagesDir;
       try {
         const pageEntries = await fs.readdir(pagesDir, { withFileTypes: true });
         for (const entry of pageEntries) {
           if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
           const pageId = entry.name.replace(/\.json$/, "");
           try {
-            const filePath = paths.domainPage(slug, pageId);
+            const filePath = area.value.paths.page(pageId);
             // One unreadable/odd file must not blank the whole page list, and a
             // symlink must not be followed out of the vault.
             await assertPhysicalContainment(root, filePath, "read");
@@ -298,8 +299,9 @@ export async function getPage(
   pageId: string,
 ): Promise<Result<PageRecord>> {
   try {
-    const paths = vaultPaths(root);
-    const filePath = paths.domainPage(slug, pageId);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const filePath = area.value.paths.page(pageId);
     await assertPhysicalContainment(root, filePath, "read");
     const page = await readPageFile(filePath);
     if (!page) {
@@ -320,13 +322,13 @@ export async function createPage(
   try {
     const title = input.title?.trim();
     if (!title) return { ok: false, error: "Page title is required" };
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
     let blocks: PageBlock[] = [];
     if (input.blocks !== undefined) {
-      const registry = await readRegistry(paths.domainRegistry(slug));
+      const registry = await readRegistry(area.value.paths.registry);
       const validation = validateBlocks(input.blocks, registry);
       if (!validation.ok) return validation;
       const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
@@ -334,7 +336,7 @@ export async function createPage(
       blocks = validation.value;
     }
 
-    const pagesDir = paths.domainPagesDir(slug);
+    const pagesDir = area.value.paths.pagesDir;
     await fs.mkdir(pagesDir, { recursive: true });
 
     const now = new Date().toISOString();
@@ -348,7 +350,7 @@ export async function createPage(
       updatedAt: now,
     };
 
-    const filePath = paths.domainPage(slug, page.id);
+    const filePath = area.value.paths.page(page.id);
     await assertPhysicalContainment(root, filePath, "write");
     await atomicWriteFile(filePath, `${JSON.stringify(page, null, 2)}\n`);
 
@@ -385,8 +387,9 @@ export async function updatePage(
   // page built from the same stale read and one edit would vanish.
   return withPageLock(root, slug, pageId, async () => {
     try {
-      const paths = vaultPaths(root);
-      const filePath = paths.domainPage(slug, pageId);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return area;
+      const filePath = area.value.paths.page(pageId);
       await assertPhysicalContainment(root, filePath, "read");
       const existing = await readPageFile(filePath);
       if (!existing) {
@@ -397,7 +400,7 @@ export async function updatePage(
       // lock, so two appends cannot both start from the same page snapshot.
       let blocks = existing.blocks;
       if (input.blocks !== undefined) {
-        const registryPath = paths.domainRegistry(slug);
+        const registryPath = area.value.paths.registry;
         const registry = await readRegistry(registryPath);
         const validation = validateBlocks(input.blocks, registry);
         if (!validation.ok) return validation;
@@ -406,7 +409,7 @@ export async function updatePage(
         blocks = validation.value;
       }
       if (input.appendBlocks !== undefined) {
-        const registryPath = paths.domainRegistry(slug);
+        const registryPath = area.value.paths.registry;
         const registry = await readRegistry(registryPath);
         const validation = validateBlocks(input.appendBlocks, registry);
         if (!validation.ok) return validation;
@@ -475,8 +478,9 @@ export async function deletePage(
 ): Promise<Result<{ id: string }>> {
   return withPageLock(root, slug, pageId, async () => {
     try {
-      const paths = vaultPaths(root);
-      const filePath = paths.domainPage(slug, pageId);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return area;
+      const filePath = area.value.paths.page(pageId);
       await assertPhysicalContainment(root, filePath, "write");
       try {
         await fs.unlink(filePath);

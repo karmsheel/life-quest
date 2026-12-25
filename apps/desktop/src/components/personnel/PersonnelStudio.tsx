@@ -209,7 +209,12 @@ export function PersonnelStudio() {
       setError(null);
       setMessage(null);
       try {
-        const result = await api().vaultAgentsAddHermes(input);
+        const result = await api().vaultAgentsAddHermes({
+          ...input,
+          ...(scopeChoice && scopeChoice.domains.length > 0
+            ? { domains: scopeChoice.domains }
+            : {}),
+        });
         if (!result.ok) {
           setError(sentenceFor(result.error));
           return;
@@ -250,11 +255,12 @@ export function PersonnelStudio() {
         await companion?.refreshHarnesses();
         await readVaultAgents();
         await scanHermes();
+        await loadMcpAgents();
         setPendingAdd(null);
         setMessage(
           input.mode === "fresh"
             ? "A new Hermes agent was created for this vault. Use now to make it the agent here."
-            : `${input.profile} was added to this vault. Use now to make it the agent here.`,
+            : `${labelOfProfileRef(input.profile)} was added to this vault. Use now to make it the agent here.`,
         );
       } catch (err) {
         setError(sentenceFor(err));
@@ -262,7 +268,7 @@ export function PersonnelStudio() {
         setBusyId(null);
       }
     },
-    [agentsContext, companion, readVaultAgents, scanHermes],
+    [agentsContext, companion, loadMcpAgents, readVaultAgents, scanHermes],
   );
 
   const removeAgent = useCallback(
@@ -279,7 +285,8 @@ export function PersonnelStudio() {
         await companion?.refreshHarnesses();
         await readVaultAgents();
         await scanHermes();
-        setMessage(`${profile} was removed from this vault.`);
+        await loadMcpAgents();
+        setMessage(`${labelOfProfileRef(profile)} was removed from this vault.`);
       } catch (err) {
         setError(sentenceFor(err));
       } finally {
@@ -287,7 +294,7 @@ export function PersonnelStudio() {
         setPendingRemove(null);
       }
     },
-    [companion, readVaultAgents, scanHermes],
+    [companion, loadMcpAgents, readVaultAgents, scanHermes],
   );
 
   const useNow = useCallback(
@@ -597,15 +604,31 @@ export function PersonnelStudio() {
           </div>
         </div>
         <p className="personnel-studio__section-note">
-          The Hermes Desktop profiles installed on this machine that this vault
-          does not hold. Memory, skills and knowledge travel with a profile, so a
-          reused one is shared with every vault it already works on.
+          Hermes Desktop profiles on this machine and on remote SSH or token
+          connections saved in Hermes Desktop. Memory, skills and knowledge
+          travel with a profile, so a reused one is shared with every vault it
+          already works on.
         </p>
 
         {discoverError ? (
           <p className="form-error" role="alert">
             {discoverError}
           </p>
+        ) : null}
+
+        {vaultState?.remoteConnectionErrors &&
+        vaultState.remoteConnectionErrors.length > 0 ? (
+          <div
+            className="personnel-studio__section-note"
+            role="status"
+            data-testid="agents-remote-errors"
+          >
+            {vaultState.remoteConnectionErrors.map((entry) => (
+              <p key={entry.connectionId} className="agent-card__meta">
+                Could not reach {entry.label}: {entry.error}
+              </p>
+            ))}
+          </div>
         ) : null}
 
         {discovered === null ? (
@@ -848,7 +871,9 @@ export function PersonnelStudio() {
         title="Remove this agent from the vault?"
         message={
           pendingRemove
-            ? `${pendingRemove} stops being offered here. Its Hermes Desktop profile, chats, memory and skills stay on this machine, and its other vaults are untouched.`
+            ? pendingRemove.startsWith("remote:")
+              ? `${labelOfProfileRef(pendingRemove)} stops being offered here, and its scoped MCP grant for this vault is revoked. The remote Hermes profile, chats, memory and skills stay untouched on its machine.`
+              : `${pendingRemove} stops being offered here. Its Hermes Desktop profile, chats, memory and skills stay on this machine, and its other vaults are untouched.`
             : ""
         }
         confirmLabel="Remove"
@@ -1011,7 +1036,10 @@ function AgentCard({
             {agent.name}
           </span>
           <p className="agent-card__meta">
-            {agent.id} · {pictureSource}
+            {agent.remote
+              ? `${agent.remote.label} · ${agent.remote.kind === "ssh" ? "SSH" : "Remote"}`
+              : agent.id}{" "}
+            · {pictureSource}
           </p>
         </div>
 
@@ -1112,7 +1140,7 @@ function AgentCard({
           <span>{customAvatar ? "Change picture" : "Choose picture"}</span>
         </Button>
 
-        {isHermesProfile ? (
+        {isHermesProfile && !agent.remote ? (
           <Button
             variant="ghost"
             data-testid={`agent-pull-avatar-${agent.id}`}
@@ -1195,9 +1223,16 @@ function DetectedCard({
   disabled: boolean;
   onAdd: (profile: string) => void;
 }) {
-  const name = humanize(profile.name);
+  const bareName = profile.profileName ?? bareProfileOf(profile.name);
+  const name = profile.displayName || humanize(bareName);
+  const isRemote = Boolean(profile.source && profile.source.kind !== "local");
+  const sourceBadge =
+    isRemote && profile.source
+      ? `${profile.source.label} · ${profile.source.kind === "ssh" ? "SSH" : "Remote"}`
+      : null;
   const sharedWith = otherVaults(profile.usedBy, vaultId);
   const marks = [
+    sourceBadge,
     profile.hasSoul ? "SOUL" : null,
     profile.avatarDataUrl ? "Avatar found" : null,
   ].filter((mark): mark is string => mark !== null);
@@ -1206,6 +1241,7 @@ function DetectedCard({
     <div
       className="agent-discover__card"
       data-testid={`detected-agent-${profile.name}`}
+      data-remote={isRemote ? profile.source?.kind : undefined}
     >
       <span className="agent-discover__avatar">
         <AgentMark
@@ -1218,7 +1254,7 @@ function DetectedCard({
       <span className="agent-discover__names">
         <span className="agent-discover__name">{name}</span>
         <span className="agent-discover__id">
-          {profile.name}
+          {bareName}
           {marks.length > 0 ? ` · ${marks.join(" · ")}` : ""}
         </span>
         {sharedWith.length > 0 ? (
@@ -1302,7 +1338,12 @@ function AddAgentConfirmModal({
 
   const isExisting = target.mode === "existing";
   const profile = isExisting ? target.profile : null;
-  const displayName = profile ? humanize(profile.name) : "New Hermes agent";
+  const bareName = profile ? (profile.profileName ?? bareProfileOf(profile.name)) : null;
+  const displayName = profile
+    ? profile.displayName || humanize(bareName ?? profile.name)
+    : "New Hermes agent";
+  const remoteSource =
+    profile?.source && profile.source.kind !== "local" ? profile.source : null;
   const sharedWith = profile ? otherVaults(profile.usedBy, vaultId) : [];
   const accessibleAreas =
     selectedDomains.length === 0
@@ -1372,11 +1413,33 @@ function AddAgentConfirmModal({
             </h2>
             <p className="confirm-dialog__message" id={descId}>
               {isExisting
-                ? `Choose which areas ${displayName} (${profile?.name}) can access and where it should answer by default.`
+                ? remoteSource
+                  ? `Choose which areas ${displayName} (${bareName} on ${remoteSource.label}) can access and where it should answer by default.`
+                  : `Choose which areas ${displayName} (${profile?.name}) can access and where it should answer by default.`
                 : "Choose which areas this new Hermes agent can access and where it should answer by default."}
             </p>
           </div>
         </div>
+
+        {remoteSource?.kind === "ssh" ? (
+          <p
+            className="personnel-studio__section-note"
+            data-testid="add-agent-remote-mcp-note"
+          >
+            LifeQuest will auto-tunnel vault MCP tools over SSH and create a
+            read-only scoped grant for the areas you pick. You can turn on Write
+            or Schedule, or revoke it, under External MCP agents.
+          </p>
+        ) : remoteSource?.kind === "remote" ? (
+          <p
+            className="personnel-studio__section-note"
+            data-testid="add-agent-remote-mcp-note"
+          >
+            Chat connects over the saved Hermes Desktop URL. To give this agent
+            vault tools, pair it under External MCP agents through a tunnel to
+            the Invite door.
+          </p>
+        ) : null}
 
         {sharedWith.length > 0 ? (
           <p
@@ -1549,6 +1612,23 @@ function humanize(profile: string): string {
   return words
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+/** Bare profile slug for either `"coder"` or `"remote:homelab:coder"`. */
+function bareProfileOf(ref: string): string {
+  if (!ref.startsWith("remote:")) return ref;
+  const rest = ref.slice("remote:".length);
+  const sep = rest.indexOf(":");
+  return sep > 0 ? rest.slice(sep + 1) : ref;
+}
+
+/** Readable label for notices and dialogs (`"coder on homelab"` for remote refs). */
+function labelOfProfileRef(ref: string): string {
+  if (!ref.startsWith("remote:")) return ref;
+  const rest = ref.slice("remote:".length);
+  const sep = rest.indexOf(":");
+  if (sep <= 0) return ref;
+  return `${rest.slice(sep + 1)} (${rest.slice(0, sep)})`;
 }
 
 function statusLabelOf(status: ConnectedAgent["status"]): string {

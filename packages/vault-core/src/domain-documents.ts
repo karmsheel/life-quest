@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { assetRef, parseAssetRef, readAsset, saveAsset, getAsset } from "./assets.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import {
   actorDisplayName,
   assertEditable,
@@ -13,7 +13,6 @@ import { appendLog } from "./log.ts";
 import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
-  vaultPaths,
   VaultSymlinkError,
 } from "./paths.ts";
 import {
@@ -132,11 +131,11 @@ export async function getDocument(
     if (!isDocumentKind(kind)) {
       return { ok: false, error: `Invalid document kind: ${kind}` };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
-    const paths = vaultPaths(rootPath);
-    const filePath = paths.documentMd(slug, kind);
+    const filePath = area.value.paths.documentMd(kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
     try {
       const doc = await readDoctrineFile(filePath, kind);
@@ -164,11 +163,11 @@ export async function saveDocument(
     if (!isDocumentKind(kind)) {
       return { ok: false, error: `Invalid document kind: ${kind}` };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
-    const paths = vaultPaths(rootPath);
-    const filePath = paths.documentMd(slug, kind);
+    const filePath = area.value.paths.documentMd(kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
 
     let existing: DoctrineDocument;
@@ -195,7 +194,7 @@ export async function saveDocument(
     await assertPhysicalContainment(rootPath, filePath, "write");
     await atomicWriteFile(filePath, md);
 
-    const logRes = await appendLog(paths.root, {
+    const logRes = await appendLog(rootPath, {
       domainSlug: slug,
       type: "document.updated",
       summary: `${actorDisplayName(actor)} updated ${DOCUMENT_KIND_LABELS[kind]}`,
@@ -225,11 +224,11 @@ export async function setDocumentLocked(
     if (actor.type !== "user") {
       return { ok: false, error: "Only the user can lock or unlock documents" };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
-    const paths = vaultPaths(rootPath);
-    const filePath = paths.documentMd(slug, kind);
+    const filePath = area.value.paths.documentMd(kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
 
     let existing: DoctrineDocument;
@@ -254,7 +253,7 @@ export async function setDocumentLocked(
     await assertPhysicalContainment(rootPath, filePath, "write");
     await atomicWriteFile(filePath, md);
 
-    const logRes = await appendLog(paths.root, {
+    const logRes = await appendLog(rootPath, {
       domainSlug: slug,
       type: "document.lock_changed",
       summary: `${actorDisplayName(actor)} ${locked ? "locked" : "unlocked"} ${DOCUMENT_KIND_LABELS[kind]}`,
@@ -284,7 +283,6 @@ export async function saveDocumentMedia(
     if (input.bytes.byteLength > DOCUMENT_MEDIA_MAX_BYTES) {
       return { ok: false, error: "Image is larger than 8 MB" };
     }
-    const paths = vaultPaths(rootPath);
     if (!(await isDomainLive(rootPath, slug))) {
       return { ok: false, error: lockedAreaError(slug) };
     }
@@ -330,14 +328,15 @@ export async function readDocumentMedia(
     if (!DOCUMENT_MEDIA_REL.test(relPath)) {
       return { ok: false, error: `Invalid media path: ${relPath}` };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
     const name = relPath.slice("media/".length);
     const ext = name.split(".").pop()?.toLowerCase() ?? "";
     const mime = EXT_MIME[ext];
     if (!mime) return { ok: false, error: `Unsupported image type: ${ext}` };
-    const filePath = vaultPaths(rootPath).domainMediaFile(slug, name);
+    const filePath = area.value.paths.mediaFile(name);
     await assertPhysicalContainment(rootPath, filePath, "read");
     await assertNoSymlinkLeaf(filePath);
     const buf = await fs.readFile(filePath);

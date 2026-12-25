@@ -11,9 +11,10 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { CSSProperties } from "react";
-import type { ComposedViewRunResult, SavedView } from "@lifequest/vault-core";
+import type { ComposedViewRunResult, DatabaseMeta, SavedView } from "@lifequest/vault-core";
 import { ViewCard } from "@/components/ui/ViewCard";
 import { applyAppSkin } from "./apply-app-skin";
+import { fail, installMockBridge, ok } from "./mock-bridge";
 import "@/styles/global.css";
 
 applyAppSkin("dark");
@@ -249,7 +250,7 @@ const OBJECTS_RUN: ComposedViewRunResult = {
   ] as unknown as ComposedViewRunResult["blocks"],
 };
 
-const SCHEMA = {
+const SCHEMA: DatabaseMeta = {
   id: "finance:transactions",
   name: "Transactions",
   sotMode: "local-canonical-mirror",
@@ -282,6 +283,7 @@ function applySave(key: string, spec: Record<string, unknown>): void {
     createdAt: fixture.view.createdAt,
     updatedAt: "2026-10-28T00:00:00.000Z",
   };
+  if (!fixture.run.ok) return;
   fixture.run = {
     ok: true,
     value: {
@@ -302,48 +304,47 @@ fixtures["financial::v-objects"] = {
   run: { ok: true, value: OBJECTS_RUN },
 };
 
-(window as unknown as { lifequest: object }).lifequest = {
-  viewGet: (slug: string, viewId: string) => {
-    const fixture = fixtures[`${slug}::${viewId}`];
-    return Promise.resolve(
-      fixture ? { ok: true, value: fixture.view } : { ok: false, error: `View not found: ${viewId}` },
-    );
+installMockBridge(
+  {
+    viewGet: (slug, viewId) => {
+      const fixture = fixtures[`${slug}::${viewId}`];
+      return fixture ? ok(fixture.view) : fail(`View not found: ${viewId}`);
+    },
+    viewRunSaved: (slug, viewId) => {
+      const fixture = fixtures[`${slug}::${viewId}`];
+      return fixture ? fixture.run : fail("View not found");
+    },
+    dbGet: () => ok(SCHEMA),
+    viewSave: (slug, spec, viewId) => {
+      const key = `${slug}::${viewId ?? ""}`;
+      const blocks = Array.isArray(spec.blocks)
+        ? (spec.blocks as Array<Record<string, unknown>>)
+        : [{ ...spec, id: "block-1" }];
+      harness.viewSaveLog!.push({
+        viewId: viewId ?? null,
+        blocks: blocks.map((b) => ({
+          id: b.id,
+          presentation: b.presentation,
+          groupBy: b.groupBy,
+          timeBucket: b.timeBucket,
+          measure: b.measure,
+          measureColumnId: b.measureColumnId,
+          timeWindow: b.timeWindow,
+          seriesBy: b.seriesBy,
+          display: b.display,
+          from: b.from,
+          databaseId: b.databaseId,
+        })),
+      });
+      applySave(key, spec);
+      const fixture = fixtures[key];
+      return fixture
+        ? ok({ ...fixture.view, id: viewId ?? fixture.view.id })
+        : fail("View not found");
+    },
   },
-  viewRunSaved: (slug: string, viewId: string) => {
-    const fixture = fixtures[`${slug}::${viewId}`];
-    return Promise.resolve(fixture ? fixture.run : { ok: false, error: "View not found" });
-  },
-  dbGet: () => Promise.resolve({ ok: true, value: SCHEMA }),
-  viewSave: (slug: string, spec: Record<string, unknown>, viewId?: string) => {
-    const key = `${slug}::${viewId ?? ""}`;
-    const blocks = Array.isArray(spec.blocks)
-      ? (spec.blocks as Array<Record<string, unknown>>)
-      : [{ ...spec, id: "block-1" }];
-    harness.viewSaveLog!.push({
-      viewId: viewId ?? null,
-      blocks: blocks.map((b) => ({
-        id: b.id,
-        presentation: b.presentation,
-        groupBy: b.groupBy,
-        timeBucket: b.timeBucket,
-        measure: b.measure,
-        measureColumnId: b.measureColumnId,
-        timeWindow: b.timeWindow,
-        seriesBy: b.seriesBy,
-        display: b.display,
-        from: b.from,
-        databaseId: b.databaseId,
-      })),
-    });
-    applySave(key, spec);
-    const fixture = fixtures[key];
-    return Promise.resolve(
-      fixture
-        ? { ok: true, value: { ...fixture.view, id: viewId ?? fixture.view.id } }
-        : { ok: false, error: "View not found" },
-    );
-  },
-};
+  { defaults: false },
+);
 
 function App() {
   return (

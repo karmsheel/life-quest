@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths, assertPhysicalContainment } from "./paths.ts";
+import { unsafeAdminDomainPaths, assertPhysicalContainment } from "./paths.ts";
 import {
   ensureVaultDatabaseGitignore,
   listRows,
@@ -268,17 +268,17 @@ function fail(error: string): Result<never> {
 }
 
 async function areaState(root: string): Promise<AreaState> {
-  const paths = vaultPaths(root);
+  const dp = unsafeAdminDomainPaths(root, CAREER_DOMAIN_SLUG);
   let meta: { archivedAt?: string | null; unlockedAt?: string | null } | null = null;
   try {
-    meta = JSON.parse(await fs.readFile(paths.domainJson(CAREER_DOMAIN_SLUG), "utf8")) as {
+    meta = JSON.parse(await fs.readFile(dp.json, "utf8")) as {
       archivedAt?: string | null;
       unlockedAt?: string | null;
     };
   } catch {
     meta = null;
   }
-  const registry = await readRegistry(paths.domainRegistry(CAREER_DOMAIN_SLUG));
+  const registry = await readRegistry(dp.registry);
   const archived = meta?.archivedAt != null;
   return {
     exists: meta !== null,
@@ -444,9 +444,9 @@ function mergeColumns(existing: DatabaseColumn[], defs: ColDef[]): DatabaseColum
 }
 
 async function writeKitRegistry(root: string): Promise<void> {
-  const paths = vaultPaths(root);
-  const registryPath = paths.domainRegistry(CAREER_DOMAIN_SLUG);
-  await fs.mkdir(paths.domainDataDir(CAREER_DOMAIN_SLUG), { recursive: true });
+  const dp = unsafeAdminDomainPaths(root, CAREER_DOMAIN_SLUG);
+  const registryPath = dp.registry;
+  await fs.mkdir(dp.dataDir, { recursive: true });
   // Same per-path registry lock every other writer holds, re-read inside it:
   // an unlocked read-modify-write here could drop a concurrent column or
   // adapter change (and vice versa).

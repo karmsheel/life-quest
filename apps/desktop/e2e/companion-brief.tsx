@@ -48,15 +48,19 @@ import HomePage from "@/pages/HomePage";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
 import { applyAppSkin } from "./apply-app-skin";
+import {
+  fail,
+  installMockBridge,
+  mockDomainRecord,
+  mockVaultSettings,
+  mockVaultSnapshot,
+  ok,
+} from "./mock-bridge";
 import "@/styles/global.css";
 
 // The app's own skin first: this rig judges the Dashboard the operator sees, so
 // it has to paint in the palette they run rather than in the base tokens.
 const skinName = applyAppSkin("dark");
-
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-
-const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
 
 /** The board the harness serves: the companion brief FIRST, then two cards
  * beside it, so "the brief is where the vault seeds it" is a fact about the
@@ -68,46 +72,17 @@ const PINS: Pin[] = [
 ];
 
 /** One live domain, so the Overview board has something to list views from. */
-const SNAPSHOT: VaultSnapshot = {
-  rootPath: "C:\\harness\\vault",
+const SNAPSHOT: VaultSnapshot = mockVaultSnapshot({
   lifequest: {
     schemaVersion: 1,
     id: "harness-vault",
     name: "Harness",
     createdAt: "2026-01-01T00:00:00.000Z",
   },
-  settings: {
-    hermesBaseUrl: "http://localhost:8642",
-    theme: "dark",
-    weekStartDay: "monday",
-    autoApproveInserts: [],
-  },
-  domains: [
-    {
-      slug: "financial",
-      meta: {
-        name: "Financial",
-        description: null,
-        color: null,
-        sortOrder: 3,
-        archivedAt: null,
-        createdAt: "2026-01-01T00:00:00.000Z",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      },
-      documents: {} as DomainRecord["documents"],
-    },
-  ],
-  agents: [],
-  decisions: [],
-  log: [],
+  settings: mockVaultSettings({ hermesBaseUrl: "http://localhost:8642" }),
+  domains: [mockDomainRecord("financial", { name: "Financial", meta: { sortOrder: 3 } })],
   map: null,
-  mapError: null,
-  goals: [],
-  goalsError: null,
-  reviews: [],
-  planning: [],
-  weeklyFileCount: 0,
-};
+});
 
 /** The read the card will be served. `null` means the bridge answers `{ ok: false }`,
  * which is the no-bridge case the card is written to survive. */
@@ -135,63 +110,43 @@ harness.companionBriefCalls = [];
 harness.companionBriefUnexpectedCalls = [];
 harness.companionBriefDismissCalls = [];
 
-/**
- * Every bridge method the page uses, with the value it answers. A method the
- * page calls that is not here is recorded and answered `{ ok: false }`, so the
- * run reports it by name.
- */
-function bridge(): Record<string, (...args: unknown[]) => Promise<unknown>> {
-  return {
-    vaultGetSnapshot: async () => ok(SNAPSHOT),
-    vaultListRecent: async () => [],
-    domainGetActive: async () => null,
+installMockBridge(
+  {
+    vaultGetSnapshot: () => ok(SNAPSHOT),
+    vaultListRecent: () => [],
+    domainGetActive: () => null,
     onVaultFileChanged: () => () => {},
-    decisionList: async () => ok([]),
-    logList: async () => ok([]),
-    pageList: async () => ok([]),
-    viewList: async () => ok([] as SavedView[]),
-    kitList: async () => ok([]),
-    deadlineGetDismissed: async () => ok(false),
-    deadlineMaybeNotify: async () => ok(null),
-    deadlineDismiss: async () => ok(true),
-    goalsApply: async () => ok({}),
-    pinsList: async () =>
-      ok({ pins: PINS, locked: false } satisfies PinBoardRead),
+    decisionList: () => ok([]),
+    logList: () => ok([]),
+    pageList: () => ok([]),
+    viewList: () => ok([] as SavedView[]),
+    kitList: () => ok([]),
+    deadlineGetDismissed: () => ok(null),
+    deadlineMaybeNotify: () => ok({ ok: true as const, notified: false, title: "", body: "" }),
+    deadlineDismiss: () => ok(true as const),
+    goalsApply: () => ok(SNAPSHOT),
+    pinsList: () => ok({ pins: PINS, locked: false } satisfies PinBoardRead),
     // The one read this rig is about: the card's own read of the brief.
-    briefGet: async () => (served ? ok(served) : { ok: false, error: "no brief read installed" }),
+    briefGet: () => (served ? ok(served) : fail("no brief read installed")),
     // The operator's one verb. The stub records the exact arguments and answers
     // with the driver-installed read, which is the real vault's post-dismissal
     // read — so "the item leaves and the others stay" is judged against the
     // server's own answer, not against the stub's bookkeeping.
-    briefDismiss: async (itemId: unknown, reason: unknown) => {
+    briefDismiss: (itemId, reason) => {
       harness.companionBriefDismissCalls!.push({
         itemId: String(itemId),
         reason: String(reason),
       });
       const answer = dismissAnswer ?? served;
-      return answer ? ok(answer) : { ok: false, error: "no brief read installed" };
+      return answer ? ok(answer) : fail("no brief read installed");
     },
-  };
-}
-
-const stubs = bridge();
-
-(window as unknown as { lifequest: object }).lifequest = new Proxy(stubs, {
-  get(target, prop) {
-    if (typeof prop !== "string") return undefined;
-    const found = target[prop];
-    if (found) {
-      return (...args: unknown[]) => {
-        harness.companionBriefCalls!.push(prop);
-        return found(...args);
-      };
-    }
-    return (..._args: unknown[]) => {
-      harness.companionBriefUnexpectedCalls!.push(prop);
-      return Promise.resolve({ ok: false, error: `unexpected bridge call: ${prop}` });
-    };
   },
-});
+  {
+    defaults: false,
+    onCall: (name) => harness.companionBriefCalls!.push(name),
+    onUnexpectedCall: (name) => harness.companionBriefUnexpectedCalls!.push(name),
+  },
+);
 
 /** Install the read the next mount will fetch. Installing a read also clears the
  * dismissal answer, so one scenario's post-dismissal read cannot leak into the

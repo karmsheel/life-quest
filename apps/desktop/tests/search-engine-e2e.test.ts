@@ -47,6 +47,7 @@ import {
   projectCreate,
   searchEntries,
   unlockDomain,
+  unsafeAdminDomainPaths,
   vaultPaths,
   writeDailyNote,
   insertRows,
@@ -312,7 +313,7 @@ describe("vault search index", () => {
       );
       assert.equal(lockedTask.ok, true, lockedTask.ok ? "" : lockedTask.error);
 
-      const metaPath = vaultPaths(root).domainJson("financial");
+      const metaPath = unsafeAdminDomainPaths(root, "financial").json;
       const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as {
         unlockedAt: string | null;
       };

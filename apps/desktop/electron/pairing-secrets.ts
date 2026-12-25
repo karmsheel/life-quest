@@ -81,11 +81,23 @@ export type InviteRecord = {
   usedAt: string | null;
 };
 
+export type RemoteAgentBearerRecord = {
+  bearer: string;
+  fingerprint: string;
+  agentId: string;
+};
+
 export type PairingVaultSecrets = {
   companionToken: string | null;
   /** fingerprint (12 hex) → SHA-256 hex of the bearer. Never the raw bearer. */
   bearers: Record<string, string>;
   invites: InviteRecord[];
+  /**
+   * Dedicated per-remote-agent bearers (keyed by `remote:<connectionId>:<profile>`)
+   * for auto-provisioned SSH reverse-tunnel agents. Lives in 0600 userData beside
+   * `companionToken`, never in the vault.
+   */
+  remoteBearers?: Record<string, RemoteAgentBearerRecord>;
 };
 
 export type PairingSecretsFile = {
@@ -120,7 +132,7 @@ function sha256Hex(value: string): string {
 }
 
 function emptyVaultSecrets(): PairingVaultSecrets {
-  return { companionToken: null, bearers: {}, invites: [] };
+  return { companionToken: null, bearers: {}, invites: [], remoteBearers: {} };
 }
 
 function normalizeVault(raw: unknown): PairingVaultSecrets {
@@ -129,6 +141,26 @@ function normalizeVault(raw: unknown): PairingVaultSecrets {
   if (v.bearers && typeof v.bearers === "object") {
     for (const [key, value] of Object.entries(v.bearers)) {
       if (typeof value === "string") bearers[key] = value;
+    }
+  }
+  const remoteBearers: Record<string, RemoteAgentBearerRecord> = {};
+  if (v.remoteBearers && typeof v.remoteBearers === "object") {
+    for (const [ref, entry] of Object.entries(v.remoteBearers)) {
+      if (!entry || typeof entry !== "object") continue;
+      const row = entry as Partial<RemoteAgentBearerRecord>;
+      if (
+        typeof row.bearer === "string" &&
+        row.bearer &&
+        typeof row.fingerprint === "string" &&
+        row.fingerprint &&
+        typeof row.agentId === "string"
+      ) {
+        remoteBearers[ref] = {
+          bearer: row.bearer,
+          fingerprint: row.fingerprint,
+          agentId: row.agentId,
+        };
+      }
     }
   }
   const invites: InviteRecord[] = Array.isArray(v.invites)
@@ -148,6 +180,7 @@ function normalizeVault(raw: unknown): PairingVaultSecrets {
     companionToken: typeof v.companionToken === "string" ? v.companionToken : null,
     bearers,
     invites,
+    remoteBearers,
   };
 }
 
@@ -437,4 +470,80 @@ export async function takeInvite(
   } catch {
     return false;
   }
+}
+
+// ── remote agent scoped bearers ──────────────────────────────────────────────
+
+/**
+ * Mint (or return existing) dedicated bearer for a remote Hermes agent ref
+ * (`remote:<connectionId>:<profile>`) on this vault. Also records its SHA-256
+ * hash in `bearers[fingerprint]` so the Invite MCP door recognizes it directly.
+ */
+export async function ensureRemoteAgentBearer(
+  secretsDir: string,
+  vaultId: string,
+  profileRef: string,
+): Promise<RemoteAgentBearerRecord> {
+  return withSecretsLock(secretsDir, vaultId, async (s) => {
+    const map = (s.vault.remoteBearers ??= {});
+    const existing = map[profileRef];
+    if (existing && s.vault.bearers[existing.fingerprint] === sha256Hex(existing.bearer)) {
+      return existing;
+    }
+    const bearer = randomBytes(32).toString("base64url");
+    const fingerprint = sha256Hex(bearer).slice(0, 12);
+    s.rememberBearer(fingerprint, bearer);
+    const record: RemoteAgentBearerRecord = {
+      bearer,
+      fingerprint,
+      agentId: existing?.agentId ?? "",
+    };
+    map[profileRef] = record;
+    return record;
+  });
+}
+
+/** Attach the created ConnectedAgent row id to a stored remote bearer record. */
+export async function bindRemoteAgentId(
+  secretsDir: string,
+  vaultId: string,
+  profileRef: string,
+  agentId: string,
+): Promise<void> {
+  await withSecretsLock(secretsDir, vaultId, async (s) => {
+    const entry = s.vault.remoteBearers?.[profileRef];
+    if (entry) entry.agentId = agentId;
+  });
+}
+
+/** Read a remote agent's stored bearer record for this vault, or null. */
+export async function getRemoteAgentBearer(
+  secretsDir: string,
+  vaultId: string,
+  profileRef: string,
+): Promise<RemoteAgentBearerRecord | null> {
+  try {
+    const vault = await peekSecrets(secretsDir, vaultId);
+    return vault.remoteBearers?.[profileRef] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Forget the stored raw bearer for a removed remote agent while keeping its
+ * hash in `bearers[fingerprint]` so a revoked key cannot re-introduce itself.
+ */
+export async function dropRemoteAgentBearer(
+  secretsDir: string,
+  vaultId: string,
+  profileRef: string,
+): Promise<RemoteAgentBearerRecord | null> {
+  return withSecretsLock(secretsDir, vaultId, async (s) => {
+    const map = s.vault.remoteBearers;
+    if (!map || !map[profileRef]) return null;
+    const removed = map[profileRef]!;
+    delete map[profileRef];
+    return removed;
+  });
 }

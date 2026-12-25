@@ -4,9 +4,8 @@ import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { calendarDateFromParts } from "./calendar-date.ts";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
 import { deleteRow, getRow, listRows, upsertRow } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { readRegistry } from "./domain-databases.ts";
 import { listInstalledKits } from "./finance-kit.ts";
 import { sanitisePayee } from "./payee.ts";
@@ -352,17 +351,19 @@ async function ensureUncategorized(
   return id;
 }
 
-function captureThreadPath(root: string): string {
-  const paths = vaultPaths(root);
-  const dir = paths.domainDataDir(FINANCE_DOMAIN_SLUG);
-  return path.join(dir, "capture-threads.json");
+async function captureThreadPath(root: string): Promise<string | null> {
+  const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!area.ok) return null;
+  return path.join(area.value.paths.dataDir, "capture-threads.json");
 }
 
 async function readCaptureThreads(
   root: string,
 ): Promise<Record<string, string>> {
   try {
-    const raw = await fs.readFile(captureThreadPath(root), "utf8");
+    const p = await captureThreadPath(root);
+    if (!p) return {};
+    const raw = await fs.readFile(p, "utf8");
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object") return parsed as Record<string, string>;
     return {};
@@ -375,7 +376,8 @@ async function writeCaptureThreads(
   root: string,
   threads: Record<string, string>,
 ): Promise<void> {
-  const p = captureThreadPath(root);
+  const p = await captureThreadPath(root);
+  if (!p) return;
   await fs.mkdir(path.dirname(p), { recursive: true });
   await atomicWriteFile(p, JSON.stringify(threads, null, 2) + "\n");
 }
@@ -454,11 +456,10 @@ export async function captureUtterance(
   }
 
   // Check kit installed + domain live
-  const paths = vaultPaths(root);
+  const finArea = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!finArea.ok) return finArea;
   try {
-    const registry = await readRegistry(
-      paths.domainRegistry(FINANCE_DOMAIN_SLUG),
-    );
+    const registry = await readRegistry(finArea.value.paths.registry);
     if (!registry.installedKits.includes(FINANCE_KIT_ID)) {
       return { ok: false, error: "Install the Finance kit first" };
     }
@@ -705,11 +706,10 @@ export async function correctCapture(
   const { text, today, threadId, actor } = input;
 
   // Check kit installed
-  const paths = vaultPaths(root);
+  const finArea = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!finArea.ok) return finArea;
   try {
-    const registry = await readRegistry(
-      paths.domainRegistry(FINANCE_DOMAIN_SLUG),
-    );
+    const registry = await readRegistry(finArea.value.paths.registry);
     if (!registry.installedKits.includes(FINANCE_KIT_ID)) {
       return { ok: false, error: "Install the Finance kit first" };
     }

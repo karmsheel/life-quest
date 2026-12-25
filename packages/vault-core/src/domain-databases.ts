@@ -26,7 +26,7 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
-import { isDomainLive, liveAreaSlugs, requireLiveArea } from "./area-fence.ts";
+import { isDomainLive, liveAreaSlugs, openLiveDomain, requireLiveArea } from "./area-fence.ts";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { sanitisePayee, type PayeeLintIssue } from "./payee.ts";
 
@@ -188,16 +188,15 @@ function closeEntry(entry: DomainSqliteEntry): void {
  * replaces `domain.sqlite` under an open connection would keep writing into the
  * unlinked inode. Both are why this is called *before* the destructive step.
  */
+function sqlitePoolKey(root: string, slug: string): string {
+  return `${path.resolve(root)}\u0000${slug}`;
+}
+
 export function closeDomainSqlite(root: string, slug: string): void {
-  let sqlitePath: string;
-  try {
-    sqlitePath = vaultPaths(root).domainSqlite(slug);
-  } catch {
-    return; // An unparseable slug names no book this pool could hold.
-  }
-  const entry = domainSqlites.get(sqlitePath);
+  const key = sqlitePoolKey(root, slug);
+  const entry = domainSqlites.get(key);
   if (!entry) return;
-  domainSqlites.delete(sqlitePath);
+  domainSqlites.delete(key);
   closeEntry(entry);
 }
 
@@ -223,8 +222,11 @@ export function closeAllDomainSqlites(): void {
  * millisecond of write lock into an immediate SQLITE_BUSY.
  */
 export async function openDomainSqlite(root: string, slug: string): Promise<DatabaseSync> {
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
-  const cached = domainSqlites.get(sqlitePath);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  const sqlitePath = area.value.paths.sqlite;
+  const key = sqlitePoolKey(root, slug);
+  const cached = domainSqlites.get(key);
   if (cached?.readWrite) return cached.readWrite;
   await assertPhysicalContainment(root, sqlitePath, "write");
   await assertNoSymlinkLeaf(sqlitePath);
@@ -233,7 +235,7 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
   // synchronously before the create: otherwise both would open a handle and
   // the later `set` would drop the first from the pool, leaking its file lock
   // on Windows (`EBUSY` on restore/delete).
-  const current = domainSqlites.get(sqlitePath);
+  const current = domainSqlites.get(key);
   if (current?.readWrite) return current.readWrite;
   const db = new DatabaseSync(sqlitePath);
   db.exec("PRAGMA journal_mode=WAL;");
@@ -247,7 +249,7 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
     cells TEXT NOT NULL,
     PRIMARY KEY (database_id, id)
   );`);
-  domainSqlites.set(sqlitePath, { ...(current ?? cached ?? { readOnly: null }), readWrite: db });
+  domainSqlites.set(key, { ...(current ?? cached ?? { readOnly: null }), readWrite: db });
   return db;
 }
 
@@ -263,8 +265,11 @@ export async function openDomainSqliteReadOnly(
   root: string,
   slug: string,
 ): Promise<DatabaseSync | null> {
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
-  const cached = domainSqlites.get(sqlitePath);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return null;
+  const sqlitePath = area.value.paths.sqlite;
+  const key = sqlitePoolKey(root, slug);
+  const cached = domainSqlites.get(key);
   if (cached?.readOnly) return cached.readOnly;
   await assertPhysicalContainment(root, sqlitePath, "read");
   await assertNoSymlinkLeaf(sqlitePath);
@@ -275,11 +280,11 @@ export async function openDomainSqliteReadOnly(
   }
   // Re-read after the awaits: a concurrent cold reader may have pooled a handle
   // while this one waited (same race as `openDomainSqlite`).
-  const current = domainSqlites.get(sqlitePath);
+  const current = domainSqlites.get(key);
   if (current?.readOnly) return current.readOnly;
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   db.exec("PRAGMA busy_timeout=5000;");
-  domainSqlites.set(sqlitePath, { ...(current ?? cached ?? { readWrite: null }), readOnly: db });
+  domainSqlites.set(key, { ...(current ?? cached ?? { readWrite: null }), readOnly: db });
   return db;
 }
 
@@ -336,14 +341,14 @@ export async function createDatabase(
   try {
     const name = input.name?.trim();
     if (!name) return { ok: false, error: "Database name is required" };
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const dataDir = paths.domainDataDir(slug);
+    const dataDir = area.value.paths.dataDir;
     await assertPhysicalContainment(root, dataDir, "write");
     await fs.mkdir(dataDir, { recursive: true });
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     const now = new Date().toISOString();
     const dbMeta: DatabaseMeta = {
@@ -371,7 +376,7 @@ export async function createDatabase(
     await openDomainSqlite(root, slug);
 
     // Cache dir
-    await fs.mkdir(paths.cacheDir, { recursive: true });
+    await fs.mkdir(vaultPaths(root).cacheDir, { recursive: true });
 
     // Gitignore
     await ensureVaultDatabaseGitignore(root);
@@ -431,14 +436,15 @@ export async function listDatabases(
       const live = await requireLiveArea(root, domainSlug);
       if (!live.ok) return live;
     }
-    const paths = vaultPaths(root);
     const entries: DatabaseListEntry[] = [];
 
     const slugs: string[] =
       domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
     for (const slug of slugs) {
-      const registryPath = paths.domainRegistry(slug);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) continue;
+      const registryPath = area.value.paths.registry;
       const registry = await readRegistry(registryPath);
       const rowCounts = await countRowsByDatabase(root, slug);
       for (const db of registry.databases) {
@@ -462,10 +468,9 @@ export async function getDatabase(
   dbId: string,
 ): Promise<Result<DatabaseMeta>> {
   try {
-    const live = await requireLiveArea(root, slug);
-    if (!live.ok) return live;
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const registryPath = area.value.paths.registry;
     const registry = await readRegistry(registryPath);
     const db = registry.databases.find((d) => d.id === dbId);
     if (!db) return { ok: false, error: `Database not found: ${dbId}` };
@@ -492,14 +497,14 @@ export async function setDatabaseIcon(
   icon: string | null,
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (icon !== null && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(icon)) {
       return { ok: false, error: `Unknown database icon: ${String(icon)}` };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     return await withRegistryLock(registryPath, async () => {
       const registry = await readRegistry(registryPath);
       const db = registry.databases.find((d) => d.id === dbId);
@@ -527,7 +532,8 @@ export async function addDatabaseColumn(
   },
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     const nameCheck = validateColumnName(input.name);
@@ -546,8 +552,7 @@ export async function addDatabaseColumn(
       }
     }
 
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     // Same critical section as createDatabase, and the same re-read inside it.
     return await withRegistryLock(registryPath, async () => {
@@ -621,12 +626,12 @@ export async function updateDatabaseColumnOptions(
   options: string[],
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (!Array.isArray(options)) return { ok: false, error: "options must be an array" };
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     // Same read-modify-write cycle as addDatabaseColumn: re-read *inside* the
     // lock so a concurrent writer's column cannot be lost.
     return await withRegistryLock(registryPath, async () => {
@@ -738,7 +743,9 @@ export async function validateRowCells(
   cells: Record<string, unknown>,
 ): Promise<Result<true>> {
   try {
-    const registry = await readRegistry(vaultPaths(root).domainRegistry(slug));
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const registry = await readRegistry(area.value.paths.registry);
     const typed = validateCells(registry, dbId, slug, cells);
     if (!typed.ok) return typed;
     return checkFileCellsExist(root, registry, slug, dbId, cells);
@@ -901,11 +908,11 @@ export async function listRows(
   opts?: { limit?: number; offset?: number },
 ): Promise<Result<DatabaseRow[]>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     await assertPhysicalContainment(root, sqlitePath, "read");
     try {
       await fs.access(sqlitePath);
@@ -962,11 +969,11 @@ export async function countRows(
   dbId: string,
 ): Promise<Result<number>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     await assertPhysicalContainment(root, sqlitePath, "read");
     try {
       await fs.access(sqlitePath);
@@ -992,11 +999,11 @@ export async function getRow(
   rowId: string,
 ): Promise<Result<DatabaseRow>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     await assertPhysicalContainment(root, sqlitePath, "read");
     try {
       await fs.access(sqlitePath);
@@ -1279,12 +1286,12 @@ export async function updateRowCellsBulk(
   updates: Array<{ id: string; cells: Record<string, unknown> }>,
 ): Promise<Result<{ updated: number }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (updates.length === 0) return { ok: true, value: { updated: 0 } };
-    const paths = vaultPaths(root);
-    await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
+    await assertPhysicalContainment(root, area.value.paths.sqlite, "write");
     const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
@@ -1319,11 +1326,11 @@ export async function upsertRow(
   input: { id?: string; cells: Record<string, unknown> },
 ): Promise<Result<DatabaseRow>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     const registry = await readRegistry(registryPath);
 
@@ -1383,12 +1390,12 @@ export async function insertRows(
   rows: Array<{ id: string; cells: Record<string, unknown> }>,
 ): Promise<Result<{ ids: string[]; warnings?: string[] }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (rows.length < 1) return { ok: false, error: "rows must not be empty" };
-    const paths = vaultPaths(root);
-    const registry = await readRegistry(paths.domainRegistry(slug));
+    const registry = await readRegistry(area.value.paths.registry);
     const normalisedRows: Array<{ id: string; cells: Record<string, unknown>; normalised: FinancePayeeNormalisation }> = [];
     const warnings = new Set<string>();
     for (const row of rows) {
@@ -1482,18 +1489,18 @@ export async function insertMovedRows(
   }>,
 ): Promise<Result<{ inserted: number }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (sources.length === 0) return { ok: false, error: "sources must not be empty" };
     if (sources.some((source) => source.sourceDatabaseId === targetDbId)) {
       return { ok: false, error: "A database cannot be merged into itself" };
     }
-    const paths = vaultPaths(root);
     // Validate against the registry as it stands *after* the merge added its new
     // columns: a mapped cell that still does not fit the target is a schema the
     // operator never approved, so it is refused rather than stored.
-    const registry = await readRegistry(paths.domainRegistry(slug));
+    const registry = await readRegistry(area.value.paths.registry);
     for (const source of sources) {
       for (const row of source.rows) {
         if (typeof row.sourceRowId !== "string" || !row.sourceRowId.trim()) {
@@ -1506,7 +1513,7 @@ export async function insertMovedRows(
       }
     }
 
-    await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
+    await assertPhysicalContainment(root, area.value.paths.sqlite, "write");
     const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
@@ -1567,11 +1574,11 @@ export async function deleteRow(
   rowId: string,
 ): Promise<Result<{ id: string }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
+    await assertPhysicalContainment(root, area.value.paths.sqlite, "write");
     const sqlite = await openDomainSqlite(root, slug);
     {
       const info = sqlite
@@ -1609,11 +1616,11 @@ export async function deleteDatabase(
   actor?: Actor,
 ): Promise<Result<{ id: string; name: string; rowCount: number; columnCount: number }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     const removed = await withRegistryLock(registryPath, async () => {
       const registry = await readRegistry(registryPath);
       const index = registry.databases.findIndex((d) => d.id === dbId);
@@ -1626,7 +1633,7 @@ export async function deleteDatabase(
       // rows to delete, and this guard keeps the call from opening (and so
       // creating) a file for a database that was only ever a registry entry.
       let rowCount = 0;
-      const sqlitePath = paths.domainSqlite(slug);
+      const sqlitePath = area.value.paths.sqlite;
       await assertPhysicalContainment(root, sqlitePath, "write");
       let hasSqlite = true;
       try {
@@ -1776,7 +1783,9 @@ export async function readDatabaseFile(
     return { ok: false, error: `Unsupported file type: ${ext || "none"}` };
   }
   try {
-    const fullPath = vaultPaths(root).domainFile(slug, folder, name);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const fullPath = area.value.paths.file(folder, name);
     await assertPhysicalContainment(root, fullPath, "read");
     await assertNoSymlinkLeaf(fullPath);
     const bytes = await fs.readFile(fullPath);

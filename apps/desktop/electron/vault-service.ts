@@ -16,6 +16,7 @@ import {
   COMPANION_ACTOR,
   createDatabase,
   createDecision,
+  createFairRwLane,
   createManualDecision,
   createDomain,
   createIdealState,
@@ -73,9 +74,12 @@ import {
   listPinBoard,
   listRows,
   listSignals,
+  liveAreaSlugs,
   markConnectedAgent,
   markReviewDone,
+  openLiveDomain,
   openVault,
+  registerScopedConnectedAgent,
   normaliseFinancePayeeHistory,
   projectCreate,
   projectGet,
@@ -133,6 +137,8 @@ import {
   upsertRow,
   USER_ACTOR,
   vaultPaths,
+  withVaultRead as withSharedVaultRead,
+  withVaultWrite as withSharedVaultWrite,
   writeReview,
   writeReviewPage,
   // The cadence's standing review rules, and the snapshot pass that fills the
@@ -165,6 +171,7 @@ import {
   updateAutomation,
   applyMapCommand,
   installFinanceKit,
+  installMentorsKit,
   applyCareerCommand,
   readCareerBook,
   type CareerBook,
@@ -311,8 +318,12 @@ import {
 import { storedKeyRefusal } from "../shared/pi-endpoint.ts";
 import { isSafeSessionId } from "../shared/session-id.ts";
 import {
+  bindRemoteAgentId,
   dropInvite,
+  dropRemoteAgentBearer,
   ensureCompanionToken,
+  ensureRemoteAgentBearer,
+  getRemoteAgentBearer,
   listUnusedInvites,
   mintInvite,
 } from "./pairing-secrets.js";
@@ -362,108 +373,33 @@ let currentVaultId: string | null = null;
 let currentLens: string | null = null;
 
 /**
- * The vault's fair read/write lock.
+ * The vault service's lifecycle lane, layered over `@lifequest/vault-core`'s
+ * shared per-vault fair RW coordinator (`withVaultRead` / `withVaultWrite`).
  *
- * It used to be one lane: a single FIFO `queue` that every read AND every write
- * went through, ~163 call sites deep. That was correct and it was also the
- * biggest pause in the app: a board of cards asks for eight things at once, and
- * the eight answers were served strictly one at a time, behind whatever
- * background scan (`captureDoctrineBaseline`, `detectExternalDoctrineChanges`)
- * had just been queued. The renderer's own `Promise.all` bought it nothing.
+ *  - `serviceLane` orders vault open/switch transitions against active IPC
+ *    reads and writes while letting reads run concurrently;
+ *  - once inside `serviceLane`, operations on the open vault also enter that
+ *    vault root's shared fair RW lane, so IPC handlers, MCP tools
+ *    (`map-tools.ts`), and the phone door (`phone-door.ts`) all serialize
+ *    through one coordinator with FIFO read/write fairness.
  *
- * The rule now:
- *
- *  - **reads run together** — every read reachable from a burst starts at once,
- *    because two readers of the same JSON file cannot disagree with each other;
- *  - **writes never race** — one writer at a time, and it waits for every read
- *    already in flight to drain, exactly as the single queue did;
- *  - **the queue is FIFO across both** — a read queued behind a write starts
- *    after it, never before it. That is what keeps "a read always sees the
- *    write that was queued before it" true now that reads are concurrent, and it
- *    is also what stops a steady stream of reads from starving a write.
- *
- * `enqueue`/`withVault` are the WRITE lane, unchanged in meaning, because a
- * default that is wrong for a read is a stale answer and a default that is wrong
- * for a write is a corrupted vault: the safe default stays. Read-only work asks
- * for the read lane by name (`enqueueRead`/`withVaultRead`).
+ * `enqueue`/`withVault` stay the WRITE lane (the safe default); read-only work
+ * explicitly asks for `enqueueRead`/`withVaultRead`.
  */
-type VaultTicket = { kind: "read" | "write"; start: () => void };
-const vaultTickets: VaultTicket[] = [];
-let activeReads = 0;
-let writeRunning = false;
-let pumping = false;
+const serviceLane = createFairRwLane();
 
-/**
- * Start everything at the head of the queue that may start now.
- *
- * The head decides: a write waits for the readers and then runs alone; a read
- * starts, and so does the next ticket if that is a read too. `pumping` guards
- * re-entry, since settling a ticket calls back in here.
- */
-function pumpVaultQueue(): void {
-  if (pumping) return;
-  pumping = true;
-  try {
-    while (vaultTickets.length > 0) {
-      const head = vaultTickets[0]!;
-      if (head.kind === "write") {
-        if (writeRunning || activeReads > 0) return;
-        vaultTickets.shift();
-        writeRunning = true;
-        head.start();
-        return; // One writer: the rest of the queue waits for it.
-      }
-      // A read may share the lane with other reads, never with a write. Without
-      // this the loop would fall through from the write branch above and start
-      // this read while a writer is still running — the very race the lane split
-      // exists to prevent. The running writer's `settle` pumps the queue again.
-      if (writeRunning) return;
-      vaultTickets.shift();
-      activeReads += 1;
-      head.start();
-    }
-  } finally {
-    pumping = false;
-  }
-}
-
-function scheduleVault<T>(kind: "read" | "write", fn: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const settle = (): void => {
-      if (kind === "write") writeRunning = false;
-      else activeReads -= 1;
-      pumpVaultQueue();
-    };
-    vaultTickets.push({
-      kind,
-      start: () => {
-        // A task that throws has already changed what it changed; the queue
-        // moves on either way, because a rejected ticket is the caller's
-        // business and not a reason to wedge every later read.
-        fn().then(
-          (value) => {
-            settle();
-            resolve(value);
-          },
-          (error: unknown) => {
-            settle();
-            reject(error);
-          },
-        );
-      },
-    });
-    pumpVaultQueue();
-  });
-}
-
-/** The write lane: strictly serialized. */
+/** The write lane: strictly serialized across IPC, MCP, and phone doors. */
 function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  return scheduleVault("write", fn);
+  return serviceLane.write(() =>
+    currentRoot ? withSharedVaultWrite(currentRoot, fn) : fn(),
+  );
 }
 
-/** The read lane: concurrent with other reads, never with a write. */
+/** The read lane: concurrent with other reads, strictly ordered around writes. */
 function enqueueRead<T>(fn: () => Promise<T>): Promise<T> {
-  return scheduleVault("read", fn);
+  return serviceLane.read(() =>
+    currentRoot ? withSharedVaultRead(currentRoot, fn) : fn(),
+  );
 }
 
 function withVault<T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> {
@@ -688,13 +624,12 @@ async function captureDoctrineBaseline(root: string): Promise<void> {
   const next = new Map<string, DoctrineFingerprint>();
   const tracks: string[] = [];
   try {
-    const domainEntries = await fs.readdir(paths.domainsDir, {
-      withFileTypes: true,
-    });
-    for (const entry of domainEntries) {
-      if (!entry.isDirectory()) continue;
+    const liveSlugs = await liveAreaSlugs(root);
+    for (const slug of liveSlugs) {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) continue;
       for (const kind of DOCUMENT_KINDS) {
-        tracks.push(paths.documentMd(entry.name, kind));
+        tracks.push(area.value.paths.documentMd(kind));
       }
     }
   } catch {
@@ -1058,6 +993,87 @@ export async function connectedAgentsDropInvite(
       };
     }
     return { ok: true, value: { dropped: true } };
+  });
+}
+
+/**
+ * Mint (or reuse) a scoped Invite-door bearer and active read-only ConnectedAgent
+ * row for a remote Hermes agent added to the open vault. Runs on the vault queue
+ * so `.lifequest/connected-agents.json` is never written concurrently.
+ */
+export async function connectedAgentsProvisionRemote(input: {
+  profileRef: string;
+  displayName: string;
+  domainSlugs?: string[];
+}): Promise<Result<{ bearer: string; fingerprint: string; agent: ConnectedAgent }>> {
+  return enqueue(async () => {
+    if (!currentRoot || !currentVaultId) {
+      return noVaultError<{ bearer: string; fingerprint: string; agent: ConnectedAgent }>();
+    }
+    const secrets = pairingSecretsDir();
+    const record = await ensureRemoteAgentBearer(
+      secrets,
+      currentVaultId,
+      input.profileRef,
+    );
+    const registered = await registerScopedConnectedAgent(currentRoot, {
+      name: input.displayName,
+      fingerprint: record.fingerprint,
+      ...(input.domainSlugs ? { domainSlugs: input.domainSlugs } : {}),
+    });
+    if (!registered.ok) return registered;
+    await bindRemoteAgentId(
+      secrets,
+      currentVaultId,
+      input.profileRef,
+      registered.value.id,
+    );
+    noteDataChanged();
+    return {
+      ok: true,
+      value: {
+        bearer: record.bearer,
+        fingerprint: record.fingerprint,
+        agent: registered.value,
+      },
+    };
+  });
+}
+
+/** Look up the stored scoped bearer for a remote agent in the open vault, if any. */
+export async function connectedAgentsGetRemoteBearer(
+  profileRef: string,
+): Promise<string | null> {
+  if (!currentVaultId) return null;
+  const record = await getRemoteAgentBearer(
+    pairingSecretsDir(),
+    currentVaultId,
+    profileRef,
+  );
+  return record?.bearer ?? null;
+}
+
+/**
+ * Revoke and forget the scoped MCP grant for a remote Hermes agent that was
+ * removed from the open vault.
+ */
+export async function connectedAgentsRevokeRemote(
+  profileRef: string,
+): Promise<Result<true>> {
+  return enqueue(async () => {
+    if (!currentRoot || !currentVaultId) return { ok: true, value: true };
+    const dropped = await dropRemoteAgentBearer(
+      pairingSecretsDir(),
+      currentVaultId,
+      profileRef,
+    );
+    if (dropped?.agentId) {
+      await markConnectedAgent(currentRoot, dropped.agentId, "revoked").catch(
+        () => null,
+      );
+      noteDataChanged();
+    }
+    return { ok: true, value: true };
   });
 }
 
@@ -1812,6 +1828,10 @@ export async function documentMediaRead(
 // KAR-61 finance kit
 export async function kitInstallFinance(): Promise<Result<unknown>> {
   return withVault((root) => installFinanceKit(root, USER_ACTOR));
+}
+
+export async function kitInstallMentors(): Promise<Result<unknown>> {
+  return withVault((root) => installMentorsKit(root, USER_ACTOR));
 }
 
 export async function kitList(slug: string): Promise<Result<string[]>> {

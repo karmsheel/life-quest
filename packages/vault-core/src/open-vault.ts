@@ -8,7 +8,7 @@ import { ensureSeededAreas } from "./domains.ts";
 import { loadGoals } from "./goals.ts";
 import { readLog } from "./log.ts";
 import { legacyOnboardingRecord, readOnboardingProposal, readOnboardingRecord } from "./onboarding.ts";
-import { vaultPaths } from "./paths.ts";
+import { unsafeAdminDomainPaths, vaultPaths } from "./paths.ts";
 import { ensureMapOnOpen } from "./map/persist.ts";
 import { listPlanningIndex } from "./planning-stubs.ts";
 import { listReviewIndex, migrateLegacyReviews } from "./reviews.ts";
@@ -63,14 +63,14 @@ async function chunked<T, R>(
  * fixed multiple of a file read instead of one round of I/O.
  */
 async function loadDomain(rootPath: string, slug: string): Promise<DomainRecord> {
-  const paths = vaultPaths(rootPath);
-  const metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
+  const dp = unsafeAdminDomainPaths(rootPath, slug);
+  const metaRaw = await fs.readFile(dp.json, "utf8");
   const meta = JSON.parse(metaRaw) as DomainMeta;
   const documents = {} as Record<DocumentKind, DoctrineDocument>;
   const loaded = await Promise.all(
     DOCUMENT_KINDS.map(async (kind) => ({
       kind,
-      document: await readOrCreateDoctrineFile(paths.documentMd(slug, kind), kind),
+      document: await readOrCreateDoctrineFile(dp.documentMd(kind), kind),
     })),
   );
   for (const { kind, document } of loaded) documents[kind] = document;

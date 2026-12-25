@@ -252,6 +252,12 @@ type HarnessSummary = {
   icon: string;
   /** The Hermes profile this row is, when it is one agent rather than an engine. */
   profile?: string;
+  /** Present when this Hermes agent runs on a remote Hermes Desktop machine. */
+  remote?: {
+    connectionId: string;
+    label: string;
+    kind: "ssh" | "remote";
+  };
   /** Its Hermes Desktop face as a small PNG data URL; null/absent = draw the mark. */
   avatarDataUrl?: string | null;
   capabilities: HarnessTurnCapabilities;
@@ -306,8 +312,18 @@ export type VaultAgentBinding = {
  * on. A non-empty `usedBy` is the reuse warning: memory, skills and knowledge
  * would be shared with those vaults.
  */
+export type VaultAgentSource = {
+  kind: "local" | "ssh" | "remote";
+  connectionId: string;
+  label: string;
+  host?: string;
+  url?: string;
+};
+
 export type VaultAgentProfile = {
   name: string;
+  profileName?: string;
+  displayName?: string | null;
   path: string;
   isDefault: boolean;
   hasSoul: boolean;
@@ -317,6 +333,8 @@ export type VaultAgentProfile = {
   hasAvatar: boolean;
   /** That picture as a small PNG data URL, or null when it has none. */
   avatarDataUrl: string | null;
+  /** Where this profile lives (`local`, `ssh`, or `remote`). */
+  source?: VaultAgentSource;
 };
 
 /** Settings → Agents in this vault, in one read. */
@@ -325,12 +343,13 @@ export type VaultAgentsState = {
   binding: VaultAgentBinding;
   installedProfiles: VaultAgentProfile[];
   vaultOpen: boolean;
+  remoteConnectionErrors?: { connectionId: string; label: string; error: string }[];
 };
 
 /** Create a new agent for the vault, or reuse an installed one explicitly. */
 export type VaultAgentAddInput =
-  | { mode: "fresh"; name?: string }
-  | { mode: "existing"; profile: string };
+  | { mode: "fresh"; name?: string; domains?: string[] }
+  | { mode: "existing"; profile: string; domains?: string[] };
 
 /**
  * The open vault's agent changed: its binding was applied on vault open, or the
@@ -1367,6 +1386,7 @@ type LifequestApi = {
   >;
   // KAR-61 finance kit
   kitInstallFinance: () => Promise<Result<unknown>>;
+  kitInstallMentors: () => Promise<Result<unknown>>;
   kitList: (slug: string) => Promise<Result<unknown>>;
   kitFinanceSettings: () => Promise<Result<unknown>>;
   kitSetCaptureAccount: (accountRowId: string | null) => Promise<Result<unknown>>;

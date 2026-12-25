@@ -1,7 +1,6 @@
 import { app } from "electron";
-import fs from "node:fs/promises";
 import path from "node:path";
-import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
+import { createJsonStore } from "@lifequest/vault-core";
 import { todayLocalIso as localIsoDate } from "@lifequest/vault-core/pure";
 
 export type RecentEntry = {
@@ -131,10 +130,11 @@ function readVaultAgents(value: unknown): Record<string, VaultAgentPrefs> {
   return out;
 }
 
-export async function loadPrefs(): Promise<UserPrefs> {
-  try {
-    const raw = await fs.readFile(prefsPath(), "utf8");
-    const parsed = JSON.parse(raw) as Partial<UserPrefs>;
+const prefsStore = createJsonStore<UserPrefs>({
+  path: prefsPath,
+  fallback: emptyPrefs,
+  parse: (raw) => {
+    const parsed = raw as Partial<UserPrefs>;
     return {
       recent: Array.isArray(parsed.recent) ? parsed.recent : [],
       activeDomainByVaultId:
@@ -175,47 +175,15 @@ export async function loadPrefs(): Promise<UserPrefs> {
         ? { vaultAgentsMigrated: true }
         : {}),
     };
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-      return emptyPrefs();
-    }
-    throw e;
-  }
+  },
+});
+
+export function loadPrefs(): Promise<UserPrefs> {
+  return prefsStore.read();
 }
 
 /**
- * One chain per `recent.json`, the same rule `secrets.ts` keeps for its own
- * file.
- *
- * Every mutator below is a read-modify-write of the whole file: load the prefs,
- * change one field, write the rest back. Two that overlap — a vault open
- * recording itself as recent beside the lens it restores, or the companion
- * profile and its vault binding written one after the other — otherwise each
- * write a snapshot taken before the other's change, and the loser's field is
- * silently gone (a vault's Hermes agent binding, its saved lens, the harness
- * choice). The callers are spread across the vault queue, the harness registry
- * and the deadline checks, so the serialisation has to live here, at the file.
- *
- * Reads take no lock: the write publishes by atomic rename, so a reader sees
- * one whole snapshot, never half of an update.
- */
-function withPrefsLock<T>(work: () => Promise<T>): Promise<T> {
-  return withFileLock(fileLockKey(prefsPath()), work);
-}
-
-/**
- * Write the whole file, temp-and-rename, with the caller already holding the
- * lock. `atomicWriteFile` keeps the temp name unique and retries the rename
- * while Windows holds the target open.
- */
-async function writePrefs(prefs: UserPrefs): Promise<void> {
-  const file = prefsPath();
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await atomicWriteFile(file, `${JSON.stringify(prefs, null, 2)}\n`);
-}
-
-/**
- * Read, change, write back — all inside the chain.
+ * Read, change, write back — all inside `prefsStore`'s lock + atomic rename.
  *
  * `mutate` may await (the one-time adoption moves files before it records
  * itself), and the lock is held for the whole of it so the write that follows
@@ -224,11 +192,9 @@ async function writePrefs(prefs: UserPrefs): Promise<void> {
 export function updatePrefs(
   mutate: (prefs: UserPrefs) => void | Promise<void>,
 ): Promise<UserPrefs> {
-  return withPrefsLock(async () => {
-    const prefs = await loadPrefs();
+  return prefsStore.transact(async (prefs) => {
     await mutate(prefs);
-    await writePrefs(prefs);
-    return prefs;
+    return { next: prefs, result: prefs };
   });
 }
 

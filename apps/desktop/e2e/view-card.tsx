@@ -14,9 +14,10 @@
 import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { CSSProperties } from "react";
-import type { ComposedViewRunResult, SavedView } from "@lifequest/vault-core";
+import type { ComposedViewRunResult, DatabaseMeta, Result, SavedView } from "@lifequest/vault-core";
 import { ViewCard } from "@/components/ui/ViewCard";
 import { applyAppSkin } from "./apply-app-skin";
+import { fail, installMockBridge, ok } from "./mock-bridge";
 import "@/styles/global.css";
 
 // The app's own skin first: a harness on base tokens would paint a palette the
@@ -56,7 +57,7 @@ const WRAP: CSSProperties = {
 
 harness.viewCardCalls = [];
 
-const fixtures = (harness.viewCardFixtures = {});
+const fixtures: Record<string, Fixture> = (harness.viewCardFixtures = {});
 
 /**
  * The database schema the card reads. Since presentations became drawings the
@@ -64,7 +65,7 @@ const fixtures = (harness.viewCardFixtures = {});
  * an aggregate offers all four — but the card still reads the database, so the
  * fixture stays a real one rather than a stub.
  */
-const SCHEMA = {
+const SCHEMA: DatabaseMeta = {
   id: "finance:transactions",
   name: "Transactions",
   sotMode: "local-canonical-mirror",
@@ -82,10 +83,10 @@ harness.viewCardSchema = SCHEMA;
 
 // A fixture with `missing: true` models a view file the vault cannot open —
 // viewGet itself fails, which is the branch that copy exists for.
-function stubValue(key: string): unknown {
+function stubValue(key: string): Result<ComposedViewRunResult> {
   const f = fixtures[key];
-  if (!f) return { ok: false, error: "View not found" };
-  return f.run ?? { ok: false, error: "View not found" };
+  if (!f) return fail("View not found");
+  return f.run ?? fail("View not found");
 }
 
 /**
@@ -125,47 +126,43 @@ function applySaveToRun(key: string, spec: Record<string, unknown>): void {
   };
 }
 
-// Stub the bridge before render. Named calls throw on an unexpected method —
-// that is the point: an unexpected call should stop the run, not hide it.
-(window as unknown as { lifequest: object }).lifequest = {
-  viewGet: (slug: string, viewId: string) => {
-    harness.viewCardCalls!.push(`viewGet:${slug}:${viewId}`);
-    const f = fixtures[`${slug}::${viewId}`];
-    if (!f || f.missing) {
-      return Promise.resolve({ ok: false, error: `View not found: ${viewId}` });
-    }
-    return Promise.resolve({ ok: true, value: f.view });
+installMockBridge(
+  {
+    viewGet: (slug, viewId) => {
+      harness.viewCardCalls!.push(`viewGet:${slug}:${viewId}`);
+      const f = fixtures[`${slug}::${viewId}`];
+      if (!f || f.missing) return fail(`View not found: ${viewId}`);
+      return ok(f.view);
+    },
+    viewRunSaved: (slug, viewId) => {
+      harness.viewCardCalls!.push(`viewRunSaved:${slug}:${viewId}`);
+      return stubValue(`${slug}::${viewId}`);
+    },
+    dbGet: (slug, databaseId) => {
+      harness.viewCardCalls!.push(`dbGet:${slug}:${databaseId}`);
+      return ok(SCHEMA);
+    },
+    viewSave: (slug, spec, viewId) => {
+      harness.viewCardCalls!.push(`viewSave:${slug}:${viewId ?? ""}`);
+      const rawBlocks = Array.isArray(spec.blocks) ? spec.blocks : [];
+      console.log(
+        `viewCardSave:${JSON.stringify({
+          viewId,
+          blocks: rawBlocks.map((b) => {
+            const block = b as { id: string; presentation: string };
+            return [block.id, block.presentation];
+          }),
+        })}`,
+      );
+      const key = `${slug}::${viewId ?? ""}`;
+      applySaveToFixture(key, spec);
+      applySaveToRun(key, spec);
+      const updated = fixtures[key]?.view;
+      return updated ? ok(updated) : ok({ ...(spec as unknown as SavedView), id: viewId ?? "" });
+    },
   },
-  viewRunSaved: (slug: string, viewId: string) => {
-    harness.viewCardCalls!.push(`viewRunSaved:${slug}:${viewId}`);
-    return Promise.resolve(stubValue(`${slug}::${viewId}`));
-  },
-  // The card reads the database's own columns so it can offer only the switches
-  // that will actually validate.
-  dbGet: (slug: string, databaseId: string) => {
-    harness.viewCardCalls!.push(`dbGet:${slug}:${databaseId}`);
-    return Promise.resolve({ ok: true, value: SCHEMA });
-  },
-  // The one write path an operator's block switch takes: the app's own
-  // `view:save`, with the card's own id, so the file keeps its identity.
-  viewSave: (slug: string, spec: Record<string, unknown>, viewId?: string) => {
-    harness.viewCardCalls!.push(`viewSave:${slug}:${viewId ?? ""}`);
-    // The save channel: the driver reads this line instead of asking the page,
-    // so the claim survives a renderer that has stopped answering.
-    console.log(
-      `viewCardSave:${JSON.stringify({
-        viewId,
-        blocks: (spec.blocks ?? []).map((b) => {
-          const block = b as { id: string; presentation: string };
-          return [block.id, block.presentation];
-        }),
-      })}`,
-    );
-    applySaveToFixture(`${slug}::${viewId}`, spec);
-    applySaveToRun(`${slug}::${viewId}`, spec);
-    return Promise.resolve({ ok: true, value: { ...spec, id: viewId } });
-  },
-};
+  { defaults: false },
+);
 
 function Harness({
   domainSlug,
