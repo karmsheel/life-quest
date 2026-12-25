@@ -32,6 +32,7 @@ export {
   introduceConnectedAgent,
   listConnectedAgents,
   markConnectedAgent,
+  registerScopedConnectedAgent,
   removeConnectedAgent,
   removeDecision,
     updateConnectedAgent,

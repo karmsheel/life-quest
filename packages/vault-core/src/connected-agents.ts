@@ -400,6 +400,81 @@ async function filePairingDecision(
   return { ok: true, value: res.value.id };
 }
 
+/**
+ * Register a scoped active ConnectedAgent row when the operator explicitly
+ * adds a remote Hermes agent (e.g., via an SSH reverse tunnel) from the UI.
+ *
+ * Starts read-only with Schedule off (`access: "read"`, `schedule: false`) so
+ * write and schedule authority are always an explicit toggle on the roster row,
+ * and revoking that row immediately cuts off its bearer on the Invite door.
+ * If an active row with the same fingerprint already exists, it is returned
+ * untouched so operator-edited grants survive reconnects.
+ */
+export async function registerScopedConnectedAgent(
+  rootPath: string,
+  input: {
+    name: string;
+    fingerprint: string;
+    domainSlugs?: string[];
+  },
+): Promise<Result<ConnectedAgent>> {
+  try {
+    const name = input.name.trim();
+    if (!name) return { ok: false, error: "name is required" };
+    const fingerprint = input.fingerprint.trim();
+    if (!fingerprint) return { ok: false, error: "fingerprint is required" };
+
+    const data = await readConnectedAgents(rootPath);
+    const existing = data.agents.find((a) => a.fingerprint === fingerprint);
+    if (existing) {
+      if (existing.status === "active") {
+        return { ok: true, value: existing };
+      }
+      return {
+        ok: false,
+        error: `Connected agent ${existing.name} is ${existing.status}.`,
+      };
+    }
+
+    const domains = await listDomains(rootPath);
+    if (!domains.ok) return { ok: false, error: domains.error };
+    const liveSlugs = domains.value
+      .filter((d) => isLiveAreaMeta(d.meta))
+      .map((d) => d.slug);
+    const liveSet = new Set(liveSlugs);
+
+    let domainSlugs: string[];
+    if (Array.isArray(input.domainSlugs) && input.domainSlugs.length > 0) {
+      domainSlugs = [...new Set(input.domainSlugs.map((s) => s.trim()))].filter(
+        (slug) => liveSet.has(slug),
+      );
+    } else {
+      // "All areas" in the Add modal grants read-only access to every currently
+      // unlocked area; locked/archived areas stay excluded until explicitly granted.
+      domainSlugs = liveSlugs;
+    }
+
+    const nowIso = new Date().toISOString();
+    const agent: ConnectedAgent = {
+      id: randomUUID(),
+      name,
+      fingerprint,
+      status: "active",
+      access: "read",
+      domainSlugs,
+      schedule: false,
+      door: "invite",
+      createdAt: nowIso,
+      decidedAt: nowIso,
+    };
+    data.agents.push(agent);
+    await writeConnectedAgents(rootPath, data);
+    return { ok: true, value: agent };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 async function deletePairingDecision(rootPath: string, decisionId: string): Promise<void> {
   const paths = vaultPaths(rootPath);
   try {

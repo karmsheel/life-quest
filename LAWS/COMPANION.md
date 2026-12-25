@@ -37,3 +37,8 @@ A page taken out of context MUST follow the next page's own default when the ope
 The companion MUST be able to tell quoted material from the app's own instructions: a page, note or
 document handed to it as data MUST be neutralised before it is spliced in, so no line of it can write
 the markers it is quoted between, and whatever follows such a line stays inside the quote.
+
+A remote Hermes agent added from Hermes Desktop's saved connections MUST NEVER receive the vault's
+master companion token: an SSH remote agent MUST instead receive a dedicated, scoped Invite-door
+bearer over its reverse tunnel (starting read-only with Schedule off) that the operator can narrow
+or revoke in Agents.

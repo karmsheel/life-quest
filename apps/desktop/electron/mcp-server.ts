@@ -14,7 +14,13 @@ import {
   LOCAL_MCP_PORT,
   INVITE_MCP_PORT,
 } from "./pairing-door.ts";
+import {
+  registerInviteTunnelPort,
+  setActiveInviteDoor,
+} from "./invite-tunnel-registry.ts";
 import type { Result } from "@lifequest/vault-core";
+
+export { registerInviteTunnelPort };
 
 const MCP_HOST = "127.0.0.1";
 
@@ -141,6 +147,10 @@ export async function startMcp(
     invitePort: ports.invite,
     lens: () => currentLens(),
   });
+  setActiveInviteDoor(
+    doors.inviteError ? null : doors.invitePort,
+    doors.inviteError ? null : doors.registerInviteTunnelPort,
+  );
   openVaultId = vaultId;
   const value = getMcpDoors();
   // Neither door bound is a failure the caller should throw on: the vault is
@@ -152,6 +162,7 @@ export async function stopMcp(): Promise<void> {
   const current = doors;
   doors = null;
   openVaultId = null;
+  setActiveInviteDoor(null, null);
   if (current) await current.close();
 }
 

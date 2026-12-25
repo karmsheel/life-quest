@@ -116,6 +116,10 @@ function messageOf(error: unknown): string {
  * semantics live where they can be tested without a socket.
  */
 class GatewaySocket {
+  private readonly url: string;
+  private readonly subprotocols: string[];
+  private readonly onFrame: (frame: Record<string, unknown>) => void;
+  private readonly onClosed: (detail: string) => void;
   private socket: WebSocket | null = null;
   private nextId = 1;
   private readonly pending = new Map<number, PendingRpc>();
@@ -124,11 +128,16 @@ class GatewaySocket {
   private closed = false;
 
   constructor(
-    private readonly url: string,
-    private readonly subprotocols: string[],
-    private readonly onFrame: (frame: Record<string, unknown>) => void,
-    private readonly onClosed: (detail: string) => void,
-  ) {}
+    url: string,
+    subprotocols: string[],
+    onFrame: (frame: Record<string, unknown>) => void,
+    onClosed: (detail: string) => void,
+  ) {
+    this.url = url;
+    this.subprotocols = subprotocols;
+    this.onFrame = onFrame;
+    this.onClosed = onClosed;
+  }
 
   get isOpen(): boolean {
     return this.opened && !this.closed;
@@ -339,7 +348,20 @@ class GatewaySocket {
  * waiting on that session. A chat is resumed once per socket; a socket that
  * closes forgets its resumes, and the next turn dials again.
  */
+export type GatewayDialTarget = {
+  url: string;
+  subprotocols: string[];
+};
+
+export type GatewayContinuationOptions = {
+  /** Override how `/api/ws` is dialled (e.g. direct token-authenticated remote gateways). */
+  buildDial?: () => Promise<GatewayDialTarget>;
+};
+
 export class GatewayContinuation {
+  private readonly endpoint: GatewayEndpoint;
+  private readonly mintTicket: () => Promise<string>;
+  private readonly options: GatewayContinuationOptions;
   private socket: GatewaySocket | null = null;
   private connecting: Promise<void> | null = null;
   private readonly resumed = new Set<string>();
@@ -351,9 +373,14 @@ export class GatewayContinuation {
   private closed = false;
 
   constructor(
-    private readonly endpoint: GatewayEndpoint,
-    private readonly mintTicket: () => Promise<string>,
-  ) {}
+    endpoint: GatewayEndpoint,
+    mintTicket: () => Promise<string>,
+    options: GatewayContinuationOptions = {},
+  ) {
+    this.endpoint = endpoint;
+    this.mintTicket = mintTicket;
+    this.options = options;
+  }
 
   /** Connect if this transport has no live socket. */
   async connect(): Promise<void> {
@@ -367,12 +394,20 @@ export class GatewayContinuation {
   }
 
   private async dial(): Promise<void> {
-    const ticket = await this.mintTicket();
-    if (!ticket) throw new Error(NOT_AVAILABLE);
-    const url = `${this.endpoint.apiOrigin.replace(/^http/, "ws")}/api/ws`;
+    let target: GatewayDialTarget;
+    if (this.options.buildDial) {
+      target = await this.options.buildDial();
+    } else {
+      const ticket = await this.mintTicket();
+      if (!ticket) throw new Error(NOT_AVAILABLE);
+      target = {
+        url: `${this.endpoint.apiOrigin.replace(/^http/, "ws")}/api/ws`,
+        subprotocols: [WS_PROTOCOL, `${WS_TICKET_PREFIX}${ticket}`],
+      };
+    }
     const socket = new GatewaySocket(
-      url,
-      [WS_PROTOCOL, `${WS_TICKET_PREFIX}${ticket}`],
+      target.url,
+      target.subprotocols,
       (frame) => this.receive(frame),
       (detail) => this.socketClosed(detail),
     );
@@ -381,6 +416,47 @@ export class GatewayContinuation {
     this.socket = socket;
     this.resumed.clear();
     this.touchIdle();
+  }
+
+  /** Create a new stored session on the gateway for this profile. */
+  async createSession(title?: string): Promise<Record<string, unknown>> {
+    await this.connect();
+    const params: Record<string, unknown> = {
+      source: "desktop",
+      ...(title && title.trim() ? { title: title.trim() } : {}),
+    };
+    if (this.endpoint.profileName) params.profile = this.endpoint.profileName;
+    const reply = await this.socket!.request("session.create", params);
+    const sid =
+      typeof reply.session_id === "string"
+        ? reply.session_id
+        : typeof reply.id === "string"
+          ? reply.id
+          : "";
+    if (sid) this.resumed.add(sid);
+    this.touchIdle();
+    return reply;
+  }
+
+  /** Steer an active turn by run id on this socket. */
+  async steerRun(runId: string, text: string): Promise<boolean> {
+    const turn = this.turnsByRun.get(runId);
+    if (!turn) return false;
+    await this.connect();
+    await this.socket!.request("session.steer", {
+      session_id: turn.sessionId,
+      text,
+    });
+    return true;
+  }
+
+  /** Ask the gateway to reload MCP servers on this profile/session. */
+  async reloadMcp(sessionId?: string): Promise<void> {
+    await this.connect();
+    const params: Record<string, unknown> = {};
+    if (sessionId) params.session_id = sessionId;
+    if (this.endpoint.profileName) params.profile = this.endpoint.profileName;
+    await this.socket!.request("reload.mcp", params);
   }
 
   /**

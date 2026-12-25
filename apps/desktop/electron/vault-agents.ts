@@ -26,6 +26,21 @@ import {
   readHermesProfileAvatar,
 } from "./companion-profile.ts";
 import {
+  findHermesDesktopConnection,
+  loadHermesDesktopConnections,
+} from "./hermes-desktop-connections.ts";
+import {
+  discoverRemoteHermesProfiles,
+  provisionRemoteMcpServer,
+  removeRemoteMcpServer,
+  type RemoteDiscoveredProfile,
+} from "./hermes-remote-transport.ts";
+import {
+  isRemoteProfileRef,
+  isSafeHermesProfileRef,
+  parseHermesProfileRef,
+} from "../shared/hermes-profile-ref.ts";
+import {
   loadPrefs,
   setHarnessId,
   updatePrefs,
@@ -45,14 +60,28 @@ import {
 /** Which agent a vault runs on. `hermesProfile` is null while it has none. */
 export type VaultAgentBinding = VaultAgentPrefs;
 
+/** Where a discovered Hermes profile lives. */
+export type VaultAgentSource = {
+  kind: "local" | "ssh" | "remote";
+  connectionId: string;
+  label: string;
+  host?: string;
+  url?: string;
+};
+
 /**
  * One Hermes profile the operator could bind, with the vaults it already works on.
- * A profile is the agent itself — a name, a home on disk, and the face it has in
- * Hermes Desktop — so the roster can draw the agent the operator already knows by
- * sight rather than a letter.
+ * A profile is the agent itself — a name, a home on disk (or on a remote Hermes
+ * Desktop connection), and the face it has in Hermes Desktop — so the roster can
+ * draw the agent the operator already knows by sight rather than a letter.
  */
 export type VaultAgentProfile = {
+  /** Local profile slug (`coder`) or remote ref (`remote:<connectionId>:<profile>`). */
   name: string;
+  /** Bare profile slug on its host (`coder`, `default`). */
+  profileName?: string;
+  /** Human-readable display name reported by Hermes Desktop, if any. */
+  displayName?: string | null;
   path: string;
   isDefault: boolean;
   hasSoul: boolean;
@@ -69,6 +98,8 @@ export type VaultAgentProfile = {
    * Resized in the main process so the roster is not handed a 4 MB bitmap.
    */
   avatarDataUrl: string | null;
+  /** Absent or `kind: "local"` for profiles on this machine; `ssh`/`remote` for remote machines. */
+  source?: VaultAgentSource;
 };
 
 /** What Settings → Agents in this vault reads in one call. */
@@ -77,6 +108,8 @@ export type VaultAgentsState = {
   binding: VaultAgentBinding;
   installedProfiles: VaultAgentProfile[];
   vaultOpen: boolean;
+  /** Saved Hermes Desktop remote connections that could not be reached during the last scan. */
+  remoteConnectionErrors?: { connectionId: string; label: string; error: string }[];
 };
 
 /** "Create a new agent for this vault" or "use an existing agent". */
@@ -84,6 +117,8 @@ export type VaultAgentAddInput = {
   mode?: "fresh" | "existing";
   name?: string;
   profile?: string;
+  /** Areas chosen in the Add confirmation modal (used to scope auto-wired remote MCP grants). */
+  domains?: string[];
   /** Make the agent just added the one this vault answers with. */
   activate?: boolean;
   /** Replace the vault's active agent with this one (the older wording). */
@@ -119,7 +154,7 @@ export function hermesProfilesOf(
   const out: string[] = [];
   for (const name of candidates) {
     const trimmed = typeof name === "string" ? name.trim() : "";
-    if (!trimmed || !isSafeProfileName(trimmed) || out.includes(trimmed)) continue;
+    if (!trimmed || !isSafeHermesProfileRef(trimmed) || out.includes(trimmed)) continue;
     out.push(trimmed);
   }
   return out;
@@ -161,7 +196,7 @@ export function withActiveHermesProfile(
   profile: string,
 ): VaultAgentBinding {
   const name = typeof profile === "string" ? profile.trim() : "";
-  if (!name || !isSafeProfileName(name)) return binding;
+  if (!name || !isSafeHermesProfileRef(name)) return binding;
   const roster = hermesProfilesOf(binding);
   return bindingOf(
     binding.harness,
@@ -446,28 +481,56 @@ export async function addHermesAgentToVault(
     mode?: unknown;
     name?: unknown;
     profile?: unknown;
+    domains?: unknown;
     activate?: unknown;
     replace?: unknown;
   };
-  const installed = await listHermesProfiles(
-    hermesRoot(process.env, os.homedir()),
-  );
+  const root = hermesRoot(process.env, os.homedir());
+  const installed = await listHermesProfiles(root);
   const taken = new Set(installed.map((profile) => profile.name));
+  const requestedDomains = Array.isArray(request.domains)
+    ? request.domains.filter((slug): slug is string => typeof slug === "string" && slug.trim() !== "")
+    : undefined;
 
   let profile: string;
+  let sshRemoteProvision: {
+    connectionId: string;
+    connectionLabel: string;
+    remoteProfile: string;
+  } | null = null;
+
   if (request.mode === "existing") {
     const requested =
       typeof request.profile === "string" ? request.profile.trim() : "";
-    if (!isSafeProfileName(requested)) {
+    const parsed = parseHermesProfileRef(requested);
+    if (!parsed) {
       return { ok: false, error: `Not a usable profile name: "${requested}"` };
     }
-    if (!taken.has(requested)) {
-      return {
-        ok: false,
-        error: `No installed Hermes profile named "${requested}".`,
-      };
+    if (parsed.kind === "remote") {
+      const conn = await findHermesDesktopConnection(root, parsed.connectionId);
+      if (!conn) {
+        return {
+          ok: false,
+          error: `No saved Hermes Desktop connection named "${parsed.connectionId}".`,
+        };
+      }
+      profile = requested;
+      if (conn.kind === "ssh") {
+        sshRemoteProvision = {
+          connectionId: conn.id,
+          connectionLabel: conn.label,
+          remoteProfile: parsed.profile,
+        };
+      }
+    } else {
+      if (!taken.has(requested)) {
+        return {
+          ok: false,
+          error: `No installed Hermes profile named "${requested}".`,
+        };
+      }
+      profile = requested;
     }
-    profile = requested;
   } else if (request.mode === "fresh") {
     const requested =
       typeof request.name === "string" ? request.name.trim() : "";
@@ -499,6 +562,32 @@ export async function addHermesAgentToVault(
   const active = activate || !current.hermesProfile ? profile : current.hermesProfile;
   const binding = bindingOf(current.harness, listed, active);
   await setVaultAgentBinding(scope.id, binding);
+
+  // Remote SSH agents get an auto-wired, scoped read-only MCP grant on the
+  // Invite door (never the vault's master companion token). Best-effort wire
+  // onto the remote profile if the tunnel is already open; `companionEnsure`
+  // refreshes it whenever the agent connects.
+  if (sshRemoteProvision) {
+    try {
+      const vault = await import("./vault-service.ts");
+      const provisioned = await vault.connectedAgentsProvisionRemote({
+        profileRef: profile,
+        displayName: `${sshRemoteProvision.remoteProfile} (${sshRemoteProvision.connectionLabel})`,
+        ...(requestedDomains ? { domainSlugs: requestedDomains } : {}),
+      });
+      if (provisioned.ok) {
+        void provisionRemoteMcpServer(
+          root,
+          sshRemoteProvision.connectionId,
+          sshRemoteProvision.remoteProfile,
+          provisioned.value.bearer,
+        ).catch(() => undefined);
+      }
+    } catch {
+      // The agent is still added for chat; MCP wiring retries on connect.
+    }
+  }
+
   return { ok: true, value: binding };
 }
 
@@ -523,9 +612,26 @@ export async function removeHermesAgentFromVault(
   if (!scope) return { ok: false, error: "No vault is open" };
   const current = await getVaultAgentBinding(scope.id);
   const requested = typeof profileName === "string" ? profileName.trim() : "";
+  const root = hermesRoot(process.env, os.homedir());
+  const cleanupRemote = async (refs: string[]) => {
+    const remotes = refs.filter((ref) => isRemoteProfileRef(ref));
+    if (remotes.length === 0) return;
+    const vault = await import("./vault-service.ts");
+    for (const ref of remotes) {
+      await vault.connectedAgentsRevokeRemote(ref).catch(() => undefined);
+      const parsed = parseHermesProfileRef(ref);
+      if (parsed?.kind === "remote") {
+        await removeRemoteMcpServer(root, parsed.connectionId, parsed.profile).catch(
+          () => undefined,
+        );
+      }
+    }
+  };
   if (!requested) {
+    const prevRoster = hermesProfilesOf(current);
     const binding = cleanBinding();
     await setVaultAgentBinding(scope.id, binding);
+    await cleanupRemote(prevRoster);
     await applyVaultAgentBinding(scope);
     return { ok: true, value: binding };
   }
@@ -542,6 +648,7 @@ export async function removeHermesAgentFromVault(
   const harness: HarnessId = active ? current.harness : "pi";
   const binding = bindingOf(harness, remaining, active);
   await setVaultAgentBinding(scope.id, binding);
+  await cleanupRemote([requested]);
   if (wasAnswering) await applyVaultAgentBinding(scope);
   return { ok: true, value: binding };
 }
@@ -561,7 +668,7 @@ export async function setActiveHermesProfile(
   const scope = currentVaultScope();
   if (!scope) return { ok: false, error: "No vault is open" };
   const requested = typeof profileName === "string" ? profileName.trim() : "";
-  if (!isSafeProfileName(requested)) {
+  if (!isSafeHermesProfileRef(requested)) {
     return { ok: false, error: `Not a usable profile name: "${requested}"` };
   }
   const current = await getVaultAgentBinding(scope.id);
@@ -576,8 +683,13 @@ export async function setActiveHermesProfile(
   return { ok: true, value: binding };
 }
 
+/** Last remote discovery snapshot so Settings reads stay instant between explicit scans. */
+let cachedRemoteProfiles: RemoteDiscoveredProfile[] = [];
+let cachedRemoteErrors: { connectionId: string; label: string; error: string }[] = [];
+
 /**
- * Every installed profile, with the vaults each one already works on.
+ * Every installed local profile plus remote profiles discovered from Hermes
+ * Desktop's `gateway-connections.json`, with the vaults each one already works on.
  *
  * `usedBy` counts a vault that HOLDS the profile, not only one that is answering
  * with it: an agent sitting in a vault's roster still shares its memory, skills
@@ -585,48 +697,99 @@ export async function setActiveHermesProfile(
  */
 export async function listReusableProfiles(
   vaultId: string | null,
+  options: { probeRemote?: boolean } = {},
 ): Promise<VaultAgentProfile[]> {
-  const profiles = await listHermesProfiles(
-    hermesRoot(process.env, os.homedir()),
-  );
+  const root = hermesRoot(process.env, os.homedir());
+  const profiles = await listHermesProfiles(root);
+  if (options.probeRemote) {
+    try {
+      const remote = await discoverRemoteHermesProfiles(root);
+      cachedRemoteProfiles = remote.profiles;
+      cachedRemoteErrors = remote.connectionErrors;
+    } catch {
+      cachedRemoteProfiles = [];
+      cachedRemoteErrors = [];
+    }
+  } else {
+    // Drop cached rows whose connection was removed from Hermes Desktop.
+    const { connections } = await loadHermesDesktopConnections(root);
+    const liveIds = new Set(connections.map((c) => c.id));
+    cachedRemoteProfiles = cachedRemoteProfiles.filter((row) =>
+      liveIds.has(row.connectionId),
+    );
+    cachedRemoteErrors = cachedRemoteErrors.filter((row) =>
+      liveIds.has(row.connectionId),
+    );
+  }
   const prefs = await loadPrefs();
   const bindings = prefs.vaultAgents ?? {};
   const nameOf = (id: string) =>
     prefs.recent.find((entry) => entry.id === id)?.name ?? id;
+  const usedByOf = (ref: string) =>
+    Object.entries(bindings)
+      .filter(
+        ([id, binding]) =>
+          id !== vaultId && hermesProfilesOf(normalise(binding)).includes(ref),
+      )
+      .map(([id]) => ({ vaultId: id, vaultName: nameOf(id) }));
+
   const out: VaultAgentProfile[] = [];
   for (const profile of profiles) {
     out.push({
       name: profile.name,
+      profileName: profile.name,
       path: profile.path,
       isDefault: profile.isDefault,
       hasSoul: profile.hasSoul,
       hasConfig: profile.hasConfig,
       hasAvatar: profile.hasAvatar,
       avatarDataUrl: await hermesProfileAvatarDataUrl(profile.name),
-      usedBy: Object.entries(bindings)
-        .filter(
-          ([id, binding]) =>
-            id !== vaultId && hermesProfilesOf(normalise(binding)).includes(profile.name),
-        )
-        .map(([id]) => ({ vaultId: id, vaultName: nameOf(id) })),
+      usedBy: usedByOf(profile.name),
+      source: {
+        kind: "local",
+        connectionId: "local",
+        label: "This device",
+      },
+    });
+  }
+  for (const remote of cachedRemoteProfiles) {
+    out.push({
+      name: remote.ref,
+      profileName: remote.profile,
+      displayName: remote.displayName,
+      path: remote.host ? `ssh://${remote.host}/${remote.profile}` : (remote.url ?? remote.ref),
+      isDefault: remote.isDefault,
+      hasSoul: remote.hasSoul,
+      hasConfig: remote.hasConfig,
+      hasAvatar: remote.hasAvatar,
+      avatarDataUrl: null,
+      usedBy: usedByOf(remote.ref),
+      source: {
+        kind: remote.connectionKind,
+        connectionId: remote.connectionId,
+        label: remote.connectionLabel,
+        ...(remote.host ? { host: remote.host } : {}),
+        ...(remote.url ? { url: remote.url } : {}),
+      },
     });
   }
   return out;
 }
 
 /**
- * Every Hermes agent this machine has, as the "add an agent" picker reads it.
- *
- * The same list `vaultAgentsState` carries, answered on its own so a picker can
- * be filled without a vault open (the setup screen) or without re-reading the
- * binding. `usedBy` excludes the open vault: the profile it already holds is not
- * a reuse warning against itself.
+ * Every Hermes agent this machine has — plus every remote profile reachable
+ * through Hermes Desktop's saved connections — as the "add an agent" picker reads it.
  */
 export async function discoverHermesProfiles(): Promise<
   Result<VaultAgentProfile[]>
 > {
   try {
-    return { ok: true, value: await listReusableProfiles(currentVaultScope()?.id ?? null) };
+    return {
+      ok: true,
+      value: await listReusableProfiles(currentVaultScope()?.id ?? null, {
+        probeRemote: true,
+      }),
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -709,6 +872,9 @@ export async function vaultAgentsState(
       : await legacyBinding(activeHarness),
     installedProfiles: await listReusableProfiles(vaultId),
     vaultOpen: scope !== null,
+    ...(cachedRemoteErrors.length > 0
+      ? { remoteConnectionErrors: [...cachedRemoteErrors] }
+      : {}),
   };
 }
 
