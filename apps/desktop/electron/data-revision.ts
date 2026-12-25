@@ -137,6 +137,9 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "images:update",
   "images:delete",
   "images:boardSave",
+  // Define → Vision board: a generated picture lands in the Library and its
+  // image block changes the board.
+  "vision:generateImage",
   // Define → Ideal State: the operator's titled documents. Each create, update
   // or delete writes (or removes) a markdown file under notes/ideal-state/.
   "ideal-state:create",
@@ -233,6 +236,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "list_documents",
   "get_document",
   "get_doctrine_history",
+  "get_about_me_history",
   "list_daily_notes",
   "get_daily_note",
   "get_companion_brief",

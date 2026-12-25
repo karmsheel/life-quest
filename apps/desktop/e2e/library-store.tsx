@@ -150,7 +150,15 @@ const SNAPSHOT = {
   agents: [],
   decisions: [],
   log: [],
-  map: null,
+  map: {
+    dayTypes: [],
+    defaultWeek: { mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null },
+    years: [],
+    tasks: [],
+    recurring: [],
+    liveDays: [],
+    aboutMe: "Prefer calm mornings and deep focus blocks.",
+  },
   mapError: null,
   goals: [],
   goalsError: null,
@@ -181,7 +189,10 @@ const bridge: Record<string, unknown> = {
    */
   themesList: () => Promise.resolve(ok([])),
   themeGetState: () => Promise.resolve(ok({ keptFile: null })),
+  themeSyncLive: () => Promise.resolve(ok(true)),
   onThemesChanged: () => () => {},
+  sessionPendingDecisions: () =>
+    Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   receiptReady: () => Promise.resolve(ok(false)),
   sessionJournalRead: () => Promise.resolve(fail("no journal in this harness")),
   sessionJournalStatus: () => Promise.resolve(ok({ status: "ok" })),
@@ -297,6 +308,92 @@ const bridge: Record<string, unknown> = {
     harness.libraryStoreWrites?.push({ op: "delete", id });
     return Promise.resolve(ok({ id }));
   },
+
+  libraryList: () =>
+    Promise.resolve(
+      ok({
+        records: [
+          {
+            id: "note-1",
+            title: "Training Plan Notes",
+            bodyMarkdown: "Focus on progressive overload.",
+            domainSlugs: ["health"],
+            locked: false,
+            createdAt: "2026-10-01T10:00:00.000Z",
+            updatedAt: "2026-10-02T10:00:00.000Z",
+            deletedAt: null,
+          },
+        ],
+        skipped: 0,
+      }),
+    ),
+
+  idealStateList: () =>
+    Promise.resolve(
+      ok([
+        {
+          id: "ideal-1",
+          title: "Ideal Day",
+          bodyMarkdown: "Quiet morning walk.",
+          updatedAt: "2026-10-03T10:00:00.000Z",
+        },
+      ]),
+    ),
+
+  projectsList: () =>
+    Promise.resolve(
+      ok([
+        {
+          id: "proj-1",
+          title: "Half Marathon Prep",
+          domainSlug: "health",
+          updatedAt: "2026-10-04T10:00:00.000Z",
+        },
+      ]),
+    ),
+
+  dailyNoteList: () =>
+    Promise.resolve(
+      ok([
+        {
+          date: "2026-10-05",
+          excerpt: "Ran 8 km at sunrise and felt strong.",
+        },
+      ]),
+    ),
+
+  libraryConsolidateDryRun: () =>
+    Promise.resolve(
+      ok({
+        dryRun: true,
+        blocked: false,
+        startedAt: "2026-10-06T00:00:00.000Z",
+        finishedAt: "2026-10-06T00:00:00.000Z",
+        journalPath: ".lifequest/migrations/assets-v1.json",
+        stores: [],
+        totals: {
+          files: 0,
+          bytes: 0,
+          moved: 0,
+          deduped: 0,
+          resumed: 0,
+          referencesRewritten: 0,
+          warnings: 0,
+          missing: 0,
+          unparseable: 0,
+        },
+        duplicates: [],
+        brokenReferences: [],
+        refusals: [],
+        verified: { checked: 0, verified: 0, failed: [] },
+        warnings: [],
+        missing: [],
+        unparseable: [],
+      }),
+    ),
+
+  libraryConsolidate: () =>
+    Promise.resolve(fail("Nothing left to consolidate in harness")),
 };
 
 const stubbed = new Proxy(bridge, {

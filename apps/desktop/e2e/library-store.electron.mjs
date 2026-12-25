@@ -45,6 +45,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, BrowserWindow, nativeTheme } from "electron";
 import {
   addDatabaseColumn,
+  closeAllDomainSqlites,
   consolidateLibrary,
   createDatabase,
   createVault,
@@ -507,27 +508,36 @@ async function engineChecks(report) {
   await fsp.mkdir(path.join(badLink, "attachments", "chat"), { recursive: true });
   const outside = path.join(badLink, "..", `${path.basename(badLink)}-outside.png`);
   fs.writeFileSync(outside, png("outside"));
-  // A chat picture is where a symlink can actually be reached: the chat store's
-  // scan lists the folder, so a link planted among the operator's pictures is
-  // the shape the refusal has to catch.
-  fs.symlinkSync(outside, path.join(badLink, "attachments", "chat", "escape.png"));
-  const linkRun = await consolidateLibrary(badLink, { dryRun: false });
-  refused.symlink = {
-    ok: linkRun.ok,
-    error: linkRun.ok ? "" : linkRun.error,
-    assets: (await listAssets(badLink)).value?.length ?? -1,
-    journal: fs.existsSync(path.join(badLink, ".lifequest", "migrations", "assets-v1.json")),
-  };
-  check(
-    "a symlink that leaves the vault is refused by name",
-    !linkRun.ok && /escape\.png/.test(linkRun.error ?? "") && /leaves the vault|link/i.test(linkRun.error ?? ""),
-    `answer: ${JSON.stringify(refused.symlink)}`,
-  );
-  check(
-    "the symlink refusal wrote nothing",
-    refused.symlink.assets === 0 && refused.symlink.journal === false,
-    JSON.stringify(refused.symlink),
-  );
+  let symlinkCreated = false;
+  try {
+    // A chat picture is where a symlink can actually be reached: the chat store's
+    // scan lists the folder, so a link planted among the operator's pictures is
+    // the shape the refusal has to catch.
+    fs.symlinkSync(outside, path.join(badLink, "attachments", "chat", "escape.png"));
+    symlinkCreated = true;
+  } catch (e) {
+    if (process.platform !== "win32" || e?.code !== "EPERM") throw e;
+    refused.symlink = { skipped: "Windows EPERM (symlink privilege unavailable)" };
+  }
+  if (symlinkCreated) {
+    const linkRun = await consolidateLibrary(badLink, { dryRun: false });
+    refused.symlink = {
+      ok: linkRun.ok,
+      error: linkRun.ok ? "" : linkRun.error,
+      assets: (await listAssets(badLink)).value?.length ?? -1,
+      journal: fs.existsSync(path.join(badLink, ".lifequest", "migrations", "assets-v1.json")),
+    };
+    check(
+      "a symlink that leaves the vault is refused by name",
+      !linkRun.ok && /escape\.png/.test(linkRun.error ?? "") && /leaves the vault|link/i.test(linkRun.error ?? ""),
+      `answer: ${JSON.stringify(refused.symlink)}`,
+    );
+    check(
+      "the symlink refusal wrote nothing",
+      refused.symlink.assets === 0 && refused.symlink.journal === false,
+      JSON.stringify(refused.symlink),
+    );
+  }
 
   // A hash the store claims but cannot produce: the file in hand may be the last
   // copy, so the run refuses instead of merging into a row with no bytes.
@@ -727,8 +737,13 @@ async function interruptionCheck() {
     const bytes = await readAsset(root, asset.id);
     check(`resumed asset ${asset.name} is readable`, bytes.ok, `${asset.name}: ${bytes.ok ? "" : bytes.error}`);
   }
+  closeAllDomainSqlites();
   fs.rmSync(scriptPath, { force: true });
-  fs.rmSync(root, { recursive: true, force: true });
+  try {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    // Windows may briefly hold temp directory handles after child exit.
+  }
   return summary;
 }
 
@@ -898,11 +913,25 @@ async function pageChecks(root, assets) {
     cards: first.cards,
     seeded: first.seeded,
   };
+  // Unified Library adds 5 authored documents (About Me, 1 note, 1 ideal state,
+  // 1 project, 1 health Vision doctrine) + 1 Daily Journal entry on top of the
+  // migrated asset store.
+  const authoredDocCount = 5;
+  const journalCount = 1;
+  const expectedTotal = assets.length + authoredDocCount + journalCount;
   check("the page is the Library", first.route === "/library" && first.title === "Library", `route ${JSON.stringify(first.route)} title ${JSON.stringify(first.title)}`);
-  check("the count is the whole store", first.count === assets.length, `badge ${first.count} for ${assets.length} assets`);
-  check("every asset has a card", first.cards.length === assets.length, `${first.cards.length} cards for ${assets.length} assets`);
+  check("the count is the whole unified library", first.count === expectedTotal, `badge ${first.count} for ${expectedTotal} items`);
+  check("every unified item has a card", first.cards.length === expectedTotal, `${first.cards.length} cards for ${expectedTotal} items`);
 
-  const expectedCounts = { all: assets.length, image: 0, pdf: 0, document: 0, link: 0, other: 0 };
+  const expectedCounts = {
+    all: expectedTotal,
+    image: 0,
+    pdf: 0,
+    document: authoredDocCount,
+    journal: journalCount,
+    link: 0,
+    other: 0,
+  };
   for (const asset of assets) {
     if (asset.kind === "image") expectedCounts.image += 1;
     else if (asset.kind === "pdf") expectedCounts.pdf += 1;
@@ -918,9 +947,13 @@ async function pageChecks(root, assets) {
   const linkCard = first.cards.find((card) => card.kind === "link");
   const imageCard = first.cards.find((card) => card.kind === "image" && card.id !== missingAsset?.id);
   const missingCard = first.cards.find((card) => card.id === missingAsset?.id);
+  const aboutCard = first.cards.find((card) => card.id === "about-me");
+  const journalCard = first.cards.find((card) => card.kind === "journal");
   check("a link draws no bytes", Boolean(linkCard) && linkCard.filesize === null && Boolean(linkCard.link), `link card ${JSON.stringify(linkCard)}`);
   check("a picture decoded", Boolean(imageCard?.image?.width > 0), `picture card ${JSON.stringify(imageCard)}`);
   check("a missing file is drawn, not dropped", Boolean(missingCard), `no card for ${missingAsset?.id}: ${JSON.stringify(first.cards)}`);
+  check("About Me appears as a special document card", Boolean(aboutCard), `missing about-me card`);
+  check("Daily Journal entries appear in Library", Boolean(journalCard), `missing journal card`);
   check(
     "the missing card says so",
     /Missing from the vault/.test(missingCard?.waiting ?? ""),
@@ -928,6 +961,24 @@ async function pageChecks(root, assets) {
   );
   const shot = await capture(win, "library");
   checks.page.screenshot = shot;
+
+  // The Documents tab shows all authored docs + uploaded document files + subtype chips.
+  await js(clickSelector('[data-testid="library-tab-document"]'));
+  await waitFor(
+    win,
+    `document.querySelectorAll('[data-testid^="library-card-"]').length === ${expectedCounts.document} && Boolean(document.querySelector('[data-testid="library-doc-subtypes"]'))`,
+    "the Documents tab to show documents and sub-type chips",
+  );
+  const docShot = await capture(win, "documents");
+  checks.page.documentsScreenshot = docShot;
+
+  // The Daily Journal tab narrows to journal entries.
+  await js(clickSelector('[data-testid="library-tab-journal"]'));
+  await waitFor(
+    win,
+    `document.querySelectorAll('[data-testid^="library-card-"][data-kind="journal"]').length === ${journalCount}`,
+    "the Daily Journal tab to show journal entries",
+  );
 
   // The kind tab narrows the grid to that kind.
   await js(clickSelector('[data-testid="library-tab-pdf"]'));
@@ -940,10 +991,10 @@ async function pageChecks(root, assets) {
   checks.page.pdfTab = { cards: pdfTab.cards.length, tabs: pdfTab.tabs };
   check("the PDFs tab narrows the grid", pdfTab.cards.length === expectedCounts.pdf, `${pdfTab.cards.length} cards`);
   await js(clickSelector('[data-testid="library-tab-all"]'));
-  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === ${assets.length}`, "the All tab to restore the grid");
+  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === ${expectedTotal}`, "the All tab to restore the grid");
 
-  // The area filter narrows it to one area's files.
-  const areaCount = assets.filter((asset) => asset.areaSlugs.includes(SLUG)).length;
+  // The area filter narrows it to one area's files + authored docs (note, project, vision doctrine = 3).
+  const areaCount = assets.filter((asset) => asset.areaSlugs.includes(SLUG)).length + 3;
   await js(setSelect('[data-testid="library-area-filter"]', SLUG));
   await waitFor(
     win,
@@ -958,7 +1009,7 @@ async function pageChecks(root, assets) {
   checks.page.areaScreenshot = areaShot;
 
   await js(setSelect('[data-testid="library-area-filter"]', "all"));
-  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === ${assets.length}`, "the area filter to clear");
+  await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === ${expectedTotal}`, "the area filter to clear");
 
   const final = await sample();
   checks.page.final = {
@@ -973,7 +1024,7 @@ async function pageChecks(root, assets) {
   check("the grid is on screen", final.grid === true, "the page drew no grid");
 
   win.destroy();
-  return { shots: [shot, areaShot].map((frame) => frame.file), frames: [shot, areaShot] };
+  return { shots: [shot, docShot, areaShot].map((frame) => frame.file), frames: [shot, docShot, areaShot] };
 }
 
 const clickSelector = (selector) => `(() => {
@@ -1017,7 +1068,14 @@ async function main() {
   } else if (main1) {
     report.checks.page = { skipped: `no dev server answered ${url}` };
   }
-  if (main1) fs.rmSync(main1.root, { recursive: true, force: true });
+  closeAllDomainSqlites();
+  if (main1) {
+    try {
+      fs.rmSync(main1.root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch {
+      // Ignore transient Windows temp-dir cleanup lock.
+    }
+  }
 
   report.pass = failures.length === 0;
   report.generatedAt = new Date().toISOString();

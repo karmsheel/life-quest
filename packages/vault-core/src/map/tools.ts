@@ -442,11 +442,21 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "set_about_me",
-    description: "Set the About me note",
+    description:
+      "Update the agent-owned About Me context document (.lifequest/about.md). Use this to keep operator context current over time; pass an optional note explaining what changed for its evolution history.",
     parameters: {
       type: "object",
-      properties: { text: STRING },
+      properties: { text: STRING, note: STRING },
       required: ["text"],
+    },
+  },
+  {
+    name: "get_about_me_history",
+    description:
+      "Read the append-only evolution history of the About Me context document, newest first.",
+    parameters: {
+      type: "object",
+      properties: {},
     },
   },
   {
@@ -706,7 +716,11 @@ export function commandForTool(
       command = { type: "completeRecurring", id: args.id as string };
       break;
     case "set_about_me":
-      command = { type: "setAboutMe", text: args.text as string };
+      command = {
+        type: "setAboutMe",
+        text: args.text as string,
+        note: args.note as string | undefined,
+      };
       break;
     default:
       command = null;

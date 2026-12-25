@@ -86,18 +86,10 @@ describe("daily journal companion, library rail reorg, and focus mode link", () 
       `clicking ${report.prevYear} pill should switch calendar month (got ${report.afterYearJump})`,
     );
 
-    // 4. Library rail section contains Documents, Daily Journal, and About Me; only Daily Journal is active.
-    assert.equal(pageSample.libraryOpen, "true", "Library section opens on Daily Journal route");
-    assert.deepEqual(
-      pageSample.libSubpages.map((p: { id: string }) => p.id),
-      ["documents", "daily-journal", "about-me"],
-    );
-    const activeSubs = pageSample.libSubpages.filter((p: { active: boolean }) => p.active);
-    assert.deepEqual(
-      activeSubs.map((p: { id: string }) => p.id),
-      ["daily-journal"],
-      "only Daily Journal should be lit active under Library",
-    );
+    // 4. Library is a flat rail row (no nested sub-pages) and stays active on Daily Journal.
+    assert.equal(pageSample.libraryFlat, true, "Library rail item has no nested group");
+    assert.deepEqual(pageSample.libSubpages, [], "no nested sub-pages under Library");
+    assert.equal(pageSample.libraryActive, true, "Library stays lit active on Daily Journal route");
 
     // 5. Narrow window: the companion becomes a horizontal strip ABOVE the editor.
     const narrow = report.narrowSample;

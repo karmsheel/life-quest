@@ -12,7 +12,7 @@ import {
   Focus,
   Sparkles,
 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
@@ -384,6 +384,9 @@ export default function DailyNotePage({
     <div className="daily-note">
       <div className="daily-note__layout">
         <header className="daily-note__header">
+          <p className="library-backlink">
+            <Link to="/library">← Back to Library</Link>
+          </p>
           <div className="daily-note__title-row">
             <WingEyebrow page="Daily Journal" />
             <div className="daily-note__actions">

@@ -15,7 +15,7 @@
  * can answer about the picture and prose the operator is looking at.
  */
 import type { MapToolDef } from "./map/tools.ts";
-import type { Actor, VisionBoardBlock } from "./types.ts";
+import { BASE_AREA_SLUG, type Actor, type VisionBoardBlock } from "./types.ts";
 import { getAssetBoard, listAssets } from "./assets.ts";
 import { getIdealState, listIdealStates } from "./ideal-state.ts";
 
@@ -24,11 +24,19 @@ export const DEFINE_TOOL_DEFS: MapToolDef[] = [
     name: "get_vision_board",
     description:
       "Read the operator's Vision board: the Define wing's document of heading, text, bullet and picture " +
-      "blocks, with its last-saved timestamp. Each picture block is enriched with `imageName` and " +
-      "`imageCaption` from the vault's asset store (`null` when the picture is missing).",
+      "blocks, with its layout (\"canvas\" or \"document\"), each block's tile span, and its last-saved timestamp. " +
+      "Omit domainSlug (or pass \"life\") for the overall Life Vision board, or pass a live area slug for that " +
+      "area's own Vision board. Each picture block is enriched with `imageName` and `imageCaption` from the " +
+      "vault's asset store (`null` when the picture is missing).",
     parameters: {
       type: "object",
-      properties: {},
+      properties: {
+        domainSlug: {
+          type: "string",
+          description:
+            "Omit or pass \"life\" for the overall Life Vision board, or a live area slug (e.g. \"health\") for that area's Vision board.",
+        },
+      },
     },
   },
   {
@@ -81,8 +89,25 @@ export async function executeDefineTool(
 ): Promise<DefineToolResult> {
   switch (name) {
     case "get_vision_board": {
-      const board = await getAssetBoard(root);
-      if (!board.ok) return invalid(board.error);
+      const rawDomainSlug = args.domainSlug;
+      if (
+        rawDomainSlug !== undefined &&
+        rawDomainSlug !== null &&
+        typeof rawDomainSlug !== "string"
+      ) {
+        return invalid("domainSlug must be a string");
+      }
+      const trimmedSlug = typeof rawDomainSlug === "string" ? rawDomainSlug.trim() : "";
+      const normalizedSlug =
+        !trimmedSlug || trimmedSlug === BASE_AREA_SLUG ? null : trimmedSlug;
+      const board = await getAssetBoard(root, normalizedSlug);
+      if (!board.ok) {
+        const notFound =
+          normalizedSlug !== null &&
+          (board.error.startsWith("Domain not found") ||
+            board.error.startsWith("Invalid domain slug"));
+        return { error: { code: notFound ? "NOT_FOUND" : "MALFORMED", message: board.error } };
+      }
       const images = await listAssets(root, { kind: "image" });
       if (!images.ok) return invalid(images.error);
       const imagesById = new Map(
@@ -99,7 +124,12 @@ export async function executeDefineTool(
           };
         },
       );
-      return { blocks, updatedAt: board.value.updatedAt };
+      return {
+        domainSlug: normalizedSlug,
+        layout: board.value.layout ?? "canvas",
+        blocks,
+        updatedAt: board.value.updatedAt,
+      };
     }
 
     case "list_ideal_states": {

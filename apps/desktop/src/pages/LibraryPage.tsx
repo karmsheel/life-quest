@@ -6,9 +6,21 @@ import {
   useState,
   type DragEvent,
 } from "react";
-import { Link } from "react-router-dom";
-import type { Asset } from "@lifequest/vault-core";
-import { isAreaLive } from "@lifequest/vault-core/pure";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type {
+  Asset,
+  ConsolidationReport,
+  DailyNoteIndexEntry,
+} from "@lifequest/vault-core";
+import {
+  DOCTRINE_ORDER,
+  DOCUMENT_KIND_LABELS,
+  formatLocalIsoDayMonth,
+  isAreaLive,
+  periodTodayLocalIso,
+  type DocumentKind,
+  type LibraryDocument,
+} from "@lifequest/vault-core/pure";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
 import {
@@ -19,21 +31,50 @@ import {
 import { useAssetUrls } from "@/components/library/useAssetUrls";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { api } from "@/lib/ipc";
+import { weekdayOf } from "@/lib/journal-date";
 import { useVault } from "@/state/VaultProvider";
 
 /** How long an inline edit waits before it is written to the store. */
 const EDIT_DELAY_MS = 700;
 
-type KindTab = "all" | "image" | "pdf" | "document" | "link" | "other";
+type KindTab =
+  | "all"
+  | "image"
+  | "pdf"
+  | "document"
+  | "journal"
+  | "link"
+  | "other";
+
+type DocSubtype =
+  | "all"
+  | "note"
+  | "about-me"
+  | "doctrine"
+  | "project"
+  | "ideal"
+  | "file";
+
+function isKindTab(value: string | null): value is KindTab {
+  return (
+    value === "all" ||
+    value === "image" ||
+    value === "pdf" ||
+    value === "document" ||
+    value === "journal" ||
+    value === "link" ||
+    value === "other"
+  );
+}
 
 /**
- * The kind a card belongs to under the tabs.
+ * The kind tab an asset belongs to.
  *
- * `Documents` is the `document` kind alone; everything that is not a picture,
- * a PDF, a document or a link — a video, a recording, an archive the store
- * could not classify — is `other`, so a tab never hides an asset with no home.
+ * Uploaded document files (`.docx`, `.csv`, `.txt`, `.md`, etc.) live under
+ * `document` beside vault-authored markdown documents; video, audio and
+ * unclassified files land under `other` so nothing is ever hidden.
  */
-function tabOf(asset: Asset): KindTab {
+function tabOfAsset(asset: Asset): Exclude<KindTab, "all" | "journal"> {
   if (asset.kind === "image") return "image";
   if (asset.kind === "pdf") return "pdf";
   if (asset.kind === "document") return "document";
@@ -46,74 +87,276 @@ const TABS: Array<{ id: KindTab; label: string }> = [
   { id: "image", label: "Images" },
   { id: "pdf", label: "PDFs" },
   { id: "document", label: "Documents" },
+  { id: "journal", label: "Daily Journal" },
   { id: "link", label: "Links" },
   { id: "other", label: "Other" },
 ];
 
+const DOC_SUBTYPES: Array<{ id: DocSubtype; label: string }> = [
+  { id: "all", label: "All documents" },
+  { id: "note", label: "Notes" },
+  { id: "about-me", label: "About Me" },
+  { id: "doctrine", label: "Doctrine" },
+  { id: "project", label: "Projects" },
+  { id: "ideal", label: "Ideal State" },
+  { id: "file", label: "Uploaded files" },
+];
+
+const DOC_SUBTYPE_LABELS: Record<Exclude<DocSubtype, "all" | "file">, string> = {
+  note: "Note",
+  "about-me": "About Me",
+  doctrine: "Doctrine",
+  project: "Project",
+  ideal: "Ideal State",
+};
+
+type IdealSummary = {
+  id: string;
+  title: string;
+  updatedAt?: string;
+};
+
+type ProjectSummary = {
+  id: string;
+  title: string;
+  domainSlug: string | null;
+  updatedAt?: string;
+};
+
+type UnifiedAssetItem = {
+  kind: "asset";
+  id: string;
+  tab: Exclude<KindTab, "all" | "journal">;
+  docSubtype: "file" | null;
+  asset: Asset;
+  areaSlugs: string[];
+  tags: string[];
+  searchText: string;
+  sortKey: string;
+};
+
+type UnifiedDocumentItem = {
+  kind: "document";
+  id: string;
+  tab: "document";
+  docSubtype: Exclude<DocSubtype, "all" | "file">;
+  title: string;
+  subtitle: string;
+  excerpt: string;
+  areaSlugs: string[];
+  tags: string[];
+  locked: boolean;
+  agentOwned: boolean;
+  href: string;
+  searchText: string;
+  sortKey: string;
+};
+
+type UnifiedJournalItem = {
+  kind: "journal";
+  id: string;
+  tab: "journal";
+  docSubtype: null;
+  date: string;
+  title: string;
+  weekday: string;
+  excerpt: string;
+  areaSlugs: string[];
+  tags: string[];
+  href: string;
+  searchText: string;
+  sortKey: string;
+};
+
+type UnifiedItem = UnifiedAssetItem | UnifiedDocumentItem | UnifiedJournalItem;
+
+function rows<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (
+    value &&
+    typeof value === "object" &&
+    Array.isArray((value as { records?: unknown }).records)
+  ) {
+    return (value as { records: T[] }).records;
+  }
+  return [];
+}
+
+function firstLineExcerpt(markdown: string, maxLen = 140): string {
+  const cleaned = markdown
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^#+\s*/, "").trim())
+    .find((line) => line.length > 0);
+  if (!cleaned) return "";
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned;
+}
+
 /**
- * Home → Library: the vault's one asset store.
+ * Home → Library: the vault's single surface for all primary source material.
  *
- * Pictures, PDFs, documents, video, recordings and links all live here, tagged
- * with the areas they belong to and the operator's own labels. Uploads accept
- * any file — the vault sniffs the bytes, refuses active content and decides the
- * kind — and a link is added with a URL rather than bytes. The vision board on
- * the Vision page reads the same store, so a picture captioned here is a
- * picture it can cite.
- *
- * Removing an asset asks first, and the store refuses while another record
- * still cites it: the refusal names the record, so the operator knows what to
- * change instead of being told "in use" by a machine that knows more than it
- * says.
+ * Every asset (pictures, PDFs, uploaded files, video, recordings, links),
+ * every authored vault document (Notes, About Me, Doctrine, Projects, Ideal
+ * State), and every Daily Journal entry lives here behind kind filters, area
+ * filters, and tags. Clicking a document or journal card opens its editor;
+ * uploaded assets remain inline-editable for captions, areas, and tags.
  */
 export default function LibraryPage() {
   const { ask, dialog } = useConfirm();
-  const { snapshot } = useVault();
+  const { snapshot, reloadGeneration } = useVault();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const tabParam = searchParams.get("tab");
+  const tab: KindTab = isKindTab(tabParam) ? tabParam : "all";
   const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [notes, setNotes] = useState<LibraryDocument[]>([]);
+  const [ideals, setIdeals] = useState<IdealSummary[]>([]);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [journalEntries, setJournalEntries] = useState<DailyNoteIndexEntry[]>([]);
+  const [consolidation, setConsolidation] = useState<ConsolidationReport | null>(null);
+  const [consolidating, setConsolidating] = useState(false);
+  const [consolidationDecisionId, setConsolidationDecisionId] = useState<string | null>(null);
+
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [creatingNote, setCreatingNote] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<KindTab>("all");
+  const [docSubtype, setDocSubtype] = useState<DocSubtype>("all");
   const [area, setArea] = useState<string>("all");
   const [tag, setTag] = useState<string>("all");
+  const [query, setQuery] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkName, setLinkName] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepth = useRef(0);
-  const assetsRef = useRef<Asset[] | null>(null);
-  assetsRef.current = assets;
   const editTimers = useRef(new Map<string, number>());
 
   const { urls, missing } = useAssetUrls(assets);
+  const today = periodTodayLocalIso();
 
-  // ── the store, once ───────────────────────────────────────────────────────
+  const setTab = useCallback(
+    (next: KindTab) => {
+      if (next !== "document") setDocSubtype("all");
+      setSearchParams(
+        (prev) => {
+          const updated = new URLSearchParams(prev);
+          if (next === "all") updated.delete("tab");
+          else updated.set("tab", next);
+          return updated;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  // ── load everything the vault keeps ──────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    const bridge = api();
+
+    const safeCall = async <T,>(
+      fn: (() => Promise<T>) | undefined,
+    ): Promise<T | null> => {
+      if (typeof fn !== "function") return null;
       try {
-        const result = await api().assetsList();
-        if (cancelled) return;
-        if (result.ok) {
-          setAssets(result.value);
-        } else {
-          setAssets([]);
-          setError(result.error);
-        }
-      } catch (e) {
-        if (cancelled) return;
+        return await fn();
+      } catch {
+        return null;
+      }
+    };
+
+    void (async () => {
+      const [assetRes, noteRes, idealRes, projectRes, journalRes, previewRes] =
+        await Promise.all([
+          safeCall(() => bridge.assetsList()),
+          safeCall(() => bridge.libraryList()),
+          safeCall(() => bridge.idealStateList()),
+          safeCall(() => bridge.projectsList()),
+          safeCall(() => bridge.dailyNoteList()),
+          safeCall(() => bridge.libraryConsolidateDryRun()),
+        ]);
+
+      if (cancelled) return;
+
+      if (assetRes && assetRes.ok) {
+        setAssets(assetRes.value);
+      } else {
         setAssets([]);
-        setError(e instanceof Error ? e.message : "Could not load the library");
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (assetRes && !assetRes.ok) setError(assetRes.error);
+      }
+
+      if (noteRes && noteRes.ok) {
+        setNotes(
+          rows<LibraryDocument>(noteRes.value).filter(
+            (entry) => entry && entry.deletedAt == null,
+          ),
+        );
+      } else {
+        setNotes([]);
+      }
+
+      if (idealRes && idealRes.ok) {
+        setIdeals(
+          rows<{ id: string; title: string | null; updatedAt?: string }>(
+            idealRes.value,
+          )
+            .filter((row) => row && typeof row.id === "string")
+            .map((row) => ({
+              id: row.id,
+              title: row.title?.trim() || "Untitled",
+              updatedAt: row.updatedAt,
+            })),
+        );
+      } else {
+        setIdeals([]);
+      }
+
+      if (projectRes && projectRes.ok) {
+        setProjects(
+          rows<{
+            id: string;
+            title: string;
+            domainSlug?: string | null;
+            updatedAt?: string;
+          }>(projectRes.value)
+            .filter((row) => row && typeof row.id === "string")
+            .map((row) => ({
+              id: row.id,
+              title: row.title,
+              domainSlug: row.domainSlug ?? null,
+              updatedAt: row.updatedAt,
+            })),
+        );
+      } else {
+        setProjects([]);
+      }
+
+      if (journalRes && journalRes.ok) {
+        setJournalEntries(
+          journalRes.value
+            .filter((entry) => !entry.error && entry.date <= today)
+            .slice()
+            .reverse(),
+        );
+      } else {
+        setJournalEntries([]);
+      }
+
+      if (previewRes && previewRes.ok) {
+        setConsolidation(previewRes.value);
+      } else {
+        setConsolidation(null);
       }
     })();
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadGeneration, today]);
 
   useEffect(() => {
     return () => {
@@ -124,54 +367,279 @@ export default function LibraryPage() {
     };
   }, []);
 
-  // The live areas the operator can tag an asset with. A locked and archived
-  // area is not live, so it is never offered as a home for something new.
-  const areas = useMemo(
-    () =>
-      (snapshot?.domains ?? [])
-        .filter((domain) => isAreaLive(domain))
-        .map((domain) => ({ slug: domain.slug, name: domain.meta.name })),
+  // The live areas the operator can tag or filter by.
+  const liveDomains = useMemo(
+    () => (snapshot?.domains ?? []).filter((domain) => isAreaLive(domain)),
     [snapshot],
+  );
+  const areas = useMemo(
+    () => liveDomains.map((domain) => ({ slug: domain.slug, name: domain.meta.name })),
+    [liveDomains],
   );
   const areaNames = useMemo(() => {
     const map = new Map<string, string>();
     for (const entry of areas) map.set(entry.slug, entry.name);
     return map;
   }, [areas]);
+  const liveSlugSet = useMemo(
+    () => new Set(areas.map((entry) => entry.slug)),
+    [areas],
+  );
+
+  // ── unified item list ────────────────────────────────────────────────────
+  const items = useMemo<UnifiedItem[]>(() => {
+    const out: UnifiedItem[] = [];
+
+    // 1. Assets (pictures, PDFs, uploaded files, links, video, audio, other)
+    for (const asset of assets ?? []) {
+      const assetTab = tabOfAsset(asset);
+      const areaLabels = asset.areaSlugs.map((slug) => areaNames.get(slug) ?? slug);
+      out.push({
+        kind: "asset",
+        id: asset.id,
+        tab: assetTab,
+        docSubtype: assetTab === "document" ? "file" : null,
+        asset,
+        areaSlugs: asset.areaSlugs,
+        tags: asset.tags,
+        searchText: [
+          asset.name,
+          asset.caption,
+          asset.url ?? "",
+          ...asset.tags,
+          ...areaLabels,
+        ]
+          .join(" ")
+          .toLowerCase(),
+        sortKey: asset.createdAt || "",
+      });
+    }
+
+    // 2. Special agent-owned context document: About Me
+    if (snapshot) {
+      const aboutBody = snapshot.map?.aboutMe ?? "";
+      out.push({
+        kind: "document",
+        id: "about-me",
+        tab: "document",
+        docSubtype: "about-me",
+        title: "About Me",
+        subtitle: "Agent-owned context · Updated over time",
+        excerpt:
+          firstLineExcerpt(aboutBody) ||
+          "Context your companion reads on every turn and evolves with you.",
+        areaSlugs: [],
+        tags: ["about-me", "agent-context"],
+        locked: false,
+        agentOwned: true,
+        href: "/documents/about-me",
+        searchText: `about me agent context profile ${aboutBody}`.toLowerCase(),
+        sortKey: "9999-99-99",
+      });
+    }
+
+    // 3. Authored Library Notes
+    for (const note of notes) {
+      const noteAreas = (note.domainSlugs ?? []).filter((slug) =>
+        liveSlugSet.has(slug),
+      );
+      if ((note.domainSlugs ?? []).length > 0 && noteAreas.length === 0) {
+        continue;
+      }
+      const areaLabels = noteAreas.map((slug) => areaNames.get(slug) ?? slug);
+      out.push({
+        kind: "document",
+        id: `note-${note.id}`,
+        tab: "document",
+        docSubtype: "note",
+        title: note.title || "Untitled",
+        subtitle: areaLabels.length > 0 ? areaLabels.join(" · ") : "Vault note",
+        excerpt: firstLineExcerpt(note.bodyMarkdown ?? ""),
+        areaSlugs: noteAreas,
+        tags: ["note"],
+        locked: Boolean(note.locked),
+        agentOwned: false,
+        href: `/documents?note=${encodeURIComponent(note.id)}`,
+        searchText: [note.title, ...areaLabels, "note"].join(" ").toLowerCase(),
+        sortKey: note.updatedAt || note.createdAt || "",
+      });
+    }
+
+    // 4. Ideal State documents
+    for (const ideal of ideals) {
+      out.push({
+        kind: "document",
+        id: `ideal-${ideal.id}`,
+        tab: "document",
+        docSubtype: "ideal",
+        title: ideal.title,
+        subtitle: "Ideal State",
+        excerpt: "",
+        areaSlugs: [],
+        tags: ["ideal-state"],
+        locked: false,
+        agentOwned: false,
+        href: `/documents?ideal=${encodeURIComponent(ideal.id)}`,
+        searchText: `${ideal.title} ideal state`.toLowerCase(),
+        sortKey: ideal.updatedAt || "",
+      });
+    }
+
+    // 5. Project documents
+    for (const project of projects) {
+      if (project.domainSlug && !liveSlugSet.has(project.domainSlug)) continue;
+      const areaSlugs = project.domainSlug ? [project.domainSlug] : [];
+      const areaName = project.domainSlug
+        ? areaNames.get(project.domainSlug) ?? project.domainSlug
+        : "Vault";
+      out.push({
+        kind: "document",
+        id: `project-${project.id}`,
+        tab: "document",
+        docSubtype: "project",
+        title: project.title,
+        subtitle: `Project · ${areaName}`,
+        excerpt: "",
+        areaSlugs,
+        tags: ["project"],
+        locked: false,
+        agentOwned: false,
+        href: `/documents?project=${encodeURIComponent(project.id)}`,
+        searchText: `${project.title} project ${areaName}`.toLowerCase(),
+        sortKey: project.updatedAt || "",
+      });
+    }
+
+    // 6. Domain Doctrine documents (Beliefs & Premise, Principles, Vision & Desire, Purpose, Strategy)
+    for (const domain of liveDomains) {
+      for (const kind of DOCTRINE_ORDER) {
+        const doc = domain.documents?.[kind as DocumentKind];
+        if (!doc) continue;
+        const kindLabel = DOCUMENT_KIND_LABELS[kind as DocumentKind];
+        out.push({
+          kind: "document",
+          id: `doctrine-${domain.slug}-${kind}`,
+          tab: "document",
+          docSubtype: "doctrine",
+          title: kindLabel,
+          subtitle: domain.meta.name,
+          excerpt: firstLineExcerpt(doc.bodyMarkdown ?? ""),
+          areaSlugs: [domain.slug],
+          tags: ["doctrine", kind],
+          locked: Boolean(doc.locked),
+          agentOwned: false,
+          href: `/documents?doctrine=${encodeURIComponent(domain.slug)}:${kind}`,
+          searchText: [
+            kindLabel,
+            doc.title,
+            domain.meta.name,
+            "doctrine",
+            kind,
+          ]
+            .join(" ")
+            .toLowerCase(),
+          sortKey: doc.updatedAt || "",
+        });
+      }
+    }
+
+    // 7. Daily Journal entries
+    for (const entry of journalEntries) {
+      const weekday = weekdayOf(entry.date);
+      const isToday = entry.date === today;
+      const label = `${formatLocalIsoDayMonth(entry.date)}${isToday ? " · Today" : ""}`;
+      out.push({
+        kind: "journal",
+        id: `journal-${entry.date}`,
+        tab: "journal",
+        docSubtype: null,
+        date: entry.date,
+        title: label,
+        weekday: weekday || entry.date,
+        excerpt: entry.excerpt || "",
+        areaSlugs: [],
+        tags: ["daily-journal"],
+        href: `/documents/daily-journal?date=${encodeURIComponent(entry.date)}`,
+        searchText: `${entry.date} ${label} ${weekday} ${entry.excerpt} daily journal`.toLowerCase(),
+        sortKey: `${entry.date}T23:59:59.000Z`,
+      });
+    }
+
+    // Newest first so recent uploads, notes, and journal entries lead.
+    out.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+    return out;
+  }, [
+    areaNames,
+    assets,
+    ideals,
+    journalEntries,
+    liveDomains,
+    liveSlugSet,
+    notes,
+    projects,
+    snapshot,
+    today,
+  ]);
 
   const counts = useMemo(() => {
     const base: Record<KindTab, number> = {
-      all: assets?.length ?? 0,
+      all: items.length,
       image: 0,
       pdf: 0,
       document: 0,
+      journal: 0,
       link: 0,
       other: 0,
     };
-    for (const asset of assets ?? []) base[tabOf(asset)] += 1;
+    for (const item of items) base[item.tab] += 1;
     return base;
-  }, [assets]);
+  }, [items]);
+
+  const docSubtypeCounts = useMemo(() => {
+    const base: Record<DocSubtype, number> = {
+      all: 0,
+      note: 0,
+      "about-me": 0,
+      doctrine: 0,
+      project: 0,
+      ideal: 0,
+      file: 0,
+    };
+    for (const item of items) {
+      if (item.tab !== "document") continue;
+      base.all += 1;
+      if (item.docSubtype) base[item.docSubtype] += 1;
+    }
+    return base;
+  }, [items]);
 
   const tags = useMemo(() => {
     const seen = new Set<string>();
-    for (const asset of assets ?? []) for (const entry of asset.tags) seen.add(entry);
+    for (const item of items) {
+      for (const entry of item.tags) seen.add(entry);
+    }
     return [...seen].sort();
-  }, [assets]);
+  }, [items]);
 
   const visible = useMemo(() => {
-    return (assets ?? []).filter((asset) => {
-      if (tab !== "all" && tabOf(asset) !== tab) return false;
-      if (area === "vault") {
-        if (asset.areaSlugs.length > 0) return false;
-      } else if (area !== "all") {
-        if (!asset.areaSlugs.includes(area)) return false;
+    const needle = query.trim().toLowerCase();
+    return items.filter((item) => {
+      if (tab !== "all" && item.tab !== tab) return false;
+      if (tab === "document" && docSubtype !== "all" && item.docSubtype !== docSubtype) {
+        return false;
       }
-      if (tag !== "all" && !asset.tags.includes(tag)) return false;
+      if (area === "vault") {
+        if (item.areaSlugs.length > 0) return false;
+      } else if (area !== "all") {
+        if (!item.areaSlugs.includes(area)) return false;
+      }
+      if (tag !== "all" && !item.tags.includes(tag)) return false;
+      if (needle && !item.searchText.includes(needle)) return false;
       return true;
     });
-  }, [assets, tab, area, tag]);
+  }, [items, tab, docSubtype, area, tag, query]);
 
-  // ── uploads ──────────────────────────────────────────────────────────────
+  // ── uploads & creation ───────────────────────────────────────────────────
   const uploadFiles = useCallback(async (files: File[]): Promise<Asset[]> => {
     if (files.length === 0) return [];
     setUploading(true);
@@ -195,7 +663,8 @@ export default function LibraryPage() {
         }
         saved.push(result.value);
       } catch (e) {
-        lastError = e instanceof Error ? e.message : "That file could not be uploaded";
+        lastError =
+          e instanceof Error ? e.message : "That file could not be uploaded";
       }
     }
     if (saved.length > 0) {
@@ -242,7 +711,57 @@ export default function LibraryPage() {
     }
   }
 
-  // ── inline edits ─────────────────────────────────────────────────────────
+  async function createNewNote() {
+    if (creatingNote) return;
+    setCreatingNote(true);
+    setError(null);
+    try {
+      const domainSlugs =
+        area !== "all" && area !== "vault" ? [area] : [];
+      const result = await api().libraryCreate({
+        title: "Untitled",
+        bodyMarkdown: "",
+        domainSlugs,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      navigate(`/documents?note=${encodeURIComponent(result.value.id)}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create note");
+    } finally {
+      setCreatingNote(false);
+    }
+  }
+
+  async function requestConsolidation() {
+    if (consolidating) return;
+    setConsolidating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api().libraryConsolidate();
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setConsolidationDecisionId(result.value.decisionId);
+      setNotice(
+        `Consolidation proposal filed for ${result.value.report.totals.files} file(s). Approve it in Decisions to move them into the unified Library.`,
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not propose library consolidation",
+      );
+    } finally {
+      setConsolidating(false);
+    }
+  }
+
+  // ── inline edits for assets ──────────────────────────────────────────────
   function replaceAsset(next: Asset) {
     setAssets((prev) =>
       prev ? prev.map((asset) => (asset.id === next.id ? next : asset)) : prev,
@@ -251,11 +770,12 @@ export default function LibraryPage() {
 
   function patchLocal(id: string, patch: Partial<Asset>) {
     setAssets((prev) =>
-      prev ? prev.map((asset) => (asset.id === id ? { ...asset, ...patch } : asset)) : prev,
+      prev
+        ? prev.map((asset) => (asset.id === id ? { ...asset, ...patch } : asset))
+        : prev,
     );
   }
 
-  /** Queue one debounced write for an asset, replacing any pending one. */
   function queueWrite(
     id: string,
     input: { caption?: string; tags?: string[] },
@@ -317,7 +837,9 @@ export default function LibraryPage() {
             setError(result.error);
             return;
           }
-          setAssets((prev) => (prev ? prev.filter((entry) => entry.id !== asset.id) : prev));
+          setAssets((prev) =>
+            prev ? prev.filter((entry) => entry.id !== asset.id) : prev,
+          );
           setNotice(`"${asset.name}" removed from the library.`);
         })();
       },
@@ -346,8 +868,16 @@ export default function LibraryPage() {
     void uploadFiles(files);
   }
 
-  const total = assets?.length ?? 0;
+  const total = items.length;
   const ready = assets !== null;
+  const legacyFileCount = consolidation?.totals.files ?? 0;
+  const legacyStoreSummary = useMemo(() => {
+    if (!consolidation) return "";
+    return consolidation.stores
+      .filter((store) => store.files > 0)
+      .map((store) => `${store.label}: ${store.files}`)
+      .join(" · ");
+  }, [consolidation]);
 
   return (
     <>
@@ -365,15 +895,58 @@ export default function LibraryPage() {
           <WingEyebrow page="Library" />
           <h1 className="images-studio__title">Library</h1>
           <p className="images-studio__lead">
-            Everything the vault keeps: pictures, PDFs, documents, video,
-            recordings and links, tagged with the areas they belong to. The
-            vision board on the Vision page reads the same pictures.
+            All source material in your vault: pictures, PDFs, uploaded files,
+            authored documents, About Me, daily journal entries, and links.
           </p>
           <p className="images-studio__crosslink">
             <Link to="/vision">Open the Vision page</Link> to write the vision
             board.
           </p>
         </header>
+
+        {legacyFileCount > 0 ? (
+          <div
+            className="library-consolidation"
+            role="status"
+            data-testid="library-consolidation-banner"
+          >
+            <div className="library-consolidation__copy">
+              <p className="library-consolidation__title">
+                {legacyFileCount} vault {legacyFileCount === 1 ? "file" : "files"} (
+                {formatAssetBytes(consolidation?.totals.bytes ?? 0)}) in older
+                folders {legacyFileCount === 1 ? "is" : "are"} not indexed in
+                Library yet.
+              </p>
+              {legacyStoreSummary ? (
+                <p className="library-consolidation__detail">
+                  {legacyStoreSummary}
+                </p>
+              ) : null}
+              {consolidation?.blocked && consolidation.refusals[0] ? (
+                <p className="library-consolidation__refusal">
+                  Blocked: {consolidation.refusals[0].item} —{" "}
+                  {consolidation.refusals[0].reason}
+                </p>
+              ) : null}
+            </div>
+            <div className="library-consolidation__actions">
+              {consolidationDecisionId ? (
+                <Button variant="primary" to="/decisions">
+                  Review in Decisions
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  data-testid="library-consolidate-button"
+                  disabled={consolidating || Boolean(consolidation?.blocked)}
+                  onClick={() => void requestConsolidation()}
+                >
+                  {consolidating ? "Preparing…" : "Consolidate into Library"}
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : null}
 
         {error ? (
           <p
@@ -385,8 +958,15 @@ export default function LibraryPage() {
           </p>
         ) : null}
         {notice ? (
-          <p className="images-studio__banner" role="status" data-testid="library-notice">
-            {notice}
+          <p
+            className="images-studio__banner"
+            role="status"
+            data-testid="library-notice"
+          >
+            {notice}{" "}
+            {consolidationDecisionId ? (
+              <Link to="/decisions">Open Decisions</Link>
+            ) : null}
           </p>
         ) : null}
 
@@ -400,22 +980,38 @@ export default function LibraryPage() {
             <span className="images-library__count" data-testid="library-count">
               {total}
             </span>
-            <Button
-              variant="primary"
-              className="images-library__upload"
-              data-testid="library-upload-button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-            >
-              {uploading ? "Uploading…" : "Upload files"}
-            </Button>
-            <Button
-              variant="outline"
-              data-testid="library-link-button"
-              onClick={() => setLinkOpen((open) => !open)}
-            >
-              Add link
-            </Button>
+            <div className="images-library__actions">
+              <Button
+                variant="outline"
+                data-testid="library-new-note-button"
+                onClick={() => void createNewNote()}
+                disabled={creatingNote}
+              >
+                {creatingNote ? "Creating…" : "New note"}
+              </Button>
+              <Button
+                variant="outline"
+                to="/documents/daily-journal"
+                data-testid="library-open-journal-button"
+              >
+                Today&apos;s journal
+              </Button>
+              <Button
+                variant="outline"
+                data-testid="library-link-button"
+                onClick={() => setLinkOpen((open) => !open)}
+              >
+                Add link
+              </Button>
+              <Button
+                variant="primary"
+                data-testid="library-upload-button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+              >
+                {uploading ? "Uploading…" : "Upload files"}
+              </Button>
+            </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -456,7 +1052,11 @@ export default function LibraryPage() {
                 aria-label="Link name"
                 onChange={(event) => setLinkName(event.target.value)}
               />
-              <Button variant="primary" type="submit" data-testid="library-link-save">
+              <Button
+                variant="primary"
+                type="submit"
+                data-testid="library-link-save"
+              >
                 Save link
               </Button>
               <button
@@ -475,7 +1075,11 @@ export default function LibraryPage() {
           ) : null}
 
           <div className="library-filters">
-            <div className="library-filters__tabs" role="tablist" aria-label="Filter by kind">
+            <div
+              className="library-filters__tabs"
+              role="tablist"
+              aria-label="Filter by kind"
+            >
               {TABS.map((entry) => (
                 <button
                   key={entry.id}
@@ -488,48 +1092,89 @@ export default function LibraryPage() {
                   onClick={() => setTab(entry.id)}
                 >
                   {entry.label}
-                  <span className="library-filters__tab-count">{counts[entry.id]}</span>
+                  <span className="library-filters__tab-count">
+                    {counts[entry.id]}
+                  </span>
                 </button>
               ))}
             </div>
 
-            <label className="library-filters__field">
-              <span>Area</span>
-              <select
-                data-testid="library-area-filter"
-                value={area}
-                onChange={(event) => setArea(event.target.value)}
-              >
-                <option value="all">All</option>
-                <option value="vault">Vault</option>
-                {areas.map((entry) => (
-                  <option key={entry.slug} value={entry.slug}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="library-filters__controls">
+              <label className="library-filters__field library-filters__field--search">
+                <span className="library-sr-only">Search library</span>
+                <input
+                  type="search"
+                  data-testid="library-search"
+                  value={query}
+                  placeholder="Filter by title, file, or tag…"
+                  aria-label="Filter library"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
 
-            <label className="library-filters__field">
-              <span>Tag</span>
-              <select
-                data-testid="library-tag-filter"
-                value={tag}
-                onChange={(event) => setTag(event.target.value)}
-              >
-                <option value="all">All</option>
-                {tags.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <label className="library-filters__field">
+                <span>Area</span>
+                <select
+                  data-testid="library-area-filter"
+                  value={area}
+                  onChange={(event) => setArea(event.target.value)}
+                >
+                  <option value="all">All</option>
+                  <option value="vault">Vault</option>
+                  {areas.map((entry) => (
+                    <option key={entry.slug} value={entry.slug}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="library-filters__field">
+                <span>Tag</span>
+                <select
+                  data-testid="library-tag-filter"
+                  value={tag}
+                  onChange={(event) => setTag(event.target.value)}
+                >
+                  <option value="all">All</option>
+                  {tags.map((entry) => (
+                    <option key={entry} value={entry}>
+                      {entry}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
 
+          {tab === "document" ? (
+            <div
+              className="library-subtabs"
+              role="group"
+              aria-label="Filter document type"
+              data-testid="library-doc-subtypes"
+            >
+              {DOC_SUBTYPES.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="library-subtabs__chip"
+                  data-testid={`library-doc-subtype-${entry.id}`}
+                  data-active={docSubtype === entry.id}
+                  onClick={() => setDocSubtype(entry.id)}
+                >
+                  {entry.label}
+                  <span className="library-filters__tab-count">
+                    {docSubtypeCounts[entry.id]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           <p className="images-library__hint">
-            Drag files anywhere on this page, or use Upload. The vision board
-            reads the pictures here.
+            Drag files anywhere on this page, or use Upload. Click any document
+            or journal card to open its editor.
           </p>
 
           {!ready ? (
@@ -539,134 +1184,240 @@ export default function LibraryPage() {
           ) : visible.length === 0 ? (
             <div className="images-library__empty" data-testid="library-empty">
               <p className="images-library__empty-title">
-                {total === 0 ? "Nothing here yet." : "Nothing matches these filters."}
+                {total === 0
+                  ? "Nothing here yet."
+                  : "Nothing matches these filters."}
               </p>
               <p className="images-library__empty-hint">
                 {total === 0
-                  ? "Upload a file, or add a link, to start the library."
-                  : "Clear the area or tag filter to see the rest."}
+                  ? "Upload a file, add a link, or create a note to start the library."
+                  : "Clear the search, area, or tag filter to see the rest."}
               </p>
             </div>
           ) : (
             <ul className="images-library__grid" data-testid="library-grid">
-              {visible.map((asset) => (
-                <li
-                  className="image-card"
-                  key={asset.id}
-                  data-testid={`library-card-${asset.id}`}
-                  data-kind={asset.kind}
-                >
-                  {asset.kind === "image" ? (
-                    <div className="image-card__preview">
-                      {urls[asset.id] ? (
-                        <img
-                          src={urls[asset.id]}
-                          alt={asset.caption || asset.name}
-                          loading="lazy"
-                          width={asset.width ?? undefined}
-                          height={asset.height ?? undefined}
-                        />
-                      ) : (
-                        <span className="image-card__waiting">
-                          {missing[asset.id] ? "Missing from the vault" : "Loading…"}
+              {visible.map((item) => {
+                if (item.kind === "document") {
+                  return (
+                    <li
+                      className={`image-card image-card--entry${
+                        item.agentOwned ? " image-card--special" : ""
+                      }`}
+                      key={item.id}
+                      data-testid={`library-card-${item.id}`}
+                      data-kind="document"
+                      data-doc-subtype={item.docSubtype}
+                    >
+                      <Link className="library-entry-link" to={item.href}>
+                        <div className="library-entry-link__top">
+                          <span className="image-card__badge">
+                            {DOC_SUBTYPE_LABELS[item.docSubtype]}
+                          </span>
+                          {item.agentOwned ? (
+                            <span className="library-entry-link__tag library-entry-link__tag--agent">
+                              Agent-owned
+                            </span>
+                          ) : null}
+                          {item.locked ? (
+                            <span className="library-entry-link__tag library-entry-link__tag--locked">
+                              Locked
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="library-entry-link__title">
+                          {item.title}
                         </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="image-card__file" data-testid={`library-file-${asset.id}`}>
-                      <span className="image-card__badge">{assetKindLabel(asset.kind)}</span>
-                      {asset.kind === "link" && asset.url ? (
-                        <a
-                          className="image-card__link"
-                          href={asset.url}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                        >
-                          {asset.url}
-                        </a>
-                      ) : (
-                        <span className="image-card__filename">{asset.name}</span>
-                      )}
-                      {asset.kind !== "link" ? (
-                        <span className="image-card__filesize">
-                          {formatAssetBytes(asset.bytes)}
+                        <span className="library-entry-link__subtitle">
+                          {item.subtitle}
                         </span>
-                      ) : null}
-                    </div>
-                  )}
+                        {item.excerpt ? (
+                          <p className="library-entry-link__excerpt">
+                            {item.excerpt}
+                          </p>
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                }
 
-                  <div className="image-card__body">
-                    <input
-                      className="image-card__caption"
-                      data-testid={`library-caption-${asset.id}`}
-                      value={asset.caption}
-                      placeholder="Add a caption"
-                      aria-label={`Caption for ${asset.name}`}
-                      onChange={(event) => setCaption(asset.id, event.target.value)}
-                    />
-                    <p className="image-card__meta">
-                      {asset.name}
-                      {asset.kind !== "link" ? ` · ${formatAssetBytes(asset.bytes)}` : ""}
-                    </p>
-                    <div className="image-card__fields">
-                      <label className="image-card__field">
-                        <span>Area</span>
-                        <select
-                          data-testid={`library-area-${asset.id}`}
-                          value={asset.areaSlugs[0] ?? ""}
-                          onChange={(event) => void tagArea(asset.id, event.target.value)}
-                        >
-                          <option value="">Vault</option>
-                          {asset.areaSlugs.map((slug) => (
-                            <option key={slug} value={slug}>
-                              {areaNames.get(slug) ?? slug}
-                            </option>
-                          ))}
-                          {areas
-                            .filter((entry) => !asset.areaSlugs.includes(entry.slug))
-                            .map((entry) => (
-                              <option key={entry.slug} value={entry.slug}>
-                                {entry.name}
+                if (item.kind === "journal") {
+                  return (
+                    <li
+                      className="image-card image-card--entry"
+                      key={item.id}
+                      data-testid={`library-card-${item.id}`}
+                      data-kind="journal"
+                      data-date={item.date}
+                    >
+                      <Link className="library-entry-link" to={item.href}>
+                        <div className="library-entry-link__top">
+                          <span className="image-card__badge">
+                            Daily Journal
+                          </span>
+                          <span className="library-entry-link__tag">
+                            {item.weekday}
+                          </span>
+                        </div>
+                        <span className="library-entry-link__title">
+                          {item.title}
+                        </span>
+                        {item.excerpt ? (
+                          <p className="library-entry-link__excerpt">
+                            {item.excerpt}
+                          </p>
+                        ) : (
+                          <p className="library-entry-link__excerpt library-entry-link__excerpt--muted">
+                            Open this day&apos;s journal entry
+                          </p>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                }
+
+                const { asset } = item;
+                return (
+                  <li
+                    className="image-card"
+                    key={asset.id}
+                    data-testid={`library-card-${asset.id}`}
+                    data-kind={asset.kind}
+                  >
+                    {asset.kind === "image" ? (
+                      <div className="image-card__preview">
+                        {urls[asset.id] ? (
+                          <img
+                            src={urls[asset.id]}
+                            alt={asset.caption || asset.name}
+                            loading="lazy"
+                            width={asset.width ?? undefined}
+                            height={asset.height ?? undefined}
+                          />
+                        ) : (
+                          <span className="image-card__waiting">
+                            {missing[asset.id]
+                              ? "Missing from the vault"
+                              : "Loading…"}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        className="image-card__file"
+                        data-testid={`library-file-${asset.id}`}
+                      >
+                        <span className="image-card__badge">
+                          {assetKindLabel(asset.kind)}
+                        </span>
+                        {asset.kind === "link" && asset.url ? (
+                          <a
+                            className="image-card__link"
+                            href={asset.url}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                          >
+                            {asset.url}
+                          </a>
+                        ) : (
+                          <span className="image-card__filename">
+                            {asset.name}
+                          </span>
+                        )}
+                        {asset.kind !== "link" ? (
+                          <span className="image-card__filesize">
+                            {formatAssetBytes(asset.bytes)}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+
+                    <div className="image-card__body">
+                      <input
+                        className="image-card__caption"
+                        data-testid={`library-caption-${asset.id}`}
+                        value={asset.caption}
+                        placeholder="Add a caption"
+                        aria-label={`Caption for ${asset.name}`}
+                        onChange={(event) =>
+                          setCaption(asset.id, event.target.value)
+                        }
+                      />
+                      <p className="image-card__meta">
+                        {asset.name}
+                        {asset.kind !== "link"
+                          ? ` · ${formatAssetBytes(asset.bytes)}`
+                          : ""}
+                      </p>
+                      <div className="image-card__fields">
+                        <label className="image-card__field">
+                          <span>Area</span>
+                          <select
+                            data-testid={`library-area-${asset.id}`}
+                            value={asset.areaSlugs[0] ?? ""}
+                            onChange={(event) =>
+                              void tagArea(asset.id, event.target.value)
+                            }
+                          >
+                            <option value="">Vault</option>
+                            {asset.areaSlugs.map((slug) => (
+                              <option key={slug} value={slug}>
+                                {areaNames.get(slug) ?? slug}
                               </option>
                             ))}
-                        </select>
-                      </label>
-                      <label className="image-card__field">
-                        <span>Tags</span>
-                        <input
-                          type="text"
-                          data-testid={`library-tags-${asset.id}`}
-                          defaultValue={asset.tags.join(", ")}
-                          placeholder="tag, tag"
-                          aria-label={`Tags for ${asset.name}`}
-                          onBlur={(event) => setTags(asset.id, event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.currentTarget.blur();
+                            {areas
+                              .filter(
+                                (entry) => !asset.areaSlugs.includes(entry.slug),
+                              )
+                              .map((entry) => (
+                                <option key={entry.slug} value={entry.slug}>
+                                  {entry.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label className="image-card__field">
+                          <span>Tags</span>
+                          <input
+                            type="text"
+                            data-testid={`library-tags-${asset.id}`}
+                            defaultValue={asset.tags.join(", ")}
+                            placeholder="tag, tag"
+                            aria-label={`Tags for ${asset.name}`}
+                            onBlur={(event) =>
+                              setTags(asset.id, event.target.value)
                             }
-                          }}
-                        />
-                      </label>
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.currentTarget.blur();
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="image-card__actions">
+                        <button
+                          type="button"
+                          className="image-card__action image-card__action--quiet"
+                          onClick={() => removeAsset(asset)}
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
-                    <div className="image-card__actions">
-                      <button
-                        type="button"
-                        className="image-card__action image-card__action--quiet"
-                        onClick={() => removeAsset(asset)}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
       </div>
 
       {dragging ? (
-        <div className="images-studio__drop" data-testid="library-drop-overlay" aria-hidden="true">
+        <div
+          className="images-studio__drop"
+          data-testid="library-drop-overlay"
+          aria-hidden="true"
+        >
           Drop files to add them to the library
         </div>
       ) : null}

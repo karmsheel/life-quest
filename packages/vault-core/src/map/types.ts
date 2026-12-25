@@ -389,7 +389,7 @@ export type Command =
    * occurrence of the same row.
    */
   | { type: "dismissRecurring"; id: string; occurrence: string }
-  | { type: "setAboutMe"; text: string }
+  | { type: "setAboutMe"; text: string; note?: string }
   | { type: "ensureLiveDay"; date: IsoDate }
   | { type: "setLiveDayType"; date: IsoDate; dayTypeId: string | null }
   | { type: "addLiveAdHoc"; date: IsoDate; text: string }

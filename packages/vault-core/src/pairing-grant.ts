@@ -121,6 +121,7 @@ export const COMPANION_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "set_month_objectives",
   "set_month_notes",
   "set_about_me",
+  "get_about_me_history",
   // The phone's queue. A draft is resolved only by the app's own companion,
   // after the operator confirms it in that chat; a connected agent is refused
   // by name and never sees the tools in its manifest.

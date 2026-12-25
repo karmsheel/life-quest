@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { fileLockKey, withFileLock } from "../file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { appendAboutRevision } from "../about-history.ts";
 import { atomicWriteFile } from "../atomic-write.ts";
 import { listDomains } from "../domains.ts";
 import { loadGoals } from "../goals.ts";
@@ -409,6 +410,18 @@ async function applyMapCommandLocked(
   }
   const saved = await writeMapState(rootPath, result.value);
   if (!saved.ok) return saved;
+  if (command.type === "setAboutMe" && ensured.value.aboutMe !== result.value.aboutMe) {
+    // About Me is already persisted; record its evolution without rolling back
+    // if the history append fails.
+    await appendAboutRevision(rootPath, {
+      savedAt: new Date().toISOString(),
+      bodyMarkdown: result.value.aboutMe,
+      previousBodyMarkdown: ensured.value.aboutMe,
+      note: command.note ?? null,
+      source: vaultActor.type === "agent" ? "agent" : "save",
+      actor: vaultActor,
+    }).catch(() => undefined);
+  }
   const ev = mapLogEvent(command);
   // Map + about are already persisted. Do not roll them back if the life-log
   // append fails; the map command itself succeeded.

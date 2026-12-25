@@ -111,13 +111,14 @@ async function main() {
       active: b.getAttribute("aria-pressed") === "true",
     }));
     const libGroup = document.querySelector('[data-nav-group-row="images"]');
-    const libSubpages = libGroup
-      ? [...libGroup.querySelectorAll("[data-subpage]")].map((a) => ({
-          id: a.getAttribute("data-subpage"),
-          label: a.textContent?.trim() ?? "",
-          active: a.classList.contains("nav-rail__link--active"),
-        }))
-      : [];
+    const libLink = [...document.querySelectorAll(".nav-rail a.nav-rail__link")].find(
+      (a) => (a.querySelector(".nav-rail__label")?.textContent?.trim() ?? "") === "Library",
+    );
+    const libSubpages = [...document.querySelectorAll(".nav-rail [data-subpage]")].map((a) => ({
+      id: a.getAttribute("data-subpage"),
+      label: a.textContent?.trim() ?? "",
+      active: a.classList.contains("nav-rail__link--active"),
+    }));
     return {
       composeBox: box(compose),
       companionBox: box(companion),
@@ -126,7 +127,8 @@ async function main() {
       futureDisabled,
       recents,
       yearPills,
-      libraryOpen: libGroup?.getAttribute("data-group-open") ?? null,
+      libraryFlat: libGroup === null,
+      libraryActive: libLink?.classList.contains("nav-rail__link--active") ?? false,
       libSubpages,
     };
   })()`);
