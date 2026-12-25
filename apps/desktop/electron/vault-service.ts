@@ -74,8 +74,10 @@ import {
   listPinBoard,
   listRows,
   listSignals,
+  liveAreaSlugs,
   markConnectedAgent,
   markReviewDone,
+  openLiveDomain,
   openVault,
   normaliseFinancePayeeHistory,
   projectCreate,
@@ -616,13 +618,12 @@ async function captureDoctrineBaseline(root: string): Promise<void> {
   const next = new Map<string, DoctrineFingerprint>();
   const tracks: string[] = [];
   try {
-    const domainEntries = await fs.readdir(paths.domainsDir, {
-      withFileTypes: true,
-    });
-    for (const entry of domainEntries) {
-      if (!entry.isDirectory()) continue;
+    const liveSlugs = await liveAreaSlugs(root);
+    for (const slug of liveSlugs) {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) continue;
       for (const kind of DOCUMENT_KINDS) {
-        tracks.push(paths.documentMd(entry.name, kind));
+        tracks.push(area.value.paths.documentMd(kind));
       }
     }
   } catch {

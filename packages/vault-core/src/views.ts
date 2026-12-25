@@ -5,9 +5,8 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { mondayOnOrBefore, todayLocalIso } from "./map/dates.ts";
 import { isoWeekOf } from "./period.ts";
-import { vaultPaths } from "./paths.ts";
 import { getDatabase, openDomainSqliteReadOnly, rowDisplayLabel, readRegistry } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import {
   FINANCE_DB_IDS,
   USER_ACTOR,
@@ -1275,7 +1274,9 @@ async function buildRelationLabels(
   );
   if (targetIds.size === 0) return labels;
 
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return labels;
+  const sqlitePath = area.value.paths.sqlite;
   try {
     await fs.access(sqlitePath);
   } catch {
@@ -1315,7 +1316,9 @@ async function readAccountCurrenciesMap(
   const currencyColId = accountsDb.columns.find((c) => c.name === "currency")?.id;
   if (!currencyColId) return out;
 
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return out;
+  const sqlitePath = area.value.paths.sqlite;
   try {
     await fs.access(sqlitePath);
   } catch {
@@ -1372,8 +1375,10 @@ export async function runViewBlocks(
       return read;
     };
 
-    const registry = await readRegistry(vaultPaths(root).domainRegistry(slug));
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const registry = await readRegistry(area.value.paths.registry);
+    const sqlitePath = area.value.paths.sqlite;
     const labelCache = new Map<string, Map<string, string>>();
     const labelsFor = async (db: DatabaseMeta): Promise<Map<string, string>> => {
       const cached = labelCache.get(db.id);
@@ -2176,8 +2181,10 @@ export async function saveView(
       createdAt: existing?.ok ? existing.value.createdAt : now,
       updatedAt: now,
     };
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
     await atomicWriteFile(
-      vaultPaths(root).domainView(slug, id),
+      area.value.paths.view(id),
       `${JSON.stringify(view, null, 2)}\n`,
     );
 
@@ -2202,10 +2209,11 @@ export async function listViews(
   slug: string,
 ): Promise<Result<SavedView[]>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const dir = vaultPaths(root).domainViewsDir(slug);
+    const dir = area.value.paths.viewsDir;
     let names: string[];
     try {
       names = (await fs.readdir(dir)).filter((n) => n.endsWith(".json")).sort();
@@ -2221,7 +2229,7 @@ export async function listViews(
         // an archive can put anything here. Read it through the same builder
         // as `getView`, so the segment grammar and the symlink walk apply, and
         // skip a bad entry rather than failing the whole list.
-        file = vaultPaths(root).domainView(slug, id);
+        file = area.value.paths.view(id);
       } catch {
         continue;
       }
@@ -2252,11 +2260,12 @@ export async function getView(
   // no more reachable by id than its rows, and `views-write-path` sweep found
   // this read (and `deleteView` below) were the only two view paths without
   // the gate `saveView`/`listViews`/`runViewBlocks` already apply.
-  if (!(await isDomainLive(root, slug))) {
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
   try {
-    const raw = await fs.readFile(vaultPaths(root).domainView(slug, id), "utf8");
+    const raw = await fs.readFile(area.value.paths.view(id), "utf8");
     const parsed = JSON.parse(raw) as SavedView;
     if (!parsed || typeof parsed !== "object" || !parsed.id || !parsed.title) {
       return { ok: false, error: `Unreadable view file: ${id}` };
@@ -2297,11 +2306,12 @@ export async function deleteView(
   // Same gate as `saveView`: a destructive call must not reach into an area
   // the operator has locked or archived. `deleteView` used to remove the file
   // and log the act with no actor, which is the sweep's second half.
-  if (!(await isDomainLive(root, slug))) {
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
   try {
-    await fs.rm(vaultPaths(root).domainView(slug, id), { force: false });
+    await fs.rm(area.value.paths.view(id), { force: false });
   } catch {
     return { ok: false, error: `View not found: ${id}` };
   }

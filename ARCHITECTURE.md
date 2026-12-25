@@ -139,7 +139,7 @@ the period × metric matrix through the `analytics:matrix` door and logs or edit
 | IPC surface (renderer → main) | `apps/desktop/src/vite-env.d.ts` (`LifequestApi`), mirrored by `electron/preload.ts` |
 | IPC result envelope | `{ ok: true; value } \| { ok: false; error }` — `Result<T>` in `packages/vault-core/src/types.ts`, repeated in `electron/preload.ts` |
 | Channel names | Feature-prefixed (`vault:`, `chat:`, `theme:`, `agents:`…), registered in `electron/main.ts` and feature modules |
-| Vault layout | `packages/vault-core/src/paths.ts`; documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
+| Vault layout | `packages/vault-core/src/paths.ts` + `area-fence.ts` (`openLiveDomain` capability for domain paths); documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
 | Vault schema | `SCHEMA_VERSION = 1` in `packages/vault-core/src/types.ts`; a higher version is refused by `open-vault.ts`, never migrated |
 | Theme file (v2) | `apps/desktop/shared/theme-file.ts` + [`DESIGN.md`](DESIGN.md) appendix |
 | MCP tools | `electron/*-tools.ts` (`map-tools`, `theme-tools`, `vault-agents`…) |

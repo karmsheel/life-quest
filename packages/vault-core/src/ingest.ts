@@ -4,10 +4,9 @@ import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { appendLog } from "./log.ts";
-import { vaultPaths } from "./paths.ts";
 import { createDecision, resolveDecision } from "./decisions.ts";
 import { getDatabase, listRows, openDomainSqlite, saveDatabaseFile, upsertRow } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import {
   type Actor,
   type DatabaseMeta,
@@ -206,7 +205,9 @@ async function readMappingFile(
   mappingId: string,
 ): Promise<IngestMapping | null> {
   try {
-    const filePath = vaultPaths(root).domainMapping(slug, mappingId);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return null;
+    const filePath = area.value.paths.mapping(mappingId);
     const raw = await fs.readFile(filePath, "utf8");
     return JSON.parse(raw) as IngestMapping;
   } catch {
@@ -220,7 +221,9 @@ async function findMappingByFingerprint(
   databaseId: string,
   fingerprint: string,
 ): Promise<IngestMapping | null> {
-  const dir = vaultPaths(root).domainMappingsDir(slug);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return null;
+  const dir = area.value.paths.mappingsDir;
   let entries: import("node:fs").Dirent[];
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
@@ -639,10 +642,11 @@ export async function listMappings(
   databaseId?: string,
 ): Promise<Result<IngestMapping[]>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const dir = vaultPaths(root).domainMappingsDir(slug);
+    const dir = area.value.paths.mappingsDir;
     const mappings: IngestMapping[] = [];
     let entries: import("node:fs").Dirent[];
     try {
@@ -688,10 +692,11 @@ export async function listIngestBatches(
   databaseId?: string,
 ): Promise<Result<IngestBatch[]>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     try {
       await fs.access(sqlitePath);
     } catch {
@@ -748,10 +753,11 @@ export async function listIngestRows(
   batchId: string,
 ): Promise<Result<IngestRow[]>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     try {
       await fs.access(sqlitePath);
     } catch {

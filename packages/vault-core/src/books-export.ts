@@ -4,7 +4,6 @@ import { appendLog } from "./log.ts";
 import {
   assertPhysicalContainment,
   clearVaultPathCache,
-  vaultPaths,
   assertSafeSegment,
 } from "./paths.ts";
 import {
@@ -19,7 +18,7 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain } from "./area-fence.ts";
 import {
   checkFileCellsExist,
   closeDomainSqlite,
@@ -36,15 +35,15 @@ export async function exportDomainBooks(
   slug: string,
 ): Promise<Result<DomainBooksExport>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     // Reading the books closes the open handles first: an export is usually the
     // step before an operator moves or restores the folder, and a file a
     // connection still holds is a file they cannot touch on Windows.
     closeDomainSqlite(root, slug);
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     const registry = await readRegistry(registryPath);
 
     const databases: DomainBooksDatabase[] = [];
@@ -70,7 +69,7 @@ export async function exportDomainBooks(
       databases,
     };
 
-    const booksPath = paths.domainBooks(slug);
+    const booksPath = area.value.paths.books;
     await atomicWriteFile(booksPath, JSON.stringify(payload, null, 2) + "\n");
 
     const databaseCount = databases.length;
@@ -239,11 +238,11 @@ export async function restoreDomainBooks(
   }
 
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const booksPath = paths.domainBooks(slug);
+    const booksPath = area.value.paths.books;
     await assertPhysicalContainment(root, booksPath, "read");
 
     // Verify books.json exists
@@ -294,7 +293,7 @@ export async function restoreDomainBooks(
       exported.push(checked.database);
     }
 
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     const registry = await readRegistry(registryPath);
     const merged: DomainDatabaseRegistry = mergeExportedRegistry(registry, exported);
 
@@ -367,7 +366,7 @@ export async function restoreDomainBooks(
     }
 
     // ── phase 2: back up, then replace ────────────────────────────────────
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     const walPath = `${sqlitePath}-wal`;
     const shmPath = `${sqlitePath}-shm`;
     const backupPath = `${sqlitePath}.bak`;

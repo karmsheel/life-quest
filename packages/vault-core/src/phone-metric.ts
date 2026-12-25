@@ -14,10 +14,9 @@
  * the Net worth page must never disagree about the same figure.
  */
 import { listRows, readRegistry } from "./domain-databases.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain } from "./area-fence.ts";
 import { netWorth, round2 } from "./finance-plan.ts";
 import { todayLocalIso } from "./period.ts";
-import { vaultPaths } from "./paths.ts";
 import {
   FINANCE_DB_IDS,
   FINANCE_DOMAIN_SLUG,
@@ -52,10 +51,9 @@ function currencyOf(value: unknown): FinanceCurrency | null {
 
 /** Whether the Finance kit is installed and its area is live (open, unarchived). */
 async function financeReady(root: string): Promise<boolean> {
-  if (!(await isDomainLive(root, FINANCE_DOMAIN_SLUG))) return false;
-  const registry = await readRegistry(
-    vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG),
-  );
+  const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!area.ok) return false;
+  const registry = await readRegistry(area.value.paths.registry);
   return registry.installedKits.includes(FINANCE_KIT_ID);
 }
 
@@ -87,9 +85,9 @@ async function loadMonthBook(root: string): Promise<Result<MonthBook>> {
   );
   if (!txnsRes.ok) return txnsRes;
 
-  const registry = await readRegistry(
-    vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG),
-  );
+  const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!area.ok) return area;
+  const registry = await readRegistry(area.value.paths.registry);
   const finance = registry.finance;
   const homeCurrency = currencyOf(finance?.homeCurrency) ?? "ZAR";
   const usdZarRate =

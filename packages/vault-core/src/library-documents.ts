@@ -36,12 +36,7 @@ function isIso(value: unknown): value is string {
 }
 
 async function domainDirExists(rootPath: string, slug: string): Promise<boolean> {
-  try {
-    await fs.access(vaultPaths(rootPath).domainDir(slug));
-    return true;
-  } catch {
-    return false;
-  }
+  return isDomainLive(rootPath, slug);
 }
 
 function uniqueSlugs(slugs: string[]): string[] {

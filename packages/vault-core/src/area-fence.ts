@@ -1,6 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import {
+  assertDomainSlug,
+  assertNoSymlinkLeaf,
+  assertPhysicalContainment,
+  unsafeAdminDomainPaths,
+  vaultPaths,
+  type DomainPaths,
+} from "./paths.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
 import type { Result } from "./types.ts";
 
@@ -24,12 +31,12 @@ type FenceCache = { stamp: string; live: ReadonlySet<string> };
 const fences = new Map<string, FenceCache>();
 
 async function fenceStamp(
-  paths: ReturnType<typeof vaultPaths>,
+  root: string,
   slugs: readonly string[],
 ): Promise<string> {
   const parts: string[] = [];
   for (const slug of slugs) {
-    const metaPath = paths.domainJson(slug);
+    const metaPath = unsafeAdminDomainPaths(root, slug).json;
     try {
       const st = await fs.lstat(metaPath);
       parts.push(`${slug}:${st.mtimeMs}:${st.size}:${st.ino}:${st.mode}`);
@@ -61,13 +68,13 @@ export async function liveAreaSlugs(root: string): Promise<ReadonlySet<string>> 
     fences.delete(key);
     return new Set();
   }
-  const stamp = await fenceStamp(paths, slugs);
+  const stamp = await fenceStamp(root, slugs);
   const cached = fences.get(key);
   if (cached && cached.stamp === stamp) return cached.live;
 
   const live = new Set<string>();
   for (const slug of slugs) {
-    const metaPath = paths.domainJson(slug);
+    const metaPath = unsafeAdminDomainPaths(root, slug).json;
     try {
       await assertPhysicalContainment(root, metaPath, "read");
       await assertNoSymlinkLeaf(metaPath);
@@ -95,6 +102,61 @@ export async function isDomainLive(root: string, slug: string): Promise<boolean>
 export async function requireLiveArea(root: string, slug: string): Promise<Result<true>> {
   if (await isDomainLive(root, slug)) return { ok: true, value: true };
   return { ok: false, error: `Domain not found or archived: ${slug}` };
+}
+
+declare const LIVE_DOMAIN_BRAND: unique symbol;
+
+/**
+ * Unforgeable capability proving that `slug` inside `root` was verified live
+ * (unlocked, not archived) — and inside `grant` when supplied — at entry.
+ *
+ * Domain content I/O obtains its paths from `handle.paths` rather than from a
+ * raw `slug: string`, turning a forgotten live-area check into a TypeScript
+ * compile error.
+ */
+export type LiveDomainHandle = {
+  readonly [LIVE_DOMAIN_BRAND]: true;
+  readonly root: string;
+  readonly slug: string;
+  readonly paths: DomainPaths;
+};
+
+export type OpenLiveDomainOptions = {
+  /** Optional connected-agent grant: refuses slugs outside `grant.domainSlugs`. */
+  grant?: { readonly domainSlugs: readonly string[] };
+};
+
+/**
+ * Mint a `LiveDomainHandle` for one area. Fails closed if the slug is invalid,
+ * missing, locked, archived, or outside the supplied grant.
+ */
+export async function openLiveDomain(
+  root: string,
+  slug: string,
+  options?: OpenLiveDomainOptions,
+): Promise<Result<LiveDomainHandle>> {
+  if (typeof slug !== "string" || !slug) {
+    return { ok: false, error: `Domain not found or archived: ${String(slug)}` };
+  }
+  try {
+    assertDomainSlug(slug);
+  } catch {
+    return { ok: false, error: `Invalid domain slug: ${slug}` };
+  }
+  if (!(await isDomainLive(root, slug))) {
+    return { ok: false, error: `Domain not found or archived: ${slug}` };
+  }
+  if (options?.grant && !options.grant.domainSlugs.includes(slug)) {
+    return { ok: false, error: `Outside this agent's grant: ${slug}` };
+  }
+  return {
+    ok: true,
+    value: {
+      root,
+      slug,
+      paths: unsafeAdminDomainPaths(root, slug),
+    } as LiveDomainHandle,
+  };
 }
 
 /**

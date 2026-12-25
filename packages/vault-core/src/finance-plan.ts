@@ -1,5 +1,5 @@
 import { atomicWriteFile } from "./atomic-write.ts";
-import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertPhysicalContainment } from "./paths.ts";
 import {
   FINANCE_DB_IDS,
   FINANCE_DOMAIN_SLUG,
@@ -16,7 +16,7 @@ import {
   type Result,
   type ScenarioCompareReport,
 } from "./types.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { openLiveDomain } from "./area-fence.ts";
 import { readRegistry, withRegistryLock } from "./domain-databases.ts";
 
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,12 +30,11 @@ export function round2(n: number): number {
 }
 
 async function checkKitInstalled(root: string): Promise<Result<true>> {
-  if (!(await isDomainLive(root, FINANCE_DOMAIN_SLUG))) {
+  const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!area.ok) {
     return { ok: false, error: "Install the Finance kit first" };
   }
-  const registry = await readRegistry(
-    vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG),
-  );
+  const registry = await readRegistry(area.value.paths.registry);
   if (!registry.installedKits.includes("finance")) {
     return { ok: false, error: "Install the Finance kit first" };
   }
@@ -43,7 +42,9 @@ async function checkKitInstalled(root: string): Promise<Result<true>> {
 }
 
 async function ensureFinanceTransferColumn(root: string): Promise<void> {
-  const registryPath = vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG);
+  const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+  if (!area.ok) return;
+  const registryPath = area.value.paths.registry;
   // A projection is a read, but adding the transfer column is a registry write.
   // It takes the same per-path lock every other registry writer uses, and
   // re-reads inside it, so a concurrent FX refresh or settings write cannot be
@@ -312,9 +313,9 @@ export async function netWorth(
   }
 
   const fxRes = await (async () => {
-    const registry = await readRegistry(
-      vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG),
-    );
+    const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+    if (!area.ok) return null;
+    const registry = await readRegistry(area.value.paths.registry);
     return registry.finance?.usdZarRate ?? null;
   })();
 
@@ -393,9 +394,9 @@ export async function projectFinance(
   const holdingMarks = holdingsMarksRes.value;
 
   const fxRes = await (async () => {
-    const registry = await readRegistry(
-      vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG),
-    );
+    const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+    if (!area.ok) return null;
+    const registry = await readRegistry(area.value.paths.registry);
     return registry.finance?.usdZarRate ?? null;
   })();
 
