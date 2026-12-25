@@ -155,7 +155,7 @@ function doctrineFiles(root) {
   }
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    for (const kind of ["premise", "what", "why", "how"]) {
+    for (const kind of ["premise", "principles", "what", "why", "how"]) {
       const file = path.join(domainsDir, entry.name, `${kind}.md`);
       if (fs.existsSync(file)) out.push(file);
     }

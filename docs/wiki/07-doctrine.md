@@ -1,12 +1,12 @@
 # Doctrine
 
-Doctrine is the four-part definition of every area: its **Beliefs & Premise**,
-its **Vision & Desire**, its **Purpose**, and its **Strategy (How)**. The Dream
-page carries three of the four as cards, the Vision page carries the vision on
-its own, and the Blueprints page keeps a second door into the same Strategy
-(How) document. Each document is plain markdown in the vault, edited in one
-live-preview box, and locked when you are done with it. Agents never write
-doctrine directly; their changes wait in Decisions.
+Doctrine is the five-part definition of every area: its **Beliefs & Premise**,
+its **Principles**, its **Vision & Desire**, its **Purpose**, and its **Strategy
+(How)**. The Dream page carries four of the five as cards, the Vision page
+carries the vision on its own, and the Blueprints page keeps a second door into
+the same Strategy (How) document. Each document is plain markdown in the vault,
+edited in one live-preview box, and locked when you are done with it. Agents
+never write doctrine directly; their changes wait in Decisions.
 
 This page covers the documents and their editor. For the pages that host them,
 see [Blueprints](./08-blueprints.md) (Strategy (How) and the week),
@@ -32,24 +32,25 @@ Return to [Wiki home](./index.md).
 ## What it is for
 
 An area is more than a folder. Doctrine asks you to state what you believe about
-that area of your life, what you want it to look like, why it matters, and how
-you will get there. The four documents are read in that order, so the app keeps
-them as four separate files rather than one long note. Writing them is a Define
-activity; the app then uses the same documents elsewhere: the Life Map shows the
-active area's Vision & Desire as a strip, and agents read all four with
-`get_doctrine` when they need context.
+that area of your life, what principles you hold yourself to, what you want it
+to look like, why it matters, and how you will get there. The five documents are
+read in that order, so the app keeps them as five separate files rather than one
+long note. Writing them is a Define activity; the app then uses the same
+documents elsewhere: the Life Map shows the active area's Vision & Desire as a
+strip, and agents read all five with `get_doctrine` when they need context.
 
-The four kinds are fixed. Their on-disk names are shorter than their rail
+The five kinds are fixed. Their on-disk names are shorter than their rail
 labels:
 
 | Kind | Label | File |
 |---|---|---|
 | `premise` | Beliefs & Premise | `domains/<slug>/premise.md` |
+| `principles` | Principles | `domains/<slug>/principles.md` |
 | `what` | Vision & Desire | `domains/<slug>/what.md` |
 | `why` | Purpose | `domains/<slug>/why.md` |
 | `how` | Strategy (How) | `domains/<slug>/how.md` |
 
-Every area has all four files, including the seven seeded areas while they are
+Every area has all five files, including the seven seeded areas while they are
 still locked — you simply cannot see them until the area is unlocked. Life, the
 base area, is a group like any other in the indexes.
 
@@ -58,8 +59,8 @@ base area, is a group like any other in the indexes.
 1. Choose the **area lens** in the window title bar. **Life** groups the cards
    by every unlocked area, in area sort order; an area lens narrows the list to
    that area alone.
-2. Open **Dream** from the rail. Each unlocked area shows three cards: **Beliefs
-   & Premise**, **Purpose**, and **Strategy (How)**. A card shows the document
+2. Open **Dream** from the rail. Each unlocked area shows four cards: **Beliefs
+   & Premise**, **Principles**, **Purpose**, and **Strategy (How)**. A card shows the document
    label, its **Locked** or **Unlocked** badge, and either the rendered markdown
    or, while the body is empty, that kind's coaching paragraph.
 3. Click a card to open its editor. The top line reads **Back** · area name ·
@@ -69,7 +70,9 @@ base area, is a group like any other in the indexes.
    as markdown, and the paragraph under the caret is its own raw markdown.
    Clicking a rendered paragraph opens it for editing.
 5. Click **Save**. The button is disabled until something changed and reads
-   **Saving…** while the write runs; a **Saved** line confirms it.
+   **Saving…** while the write runs; a **Saved** line confirms it. When the
+   document has changed, an optional **Why did this evolve? (optional)** field
+   sits beside **Save** so you can record a short reflection with the revision.
 6. When the document says what you want, open the three-dot **Document actions**
    menu at the page's top-right corner and choose its first item, the **Lock**
    switch. The badge beside the document's name changes to **Locked**, the
@@ -93,8 +96,8 @@ Dream and Vision wear the shared studio sheet: a grey eyebrow, a 1.5rem
 title and a short lead across the full page, with each area's doctrine cards in
 a studio panel (2px corners, area name and document count).
 
-**Dream index.** The page opens with the wing eyebrow, the title, and one line: *Beliefs, purpose, and strategy for each area.* One section per unlocked area, headed by the area name. Inside
-it, three cards in the order Premise, Purpose, Strategy (How), each with a lock
+**Dream index.** The page opens with the wing eyebrow, the title, and one line: *Beliefs, principles, purpose, and strategy for each area.* One section per unlocked area, headed by the area name. Inside
+it, four cards in the order Premise, Principles, Purpose, Strategy (How), each with a lock
 badge and a body that is either rendered markdown or the coaching copy for that
 kind. Empty is decided on trimmed whitespace, so a body of blank lines still
 reads as empty.
@@ -128,6 +131,8 @@ error and status lines; and the action row.
 | Lock hint | `Document is locked. Unlock to edit, or propose a change.` |
 | **Title** | The document's frontmatter title, shown and edited separately from the body |
 | Body box | One live-preview markdown page; placeholder `Write this document.` |
+| Change note | Optional field shown beside **Save** while the document has unsaved changes: `Why did this evolve? (optional)` |
+| **Evolution** | Collapsible history section below the action row; reads `Evolution` or `Evolution · N` and starts collapsed |
 | Status line | **Saved**, **Locked**, **Unlocked**, or the vault's refusal |
 | **Document actions** menu | The page's one control: the **Lock** switch first, then **Propose change** while locked |
 | Error line | The vault's reason when a read or write is refused, plus **Retry** after a failed load |
@@ -145,6 +150,8 @@ file.
 
 > **Beliefs & Premise** — Your Premise refers to the foundational beliefs you hold about this category. What do you believe? What deeply held beliefs are shaping your life? Are your beliefs empowering? Do they move you at a deep level or are they holding you back? What is your Premise for this area of your life, or what would you like it to be?
 
+> **Principles** — Your Principles are the standing rules of conduct and non-negotiable standards you live by in this area. How do you show up, decide, and behave when things are hard or tempting? Name the operating rules that turn your beliefs into consistent action.
+
 > **Vision & Desire** — Your Vision refers to the ideal state you would like to achieve in this important category. Ask yourself: How do you want this area of your life to feel? What do you want it to look like? What do you want to be doing on a consistent basis? Clearly describe your ideal Vision.
 
 > **Purpose** — Your Purpose refers to the compelling reasons behind what you want in this category. What energizes you? What empowers you to take action? What motivates you to achieve your Vision? Describe WHY you want to make the most out of this area of your life.
@@ -157,14 +164,15 @@ file.
 folder, named after its kind. The frontmatter holds `title`, `locked`, and
 `updatedAt`; the body below it is exactly the markdown you wrote. A missing
 doctrine file is created empty with the default label as its title when the area
-is loaded, so an older vault gains `premise.md` without failing to open.
+is loaded, so an older vault gains `premise.md` and `principles.md` without
+failing to open.
 
 **Editing.** The editor keeps a draft in memory and writes only on **Save**. A
 changed title is saved only when it is non-empty; clearing the title keeps the
 file's existing title. Unsaved edits are lost when you leave the page or reload
 the vault, because a reload re-reads the file and resets the draft.
 
-**Locking.** The lock is per document, and each of the four locks independently.
+**Locking.** The lock is per document, and each of the five locks independently.
 It lives in the document's **Document actions** menu, as the menu's first item —
 the same three-dot control and the same leading switch on every lockable page,
 with the Dashboard's **Pin board** and a library note's **Propose change** and
@@ -216,7 +224,7 @@ Images an older vault saved under `domains/<slug>/media/<id>.<ext>` still render
 from `![](media/<id>.<ext>)`.
 
 **The law.** The doctrine law is short and the app follows it: each area must
-hold the four sections; a locked document must not be edited in place; agents
+hold the five sections; a locked document must not be edited in place; agents
 must not lock or unlock; and an agent change to a locked document must appear as
 a pending Decision. Read it in [LAWS/DOCTRINE.md](../../LAWS/DOCTRINE.md).
 
@@ -224,14 +232,54 @@ a pending Decision. Read it in [LAWS/DOCTRINE.md](../../LAWS/DOCTRINE.md).
 change appends `document.lock_changed`, both naming the document and who did it.
 They appear on the [Log](./26-log.md) page.
 
+## Evolution & history
+
+Every real change to a doctrine document leaves an append-only snapshot, so
+**Beliefs & Premise**, **Principles**, and the other three documents keep their
+own evolution record rather than only the latest text.
+
+- **Where it lives.** One JSONL file per document kind per area:
+  `domains/<slug>/history/<kind>.jsonl` (for example
+  `domains/health/history/premise.jsonl`). Each line is one revision with its
+  id, timestamp (`savedAt`), the new and previous title and body, the optional
+  note, the source, and the actor. Nothing rewrites the file; each change is
+  appended.
+- **When a revision is recorded.** Saving a document in the editor appends a
+  `source: "save"` revision only when the title or the body actually changed; a
+  save that changes neither records nothing. Approving a doctrine
+  [Decision](./23-decisions.md) appends a `source: "decision"` revision carrying
+  the Decision's rationale as the note and the Decision's actor. A locked
+  document cannot be saved in place, so nothing is recorded until it is unlocked
+  or a Decision is approved.
+- **The change note.** While the document is unlocked and has unsaved changes,
+  the **Why did this evolve? (optional)** field appears beside **Save**. Its text
+  is trimmed, capped at 500 characters, and stored as the revision's note; leaving
+  it blank stores no note. It clears after a successful save.
+- **The Evolution panel.** Below the editor's action row sits a quiet,
+  collapsed **Evolution** section (`Evolution · N` once revisions exist). It is
+  visible both while the document is unlocked and while it is locked, so you can
+  review how a locked Premise or Principles document evolved. Expanding it lists
+  the revisions newest first with the date and time, who made the change (**You**
+  or the agent's name), whether it was **Saved** or an **Approved decision**, the
+  note when there is one, and a compact line diff of the previous body against
+  the new body: removed lines are marked `-`, added lines `+`, and long unchanged
+  stretches are folded into a count so the changes stand out. When no revisions
+  exist it reads `No revisions yet — each save records how your thinking evolved.`
+- **The companion.** Agents read the timeline with the `get_doctrine_history`
+  tool, passing a `domainSlug` and a `kind`, which returns
+  `{ domainSlug, kind, revisions }` newest first. A locked or archived area
+  answers not found, a connected agent outside its grant sees `NOT_FOUND`, and
+  one inside the grant sees the revisions. Reading history never changes data, so
+  `get_doctrine_history` is a read-only tool.
+
 ## Tips and edge cases
 
 - **Save is not automatic here.** Unlike the Daily Journal, Review, and Ideal
   State editors, the doctrine editor has no autosave. If you close it with
   unsaved text, that text is gone.
 - **The Dream page does not show Vision & Desire.** That document has its own
-  page and its own card there. The Dream cards are exactly three: Premise,
-  Purpose, Strategy (How).
+  page and its own card there. The Dream cards are exactly four: Premise,
+  Principles, Purpose, Strategy (How).
 - **Strategy (How) has two doors but one file.** Editing it from Dream and from
   Blueprints edits `domains/<slug>/how.md`; there is no second Strategy
   document.

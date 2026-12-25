@@ -1129,7 +1129,13 @@ function registerIpcHandlers() {
       kind: Parameters<typeof vault.documentSave>[1],
       bodyMarkdown: string,
       title?: string,
-    ) => vault.documentSave(slug, kind, bodyMarkdown, title),
+      changeNote?: string,
+    ) => vault.documentSave(slug, kind, bodyMarkdown, title, changeNote),
+  );
+  ipcMain.handle(
+    "document:history",
+    (_e, slug: string, kind: Parameters<typeof vault.documentHistory>[1]) =>
+      vault.documentHistory(slug, kind),
   );
   ipcMain.handle(
     "document:setLocked",

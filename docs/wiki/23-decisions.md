@@ -162,7 +162,7 @@ already known.
 | Manual form | **What did you decide?**, **Why? (optional)**, **Area (optional)** with a **No area** choice, and **Log decision**. |
 
 The target kind on the kicker reads, depending on the proposal: a doctrine label
-such as **Beliefs & Premise**, **Vision & Desire**, **Purpose**, **Strategy
+such as **Beliefs & Premise**, **Principles**, **Vision & Desire**, **Purpose**, **Strategy
 (How)**; **Library note**; **Review**; **Page**; **Pins**; **Mapping**;
 **Finance kit**; **Assumptions**; **Goal**; **Day template**; **Project**;
 **Database**; **Database row**; **Database rows**; **Agent pairing**; **Dashboard

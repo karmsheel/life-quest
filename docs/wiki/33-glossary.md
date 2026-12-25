@@ -136,11 +136,11 @@ queue. See [Decisions](./23-decisions.md).
 **Default week** — the repeating weekly shape designed in Blueprints, from
 which real weeks are planned.
 
-**Doctrine** — the four documents that define an area: Beliefs & Premise, Vision
-& Desire, Purpose, and Strategy (How). See [Doctrine](./07-doctrine.md).
+**Doctrine** — the five documents that define an area: Beliefs & Premise, Principles,
+Vision & Desire, Purpose, and Strategy (How). See [Doctrine](./07-doctrine.md).
 
 **Dream** — the Define wing page (`/dream`) that carries an area's Beliefs &
-Premise, Purpose and Strategy cards.
+Premise, Principles, Purpose and Strategy cards.
 
 **Focus mode** — the Daily Journal written on its own: a 56rem sheet of paper
 over a harder-blurred page, headed by the day, with the day's act (**Analyze
@@ -277,6 +277,9 @@ without holding a plan body yet. See [Reviews](./18-reviews.md).
 
 **Premise / Beliefs & Premise** — the doctrine document holding the beliefs an
 area rests on.
+
+**Principles** — the doctrine document holding the standing rules and standards an
+area is lived by.
 
 **Project** — a vault document linked to a goal and shown on the Projects page,
 with attributes (including type, source, source link and **Repositories**),

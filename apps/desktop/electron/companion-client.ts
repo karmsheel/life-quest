@@ -1387,7 +1387,7 @@ export function buildInstructions(
         '{"kind":"doctrine","domainSlug":"health","documentKind":"why","title":"Purpose","body":"new body"}',
         "```",
         "The proposal kinds and their bodies:",
-        '- doctrine: {"kind":"doctrine","domainSlug","documentKind":"premise|what|why|how","title","body"}',
+        '- doctrine: {"kind":"doctrine","domainSlug","documentKind":"premise|principles|what|why|how","title","body"}',
         '- library: {"kind":"library","title","body","domainSlugs":["health"]} — add "id" to update an existing note.',
         '- goal: {"kind":"goal","command":{...}} with a createGoal, updateGoal or deleteGoal command.',
         '- day-template: {"kind":"day-template","command":{...}} with a day-type command.',

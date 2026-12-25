@@ -15,6 +15,7 @@ import type {
   DecisionRecord,
   DocumentKind,
   DoctrineDocument,
+  DoctrineRevision,
   DocumentTarget,
   DomainBooksExport,
   DomainMeta,
@@ -651,7 +652,12 @@ type LifequestApi = {
     kind: DocumentKind,
     bodyMarkdown: string,
     title?: string,
+    changeNote?: string,
   ) => Promise<Result<DoctrineDocument>>;
+  documentHistory: (
+    slug: string,
+    kind: DocumentKind,
+  ) => Promise<Result<DoctrineRevision[]>>;
   documentSetLocked: (
     slug: string,
     kind: DocumentKind,

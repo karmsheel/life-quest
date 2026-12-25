@@ -231,6 +231,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "preview_view",
   "list_documents",
   "get_document",
+  "get_doctrine_history",
   "list_daily_notes",
   "get_daily_note",
   "get_companion_brief",

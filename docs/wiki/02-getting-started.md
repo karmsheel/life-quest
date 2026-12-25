@@ -167,7 +167,7 @@ A new vault is seeded with:
 
 - the base area **Life**, always unlocked and never a chip of its own;
 - seven further areas on disk but locked — **Health**, **Mind**, **Finance**,
-  **Business**, **Relationships**, **Spiritual**, **Career** — each with its four
+  **Business**, **Relationships**, **Spiritual**, **Career** — each with its five
   empty doctrine documents;
 - vault settings with Monday as the week start and both decision-inbox switches
   on;

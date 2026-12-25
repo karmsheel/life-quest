@@ -229,6 +229,7 @@ const DOMAIN: DomainRecord = {
   },
   documents: {
     premise: doc("premise", "Beliefs & Premise", "Slow is smooth; smooth is fast.", true),
+    principles: doc("principles", "Principles", "Protect the mornings.", true),
     what: doc("what", "Vision & Desire", "A calm, well-run life with room to think.", true),
     why: doc("why", "Purpose", "Make the work that only I can make.", true),
     how: doc("how", "Strategy (How)", "Protect the mornings; batch the admin.", true),

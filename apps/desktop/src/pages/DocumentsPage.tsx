@@ -51,8 +51,8 @@ const AUTO_EXPAND_RAIL_PX = 1088;
 const AUTO_FOLD_LIBRARY_PX = 640;
 const AUTO_UNFOLD_LIBRARY_PX = 704;
 
-/** The four doctrine files, in the order the rest of the app reads them. */
-const DOCTRINE_KINDS: readonly DoctrineKind[] = ["premise", "what", "why", "how"];
+/** The five doctrine files, in the order the rest of the app reads them. */
+const DOCTRINE_KINDS: readonly DoctrineKind[] = ["premise", "principles", "what", "why", "how"];
 
 type OpenDoc = {
   ref: DocRef;
@@ -657,7 +657,7 @@ export default function DocumentsPage() {
     }
     const href = anchor.getAttribute("href") ?? "";
     const match = href.match(
-      /^#\/(?:dream|vision|blueprints)\/([^/]+)\/(premise|what|why|how)$/,
+      /^#\/(?:dream|vision|blueprints)\/([^/]+)\/(premise|principles|what|why|how)$/,
     );
     if (!match) return;
     event.preventDefault();

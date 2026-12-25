@@ -101,6 +101,7 @@ add):
 |---|---|
 | `domain.json` | Name, description, colour, sort order, `unlockedAt`, `archivedAt`, timestamps |
 | `premise.md` | Doctrine: **Beliefs & Premise** |
+| `principles.md` | Doctrine: **Principles** |
 | `what.md` | Doctrine: **Vision & Desire** |
 | `why.md` | Doctrine: **Purpose** |
 | `how.md` | Doctrine: **Strategy (How)** |
@@ -120,7 +121,7 @@ add):
 **Locked areas are on disk but not in the app.** A locked area is one whose `domain.json`
 has `unlockedAt: null`; an absent field still means unlocked, so a vault written before
 areas had a lock state keeps every area it ever had. A locked area's folder holds its
-identity and four doctrine documents like any other, but the folder is invisible to every
+identity and five doctrine documents like any other, but the folder is invisible to every
 read and list in the app — no databases, pages, boards or doctrine — and the companion
 cannot name it. Locking a seeded area writes no log line, because the Log is
 operator-visible; unlocking it appends `area.unlocked` (stored as `domain.unlocked`) and
@@ -129,7 +130,7 @@ first-run interview or Settings → Areas opens one to three of them. An older v
 Spiritual and Career, locked, the next time it is opened. An area you already deleted is
 not put back.
 
-The four doctrine files are created empty and unlocked for every area, locked or not. If a
+The five doctrine files are created empty and unlocked for every area, locked or not. If a
 doctrine file is missing when a vault opens, it is recreated with its title; the other files
 are written as the features that own them are used.
 

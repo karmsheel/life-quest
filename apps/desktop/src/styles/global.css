@@ -2909,7 +2909,154 @@ a {
 .doc-editor__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
+}
+
+.doc-editor__change-note {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.doc-editor__change-note::placeholder {
+  color: var(--muted);
+}
+
+.doc-editor__change-note:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+/* —— Doctrine evolution history: quiet, collapsed, below the editor —— */
+.doctrine-history {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.doctrine-history__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: flex-start;
+  padding: 0.15rem 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.doctrine-history__toggle:hover {
+  color: var(--fg);
+}
+
+.doctrine-history__toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.doctrine-history__chevron {
+  font-size: 0.75rem;
+}
+
+.doctrine-history__empty {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.doctrine-history__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.doctrine-history__item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.doctrine-history__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.doctrine-history__source {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.doctrine-history__actor {
+  color: var(--fg);
+}
+
+.doctrine-history__title-change {
+  color: var(--muted);
+}
+
+.doctrine-history__note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--fg);
+  font-style: italic;
+}
+
+.doctrine-history__diff {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.doctrine-history__line {
+  white-space: pre-wrap;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  color: var(--fg);
+}
+
+.doctrine-history__line--removed {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.doctrine-history__line--added {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--fg);
+}
+
+.doctrine-history__gap {
+  padding: 0.05rem 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
 }
 
 /* The locked document's own read: the title field is still a field. */
@@ -14779,6 +14926,7 @@ button.chat-panel__activity-line:hover {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  container-type: inline-size;
 }
 
 .doctrine-index__heading {
@@ -14824,7 +14972,7 @@ button.chat-panel__activity-line:hover {
 
 .doctrine-index__cards {
   display: grid;
-  /* One column per card the page carries — Dream three, Vision one. The count
+  /* One column per card the page carries — Dream four, Vision one. The count
      is `--doctrine-cols`, set by the index itself; the rules below outrank it on
      a narrow window, so a page never gets more columns than it has room for. */
   grid-template-columns: repeat(var(--doctrine-cols, 4), minmax(0, 1fr));
@@ -14846,9 +14994,10 @@ button.chat-panel__activity-line:hover {
 }
 .doctrine-index__card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.35rem 0.5rem;
   padding: 0.5rem 0.65rem;
   border-bottom: 1px solid var(--border);
 }
@@ -14869,9 +15018,19 @@ button.chat-panel__activity-line:hover {
   font-size: 0.85rem;
   font-style: italic;
 }
+@container (max-width: 52rem) {
+  .doctrine-index__cards {
+    grid-template-columns: repeat(min(var(--doctrine-cols, 4), 2), minmax(0, 1fr));
+  }
+}
+@container (max-width: 28rem) {
+  .doctrine-index__cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 1100px) {
   .doctrine-index__cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(min(var(--doctrine-cols, 4), 2), minmax(0, 1fr));
   }
 }
 @media (max-width: 640px) {

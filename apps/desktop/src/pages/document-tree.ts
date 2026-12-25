@@ -18,8 +18,8 @@ function inLens(lens: DocLens, slugs: readonly (string | null)[]): boolean {
   return named.some((slug) => lens.liveSlugs!.includes(slug));
 }
 
-/** The four doctrine files, in the order the app reads them. */
-export type DoctrineKind = "premise" | "what" | "why" | "how";
+/** The five doctrine files, in the order the app reads them. */
+export type DoctrineKind = "premise" | "principles" | "what" | "why" | "how";
 
 /**
  * One file the Documents page can open. The kind says which vault write the

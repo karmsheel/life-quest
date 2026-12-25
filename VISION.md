@@ -45,7 +45,7 @@ The desktop source may be public; vaults stay private on each operator's disk.
 
 ## Doctrine, goals, and the day
 
-Each domain holds four sections: beliefs and premise, vision and desire, purpose, and strategy.
+Each domain holds five sections: beliefs and premise, principles, vision and desire, purpose, and strategy.
 Goals are their own vault records: deadline, domain, and either a metric and target or a written definition of done.
 From vision the operator extracts those goals, maps them onto a timeline, and breaks them into projects and then into tasks.
 A Project is a vault document linked to a goal.

@@ -20,7 +20,7 @@ import {
   AREA_SEEDS,
   BASE_AREA_SLUG,
   DATABASE_COLUMN_TYPES,
-  DOCTRINE_ORDER,
+  DOCUMENT_KINDS,
   USER_ACTOR,
   type Actor,
   type DatabaseColumnType,
@@ -75,6 +75,22 @@ export const ONBOARDING_SEEDED_AREA_SLUGS: readonly string[] = AREA_SEEDS.filter
 export const ONBOARDING_AREA_MIN = 1;
 export const ONBOARDING_AREA_MAX = 3;
 
+/**
+ * The doctrine kinds the first-run interview drafts.
+ *
+ * The interview predates the Principles section and stays on the four classic
+ * Lifebook kinds: an existing stored proposal carries exactly these four bodies,
+ * and every area already gets an empty `principles.md` when its files are
+ * created, so onboarding never has to ask the companion for a fifth. The vault
+ * itself still holds all five (`DOCUMENT_KINDS`).
+ */
+export const ONBOARDING_DOCTRINE_KINDS: readonly DocumentKind[] = [
+  "premise",
+  "what",
+  "why",
+  "how",
+];
+
 /** At most one table, and it is a hand-written one, so its shape is bounded. */
 export const ONBOARDING_TABLE_COLUMN_MIN = 1;
 export const ONBOARDING_TABLE_COLUMN_MAX = 8;
@@ -119,7 +135,12 @@ function isStatus(value: unknown): value is OnboardingRecord["status"] {
 }
 
 function isDocumentKind(value: unknown): value is DocumentKind {
-  return (DOCTRINE_ORDER as readonly unknown[]).includes(value);
+  return (DOCUMENT_KINDS as readonly unknown[]).includes(value);
+}
+
+/** A doctrine kind an onboarding proposal may carry: the four the interview drafts. */
+function isOnboardingDoctrineKind(value: unknown): value is DocumentKind {
+  return (ONBOARDING_DOCTRINE_KINDS as readonly unknown[]).includes(value);
 }
 
 /** The record as stored, or null when it cannot be trusted. */
@@ -261,12 +282,12 @@ function normalizeStoredProposal(raw: unknown): OnboardingProposal | null {
     const name = area.name;
     if (typeof slug !== "string" || !ONBOARDING_SEEDED_AREA_SLUGS.includes(slug)) return null;
     if (typeof name !== "string" || !name.trim()) return null;
-    if (!Array.isArray(area.doctrine) || area.doctrine.length !== DOCTRINE_ORDER.length) return null;
+    if (!Array.isArray(area.doctrine) || area.doctrine.length !== ONBOARDING_DOCTRINE_KINDS.length) return null;
     const doctrine: OnboardingAreaProposal["doctrine"] = [];
     for (const rawDoc of area.doctrine) {
       if (!rawDoc || typeof rawDoc !== "object") return null;
       const doc = rawDoc as Record<string, unknown>;
-      if (!isDocumentKind(doc.kind)) return null;
+      if (!isOnboardingDoctrineKind(doc.kind)) return null;
       if (typeof doc.bodyMarkdown !== "string" || !doc.bodyMarkdown.trim()) return null;
       if (doctrine.some((entry) => entry.kind === doc.kind)) return null;
       doctrine.push({ kind: doc.kind, bodyMarkdown: doc.bodyMarkdown });
@@ -481,7 +502,7 @@ function normalizeDoctrine(raw: unknown): Result<OnboardingAreaProposal["doctrin
     return { ok: true, value };
   };
   const doctrine: OnboardingAreaProposal["doctrine"] = [];
-  for (const kind of DOCTRINE_ORDER) {
+  for (const kind of ONBOARDING_DOCTRINE_KINDS) {
     const body = bodyOf(kind);
     if (!body.ok) return body;
     doctrine.push({ kind, bodyMarkdown: body.value });

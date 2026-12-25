@@ -62,6 +62,7 @@ export type ConnectedGrant = {
  */
 export const CONNECTED_READ_TOOLS: ReadonlySet<string> = new Set([
   "get_doctrine",
+  "get_doctrine_history",
   "list_documents",
   "get_document",
   "list_databases",

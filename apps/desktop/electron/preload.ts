@@ -347,6 +347,7 @@ const lifequest = {
     kind: string,
     bodyMarkdown: string,
     title?: string,
+    changeNote?: string,
   ) =>
     ipcRenderer.invoke(
       "document:save",
@@ -354,7 +355,10 @@ const lifequest = {
       kind,
       bodyMarkdown,
       title,
+      changeNote,
     ) as Promise<Result<unknown>>,
+  documentHistory: (slug: string, kind: string) =>
+    ipcRenderer.invoke("document:history", slug, kind) as Promise<Result<unknown>>,
   documentSetLocked: (slug: string, kind: string, locked: boolean) =>
     ipcRenderer.invoke(
       "document:setLocked",

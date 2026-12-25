@@ -79,7 +79,7 @@ Each requirement is testable and names what makes it binding.
 
 ### The life model
 
-- **P4 — Four doctrine sections per domain, locked when final.** Agent changes to a locked
+- **P4 — Five doctrine sections per domain, locked when final.** Agent changes to a locked
   document appear as a pending Decision; agents never lock or unlock. ([`LAWS/DOCTRINE.md`](LAWS/DOCTRINE.md))
 - **P5 — Goals, projects and tasks form one chain.** A goal is a vault record with a name, and
   may carry a domain, a deadline and either a metric and target or a written definition of done;

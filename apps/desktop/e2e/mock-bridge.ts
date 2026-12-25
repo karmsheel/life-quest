@@ -132,6 +132,7 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
       }),
     ),
   sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
+  documentHistory: () => Promise.resolve(ok([])),
   sessionPendingDecisions: () =>
     Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   receiptReady: () => Promise.resolve(ok(false)),
@@ -420,6 +421,7 @@ export function mockDomainRecord(
   const label = overrides.name ?? slug.charAt(0).toUpperCase() + slug.slice(1);
   const docs: Record<DocumentKind, DoctrineDocument> = {
     premise: { ...emptyDoc("premise"), ...(overrides.documents?.premise ?? {}) },
+    principles: { ...emptyDoc("principles"), ...(overrides.documents?.principles ?? {}) },
     what: { ...emptyDoc("what"), ...(overrides.documents?.what ?? {}) },
     why: { ...emptyDoc("why"), ...(overrides.documents?.why ?? {}) },
     how: { ...emptyDoc("how"), ...(overrides.documents?.how ?? {}) },

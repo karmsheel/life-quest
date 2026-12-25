@@ -159,33 +159,37 @@ function documentFor(
   };
 }
 
-/** One domain's four doctrine documents, each with real prose in it. */
+/** One domain's five doctrine documents, each with real prose in it. */
 function docsFor(
   slug: string,
   bodies: Record<DocumentKind, string>,
 ): Docs {
   return {
     premise: documentFor(slug, "premise", bodies.premise, 0),
-    what: documentFor(slug, "what", bodies.what, 1),
-    why: documentFor(slug, "why", bodies.why, 2),
-    how: documentFor(slug, "how", bodies.how, 3),
+    principles: documentFor(slug, "principles", bodies.principles, 1),
+    what: documentFor(slug, "what", bodies.what, 2),
+    why: documentFor(slug, "why", bodies.why, 3),
+    how: documentFor(slug, "how", bodies.how, 4),
   };
 }
 
 const HEALTH_DOCS = docsFor("health", {
   premise: "The body compounds: three boring sessions beat one heroic week.",
+  principles: "Never trade sleep for a workout; show up even on the bad days.",
   what: "A calm, strong body at sixty, able to carry a grandchild up the stairs.",
   why: "So the work I do outlives the noise of any single quarter.",
   how: "Three sessions a week, a walk every day, and lights out before eleven.",
 });
 const FINANCIAL_DOCS = docsFor("financial", {
   premise: "Money is stored optionality: the point is the choices it buys.",
+  principles: "Spend on what compounds; never carry consumer debt.",
   what: "Eighteen months of runway and no consumer debt.",
   why: "So a wrong quarter never becomes a wrong decade.",
   how: "One operating brief a month, one review a quarter, one budget line per project.",
 });
 const LIFE_DOCS = docsFor("life", {
   premise: "A life worth keeping is one a person would choose again tomorrow.",
+  principles: "Protect the morning; say no before the calendar fills, not after.",
   what: "A quiet studio, a strong body, work that outlives me.",
   why: "Because the alternative is drifting through someone else's week.",
   how: "One page a week about what mattered, and the calendar to back it up.",

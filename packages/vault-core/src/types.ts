@@ -11,22 +11,24 @@ import type {
 export type { Task, LiveDay, MapEvent };
 
 export const SCHEMA_VERSION = 1 as const;
-export const DOCUMENT_KINDS = ["why", "what", "how", "premise"] as const;
+export const DOCUMENT_KINDS = ["why", "what", "how", "premise", "principles"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
   premise: "Beliefs & Premise",
+  principles: "Principles",
   what: "Vision & Desire",
   why: "Purpose",
   how: "Strategy (How)",
 };
 
 /**
- * Every doctrine document, in the order the app reads them: the four-part chain
+ * Every doctrine document, in the order the app reads them: the five-part chain
  * a domain is defined by. The groups below are which wing page carries each one.
  */
 export const DOCTRINE_ORDER: readonly DocumentKind[] = [
   "premise",
+  "principles",
   "what",
   "why",
   "how",
@@ -35,6 +37,7 @@ export const DOCTRINE_ORDER: readonly DocumentKind[] = [
 /** The Dream page: everything a domain is defined by except its Vision. */
 export const DREAM_DOCUMENT_KINDS: readonly DocumentKind[] = [
   "premise",
+  "principles",
   "why",
   "how",
 ];
@@ -336,6 +339,27 @@ export type DoctrineDocument = {
   updatedAt: string;
   bodyMarkdown: string;
   mtimeMs: number;
+};
+
+/**
+ * One append-only snapshot of a doctrine document's evolution.
+ *
+ * Recorded whenever a save or an approved Decision actually changes the title
+ * or the body; it keeps both sides so the editor can show a line diff without
+ * needing the earlier revision on disk. `note` is the operator's optional
+ * reflection on why the document changed, or the Decision's rationale.
+ */
+export type DoctrineRevision = {
+  id: string;
+  kind: DocumentKind;
+  savedAt: string;
+  title: string;
+  previousTitle: string;
+  bodyMarkdown: string;
+  previousBodyMarkdown: string;
+  note: string | null;
+  source: "save" | "decision";
+  actor: Actor;
 };
 
 export type DomainRecord = {

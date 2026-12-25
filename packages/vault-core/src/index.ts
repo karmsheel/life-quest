@@ -20,6 +20,12 @@ export * from "./open-vault.ts";
 export * from "./onboarding.ts";
 export * from "./domains.ts";
 export * from "./domain-documents.ts";
+export {
+  DOCTRINE_HISTORY_NOTE_MAX,
+  appendDoctrineRevision,
+  listDoctrineRevisions,
+} from "./doctrine-history.ts";
+export type { DoctrineRevisionInput } from "./doctrine-history.ts";
 export * from "./decisions.ts";
 export * from "./decision-labels.ts";
 export * from "./manual-decisions.ts";
