@@ -33,9 +33,11 @@ the profile's `backgrounds/`), `validate_theme`, `write_theme` and `store_backgr
   header actions (including **Reset** and **Save theme** whenever your look is modified, plus
   **Import**, **Folder**, and **New theme**), a **Studio theme** hero card with **Mode**
   (`System` / `Light` / `Dark`), visual wireframe tiles for **Default** and every saved theme,
-  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Area lens**,
-  **Agent picker**, and **Review layout** quick cards — choosing between **Split ledger** and
-  **Focused ribbon** for the multi-area review pages), **Customize parts of this theme** (expandable
+  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Wing switcher**,
+  **Area lens**, **Agent picker**, and **Review layout** quick cards — switching the wing switcher
+  between **Labels**, **Initials**, and **Icons** and its placement, shaping the area lens and
+  agent picker, and choosing between **Split ledger** and **Focused ribbon** for the multi-area
+  review pages), **Customize parts of this theme** (expandable
   rows for Layout & chrome, Feel & motion, Atmosphere & wallpaper, and Theme widgets), **Area
   themes** (a per-area theme dropdown for every live area in the vault), and a **Customize
   deeper with your companion** co-design card. An inline create panel, save-as-theme panel, and
@@ -256,8 +258,9 @@ owns — deliberately a *subset*, not a second copy of that panel, and it says s
   theme** in Settings → Appearance. The card never rewrites the theme file behind the
   operator's back; a theme's own copy is the studio's **Components** section, one press deeper
   inside **Edit**.
-- **What is on it today** — one card, the **agent picker** (below). The panel is where the next
-  component card lands without a new page.
+- **What is on it today** — four quick cards: **Wing switcher** (**Labels** / **Initials** /
+  **Icons** on the card face, with placement behind the toggle), **Area lens**, **Agent picker**,
+  and **Review layout**. The panel is where the next component card lands without a new page.
 
 ## The area lens as a component
 

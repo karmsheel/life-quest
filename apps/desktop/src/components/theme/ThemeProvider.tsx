@@ -1984,11 +1984,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const modificationSummary = useMemo(() => {
     const parts: string[] = [];
     if (paletteOverride) parts.push("Palette");
+    if (chromeOverride.wingSwitcher) parts.push("Wing switcher");
     if (chromeOverride.agentPicker) parts.push("Agent picker");
     if (chromeOverride.domainPicker) parts.push("Area lens");
     if (chromeOverride.reviewLayout) parts.push("Review layout");
     if (
-      chromeOverride.wingSwitcher ||
       chromeOverride.domainSwitcher ||
       chromeOverride.navRail ||
       chromeOverride.chatDock ||

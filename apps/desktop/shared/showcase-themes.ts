@@ -176,7 +176,7 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
       destructiveForeground: "#2a0906",
     },
     chrome: {
-      wingSwitcher: { place: "rail-top", variant: "compact" },
+      wingSwitcher: { place: "rail-top", variant: "initials" },
       domainSwitcher: {
         place: "titlebar-center",
         variant: "segmented",
