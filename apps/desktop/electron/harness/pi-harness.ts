@@ -48,6 +48,7 @@ import {
   type PiEndpointSettings,
 } from "./pi-settings.ts";
 import { endpointRefusal, storedKeyRefusal } from "../../shared/pi-endpoint.ts";
+import { secretFetch } from "../secret-transport.ts";
 import {
   createPiSession,
   deletePiSession,
@@ -104,21 +105,25 @@ async function probeModels(
   key: string | null,
   timeoutMs = 8_000,
 ): Promise<ModelProbe> {
-  // This is the first outbound request, and it carries the key. A URL the key
-  // may not travel to — or was not entered for — answers here rather than at
-  // the socket. Every caller of probeModels goes through this check, including
-  // the model catalog the chat dock fetches automatically.
-  const refusal = key
-    ? await piKeyRefusal(settings.baseUrl)
-    : endpointRefusal(settings.baseUrl);
-  if (refusal) return { ok: false, auth: false, error: refusal };
-  const url = `${settings.baseUrl.replace(/\/+$/, "")}/models`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Routed through secretFetch so URL scheme, endpoint binding, and manual
+  // redirect checks run BEFORE any key is attached to the request.
+  const boundEndpoint = key ? await readPiEndpointStamp() : null;
+  const cleanBase = settings.baseUrl.replace(/\/+$/, "");
+  const url = `${cleanBase}/models`;
   try {
-    const headers: Record<string, string> = { Accept: "application/json" };
-    if (key) headers[RUN_TOKEN_HEADER] = `Bearer ${key}`;
-    const res = await fetch(url, { headers, signal: controller.signal });
+    const res = await secretFetch({
+      url,
+      endpointBase: cleanBase,
+      binding: key
+        ? {
+            boundEndpoint,
+            headerName: RUN_TOKEN_HEADER,
+            resolveSecret: () => key,
+          }
+        : null,
+      init: { headers: { Accept: "application/json" } },
+      timeoutMs,
+    });
     if (res.status === 401 || res.status === 403) {
       return { ok: false, auth: true, error: `The endpoint rejected the key (${res.status}).` };
     }
@@ -136,8 +141,6 @@ async function probeModels(
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     return { ok: false, auth: false, error };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

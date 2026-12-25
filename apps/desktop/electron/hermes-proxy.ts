@@ -1,4 +1,5 @@
 import type { Result } from "@lifequest/vault-core";
+import { SecretTransportError, secretFetch } from "./secret-transport.ts";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const HEALTH_TIMEOUT_MS = 6_000;
@@ -12,13 +13,21 @@ export async function hermesFetchWithConfig(
   init: RequestInit = {},
 ): Promise<Response> {
   const root = baseUrl.replace(/\/$/, "");
-  const url = `${root}${requestPath.startsWith("/") ? requestPath : `/${requestPath}`}`;
+  const trimmed = requestPath.trim();
+  const suffix = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  const url = `${root}${suffix}`;
   const headers = new Headers(init.headers);
-  if (apiKey) headers.set("Authorization", `Bearer ${apiKey}`);
   if (!headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
   }
-  return fetch(url, { ...init, headers });
+  return secretFetch({
+    url,
+    endpointBase: root,
+    binding: apiKey
+      ? { boundEndpoint: root, resolveSecret: () => apiKey }
+      : null,
+    init: { ...init, headers },
+  });
 }
 
 export async function hermesTest(
@@ -39,11 +48,15 @@ export async function hermesTest(
         method: "GET",
         signal: controller.signal,
       });
-    } catch {
-      res = await fetch(normalized, {
-        method: "GET",
-        signal: controller.signal,
-        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+    } catch (err) {
+      if (err instanceof SecretTransportError) throw err;
+      res = await secretFetch({
+        url: normalized,
+        endpointBase: normalized,
+        binding: apiKey
+          ? { boundEndpoint: normalized, resolveSecret: () => apiKey }
+          : null,
+        init: { method: "GET", signal: controller.signal },
       });
     }
     clearTimeout(timer);

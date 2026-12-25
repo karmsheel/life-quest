@@ -97,7 +97,8 @@ Product-level (also laws, listed here because agents break them most often):
   change to a locked document is a pending Decision.
 - Never write the vault from the renderer, from a script, or around the service queue.
 - Never put a raw API key, calendar token or sheet token in the vault or the renderer; secrets
-  live in OS secure storage.
+  live in OS secure storage, and credentialed outbound HTTP in main MUST route through
+  `apps/desktop/electron/secret-transport.ts` (`secretFetch`).
 - Never post a money transaction when the amount or account is missing; the chat names what was
   logged, and the phone never posts without companion confirmation.
 - Never raise `SCHEMA_VERSION` without an explicit decision and a migration story; a higher
