@@ -1,12 +1,21 @@
 /**
  * The same two questions `recordVisible` and `recordVisibleMulti` answer.
  * Inlined so this module can be tested without the workspace package install.
+ *
+ * The overview lens carries the vault's live area slugs (`withLiveAreas`), so
+ * a note or project filed to a locked or archived area is not in the tree on
+ * Life either; no slug list keeps the old "everything" meaning.
  */
-export type DocLens = { kind: "overview" } | { kind: "domain"; slug: string };
+export type DocLens =
+  | { kind: "overview"; liveSlugs?: readonly string[] }
+  | { kind: "domain"; slug: string };
 
 function inLens(lens: DocLens, slugs: readonly (string | null)[]): boolean {
-  if (lens.kind === "overview") return true;
-  return slugs.includes(lens.slug);
+  if (lens.kind === "domain") return slugs.includes(lens.slug);
+  if (lens.liveSlugs === undefined) return true;
+  const named = slugs.filter((slug): slug is string => slug !== null);
+  if (named.length === 0) return true;
+  return named.some((slug) => lens.liveSlugs!.includes(slug));
 }
 
 /** The four doctrine files, in the order the app reads them. */

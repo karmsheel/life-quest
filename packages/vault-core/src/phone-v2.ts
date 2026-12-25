@@ -284,6 +284,9 @@ async function readAreasAndProjects(
   if (listed.ok) {
     for (const project of listed.value.records) {
       if (project.status === "done" || project.status === "closed") continue;
+      // A locked or archived area is invisible to the phone: a project filed
+      // to one (before the area was locked) is not offered in any picker.
+      if (project.domainSlug !== null && !liveSlugs.has(project.domainSlug)) continue;
       projects.push({
         id: project.id,
         title: project.title,
