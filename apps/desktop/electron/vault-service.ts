@@ -61,6 +61,7 @@ import {
   libraryGet,
   libraryList,
   libraryUpdate,
+  listAboutRevisions,
   listAgents,
   listConnectedAgents,
   listDatabases,
@@ -238,6 +239,7 @@ import {
   type DocumentTarget,
   type ManualDecisionInput,
   type ManualDecisionRecord,
+  type AboutRevision,
   type DoctrineDocument,
   type DoctrineRevision,
   type DomainMeta,
@@ -1806,6 +1808,10 @@ export async function documentHistory(
   kind: DocumentKind,
 ): Promise<Result<DoctrineRevision[]>> {
   return withVaultRead((root) => listDoctrineRevisions(root, slug, kind));
+}
+
+export async function aboutMeHistory(): Promise<Result<AboutRevision[]>> {
+  return withVaultRead((root) => listAboutRevisions(root));
 }
 
 export async function documentSetLocked(

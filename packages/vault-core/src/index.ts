@@ -27,6 +27,12 @@ export {
   listDoctrineRevisions,
 } from "./doctrine-history.ts";
 export type { DoctrineRevisionInput } from "./doctrine-history.ts";
+export {
+  ABOUT_HISTORY_NOTE_MAX,
+  appendAboutRevision,
+  listAboutRevisions,
+} from "./about-history.ts";
+export type { AboutRevisionInput } from "./about-history.ts";
 export * from "./decisions.ts";
 export * from "./decision-labels.ts";
 export * from "./manual-decisions.ts";

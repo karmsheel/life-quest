@@ -12,7 +12,6 @@ import {
   Compass,
   Database,
   FileStack,
-  FileText,
   FolderKanban,
   Goal,
   Image as ImageIcon,
@@ -21,7 +20,6 @@ import {
   Puzzle,
   NotebookPen,
   ScrollText,
-  User,
   Sparkles,
   Target,
   Telescope,
@@ -55,6 +53,12 @@ export type NavItem = {
   section?: "main" | "governance";
   wing?: WingId;
   /**
+   * Extra route prefixes that keep this flat rail item highlighted as active
+   * (for example, Library stays lit when editing a Document, Daily Journal, or
+   * About Me opened from it).
+   */
+  matchPaths?: readonly string[];
+  /**
    * The pages this row holds, when the row is a section rather than a page.
    *
    * A row with children is drawn as a group: the row itself still opens the
@@ -80,7 +84,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Data, Pages, Documents (a section: the library, the Daily Journal and About Me inside it), Agents, Library, Skills. Define: Dream, Vision, Ideal State. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Databases, Pages, Library (all assets, Documents, Daily Journal, and About Me), Agents, Skills. Define: Dream, Vision, Ideal State. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -176,36 +180,18 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
-    // The vault's one library section: the asset store at `/library`, with
-    // operator-authored markdown Documents, the Daily Journal, and About Me
-    // hanging under it. `id` stays "images" so a saved rail pin keeps pointing here.
+    // The vault's one Library: every asset, document (Notes, Ideal State,
+    // Projects, Doctrine, About Me), and Daily Journal entry lives here behind
+    // kind filters instead of nested rail pages. `id` stays "images" so a saved
+    // rail pin keeps pointing here, and `matchPaths` keeps Library lit while
+    // editing an item opened from it.
     id: "images",
     href: "/library",
     label: "Library",
     icon: ImageIcon,
     section: "main",
     wing: "home",
-    children: [
-      {
-        id: "documents",
-        href: "/documents",
-        label: "Documents",
-        icon: FileText,
-      },
-      {
-        id: "daily-journal",
-        href: "/documents/daily-journal",
-        label: "Daily Journal",
-        icon: NotebookPen,
-      },
-      {
-        // The operator's own note, the one the companion reads on every turn.
-        id: "about-me",
-        href: "/documents/about-me",
-        label: "About Me",
-        icon: User,
-      },
-    ],
+    matchPaths: ["/documents"],
   },
   {
     id: "personnel",

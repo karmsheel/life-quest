@@ -359,6 +359,8 @@ const lifequest = {
     ) as Promise<Result<unknown>>,
   documentHistory: (slug: string, kind: string) =>
     ipcRenderer.invoke("document:history", slug, kind) as Promise<Result<unknown>>,
+  aboutMeHistory: () =>
+    ipcRenderer.invoke("about:history") as Promise<Result<unknown>>,
   documentSetLocked: (slug: string, kind: string, locked: boolean) =>
     ipcRenderer.invoke(
       "document:setLocked",

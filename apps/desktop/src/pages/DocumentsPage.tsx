@@ -7,7 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   DOCUMENT_KIND_LABELS,
   lensSlug,
@@ -442,19 +442,55 @@ export default function DocumentsPage() {
   );
 
   /**
-   * A note named by address (`?note=`) opens once the library has loaded, so a
-   * palette result is a link that survives a reload. The ref holds it to one
-   * open per id; clicking another note afterwards is the operator's own move.
+   * A document named by address (`?note=`, `?ideal=`, `?project=`, or
+   * `?doctrine=<slug>:<kind>`) opens once the lists have loaded, so Library
+   * cards and palette results survive reloads. Clicking another document
+   * afterwards stays the operator's own move.
    */
   const [searchParams] = useSearchParams();
   const linkedNote = searchParams.get("note");
-  const openedNoteLink = useRef<string | null>(null);
+  const linkedIdeal = searchParams.get("ideal");
+  const linkedProject = searchParams.get("project");
+  const linkedDoctrine = searchParams.get("doctrine");
+  const openedLink = useRef<string | null>(null);
   useEffect(() => {
-    if (!linkedNote || openedNoteLink.current === linkedNote) return;
-    if (!notes.some((entry) => entry.id === linkedNote && entry.deletedAt == null)) return;
-    openedNoteLink.current = linkedNote;
-    void select({ kind: "library", id: linkedNote });
-  }, [linkedNote, notes, select]);
+    if (linkedNote) {
+      const token = `note:${linkedNote}`;
+      if (openedLink.current === token) return;
+      if (!notes.some((entry) => entry.id === linkedNote && entry.deletedAt == null)) return;
+      openedLink.current = token;
+      void select({ kind: "library", id: linkedNote });
+      return;
+    }
+    if (linkedIdeal) {
+      const token = `ideal:${linkedIdeal}`;
+      if (openedLink.current === token) return;
+      if (!ideals.some((entry) => entry.id === linkedIdeal)) return;
+      openedLink.current = token;
+      void select({ kind: "ideal", id: linkedIdeal });
+      return;
+    }
+    if (linkedProject) {
+      const token = `project:${linkedProject}`;
+      if (openedLink.current === token) return;
+      if (!projects.some((entry) => entry.id === linkedProject)) return;
+      openedLink.current = token;
+      void select({ kind: "project", id: linkedProject });
+      return;
+    }
+    if (linkedDoctrine) {
+      const token = `doctrine:${linkedDoctrine}`;
+      if (openedLink.current === token) return;
+      const sep = linkedDoctrine.indexOf(":");
+      if (sep <= 0) return;
+      const slug = linkedDoctrine.slice(0, sep);
+      const kind = linkedDoctrine.slice(sep + 1) as DoctrineKind;
+      if (!DOCTRINE_KINDS.includes(kind)) return;
+      if (!liveDomains.some((area) => area.slug === slug)) return;
+      openedLink.current = token;
+      void select({ kind: "doctrine", slug, documentKind: kind });
+    }
+  }, [ideals, linkedDoctrine, linkedIdeal, linkedNote, linkedProject, liveDomains, notes, projects, select]);
 
   /** The mini sidebar's geometry, measured against the rail. */
   useShelfGeometry(rootRef, snapshot);
@@ -733,6 +769,9 @@ export default function DocumentsPage() {
       <div className="documents-page">
         <header className="documents-page__header studio-sheet__head">
           <div className="documents-page__intro">
+            <p className="library-backlink">
+              <Link to="/library">← Back to Library</Link>
+            </p>
             <WingEyebrow page="Documents" />
             <h1 className="studio-sheet__title">Documents</h1>
             <p className="studio-sheet__lead">

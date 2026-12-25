@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { DoctrineRevision } from "@lifequest/vault-core/pure";
+import type { AboutRevision, Actor, DoctrineRevision } from "@lifequest/vault-core/pure";
 
 type DiffLine = {
   type: "same" | "removed" | "added";
@@ -111,12 +111,14 @@ function collapseUnchanged(diff: DiffLine[]): CollapsedLine[] {
   return out;
 }
 
-function actorLabel(revision: DoctrineRevision): string {
-  return revision.actor.type === "user" ? "You" : revision.actor.name;
+function actorLabel(actor: Actor): string {
+  return actor.type === "user" ? "You" : actor.name;
 }
 
-function sourceLabel(revision: DoctrineRevision): string {
-  return revision.source === "decision" ? "Approved decision" : "Saved";
+function sourceLabel(source: "save" | "decision" | "agent"): string {
+  if (source === "decision") return "Approved decision";
+  if (source === "agent") return "Agent update";
+  return "Saved";
 }
 
 function timestampLabel(iso: string): string {
@@ -131,14 +133,22 @@ function timestampLabel(iso: string): string {
   });
 }
 
-function RevisionDiff({ revision }: { revision: DoctrineRevision }) {
+function RevisionDiff({
+  previousBodyMarkdown,
+  bodyMarkdown,
+  testId = "doctrine-history-diff",
+}: {
+  previousBodyMarkdown: string;
+  bodyMarkdown: string;
+  testId?: string;
+}) {
   const lines = useMemo(() => {
-    const diff = diffLines(revision.previousBodyMarkdown, revision.bodyMarkdown);
+    const diff = diffLines(previousBodyMarkdown, bodyMarkdown);
     return collapseUnchanged(diff);
-  }, [revision.previousBodyMarkdown, revision.bodyMarkdown]);
+  }, [previousBodyMarkdown, bodyMarkdown]);
 
   return (
-    <div className="doctrine-history__diff" data-testid="doctrine-history-diff">
+    <div className="doctrine-history__diff" data-testid={testId}>
       {lines.map((line, lineIndex) => {
         if (line.type === "gap") {
           return (
@@ -201,10 +211,10 @@ export function DoctrineHistoryPanel({
               >
                 <div className="doctrine-history__meta">
                   <span className="doctrine-history__source">
-                    {sourceLabel(revision)}
+                    {sourceLabel(revision.source)}
                   </span>
                   <span className="doctrine-history__actor">
-                    {actorLabel(revision)}
+                    {actorLabel(revision.actor)}
                   </span>
                   <time dateTime={revision.savedAt}>
                     {timestampLabel(revision.savedAt)}
@@ -223,7 +233,79 @@ export function DoctrineHistoryPanel({
                     {revision.note}
                   </p>
                 ) : null}
-                <RevisionDiff revision={revision} />
+                <RevisionDiff
+                  previousBodyMarkdown={revision.previousBodyMarkdown}
+                  bodyMarkdown={revision.bodyMarkdown}
+                />
+              </li>
+            ))}
+          </ol>
+        )
+      ) : null}
+    </section>
+  );
+}
+
+export function AboutHistoryPanel({
+  revisions,
+}: {
+  revisions: AboutRevision[];
+}) {
+  const [open, setOpen] = useState(false);
+  const label =
+    revisions.length > 0 ? `Evolution · ${revisions.length}` : "Evolution";
+
+  return (
+    <section className="doctrine-history" data-testid="about-me-history">
+      <button
+        type="button"
+        className="doctrine-history__toggle"
+        data-testid="about-me-history-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="doctrine-history__chevron" aria-hidden="true">
+          {open ? "▾" : "▸"}
+        </span>
+        <span className="doctrine-history__toggle-label">{label}</span>
+      </button>
+      {open ? (
+        revisions.length === 0 ? (
+          <p className="doctrine-history__empty muted">
+            No revisions yet — each update from you or your companion records how your context evolved.
+          </p>
+        ) : (
+          <ol className="doctrine-history__list">
+            {revisions.map((revision) => (
+              <li
+                key={revision.id}
+                className="doctrine-history__item"
+                data-testid="about-me-history-item"
+              >
+                <div className="doctrine-history__meta">
+                  <span className="doctrine-history__source">
+                    {sourceLabel(revision.source)}
+                  </span>
+                  <span className="doctrine-history__actor">
+                    {actorLabel(revision.actor)}
+                  </span>
+                  <time dateTime={revision.savedAt}>
+                    {timestampLabel(revision.savedAt)}
+                  </time>
+                </div>
+                {revision.note ? (
+                  <p
+                    className="doctrine-history__note"
+                    data-testid="about-me-history-note"
+                  >
+                    {revision.note}
+                  </p>
+                ) : null}
+                <RevisionDiff
+                  previousBodyMarkdown={revision.previousBodyMarkdown}
+                  bodyMarkdown={revision.bodyMarkdown}
+                  testId="about-me-history-diff"
+                />
               </li>
             ))}
           </ol>

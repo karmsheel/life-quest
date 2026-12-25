@@ -31,7 +31,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import type { MapStoreState, VaultSnapshot } from "@lifequest/vault-core";
+import type { AboutRevision, MapStoreState, VaultSnapshot } from "@lifequest/vault-core";
 import type { HermesSession } from "@/vite-env";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
@@ -89,6 +89,7 @@ harness.aboutMeSettingsIds = SETTINGS_SECTIONS.map((section) => section.id);
 
 /** What `.lifequest/about.md` holds in this vault. */
 let aboutMe = harness.aboutMeSeed;
+const aboutHistory: AboutRevision[] = [];
 harness.aboutMeStored = () => aboutMe;
 
 const SESSION: HermesSession = mockHermesSession({
@@ -118,6 +119,7 @@ function snapshot(): VaultSnapshot {
 installMockBridge(
   {
     vaultGetSnapshot: () => ok(snapshot()),
+    aboutMeHistory: () => Promise.resolve(ok(aboutHistory.slice())),
     companionSessionsList: () => ok([{ ...SESSION }]),
     /**
      * The map's write, as the vault's own command does it: `setAboutMe` replaces
@@ -136,6 +138,17 @@ installMockBridge(
       harness.aboutMeWrites?.push({ text: command.text, shown });
       if (harness.aboutMeFailWrite) {
         return fail("The vault refused the write");
+      }
+      if (command.text !== aboutMe) {
+        aboutHistory.unshift({
+          id: `rev-${aboutHistory.length + 1}`,
+          savedAt: new Date().toISOString(),
+          previousBodyMarkdown: aboutMe,
+          bodyMarkdown: command.text,
+          note: command.note ?? null,
+          source: "save",
+          actor: { type: "user" },
+        });
       }
       aboutMe = command.text;
       return ok(snapshot());
