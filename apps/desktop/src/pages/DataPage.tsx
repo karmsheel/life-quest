@@ -89,7 +89,13 @@ function plural(count: number, one: string, many: string): string {
 
 /** How a database is fed: the badge a card wears when it is not local. */
 function sourceBadge(entry: DatabaseListEntry): string | null {
-  if (entry.database.id.startsWith("finance:")) return "Kit";
+  if (
+    entry.database.id.startsWith("finance:") ||
+    entry.database.id.startsWith("mentors:") ||
+    entry.database.id.startsWith("career:")
+  ) {
+    return "Kit";
+  }
   if (entry.database.sotMode === "linked-canonical") return "Linked";
   if (entry.database.sotMode === "local-canonical-mirror") return "Mirror";
   return null;
@@ -127,6 +133,7 @@ export default function DataPage() {
   const [dragOver, setDragOver] = useState(false);
   const [selectedDbKey, setSelectedDbKey] = useState<string>("");
   const [installedKits, setInstalledKits] = useState<string[] | null>(null);
+  const [lifeInstalledKits, setLifeInstalledKits] = useState<string[] | null>(null);
   const [defaultCaptureAccount, setDefaultCaptureAccount] = useState<string | null>(null);
   const [transactionalAccounts, setTransactionalAccounts] = useState<Array<{ id: string; name: string }>>([]);
   /** The card whose glyph picker is open, by `${domainSlug}:${databaseId}`. */
@@ -158,6 +165,11 @@ export default function DataPage() {
     installedKits !== null &&
     !installedKits.includes("finance") &&
     (lens.kind !== "domain" || lens.slug === "financial");
+  const mentorsInstalled = lifeInstalledKits?.includes("mentors") ?? false;
+  const showMentorsInstall =
+    Boolean(baseArea) &&
+    lifeInstalledKits !== null &&
+    !mentorsInstalled;
 
   // One read of the operator's own preferences per vault: a second vault's pins
   // must never land on these cards.
@@ -186,6 +198,8 @@ export default function DataPage() {
     }
     const kitRes = await api().kitList("financial");
     setInstalledKits(kitRes.ok ? (kitRes.value as string[]) : []);
+    const lifeKitRes = await api().kitList("life");
+    setLifeInstalledKits(lifeKitRes.ok ? (lifeKitRes.value as string[]) : []);
 
     // Load financial capture settings if the Finance area is live and the kit is installed
     const finLive = (snapshot?.domains ?? []).some(
@@ -958,10 +972,58 @@ export default function DataPage() {
         open={dialog === "settings"}
         title="Data settings"
         wide
-        hint="The finance kit, where a captured transaction lands, and the exchange rate this vault converts with."
+        hint="Optional kits, where a captured transaction lands, and the exchange rate this vault converts with."
         onClose={() => setDialog(null)}
       >
         <div className="data-settings">
+          {showMentorsInstall ? (
+            <section className="data-studio__panel data-rail__mentors-cta">
+              <div className="data-studio__panel-head">
+                <h2>Digital Mentors</h2>
+              </div>
+              <p className="data-studio__hint">
+                Install the kit into the Life area. It adds the Mentors and Mentor resources
+                databases (prompts, strategies, tools, books, recommendations) plus a starter
+                directory page.
+              </p>
+              <Button
+                variant="primary"
+                className="data-studio__submit"
+                onClick={async () => {
+                  const res = await api().kitInstallMentors();
+                  if (!res.ok) {
+                    setError(res.error);
+                  } else {
+                    setLifeInstalledKits((prev) =>
+                      Array.from(new Set([...(prev ?? []), "mentors"])),
+                    );
+                    await load();
+                  }
+                }}
+              >
+                Install Digital Mentors kit
+              </Button>
+            </section>
+          ) : mentorsInstalled ? (
+            <section className="data-studio__panel data-rail__mentors-cta">
+              <div className="data-studio__panel-head">
+                <h2>Digital Mentors</h2>
+              </div>
+              <p className="data-studio__hint">
+                Installed in Life with the Mentors and Mentor resources databases.
+              </p>
+              <Button
+                className="data-studio__submit"
+                onClick={() => {
+                  setDialog(null);
+                  navigate("/pages/life/mentors-page-directory");
+                }}
+              >
+                Open Digital Mentors page
+              </Button>
+            </section>
+          ) : null}
+
           {showFinanceInstall ? (
             <section className="data-studio__panel data-rail__finance-cta">
               <div className="data-studio__panel-head">

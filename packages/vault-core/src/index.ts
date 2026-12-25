@@ -486,6 +486,16 @@ export {
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
 export {
+  MENTORS_KIT_ID,
+  MENTORS_DOMAIN_SLUG,
+  MENTORS_DB_IDS,
+  MENTORS_PAGE_IDS,
+  MENTOR_RESOURCE_KINDS,
+  MENTOR_RESOURCE_STATUSES,
+  installMentorsKit,
+  applyMentorsKitInstall,
+} from "./mentors-kit.ts";
+export {
   CAREER_KIT_ID,
   CAREER_DOMAIN_SLUG,
   CAREER_DB_IDS,
