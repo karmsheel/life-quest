@@ -357,12 +357,25 @@ async function main() {
       );
     }
 
-    // ── the write: the agent's own door, the agent's own tool ───────────────
-    const captured = await mcpCall(port, token, "capture_transaction", { text: plan.captureText });
+    // ── the write: the agent's own door, writing a new ledger row ───────────
+    // (capture_transaction now writes to Manual captures rather than the ledger,
+    // so a live-dashboard repaint on finance:transactions comes from a ledger
+    // write into finance:transactions.)
+    const captured = await mcpCall(port, token, "upsert_row", {
+      domainSlug: plan.domainSlug,
+      databaseId: plan.ids.transactions,
+      cells: {
+        [plan.ids.txnDate]: plan.today,
+        [plan.ids.txnAmount]: -25,
+        [plan.ids.txnAccount]: plan.ids.accountId,
+        [plan.ids.txnCategory]: plan.ids.categoryId,
+        [plan.ids.txnPayee]: "Lunch",
+      },
+    });
     checks.captureReply = captured.value;
     const posted = captured.value?.posted === true;
     if (!posted) {
-      failure(`capture_transaction did not post: ${JSON.stringify(captured.value) ?? captured.raw}`);
+      failure(`upsert_row did not post: ${JSON.stringify(captured.value) ?? captured.raw}`);
     }
 
     // ── and the cards move, with nothing clicked, navigated, or reloaded ────

@@ -308,6 +308,8 @@ const lifequest = {
     ipcRenderer.invoke("kit:financeSettings") as Promise<Result<unknown>>,
   kitSetCaptureAccount: (accountRowId: string | null) =>
     ipcRenderer.invoke("kit:setCaptureAccount", accountRowId) as Promise<Result<unknown>>,
+  kitReconcileCaptures: () =>
+    ipcRenderer.invoke("kit:reconcileCaptures") as Promise<Result<unknown>>,
   // The USD→ZAR rate source: the main process reads the URL, the renderer only
   // names it.
   fxRefresh: () => ipcRenderer.invoke("fx:refresh") as Promise<Result<unknown>>,

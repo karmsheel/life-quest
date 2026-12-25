@@ -70,6 +70,25 @@ const FINANCE_DB_DEFS: Array<{
     ],
   },
   {
+    id: FINANCE_DB_IDS.manualCaptures,
+    name: "Manual captures",
+    columns: [
+      { id: "date", name: "date", type: "date" },
+      { id: "amount", name: "amount", type: "number" },
+      { id: "payee", name: "payee", type: "text" },
+      { id: "description", name: "description", type: "text" },
+      { id: "category", name: "category", type: "relation", relationDatabaseId: FINANCE_DB_IDS.categories },
+      { id: "source", name: "source", type: "select", options: ["phone", "chat", "manual"] },
+      { id: "logged_on", name: "logged_on", type: "date" },
+      { id: "recon_status", name: "recon_status", type: "select", options: ["unreconciled", "matched", "unmatched", "dismissed"] },
+      { id: "matched_transaction", name: "matched_transaction", type: "relation", relationDatabaseId: FINANCE_DB_IDS.transactions },
+      { id: "matched_amount", name: "matched_amount", type: "number" },
+      { id: "recon_note", name: "recon_note", type: "text" },
+      { id: "reconciled_on", name: "reconciled_on", type: "date" },
+      { id: "source_file", name: "source_file", type: "file" },
+    ],
+  },
+  {
     id: FINANCE_DB_IDS.budgets,
     name: "Budgets",
     columns: [
@@ -156,7 +175,7 @@ async function mergeRegistry(area: LiveDomainHandle): Promise<DomainDatabaseRegi
       registry.databases.push({
         id: def.id,
         name: def.name,
-        sotMode: "local-canonical-mirror",
+        sotMode: def.id === FINANCE_DB_IDS.manualCaptures ? "local-only" : "local-canonical-mirror",
         adapter: null,
         columns: mergeColumns([], def.columns),
         createdAt: now,
@@ -524,6 +543,67 @@ export async function ensureFinanceMetrics(
     else problems.push(`${definition.id}: ${written.error}`);
   }
   return { ok: true, value: { created, existing, problems } };
+}
+
+/**
+ * Ensure the `Manual captures` inbox database exists on any vault that already
+ * installed the Finance kit before this table shipped.
+ *
+ * Idempotent: returns `{ ensured: false, created: false }` when the Financial
+ * area is absent/archived or the Finance kit is not installed; adds the table
+ * (or merges any missing columns) inside the registry lock without touching
+ * other databases or filing a Decision.
+ */
+export async function ensureManualCapturesDatabase(
+  root: string,
+): Promise<Result<{ ensured: boolean; created: boolean }>> {
+  try {
+    const areaRes = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+    if (!areaRes.ok) {
+      return { ok: true, value: { ensured: false, created: false } };
+    }
+    const area = areaRes.value;
+    const def = FINANCE_DB_DEFS.find((d) => d.id === FINANCE_DB_IDS.manualCaptures);
+    if (!def) {
+      return { ok: false, error: "Manual captures definition missing" };
+    }
+    const registryPath = area.paths.registry;
+    let ensured = false;
+    let created = false;
+    await withRegistryLock(registryPath, async () => {
+      const registry = await readRegistry(registryPath);
+      if (!registry.installedKits.includes(FINANCE_KIT_ID)) return;
+      ensured = true;
+      const existing = registry.databases.find((d) => d.id === def.id);
+      const now = new Date().toISOString();
+      if (!existing) {
+        registry.databases.push({
+          id: def.id,
+          name: def.name,
+          sotMode: "local-only",
+          adapter: null,
+          columns: mergeColumns([], def.columns),
+          createdAt: now,
+          updatedAt: now,
+        });
+        created = true;
+        await assertPhysicalContainment(root, registryPath, "write");
+        await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      } else {
+        const beforeCount = existing.columns.length;
+        const mergedCols = mergeColumns(existing.columns, def.columns);
+        if (mergedCols.length !== beforeCount) {
+          existing.columns = mergedCols;
+          existing.updatedAt = now;
+          await assertPhysicalContainment(root, registryPath, "write");
+          await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+        }
+      }
+    });
+    return { ok: true, value: { ensured, created } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /**

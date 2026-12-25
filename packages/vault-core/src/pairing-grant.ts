@@ -264,6 +264,7 @@ export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "capture_transaction",
   "undo_capture",
   "correct_capture",
+  "reconcile_captures",
   "mark_review_done",
   "create_database",
   "insert_rows",
@@ -293,6 +294,7 @@ export const CAPTURE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "capture_transaction",
   "undo_capture",
   "correct_capture",
+  "reconcile_captures",
 ]);
 
 /** How a write reaches the vault: a pending Decision, or applied at once. */

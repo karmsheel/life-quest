@@ -373,6 +373,14 @@ async function queueLeg(mod) {
 
 async function rowCount(mod, root) {
   const rows = await must(
+    "listRows manualCaptures",
+    mod.listRows(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.manualCaptures),
+  );
+  return rows.length;
+}
+
+async function txnCount(mod, root) {
+  const rows = await must(
     "listRows txns",
     mod.listRows(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.transactions),
   );
@@ -384,8 +392,11 @@ async function toolsLeg(mod, root) {
   const post = (args) => mod.executePhoneTool(root, agent, "post_phone_draft", args);
   const dismiss = (args) => mod.executePhoneTool(root, agent, "dismiss_phone_draft", args);
 
-  // 1 — one confirmed draft, one row, one resolution, and a log that names it.
+  // 1 — one confirmed draft, one row in Manual captures (source: phone,
+  // recon_status: unreconciled), nothing in finance:transactions, no Decision.
   const before = await rowCount(mod, root);
+  const txnsBefore = await txnCount(mod, root);
+  const decisionsBefore = (await must("listDecisions before", mod.listDecisions(root))).length;
   const postedId = randomUUID();
   await must(
     "queue for post",
@@ -393,10 +404,12 @@ async function toolsLeg(mod, root) {
   );
   const posted = await post({ clientId: postedId });
   const after = await rowCount(mod, root);
+  const txnsAfter = await txnCount(mod, root);
+  const decisionsAfter = (await must("listDecisions after", mod.listDecisions(root))).length;
   const postedDraft = await must("read posted draft", mod.readPhoneDraft(root, postedId));
   const postedRow = await must(
     "get posted row",
-    mod.getRow(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.transactions, posted.rowId),
+    mod.getRow(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.manualCaptures, posted.rowId),
   );
   const log = await must("read log", mod.readLog(root));
   const logged = [...log].reverse().find((event) => event.payload?.phoneDraftId === postedId);
@@ -405,12 +418,16 @@ async function toolsLeg(mod, root) {
     posted.posted === true &&
       posted.resolved === true &&
       after === before + 1 &&
+      txnsAfter === txnsBefore &&
+      decisionsAfter === decisionsBefore &&
       postedDraft.status === "posted" &&
       postedDraft.rowId === posted.rowId &&
       postedRow.cells.amount === -85 &&
+      postedRow.cells.source === "phone" &&
+      postedRow.cells.recon_status === "unreconciled" &&
       logged?.type === "capture.posted" &&
       logged?.actor?.name === "Hermes",
-    `posted ${posted.posted} / rows ${before}→${after} / status ${postedDraft.status} / amount ${postedRow?.cells?.amount} / log ${logged?.type} by ${logged?.actor?.name}`,
+    `posted ${posted.posted} / captures ${before}→${after} / txns ${txnsBefore}→${txnsAfter} / decisions ${decisionsBefore}→${decisionsAfter} / status ${postedDraft.status} / amount ${postedRow?.cells?.amount} / source ${postedRow?.cells?.source} / recon ${postedRow?.cells?.recon_status} / log ${logged?.type} by ${logged?.actor?.name}`,
   );
 
   // 2 — an ambiguous draft asks, stays pending, and posts once corrected.
