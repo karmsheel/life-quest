@@ -64,6 +64,38 @@ export type GeneratedVisionImage = {
   revisedPrompt: string | null;
 };
 
+/** What the `vision:generateImage` IPC door accepts from the renderer. */
+export type VisionGenerateImageRequest = {
+  prompt: string;
+  size?: VisionImageSize;
+  model?: string;
+  domainSlug?: string | null;
+};
+
+/**
+ * Keep only the four fields a renderer may name.
+ *
+ * `endpointOverride` and `fetchImpl` are E2E seams on `GenerateVisionImageInput`,
+ * and the IPC handler receives whatever object the renderer sent. Forwarding
+ * that payload would let renderer script point the generation POST (and the
+ * returned-URL download) at any host the renderer names. Picking the declared
+ * fields here keeps the seams off the door; `prepareVisionImage` still validates
+ * each value's type.
+ */
+export function visionGenerateRequest(raw: unknown): VisionGenerateImageRequest {
+  const input = (
+    raw && typeof raw === "object" ? raw : {}
+  ) as Record<string, unknown>;
+  return {
+    prompt: input.prompt as string,
+    ...(input.size !== undefined ? { size: input.size as VisionImageSize } : {}),
+    ...(input.model !== undefined ? { model: input.model as string } : {}),
+    ...(input.domainSlug !== undefined
+      ? { domainSlug: input.domainSlug as string | null }
+      : {}),
+  };
+}
+
 /**
  * The fetched, sniffed picture waiting to be saved. Split out so the vault
  * service can keep the network call outside its write lane and take the lane

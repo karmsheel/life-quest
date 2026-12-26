@@ -20,6 +20,7 @@ import {
 } from "@lifequest/vault-core";
 import {
   generateVisionImage,
+  visionGenerateRequest,
   VISION_IMAGE_SIZES,
   VISION_PROMPT_MAX,
   DEFAULT_VISION_IMAGE_MODEL,
@@ -65,6 +66,11 @@ import { startImageGenTwin } from "../e2e/twins/image-gen.mjs";
  *     `ai-generated` tags.
  *  11. Spending an API call for a locked or archived `domainSlug`, or not
  *     marking `vision:generateImage` as a data-changing channel.
+ *  12. The `vision:generateImage` door forwarding the renderer payload with
+ *     the module's E2E seam fields (`endpointOverride`, `fetchImpl`) intact,
+ *     so a renderer-sent object could pick any endpoint or URL. The picker
+ *     must keep only `prompt`, `size`, `model` and `domainSlug`, and the
+ *     picked object must never reach the twin.
  *
  * Artifacts: `e2e/artifacts/vision-canvas.json`,
  * `e2e/artifacts/vision-image-gen.json`.
@@ -734,6 +740,51 @@ describe("vision image generation e2e (loopback image twin)", () => {
         "vision:generateImage must be listed in MUTATING_CHANNELS",
       );
       checks.channelMutates = true;
+
+      // ── 10. the door's picker drops the module's E2E seams ─────────────────
+      twin.requests.length = 0;
+      twin.setMode({ mode: "b64_json" });
+      const picked = visionGenerateRequest({
+        prompt: "Renderer payload",
+        size: "1024x1024",
+        model: "gpt-image-1",
+        domainSlug: null,
+        endpointOverride: { baseUrl: twin.url, apiKey: "attacker-key" },
+        fetchImpl: spyFetch,
+      });
+      assert.deepEqual(
+        picked,
+        {
+          prompt: "Renderer payload",
+          size: "1024x1024",
+          model: "gpt-image-1",
+          domainSlug: null,
+        },
+        `the door's picker kept a seam field: ${JSON.stringify(Object.keys(picked))}`,
+      );
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(picked, "endpointOverride"),
+        false,
+        "endpointOverride survived the IPC picker",
+      );
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(picked, "fetchImpl"),
+        false,
+        "fetchImpl survived the IPC picker",
+      );
+      // The picked object, run through the generator, must not reach the twin
+      // (it has no override endpoint; the rendered payload never supplies one).
+      const afterPick = await generateVisionImage(vaultRoot, picked);
+      assert.equal(
+        twin.requests.length,
+        0,
+        "a picked renderer payload reached the twin through an override seam",
+      );
+      checks.ipcSeam = {
+        pickedKeys: Object.keys(picked).sort(),
+        afterPickOk: afterPick.ok,
+        twinRequests: twin.requests.length,
+      };
     } finally {
       await twin.close();
     }
