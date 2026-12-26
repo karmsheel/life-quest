@@ -465,10 +465,25 @@ if (remoteCmd.includes("gateway tickets --serve")) {
   let seq = 1;
   rl.on("line", (line) => {
     const req = JSON.parse(line);
+    const id = req && (typeof req.id === "number" || typeof req.id === "string")
+      ? req.id
+      : null;
+    if (id === null) {
+      // Mirrors the current Hermes gateway protocol (v1.0.8+): request id is required.
+      process.stdout.write(JSON.stringify({
+        id: null,
+        ok: false,
+        error: {
+          code: "invalid_request",
+          message: "id must be an integer or a string",
+        },
+      }) + "\\n");
+      return;
+    }
     const ticket = req.purpose === "interactive"
       ? "tk-interactive-" + (seq++)
       : "tk-native-http-" + (req.profile || "default") + "-" + (seq++);
-    process.stdout.write(JSON.stringify({ ok: true, ticket }) + "\\n");
+    process.stdout.write(JSON.stringify({ id, ok: true, ticket }) + "\\n");
   });
   process.on("SIGTERM", () => process.exit(0));
   return;
@@ -675,6 +690,16 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
         discovery.profiles.map((p) => p.ref).sort(),
         ["remote:homelab:coder", "remote:homelab:default", "remote:vps-url:planner"],
       );
+      // Regression: the fake gateway requires a request id (as Hermes v1.0.8+
+      // does) and echoes it. The SSH scan must still return its profiles.
+      assert.deepEqual(
+        discovery.profiles
+          .filter((p) => p.connectionId === "homelab")
+          .map((p) => p.ref)
+          .sort(),
+        ["remote:homelab:coder", "remote:homelab:default"],
+        "id-gated gateway scan must return the SSH connection's profiles",
+      );
 
       // Scanning is a READ: it attaches only to a gateway that is already
       // running — never `--start`s one and never opens the Invite-door
@@ -829,7 +854,11 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
           if (evt.type === "assistant.final") sshEvents.push(evt.text);
         },
       );
-      assert.equal(sshChat.ok, true);
+      assert.equal(
+        sshChat.ok,
+        true,
+        `Ticket-authenticated chat turn failed: ${sshChat.ok ? "" : sshChat.error}`,
+      );
       assert.ok(sshEvents.some((t) => t.includes("SSH-REPLY: ping over ssh")));
 
       const sshList = await remoteSessionsList(hermesHome, "homelab", "coder");
