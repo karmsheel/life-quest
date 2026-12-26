@@ -382,6 +382,10 @@ const lifequest = {
 
   decisionList: () =>
     ipcRenderer.invoke("decision:list") as Promise<Result<unknown>>,
+  decisionSummary: () =>
+    ipcRenderer.invoke("decision:summary") as Promise<
+      Result<{ pendingCount: number; pendingIds: string[]; totalCount: number }>
+    >,
   searchVault: (query: string, refresh?: boolean) =>
     ipcRenderer.invoke("search:query", query, refresh === true) as Promise<Result<unknown>>,
   decisionCreate: (input: Record<string, unknown>) =>
@@ -398,6 +402,8 @@ const lifequest = {
     ipcRenderer.invoke("manualDecision:create", input) as Promise<Result<unknown>>,
 
   logList: () => ipcRenderer.invoke("log:list") as Promise<Result<unknown>>,
+  logTail: (limit?: number) =>
+    ipcRenderer.invoke("log:tail", limit) as Promise<Result<unknown>>,
 
   signalChainList: () =>
     ipcRenderer.invoke("signalChain:list") as Promise<Result<unknown>>,
@@ -1039,9 +1045,33 @@ const lifequest = {
    * run, a row list) are the app's own and must stay the single source of truth
    * about what a card shows.
    */
-  onVaultDataChanged: (cb: (revision: number) => void) => {
-    const listener = (_event: unknown, revision: number) => {
-      cb(typeof revision === "number" ? revision : 0);
+  onVaultDataChanged: (
+    cb: (
+      revision: number,
+      notice?: { revision: number; topics: string[]; domainSlug?: string | null },
+    ) => void,
+  ) => {
+    const listener = (
+      _event: unknown,
+      payload:
+        | number
+        | { revision?: number; topics?: string[]; domainSlug?: string | null },
+    ) => {
+      if (typeof payload === "number") {
+        cb(payload, { revision: payload, topics: ["all"] });
+        return;
+      }
+      if (payload && typeof payload === "object") {
+        const rev = typeof payload.revision === "number" ? payload.revision : 0;
+        const topics = Array.isArray(payload.topics) ? payload.topics : ["all"];
+        cb(rev, {
+          revision: rev,
+          topics,
+          domainSlug: payload.domainSlug ?? null,
+        });
+        return;
+      }
+      cb(0, { revision: 0, topics: ["all"] });
     };
     ipcRenderer.on("vault:dataChanged", listener);
     return () => {

@@ -58,8 +58,7 @@
 import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { NsisUpdater } from "electron-updater";
-import type { ProgressInfo, UpdateInfo } from "electron-updater";
+import type { NsisUpdater, ProgressInfo, UpdateInfo } from "electron-updater";
 import pkg from "../package.json";
 import {
   compareVersions,
@@ -432,7 +431,22 @@ function disposeUpdater(): void {
  * rig, the bench and the packaged build all compare the same version — the
  * `package.json` the renderer's badge already draws.
  */
-function updater(): NsisUpdater {
+async function updater(): Promise<NsisUpdater> {
+  if (instance) return instance;
+
+  // `electron-updater` pulls in its own dependency tree (builder-util-runtime,
+  // fs-extra, sax). It is only needed once a check or install actually runs, so
+  // the module is kept out of the boot bundle and loaded on first use.
+  // Under esbuild ESM splitting, dynamic import of a CJS package wraps its
+  // exports under `.default`, so unwrap both namespace and default forms.
+  const updaterMod = await import("electron-updater");
+  const NsisUpdaterCtor =
+    updaterMod.NsisUpdater ??
+    (updaterMod as unknown as { default?: { NsisUpdater?: typeof NsisUpdater } })
+      .default?.NsisUpdater;
+  if (typeof NsisUpdaterCtor !== "function") {
+    throw new Error("electron-updater did not export NsisUpdater");
+  }
   if (instance) return instance;
 
   if (!app.isPackaged) {
@@ -442,7 +456,7 @@ function updater(): NsisUpdater {
     });
   }
 
-  const adapter = new NsisUpdater({ provider: "generic", url: feedUrl() });
+  const adapter = new NsisUpdaterCtor({ provider: "generic", url: feedUrl() });
   // `electron-updater` reads `app-update.yml` from the packaged resources for
   // two things the feed file does not carry: the cache directory the download
   // lands in, and whether a signature is required. A checkout has no such file,
@@ -635,7 +649,7 @@ export async function checkForUpdate(
   const previousAnswer = sessionAnswer;
 
   const run = (async (): Promise<UpdateCheckResult> => {
-    const adapter = updater();
+    const adapter = await updater();
     let check;
     try {
       check = await adapter.checkForUpdates();
@@ -1069,7 +1083,7 @@ export async function installUpdate(input: unknown): Promise<InstallResult> {
     // Silent, and reopened when it is done. `electron-updater` spawns the staged
     // installer detached and quits this process so nothing holds the files the
     // installer has to replace.
-    updater().quitAndInstall(true, true);
+    (await updater()).quitAndInstall(true, true);
   } catch (error) {
     installFlight = false;
     return {

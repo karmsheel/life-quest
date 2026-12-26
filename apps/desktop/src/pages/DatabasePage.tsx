@@ -21,6 +21,8 @@ import {
   resolveDatabaseGlyphId,
 } from "@/components/data/DatabaseGlyph";
 import { useDatabaseFileThumbs, type FileThumbs } from "@/components/data/useDatabaseFileThumbs";
+import { useVirtualRows } from "@/components/ui/useVirtualRows";
+import "@/styles/data.css";
 
 async function loadBatches(slug: string, id: string, setBatches: (b: IngestBatch[]) => void, setErr: (e: string | null) => void) {
   const res = await api().ingestListBatches(slug, id);
@@ -107,15 +109,6 @@ export default function DatabasePage() {
   // A row named by address (the palette's `?row=`) is scrolled to once the
   // table has rows; a filter that hides it leaves the page where it was.
   const linkedRow = searchParams.get("row");
-  useEffect(() => {
-    if (!linkedRow) return;
-    const frame = requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-row-id="${linkedRow}"]`)
-        ?.scrollIntoView({ block: "center" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [linkedRow, rows]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newColName, setNewColName] = useState("");
@@ -134,6 +127,20 @@ export default function DatabasePage() {
   const [sort, setSort] = useState<{ columnId: string; dir: "asc" | "desc" } | null>(null);
   /** A row that arrived and should take the caret in its first editable cell. */
   const [focusRow, setFocusRow] = useState<string | null>(null);
+  /** The sheet's scroll box, for the row windower. */
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * When this page's own write will raise a live revision bump, recorded as a
+   * timestamp. The bump caused by our own optimistic edit must not trigger a
+   * full re-read of every row from SQLite; a bump outside the short window (a
+   * companion write, another tab, a focus rescan) still reloads normally.
+   */
+  const skipNextLiveRef = useRef(0);
+  /** `dbList` is only read by the Add-column dialog's relation picker. */
+  const domainDbsLoadedRef = useRef(false);
+  const markSelfWrite = useCallback(() => {
+    skipNextLiveRef.current = Date.now();
+  }, []);
 
   // KAR-59 adapter state
   const [adapterKind, setAdapterKind] = useState<"google-sheet" | "notion" | "url">("google-sheet");
@@ -141,6 +148,87 @@ export default function DatabasePage() {
   const [adapterSecret, setAdapterSecret] = useState("");
   const [adapterSotMode, setAdapterSotMode] = useState<"linked-canonical" | "local-canonical-mirror">("linked-canonical");
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
+
+  /**
+   * The rows the sheet actually draws: the period link's filter, then the
+   * search, then the sort. Kept above the early returns so the row windower is
+   * called unconditionally with the real count.
+   */
+  const columnsForRows = meta?.columns ?? [];
+  const filterColumn = periodFilter
+    ? columnsForRows.find((col) => col.id === periodFilter.columnId && col.type === "date") ?? null
+    : null;
+  const periodRows =
+    periodFilter && filterColumn
+      ? rows.filter((row) => {
+          const cell = row.cells[periodFilter.columnId];
+          return (
+            typeof cell === "string" &&
+            cell >= periodFilter.from &&
+            cell <= periodFilter.to
+          );
+        })
+      : rows;
+  const trimmedQuery = query.trim().toLowerCase();
+  const searchedRows = trimmedQuery
+    ? periodRows.filter((row) =>
+        Object.values(row.cells).some((cell) =>
+          String(cell ?? "").toLowerCase().includes(trimmedQuery),
+        ),
+      )
+    : periodRows;
+  const sortColumn = sort ? columnsForRows.find((col) => col.id === sort.columnId) ?? null : null;
+  const visibleRows =
+    sort && sortColumn
+      ? [...searchedRows].sort((a, b) => {
+          const left = a.cells[sortColumn.id];
+          const right = b.cells[sortColumn.id];
+          const leftEmpty = left === undefined || left === null || left === "";
+          const rightEmpty = right === undefined || right === null || right === "";
+          if (leftEmpty || rightEmpty) return leftEmpty === rightEmpty ? 0 : leftEmpty ? 1 : -1;
+          let order: number;
+          if (sortColumn.type === "number" || sortColumn.type === "checkbox") {
+            order = Number(left) - Number(right);
+          } else {
+            order = String(left).localeCompare(String(right));
+          }
+          return sort.dir === "asc" ? order : -order;
+        })
+      : searchedRows;
+  const colCountForRows = columnsForRows.length + 2;
+
+  const {
+    virtualized: rowsVirtualized,
+    startIndex: rowStartIndex,
+    endIndex: rowEndIndex,
+    topSpacerPx: rowTopSpacerPx,
+    bottomSpacerPx: rowBottomSpacerPx,
+    scrollToIndex: scrollToRowIndex,
+  } = useVirtualRows({
+    count: visibleRows.length,
+    rowHeight: 38,
+    overscan: 12,
+    threshold: 80,
+    containerRef: sheetScrollRef,
+  });
+  const renderedRows = rowsVirtualized
+    ? visibleRows.slice(rowStartIndex, rowEndIndex)
+    : visibleRows;
+  const rowNumberOffset = rowsVirtualized ? rowStartIndex : 0;
+
+  // `?row=` deep link: bring the row into the window first, then center the DOM row.
+  useEffect(() => {
+    if (!linkedRow) return;
+    const index = visibleRows.findIndex((row) => row.id === linkedRow);
+    if (index < 0) return;
+    if (rowsVirtualized) scrollToRowIndex(index);
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-row-id="${linkedRow}"]`)
+        ?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [linkedRow, rows, query, periodFilter, sort, rowsVirtualized, scrollToRowIndex]);
 
   const load = useCallback(async () => {
     const metaRes = await api().dbGet(slug, dbId);
@@ -150,20 +238,36 @@ export default function DatabasePage() {
     }
     setLoadError(null);
     setMeta(metaRes.value as DatabaseMeta);
-    const [rowsRes, listRes] = await Promise.all([
-      api().dbListRows(slug, dbId),
-      api().dbList(slug),
-    ]);
+    const rowsRes = await api().dbListRows(slug, dbId);
     if (rowsRes.ok) {
       setRows(rowsRes.value as DatabaseRow[]);
-    }
-    if (listRes.ok) {
-      setDomainDbs(listRes.value as DatabaseListEntry[]);
     }
     await loadBatches(slug, dbId, setIngestBatches, setError);
   }, [slug, dbId]);
 
+  // The database list is only shown by the Add-column dialog's relation picker.
   useEffect(() => {
+    domainDbsLoadedRef.current = false;
+    setDomainDbs([]);
+  }, [slug]);
+
+  useEffect(() => {
+    if (dialog !== "column" || domainDbsLoadedRef.current) return;
+    domainDbsLoadedRef.current = true;
+    void (async () => {
+      const res = await api().dbList(slug);
+      if (res.ok) {
+        setDomainDbs(res.value as DatabaseListEntry[]);
+      } else {
+        domainDbsLoadedRef.current = false;
+      }
+    })();
+  }, [dialog, slug]);
+
+  useEffect(() => {
+    const skippedAt = skipNextLiveRef.current;
+    skipNextLiveRef.current = 0;
+    if (skippedAt !== 0 && Date.now() - skippedAt < 1500) return;
     void load();
   }, [load, live]);
 
@@ -171,6 +275,8 @@ export default function DatabasePage() {
   // entered the way a click enters it, so there is one edit path, not two.
   useEffect(() => {
     if (!focusRow) return;
+    const index = visibleRows.findIndex((row) => row.id === focusRow);
+    if (index >= 0 && rowsVirtualized) scrollToRowIndex(index);
     const frame = requestAnimationFrame(() => {
       const row = document.querySelector(`[data-row-id="${focusRow}"]`);
       const cell = row?.querySelector<HTMLElement>("[data-cell-editable]");
@@ -180,7 +286,7 @@ export default function DatabasePage() {
       cell.click();
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusRow, rows]);
+  }, [focusRow, rows, rowsVirtualized, scrollToRowIndex]);
 
   const columnTypeOptions = ["text", "number", "date", "select", "checkbox", "relation", "file"];
 
@@ -211,26 +317,34 @@ export default function DatabasePage() {
     if (newColType === "relation") {
       input.relationDatabaseId = newColRelation;
     }
+    markSelfWrite();
     const res = await api().dbAddColumn(slug, dbId, input);
     if (!res.ok) {
+      skipNextLiveRef.current = 0;
       setColError(res.error);
     } else {
       setNewColName("");
       setNewColOptions("");
       setNewColRelation("");
       setDialog(null);
-      await load();
+      setMeta(res.value as DatabaseMeta);
     }
   }
 
   async function onAddRow() {
+    markSelfWrite();
     const res = await api().dbUpsertRow(slug, dbId, { cells: {} });
     if (!res.ok) {
+      skipNextLiveRef.current = 0;
       setError(res.error);
       return;
     }
     const created = res.value;
-    await load();
+    setRows((prev) =>
+      prev.some((r) => r.id === created.id)
+        ? prev.map((r) => (r.id === created.id ? created : r))
+        : [...prev, created],
+    );
     if (created.id) setFocusRow(created.id);
   }
 
@@ -254,31 +368,38 @@ export default function DatabasePage() {
     } else {
       newCells[col.id] = value;
     }
+    markSelfWrite();
     const res = await api().dbUpsertRow(slug, dbId, {
       id: row.id,
       cells: newCells,
     });
     if (!res.ok) {
+      skipNextLiveRef.current = 0;
       setError(res.error);
       return;
     }
     setError(null);
-    await load();
+    const saved = res.value;
+    setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
   }
 
   async function onDeleteRow(rowId: string) {
+    markSelfWrite();
     const res = await api().dbDeleteRow(slug, dbId, rowId);
     if (!res.ok) {
+      skipNextLiveRef.current = 0;
       setError(res.error);
       return;
     }
-    await load();
+    setRows((prev) => prev.filter((r) => r.id !== rowId));
   }
 
   async function onFileUpload(row: DatabaseRow, colId: string, file: File) {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    markSelfWrite();
     const res = await api().dbFileSave(slug, { bytes, mime: file.type || "application/octet-stream", name: file.name });
     if (!res.ok) {
+      skipNextLiveRef.current = 0;
       setError(res.error);
       return;
     }
@@ -287,11 +408,13 @@ export default function DatabasePage() {
       cells: { ...row.cells, [colId]: res.value.relPath },
     });
     if (!upsert.ok) {
+      skipNextLiveRef.current = 0;
       setError(upsert.error);
       return;
     }
     setError(null);
-    await load();
+    const saved = upsert.value;
+    setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
   }
 
   /** Drop the period: all rows again, and the link's three params leave the URL. */
@@ -313,12 +436,14 @@ export default function DatabasePage() {
   async function pickGlyph(icon: string | null) {
     setGlyphPickerOpen(false);
     setError(null);
+    markSelfWrite();
     const res = await api().dbSetIcon(slug, dbId, icon);
     if (!res.ok) {
+      skipNextLiveRef.current = 0;
       setError(res.error);
       return;
     }
-    await load();
+    setMeta(res.value as DatabaseMeta);
   }
 
   async function refreshConflicts() {
@@ -340,55 +465,6 @@ export default function DatabasePage() {
   }
 
   const domainName = snapshot?.domains.find((d) => d.slug === slug)?.meta.name ?? slug;
-
-  // The link only means something against a real date column of this database.
-  // An unvalidated `columnId` (or a "date" the column does not hold) leaves the
-  // page exactly as it was without the link.
-  const filterColumn = periodFilter
-    ? meta.columns.find((col) => col.id === periodFilter.columnId && col.type === "date") ?? null
-    : null;
-
-  /** The rows the period link asked for; the sheet's own list before anything else. */
-  const periodRows =
-    periodFilter && filterColumn
-      ? rows.filter((row) => {
-          const cell = row.cells[periodFilter.columnId];
-          return (
-            typeof cell === "string" &&
-            cell >= periodFilter.from &&
-            cell <= periodFilter.to
-          );
-        })
-      : rows;
-
-  /** A row matches the search when any of its cells carries the text. */
-  const trimmedQuery = query.trim().toLowerCase();
-  const searchedRows = trimmedQuery
-    ? periodRows.filter((row) =>
-        Object.values(row.cells).some((cell) =>
-          String(cell ?? "").toLowerCase().includes(trimmedQuery),
-        ),
-      )
-    : periodRows;
-
-  const sortColumn = sort ? meta.columns.find((col) => col.id === sort.columnId) ?? null : null;
-  /** Numbers compare as numbers; everything else as text, with blanks last. */
-  const visibleRows = sort && sortColumn
-    ? [...searchedRows].sort((a, b) => {
-        const left = a.cells[sortColumn.id];
-        const right = b.cells[sortColumn.id];
-        const leftEmpty = left === undefined || left === null || left === "";
-        const rightEmpty = right === undefined || right === null || right === "";
-        if (leftEmpty || rightEmpty) return leftEmpty === rightEmpty ? 0 : leftEmpty ? 1 : -1;
-        let order: number;
-        if (sortColumn.type === "number" || sortColumn.type === "checkbox") {
-          order = Number(left) - Number(right);
-        } else {
-          order = String(left).localeCompare(String(right));
-        }
-        return sort.dir === "asc" ? order : -order;
-      })
-    : searchedRows;
 
   const resolvedGlyph = resolveDatabaseGlyphId(meta.name, meta.id, meta.icon);
   const badge =
@@ -473,11 +549,13 @@ export default function DatabasePage() {
               <Button
                 variant="ghost"
                 onClick={async () => {
+                  markSelfWrite();
                   const res = await api().dbSync(slug, dbId);
                   if (res.ok) {
                     await load();
                     await refreshConflicts();
                   } else {
+                    skipNextLiveRef.current = 0;
                     setError(res.error);
                   }
                 }}
@@ -565,7 +643,10 @@ export default function DatabasePage() {
           dbId={dbId}
           meta={meta}
           ingestBatches={ingestBatches}
-          onReload={() => { void load(); }}
+          onReload={() => {
+            markSelfWrite();
+            void load();
+          }}
         />
       ) : null}
 
@@ -585,7 +666,7 @@ export default function DatabasePage() {
           </div>
         ) : (
           <>
-            <div className="data-studio__table-scroll db-sheet__scroll">
+            <div className="data-studio__table-scroll db-sheet__scroll" ref={sheetScrollRef}>
               <table className="db-sheet">
                 <thead>
                   <tr>
@@ -645,9 +726,17 @@ export default function DatabasePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleRows.map((row, index) => (
+                  {rowsVirtualized && rowTopSpacerPx > 0 ? (
+                    <tr aria-hidden="true">
+                      <td
+                        colSpan={colCountForRows}
+                        style={{ height: rowTopSpacerPx, padding: 0, border: 0 }}
+                      />
+                    </tr>
+                  ) : null}
+                  {renderedRows.map((row, index) => (
                     <tr key={row.id} data-row-id={row.id}>
-                      <td className="db-sheet__index">{index + 1}</td>
+                      <td className="db-sheet__index">{rowNumberOffset + index + 1}</td>
                       {meta.columns.map((col) => (
                         <td
                           key={col.id}
@@ -678,6 +767,14 @@ export default function DatabasePage() {
                       </td>
                     </tr>
                   ))}
+                  {rowsVirtualized && rowBottomSpacerPx > 0 ? (
+                    <tr aria-hidden="true">
+                      <td
+                        colSpan={colCountForRows}
+                        style={{ height: rowBottomSpacerPx, padding: 0, border: 0 }}
+                      />
+                    </tr>
+                  ) : null}
                   {visibleRows.length === 0 ? (
                     <tr className="db-sheet__empty-row">
                       <td colSpan={meta.columns.length + 2}>
@@ -741,11 +838,13 @@ export default function DatabasePage() {
             <div className="db-dialog__actions">
               <Button
                 onClick={async () => {
+                  markSelfWrite();
                   const res = await api().dbSync(slug, dbId);
                   if (res.ok) {
                     await load();
                     await refreshConflicts();
                   } else {
+                    skipNextLiveRef.current = 0;
                     setError(res.error);
                   }
                 }}
@@ -755,11 +854,13 @@ export default function DatabasePage() {
               <Button
                 destructive
                 onClick={async () => {
+                  markSelfWrite();
                   const res = await api().dbUnlinkAdapter(slug, dbId);
                   if (res.ok) {
                     setDialog(null);
                     await load();
                   } else {
+                    skipNextLiveRef.current = 0;
                     setError(res.error);
                   }
                 }}
@@ -772,6 +873,7 @@ export default function DatabasePage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              markSelfWrite();
               const res = await api().dbLinkAdapter(slug, dbId, {
                 kind: adapterKind,
                 bindingId: adapterBindingId || undefined,
@@ -782,6 +884,7 @@ export default function DatabasePage() {
                 setDialog(null);
                 await load();
               } else {
+                skipNextLiveRef.current = 0;
                 setError(res.error);
               }
             }}
@@ -851,10 +954,13 @@ export default function DatabasePage() {
                 <p className="muted">Row {c.externalId} · default: {c.defaultChoice}</p>
                 <Button
                   onClick={async () => {
+                    markSelfWrite();
                     const res = await api().dbResolveConflict(slug, c.id, "keep-local");
                     if (res.ok) {
                       setConflicts((prev) => prev.filter((x) => x.id !== c.id));
                       await load();
+                    } else {
+                      skipNextLiveRef.current = 0;
                     }
                   }}
                 >
@@ -862,10 +968,13 @@ export default function DatabasePage() {
                 </Button>
                 <Button
                   onClick={async () => {
+                    markSelfWrite();
                     const res = await api().dbResolveConflict(slug, c.id, "keep-remote");
                     if (res.ok) {
                       setConflicts((prev) => prev.filter((x) => x.id !== c.id));
                       await load();
+                    } else {
+                      skipNextLiveRef.current = 0;
                     }
                   }}
                 >
@@ -873,10 +982,13 @@ export default function DatabasePage() {
                 </Button>
                 <Button
                   onClick={async () => {
+                    markSelfWrite();
                     const res = await api().dbResolveConflict(slug, c.id, "skip");
                     if (res.ok) {
                       setConflicts((prev) => prev.filter((x) => x.id !== c.id));
                       await load();
+                    } else {
+                      skipNextLiveRef.current = 0;
                     }
                   }}
                 >

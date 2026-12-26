@@ -21,9 +21,13 @@
  *      invalidation (`onExecutedWrite`) ONLY when a mutating tool actually
  *      executed (not when refused at stage 1 or 2).
  */
+import fs from "node:fs/promises";
+import path from "node:path";
 import {
+  SCHEMA_VERSION,
   openVault,
   toolAllowed,
+  vaultPaths,
   withVaultRead,
   withVaultWrite,
   type Actor as VaultActor,
@@ -32,6 +36,75 @@ import {
   type Result,
   type VaultSnapshot,
 } from "@lifequest/vault-core";
+
+/**
+ * Lightweight vault gate: verify `lifequest.json` exists, is not a symlink and
+ * declares the supported schema version. Cached for 2 s by (root, mtime, size)
+ * so a diagnostic tool call does not pay for a full `openVault` snapshot.
+ */
+const VAULT_MANIFEST_TTL_MS = 2_000;
+
+type CachedManifestCheck = {
+  mtimeMs: number;
+  size: number;
+  verifiedUntil: number;
+};
+
+const vaultManifestCache = new Map<string, CachedManifestCheck>();
+
+export type VaultManifestVerification = { ok: true } | { ok: false; error: string };
+
+export async function verifyVaultManifest(root: string): Promise<VaultManifestVerification> {
+  const key = path.resolve(root);
+  try {
+    const manifestPath = vaultPaths(key).lifequestJson;
+    const stat = await fs.lstat(manifestPath);
+    if (stat.isSymbolicLink()) {
+      vaultManifestCache.delete(key);
+      return { ok: false, error: `Vault manifest is a symlink: ${manifestPath}` };
+    }
+    if (!stat.isFile()) {
+      vaultManifestCache.delete(key);
+      return { ok: false, error: `Vault manifest is not a file: ${manifestPath}` };
+    }
+    const cached = vaultManifestCache.get(key);
+    if (
+      cached &&
+      cached.mtimeMs === stat.mtimeMs &&
+      cached.size === stat.size &&
+      Date.now() < cached.verifiedUntil
+    ) {
+      return { ok: true };
+    }
+    const raw = await fs.readFile(manifestPath, "utf8");
+    const parsed = JSON.parse(raw) as { schemaVersion?: unknown };
+    if (parsed.schemaVersion !== SCHEMA_VERSION) {
+      vaultManifestCache.delete(key);
+      return {
+        ok: false,
+        error: `Unsupported schemaVersion ${String(parsed.schemaVersion)}; expected ${SCHEMA_VERSION}`,
+      };
+    }
+    vaultManifestCache.set(key, {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      verifiedUntil: Date.now() + VAULT_MANIFEST_TTL_MS,
+    });
+    return { ok: true };
+  } catch (e) {
+    vaultManifestCache.delete(key);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Drop the cached manifest verification for one vault, or all vaults. */
+export function clearToolPipelineVaultCache(root?: string): void {
+  if (root === undefined) {
+    vaultManifestCache.clear();
+    return;
+  }
+  vaultManifestCache.delete(path.resolve(root));
+}
 
 export type ToolAccess = "read" | "write";
 
@@ -279,8 +352,8 @@ export async function runToolPipeline(
     };
 
     if (spec.needsVault !== false) {
-      const snap = await loadVault();
-      if (!snap.ok) return { error: { code: "NOT_FOUND", message: snap.error } };
+      const manifest = await verifyVaultManifest(root);
+      if (!manifest.ok) return { error: { code: "NOT_FOUND", message: manifest.error } };
     }
 
     const effectiveActor: VaultActor = grant

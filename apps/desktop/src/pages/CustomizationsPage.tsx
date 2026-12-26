@@ -1,3 +1,4 @@
+import "@/styles/customizations.css";
 import {
   useEffect,
   useRef,

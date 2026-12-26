@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { DEFAULT_DECISION_INBOX_SETTINGS } from "@lifequest/vault-core/pure";
-import { api } from "@/lib/ipc";
-import { useLiveData } from "@/state/LiveDataProvider";
+import { api, hasBridgeMethod } from "@/lib/ipc";
+import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
 
 /**
@@ -58,7 +58,7 @@ import { useVault } from "@/state/VaultProvider";
  */
 export function DecisionInboxAutoOpen() {
   const { snapshot } = useVault();
-  const live = useLiveData();
+  const live = useLiveDataTopics(["decisions"]);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -107,12 +107,20 @@ export function DecisionInboxAutoOpen() {
     readSeqRef.current = seq;
     void (async () => {
       try {
-        const result = await api().decisionList();
-        if (readSeqRef.current !== seq) return;
-        if (!result.ok) return;
-        const pending = result.value
-          .filter((decision) => decision.status === "pending")
-          .map((decision) => decision.id);
+        let pending: string[];
+        if (hasBridgeMethod("decisionSummary")) {
+          const result = await api().decisionSummary!();
+          if (readSeqRef.current !== seq) return;
+          if (!result.ok) return;
+          pending = result.value.pendingIds;
+        } else {
+          const result = await api().decisionList();
+          if (readSeqRef.current !== seq) return;
+          if (!result.ok) return;
+          pending = result.value
+            .filter((decision) => decision.status === "pending")
+            .map((decision) => decision.id);
+        }
         const known = knownRef.current;
         if (!known || known.vaultId !== vaultId) {
           knownRef.current = { vaultId, ids: new Set(pending) };

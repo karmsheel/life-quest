@@ -1,3 +1,4 @@
+import "@/styles/data.css";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import type { PageBlock, PageListEntry } from "@lifequest/vault-core";

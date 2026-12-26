@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 import type { DecisionRecord } from "@lifequest/vault-core";
-import { api } from "@/lib/ipc";
-import { useLiveData } from "@/state/LiveDataProvider";
+import { api, hasBridgeMethod } from "@/lib/ipc";
+import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
 import { ChatsSidebar } from "@/components/hermes/ChatsSidebar";
 import { NavBrandButton, NavCollapseButton } from "./NavCollapseButton";
@@ -83,7 +83,7 @@ export function NavRail() {
    * what makes it live. Nothing else about the vault is re-read here — the rail
    * must not turn every write into a full snapshot refresh.
    */
-  const live = useLiveData();
+  const live = useLiveDataTopics(["decisions"]);
   const [pendingCount, setPendingCount] = useState(() =>
     countPending(snapshot?.decisions ?? []),
   );
@@ -94,6 +94,12 @@ export function NavRail() {
     readSeq.current = seq;
     void (async () => {
       try {
+        if (hasBridgeMethod("decisionSummary")) {
+          const result = await api().decisionSummary!();
+          if (!result.ok || readSeq.current !== seq) return;
+          setPendingCount(result.value.pendingCount);
+          return;
+        }
         const result = await api().decisionList();
         if (!result.ok || readSeq.current !== seq) return;
         setPendingCount(countPending(result.value));

@@ -1,3 +1,4 @@
+import "@/styles/data.css";
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type {

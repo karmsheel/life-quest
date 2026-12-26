@@ -1,3 +1,4 @@
+import "@/styles/images.css";
 import {
   useCallback,
   useEffect,

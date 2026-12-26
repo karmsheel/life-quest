@@ -37,7 +37,7 @@ import {
   type SessionIcons,
 } from "@/state/session-icons";
 import { useOptionalCompanion } from "@/state/CompanionProvider";
-import { useLiveData } from "@/state/LiveDataProvider";
+import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
 import type {
   AgentChoiceId,
@@ -516,7 +516,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const { snapshot, refresh } = useVault();
   const activeDomain = useActiveDomain();
   const { slug: boardSlug, locked: boardLocked } = useDashboardBoard();
-  const liveData = useLiveData();
+  const liveData = useLiveDataTopics(["decisions"]);
   const {
     requestedAutomationContext,
     contextCards,

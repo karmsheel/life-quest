@@ -1,19 +1,10 @@
 @import "./tokens.css";
 @import "./map.css";
-@import "./goals.css";
-@import "./schedule.css";
 @import "./notes.css";
-@import "./data.css";
 @import "./pages.css";
-@import "./projects.css";
-@import "./automations.css";
-@import "./customizations.css";
 @import "./studio.css";
 @import "./studio-sheet.css";
 @import "./vault-switcher.css";
-@import "./images.css";
-@import "./analytics.css";
-@import "./personnel.css";
 
 * {
   box-sizing: border-box;

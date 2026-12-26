@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { LifeEvent } from "@lifequest/vault-core";
 import {
   actorDisplayName,
   recordVisible,
 } from "@lifequest/vault-core/pure";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
+import { useVirtualRows } from "@/components/ui/useVirtualRows";
 import { api } from "@/lib/ipc";
 import { displayEventType } from "@/lib/log-event-copy";
 import {
@@ -29,6 +30,7 @@ export function LifeLogFeed() {
   const [events, setEvents] = useState<LifeEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,6 +58,15 @@ export function LifeLogFeed() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const { virtualized, startIndex, endIndex, topSpacerPx, bottomSpacerPx } = useVirtualRows({
+    count: events.length,
+    rowHeight: 36,
+    overscan: 10,
+    threshold: 100,
+    containerRef: tableRef,
+  });
+  const renderedEvents = virtualized ? events.slice(startIndex, endIndex) : events;
 
   return (
     <div className="life-log-feed studio-sheet">
@@ -101,7 +112,7 @@ export function LifeLogFeed() {
             <h2 id="log-events-heading">Events</h2>
             <span className="studio-panel__count">{events.length}</span>
           </div>
-          <table className="life-log-table">
+          <table className="life-log-table" ref={tableRef}>
             <thead>
               <tr>
                 <th>When</th>
@@ -111,7 +122,12 @@ export function LifeLogFeed() {
               </tr>
             </thead>
             <tbody>
-              {events.map((e) => (
+              {virtualized && topSpacerPx > 0 ? (
+                <tr aria-hidden="true">
+                  <td colSpan={4} style={{ height: topSpacerPx, padding: 0, border: 0 }} />
+                </tr>
+              ) : null}
+              {renderedEvents.map((e) => (
                 <tr
                   key={e.id}
                   className="life-log-event"
@@ -134,6 +150,11 @@ export function LifeLogFeed() {
                   </td>
                 </tr>
               ))}
+              {virtualized && bottomSpacerPx > 0 ? (
+                <tr aria-hidden="true">
+                  <td colSpan={4} style={{ height: bottomSpacerPx, padding: 0, border: 0 }} />
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </section>

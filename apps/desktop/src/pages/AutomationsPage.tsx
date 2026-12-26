@@ -1,3 +1,4 @@
+import "@/styles/automations.css";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Pencil, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 import { formatLocalIsoDate, periodTodayLocalIso } from "@lifequest/vault-core/pure";

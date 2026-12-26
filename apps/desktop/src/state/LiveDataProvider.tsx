@@ -42,7 +42,38 @@ import { api } from "@/lib/ipc";
  * not a crash.
  */
 
-const LiveDataContext = createContext(0);
+export type LiveDataTopic =
+  | "decisions"
+  | "log"
+  | "map"
+  | "goals"
+  | "pins"
+  | "pages"
+  | "views"
+  | "db"
+  | "notes"
+  | "reviews"
+  | "signals"
+  | "metrics"
+  | "settings"
+  | "agents"
+  | "onboarding"
+  | "assets"
+  | "all";
+
+type LiveDataState = {
+  revision: number;
+  allRevision: number;
+  byTopic: Partial<Record<LiveDataTopic, number>>;
+};
+
+const INITIAL_LIVE_STATE: LiveDataState = {
+  revision: 0,
+  allRevision: 0,
+  byTopic: {},
+};
+
+const LiveDataContext = createContext<LiveDataState>(INITIAL_LIVE_STATE);
 
 /**
  * How often the local day is checked. Half a minute is chosen against the two
@@ -61,13 +92,39 @@ export function localDayOf(now: Date): string {
 }
 
 export function LiveDataProvider({ children }: { children: ReactNode }) {
-  const [revision, setRevision] = useState(0);
-  const bump = useCallback(() => setRevision((current) => current + 1), []);
+  const [state, setState] = useState<LiveDataState>(INITIAL_LIVE_STATE);
+  const bump = useCallback((topics?: readonly string[]) => {
+    setState((current) => {
+      const nextRev = current.revision + 1;
+      const list = !topics || topics.length === 0 ? ["all"] : topics;
+      if (list.includes("all")) {
+        return {
+          revision: nextRev,
+          allRevision: current.allRevision + 1,
+          byTopic: current.byTopic,
+        };
+      }
+      const nextByTopic: Partial<Record<LiveDataTopic, number>> = {
+        ...current.byTopic,
+      };
+      for (const topic of list) {
+        const key = topic as LiveDataTopic;
+        nextByTopic[key] = (nextByTopic[key] ?? 0) + 1;
+      }
+      return {
+        revision: nextRev,
+        allRevision: current.allRevision,
+        byTopic: nextByTopic,
+      };
+    });
+  }, []);
 
-  // 1. A write, announced by the main process.
+  // 1. A write, announced by the main process with affected topics.
   useEffect(() => {
     try {
-      return api().onVaultDataChanged(() => bump());
+      return api().onVaultDataChanged((_revision, notice) =>
+        bump(notice?.topics),
+      );
     } catch {
       // No bridge (a harness page, or a window opened before preload): a card
       // that cannot hear about writes still draws, and still re-runs on mount.
@@ -82,12 +139,12 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
       const now = localDayOf(new Date());
       if (now === day) return;
       day = now;
-      bump();
+      bump(["all"]);
     }, DAY_CHECK_MS);
     return () => clearInterval(timer);
   }, [bump]);
 
-  const value = useMemo(() => revision, [revision]);
+  const value = useMemo(() => state, [state]);
   return <LiveDataContext.Provider value={value}>{children}</LiveDataContext.Provider>;
 }
 
@@ -97,7 +154,21 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
  * something it could be showing has changed.
  */
 export function useLiveData(): number {
-  return useContext(LiveDataContext);
+  return useContext(LiveDataContext).revision;
+}
+
+/**
+ * Topic-scoped live-data revision: only increments when one of `topics` (or
+ * `"all"`, e.g. window focus / midnight rollover) changed. Prevents unrelated
+ * writes (e.g. a daily note save) from forcing dashboards or badges to refetch.
+ */
+export function useLiveDataTopics(topics: readonly LiveDataTopic[]): number {
+  const state = useContext(LiveDataContext);
+  let sum = state.allRevision;
+  for (const topic of topics) {
+    sum += state.byTopic[topic] ?? 0;
+  }
+  return sum;
 }
 
 /**
@@ -126,7 +197,7 @@ export function LiveDataHold({
   held: boolean;
   children: ReactNode;
 }) {
-  const live = useLiveData();
+  const live = useContext(LiveDataContext);
   /** The revision the subtree was last handed while it was visible. */
   const visibleRef = useRef(live);
   useEffect(() => {

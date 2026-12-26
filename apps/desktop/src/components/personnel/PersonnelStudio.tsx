@@ -1,3 +1,4 @@
+import "@/styles/personnel.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Download, ImagePlus, RotateCcw } from "lucide-react";

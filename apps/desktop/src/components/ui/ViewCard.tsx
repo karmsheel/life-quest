@@ -7,8 +7,9 @@ import type {
   ViewBlock,
   ViewPresentation,
   ViewRunResult,
-} from "@lifequest/vault-core";import { api } from "@/lib/ipc";
-import { useLiveData } from "@/state/LiveDataProvider";
+} from "@lifequest/vault-core";
+import { api, hasBridgeMethod } from "@/lib/ipc";
+import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import {
   applyPresentation,
   availablePresentations,
@@ -115,7 +116,7 @@ export function ViewCard({
    */
   const drawnRef = useRef<string | null>(null);
   /** The vault's live revision: it moves on any write, and on the day turning. */
-  const live = useLiveData();
+  const live = useLiveDataTopics(["db", "views", "metrics", "settings"]);
   const armChanged = useCallback((signature: string) => {
     if (drawnRef.current === null || drawnRef.current === signature) {
       drawnRef.current = signature;
@@ -144,9 +145,8 @@ export function ViewCard({
        * card that threw there would be a card a rig cannot draw. When the method
        * is missing the three-call path runs exactly as it always did.
        */
-      const combined = api().viewRunSavedWithMeta;
-      if (typeof combined === "function") {
-        const meta = await combined.call(api(), domainSlug, viewId);
+      if (hasBridgeMethod("viewRunSavedWithMeta")) {
+        const meta = await api().viewRunSavedWithMeta!(domainSlug, viewId);
         if (!alive) return;
         if (!meta.ok) {
           // A deleted view file is not a crash: the card names it and can go.

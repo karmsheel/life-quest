@@ -673,6 +673,10 @@ type LifequestApi = {
     relPath: string,
   ) => Promise<Result<{ bytes: Uint8Array; mime: string }>>;
   decisionList: () => Promise<Result<DecisionRecord[]>>;
+  /** Fast pending-count and pending-id summary without reading/labeling history. */
+  decisionSummary?: () => Promise<
+    Result<{ pendingCount: number; pendingIds: string[]; totalCount: number }>
+  >;
   /** The palette's title search; `refresh` rebuilds the index on open. */
   searchVault: (query: string, refresh?: boolean) => Promise<Result<SearchHit[]>>;
   decisionCreate: (input: {
@@ -698,6 +702,8 @@ type LifequestApi = {
     domainSlug?: string | null;
   }) => Promise<Result<ManualDecisionRecord>>;
   logList: () => Promise<Result<LifeEvent[]>>;
+  /** Tail of the life log without parsing the full JSONL history. */
+  logTail?: (limit?: number) => Promise<Result<LifeEvent[]>>;
   signalChainList: () => Promise<Result<SignalChainListResult>>;
   signalChainCreate: (input: SignalCreateInput) => Promise<Result<SignalRecord>>;
   signalChainUpdate: (
@@ -1513,7 +1519,12 @@ type LifequestApi = {
    * The vault changed: re-read whatever the page draws. `revision` only ever
    * moves forward, so a listener can ignore a value it has already seen.
    */
-  onVaultDataChanged: (cb: (revision: number) => void) => () => void;
+  onVaultDataChanged: (
+    cb: (
+      revision: number,
+      notice?: { revision: number; topics: string[]; domainSlug?: string | null },
+    ) => void,
+  ) => () => void;
   /**
    * The companion's status moved after it was first reported — the model probe
    * answers after the ready status, so a late verdict reaches the screen here.
