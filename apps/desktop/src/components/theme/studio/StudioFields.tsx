@@ -80,7 +80,7 @@ const SECTION_LABELS: Record<StudioSection, string> = {
 
 const SECTION_INTROS: Record<Exclude<StudioSection, "composition">, string> = {
   components:
-    "Two components shaped as data. The area lens writes `chrome.domainPicker` (mode, colored dots, and per-area icons). The dock's agent picker writes `chrome.agentPicker` (roster, labels, ring, size). Both are data the renderer already draws, never code. The studio paints the draft, so the lens and the picker change as you pick; that is the preview. Where the lens sits stays in Chrome.",
+    "Two components shaped as data. The area lens writes `chrome.domainPicker` (mode, location, area marks, and per-area icons). The dock's agent picker writes `chrome.agentPicker` (roster, labels, ring, size). Both are data the renderer already draws, never code. The studio paints the draft, so the lens and the picker change as you pick; that is the preview. Where the lens sits stays in Chrome.",
   chrome:
     "Where the shell's own components sit and which variant they wear. This section writes the file's `chrome` layer, not a Settings override.",
   material:

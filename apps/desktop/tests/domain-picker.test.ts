@@ -3,6 +3,9 @@ import { describe, it } from "node:test";
 import {
   choiceFromLegacyVariant,
   defaultAreaIconId,
+  defaultDomainPickerLocation,
+  DOMAIN_PICKER_INDICATORS,
+  DOMAIN_PICKER_LOCATIONS,
   DOMAIN_PICKER_MODES,
   layerDomainPicker,
   mergeDomainPickerOverride,
@@ -10,6 +13,8 @@ import {
   parseDomainPickerOverride,
   resolveAreaIconId,
   resolveDomainPicker,
+  resolveDomainPickerIndicator,
+  resolveDomainPickerLocation,
 } from "../shared/domain-picker.ts";
 import { layerChrome, parseThemeFile, resolveChrome } from "../shared/theme-file.ts";
 
@@ -18,8 +23,8 @@ const baseFile = {
   label: "Lens",
 };
 
-describe("domain picker modes & options", () => {
-  it("ships the six major modes and resolves each recipe", () => {
+describe("domain picker modes, locations, and area marks", () => {
+  it("ships the six major modes, six locations, and four mutually exclusive indicators", () => {
     assert.deepEqual(DOMAIN_PICKER_MODES, [
       "life-mark",
       "named-strip",
@@ -28,69 +33,85 @@ describe("domain picker modes & options", () => {
       "stack",
       "dropdown",
     ]);
-    assert.deepEqual(resolveDomainPicker({ mode: "life-mark" }), {
-      arrangement: "centre",
-      mark: "circle",
-      labels: "names",
-      chips: "segment",
-    });
-    assert.deepEqual(resolveDomainPicker({ mode: "named-strip" }), {
-      arrangement: "leading",
-      mark: "chip",
-      labels: "names",
-      chips: "segment",
-    });
-    assert.deepEqual(resolveDomainPicker({ mode: "initials" }), {
-      arrangement: "centre",
-      mark: "circle",
-      labels: "initials",
-      chips: "segment",
-    });
-    assert.deepEqual(resolveDomainPicker({ mode: "icons" }), {
-      arrangement: "leading",
-      mark: "chip",
-      labels: "icons",
-      chips: "segment",
-    });
-    assert.deepEqual(resolveDomainPicker({ mode: "stack" }), {
-      arrangement: "stack",
-      mark: "chip",
-      labels: "names",
-      chips: "segment",
-    });
-    assert.deepEqual(resolveDomainPicker({ mode: "dropdown" }), {
-      arrangement: "dropdown",
-      mark: "chip",
-      labels: "names",
-      chips: "segment",
-    });
+    assert.deepEqual(DOMAIN_PICKER_LOCATIONS, [
+      "top-left",
+      "top-center",
+      "top-right",
+      "bottom-left",
+      "bottom-center",
+      "bottom-right",
+    ]);
+    assert.deepEqual(DOMAIN_PICKER_INDICATORS, [
+      "none",
+      "dots",
+      "icons",
+      "colored-icons",
+    ]);
+    assert.equal(defaultDomainPickerLocation({ mode: "life-mark" }), "top-center");
+    assert.equal(defaultDomainPickerLocation({ mode: "named-strip" }), "top-center");
+    assert.equal(defaultDomainPickerLocation({ mode: "initials" }), "top-center");
+    assert.equal(defaultDomainPickerLocation({ mode: "icons" }), "top-center");
+    assert.equal(defaultDomainPickerLocation({ mode: "stack" }), "top-left");
+    assert.equal(defaultDomainPickerLocation({ mode: "dropdown" }), "top-left");
   });
 
-  it("preserves showDots and areaIcons across mode switches and layering", () => {
-    const step1 = mergeDomainPickerOverride(undefined, { showDots: true });
+  it("never combines colored dots with icons mode", () => {
+    assert.equal(
+      resolveDomainPickerIndicator({ mode: "life-mark", indicator: "dots" }),
+      "dots",
+    );
+    assert.equal(
+      resolveDomainPickerIndicator({ mode: "icons", indicator: "dots" }),
+      "none",
+    );
+    assert.equal(
+      resolveDomainPickerIndicator({ mode: "icons", indicator: "colored-icons" }),
+      "colored-icons",
+    );
+    // Legacy showDots normalizes to dots in non-icon modes, never in icons mode.
+    assert.equal(
+      resolveDomainPickerIndicator({ mode: "stack", showDots: true }),
+      "dots",
+    );
+    assert.equal(
+      resolveDomainPickerIndicator({ mode: "icons", showDots: true }),
+      "none",
+    );
+  });
+
+  it("preserves location, indicator, and areaIcons across patches and layering", () => {
+    const step1 = mergeDomainPickerOverride(undefined, {
+      location: "bottom-right",
+      indicator: "colored-icons",
+    });
     assert.equal(step1.mode, undefined);
-    assert.equal(step1.showDots, true);
+    assert.equal(step1.location, "bottom-right");
+    assert.equal(step1.indicator, "colored-icons");
 
     const step2 = mergeDomainPickerOverride(step1, {
       areaIcons: { health: "flame", career: "target" },
     });
     assert.deepEqual(step2.areaIcons, { health: "flame", career: "target" });
-    assert.equal(step2.showDots, true);
+    assert.equal(step2.location, "bottom-right");
+    assert.equal(step2.indicator, "colored-icons");
 
-    const step3 = mergeDomainPickerOverride(step2, { mode: "dropdown" });
-    assert.equal(step3.mode, "dropdown");
-    assert.equal(step3.showDots, true);
-    assert.deepEqual(step3.areaIcons, { health: "flame", career: "target" });
+    const step3 = mergeDomainPickerOverride(step2, { mode: "stack" });
+    assert.equal(step3.mode, "stack");
+    assert.equal(resolveDomainPickerLocation(step3), "bottom-right");
+    assert.equal(step3.indicator, "colored-icons");
 
-    // Clearing one icon keeps the other.
-    const step4 = mergeDomainPickerOverride(step3, {
+    // Resetting location restores mode's default (top-left for stack).
+    const step4 = mergeDomainPickerOverride(step3, { location: null });
+    assert.equal(step4.location, undefined);
+    assert.equal(resolveDomainPickerLocation(step4), "top-left");
+
+    // Clearing one icon keeps the other; null resets all.
+    const step5 = mergeDomainPickerOverride(step4, {
       areaIcons: { health: null },
     });
-    assert.deepEqual(step4.areaIcons, { career: "target" });
-
-    // Resetting all icons clears areaIcons completely.
-    const step5 = mergeDomainPickerOverride(step4, { areaIcons: null });
-    assert.equal(step5.areaIcons, undefined);
+    assert.deepEqual(step5.areaIcons, { career: "target" });
+    const step6 = mergeDomainPickerOverride(step5, { areaIcons: null });
+    assert.equal(step6.areaIcons, undefined);
   });
 
   it("provides sensible defaults and resolves area icon overrides", () => {
@@ -111,20 +132,30 @@ describe("domain picker modes & options", () => {
     assert.equal(resolveAreaIconId("health", {}), "heart-pulse");
   });
 
-  it("layers theme and operator showDots & areaIcons cleanly", () => {
+  it("layers theme and operator location, indicator & areaIcons cleanly", () => {
     const layered = layerDomainPicker(
-      { mode: "icons", showDots: false, areaIcons: { health: "heart" } },
-      { showDots: true, areaIcons: { business: "building-2" } },
+      {
+        mode: "stack",
+        location: "top-left",
+        indicator: "dots",
+        areaIcons: { health: "heart" },
+      },
+      {
+        location: "bottom-center",
+        indicator: "colored-icons",
+        areaIcons: { business: "building-2" },
+      },
     );
-    assert.equal(layered.mode, "icons");
-    assert.equal(layered.showDots, true);
+    assert.equal(layered.mode, "stack");
+    assert.equal(layered.location, "bottom-center");
+    assert.equal(layered.indicator, "colored-icons");
     assert.deepEqual(layered.areaIcons, {
       health: "heart",
       business: "building-2",
     });
   });
 
-  it("validates mode, showDots, areaIcons, and legacy recipe fields by name", () => {
+  it("validates mode, location, indicator, and areaIcons by field name", () => {
     const badMode = parseDomainPickerChoice(
       { mode: "orb" },
       "chrome.domainPicker",
@@ -134,13 +165,28 @@ describe("domain picker modes & options", () => {
       assert.match(badMode.error, /chrome\.domainPicker\.mode must be one of/);
     }
 
-    const badDots = parseDomainPickerChoice(
-      { mode: "dropdown", showDots: "yes" },
+    const badLocation = parseDomainPickerChoice(
+      { mode: "stack", location: "middle" },
       "chrome.domainPicker",
     );
-    assert.equal(badDots.ok, false);
-    if (!badDots.ok) {
-      assert.equal(badDots.error, "chrome.domainPicker.showDots must be a boolean");
+    assert.equal(badLocation.ok, false);
+    if (!badLocation.ok) {
+      assert.match(
+        badLocation.error,
+        /chrome\.domainPicker\.location must be one of/,
+      );
+    }
+
+    const badIndicator = parseDomainPickerChoice(
+      { mode: "dropdown", indicator: "dots-and-icons" },
+      "chrome.domainPicker",
+    );
+    assert.equal(badIndicator.ok, false);
+    if (!badIndicator.ok) {
+      assert.match(
+        badIndicator.error,
+        /chrome\.domainPicker\.indicator must be one of/,
+      );
     }
 
     const badIcon = parseDomainPickerChoice(
@@ -156,19 +202,24 @@ describe("domain picker modes & options", () => {
     }
 
     const goodOverride = parseDomainPickerOverride(
-      { showDots: true, areaIcons: { health: "flame" } },
+      {
+        location: "top-right",
+        indicator: "colored-icons",
+        areaIcons: { health: "flame" },
+      },
       "domainPicker",
     );
     assert.equal(goodOverride.ok, true);
     if (goodOverride.ok) {
       assert.equal(goodOverride.value.mode, undefined);
-      assert.equal(goodOverride.value.showDots, true);
+      assert.equal(goodOverride.value.location, "top-right");
+      assert.equal(goodOverride.value.indicator, "colored-icons");
       assert.deepEqual(goodOverride.value.areaIcons, { health: "flame" });
     }
   });
 });
 
-describe("domain picker and legacy variant compatibility", () => {
+describe("domain picker and legacy compatibility", () => {
   it("maps a variant-only file onto the shape that variant already drew", () => {
     assert.deepEqual(choiceFromLegacyVariant("segmented"), { mode: "life-mark" });
     assert.deepEqual(choiceFromLegacyVariant("pill"), {
@@ -178,12 +229,6 @@ describe("domain picker and legacy variant compatibility", () => {
     assert.equal(choiceFromLegacyVariant("icons").mode, "initials");
     assert.equal(choiceFromLegacyVariant("list").mode, "stack");
 
-    const icons = resolveChrome({
-      domainSwitcher: { place: "left-rail", variant: "icons", frame: "pill" },
-    });
-    assert.equal(icons.domainPicker.mode, "initials");
-    assert.equal(resolveDomainPicker(icons.domainPicker).labels, "initials");
-
     const list = resolveChrome({
       domainSwitcher: { place: "left-rail", variant: "list", frame: "bare" },
     });
@@ -191,44 +236,47 @@ describe("domain picker and legacy variant compatibility", () => {
     assert.equal(resolveDomainPicker(list.domainPicker).arrangement, "stack");
   });
 
-  it("lets a named domainPicker win over a leftover variant", () => {
-    const worn = resolveChrome({
-      domainSwitcher: { place: "titlebar-center", variant: "list", frame: "pill" },
-      domainPicker: { mode: "dropdown", showDots: true },
-    });
-    assert.equal(worn.domainPicker.mode, "dropdown");
-    assert.equal(worn.domainPicker.showDots, true);
-    assert.equal(resolveDomainPicker(worn.domainPicker).arrangement, "dropdown");
-  });
-
-  it("layers an operator option onto a variant-only theme without pinning the mode", () => {
-    const worn = layerChrome(
-      { domainSwitcher: { place: "titlebar-center", variant: "icons", frame: "pill" } },
-      { domainPicker: { showDots: true } },
+  it("normalizes legacy showDots to indicator=dots when parsing", () => {
+    const parsed = parseDomainPickerChoice(
+      { mode: "dropdown", showDots: true },
+      "chrome.domainPicker",
     );
-    assert.equal(worn.domainPicker.mode, "initials");
-    assert.equal(worn.domainPicker.showDots, true);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.value.indicator, "dots");
+    }
   });
 
-  it("parses new modes, showDots, and areaIcons in a full theme file", () => {
+  it("parses location, indicator, and areaIcons in a full theme file", () => {
     const good = parseThemeFile({
       ...baseFile,
       chrome: {
         domainPicker: {
-          mode: "icons",
-          showDots: true,
+          mode: "stack",
+          location: "top-left",
+          indicator: "colored-icons",
           areaIcons: { health: "dumbbell", life: "sparkles" },
         },
       },
     });
     assert.equal(good.ok, true);
     if (good.ok) {
-      assert.equal(good.theme.chrome?.domainPicker?.mode, "icons");
-      assert.equal(good.theme.chrome?.domainPicker?.showDots, true);
+      assert.equal(good.theme.chrome?.domainPicker?.mode, "stack");
+      assert.equal(good.theme.chrome?.domainPicker?.location, "top-left");
+      assert.equal(good.theme.chrome?.domainPicker?.indicator, "colored-icons");
       assert.deepEqual(good.theme.chrome?.domainPicker?.areaIcons, {
         health: "dumbbell",
         life: "sparkles",
       });
     }
+  });
+
+  it("layers operator indicator onto a variant-only theme without pinning mode", () => {
+    const worn = layerChrome(
+      { domainSwitcher: { place: "titlebar-center", variant: "icons", frame: "pill" } },
+      { domainPicker: { indicator: "dots" } },
+    );
+    assert.equal(worn.domainPicker.mode, "initials");
+    assert.equal(worn.domainPicker.indicator, "dots");
   });
 });

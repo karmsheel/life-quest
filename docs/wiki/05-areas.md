@@ -23,8 +23,9 @@ home](./index.md) has the full page index.
   rather than a control; it becomes the segmented control once a second area
   opens. That centred circle is the **Life mark** mode, the one a new vault
   wears. **Customizations**, **Settings → Appearance**, and themes can wear
-  **Named strip**, **Initials**, **Icons**, **Stack** (bottom-left of the page),
-  or **Dropdown** (top-left of the title bar), with optional colored dots and
+  **Named strip**, **Initials**, **Icons**, **Stack** (top-left of the page by
+  default), or **Dropdown** (top-left of the title bar), with configurable page
+  locations, area marks (colored dots, icons, or colored icons), and
   customizable area icons — see
   [Customizations](./37-customizations.md).
 - **Managing areas**: the **Settings** sheet, tab **Areas**, at

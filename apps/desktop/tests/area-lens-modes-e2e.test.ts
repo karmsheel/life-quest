@@ -26,10 +26,10 @@ type Report = {
   failures: string[];
   checks: Array<{ label: string; pass: boolean; detail: string | null }>;
   artifacts?: {
-    stack: string;
+    stackTopLeft: string;
+    stackBottomRight: string;
     dropdown: string;
-    icons: string;
-    lifeMark: string;
+    coloredIcons: string;
   };
 };
 
@@ -73,8 +73,8 @@ function runRig(world: string): Promise<{ code: number; report: Report | null }>
   });
 }
 
-describe("area lens modes, colored dots, and customizable icons (e2e)", () => {
-  it("verifies all six modes, bottom-left stack, top-left dropdown, dots, and custom icons", async (t) => {
+describe("area lens modes, locations, area marks, and customizable icons (e2e)", () => {
+  it("verifies top-left stack, 6 locations, mutually exclusive dots/icons/colored icons, dropdown, and persistence", async (t) => {
     if (!(await devServerUp())) {
       t.skip(
         `dev server not listening on ${DEV_PORT} — run via lifequest-e2e`,
@@ -90,10 +90,10 @@ describe("area lens modes, colored dots, and customizable icons (e2e)", () => {
       assert.equal(code, 0, "driver exited non-zero");
       assert.equal(report.pass, true);
       assert.ok(report.artifacts);
-      assert.equal(fs.existsSync(report.artifacts.stack), true);
+      assert.equal(fs.existsSync(report.artifacts.stackTopLeft), true);
+      assert.equal(fs.existsSync(report.artifacts.stackBottomRight), true);
       assert.equal(fs.existsSync(report.artifacts.dropdown), true);
-      assert.equal(fs.existsSync(report.artifacts.icons), true);
-      assert.equal(fs.existsSync(report.artifacts.lifeMark), true);
+      assert.equal(fs.existsSync(report.artifacts.coloredIcons), true);
     } finally {
       fs.rmSync(world, { recursive: true, force: true });
     }

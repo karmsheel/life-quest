@@ -288,27 +288,33 @@ Six major modes ship. **Life mark** is the default, and it is the bar a new vaul
   visual. Sensible default icons are set for every area, and you can change any area's icon
   under the component settings.
 - **Stack** — a vertical top-down stack (**LIFE** on top, areas listed underneath) anchored at
-  the **bottom-left of the page**, so it never clips inside the 32px title bar.
+  the **top-left of the page** by default, so it never clips inside the 32px title bar.
 - **Dropdown** — one compact rectangular block at the **top-left of the title bar** showing the
   currently selected area; click it to open a dropdown menu and switch areas.
 
 Until a second area is unlocked the lens is still the quiet **LIFE** label, in every mode.
 
-Two independent options sit inside the **Area lens** component settings (expand the **Area
+Three independent options sit inside the **Area lens** component settings (expand the **Area
 lens** card on **Customizations**, or scroll to **Area lens** under **Settings → Appearance**):
 
-- **Colored dots** — toggles a small colored dot in front of each area across every mode (and
-  inside the dropdown trigger and menu), giving a quick visual link to each area.
+- **Location** — moves the area lens to **Top left**, **Top center**, **Top right**, **Bottom
+  left**, **Bottom center**, or **Bottom right**. Horizontal modes default to **Top center**;
+  **Stack** and **Dropdown** default to **Top left**.
+- **Area marks** — mutually exclusive visual marks for areas: **None**, **Colored dots**,
+  **Icons**, or **Colored icons**. Colored dots and icons are never combined; in **Icons** mode,
+  choose between monochrome **Icons** and **Colored icons**.
 - **Area icons** — shows **LIFE** and every unlocked area with its default icon; click any area
   to open the inline icon grid and choose a different icon, or reset back to defaults.
 
 These choices are **data in the theme file, never code**: they are written as
 `chrome.domainPicker` — a `mode` name (`life-mark`, `named-strip`, `initials`, `icons`, `stack`,
-or `dropdown`), optional `showDots` (boolean), and optional `areaIcons` (a map of area slug to
-icon id). The parser refuses an unknown mode, non-boolean `showDots`, or unknown icon id by
-field name (`chrome.domainPicker.mode must be one of …`), so a bad theme is a named error in
-the editor rather than a lens that silently wears something else. Legacy theme files that carry
-`mode: "custom"` or an older `recipe` object still parse and render cleanly.
+or `dropdown`), optional `location` (`top-left`, `top-center`, `top-right`, `bottom-left`,
+`bottom-center`, or `bottom-right`), optional `indicator` (`none`, `dots`, `icons`, or
+`colored-icons`), and optional `areaIcons` (a map of area slug to icon id). The parser refuses
+an unknown mode, location, indicator, or icon id by field name (`chrome.domainPicker.mode must
+be one of …`), so a bad theme is a named error in the editor rather than a lens that silently
+wears something else. Legacy theme files that carry `mode: "custom"`, an older `recipe` object,
+or `showDots` still parse and render cleanly.
 
 An older file that never mentions `chrome.domainPicker` keeps the look its variant already
 drew: `segmented` is **Life mark**, `pill` is **Life mark** with pill chips, `icons` is
@@ -318,20 +324,20 @@ and the variant no longer decides the shape. Place and frame stay on `chrome.dom
 There are three places to change it, and they stack the way the rest of the look does:
 
 - **Customizations → Components → Area lens** — quick card with the six modes on the face, and
-  **Colored dots** plus **Area icons** behind the card toggle. Picks apply live as your override
-  and mark the theme modified until you save or reset.
+  **Location**, **Area marks**, and **Area icons** behind the card toggle. Picks apply live as
+  your override and mark the theme modified until you save or reset.
 - **Customizations studio → Components** — open a theme's **Edit** panel and pick the mode,
-  colored dots, and area icons in **Components**, above the agent picker. It writes the draft
-  theme's `chrome.domainPicker`, and because the studio paints the draft, the lens changes live.
-  **Save** writes it through the same parser gate as any other field, then previews for ten
-  seconds with **Keep** and **Revert**.
+  location, area marks, and area icons in **Components**, above the agent picker. It writes the
+  draft theme's `chrome.domainPicker`, and because the studio paints the draft, the lens changes
+  live. **Save** writes it through the same parser gate as any other field, then previews for
+  ten seconds with **Keep** and **Revert**.
 - **Settings → Appearance** — the same control as *your* override, directly under **Layout**.
   A pick made there outranks the theme, is marked as yours, and survives the file being kept,
   swapped or removed; **Reset to theme** (in Layout) hands the lens back to the theme's
   choice, exactly like the other rows in that section.
 
-Both edit the same choice, and your **Colored dots** and **Area icons** overrides stay intact
-when you switch modes or layer over a theme.
+Both edit the same choice, and your **Location**, **Area marks**, and **Area icons** overrides
+stay intact when layering over a theme.
 
 ## The agent picker as a component
 

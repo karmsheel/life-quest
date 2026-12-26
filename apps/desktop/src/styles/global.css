@@ -699,12 +699,49 @@ a {
   display: none;
 }
 
-/* Dropdown mode sits at the top-left of the title bar, immediately beside the
-   sidebar's trailing edge, as one compact rectangular block. */
+/* Leading/trailing titlebar alignment gives the lens the full slack track
+   between the sidebar and the trailing controls instead of capping at half. */
+.window-titlebar:has(.window-titlebar__lens--leading) {
+  grid-template-columns: var(--titlebar-leading) minmax(0, 1fr) 0 0 max-content;
+}
+
+.window-titlebar:has(.window-titlebar__lens--trailing) {
+  grid-template-columns: var(--titlebar-leading) 0 0 minmax(0, 1fr) max-content;
+}
+
 .window-titlebar__lens--leading {
   grid-column: 2;
   justify-self: start;
   margin: 0 0 0 0.5rem;
+}
+
+.window-titlebar__lens--trailing {
+  grid-column: 4;
+  justify-self: end;
+  margin: 0 0.5rem 0 0;
+}
+
+/* Right-aligned lenses open their dropdown menu flush right so it never clips. */
+.window-titlebar__lens--trailing .domain-switcher__dropdown-menu,
+.page-lens--top-right .domain-switcher__dropdown-menu,
+.page-lens--bottom-right .domain-switcher__dropdown-menu {
+  left: auto;
+  right: 0;
+}
+
+/* Centered page dropdowns center their menu under/above the trigger. */
+.page-lens--top-center .domain-switcher__dropdown-menu,
+.page-lens--bottom-center .domain-switcher__dropdown-menu {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Bottom-anchored dropdowns open upward into the page. */
+.page-lens--bottom-left .domain-switcher__dropdown-menu,
+.page-lens--bottom-center .domain-switcher__dropdown-menu,
+.page-lens--bottom-right .domain-switcher__dropdown-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 /* Defensive top-down alignment if a vertical stack ever mounts in the strip. */
@@ -2470,14 +2507,12 @@ a {
   color: var(--primary);
 }
 
-/* —— Bottom-left page stack for Area lens —— */
-.page-lens-stack {
+/* —— Page-anchored Area lens (all 6 positions for Stack, bottom edge for any mode) —— */
+.page-lens {
   position: absolute;
-  left: 1rem;
-  bottom: 1rem;
   z-index: 22;
-  min-width: 8.5rem;
-  max-width: 13.5rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
   padding: 0.3rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -2485,16 +2520,45 @@ a {
   box-shadow: var(--shadow-md);
 }
 
-/* One frame per surface: `.page-lens-stack` is the card, so the inner segmented
-   container drops its own border and fill instead of drawing a frame inside a frame. */
-.page-lens-stack .domain-switcher__tabs {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+.page-lens--top-left {
+  top: 1rem;
+  left: 1rem;
 }
 
-.page-lens-stack[data-chrome-frame="bare"] {
+.page-lens--top-center {
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.page-lens--top-right {
+  top: 1rem;
+  right: 1rem;
+}
+
+.page-lens--bottom-left {
+  bottom: 1rem;
+  left: 1rem;
+}
+
+.page-lens--bottom-center {
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.page-lens--bottom-right {
+  bottom: 1rem;
+  right: 1rem;
+}
+
+.page-lens--stack {
+  min-width: 8.5rem;
+  max-width: 13.5rem;
+}
+
+/* Dropdown trigger already draws its own frame: drop the outer card wrapper. */
+.page-lens--dropdown {
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -2502,14 +2566,31 @@ a {
   box-shadow: none;
 }
 
-.page-lens-stack[data-chrome-frame="bare"] .domain-switcher__tabs {
+/* One frame per surface: `.page-lens` is the card, so the inner segmented
+   container drops its own border and fill instead of drawing a frame inside a frame. */
+.page-lens .domain-switcher__tabs {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.page-lens[data-chrome-frame="bare"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.page-lens[data-chrome-frame="bare"] .domain-switcher__tabs {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
 
-.page-lens-stack[data-chrome-frame="bare"]
+.page-lens[data-chrome-frame="bare"]
   .domain-switcher__tabs
   .ui-segmented__option:not(.is-active):not(:hover) {
   background: var(--card);

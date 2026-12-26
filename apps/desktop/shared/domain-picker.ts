@@ -2,25 +2,28 @@
  * The area lens, as data.
  *
  * The area lens is the control whose only job is "which part of the life is on
- * screen". Its shape is a thing the operator is allowed to disagree with, the
- * same way the chat dock's agent picker and the wing switcher are. The app
- * ships six major modes:
+ * screen". The app ships six major modes:
  *
- *   life-mark     centre + circle + names + segment   the default (titlebar)
- *   named-strip   leading + chip + names + segment    LIFE first, one row
- *   initials      centre + circle + initials + segment  letters, LIFE circle
- *   icons         leading + chip + icons + segment    icons for LIFE & areas
- *   stack         stack + chip + names + segment      vertical stack (page bottom-left)
- *   dropdown      dropdown + chip + names + segment   single rectangular picker (titlebar top-left)
+ *   life-mark     centre + circle + names + segment   the default (top center)
+ *   named-strip   leading + chip + names + segment    LIFE first, one row (top center)
+ *   initials      centre + circle + initials + segment  letters, LIFE circle (top center)
+ *   icons         leading + chip + icons + segment    icons for LIFE & areas (top center)
+ *   stack         stack + chip + names + segment      vertical stack (top left of page)
+ *   dropdown      dropdown + chip + names + segment   single rectangular picker (top left)
  *
- * Two independent options ride across every mode:
- *   - `showDots`: show a colored dot in front of each area as a visual link.
+ * Three independent options ride across the modes:
+ *   - `location`: where the lens sits on the page/title bar (`top-left`,
+ *     `top-center`, `top-right`, `bottom-left`, `bottom-center`, `bottom-right`).
+ *     Defaults to `top-left` for `stack` and `dropdown`, and `top-center` for
+ *     the horizontal strip modes.
+ *   - `indicator`: mutually exclusive area visual mark (`none`, `dots`,
+ *     `icons`, `colored-icons`). Colored dots and icons are never combined.
  *   - `areaIcons`: per-area icon overrides (slug → closed icon id), layered
  *     over sensible defaults for LIFE and every area.
  *
- * Legacy themes that name `mode: "custom"` or axis overrides in `recipe`, or
- * older files that only set `domainSwitcher.variant`, still parse and resolve
- * cleanly so nothing already on disk breaks.
+ * Legacy themes that name `mode: "custom"`, axis overrides in `recipe`,
+ * `showDots: true`, or older files that only set `domainSwitcher.variant`,
+ * still parse and resolve cleanly so nothing already on disk breaks.
  *
  * This module is in `shared/` because three callers need the same rules: the
  * renderer, main's theme parser, and the E2E rigs. It touches neither the
@@ -45,6 +48,49 @@ export type DomainPickerMode = (typeof DOMAIN_PICKER_MODES)[number];
 export const DOMAIN_PICKER_CHOICES = [...DOMAIN_PICKER_MODES, "custom"] as const;
 export type DomainPickerChoiceMode = (typeof DOMAIN_PICKER_CHOICES)[number];
 
+/** The six page/titlebar positions the operator can anchor the area lens to. */
+export const DOMAIN_PICKER_LOCATIONS = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
+export type DomainPickerLocation = (typeof DOMAIN_PICKER_LOCATIONS)[number];
+
+export const DOMAIN_PICKER_LOCATION_LABELS: Readonly<
+  Record<DomainPickerLocation, string>
+> = {
+  "top-left": "Top left",
+  "top-center": "Top center",
+  "top-right": "Top right",
+  "bottom-left": "Bottom left",
+  "bottom-center": "Bottom center",
+  "bottom-right": "Bottom right",
+};
+
+/**
+ * Mutually exclusive visual mark for areas: none, colored dots, monochrome
+ * icons, or area-colored icons. Dots and icons are never shown together.
+ */
+export const DOMAIN_PICKER_INDICATORS = [
+  "none",
+  "dots",
+  "icons",
+  "colored-icons",
+] as const;
+export type DomainPickerIndicator = (typeof DOMAIN_PICKER_INDICATORS)[number];
+
+export const DOMAIN_PICKER_INDICATOR_LABELS: Readonly<
+  Record<DomainPickerIndicator, string>
+> = {
+  none: "None",
+  dots: "Colored dots",
+  icons: "Icons",
+  "colored-icons": "Colored icons",
+};
+
 export const DOMAIN_PICKER_ARRANGEMENTS = [
   "centre",
   "leading",
@@ -63,7 +109,7 @@ export type DomainPickerLabels = (typeof DOMAIN_PICKER_LABELS)[number];
 export const DOMAIN_PICKER_CHIPS = ["segment", "pill"] as const;
 export type DomainPickerChips = (typeof DOMAIN_PICKER_CHIPS)[number];
 
-/** Closed icon vocabulary for the Icons mode and per-area customization. */
+/** Closed icon vocabulary for the Icons mode, icon markers, and customization. */
 export const AREA_ICON_IDS = [
   "compass",
   "heart-pulse",
@@ -235,32 +281,76 @@ export const DOMAIN_PICKER_PRESETS: Readonly<
 export const DOMAIN_PICKER_CUSTOM_BASE: DomainPickerRecipe =
   DOMAIN_PICKER_PRESETS["life-mark"];
 
+/** Default location for a mode when no explicit `location` is chosen. */
+export function defaultDomainPickerLocation(
+  choice?: Partial<DomainPickerChoice> | null,
+): DomainPickerLocation {
+  const recipe = resolveDomainPicker(choice);
+  if (recipe.arrangement === "stack" || recipe.arrangement === "dropdown") {
+    return "top-left";
+  }
+  return "top-center";
+}
+
+/** Resolved location for a choice: explicit `location` or the mode's default. */
+export function resolveDomainPickerLocation(
+  choice?: Partial<DomainPickerChoice> | null,
+): DomainPickerLocation {
+  return choice?.location ?? defaultDomainPickerLocation(choice);
+}
+
+/**
+ * Resolved area indicator: `none`, `dots`, `icons`, or `colored-icons`.
+ *
+ * Legacy `showDots: true` maps to `"dots"`. In `icons` mode, `"dots"` is never
+ * combined with icons and resolves to `"none"` (plain icons); `"colored-icons"`
+ * tints the icons themselves.
+ */
+export function resolveDomainPickerIndicator(
+  choice?: Partial<DomainPickerChoice> | null,
+): DomainPickerIndicator {
+  const raw: DomainPickerIndicator =
+    choice?.indicator ?? (choice?.showDots ? "dots" : "none");
+  const recipe = resolveDomainPicker(choice);
+  if (recipe.labels === "icons" && raw === "dots") {
+    return "none";
+  }
+  return raw;
+}
+
 /**
  * One theme's (or one operator's) pick.
  *
- * `mode` selects one of the major modes; `showDots` toggles a colored dot in
- * front of each area; `areaIcons` holds per-area icon overrides keyed by slug
- * (including `"life"`). `recipe` is kept for backwards compatibility with older
- * theme files.
+ * `mode` selects one of the six major modes; `location` moves the lens across
+ * the page/title bar; `indicator` selects `none`, `dots`, `icons`, or
+ * `colored-icons`; `areaIcons` holds per-area icon overrides keyed by slug
+ * (including `"life"`). `recipe` and `showDots` are kept for backwards
+ * compatibility with older theme files and stored overrides.
  */
 export type DomainPickerChoice = {
   mode: DomainPickerChoiceMode;
   /** Legacy axis overrides for existing theme files. */
   recipe?: Partial<DomainPickerRecipe>;
-  /** Show a colored dot in front of each area in the lens. */
+  /** Where the area lens sits on the page / title bar. */
+  location?: DomainPickerLocation;
+  /** Visual area mark: none, colored dots, icons, or colored icons. */
+  indicator?: DomainPickerIndicator;
+  /** @deprecated Legacy alias for `indicator: "dots"`. */
   showDots?: boolean;
   /** Per-area icon overrides keyed by area slug (and `"life"` for overview). */
   areaIcons?: Record<string, AreaIconId>;
 };
 
 /**
- * A partial update to `DomainPickerChoice`. `areaIcons: null` resets every
- * custom icon back to its default; `{ [slug]: null }` resets one area.
+ * A partial update to `DomainPickerChoice`. `location: null` resets location
+ * back to the mode's default; `areaIcons: null` resets every custom icon;
+ * `{ [slug]: null }` resets one area.
  */
 export type DomainPickerPatch = Omit<
   Partial<DomainPickerChoice>,
-  "areaIcons"
+  "areaIcons" | "location"
 > & {
+  location?: DomainPickerLocation | null;
   areaIcons?: Record<string, AreaIconId | null> | null;
 };
 
@@ -314,7 +404,7 @@ export const DOMAIN_PICKER_MODE_BLURBS: Readonly<
   icons:
     "Compact icons for LIFE and each area, customizable in component settings.",
   stack:
-    "A vertical stack anchored at the bottom-left of the page, LIFE on top.",
+    "A vertical stack anchored at the top-left of the page by default, LIFE on top.",
   dropdown:
     "One compact block at the top-left of the title bar; click to switch areas.",
   custom: "A legacy custom recipe from a saved theme file.",
@@ -370,11 +460,20 @@ function mergeAreaIcons(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
+function normalizeIndicator(
+  source?: DomainPickerPatch | Partial<DomainPickerChoice> | null,
+): DomainPickerIndicator | undefined {
+  if (!source) return undefined;
+  if (source.indicator !== undefined) return source.indicator;
+  if (source.showDots !== undefined) return source.showDots ? "dots" : "none";
+  return undefined;
+}
+
 /**
  * Layer an operator override (or patch) over a theme's choice.
  *
- * Switching modes drops stale legacy recipe axes while preserving `showDots`
- * and `areaIcons` unless explicitly overridden.
+ * Switching modes drops stale legacy recipe axes while preserving `location`,
+ * `indicator`, and `areaIcons` unless explicitly overridden.
  */
 export function layerDomainPicker(
   theme?: Partial<DomainPickerChoice> | null,
@@ -385,12 +484,17 @@ export function layerDomainPicker(
     override?.mode !== undefined
       ? { ...(override.recipe ?? {}) }
       : { ...(theme?.recipe ?? {}), ...(override?.recipe ?? {}) };
-  const showDots =
-    override?.showDots !== undefined ? override.showDots : theme?.showDots;
+  const location =
+    override?.location === null
+      ? undefined
+      : (override?.location ?? theme?.location);
+  const indicator =
+    normalizeIndicator(override) ?? normalizeIndicator(theme);
   const areaIcons = mergeAreaIcons(theme?.areaIcons, override?.areaIcons);
   const resolved: DomainPickerChoice = { mode };
   if (Object.keys(recipe).length > 0) resolved.recipe = recipe;
-  if (showDots !== undefined) resolved.showDots = showDots;
+  if (location !== undefined) resolved.location = location;
+  if (indicator !== undefined) resolved.indicator = indicator;
   if (areaIcons) resolved.areaIcons = areaIcons;
   return resolved;
 }
@@ -398,8 +502,8 @@ export function layerDomainPicker(
 /**
  * Accumulate one operator pick onto what the override already holds.
  *
- * Preserves `mode` as absent when the operator only toggled `showDots` or
- * customized `areaIcons`, so the active theme's mode stays in charge.
+ * Preserves `mode` as absent when the operator only changed `location`,
+ * `indicator`, or `areaIcons`, so the active theme's mode stays in charge.
  */
 export function mergeDomainPickerOverride(
   current?: DomainPickerPatch | null,
@@ -410,13 +514,20 @@ export function mergeDomainPickerOverride(
       ? { ...(patch.recipe ?? {}) }
       : { ...(current?.recipe ?? {}), ...(patch?.recipe ?? {}) };
   const mode = patch?.mode ?? current?.mode;
-  const showDots =
-    patch?.showDots !== undefined ? patch.showDots : current?.showDots;
+  const currentLocation =
+    current?.location === null ? undefined : current?.location;
+  const location =
+    patch?.location === null
+      ? undefined
+      : (patch?.location ?? currentLocation);
+  const indicator =
+    normalizeIndicator(patch) ?? normalizeIndicator(current);
   const areaIcons = mergeAreaIcons(current?.areaIcons, patch?.areaIcons);
   const merged: Partial<DomainPickerChoice> = {};
   if (mode !== undefined) merged.mode = mode;
   if (Object.keys(recipe).length > 0) merged.recipe = recipe;
-  if (showDots !== undefined) merged.showDots = showDots;
+  if (location !== undefined) merged.location = location;
+  if (indicator !== undefined) merged.indicator = indicator;
   if (areaIcons) merged.areaIcons = areaIcons;
   return merged;
 }
@@ -447,13 +558,15 @@ function parseSharedFields(
   | {
       ok: true;
       recipe?: Partial<DomainPickerRecipe>;
-      showDots?: boolean;
+      location?: DomainPickerLocation;
+      indicator?: DomainPickerIndicator;
       areaIcons?: Record<string, AreaIconId>;
     }
   | { ok: false; error: string } {
   const out: {
     recipe?: Partial<DomainPickerRecipe>;
-    showDots?: boolean;
+    location?: DomainPickerLocation;
+    indicator?: DomainPickerIndicator;
     areaIcons?: Record<string, AreaIconId>;
   } = {};
 
@@ -502,11 +615,29 @@ function parseSharedFields(
     if (Object.keys(axes).length > 0) out.recipe = axes;
   }
 
-  if (raw.showDots !== undefined) {
+  if (raw.location !== undefined) {
+    const loc = readAxis(
+      raw.location,
+      DOMAIN_PICKER_LOCATIONS,
+      `${path}.location`,
+    );
+    if (!loc.ok) return loc;
+    out.location = loc.value;
+  }
+
+  if (raw.indicator !== undefined) {
+    const ind = readAxis(
+      raw.indicator,
+      DOMAIN_PICKER_INDICATORS,
+      `${path}.indicator`,
+    );
+    if (!ind.ok) return ind;
+    out.indicator = ind.value;
+  } else if (raw.showDots !== undefined) {
     if (typeof raw.showDots !== "boolean") {
       return { ok: false, error: `${path}.showDots must be a boolean` };
     }
-    out.showDots = raw.showDots;
+    out.indicator = raw.showDots ? "dots" : "none";
   }
 
   if (raw.areaIcons !== undefined) {
@@ -534,8 +665,8 @@ function parseSharedFields(
 /**
  * Read `chrome.domainPicker` from a theme file into a validated choice.
  *
- * Theme files require `mode`; `showDots`, `areaIcons`, and legacy `recipe` are
- * optional.
+ * Theme files require `mode`; `location`, `indicator`, `areaIcons`, and legacy
+ * `recipe`/`showDots` are optional.
  */
 export function parseDomainPickerChoice(
   raw: unknown,
@@ -552,7 +683,8 @@ export function parseDomainPickerChoice(
 
   const value: DomainPickerChoice = { mode: mode.value };
   if (shared.recipe) value.recipe = shared.recipe;
-  if (shared.showDots !== undefined) value.showDots = shared.showDots;
+  if (shared.location !== undefined) value.location = shared.location;
+  if (shared.indicator !== undefined) value.indicator = shared.indicator;
   if (shared.areaIcons) value.areaIcons = shared.areaIcons;
   return { ok: true, value };
 }
@@ -560,8 +692,8 @@ export function parseDomainPickerChoice(
 /**
  * Read an operator override from localStorage.
  *
- * Unlike a theme file, an override may name only `showDots` or `areaIcons`
- * without pinning a `mode`.
+ * Unlike a theme file, an override may name only `location`, `indicator`, or
+ * `areaIcons` without pinning a `mode`.
  */
 export function parseDomainPickerOverride(
   raw: unknown,
@@ -581,7 +713,8 @@ export function parseDomainPickerOverride(
   const shared = parseSharedFields(raw, path);
   if (!shared.ok) return shared;
   if (shared.recipe) value.recipe = shared.recipe;
-  if (shared.showDots !== undefined) value.showDots = shared.showDots;
+  if (shared.location !== undefined) value.location = shared.location;
+  if (shared.indicator !== undefined) value.indicator = shared.indicator;
   if (shared.areaIcons) value.areaIcons = shared.areaIcons;
   return { ok: true, value };
 }

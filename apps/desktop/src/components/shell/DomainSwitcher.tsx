@@ -18,6 +18,8 @@ import {
   DEFAULT_DOMAIN_PICKER,
   resolveAreaIconId,
   resolveDomainPicker,
+  resolveDomainPickerIndicator,
+  resolveDomainPickerLocation,
   type DomainPickerRecipe,
 } from "@/lib/themes/theme-file";
 import { useVault } from "@/state/VaultProvider";
@@ -29,12 +31,6 @@ const OVERVIEW_KEY = "__overview__";
 /** The union lens, as the bar writes it. The stored area name stays "Life". */
 const OVERVIEW_LABEL = "LIFE";
 
-/**
- * The classes the older variant rules still key on, so a theme that only set
- * `variant` keeps its picture: pill chips, icon letters, and the stacked
- * column. Segment (the life-mark default) adds none, which is what segmented
- * always did.
- */
 function switcherClass(recipe: DomainPickerRecipe): string {
   const legacy = [
     recipe.chips === "pill" ? "domain-switcher--pill" : "",
@@ -57,18 +53,27 @@ function switcherClass(recipe: DomainPickerRecipe): string {
  *  - named-strip LIFE leads one horizontal row of chips, no circle
  *  - initials    centred LIFE circle, each area as its initial letter
  *  - icons       compact icons for LIFE and each area (customizable)
- *  - stack       vertical stack anchored at the bottom-left of the page
+ *  - stack       vertical stack anchored at the top-left of the page by default
  *  - dropdown    single rectangular picker at the top-left of the title bar
  *
- * `showDots` adds a colored dot in front of each area across every mode.
+ * `indicator` chooses a mutually exclusive visual mark: `none`, `dots` (colored
+ * dots), `icons` (monochrome icons), or `colored-icons` (area-colored icons).
+ * Colored dots and icons are never combined.
  */
 export function DomainSwitcher() {
   const { snapshot, setLens, booting } = useVault();
   const lens = useDomainLens();
   const choice = useOptionalTheme()?.chrome.domainPicker ?? DEFAULT_DOMAIN_PICKER;
   const recipe = resolveDomainPicker(choice);
-  const showDots = Boolean(choice.showDots);
+  const location = resolveDomainPickerLocation(choice);
+  const indicator = resolveDomainPickerIndicator(choice);
+  const isIconsMode = recipe.labels === "icons";
+  const showDots = !isIconsMode && indicator === "dots";
+  const showPrefixIcon =
+    !isIconsMode && (indicator === "icons" || indicator === "colored-icons");
+  const coloredIcons = indicator === "colored-icons";
   const areaIcons = choice.areaIcons;
+
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -104,7 +109,6 @@ export function DomainSwitcher() {
   const trailingRef = useRef<HTMLDivElement>(null);
   const switcherRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdown when switching away from dropdown mode or clicking outside.
   useEffect(() => {
     if (!isDropdown && dropdownOpen) {
       setDropdownOpen(false);
@@ -147,7 +151,6 @@ export function DomainSwitcher() {
     const trailingEl = trailingRef.current;
     if (!leadingEl || !trailingEl || !switcherEl) return;
 
-    /** One option's width with its label (and optional colored dot) at natural length. */
     const naturalOptionWidth = (el: HTMLElement) => {
       const style = getComputedStyle(el);
       const chrome =
@@ -158,18 +161,17 @@ export function DomainSwitcher() {
       const label = el.querySelector<HTMLElement>(
         ".domain-switcher__name, .domain-switcher__initial",
       );
-      const dot = el.querySelector<HTMLElement>(".domain-switcher__dot");
-      const gap = dot
+      const prefix = el.querySelector<HTMLElement>(
+        ".domain-switcher__dot, .domain-switcher__icon",
+      );
+      const gap = prefix
         ? Number.parseFloat(style.columnGap || style.gap || "0") || 0
         : 0;
-      const dotW = dot ? dot.getBoundingClientRect().width + gap : 0;
-      // `scrollWidth` is the unclipped text: it still reports the full word
-      // while the span is ellipsized.
+      const prefixW = prefix ? prefix.getBoundingClientRect().width + gap : 0;
       const text = label ? label.scrollWidth : 0;
-      return Math.max(el.getBoundingClientRect().width, text + dotW + chrome);
+      return Math.max(el.getBoundingClientRect().width, text + prefixW + chrome);
     };
 
-    /** One side's width at its widest, labels and hairline gaps included. */
     const naturalWidth = (el: HTMLElement) => {
       const children = Array.from(el.children) as HTMLElement[];
       if (children.length === 0) return 0;
@@ -293,7 +295,8 @@ export function DomainSwitcher() {
     recipe.chips,
     recipe.labels,
     recipe.mark,
-    showDots,
+    indicator,
+    location,
   ]);
 
   async function onChange(nextSlug: string | null) {
@@ -344,8 +347,6 @@ export function DomainSwitcher() {
     }
   }
 
-  // Fewer than two unlocked areas: one surface, so the band is a quiet label
-  // rather than a control.
   if (booting && !snapshot) {
     return (
       <div className="domain-switcher domain-switcher--quiet" aria-busy="true">
@@ -367,20 +368,38 @@ export function DomainSwitcher() {
     lens.kind === "domain"
       ? (areas.find((d) => d.slug === lens.slug) ?? null)
       : null;
+  const lifeIconId = resolveAreaIconId("life", areaIcons, "Life");
+  const LifeIcon = AREA_ICON_COMPONENTS[lifeIconId];
 
   if (isDropdown) {
     const activeLabel = activeArea ? activeArea.meta.name : OVERVIEW_LABEL;
     const activeSlug = activeArea ? activeArea.slug : null;
+    const activeIconId = activeArea
+      ? resolveAreaIconId(activeArea.slug, areaIcons, activeArea.meta.name)
+      : lifeIconId;
+    const ActiveIcon = AREA_ICON_COMPONENTS[activeIconId];
+    const activeColor = activeArea ? areaDotColor(activeArea) : "var(--primary)";
+
     const dropdownItems: Array<{
       slug: string | null;
       label: string;
       dotColor: string | null;
+      iconId: ReturnType<typeof resolveAreaIconId>;
+      iconColor: string;
     }> = [
-      { slug: null, label: OVERVIEW_LABEL, dotColor: null },
+      {
+        slug: null,
+        label: OVERVIEW_LABEL,
+        dotColor: null,
+        iconId: lifeIconId,
+        iconColor: "var(--primary)",
+      },
       ...areas.map((d) => ({
         slug: d.slug,
         label: d.meta.name,
         dotColor: areaDotColor(d),
+        iconId: resolveAreaIconId(d.slug, areaIcons, d.meta.name),
+        iconColor: areaDotColor(d),
       })),
     ];
 
@@ -436,11 +455,14 @@ export function DomainSwitcher() {
         ref={switcherRef}
         className={switcherClass(recipe)}
         data-mode={choice.mode}
+        data-location={location}
+        data-indicator={indicator}
         data-arrangement={recipe.arrangement}
         data-mark={recipe.mark}
         data-labels={recipe.labels}
         data-chips={recipe.chips}
         data-dots={showDots ? "true" : undefined}
+        data-colored-icons={coloredIcons ? "true" : undefined}
       >
         <div
           className="domain-switcher__dropdown"
@@ -468,6 +490,15 @@ export function DomainSwitcher() {
                 style={{ backgroundColor: areaDotColor(activeArea) }}
                 aria-hidden="true"
               />
+            ) : showPrefixIcon ? (
+              <ActiveIcon
+                size={13}
+                strokeWidth={1.9}
+                className="domain-switcher__icon"
+                data-area-icon={activeIconId}
+                style={coloredIcons ? { color: activeColor } : undefined}
+                aria-hidden="true"
+              />
             ) : null}
             <span className="domain-switcher__dropdown-label">
               {activeLabel}
@@ -489,6 +520,7 @@ export function DomainSwitcher() {
             >
               {dropdownItems.map((item, index) => {
                 const selected = item.slug === activeSlug;
+                const ItemIcon = AREA_ICON_COMPONENTS[item.iconId];
                 return (
                   <div key={item.slug ?? OVERVIEW_KEY}>
                     {index === 1 ? (
@@ -515,6 +547,19 @@ export function DomainSwitcher() {
                             className="domain-switcher__dot"
                             data-area-dot={item.slug ?? undefined}
                             style={{ backgroundColor: item.dotColor }}
+                            aria-hidden="true"
+                          />
+                        ) : showPrefixIcon ? (
+                          <ItemIcon
+                            size={13}
+                            strokeWidth={1.9}
+                            className="domain-switcher__icon"
+                            data-area-icon={item.iconId}
+                            style={
+                              coloredIcons
+                                ? { color: item.iconColor }
+                                : undefined
+                            }
                             aria-hidden="true"
                           />
                         ) : null}
@@ -546,27 +591,25 @@ export function DomainSwitcher() {
   }
 
   const initial = (name: string) => name.trim().charAt(0).toUpperCase();
-  const lifeIconId = resolveAreaIconId("life", areaIcons, "Life");
-  const LifeIcon = AREA_ICON_COMPONENTS[lifeIconId];
 
   function renderArea(d: (typeof areas)[number]) {
     const selected = lens.kind === "domain" && lens.slug === d.slug;
-    const isIcons = recipe.labels === "icons";
     const isInitials = recipe.labels === "initials";
     const areaIconId = resolveAreaIconId(d.slug, areaIcons, d.meta.name);
     const AreaIcon = AREA_ICON_COMPONENTS[areaIconId];
+    const color = areaDotColor(d);
     return (
       <button
         key={d.slug}
         type="button"
         role="radio"
         aria-checked={selected}
-        aria-label={isIcons || isInitials ? d.meta.name : undefined}
-        title={isIcons || isInitials ? d.meta.name : undefined}
+        aria-label={isIconsMode || isInitials ? d.meta.name : undefined}
+        title={isIconsMode || isInitials ? d.meta.name : undefined}
         tabIndex={selected ? 0 : -1}
         aria-disabled={pending || undefined}
         data-area-slug={d.slug}
-        data-area-icon={isIcons ? areaIconId : undefined}
+        data-area-icon={isIconsMode || showPrefixIcon ? areaIconId : undefined}
         className={`ui-segmented__option${selected ? " is-active" : ""}`}
         ref={(el) => {
           refs.current[d.slug] = el;
@@ -578,15 +621,24 @@ export function DomainSwitcher() {
           <span
             className="domain-switcher__dot"
             data-area-dot={d.slug}
-            style={{ backgroundColor: areaDotColor(d) }}
+            style={{ backgroundColor: color }}
+            aria-hidden="true"
+          />
+        ) : showPrefixIcon ? (
+          <AreaIcon
+            size={13}
+            strokeWidth={1.9}
+            className="domain-switcher__icon"
+            style={coloredIcons ? { color } : undefined}
             aria-hidden="true"
           />
         ) : null}
-        {isIcons ? (
+        {isIconsMode ? (
           <AreaIcon
             size={14}
             strokeWidth={1.9}
             className="domain-switcher__icon"
+            style={coloredIcons ? { color } : undefined}
             aria-hidden="true"
           />
         ) : isInitials ? (
@@ -600,7 +652,7 @@ export function DomainSwitcher() {
     );
   }
 
-  const isIconsMode = recipe.labels === "icons";
+  const showLifePrefixIcon = showPrefixIcon && recipe.mark !== "circle";
   const overviewButton = (
     <button
       type="button"
@@ -611,7 +663,7 @@ export function DomainSwitcher() {
       tabIndex={overviewSelected ? 0 : -1}
       aria-disabled={pending || undefined}
       data-area-slug="life"
-      data-area-icon={isIconsMode ? lifeIconId : undefined}
+      data-area-icon={isIconsMode || showLifePrefixIcon ? lifeIconId : undefined}
       className={`ui-segmented__option domain-switcher__overview${overviewSelected ? " is-active" : ""}`}
       ref={(el) => {
         refs.current[OVERVIEW_KEY] = el;
@@ -624,10 +676,22 @@ export function DomainSwitcher() {
           size={14}
           strokeWidth={1.9}
           className="domain-switcher__icon"
+          style={coloredIcons ? { color: "var(--primary)" } : undefined}
           aria-hidden="true"
         />
       ) : (
-        <span className="domain-switcher__name">{OVERVIEW_LABEL}</span>
+        <>
+          {showLifePrefixIcon ? (
+            <LifeIcon
+              size={13}
+              strokeWidth={1.9}
+              className="domain-switcher__icon"
+              style={coloredIcons ? { color: "var(--primary)" } : undefined}
+              aria-hidden="true"
+            />
+          ) : null}
+          <span className="domain-switcher__name">{OVERVIEW_LABEL}</span>
+        </>
       )}
     </button>
   );
@@ -637,11 +701,14 @@ export function DomainSwitcher() {
       ref={switcherRef}
       className={switcherClass(recipe)}
       data-mode={choice.mode}
+      data-location={location}
+      data-indicator={indicator}
       data-arrangement={recipe.arrangement}
       data-mark={recipe.mark}
       data-labels={recipe.labels}
       data-chips={recipe.chips}
       data-dots={showDots ? "true" : undefined}
+      data-colored-icons={coloredIcons ? "true" : undefined}
     >
       <div
         className="ui-segmented domain-switcher__tabs"

@@ -1,19 +1,32 @@
 import { useId } from "react";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { Toggle } from "@/components/ui/Toggle";
 import {
+  DOMAIN_PICKER_INDICATOR_LABELS,
+  DOMAIN_PICKER_INDICATORS,
+  DOMAIN_PICKER_LOCATION_LABELS,
+  DOMAIN_PICKER_LOCATIONS,
   DOMAIN_PICKER_MODE_BLURBS,
   DOMAIN_PICKER_MODE_LABELS,
   DOMAIN_PICKER_MODES,
+  resolveDomainPicker,
+  resolveDomainPickerIndicator,
+  resolveDomainPickerLocation,
   type AreaIconId,
   type DomainPickerChoice,
+  type DomainPickerIndicator,
+  type DomainPickerLocation,
   type DomainPickerMode,
   type ThemeChromeOverride,
 } from "@/lib/themes/theme-file";
 import { AreaIconsEditor } from "./AreaIconsEditor";
 
+const ICON_MODE_INDICATORS: readonly DomainPickerIndicator[] = [
+  "icons",
+  "colored-icons",
+];
+
 /**
- * The area lens's mode and options, as one control.
+ * The area lens's mode, location, area marks, and icons, as one control.
  *
  * Settings → Appearance and the Theme Studio's Components section edit the same
  * `DomainPickerChoice` through this component. Uncontrolled, it reads the worn
@@ -38,7 +51,15 @@ export function DomainPickerControls({
   const { chrome, chromeOverride, setChromeOverride } = useTheme();
   const controlled = value !== undefined;
   const choice = value ?? chrome.domainPicker;
-  const showDots = Boolean(choice.showDots);
+  const recipe = resolveDomainPicker(choice);
+  const isIconsMode = recipe.labels === "icons";
+  const location = resolveDomainPickerLocation(choice);
+  const indicator = resolveDomainPickerIndicator(choice);
+  const indicatorOptions = isIconsMode
+    ? ICON_MODE_INDICATORS
+    : DOMAIN_PICKER_INDICATORS;
+  const activeIndicator: DomainPickerIndicator =
+    isIconsMode && indicator !== "colored-icons" ? "icons" : indicator;
   const headingId = useId();
   const labelPrefix = useId();
   const yours = !controlled && chromeOverride.domainPicker !== undefined;
@@ -54,8 +75,11 @@ export function DomainPickerControls({
   const pickMode = (mode: DomainPickerMode) =>
     pick({ domainPicker: { mode } });
 
-  const toggleDots = (next: boolean) =>
-    pick({ domainPicker: { showDots: next } });
+  const pickLocation = (next: DomainPickerLocation) =>
+    pick({ domainPicker: { location: next } });
+
+  const pickIndicator = (next: DomainPickerIndicator) =>
+    pick({ domainPicker: { indicator: next } });
 
   const pickIcon = (slug: string, icon: AreaIconId | null) =>
     pick({ domainPicker: { areaIcons: { [slug]: icon } } });
@@ -78,16 +102,18 @@ export function DomainPickerControls({
             {controlled ? (
               <>
                 The area lens, as the file&rsquo;s <code>chrome.domainPicker</code>:
-                choose one of the six modes, toggle colored dots, and pick icons
-                for each area. The studio paints the draft live.
+                choose one of the six modes, its location on the page, its area
+                marks (colored dots, icons, or colored icons), and per-area
+                icons. The studio paints the draft live.
               </>
             ) : (
               <>
                 Choose how the area lens appears — Life mark, Named strip,
-                Initials, Icons, a bottom-left Stack, or a top-left Dropdown —
-                plus optional colored dots and custom area icons. A pick marked
-                &ldquo;yours&rdquo; outranks the theme until{" "}
-                <strong>Reset to theme</strong> (Layout, above).
+                Initials, Icons, Stack, or Dropdown — where it sits on the page,
+                whether areas show colored dots, icons, or colored icons, and
+                custom icons per area. A pick marked &ldquo;yours&rdquo;
+                outranks the theme until <strong>Reset to theme</strong>{" "}
+                (Layout, above).
               </>
             )}
           </p>
@@ -139,24 +165,69 @@ export function DomainPickerControls({
         <div className="settings-card__row theme-layout__row">
           <div className="settings-card__copy">
             <div className="settings-card__label theme-layout__label">
-              <span>Colored dots</span>
+              <span id={`${labelPrefix}-location`}>Location</span>
             </div>
-            <p className="settings-card__desc">
-              Show a colored dot in front of each area as a visual link.
-            </p>
           </div>
-          <Toggle
-            checked={showDots}
-            onChange={toggleDots}
-            label="Show colored dots for areas"
-            testId={`${testIdPrefix}domain-picker-dots`}
-          />
+          <div
+            className="ui-segmented ui-segmented--sm theme-layout__control theme-layout__control--wrap"
+            role="radiogroup"
+            aria-labelledby={`${labelPrefix}-location`}
+          >
+            {DOMAIN_PICKER_LOCATIONS.map((loc) => {
+              const active = location === loc;
+              return (
+                <button
+                  key={loc}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Location: ${DOMAIN_PICKER_LOCATION_LABELS[loc]}`}
+                  className={`ui-segmented__option${active ? " is-active" : ""}`}
+                  data-testid={`${testIdPrefix}domain-picker-location-${loc}`}
+                  onClick={() => pickLocation(loc)}
+                >
+                  {DOMAIN_PICKER_LOCATION_LABELS[loc]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="settings-card__row theme-layout__row">
+          <div className="settings-card__copy">
+            <div className="settings-card__label theme-layout__label">
+              <span id={`${labelPrefix}-indicator`}>Area marks</span>
+            </div>
+          </div>
+          <div
+            className="ui-segmented ui-segmented--sm theme-layout__control theme-layout__control--wrap"
+            role="radiogroup"
+            aria-labelledby={`${labelPrefix}-indicator`}
+          >
+            {indicatorOptions.map((opt) => {
+              const active = activeIndicator === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Area marks: ${DOMAIN_PICKER_INDICATOR_LABELS[opt]}`}
+                  className={`ui-segmented__option${active ? " is-active" : ""}`}
+                  data-testid={`${testIdPrefix}domain-picker-indicator-${opt}`}
+                  onClick={() => pickIndicator(opt)}
+                >
+                  {DOMAIN_PICKER_INDICATOR_LABELS[opt]}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="settings-card__row">
           <AreaIconsEditor
             areaIcons={choice.areaIcons}
-            showDots={showDots}
+            coloredIcons={indicator === "colored-icons"}
             onPickIcon={pickIcon}
             onResetIcons={resetIcons}
             testIdPrefix={testIdPrefix}

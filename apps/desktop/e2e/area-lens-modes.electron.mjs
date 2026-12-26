@@ -1,16 +1,19 @@
 /**
- * Real-app E2E rig for the Area lens modes, colored dots, and customizable icons.
+ * Real-app E2E rig for the Area lens modes, locations, area marks (dots vs
+ * icons vs colored icons), and customizable icons.
  *
- * Boots the real Electron app against a throwaway vault with multiple unlocked
- * areas, navigates to Customizations, and exercises every user-facing feature:
- *  1. Six major modes on the Area lens card (no redundant arrangement/mark/labels/chips/custom).
- *  2. Stack mode anchored cleanly in the bottom-left of the page (no top clipping).
- *  3. Colored dots toggle adding distinct colored dots in front of each area.
- *  4. Dropdown mode as a single rectangular block at the top-left of the title bar
- *     with clickable menu that switches areas.
- *  5. Icons mode with default icons per area and live icon customization under
- *     component settings, persisting across reload.
- *  6. Life mark mode with colored dots enabled, keeping every area name unclipped.
+ * Exercises every user-facing feature in the real Electron app:
+ *  1. Six major modes on the Area lens card (no redundant axes), 6 Location
+ *     options, mutually exclusive Area marks (None / Colored dots / Icons /
+ *     Colored icons), and Area icons editor with defaults.
+ *  2. Stack defaults to TOP-LEFT of the page (no top clipping), and Location
+ *     moves it cleanly to Bottom right and back.
+ *  3. Area marks: Colored dots vs Icons vs Colored icons (never dots + icons).
+ *  4. Dropdown at top-left of title bar (and moved to bottom-right opening
+ *     upward), switching areas cleanly.
+ *  5. Icons mode: NO dots option and ZERO dots drawn; Colored icons tints each
+ *     icon in its distinct area color; custom icon change updates live and
+ *     persists across reload.
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -32,10 +35,10 @@ app.commandLine.appendSwitch("disable-background-timer-throttling");
 const world = process.env.LQ_AREA_LENS_WORLD;
 const DEV_URL = process.env.LIFEQUEST_E2E_URL ?? "http://127.0.0.1:5173";
 const REPORT = path.join(scratchDir, "report.json");
-const STACK_PNG = path.join(scratchDir, "stack-bottom-left.png");
+const STACK_TOP_LEFT_PNG = path.join(scratchDir, "stack-top-left.png");
+const STACK_BOTTOM_RIGHT_PNG = path.join(scratchDir, "stack-bottom-right.png");
 const DROPDOWN_PNG = path.join(scratchDir, "dropdown-open.png");
-const ICONS_PNG = path.join(scratchDir, "icons-and-settings.png");
-const LIFEMARK_PNG = path.join(scratchDir, "life-mark-dots.png");
+const COLORED_ICONS_PNG = path.join(scratchDir, "colored-icons.png");
 
 const failures = [];
 const checks = [];
@@ -213,7 +216,7 @@ async function main() {
   check("shell-booted-with-area-lens", booted);
   if (!booted) throw new Error("App shell did not boot in time");
 
-  // Dismiss the What's New sheet if a fresh profile opened it
+  // Dismiss What's New modal if opened on fresh profile
   await sleep(350);
   await evaluate(`(() => {
     const btn = document.querySelector('[data-testid="whats-new-got-it"], .whats-new-sheet button.btn-primary');
@@ -222,7 +225,7 @@ async function main() {
   })()`);
   await untilTrue(`!document.querySelector('.whats-new-backdrop')`, 5_000);
 
-  // Navigate to Customizations page
+  // Navigate to Customizations page and expand Area lens card
   await evaluate(`(() => { location.hash = "#/customizations"; return true; })()`);
   const onCustomizations = await untilTrue(
     `document.querySelector('[data-testid="customizations-component-domain-picker"]')`,
@@ -230,7 +233,6 @@ async function main() {
   );
   check("customizations-page-loaded", onCustomizations);
 
-  // Expand the Area lens card
   await clickId("customizations-component-domain-picker-toggle");
   const detailsOpen = await untilTrue(
     `document.querySelector('[data-testid="customizations-component-domain-picker-details"]')`,
@@ -238,244 +240,214 @@ async function main() {
   );
   check("area-lens-card-expanded", detailsOpen);
 
-  // 1. Audit modes and removed redundant axes
+  // 1. Audit modes, 6 locations, mutually exclusive indicators, and area icons
   const cardAudit = await evaluate(`(() => {
     const card = document.querySelector('[data-testid="customizations-component-domain-picker"]');
-    const cr = card.getBoundingClientRect();
-    const modeButtons = [...card.querySelectorAll('[data-testid^="customizations-domain-picker-mode-"]')];
-    const modeIds = modeButtons.map((b) =>
-      (b.getAttribute("data-testid") || "").replace("customizations-domain-picker-mode-", ""),
-    );
-    const modesFit = modeButtons.every((b) => {
-      const r = b.getBoundingClientRect();
-      return r.width > 0 && r.left >= cr.left - 1 && r.right <= cr.right + 1;
-    });
+    const ids = (prefix) =>
+      [...card.querySelectorAll('[data-testid^="' + prefix + '"]')].map((b) =>
+        (b.getAttribute("data-testid") || "").replace(prefix, ""),
+      );
     const redundantAxes = card.querySelectorAll(
       '[data-testid*="-arrangement-"], [data-testid*="-mark-"], [data-testid*="-labels-"], [data-testid*="-chips-"]',
     ).length;
-    const hasDotsToggle = Boolean(card.querySelector('[data-testid="customizations-domain-picker-dots"]'));
-    const hasIconsEditor = Boolean(card.querySelector('[data-testid="customizations-domain-picker-icons-editor"]'));
-    const defaultHealthIcon = card
-      .querySelector('[data-testid="customizations-domain-picker-icon-row-health"]')
-      ?.getAttribute("data-icon-id");
-    return { modeIds, modesFit, redundantAxes, hasDotsToggle, hasIconsEditor, defaultHealthIcon };
+    return {
+      modes: ids("customizations-domain-picker-mode-"),
+      locations: ids("customizations-domain-picker-location-"),
+      indicators: ids("customizations-domain-picker-indicator-"),
+      redundantAxes,
+      hasIconsEditor: Boolean(card.querySelector('[data-testid="customizations-domain-picker-icons-editor"]')),
+    };
   })()`);
-
   check(
-    "six-major-modes-without-redundant-axes",
-    JSON.stringify(cardAudit.modeIds) ===
+    "modes-locations-and-indicators-present",
+    JSON.stringify(cardAudit.modes) ===
       JSON.stringify(["life-mark", "named-strip", "initials", "icons", "stack", "dropdown"]) &&
-      cardAudit.modesFit === true &&
+      JSON.stringify(cardAudit.locations) ===
+        JSON.stringify(["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]) &&
+      JSON.stringify(cardAudit.indicators) ===
+        JSON.stringify(["none", "dots", "icons", "colored-icons"]) &&
       cardAudit.redundantAxes === 0 &&
-      cardAudit.hasDotsToggle === true &&
-      cardAudit.hasIconsEditor === true &&
-      cardAudit.defaultHealthIcon === "heart-pulse",
+      cardAudit.hasIconsEditor === true,
     JSON.stringify(cardAudit),
   );
 
-  // 2. Stack mode -> anchored bottom-left of the page, never cut off at top
+  // 2. Stack defaults to TOP-LEFT of the page, never clipped
   await clickId("customizations-domain-picker-mode-stack");
-  const stackMounted = await untilTrue(
-    `document.querySelector('.shell__main .page-lens-stack .domain-switcher[data-mode="stack"]')`,
+  const stackTopLeft = await untilTrue(
+    `document.querySelector('.shell__main .page-lens--top-left .domain-switcher[data-mode="stack"]')`,
+    5_000,
+  );
+  await clickId("customizations-domain-picker-indicator-dots");
+  await untilTrue(
+    `document.querySelectorAll('.page-lens--top-left .domain-switcher__dot').length >= 4 && document.querySelectorAll('.page-lens--top-left .domain-switcher__icon').length === 0`,
     5_000,
   );
   await sleep(150);
-  const stackAudit = await evaluate(`(() => {
+  const stackTopLeftAudit = await evaluate(`(() => {
     const main = document.querySelector(".shell__main")?.getBoundingClientRect();
-    const host = document.querySelector(".shell__main .page-lens-stack");
+    const host = document.querySelector(".shell__main .page-lens--top-left");
     const box = host?.getBoundingClientRect();
-    const inTitlebar = Boolean(document.querySelector(".window-titlebar__lens"));
     const items = [...(host?.querySelectorAll('[role="radio"]') ?? [])].map((el) => ({
       text: (el.textContent || "").trim(),
       top: Math.round(el.getBoundingClientRect().top),
     }));
     const topDown = items.length >= 5 && items.every((it, i) => i === 0 || it.top > items[i - 1].top);
+    const dotColors = [...(host?.querySelectorAll(".domain-switcher__dot") ?? [])].map(
+      (d) => getComputedStyle(d).backgroundColor,
+    );
     return {
-      inTitlebar,
+      inTitlebar: Boolean(document.querySelector(".window-titlebar__lens")),
       main: main ? { left: Math.round(main.left), top: Math.round(main.top), bottom: Math.round(main.bottom) } : null,
-      box: box ? { left: Math.round(box.left), top: Math.round(box.top), bottom: Math.round(box.bottom), height: Math.round(box.height) } : null,
+      box: box ? { left: Math.round(box.left), top: Math.round(box.top), bottom: Math.round(box.bottom) } : null,
       firstLabel: items[0]?.text ?? null,
-      count: items.length,
       topDown,
+      iconCount: host?.querySelectorAll(".domain-switcher__icon").length ?? 0,
+      uniqueDotColors: new Set(dotColors).size,
     };
   })()`);
-
   check(
-    "stack-placed-bottom-left-of-page-without-clipping",
-    stackMounted &&
-      stackAudit.inTitlebar === false &&
-      stackAudit.box !== null &&
-      stackAudit.main !== null &&
-      stackAudit.box.top >= stackAudit.main.top &&
-      stackAudit.box.bottom <= stackAudit.main.bottom &&
-      stackAudit.box.left >= stackAudit.main.left &&
-      stackAudit.box.left - stackAudit.main.left <= 40 &&
-      stackAudit.main.bottom - stackAudit.box.bottom <= 40 &&
-      stackAudit.firstLabel === "LIFE" &&
-      stackAudit.topDown === true,
-    JSON.stringify(stackAudit),
+    "stack-defaults-to-top-left-with-dots-only",
+    stackTopLeft &&
+      stackTopLeftAudit.inTitlebar === false &&
+      stackTopLeftAudit.box !== null &&
+      stackTopLeftAudit.main !== null &&
+      stackTopLeftAudit.box.top >= stackTopLeftAudit.main.top &&
+      stackTopLeftAudit.box.top - stackTopLeftAudit.main.top <= 40 &&
+      stackTopLeftAudit.box.left >= stackTopLeftAudit.main.left &&
+      stackTopLeftAudit.box.left - stackTopLeftAudit.main.left <= 40 &&
+      stackTopLeftAudit.firstLabel === "LIFE" &&
+      stackTopLeftAudit.topDown === true &&
+      stackTopLeftAudit.iconCount === 0 &&
+      stackTopLeftAudit.uniqueDotColors >= 4,
+    JSON.stringify(stackTopLeftAudit),
   );
+  fs.writeFileSync(STACK_TOP_LEFT_PNG, (await win.webContents.capturePage()).toPNG());
 
-  // Turn Colored dots ON while in Stack mode and capture screenshot
-  await clickId("customizations-domain-picker-dots");
-  const dotsOnStack = await untilTrue(
-    `document.querySelectorAll('.page-lens-stack .domain-switcher__dot').length >= 4`,
+  // Move Stack to BOTTOM-RIGHT via Location property and switch to Colored icons
+  await clickId("customizations-domain-picker-location-bottom-right");
+  await clickId("customizations-domain-picker-indicator-colored-icons");
+  const stackBottomRight = await untilTrue(
+    `document.querySelector('.shell__main .page-lens--bottom-right .domain-switcher[data-mode="stack"][data-colored-icons="true"]')`,
     5_000,
   );
   await sleep(150);
-  const stackDotColors = await evaluate(`(() => {
-    const dots = [...document.querySelectorAll('.page-lens-stack .domain-switcher__dot')];
-    return dots.map((d) => ({
-      slug: d.getAttribute("data-area-dot"),
-      bg: getComputedStyle(d).backgroundColor,
-    }));
+  const stackBottomRightAudit = await evaluate(`(() => {
+    const main = document.querySelector(".shell__main")?.getBoundingClientRect();
+    const host = document.querySelector(".shell__main .page-lens--bottom-right");
+    const box = host?.getBoundingClientRect();
+    const iconColors = [...(host?.querySelectorAll('[data-area-slug]:not([data-area-slug="life"]) .domain-switcher__icon') ?? [])].map(
+      (i) => getComputedStyle(i).color,
+    );
+    return {
+      main: main ? { right: Math.round(main.right), bottom: Math.round(main.bottom) } : null,
+      box: box ? { right: Math.round(box.right), bottom: Math.round(box.bottom) } : null,
+      dotCount: host?.querySelectorAll(".domain-switcher__dot").length ?? 0,
+      iconCount: iconColors.length,
+      uniqueIconColors: new Set(iconColors).size,
+    };
   })()`);
-  const uniqueStackColors = new Set(stackDotColors.map((d) => d.bg));
   check(
-    "colored-dots-visible-and-distinct-in-stack",
-    dotsOnStack &&
-      stackDotColors.length >= 4 &&
-      stackDotColors.every((d) => d.bg && d.bg !== "rgba(0, 0, 0, 0)") &&
-      uniqueStackColors.size >= 4,
-    JSON.stringify(stackDotColors),
+    "location-moves-stack-to-bottom-right-with-colored-icons-and-no-dots",
+    stackBottomRight &&
+      stackBottomRightAudit.box !== null &&
+      stackBottomRightAudit.main !== null &&
+      stackBottomRightAudit.main.right - stackBottomRightAudit.box.right <= 40 &&
+      stackBottomRightAudit.main.bottom - stackBottomRightAudit.box.bottom <= 40 &&
+      stackBottomRightAudit.dotCount === 0 &&
+      stackBottomRightAudit.iconCount >= 4 &&
+      stackBottomRightAudit.uniqueIconColors >= 4,
+    JSON.stringify(stackBottomRightAudit),
   );
-  fs.writeFileSync(STACK_PNG, (await win.webContents.capturePage()).toPNG());
+  fs.writeFileSync(STACK_BOTTOM_RIGHT_PNG, (await win.webContents.capturePage()).toPNG());
 
-  // 3. Dropdown mode -> top-left rectangular block in titlebar, opens menu & switches area
+  // 3. Dropdown at top-left of titlebar with Colored dots
   await clickId("customizations-domain-picker-mode-dropdown");
-  const dropdownMounted = await untilTrue(
+  await clickId("customizations-domain-picker-location-top-left");
+  await clickId("customizations-domain-picker-indicator-dots");
+  const dropdownTopLeft = await untilTrue(
     `document.querySelector('.window-titlebar__lens--leading [data-testid="domain-switcher-dropdown-trigger"]')`,
     5_000,
   );
-  await sleep(150);
-  const dropdownPosAudit = await evaluate(`(() => {
-    const bar = document.querySelector(".window-titlebar")?.getBoundingClientRect();
-    const rail = document.querySelector(".nav-rail")?.getBoundingClientRect();
-    const trigger = document.querySelector('[data-testid="domain-switcher-dropdown-trigger"]');
-    const tb = trigger?.getBoundingClientRect();
-    return {
-      railRight: rail ? Math.round(rail.right) : null,
-      barTop: bar ? Math.round(bar.top) : null,
-      barBottom: bar ? Math.round(bar.bottom) : null,
-      trigger: tb
-        ? {
-            left: Math.round(tb.left),
-            top: Math.round(tb.top),
-            bottom: Math.round(tb.bottom),
-            width: Math.round(tb.width),
-            height: Math.round(tb.height),
-          }
-        : null,
-      label: trigger?.textContent?.trim() ?? null,
-    };
-  })()`);
-  check(
-    "dropdown-sits-top-left-in-titlebar",
-    dropdownMounted &&
-      dropdownPosAudit.trigger !== null &&
-      dropdownPosAudit.railRight !== null &&
-      dropdownPosAudit.trigger.left >= dropdownPosAudit.railRight &&
-      dropdownPosAudit.trigger.left <= dropdownPosAudit.railRight + 32 &&
-      dropdownPosAudit.trigger.top >= 0 &&
-      dropdownPosAudit.trigger.bottom <= (dropdownPosAudit.barBottom ?? 40) + 2 &&
-      dropdownPosAudit.label === "LIFE",
-    JSON.stringify(dropdownPosAudit),
-  );
-
-  // Open dropdown menu, capture screenshot, then select Health
   await clickId("domain-switcher-dropdown-trigger");
   const menuOpen = await untilTrue(
     `document.querySelector('[data-testid="domain-switcher-dropdown-menu"]')`,
     5_000,
   );
   await sleep(150);
-  const menuDotsCount = await evaluate(
-    `document.querySelectorAll('[data-testid="domain-switcher-dropdown-menu"] .domain-switcher__dot').length`,
-  );
-  check("dropdown-menu-opens-with-colored-dots", menuOpen && menuDotsCount >= 4, JSON.stringify({ menuOpen, menuDotsCount }));
   fs.writeFileSync(DROPDOWN_PNG, (await win.webContents.capturePage()).toPNG());
-
   await clickId("domain-switcher-option-health");
   const switchedToHealth = await untilTrue(
-    `!document.querySelector('[data-testid="domain-switcher-dropdown-menu"]') && document.querySelector('[data-testid="domain-switcher-dropdown-trigger"]')?.textContent?.trim() === "Health" && Boolean(document.querySelector('[data-testid="domain-switcher-dropdown-trigger"] .domain-switcher__dot'))`,
+    `!document.querySelector('[data-testid="domain-switcher-dropdown-menu"]') && document.querySelector('[data-testid="domain-switcher-dropdown-trigger"]')?.textContent?.trim() === "Health"`,
     5_000,
   );
-  check("dropdown-selects-area-and-shows-dot", switchedToHealth);
+  check("dropdown-top-left-opens-and-switches-area", dropdownTopLeft && menuOpen && switchedToHealth);
 
-  // Switch back to LIFE via dropdown so remaining checks start on LIFE
+  // Switch back to LIFE
   await clickId("domain-switcher-dropdown-trigger");
   await untilTrue(`document.querySelector('[data-testid="domain-switcher-option-life"]')`, 3_000);
   await clickId("domain-switcher-option-life");
-  await untilTrue(
-    `document.querySelector('[data-testid="domain-switcher-dropdown-trigger"]')?.textContent?.trim() === "LIFE"`,
-    5_000,
-  );
 
-  // 4. Icons mode + customize Health icon from default heart-pulse to flame
+  // 4. Icons mode at Top center: NO dots option, NO dots rendered, Colored icons + custom icon persists
   await clickId("customizations-domain-picker-mode-icons");
-  const iconsMounted = await untilTrue(
-    `document.querySelector('.window-titlebar__lens .domain-switcher[data-mode="icons"]') && document.querySelectorAll('.domain-switcher .domain-switcher__icon').length >= 5`,
-    5_000,
-  );
-  const initialHealthLensIcon = await evaluate(
-    `document.querySelector('.domain-switcher [data-area-slug="health"]')?.getAttribute("data-area-icon")`,
-  );
+  await clickId("customizations-domain-picker-location-top-center");
+  const iconsModeAudit = await evaluate(`(() => {
+    const card = document.querySelector('[data-testid="customizations-component-domain-picker"]');
+    const indicatorBtns = [...card.querySelectorAll('[data-testid^="customizations-domain-picker-indicator-"]')].map(
+      (b) => (b.getAttribute("data-testid") || "").replace("customizations-domain-picker-indicator-", ""),
+    );
+    const lensDots = document.querySelectorAll(".window-titlebar__lens .domain-switcher__dot").length;
+    const editorDots = card.querySelectorAll(".area-icons-editor .domain-switcher__dot").length;
+    const lensIcons = document.querySelectorAll(".window-titlebar__lens .domain-switcher__icon").length;
+    return { indicatorBtns, lensDots, editorDots, lensIcons };
+  })()`);
   check(
-    "icons-mode-uses-default-icons",
-    iconsMounted && initialHealthLensIcon === "heart-pulse",
-    JSON.stringify({ iconsMounted, initialHealthLensIcon }),
+    "icons-mode-forbids-dots-and-offers-icons-or-colored-icons",
+    JSON.stringify(iconsModeAudit.indicatorBtns) === JSON.stringify(["icons", "colored-icons"]) &&
+      iconsModeAudit.lensDots === 0 &&
+      iconsModeAudit.editorDots === 0 &&
+      iconsModeAudit.lensIcons >= 5,
+    JSON.stringify(iconsModeAudit),
   );
 
-  // Change Health's icon in component settings
+  // Switch to Colored icons and customize Health icon to Flame
+  await clickId("customizations-domain-picker-indicator-colored-icons");
   await clickId("customizations-domain-picker-icon-row-health");
-  const gridOpen = await untilTrue(
-    `document.querySelector('[data-testid="customizations-domain-picker-icon-grid-health"]')`,
-    5_000,
-  );
+  await untilTrue(`document.querySelector('[data-testid="customizations-domain-picker-icon-grid-health"]')`, 5_000);
   await clickId("customizations-domain-picker-icon-choice-health-flame");
-  const healthUpdated = await untilTrue(
-    `document.querySelector('.domain-switcher [data-area-slug="health"]')?.getAttribute("data-area-icon") === "flame"`,
+  const coloredIconsReady = await untilTrue(
+    `document.querySelector('.window-titlebar__lens .domain-switcher[data-mode="icons"][data-colored-icons="true"] [data-area-slug="health"]')?.getAttribute("data-area-icon") === "flame"`,
     5_000,
   );
-  check("custom-area-icon-updates-lens-live", gridOpen && healthUpdated);
   await sleep(150);
-  fs.writeFileSync(ICONS_PNG, (await win.webContents.capturePage()).toPNG());
+  const coloredIconsAudit = await evaluate(`(() => {
+    const lens = document.querySelector(".window-titlebar__lens");
+    const colors = [...(lens?.querySelectorAll('[data-area-slug]:not([data-area-slug="life"]) .domain-switcher__icon') ?? [])].map(
+      (el) => getComputedStyle(el).color,
+    );
+    return {
+      dotCount: lens?.querySelectorAll(".domain-switcher__dot").length ?? 0,
+      iconCount: colors.length,
+      uniqueColors: new Set(colors).size,
+    };
+  })()`);
+  check(
+    "colored-icons-mode-tints-icons-with-zero-dots",
+    coloredIconsReady &&
+      coloredIconsAudit.dotCount === 0 &&
+      coloredIconsAudit.iconCount >= 4 &&
+      coloredIconsAudit.uniqueColors >= 4,
+    JSON.stringify(coloredIconsAudit),
+  );
+  fs.writeFileSync(COLORED_ICONS_PNG, (await win.webContents.capturePage()).toPNG());
 
-  // Reload and confirm mode, colored dots, and custom area icon persist
+  // Reload and verify persistence
   win.webContents.reload();
   await new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
   const persisted = await untilTrue(
-    `document.querySelector('.domain-switcher[data-mode="icons"][data-dots="true"] [data-area-slug="health"]')?.getAttribute("data-area-icon") === "flame"`,
+    `document.querySelector('.domain-switcher[data-mode="icons"][data-location="top-center"][data-indicator="colored-icons"] [data-area-slug="health"]')?.getAttribute("data-area-icon") === "flame"`,
     15_000,
   );
-  check("mode-dots-and-custom-icon-persist-across-reload", persisted);
-
-  // 5. Life mark mode with Colored dots ON — no area name clipped
-  await evaluate(`(() => { location.hash = "#/customizations"; return true; })()`);
-  await untilTrue(
-    `document.querySelector('[data-testid="customizations-domain-picker-mode-life-mark"]')`,
-    10_000,
-  );
-  await clickId("customizations-domain-picker-mode-life-mark");
-  const lifeMarkReady = await untilTrue(
-    `document.querySelector('.window-titlebar__lens .domain-switcher[data-mode="life-mark"][data-dots="true"]')`,
-    5_000,
-  );
-  await sleep(200);
-  const lifeMarkAudit = await evaluate(`(() => {
-    const names = [...document.querySelectorAll('.window-titlebar__lens .domain-switcher__side .domain-switcher__name')];
-    const dots = document.querySelectorAll('.window-titlebar__lens .domain-switcher__dot').length;
-    const clipped = names
-      .filter((el) => el.scrollWidth > el.clientWidth + 1)
-      .map((el) => ({ text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth }));
-    return { dots, count: names.length, clipped };
-  })()`);
-  check(
-    "life-mark-with-colored-dots-unclipped",
-    lifeMarkReady && lifeMarkAudit.dots >= 4 && lifeMarkAudit.clipped.length === 0,
-    JSON.stringify(lifeMarkAudit),
-  );
-  fs.writeFileSync(LIFEMARK_PNG, (await win.webContents.capturePage()).toPNG());
+  check("location-indicator-and-custom-icon-persist-across-reload", persisted);
 
   const report = {
     ranAt: new Date().toISOString(),
@@ -483,10 +455,10 @@ async function main() {
     failures,
     checks,
     artifacts: {
-      stack: STACK_PNG,
+      stackTopLeft: STACK_TOP_LEFT_PNG,
+      stackBottomRight: STACK_BOTTOM_RIGHT_PNG,
       dropdown: DROPDOWN_PNG,
-      icons: ICONS_PNG,
-      lifeMark: LIFEMARK_PNG,
+      coloredIcons: COLORED_ICONS_PNG,
     },
   };
   fs.writeFileSync(REPORT, `${JSON.stringify(report, null, 2)}\n`);

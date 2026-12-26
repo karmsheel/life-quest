@@ -17,8 +17,8 @@ import { useVault } from "@/state/VaultProvider";
 export interface AreaIconsEditorProps {
   /** Current per-area icon overrides (slug → icon id). */
   areaIcons?: Readonly<Record<string, AreaIconId>>;
-  /** Whether colored dots are enabled, mirrored in each area pill. */
-  showDots?: boolean;
+  /** When true, preview each area's icon in its area color (no dots beside icons). */
+  coloredIcons?: boolean;
   /** Set one area's icon (or `null` to reset that area to default). */
   onPickIcon: (slug: string, icon: AreaIconId | null) => void;
   /** Clear every custom icon override back to defaults. */
@@ -36,7 +36,7 @@ export interface AreaIconsEditorProps {
  */
 export function AreaIconsEditor({
   areaIcons,
-  showDots = false,
+  coloredIcons = false,
   onPickIcon,
   onResetIcons,
   testIdPrefix = "",
@@ -47,11 +47,11 @@ export function AreaIconsEditor({
   const items = useMemo(() => {
     const unlocked = snapshot ? unlockedAreas(snapshot.domains) : [];
     return [
-      { slug: "life", name: "LIFE", dotColor: null as string | null },
+      { slug: "life", name: "LIFE", color: "var(--primary)" },
       ...unlocked.map((d) => ({
         slug: d.slug,
         name: d.meta.name,
-        dotColor: areaDotColor(d),
+        color: areaDotColor(d),
       })),
     ];
   }, [snapshot]);
@@ -110,16 +110,13 @@ export function AreaIconsEditor({
                 )
               }
             >
-              <span className="area-icons-editor__glyph" aria-hidden="true">
+              <span
+                className="area-icons-editor__glyph"
+                style={coloredIcons ? { color: item.color } : undefined}
+                aria-hidden="true"
+              >
                 <Icon size={14} strokeWidth={1.9} />
               </span>
-              {showDots && item.dotColor ? (
-                <span
-                  className="domain-switcher__dot"
-                  style={{ backgroundColor: item.dotColor }}
-                  aria-hidden="true"
-                />
-              ) : null}
               <span className="area-icons-editor__name">{item.name}</span>
             </button>
           );
