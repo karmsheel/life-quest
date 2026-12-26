@@ -248,6 +248,15 @@ export async function markConnectedAgent(
     const updated: ConnectedAgent = {
       ...existing,
       status,
+      // KAR-70: approving a pending pairing starts a clean grant. The pending row
+      // is vault data and may have been hand-edited or synced with Write, areas
+      // or Schedule pre-filled; the documented start is read-only with no areas
+      // and Schedule off (wiki 25), and the operator sets the grant in Personnel
+      // after approval. An already-active row is returned above untouched, so
+      // operator edits still survive a repeated approve.
+      ...(status === "active"
+        ? { access: "read" as const, domainSlugs: [], schedule: false }
+        : {}),
       decidedAt: new Date().toISOString(),
     };
     data.agents[idx] = updated;
