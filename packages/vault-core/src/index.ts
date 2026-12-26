@@ -12,6 +12,7 @@ export * from "./atomic-write.ts";
 export * from "./file-lock.ts";
 export * from "./json-store.ts";
 export * from "./vault-lane.ts";
+export * from "./vault-cache.ts";
 export * from "./area-fence.ts";
 export * from "./log.ts";
 export * from "./session-journal.ts";
@@ -254,6 +255,7 @@ export {
   metricDisplayValue,
   metricMagnitude,
   proposeMetricDefinitionChange,
+  runMetricOverWindows,
   synthesizeDerivedMetricSpec,
 } from "./metrics.ts";
 export type {
@@ -268,6 +270,8 @@ export type {
   MetricEventColumns,
   MetricResult,
   MetricsSummaryResult,
+  MetricWindowBounds,
+  MetricWindowsContext,
   ProposeMetricDefinitionChangeInput,
 } from "./metrics.ts";
 export {
@@ -428,6 +432,11 @@ export {
   saveDatabaseFile,
   readDatabaseFile,
   ensureVaultDatabaseGitignore,
+  ensureDatabaseIndexes,
+  domainSqliteVersion,
+  bumpDomainSqliteVersion,
+  domainSqliteDataVersion,
+  readRegistryWithStamp,
   invalidateDomainCache,
   openDomainSqlite,
   openDomainSqliteReadOnly,
@@ -584,6 +593,7 @@ export {
   getView,
   deleteView,
   buildReadSql,
+  buildReadWhere,
   windowBounds,
   isoWeekLabel,
   PRESENTATIONS,

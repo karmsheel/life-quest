@@ -1,15 +1,24 @@
 import fs from "node:fs/promises";
+import type { DatabaseSync } from "node:sqlite";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
-import { addDatabaseColumn, createDatabase, getDatabase, insertRows, listDatabases } from "./domain-databases.ts";
+import {
+  addDatabaseColumn,
+  createDatabase,
+  getDatabase,
+  insertRows,
+  listDatabases,
+  openDomainSqliteReadOnly,
+  readRegistry,
+} from "./domain-databases.ts";
 import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { todayLocalIso } from "./map/dates.ts";
 import { isValidLocalIsoDate, periodBounds, previousPeriod } from "./period.ts";
-import { applyViewDefaults, runView, validateViewSpecForVault } from "./views.ts";
+import { applyViewDefaults, buildReadWhere, runView, validateViewSpecForVault } from "./views.ts";
 import { createDecision, listDecisions } from "./decisions.ts";
 import {
   countSignalsForMetric,
@@ -18,11 +27,14 @@ import {
   type SignalSource,
 } from "./signal-metrics.ts";
 import {
+  FINANCE_DB_IDS,
+  FINANCE_DOMAIN_SLUG,
   USER_ACTOR,
   type Actor,
   type DatabaseMeta,
   type DefineMetricInput,
   type DocumentTarget,
+  type DomainDatabaseRegistry,
   type MetricDefinition,
   type MetricDefinitionDraft,
   type MetricDefinitionProblem,
@@ -35,6 +47,7 @@ import {
   type ViewSpec,
   type WeekStartDay,
 } from "./types.ts";
+import type { SqlBindable } from "./sql-bind.ts";
 
 export type { DefineMetricInput } from "./types.ts";
 
@@ -375,6 +388,32 @@ function relMetricsFile(slug: string, id: string): string {
   return `domains/${slug}/metrics/${id}.json`;
 }
 
+function parseMetricFile(
+  raw: string,
+  slug: string,
+  id: string,
+): MetricResult<MetricDefinition> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    return {
+      ok: false,
+      code: "FAILED",
+      error: `Metric definition ${relMetricsFile(slug, id)} is malformed: not valid JSON (${e instanceof Error ? e.message : String(e)})`,
+    };
+  }
+  const coerced = coerceDefinition(parsed, slug, id);
+  if ("reason" in coerced) {
+    return {
+      ok: false,
+      code: "FAILED",
+      error: `Metric definition ${relMetricsFile(slug, id)} is malformed: ${coerced.reason}`,
+    };
+  }
+  return { ok: true, value: coerced.definition };
+}
+
 /**
  * Read one definition. `NOT_FOUND` covers both "no such file" and "this id is
  * not a legal file name", because neither names a metric the operator can fix;
@@ -395,25 +434,7 @@ export async function getMetric(
   try {
     const file = area.value.paths.metric(id);
     const raw = await fs.readFile(file, "utf8");
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (e) {
-      return {
-        ok: false,
-        code: "FAILED",
-        error: `Metric definition ${relMetricsFile(slug, id)} is malformed: not valid JSON (${e instanceof Error ? e.message : String(e)})`,
-      };
-    }
-    const coerced = coerceDefinition(parsed, slug, id);
-    if ("reason" in coerced) {
-      return {
-        ok: false,
-        code: "FAILED",
-        error: `Metric definition ${relMetricsFile(slug, id)} is malformed: ${coerced.reason}`,
-      };
-    }
-    return { ok: true, value: coerced.definition };
+    return parseMetricFile(raw, slug, id);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {
       return { ok: false, code: "NOT_FOUND", error: `Metric not found: ${id}` };
@@ -448,9 +469,39 @@ export async function listMetricDefinitions(
   }
   const metrics: MetricDefinition[] = [];
   const problems: MetricDefinitionProblem[] = [];
-  for (const name of names) {
-    const id = name.slice(0, -".json".length);
-    const read = await getMetric(root, slug, id);
+  const reads = await Promise.all(
+    names.map(async (name) => {
+      const id = name.slice(0, -".json".length);
+      if (!METRIC_ID_PATTERN.test(id)) {
+        return {
+          ok: false as const,
+          code: "NOT_FOUND" as const,
+          error: `Metric not found: ${id}`,
+        };
+      }
+      try {
+        const file = area.value.paths.metric(id);
+        const raw = await fs.readFile(file, "utf8");
+        return parseMetricFile(raw, slug, id);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+          return {
+            ok: false as const,
+            code: "NOT_FOUND" as const,
+            error: `Metric not found: ${id}`,
+          };
+        }
+        return {
+          ok: false as const,
+          code: "FAILED" as const,
+          error: e instanceof Error ? e.message : String(e),
+        };
+      }
+    }),
+  );
+  for (let i = 0; i < reads.length; i += 1) {
+    const read = reads[i]!;
+    const id = names[i]!.slice(0, -".json".length);
     if (read.ok) {
       metrics.push(read.value);
     } else {
@@ -1797,5 +1848,320 @@ export async function getMetricsSummary(
     };
   } catch (e) {
     return { ok: false, code: "FAILED", error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Single-pass multi-window metric reads (Analytics matrix)
+// ---------------------------------------------------------------------------
+
+export type MetricWindowBounds = { start: string; end: string };
+
+export type MetricWindowsContext = {
+  registry: DomainDatabaseRegistry;
+  sqlite: DatabaseSync | null;
+  accountCurrencies: Map<string, Map<string, string>>;
+};
+
+/** All account row currencies for one accounts table, in one read. */
+function allAccountCurrencies(
+  sqlite: DatabaseSync,
+  registry: DomainDatabaseRegistry,
+  accountsDbId: string,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const accountsDb = registry.databases.find((d) => d.id === accountsDbId);
+  if (!accountsDb) return out;
+  const currencyColId = accountsDb.columns.find((c) => c.name === "currency")?.id;
+  if (!currencyColId) return out;
+  let rows: Array<{ id: string; cells: string }>;
+  try {
+    rows = sqlite
+      .prepare("SELECT id, cells FROM rows WHERE database_id = ?")
+      .all(accountsDbId) as Array<{ id: string; cells: string }>;
+  } catch {
+    return out;
+  }
+  for (const r of rows) {
+    let cells: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(r.cells);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        cells = parsed as Record<string, unknown>;
+      }
+    } catch {
+      cells = null;
+    }
+    const cur = cells ? cells[currencyColId] : undefined;
+    if (typeof cur === "string" && cur) out.set(r.id, cur);
+  }
+  return out;
+}
+
+/** Batched account row id -> currency cell lookup for metric conversion. */
+function metricAccountCurrencies(
+  sqlite: DatabaseSync,
+  registry: DomainDatabaseRegistry,
+  accountsDbId: string | undefined,
+  ids: Set<string>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!accountsDbId || ids.size === 0) return out;
+  const accountsDb = registry.databases.find((d) => d.id === accountsDbId);
+  if (!accountsDb) return out;
+  const currencyColId = accountsDb.columns.find((c) => c.name === "currency")?.id;
+  if (!currencyColId) return out;
+  const CHUNK = 500;
+  const idList = [...ids];
+  for (let offset = 0; offset < idList.length; offset += CHUNK) {
+    const chunk = idList.slice(offset, offset + CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    let rows: Array<{ id: string; cells: string }>;
+    try {
+      rows = sqlite
+        .prepare(`SELECT id, cells FROM rows WHERE database_id = ? AND id IN (${placeholders})`)
+        .all(accountsDbId, ...chunk) as Array<{ id: string; cells: string }>;
+    } catch {
+      continue;
+    }
+    for (const r of rows) {
+      let cells: Record<string, unknown> | null = null;
+      try {
+        const parsed: unknown = JSON.parse(r.cells);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          cells = parsed as Record<string, unknown>;
+        }
+      } catch {
+        cells = null;
+      }
+      const cur = cells ? cells[currencyColId] : undefined;
+      if (typeof cur === "string" && cur) out.set(r.id, cur);
+    }
+  }
+  return out;
+}
+
+/**
+ * Answer one metric definition over EVERY period window in a single SQL pass.
+ *
+ * The Analytics matrix used to run one view query per definition per window
+ * (`count + 1` full scans). This reads `[windows[0].start, windows.at(-1).end]`
+ * once, grouping in SQL by (date, account) so date assignment and aggregation
+ * happen over a handful of buckets instead of thousands of JSON blobs, and
+ * folds them into the exact values `runSpecOverWindow` would produce (null for
+ * a window with no rows, never a fabricated zero).
+ *
+ * Returns `null` when the spec is one the pushdown cannot express safely (or
+ * any setup/query fault); the caller then falls back to the per-window view
+ * engine and keeps its error reporting.
+ */
+export async function runMetricOverWindows(
+  root: string,
+  slug: string,
+  definition: MetricDefinition,
+  windows: ReadonlyArray<MetricWindowBounds>,
+  eventColumns: MetricEventColumns | null | undefined,
+  context?: MetricWindowsContext,
+): Promise<Array<number | null> | null> {
+  try {
+    if (definition.source !== "derived" && definition.source !== "events") return null;
+    if (definition.source === "events" && !eventColumns) return null;
+    if (windows.length === 0) return [];
+    const fullStart = windows[0]!.start;
+    const fullEnd = windows[windows.length - 1]!.end;
+    let spec: ViewSpec;
+    try {
+      spec = compileMetricSpec(
+        definition,
+        { start: fullStart, end: fullEnd },
+        eventColumns ?? undefined,
+      );
+    } catch {
+      return null;
+    }
+    if (spec.groupBy != null || spec.seriesBy != null) return null;
+    if (Array.isArray(spec.columns) && spec.columns.length > 0) return null;
+    if (spec.presentation === "list") return null;
+    const measure = spec.measure;
+    if (measure !== "sum" && measure !== "count" && measure !== "avg" && measure !== "last") {
+      return null;
+    }
+    const timeColId = spec.timeColumnId;
+    if (typeof timeColId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(timeColId)) return null;
+
+    let registry: DomainDatabaseRegistry;
+    let sqlite: DatabaseSync | null;
+    if (context) {
+      registry = context.registry;
+      sqlite = context.sqlite;
+    } else {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return null;
+      registry = await readRegistry(area.value.paths.registry);
+      sqlite = await openDomainSqliteReadOnly(root, slug);
+    }
+    const db = registry.databases.find((d) => d.id === spec.databaseId);
+    if (!db) return null;
+    const countsRows = measure === "count";
+    const measureCol = spec.measureColumnId
+      ? db.columns.find((c) => c.id === spec.measureColumnId)
+      : undefined;
+    if (!countsRows && (!measureCol || !/^[A-Za-z0-9_-]{1,64}$/.test(measureCol.id))) {
+      return null;
+    }
+    const isFinanceAmount =
+      slug === FINANCE_DOMAIN_SLUG &&
+      spec.databaseId === FINANCE_DB_IDS.transactions &&
+      measureCol?.name === "amount";
+    const accountColId = isFinanceAmount
+      ? (db.columns.find((c) => c.name === "account")?.id ?? "")
+      : "";
+    if (accountColId && !/^[A-Za-z0-9_-]{1,64}$/.test(accountColId)) return null;
+    const accountsDbId = isFinanceAmount
+      ? (db.columns.find((c) => c.id === accountColId)?.relationDatabaseId as string | undefined)
+      : undefined;
+    const usdZarRate = registry.finance?.usdZarRate ?? null;
+
+    if (!sqlite) return windows.map(() => null);
+
+    const accountCurrenciesFor = (ids: Set<string>): Map<string, string> => {
+      if (!isFinanceAmount || !accountsDbId) return new Map();
+      if (context) {
+        let cached = context.accountCurrencies.get(accountsDbId);
+        if (!cached) {
+          cached = allAccountCurrencies(sqlite, registry, accountsDbId);
+          context.accountCurrencies.set(accountsDbId, cached);
+        }
+        return cached;
+      }
+      if (ids.size > 0) return metricAccountCurrencies(sqlite, registry, accountsDbId, ids);
+      return allAccountCurrencies(sqlite, registry, accountsDbId);
+    };
+
+    const { where, params } = buildReadWhere(spec, timeColId, fullStart, fullEnd);
+    const timePath = `'$.${timeColId}'`;
+    const conds = [where];
+    if (!countsRows) {
+      const measurePath = `'$.${measureCol!.id}'`;
+      conds.push(
+        `(typeof(json_extract(cells, ${measurePath})) IN ('integer','real') ` +
+          `AND ABS(CAST(json_extract(cells, ${measurePath}) AS REAL)) <= 1.7976931348623157e308)`,
+      );
+    }
+    const windowIndexForDate = (date: string): number => {
+      for (let index = 0; index < windows.length; index += 1) {
+        const window = windows[index]!;
+        if (date >= window.start && date <= window.end) return index;
+      }
+      return -1;
+    };
+
+    if (measure === "last") {
+      const measurePath = `'$.${measureCol!.id}'`;
+      const select = [
+        `json_extract(cells, ${timePath}) AS d`,
+        "MAX(created_at || char(31) || id) AS ord",
+        "cells AS cells",
+      ];
+      const sql = `SELECT ${select.join(", ")} FROM rows WHERE ${conds.join(" AND ")} GROUP BY d`;
+      let rows: Array<{ d?: unknown; ord?: unknown; cells?: unknown }>;
+      try {
+        rows = sqlite.prepare(sql).all(...params) as typeof rows;
+      } catch {
+        return null;
+      }
+      const bestOrd: Array<string | null> = windows.map(() => null);
+      const best: Array<{ value: number; acctId: string | null } | null> = windows.map(() => null);
+      for (const row of rows) {
+        if (typeof row.d !== "string" || !row.d) continue;
+        const index = windowIndexForDate(row.d);
+        if (index < 0) continue;
+        const ord = typeof row.ord === "string" ? row.ord : String(row.ord ?? "");
+        if (bestOrd[index] !== null && ord <= bestOrd[index]!) continue;
+        if (typeof row.cells !== "string") continue;
+        let cells: Record<string, unknown> | null = null;
+        try {
+          const parsed: unknown = JSON.parse(row.cells);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            cells = parsed as Record<string, unknown>;
+          }
+        } catch {
+          cells = null;
+        }
+        if (!cells) continue;
+        const mv = cells[measureCol!.id];
+        if (typeof mv !== "number" || !Number.isFinite(mv)) continue;
+        const acctRaw = isFinanceAmount && accountColId ? cells[accountColId] : undefined;
+        const acctId = typeof acctRaw === "string" ? acctRaw : null;
+        bestOrd[index] = ord;
+        best[index] = { value: mv, acctId };
+      }
+      const accountIds = new Set<string>();
+      for (const picked of best) {
+        if (picked?.acctId) accountIds.add(picked.acctId);
+      }
+      const accountCurrency = isFinanceAmount
+        ? accountCurrenciesFor(accountIds)
+        : new Map<string, string>();
+      return best.map((picked) => {
+        if (!picked) return null;
+        if (isFinanceAmount && accountColId && picked.acctId !== null) {
+          const currency = accountCurrency.get(picked.acctId) ?? null;
+          if (currency === "USD" && usdZarRate != null) return picked.value * usdZarRate;
+        }
+        return picked.value;
+      });
+    }
+
+    const select = [`json_extract(cells, ${timePath}) AS d`];
+    let selectParams: SqlBindable[] = [];
+    const maybeCounts = countsRows;
+    if (maybeCounts) {
+      select.push("COUNT(*) AS n");
+    } else {
+      const measurePath = `'$.${measureCol!.id}'`;
+      const measureExpr = `CAST(json_extract(cells, ${measurePath}) AS REAL)`;
+      let conversionSelect: string | null = null;
+      if (isFinanceAmount && accountColId && usdZarRate != null) {
+        const currencyMap = accountCurrenciesFor(new Set());
+        const usdIds = [...currencyMap.entries()]
+          .filter(([, currency]) => currency === "USD")
+          .map(([id]) => id);
+        if (usdIds.length > 0) {
+          const acctPath = `'$.${accountColId}'`;
+          const placeholders = usdIds.map(() => "?").join(",");
+          conversionSelect =
+            `SUM(CASE WHEN json_extract(cells, ${acctPath}) IN (${placeholders}) ` +
+            `THEN ${measureExpr} * ? ELSE ${measureExpr} END) AS s`;
+          selectParams = [...usdIds, usdZarRate!];
+        }
+      }
+      select.push(conversionSelect ?? `SUM(${measureExpr}) AS s`, "COUNT(*) AS n");
+    }
+    const sql = `SELECT ${select.join(", ")} FROM rows WHERE ${conds.join(" AND ")} GROUP BY d`;
+    let rows: Array<{ d?: unknown; s?: number | null; n?: number | null }>;
+    try {
+      rows = sqlite.prepare(sql).all(...selectParams, ...params) as typeof rows;
+    } catch {
+      return null;
+    }
+    const sums = new Array<number>(windows.length).fill(0);
+    const rowCounts = new Array<number>(windows.length).fill(0);
+    for (const row of rows) {
+      if (typeof row.d !== "string" || !row.d) continue;
+      const index = windowIndexForDate(row.d);
+      if (index < 0) continue;
+      const n = Number(row.n ?? 0);
+      if (!(n > 0)) continue;
+      sums[index]! += maybeCounts ? n : Number(row.s ?? 0);
+      rowCounts[index]! += n;
+    }
+    return windows.map((_, index) => {
+      if (rowCounts[index]! <= 0) return null;
+      if (measure === "avg") return sums[index]! / rowCounts[index]!;
+      return sums[index]!;
+    });
+  } catch {
+    return null;
   }
 }

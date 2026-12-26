@@ -4,6 +4,12 @@ import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { vaultPaths } from "./paths.ts";
 import { isValidLocalIsoDate, todayLocalIso } from "./period.ts";
 import type { DailyNote, DailyNoteIndexEntry, Result } from "./types.ts";
+import {
+  markCacheReconciled,
+  openVaultCache,
+  resetVaultCache,
+  shouldReconcileCache,
+} from "./vault-cache.ts";
 
 /**
  * Daily notes — the operator's journal, one markdown file per local date.
@@ -158,18 +164,241 @@ export async function writeDailyNote(
       vaultPaths(rootPath).dailyNoteMd(note.date),
       serializeDailyNote(note),
     );
+    await upsertDailyNoteIndex(rootPath, note).catch(() => undefined);
     return { ok: true, value: note };
   } catch (e) {
     return { ok: false, error: message(e) };
   }
 }
 
+/** Write one note's index row, with the file's current stat. Never throws. */
+async function upsertDailyNoteIndex(rootPath: string, note: DailyNote): Promise<void> {
+  try {
+    const db = await openVaultCache(rootPath);
+    if (!db) return;
+    const st = await fs.stat(vaultPaths(rootPath).dailyNoteMd(note.date));
+    db.prepare(
+      "INSERT INTO daily_notes_idx(date, updated_at, excerpt, error, mtime_ms, size) " +
+        "VALUES(?, ?, ?, NULL, ?, ?) " +
+        "ON CONFLICT(date) DO UPDATE SET updated_at = excluded.updated_at, " +
+        "excerpt = excluded.excerpt, error = NULL, mtime_ms = excluded.mtime_ms, size = excluded.size",
+    ).run(
+      note.date,
+      note.updatedAt,
+      excerptFromBody(note.bodyMarkdown) ?? null,
+      st.mtimeMs,
+      st.size,
+    );
+  } catch {
+    // The index is derived; a failed upsert only leaves the row for reconcile.
+  }
+}
+
+function chunked<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+type DailyFileRow = {
+  date: string;
+  updated_at: string | null;
+  excerpt: string | null;
+  error: string | null;
+};
+
 /**
- * The dates that hold a note, oldest first. Missing `notes/daily/` is an empty
- * index, not a failure; a file that cannot be read is an index row with an
- * `error`, and is never overwritten on read.
+ * Bring `daily_notes_idx` up to date with `notes/daily/`: stat every matching
+ * file in parallel chunks of 32 and read only added or changed `(mtime, size)`
+ * entries, deleting rows whose file disappeared.
  */
-export async function listDailyNotes(
+async function reconcileDailyNotes(
+  rootPath: string,
+  db: import("node:sqlite").DatabaseSync,
+): Promise<void> {
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(vaultPaths(rootPath).dailyNotesDir, { withFileTypes: true });
+  } catch (e) {
+    if (isMissing(e)) {
+      db.exec("DELETE FROM daily_notes_idx;");
+      return;
+    }
+    throw e;
+  }
+  const names = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
+  const dates = names
+    .map((name) => DAILY_NOTE_FILE.exec(name)?.[1])
+    .filter((date): date is string => typeof date === "string")
+    .sort();
+
+  const existing = new Map<string, { mtime_ms: number; size: number }>();
+  for (const row of db
+    .prepare("SELECT date, mtime_ms, size FROM daily_notes_idx")
+    .all() as Array<{ date: string; mtime_ms: number; size: number }>) {
+    existing.set(row.date, { mtime_ms: row.mtime_ms, size: row.size });
+  }
+
+  type StatRow = { date: string; filePath: string; mtimeMs: number; size: number } | null;
+  const stats: (StatRow)[] = [];
+  for (const chunk of chunked(dates, 32)) {
+    const part = await Promise.all(
+      chunk.map(async (date): Promise<StatRow> => {
+        const filePath = vaultPaths(rootPath).dailyNoteMd(date);
+        try {
+          const st = await fs.stat(filePath);
+          return { date, filePath, mtimeMs: st.mtimeMs, size: st.size };
+        } catch {
+          return { date, filePath, mtimeMs: -1, size: -1 };
+        }
+      }),
+    );
+    stats.push(...part);
+  }
+  const current = new Set(dates);
+  const toDelete: string[] = [];
+  for (const date of existing.keys()) {
+    if (!current.has(date)) toDelete.push(date);
+  }
+
+  const toWrite: Array<{
+    date: string;
+    updatedAt: string | null;
+    excerpt: string | null;
+    error: string | null;
+    mtimeMs: number;
+    size: number;
+  }> = [];
+  const changed: Array<{ date: string; filePath: string; mtimeMs: number; size: number }> = [];
+  for (const row of stats) {
+    if (!row) continue;
+    const prior = existing.get(row.date);
+    if (
+      prior &&
+      prior.mtime_ms === row.mtimeMs &&
+      prior.size === row.size
+    ) {
+      continue;
+    }
+    changed.push(row);
+  }
+  for (const chunk of chunked(changed, 32)) {
+    const parsed = await Promise.all(
+      chunk.map(async (row) => {
+        if (!isValidLocalIsoDate(row.date)) {
+          return {
+            date: row.date,
+            updatedAt: null as string | null,
+            excerpt: null as string | null,
+            error: `Invalid daily note date: ${row.date}`,
+            mtimeMs: row.mtimeMs,
+            size: row.size,
+          };
+        }
+        try {
+          const raw = await fs.readFile(row.filePath, "utf8");
+          const note = parseDailyNote(raw, row.date);
+          return {
+            date: row.date,
+            updatedAt: note.updatedAt,
+            excerpt: excerptFromBody(note.bodyMarkdown) ?? null,
+            error: null as string | null,
+            mtimeMs: row.mtimeMs,
+            size: row.size,
+          };
+        } catch (e) {
+          return {
+            date: row.date,
+            updatedAt: null as string | null,
+            excerpt: null as string | null,
+            error: message(e),
+            mtimeMs: row.mtimeMs,
+            size: row.size,
+          };
+        }
+      }),
+    );
+    toWrite.push(...parsed);
+  }
+  // A directory listing entry whose stat failed still yields an error row,
+  // matching the disk reader that reports a path it cannot read.
+  for (const row of stats) {
+    if (!row || row.mtimeMs >= 0) continue;
+    const prior = existing.get(row.date);
+    if (prior) continue;
+    toWrite.push({
+      date: row.date,
+      updatedAt: null,
+      excerpt: null,
+      error: `ENOENT: no such file or directory, open '${row.filePath}'`,
+      mtimeMs: row.mtimeMs,
+      size: row.size,
+    });
+  }
+
+  db.exec("BEGIN;");
+  try {
+    const del = db.prepare("DELETE FROM daily_notes_idx WHERE date = ?");
+    for (const date of toDelete) del.run(date);
+    const upsert = db.prepare(
+      "INSERT INTO daily_notes_idx(date, updated_at, excerpt, error, mtime_ms, size) " +
+        "VALUES(?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(date) DO UPDATE SET updated_at = excluded.updated_at, " +
+        "excerpt = excluded.excerpt, error = excluded.error, " +
+        "mtime_ms = excluded.mtime_ms, size = excluded.size",
+    );
+    for (const row of toWrite) {
+      upsert.run(
+        row.date,
+        row.updatedAt,
+        row.excerpt,
+        row.error,
+        row.mtimeMs,
+        row.size,
+      );
+    }
+    db.exec("COMMIT;");
+  } catch (e) {
+    db.exec("ROLLBACK;");
+    throw e;
+  }
+}
+
+/** The cache-backed listing, or null when the cache is unavailable. */
+async function listDailyNotesCached(
+  rootPath: string,
+): Promise<Result<DailyNoteIndexEntry[]> | null> {
+  let db: import("node:sqlite").DatabaseSync | null = null;
+  try {
+    db = await openVaultCache(rootPath);
+    if (!db) return null;
+    if (shouldReconcileCache(rootPath, "daily-notes")) {
+      await reconcileDailyNotes(rootPath, db);
+      markCacheReconciled(rootPath, "daily-notes");
+    }
+    const rows = db
+      .prepare("SELECT date, updated_at, excerpt, error FROM daily_notes_idx ORDER BY date ASC")
+      .all() as DailyFileRow[];
+    const index: DailyNoteIndexEntry[] = rows.map((row) =>
+      row.error !== null
+        ? { date: row.date, updatedAt: null, error: row.error }
+        : {
+            date: row.date,
+            updatedAt: row.updated_at,
+            excerpt: row.excerpt ?? undefined,
+          },
+    );
+    return { ok: true, value: index };
+  } catch {
+    await resetVaultCache(rootPath);
+    return null;
+  }
+}
+
+/** Disk fallback when the derived cache cannot be used. */
+async function listDailyNotesFromDisk(
   rootPath: string,
 ): Promise<Result<DailyNoteIndexEntry[]>> {
   let names: string[];
@@ -189,19 +418,35 @@ export async function listDailyNotes(
     .sort();
 
   const index: DailyNoteIndexEntry[] = [];
-  for (const date of dates) {
-    const note = await getDailyNote(rootPath, date);
-    index.push(
-      note.ok
-        ? {
-            date,
-            updatedAt: note.value.updatedAt,
-            excerpt: excerptFromBody(note.value.bodyMarkdown),
-          }
-        : { date, updatedAt: null, error: note.error },
+  for (const chunk of chunked(dates, 32)) {
+    const part = await Promise.all(
+      chunk.map(async (date): Promise<DailyNoteIndexEntry> => {
+        const note = await getDailyNote(rootPath, date);
+        return note.ok
+          ? {
+              date,
+              updatedAt: note.value.updatedAt,
+              excerpt: excerptFromBody(note.value.bodyMarkdown),
+            }
+          : { date, updatedAt: null, error: note.error };
+      }),
     );
+    index.push(...part);
   }
   return { ok: true, value: index };
+}
+
+/**
+ * The dates that hold a note, oldest first. Missing `notes/daily/` is an empty
+ * index, not a failure; a file that cannot be read is an index row with an
+ * `error`, and is never overwritten on read.
+ */
+export async function listDailyNotes(
+  rootPath: string,
+): Promise<Result<DailyNoteIndexEntry[]>> {
+  const cached = await listDailyNotesCached(rootPath);
+  if (cached) return cached;
+  return listDailyNotesFromDisk(rootPath);
 }
 
 /**
@@ -227,17 +472,37 @@ export async function dailyNotesInWindow(
       error: `Invalid daily note window: ${window.start}…${window.end}`,
     };
   }
-  const listed = await listDailyNotes(rootPath);
-  if (!listed.ok) return listed;
+  const dir = vaultPaths(rootPath).dailyNotesDir;
+  let names: string[];
+  try {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    names = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+  } catch (e) {
+    if (isMissing(e)) return { ok: true, value: [] };
+    return { ok: false, error: message(e) };
+  }
 
   const today = todayLocalIso();
+  const dates = names
+    .map((name) => DAILY_NOTE_FILE.exec(name)?.[1])
+    .filter((date): date is string => typeof date === "string")
+    .filter((date) => date >= window.start && date <= window.end && date <= today)
+    .sort();
+
   const notes: DailyNote[] = [];
-  for (const entry of listed.value) {
-    if (entry.date < window.start || entry.date > window.end) continue;
-    if (entry.date > today) continue;
-    if (entry.error) continue;
-    const note = await getDailyNote(rootPath, entry.date);
-    if (note.ok && note.value.bodyMarkdown.trim() !== "") notes.push(note.value);
+  for (const chunk of chunked(dates, 16)) {
+    const part = await Promise.all(
+      chunk.map(async (date): Promise<DailyNote | null> => {
+        try {
+          const raw = await fs.readFile(vaultPaths(rootPath).dailyNoteMd(date), "utf8");
+          const note = parseDailyNote(raw, date);
+          return note.bodyMarkdown.trim() !== "" ? note : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const note of part) if (note) notes.push(note);
   }
   return { ok: true, value: notes };
 }

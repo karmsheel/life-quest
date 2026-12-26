@@ -1,6 +1,9 @@
-import { getDatabase, listRows } from "./domain-databases.ts";
-import { liveAreas } from "./domain-lens.ts";
-import { listDomains } from "./domains.ts";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { getDatabase, openDomainSqliteReadOnly, readRegistry } from "./domain-databases.ts";
+import { isLiveAreaMeta } from "./domain-lens.ts";
+import { openLiveDomain } from "./area-fence.ts";
+import { assertDomainSlug, vaultPaths } from "./paths.ts";
 import {
   compileMetricSpec,
   eventColumnIds,
@@ -9,8 +12,10 @@ import {
   METRICS_DATABASE_ID,
   metricDisplayValue,
   readWeekStartDay,
+  runMetricOverWindows,
   runSpecOverWindow,
   type MetricEventColumns,
+  type MetricWindowsContext,
 } from "./metrics.ts";
 import {
   currentPeriod,
@@ -35,6 +40,7 @@ import type {
   ReviewCadence,
   WeekStartDay,
 } from "./types.ts";
+import type { SqlBindable } from "./sql-bind.ts";
 
 /**
  * The Analytics matrix (2026-11-26 metrics design, §10.5).
@@ -267,58 +273,87 @@ async function answerDefinition(
   now: Date,
   problems: string[],
   loadSignals: () => Promise<Result<SignalSource>>,
+  context?: MetricWindowsContext,
 ): Promise<AnalyticsMetricRow> {
-  const values: Array<number | null> = [];
-  let failed: string | null = null;
-  for (const window of windows) {
-    if (failed !== null) {
-      values.push(null);
-      continue;
+  const formatting = definition.formatting ?? null;
+  let rawValues: Array<number | null>;
+
+  if (definition.source === "events" && !eventColumns) {
+    rawValues = windows.map(() => null);
+  } else {
+    let fastValues: Array<number | null> | null = null;
+    if (definition.source !== "signals") {
+      try {
+        fastValues = await runMetricOverWindows(
+          root,
+          areaSlug,
+          definition,
+          windows,
+          eventColumns,
+          context,
+        );
+      } catch {
+        fastValues = null;
+      }
     }
-    try {
-      if (definition.source === "signals") {
-        // The Notebox is one chain for the whole vault; a signals definition
-        // counts the captures inside this window. Zero is a real answer here.
-        const loaded = await loadSignals();
-        if (!loaded.ok) {
-          failed = loaded.error;
-          values.push(null);
+    if (fastValues !== null) {
+      rawValues = fastValues;
+    } else {
+      rawValues = [];
+      let failed: string | null = null;
+      for (const window of windows) {
+        if (failed !== null) {
+          rawValues.push(null);
           continue;
         }
-        const count = countSignalsForMetric(loaded.value, definition, areaSlug, {
-          start: window.start,
-          end: window.end,
-        });
-        values.push(metricDisplayValue(count, definition.formatting ?? null));
-        continue;
+        try {
+          if (definition.source === "signals") {
+            // The Notebox is one chain for the whole vault; a signals definition
+            // counts the captures inside this window. Zero is a real answer here.
+            const loaded = await loadSignals();
+            if (!loaded.ok) {
+              failed = loaded.error;
+              rawValues.push(null);
+              continue;
+            }
+            const count = countSignalsForMetric(loaded.value, definition, areaSlug, {
+              start: window.start,
+              end: window.end,
+            });
+            rawValues.push(count);
+            continue;
+          }
+          // An events definition reads rows in the area's `metrics` database.
+          // When that database is not there, the honest answer is "no rows" —
+          // a read must not create it.
+          if (definition.source === "events" && !eventColumns) {
+            rawValues.push(null);
+            continue;
+          }
+          const spec = compileMetricSpec(
+            definition,
+            { start: window.start, end: window.end },
+            eventColumns ?? undefined,
+          );
+          const run = await runSpecOverWindow(root, areaSlug, spec, now);
+          if (!run.ok) {
+            failed = run.error;
+            rawValues.push(null);
+            continue;
+          }
+          rawValues.push(run.value);
+        } catch (e) {
+          failed = e instanceof Error ? e.message : String(e);
+          rawValues.push(null);
+        }
       }
-      // An events definition reads rows in the area's `metrics` database. When
-      // that database is not there, the honest answer is "no rows" — a read must
-      // not create it (and did not: it was read with `getDatabase`).
-      if (definition.source === "events" && !eventColumns) {
-        values.push(null);
-        continue;
+      if (failed !== null) {
+        problems.push(`${definitionFile(areaSlug, definition.id)}: ${failed}`);
       }
-      const spec = compileMetricSpec(
-        definition,
-        { start: window.start, end: window.end },
-        eventColumns ?? undefined,
-      );
-      const run = await runSpecOverWindow(root, areaSlug, spec, now);
-      if (!run.ok) {
-        failed = run.error;
-        values.push(null);
-        continue;
-      }
-      values.push(metricDisplayValue(run.value, definition.formatting ?? null));
-    } catch (e) {
-      failed = e instanceof Error ? e.message : String(e);
-      values.push(null);
     }
   }
-  if (failed !== null) {
-    problems.push(`${definitionFile(areaSlug, definition.id)}: ${failed}`);
-  }
+
+  const values = rawValues.map((value) => metricDisplayValue(value, formatting));
   // Drop the extra older window: it exists for the oldest column's delta only.
   const displayed = windows.slice(1);
   const shown = values.slice(1);
@@ -334,7 +369,7 @@ async function answerDefinition(
       deltaText:
         value === null || previous === null
           ? null
-          : formatCellDelta(value - previous, definition.formatting ?? null),
+          : formatCellDelta(value - previous, formatting),
     };
   });
   return {
@@ -360,6 +395,71 @@ async function answerDefinition(
         ? definition.spec.timeColumnId
         : null,
   };
+}
+
+type AreaHeader = { slug: string; name: string; sortOrder: number };
+
+/**
+ * Live area headers (slug, name, sort order) without reading every area's
+ * doctrine documents. `listDomains` reads all ten documents per area — seventy
+ * file reads just to learn seven names — which dominated a matrix read that is
+ * otherwise a handful of SQL queries.
+ */
+async function listLiveAreaHeaders(root: string): Promise<AreaHeader[]> {
+  const dir = vaultPaths(root).domainsDir;
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const headers = await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory())
+      .map(async (entry): Promise<AreaHeader | null> => {
+        try {
+          assertDomainSlug(entry.name);
+          const raw = await fs.readFile(path.join(dir, entry.name, "domain.json"), "utf8");
+          const meta = JSON.parse(raw) as {
+            name?: unknown;
+            sortOrder?: unknown;
+            archivedAt?: string | null;
+            unlockedAt?: string | null;
+          };
+          if (!meta || typeof meta !== "object" || !isLiveAreaMeta(meta)) return null;
+          return {
+            slug: entry.name,
+            name: typeof meta.name === "string" ? meta.name : entry.name,
+            sortOrder: typeof meta.sortOrder === "number" ? meta.sortOrder : 0,
+          };
+        } catch {
+          return null;
+        }
+      }),
+  );
+  return headers
+    .filter((h): h is AreaHeader => h !== null)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.slug.localeCompare(b.slug));
+}
+
+async function areaHeaderIfPresent(
+  root: string,
+  slug: string,
+): Promise<AreaHeader | null> {
+  try {
+    const dir = vaultPaths(root).domainsDir;
+    const entries = await fs.readdir(dir);
+    if (!entries.includes(slug)) return null;
+    const raw = await fs.readFile(path.join(dir, slug, "domain.json"), "utf8");
+    const meta = JSON.parse(raw) as { name?: unknown };
+    return {
+      slug,
+      name: typeof meta.name === "string" && meta.name ? meta.name : slug,
+      sortOrder: 0,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -394,32 +494,34 @@ export async function getAnalyticsMatrix(
     // The head is the extra older window; the columns are everything after it.
     const periods = windows.slice(1);
 
-    const listed = await listDomains(root);
-    if (!listed.ok) return { ok: false, error: listed.error };
     const lens = typeof input.lens === "string" && input.lens.trim() ? input.lens.trim() : null;
 
     const problems: string[] = [];
     const areas: Array<{ slug: string; name: string }> = [];
     if (lens === null) {
-      for (const area of liveAreas(listed.value)) {
-        areas.push({ slug: area.slug, name: area.meta.name });
+      for (const area of await listLiveAreaHeaders(root)) {
+        areas.push({ slug: area.slug, name: area.name });
       }
     } else {
-      const found = listed.value.find((area) => area.slug === lens);
-      if (!found) {
-        return {
-          ok: true,
-          value: {
-            cadence,
-            lens,
-            periods,
-            rows: [],
-            problems: [`Area not found: ${lens}`],
-            asOf,
-          },
-        };
-      }
-      if (!liveAreas([found]).length) {
+      const liveHeaders = await listLiveAreaHeaders(root);
+      const foundLive = liveHeaders.find((area) => area.slug === lens);
+      if (foundLive) {
+        areas.push({ slug: foundLive.slug, name: foundLive.name });
+      } else {
+        const present = await areaHeaderIfPresent(root, lens);
+        if (!present) {
+          return {
+            ok: true,
+            value: {
+              cadence,
+              lens,
+              periods,
+              rows: [],
+              problems: [`Area not found: ${lens}`],
+              asOf,
+            },
+          };
+        }
         return {
           ok: true,
           value: {
@@ -428,57 +530,91 @@ export async function getAnalyticsMatrix(
             periods,
             rows: [],
             problems: [
-              `Area ${found.meta.name} (${found.slug}) is not a live area (it is locked or archived); its metrics are not shown.`,
+              `Area ${present.name} (${present.slug}) is not a live area (it is locked or archived); its metrics are not shown.`,
             ],
             asOf,
           },
         };
       }
-      areas.push({ slug: found.slug, name: found.meta.name });
     }
 
     const rows: AnalyticsMetricRow[] = [];
-    // One chain scan serves every signals row in the matrix; the malformed
-    // files it dropped are named once so a short count is not silent.
-    let signalSource: Result<SignalSource> | null = null;
-    let signalSkipReported = false;
-    const loadSignals = async (): Promise<Result<SignalSource>> => {
-      if (signalSource === null) signalSource = await readSignalSource(root);
-      if (!signalSource.ok) return signalSource;
-      if (!signalSkipReported && signalSource.value.skipped > 0) {
-        signalSkipReported = true;
+    // One chain scan serves every signals row in the matrix; concurrent areas
+    // share the single promise, and the malformed files it dropped are named
+    // once so a short count is not silent.
+    const signalState: { promise: Promise<Result<SignalSource>> | null } = { promise: null };
+    const loadSignals = (): Promise<Result<SignalSource>> => {
+      if (signalState.promise === null) signalState.promise = readSignalSource(root);
+      return signalState.promise;
+    };
+    type AreaAnswer = { rows: AnalyticsMetricRow[]; problems: string[] };
+    const areaAnswers = await Promise.all(
+      areas.map(async (area): Promise<AreaAnswer> => {
+        const areaRows: AnalyticsMetricRow[] = [];
+        const areaProblems: string[] = [];
+        const definitions = await listMetricDefinitions(root, area.slug);
+        if (!definitions.ok) {
+          areaProblems.push(`${area.slug}: ${definitions.error}`);
+          return { rows: areaRows, problems: areaProblems };
+        }
+        for (const problem of definitions.value.problems) areaProblems.push(problem.reason);
+        if (definitions.value.metrics.length === 0) {
+          return { rows: areaRows, problems: areaProblems };
+        }
+        // Read the events table's minted column ids ONCE per area, without
+        // creating it: a read must not write. A missing database simply means
+        // every events definition in this area has no rows yet. The registry
+        // and read-only handle are shared by every metric answer in the area
+        // so a matrix of twelve metrics pays for the area's files once.
+        let eventColumns: MetricEventColumns | null = null;
+        let context: MetricWindowsContext | undefined;
+        const areaHandle = await openLiveDomain(root, area.slug);
+        if (areaHandle.ok) {
+          const registry = await readRegistry(areaHandle.value.paths.registry);
+          const sqlite = await openDomainSqliteReadOnly(root, area.slug);
+          context = { registry, sqlite, accountCurrencies: new Map() };
+          const metricsDb = registry.databases.find((d) => d.id === METRICS_DATABASE_ID);
+          eventColumns = metricsDb ? eventColumnIds(metricsDb) : null;
+        } else {
+          const metricsDb = await getDatabase(root, area.slug, METRICS_DATABASE_ID);
+          eventColumns = metricsDb.ok ? eventColumnIds(metricsDb.value) : null;
+        }
+        const answered = await Promise.all(
+          definitions.value.metrics.map(async (definition) => {
+            const definitionProblems: string[] = [];
+            const row = await answerDefinition(
+              root,
+              area.slug,
+              definition,
+              windows,
+              eventColumns,
+              now,
+              definitionProblems,
+              loadSignals,
+              context,
+            );
+            row.areaName = area.name;
+            return { row, problems: definitionProblems };
+          }),
+        );
+        for (const answer of answered) {
+          areaRows.push(answer.row);
+          areaProblems.push(...answer.problems);
+        }
+        return { rows: areaRows, problems: areaProblems };
+      }),
+    );
+    for (const answer of areaAnswers) {
+      rows.push(...answer.rows);
+      problems.push(...answer.problems);
+    }
+    const signalSourcePromise: Promise<Result<SignalSource>> | null = signalState.promise;
+    if (signalSourcePromise !== null) {
+      const signalSource = await signalSourcePromise;
+      if (signalSource.ok && signalSource.value.skipped > 0) {
         problems.push(
           `${signalSource.value.skipped} capture file(s) under .lifequest/signal-chain could not be read, so the Notebox counts are short by them.`,
         );
-      }
-      return signalSource;
-    };
-    for (const area of areas) {
-      const definitions = await listMetricDefinitions(root, area.slug);
-      if (!definitions.ok) {
-        problems.push(`${area.slug}: ${definitions.error}`);
-        continue;
-      }
-      for (const problem of definitions.value.problems) problems.push(problem.reason);
-      if (definitions.value.metrics.length === 0) continue;
-      // Read the events table's minted column ids ONCE per area, without
-      // creating it: a read must not write. A missing database simply means
-      // every events definition in this area has no rows yet.
-      const metricsDb = await getDatabase(root, area.slug, METRICS_DATABASE_ID);
-      const eventColumns = metricsDb.ok ? eventColumnIds(metricsDb.value) : null;
-      for (const definition of definitions.value.metrics) {
-        const row = await answerDefinition(
-          root,
-          area.slug,
-          definition,
-          windows,
-          eventColumns,
-          now,
-          problems,
-          loadSignals,
-        );
-        row.areaName = area.name;
-        rows.push(row);
       }
     }
 
@@ -553,21 +689,55 @@ export async function listMetricEvents(
       };
     }
 
-    const listed = await listRows(root, area, METRICS_DATABASE_ID);
-    if (!listed.ok) return { ok: false, error: listed.error };
+    const params: SqlBindable[] = [METRICS_DATABASE_ID];
+    const pathExpr = (colId: string): string => {
+      if (/^[A-Za-z0-9_-]{1,64}$/.test(colId)) return `'$.${colId}'`;
+      params.push(`$.${colId}`);
+      return "?";
+    };
+    const metricPath = pathExpr(columns.metric);
+    params.push(eventKey);
+    const dateGtePath = pathExpr(columns.date);
+    params.push(input.start);
+    const dateLtePath = pathExpr(columns.date);
+    params.push(input.end);
+    const sql =
+      "SELECT id, created_at, cells FROM rows WHERE database_id = ? " +
+      `AND json_extract(cells, ${metricPath}) = ? ` +
+      `AND json_extract(cells, ${dateGtePath}) >= ? ` +
+      `AND json_extract(cells, ${dateLtePath}) <= ?`;
+    const sqlite = await openDomainSqliteReadOnly(root, area);
+    let rawRows: Array<{ id: string; created_at: string; cells: string }> = [];
+    if (sqlite) {
+      rawRows = sqlite.prepare(sql).all(...params) as Array<{
+        id: string;
+        created_at: string;
+        cells: string;
+      }>;
+    }
     const rows: Array<MetricEventRow & { createdAt: string }> = [];
-    for (const row of listed.value) {
-      const key = String(row.cells[columns.metric] ?? "");
+    for (const row of rawRows) {
+      let cells: Record<string, unknown> | null = null;
+      try {
+        const parsed: unknown = JSON.parse(row.cells);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          cells = parsed as Record<string, unknown>;
+        }
+      } catch {
+        cells = null;
+      }
+      if (!cells) continue;
+      const key = String(cells[columns.metric] ?? "");
       if (key !== eventKey) continue;
-      const date = String(row.cells[columns.date] ?? "");
+      const date = String(cells[columns.date] ?? "");
       if (!isValidLocalIsoDate(date) || date < input.start || date > input.end) continue;
-      const note = row.cells[columns.note];
+      const note = cells[columns.note];
       rows.push({
         rowId: row.id,
         date,
-        value: eventNumber(row.cells[columns.value]),
+        value: eventNumber(cells[columns.value]),
         note: typeof note === "string" ? note : "",
-        createdAt: row.createdAt,
+        createdAt: row.created_at,
       });
     }
     // Newest first: the event date decides, and two events on one date keep the

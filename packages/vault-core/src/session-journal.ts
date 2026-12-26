@@ -1,12 +1,19 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
 import type { Result } from "./types.ts";
-import { listDecisions } from "./decisions.ts";
+import { listDecisionSummary } from "./decisions.ts";
 import {
   assertPhysicalContainment,
   assertSafeSegment,
   vaultPaths,
 } from "./paths.ts";
+import {
+  markCacheReconciled,
+  openVaultCache,
+  resetVaultCache,
+  shouldReconcileCache,
+} from "./vault-cache.ts";
 
 /**
  * THE SESSION JOURNAL.
@@ -357,6 +364,15 @@ export async function readJournal(root: string, sessionId: string): Promise<Resu
     };
   }
 
+  try {
+    return { ok: true, value: parseJournalContent(raw) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Parse a journal's raw text into its read model (status, header, turns, queue). */
+function parseJournalContent(raw: string): JournalRead {
   const lines = raw.split("\n");
   const tornTail = !raw.endsWith("\n") && raw.length > 0;
   // A file that does not end in a newline has a partial final element. It is a
@@ -368,9 +384,13 @@ export async function readJournal(root: string, sessionId: string): Promise<Resu
   const queueLines: JournalQueueLine[] = [];
   let droppedTail = tornTail ? 1 : 0;
 
-  const refuse = (reason: string): Result<JournalRead> => ({
-    ok: true,
-    value: { status: "unavailable", header, turns, queue: foldQueue(queueLines), droppedTail, reason },
+  const refuse = (reason: string): JournalRead => ({
+    status: "unavailable",
+    header,
+    turns,
+    queue: foldQueue(queueLines),
+    droppedTail,
+    reason,
   });
 
   for (let index = 0; index < whole.length; index += 1) {
@@ -417,14 +437,11 @@ export async function readJournal(root: string, sessionId: string): Promise<Resu
 
   const status: JournalStatus = !header ? "missing" : turns.length === 0 && queueLines.length === 0 ? "empty" : "ready";
   return {
-    ok: true,
-    value: {
-      status,
-      header,
-      turns: foldTurns(turns),
-      queue: foldQueue(queueLines),
-      droppedTail,
-    },
+    status,
+    header,
+    turns: foldTurns(turns),
+    queue: foldQueue(queueLines),
+    droppedTail,
   };
 }
 
@@ -635,6 +652,7 @@ export async function appendJournalRecord(
       } finally {
         await handle.close();
       }
+      await updateSessionIndexOnAppend(root, sessionId, filePath, record);
       return { ok: true as const, value: { record, headerWritten } };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
@@ -721,6 +739,254 @@ export async function setJournalQueueState(
 }
 
 /**
+ * Incremental `session_meta` / `session_decisions` update after a journal
+ * append. A session already marked `unavailable` (damaged) stays unavailable;
+ * an unseen session gets its links but no meta stamp, so the next reconcile
+ * reads it once and confirms its status.
+ */
+async function updateSessionIndexOnAppend(
+  root: string,
+  sessionId: string,
+  filePath: string,
+  record: JournalRecord,
+): Promise<void> {
+  try {
+    const db = await openVaultCache(root);
+    if (!db) return;
+    const existing = db
+      .prepare("SELECT status FROM session_meta WHERE session_id = ?")
+      .get(sessionId) as { status?: string } | undefined;
+    const st = await fs.stat(filePath);
+    const decisionIds = record.kind === "turn" ? (record.decisionIds ?? []) : [];
+    if (existing) {
+      const status = existing.status === "unavailable" ? "unavailable" : "ready";
+      db.prepare("UPDATE session_meta SET mtime_ms = ?, size = ?, status = ? WHERE session_id = ?").run(
+        st.mtimeMs,
+        st.size,
+        status,
+        sessionId,
+      );
+      if (status !== "unavailable" && decisionIds.length > 0) {
+        const insert = db.prepare(
+          "INSERT OR IGNORE INTO session_decisions(session_id, decision_id) VALUES(?, ?)",
+        );
+        for (const id of decisionIds) insert.run(sessionId, id);
+      }
+      return;
+    }
+    if (decisionIds.length > 0) {
+      const insert = db.prepare(
+        "INSERT OR IGNORE INTO session_decisions(session_id, decision_id) VALUES(?, ?)",
+      );
+      for (const id of decisionIds) insert.run(sessionId, id);
+    }
+  } catch {
+    // Derived index only; reconcile will rebuild it from the journal.
+  }
+}
+
+function chunkedList<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Bring `session_meta` and `session_decisions` up to date with
+ * `.lifequest/sessions/*.jsonl`: stat every journal in chunks of 32 and read
+ * only new or modified `(mtime, size)` files.
+ */
+async function reconcileSessions(
+  root: string,
+  db: import("node:sqlite").DatabaseSync,
+): Promise<void> {
+  const sessionsDir = vaultPaths(root).sessionsDir;
+  await assertPhysicalContainment(root, sessionsDir, "read");
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(sessionsDir, { withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      db.exec("DELETE FROM session_decisions; DELETE FROM session_meta;");
+      return;
+    }
+    throw e;
+  }
+
+  const journals: Array<{ sessionId: string; filePath: string }> = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+    if (entry.isSymbolicLink()) continue;
+    const sessionId = entry.name.slice(0, -".jsonl".length);
+    if (!sessionId) continue;
+    try {
+      assertSafeSegment(sessionId, "session id");
+    } catch {
+      continue;
+    }
+    journals.push({ sessionId, filePath: path.join(sessionsDir, entry.name) });
+  }
+
+  const existing = new Map<string, { mtime_ms: number; size: number }>();
+  for (const row of db
+    .prepare("SELECT session_id, mtime_ms, size FROM session_meta")
+    .all() as Array<{ session_id: string; mtime_ms: number; size: number }>) {
+    existing.set(row.session_id, { mtime_ms: row.mtime_ms, size: row.size });
+  }
+  const currentIds = new Set(journals.map((journal) => journal.sessionId));
+  const removed: string[] = [];
+  for (const sessionId of existing.keys()) {
+    if (!currentIds.has(sessionId)) removed.push(sessionId);
+  }
+
+  type Changed = { sessionId: string; filePath: string; mtimeMs: number; size: number };
+  const changed: Changed[] = [];
+  const failedIds = new Set<string>();
+  for (const chunk of chunkedList(journals, 32)) {
+    const stats = await Promise.all(
+      chunk.map(async (journal) => {
+        try {
+          const st = await fs.stat(journal.filePath);
+          return { ...journal, mtimeMs: st.mtimeMs, size: st.size };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (let i = 0; i < chunk.length; i += 1) {
+      const stat = stats[i];
+      if (!stat) {
+        failedIds.add(chunk[i]!.sessionId);
+        continue;
+      }
+      const prior = existing.get(stat.sessionId);
+      if (prior && prior.mtime_ms === stat.mtimeMs && prior.size === stat.size) continue;
+      changed.push(stat);
+    }
+  }
+  for (const sessionId of failedIds) {
+    if (existing.has(sessionId)) removed.push(sessionId);
+  }
+
+  type Update = {
+    sessionId: string;
+    mtimeMs: number;
+    size: number;
+    status: string;
+    decisionIds: string[];
+  };
+  const updates: Update[] = [];
+  for (const chunk of chunkedList(changed, 32)) {
+    const parsed = await Promise.all(
+      chunk.map(async (journal): Promise<Update> => {
+        try {
+          const raw = await fs.readFile(journal.filePath, "utf8");
+          const read = parseJournalContent(raw);
+          const ids =
+            read.status === "unavailable"
+              ? []
+              : [
+                  ...new Set(
+                    read.turns.flatMap((turn) => turn.decisionIds ?? []),
+                  ),
+                ];
+          return {
+            sessionId: journal.sessionId,
+            mtimeMs: journal.mtimeMs,
+            size: journal.size,
+            status: read.status,
+            decisionIds: ids,
+          };
+        } catch {
+          return {
+            sessionId: journal.sessionId,
+            mtimeMs: journal.mtimeMs,
+            size: journal.size,
+            status: "unavailable",
+            decisionIds: [],
+          };
+        }
+      }),
+    );
+    updates.push(...parsed);
+  }
+
+  db.exec("BEGIN;");
+  try {
+    const delMeta = db.prepare("DELETE FROM session_meta WHERE session_id = ?");
+    const delLinks = db.prepare("DELETE FROM session_decisions WHERE session_id = ?");
+    for (const sessionId of new Set(removed)) {
+      delMeta.run(sessionId);
+      delLinks.run(sessionId);
+    }
+    const upsertMeta = db.prepare(
+      "INSERT INTO session_meta(session_id, mtime_ms, size, status) VALUES(?, ?, ?, ?) " +
+        "ON CONFLICT(session_id) DO UPDATE SET mtime_ms = excluded.mtime_ms, " +
+        "size = excluded.size, status = excluded.status",
+    );
+    const insertLink = db.prepare(
+      "INSERT OR IGNORE INTO session_decisions(session_id, decision_id) VALUES(?, ?)",
+    );
+    for (const update of updates) {
+      delLinks.run(update.sessionId);
+      upsertMeta.run(update.sessionId, update.mtimeMs, update.size, update.status);
+      for (const id of update.decisionIds) insertLink.run(update.sessionId, id);
+    }
+    db.exec("COMMIT;");
+  } catch (e) {
+    db.exec("ROLLBACK;");
+    throw e;
+  }
+}
+
+/** Drop one session's indexed rows after its journal is archived. */
+async function dropSessionIndex(root: string, sessionId: string): Promise<void> {
+  try {
+    const db = await openVaultCache(root);
+    if (!db) return;
+    db.prepare("DELETE FROM session_decisions WHERE session_id = ?").run(sessionId);
+    db.prepare("DELETE FROM session_meta WHERE session_id = ?").run(sessionId);
+  } catch {
+    // Derived index only; reconcile notices the missing file.
+  }
+}
+
+function queryPendingDecisionsBySession(
+  db: import("node:sqlite").DatabaseSync,
+  pendingIds: string[],
+  pending: ReadonlySet<string>,
+): PendingDecisionsBySession {
+  const bySessionId = new Map<string, Set<string>>();
+  for (const chunk of chunkedList(pendingIds, 500)) {
+    if (chunk.length === 0) continue;
+    const placeholders = chunk.map(() => "?").join(",");
+    const rows = db
+      .prepare(
+        `SELECT session_id, decision_id FROM session_decisions WHERE decision_id IN (${placeholders})`,
+      )
+      .all(...chunk) as Array<{ session_id: string; decision_id: string }>;
+    for (const row of rows) {
+      if (!pending.has(row.decision_id)) continue;
+      let set = bySessionId.get(row.session_id);
+      if (!set) {
+        set = new Set();
+        bySessionId.set(row.session_id, set);
+      }
+      set.add(row.decision_id);
+    }
+  }
+  const bySession: Record<string, string[]> = {};
+  const counts: Record<string, number> = {};
+  for (const sessionId of [...bySessionId.keys()].sort()) {
+    const ordered = [...bySessionId.get(sessionId)!].sort();
+    if (ordered.length === 0) continue;
+    bySession[sessionId] = ordered;
+    counts[sessionId] = ordered.length;
+  }
+  return { pendingIds, bySession, counts };
+}
+
+/**
  * Pending Decisions referenced by each chat's session journal.
  *
  * The session journal is the record of what a chat did — including the
@@ -741,16 +1007,29 @@ export async function pendingDecisionsBySession(
   if (options?.pendingIds) {
     pendingList = [...new Set(options.pendingIds)];
   } else {
-    const listed = await listDecisions(root);
-    if (!listed.ok) return listed;
-    pendingList = listed.value
-      .filter((decision) => decision.status === "pending")
-      .map((decision) => decision.id);
+    const summary = await listDecisionSummary(root);
+    if (!summary.ok) return summary;
+    pendingList = summary.value.pendingIds;
   }
   const pending = new Set(pendingList);
   const pendingIds = [...pending].sort();
   const empty: PendingDecisionsBySession = { pendingIds, bySession: {}, counts: {} };
   if (pending.size === 0) return { ok: true, value: empty };
+
+  let db: import("node:sqlite").DatabaseSync | null = null;
+  try {
+    db = await openVaultCache(root);
+    if (db) {
+      if (shouldReconcileCache(root, "sessions")) {
+        await reconcileSessions(root, db);
+        markCacheReconciled(root, "sessions");
+      }
+      return { ok: true, value: queryPendingDecisionsBySession(db, pendingIds, pending) };
+    }
+  } catch {
+    await resetVaultCache(root);
+    db = null;
+  }
 
   let sessionsDir: string;
   try {
@@ -846,6 +1125,7 @@ export async function archiveDamagedJournal(
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
+    await dropSessionIndex(root, sessionId);
     return { ok: true as const, value: { archivedTo } };
   });
 }
