@@ -5,6 +5,10 @@ import { useChatDock } from "@/state/ChatDockProvider";
 import { useNavDock } from "@/state/NavDockProvider";
 import { useVault } from "@/state/VaultProvider";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import {
+  resolveDomainPicker,
+  resolveDomainPickerLocation,
+} from "@/lib/themes/theme-file";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { LayoutsMenu } from "./LayoutsMenu";
 import { ThemeQuickMenu } from "./ThemeQuickMenu";
@@ -46,6 +50,31 @@ export function WindowTitleBar() {
 
   const chrome = window.lifequest?.windowChrome;
   const showTrailing = chatPresent || (fallbackControls && Boolean(chrome));
+  const lensRecipe = resolveDomainPicker(themeChrome.domainPicker);
+  const lensLocation = resolveDomainPickerLocation(themeChrome.domainPicker);
+  const isTopLocation =
+    lensLocation === "top-left" ||
+    lensLocation === "top-center" ||
+    lensLocation === "top-right";
+  // Vertical stacks and bottom locations anchor inside the page (AppShell);
+  // top locations for horizontal strips and dropdowns ride in the title bar.
+  const showTitlebarLens =
+    chatPresent &&
+    themeChrome.domainSwitcher.place === "titlebar-center" &&
+    isTopLocation &&
+    lensRecipe.arrangement !== "stack";
+  const lensClass =
+    lensLocation === "top-left"
+      ? "window-titlebar__lens window-titlebar__lens--leading"
+      : lensLocation === "top-right"
+        ? "window-titlebar__lens window-titlebar__lens--trailing"
+        : "window-titlebar__lens";
+  const lensAlign =
+    lensLocation === "top-left"
+      ? "start"
+      : lensLocation === "top-right"
+        ? "end"
+        : "center";
 
   return (
     <header
@@ -54,18 +83,17 @@ export function WindowTitleBar() {
       data-nav-place={themeChrome.navRail.place}
     >
       {/*
-        The domain lens, raised into the window's strip. It is not a control
-        floating in the chrome: it is painted on the page canvas and reaches the
-        sheet's own top edge, with the page flaring into the strip at its bottom
-        corners, so the operator reads one tab of the page rather than a second
-        band above it. Only a mounted shell has a workspace to lens — the welcome
-        and companion screens get the empty strip.
+        The domain lens, raised into the window's strip when positioned along
+        the top edge (left, center, or right). Vertical stacks and bottom
+        locations mount inside the page pane instead (see AppShell).
       */}
-      {chatPresent && themeChrome.domainSwitcher.place === "titlebar-center" ? (
+      {showTitlebarLens ? (
         <div
-          className="window-titlebar__lens"
+          className={lensClass}
           data-chrome-slot="domain"
           data-chrome-place="titlebar-center"
+          data-lens-align={lensAlign}
+          data-lens-location={lensLocation}
         >
           <DomainSwitcher />
         </div>

@@ -18,6 +18,7 @@ import {
   resolveChrome,
   type AgentPickerChoice,
   type DomainPickerChoice,
+  type DomainPickerPatch,
   type ThemeChrome,
   type ThemeChromeOverride,
   type ThemeFile,
@@ -67,7 +68,7 @@ export function withChromePatch(
       chrome.domainPicker = layerDomainPicker(
         (chrome.domainPicker as DomainPickerChoice | undefined) ??
           resolved.domainPicker,
-        values as Partial<DomainPickerChoice>,
+        values as DomainPickerPatch,
       );
       continue;
     }

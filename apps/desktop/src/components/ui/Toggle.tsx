@@ -25,6 +25,7 @@ export function Toggle({
   caption,
   disabled = false,
   className = "",
+  testId,
 }: {
   /** Whether the setting is on right now — the thumb's position. */
   checked: boolean;
@@ -35,6 +36,7 @@ export function Toggle({
   caption?: string;
   disabled?: boolean;
   className?: string;
+  testId?: string;
 }) {
   return (
     <button
@@ -47,6 +49,7 @@ export function Toggle({
         .filter(Boolean)
         .join(" ")}
       data-state={checked ? "on" : "off"}
+      data-testid={testId}
       disabled={disabled}
       onClick={() => {
         if (disabled) return;
