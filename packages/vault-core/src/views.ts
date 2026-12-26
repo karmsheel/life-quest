@@ -1,11 +1,20 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { mondayOnOrBefore, todayLocalIso } from "./map/dates.ts";
 import { isoWeekOf } from "./period.ts";
-import { getDatabase, openDomainSqliteReadOnly, rowDisplayLabel, readRegistry } from "./domain-databases.ts";
+import {
+  domainSqliteDataVersion,
+  domainSqliteVersion,
+  getDatabase,
+  openDomainSqliteReadOnly,
+  readRegistry,
+  readRegistryWithStamp,
+  rowDisplayLabel,
+} from "./domain-databases.ts";
 import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import {
   FINANCE_DB_IDS,
@@ -109,6 +118,13 @@ export const MAX_LIST_COLUMNS = 6;
 export const MAX_VIEW_SERIES = 6;
 /** The palettes a card may name; `VIEW_PALETTES` in types.ts is the one list. */
 export const VIEW_PALETTE_NAMES = ["accent", "warm", "cool", "mono"] as const;
+
+/** Column ids safe to inline in a JSON-path SQL literal (no bind needed). */
+const SAFE_SQL_COLUMN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Bounded result memo: unchanged dashboard cards repaint without re-querying. */
+const VIEW_RESULT_CACHE_MAX = 128;
+const viewResultCache = new Map<string, ComposedViewRunResult>();
 
 /** The ways an object can be drawn, split by what its dataset is. */
 export const ROW_PRESENTATIONS: readonly ViewPresentation[] = ["list", "table"];
@@ -1189,16 +1205,43 @@ export function buildReadSql(
   windowStart: string | null,
   windowEnd: string | null,
 ): { sql: string; params: SqlBindable[] } {
+  const { where, params } = buildReadWhere(spec, timeColId, windowStart, windowEnd);
+  return {
+    // Deterministic order, the listRows rule; the `last` measure depends on it.
+    sql: "SELECT id, cells FROM rows WHERE " + where + " ORDER BY created_at ASC, id ASC",
+    params,
+  };
+}
+
+/**
+ * The shared WHERE clause for a view query, used by both the row reader and the
+ * single-pass analytics reader so a filter or window can never mean two things.
+ *
+ * A column id matching the safe identifier grammar is inlined as a JSON-path
+ * literal so SQLite can match the expression indexes declared for it; an
+ * unusual id still rides as a bound parameter.
+ */
+export function buildReadWhere(
+  spec: Pick<ViewQuerySpec, "databaseId" | "filters">,
+  timeColId: string | null,
+  windowStart: string | null,
+  windowEnd: string | null,
+): { where: string; params: SqlBindable[] } {
   const conds: string[] = ["database_id = ?"];
   const params: SqlBindable[] = [spec.databaseId];
+  const pathExpr = (columnId: string): string => {
+    if (SAFE_SQL_COLUMN_ID.test(columnId)) return `'$.${columnId}'`;
+    params.push(`$.${columnId}`);
+    return "?";
+  };
 
   const opSql: Record<string, string> = {
-    eq: "json_extract(cells, ?) = ?",
-    neq: "json_extract(cells, ?) != ?",
-    gt: "CAST(json_extract(cells, ?) AS REAL) > ?",
-    gte: "CAST(json_extract(cells, ?) AS REAL) >= ?",
-    lt: "CAST(json_extract(cells, ?) AS REAL) < ?",
-    lte: "CAST(json_extract(cells, ?) AS REAL) <= ?",
+    eq: "json_extract(cells, PATH) = ?",
+    neq: "json_extract(cells, PATH) != ?",
+    gt: "CAST(json_extract(cells, PATH) AS REAL) > ?",
+    gte: "CAST(json_extract(cells, PATH) AS REAL) >= ?",
+    lt: "CAST(json_extract(cells, PATH) AS REAL) < ?",
+    lte: "CAST(json_extract(cells, PATH) AS REAL) <= ?",
   };
   for (const f of spec.filters) {
     if (f.op === "is-set" || f.op === "is-not-set") {
@@ -1207,42 +1250,45 @@ export function buildReadSql(
       // (json_extract returns SQL NULL for a missing key). Both the value and
       // the empty-string cell are what a transfer leg looks like, which is why
       // the complement is written as two clauses rather than `IS NULL`.
-      const path = `$.${f.columnId}`;
-      conds.push(
-        f.op === "is-set"
-          ? "(json_extract(cells, ?) IS NOT NULL AND json_extract(cells, ?) != '')"
-          : "(json_extract(cells, ?) IS NULL OR json_extract(cells, ?) = '')",
-      );
-      params.push(path, path);
+      if (f.op === "is-set") {
+        const p1 = pathExpr(f.columnId);
+        const p2 = pathExpr(f.columnId);
+        conds.push(
+          `(json_extract(cells, ${p1}) IS NOT NULL AND json_extract(cells, ${p2}) != '')`,
+        );
+      } else {
+        const p1 = pathExpr(f.columnId);
+        const p2 = pathExpr(f.columnId);
+        conds.push(
+          `(json_extract(cells, ${p1}) IS NULL OR json_extract(cells, ${p2}) = '')`,
+        );
+      }
     } else if (f.op === "in") {
+      const p = pathExpr(f.columnId);
       const placeholders = (f.value as unknown[]).map(() => "?").join(",");
-      conds.push(`json_extract(cells, ?) IN (${placeholders})`);
-      params.push(`$.${f.columnId}`, ...(f.value as unknown[]).map(toSqlBindable));
+      conds.push(`json_extract(cells, ${p}) IN (${placeholders})`);
+      params.push(...(f.value as unknown[]).map(toSqlBindable));
     } else {
       // Comparisons CAST to REAL so a number filter compares number-wise even
       // though json_extract may return text; eq/neq keep JSON's own type rules.
-      conds.push(opSql[f.op]!);
-      params.push(`$.${f.columnId}`, toSqlBindable(f.value));
+      const p = pathExpr(f.columnId);
+      const op = opSql[f.op]!.replace("PATH", p);
+      conds.push(op);
+      params.push(toSqlBindable(f.value));
     }
   }
 
   if (timeColId && windowStart) {
-    conds.push("json_extract(cells, ?) >= ?");
-    params.push(`$.${timeColId}`, windowStart);
+    const p = pathExpr(timeColId);
+    conds.push(`json_extract(cells, ${p}) >= ?`);
+    params.push(windowStart);
   }
   if (timeColId && windowEnd) {
-    conds.push("json_extract(cells, ?) <= ?");
-    params.push(`$.${timeColId}`, windowEnd);
+    const p = pathExpr(timeColId);
+    conds.push(`json_extract(cells, ${p}) <= ?`);
+    params.push(windowEnd);
   }
-
-  // Deterministic order, the listRows rule; the `last` measure depends on it.
-  return {
-    sql:
-      "SELECT id, cells FROM rows WHERE " +
-      conds.join(" AND ") +
-      " ORDER BY created_at ASC, id ASC",
-    params,
-  };
+  return { where: conds.join(" AND "), params };
 }
 
 function parseCells(raw: string): Record<string, unknown> | null {
@@ -1271,87 +1317,130 @@ async function openBookReadOnly(root: string, slug: string): Promise<DatabaseSyn
   return openDomainSqliteReadOnly(root, slug);
 }
 
-/**
- * Relation groupBy: one pass over each relation target builds id -> label for
- * the whole run, instead of a row lookup per group.
- */
-async function buildRelationLabels(
-  root: string,
-  slug: string,
-  db: DatabaseMeta,
-  registry: DomainDatabaseRegistry,
-): Promise<Map<string, string>> {
-  const labels = new Map<string, string>();
-  const targetIds = new Set(
-    db.columns
-      .filter((c) => c.type === "relation" && c.relationDatabaseId)
-      .map((c) => c.relationDatabaseId as string),
-  );
-  if (targetIds.size === 0) return labels;
+type RelationLabelRequests = Map<string, Set<string>>;
 
-  const area = await openLiveDomain(root, slug);
-  if (!area.ok) return labels;
-  const sqlitePath = area.value.paths.sqlite;
-  try {
-    await fs.access(sqlitePath);
-  } catch {
-    return labels;
+/** Record one relation cell value only when its column is actually referenced. */
+function addRelationId(
+  requests: RelationLabelRequests,
+  column: DatabaseColumn | undefined,
+  value: unknown,
+): void {
+  if (!column || column.type !== "relation" || !column.relationDatabaseId) return;
+  if (typeof value !== "string" || !value) return;
+  let ids = requests.get(column.relationDatabaseId);
+  if (!ids) {
+    ids = new Set<string>();
+    requests.set(column.relationDatabaseId, ids);
   }
-  const sqlite = await openBookReadOnly(root, slug);
-  if (!sqlite) return labels;
-  for (const targetId of targetIds) {
+  ids.add(value);
+}
+
+/**
+ * Resolve labels for just the relation ids a block actually references.
+ *
+ * The old reader scanned every row of every relation target table before the
+ * aggregation ran. A card naming one groupBy relation over a ledger now asks
+ * only for that target and only for the distinct ids present, batched through
+ * one `IN (...)` query per 500 ids.
+ */
+function loadRelationLabels(
+  sqlite: DatabaseSync | null,
+  registry: DomainDatabaseRegistry,
+  requests: RelationLabelRequests,
+): Map<string, string> {
+  const labels = new Map<string, string>();
+  if (!sqlite || requests.size === 0) return labels;
+  const CHUNK = 500;
+  for (const [targetId, ids] of requests) {
+    if (ids.size === 0) continue;
     const target = registry.databases.find((d) => d.id === targetId);
     if (!target) continue;
-    const rows = sqlite
-      .prepare(
-        "SELECT id, cells FROM rows WHERE database_id = ? ORDER BY created_at ASC, id ASC",
-      )
-      .all(targetId) as Array<{ id: string; cells: string }>;
-    for (const r of rows) {
-      const cells = parseCells(r.cells);
-      if (!cells) continue;
-      labels.set(`${targetId}::${r.id}`, rowDisplayLabel(target, cells) || r.id);
+    const idList = [...ids];
+    for (let offset = 0; offset < idList.length; offset += CHUNK) {
+      const chunk = idList.slice(offset, offset + CHUNK);
+      const placeholders = chunk.map(() => "?").join(",");
+      let rows: Array<{ id: string; cells: string }>;
+      try {
+        rows = sqlite
+          .prepare(
+            `SELECT id, cells FROM rows WHERE database_id = ? AND id IN (${placeholders})`,
+          )
+          .all(targetId, ...chunk) as Array<{ id: string; cells: string }>;
+      } catch {
+        continue;
+      }
+      for (const r of rows) {
+        const cells = parseCells(r.cells);
+        if (!cells) continue;
+        labels.set(`${targetId}::${r.id}`, rowDisplayLabel(target, cells) || r.id);
+      }
     }
   }
   return labels;
 }
 
-/** Map each referenced account row id to its `currency` cell, in one read. */
-async function readAccountCurrenciesMap(
-  root: string,
-  slug: string,
+/** Map each referenced account row id to its `currency` cell, in batched reads. */
+function readAccountCurrenciesMap(
+  sqlite: DatabaseSync | null,
   registry: DomainDatabaseRegistry,
   accountsDbId: string | undefined,
   accountRowIds: Set<string>,
-): Promise<Map<string, string>> {
+): Map<string, string> {
   const out = new Map<string, string>();
-  if (!accountsDbId || accountRowIds.size === 0) return out;
+  if (!sqlite || !accountsDbId || accountRowIds.size === 0) return out;
   const accountsDb = registry.databases.find((d) => d.id === accountsDbId);
   if (!accountsDb) return out;
   const currencyColId = accountsDb.columns.find((c) => c.name === "currency")?.id;
   if (!currencyColId) return out;
-
-  const area = await openLiveDomain(root, slug);
-  if (!area.ok) return out;
-  const sqlitePath = area.value.paths.sqlite;
-  try {
-    await fs.access(sqlitePath);
-  } catch {
-    return out;
-  }
-  const sqlite = await openBookReadOnly(root, slug);
-  if (!sqlite) return out;
-  for (const acctId of accountRowIds) {
-    const r = sqlite
-      .prepare("SELECT cells FROM rows WHERE database_id = ? AND id = ?")
-      .get(accountsDbId, acctId) as { cells: string } | undefined;
-    if (!r) continue;
-    const cells = parseCells(r.cells);
-    const cur = cells ? cells[currencyColId] : undefined;
-    if (typeof cur === "string" && cur) out.set(acctId, cur);
+  const CHUNK = 500;
+  const idList = [...accountRowIds];
+  for (let offset = 0; offset < idList.length; offset += CHUNK) {
+    const chunk = idList.slice(offset, offset + CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    let rows: Array<{ id: string; cells: string }>;
+    try {
+      rows = sqlite
+        .prepare(
+          `SELECT id, cells FROM rows WHERE database_id = ? AND id IN (${placeholders})`,
+        )
+        .all(accountsDbId, ...chunk) as Array<{ id: string; cells: string }>;
+    } catch {
+      continue;
+    }
+    for (const r of rows) {
+      const cells = parseCells(r.cells);
+      const cur = cells ? cells[currencyColId] : undefined;
+      if (typeof cur === "string" && cur) out.set(r.id, cur);
+    }
   }
   return out;
 }
+
+/** Rebuild the JS value json_extract lost the JSON type of (true vs 1). */
+function sqlCellValue(type: unknown, value: unknown): unknown {
+  if (type === "true") return true;
+  if (type === "false") return false;
+  if (type === "null" || type == null) return value ?? null;
+  if (type === "array" || type === "object") {
+    if (typeof value === "string") {
+      try {
+        return JSON.parse(value);
+      } catch {
+        return value;
+      }
+    }
+    return value;
+  }
+  return value;
+}
+
+type ViewSeriesBucket = { value: number; count: number };
+type ViewGroupBucket = {
+  label: string;
+  value: number;
+  count: number;
+  series: Map<string, ViewSeriesBucket>;
+};
 
 /**
  * Run one saved or proposed view. Reads only; writes nothing and logs nothing,
@@ -1368,51 +1457,53 @@ export async function runViewBlocks(
   now: Date = new Date(),
 ): Promise<Result<ComposedViewRunResult>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const dbRes = await getDatabase(root, slug, spec.databaseId);
-    if (!dbRes.ok) return dbRes;
-    const rootDb = dbRes.value;
+    const { registry, stamp: registryStamp } = await readRegistryWithStamp(
+      area.value.paths.registry,
+    );
+    const rootDb = registry.databases.find((d) => d.id === spec.databaseId);
+    if (!rootDb) {
+      return { ok: false, error: `Database not found: ${spec.databaseId}` };
+    }
+    const today = todayLocalIso(now);
+    const memoKey =
+      `${path.resolve(root)}\u0000${slug}\u0000${today}\u0000` +
+      `${domainSqliteVersion(root, slug)}\u0000${domainSqliteDataVersion(root, slug)}\u0000` +
+      `${registryStamp}\u0000${JSON.stringify(spec)}`;
+    const cachedResult = viewResultCache.get(memoKey);
+    if (cachedResult) {
+      viewResultCache.delete(memoKey);
+      viewResultCache.set(memoKey, cachedResult);
+      return { ok: true, value: structuredClone(cachedResult) };
+    }
 
     const blocks = resolveViewBlocks(spec);
     /**
-     * Every database this card names, read once. A card with objects side by
-     * side can now hold a transactions table and an accounts count; the cache is
-     * what keeps that from becoming one registry read per panel.
+     * Every database this card names, read once from the registry object that
+     * was already read — never one `getDatabase` + registry read per panel.
      */
     const databases = new Map<string, DatabaseMeta>([[rootDb.id, rootDb]]);
-    const databaseFor = async (id: string): Promise<Result<DatabaseMeta>> => {
+    const databaseFor = (id: string): Result<DatabaseMeta> => {
       const cached = databases.get(id);
       if (cached) return { ok: true, value: cached };
-      const read = await getDatabase(root, slug, id);
-      if (read.ok) databases.set(id, read.value);
-      return read;
-    };
-
-    const area = await openLiveDomain(root, slug);
-    if (!area.ok) return area;
-    const registry = await readRegistry(area.value.paths.registry);
-    const sqlitePath = area.value.paths.sqlite;
-    const labelCache = new Map<string, Map<string, string>>();
-    const labelsFor = async (db: DatabaseMeta): Promise<Map<string, string>> => {
-      const cached = labelCache.get(db.id);
-      if (cached) return cached;
-      const labels = await buildRelationLabels(root, slug, db, registry);
-      labelCache.set(db.id, labels);
-      return labels;
+      const found = registry.databases.find((d) => d.id === id);
+      if (!found) return { ok: false, error: `Database not found: ${id}` };
+      databases.set(id, found);
+      return { ok: true, value: found };
     };
 
     /** Objects already validated and run, by id; `from` can only name one of these. */
     const priorRow = new Map<string, boolean>();
     const priorResults = new Map<string, ViewRunResult>();
-    const today = todayLocalIso(now);
 
     // Validate every block against ITS database before reading anything, so a
     // card with one bad panel writes nothing and reads nothing.
     for (const block of blocks) {
       const wants = block.databaseId ?? rootDb.id;
-      const blockDbRes = await databaseFor(wants);
+      const blockDbRes = databaseFor(wants);
       if (!blockDbRes.ok) {
         return {
           ok: false,
@@ -1466,12 +1557,16 @@ export async function runViewBlocks(
           }
           result = { ok: true, value: derivedResult(block, source) };
         } else {
-          const blockDbRes = await databaseFor(block.databaseId ?? rootDb.id);
+          const blockDbRes = databaseFor(block.databaseId ?? rootDb.id);
           if (!blockDbRes.ok) return blockDbRes;
           const blockDb = blockDbRes.value;
           result = await runBlock(
-            root, slug, blockDb, registry, sqlitePath, await labelsFor(blockDb),
-            { ...block, databaseId: blockDb.id }, today,
+            root,
+            slug,
+            blockDb,
+            registry,
+            { ...block, databaseId: blockDb.id },
+            today,
           );
         }
       } catch (e) {
@@ -1497,7 +1592,13 @@ export async function runViewBlocks(
       }
     }
 
-    return { ok: true, value: { title: spec.title, blocks: results, warnings } };
+    const value: ComposedViewRunResult = { title: spec.title, blocks: results, warnings };
+    if (viewResultCache.size >= VIEW_RESULT_CACHE_MAX) {
+      const oldest = viewResultCache.keys().next().value;
+      if (oldest !== undefined) viewResultCache.delete(oldest);
+    }
+    viewResultCache.set(memoKey, structuredClone(value));
+    return { ok: true, value };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -1599,8 +1700,6 @@ async function runBlock(
   slug: string,
   db: DatabaseMeta,
   registry: DomainDatabaseRegistry,
-  sqlitePath: string,
-  relationLabels: Map<string, string>,
   spec: ViewBlockSpec & ViewQuerySpec,
   today: string,
 ): Promise<Result<ViewRunResult>> {
@@ -1622,31 +1721,15 @@ async function runBlock(
   /** A `count` of rows, taken either way: by the measure or by the average of one. */
   const countsRows = spec.measure === "count" || (spec.measure === "avg-per" && spec.measureColumnId == null);
 
-  let rawRows: Array<{ id: string; cells: string }> = [];
-  let sqliteMissing = false;
-  try {
-    await fs.access(sqlitePath);
-  } catch {
-    sqliteMissing = true;
-  }
-  if (sqliteMissing) {
-    warnings.push("No database for this domain yet.");
-  } else {
-    const { sql, params } = buildReadSql(spec, timeColId, start, end);
-    const sqlite = await openBookReadOnly(root, slug);
-    if (!sqlite) {
-      warnings.push("No database for this domain yet.");
-    } else {
-      rawRows = sqlite.prepare(sql).all(...params) as Array<{ id: string; cells: string }>;
-    }
-  }
-
   const groupCol = spec.groupBy
-  ? (db.columns.find((c) => c.id === spec.groupBy) as DatabaseColumn | undefined)
-  : undefined;
+    ? (db.columns.find((c) => c.id === spec.groupBy) as DatabaseColumn | undefined)
+    : undefined;
   const measureCol = spec.measureColumnId
-  ? (db.columns.find((c) => c.id === spec.measureColumnId) as DatabaseColumn | undefined)
-  : undefined;
+    ? (db.columns.find((c) => c.id === spec.measureColumnId) as DatabaseColumn | undefined)
+    : undefined;
+  const seriesCol = spec.seriesBy
+    ? (db.columns.find((c) => c.id === spec.seriesBy) as DatabaseColumn | undefined)
+    : undefined;
 
   // Finance amount path: resolve account currencies once, before the
   // aggregation loop, so the loop stays a single pass.
@@ -1660,27 +1743,23 @@ async function runBlock(
   const drawsAmount =
     isRow ? amountColumnId !== "" && spec.columns.includes(amountColumnId) : measureCol?.name === "amount";
   const isFinanceAmount =
-  slug === "financial" &&
-  spec.databaseId === FINANCE_DB_IDS.transactions &&
-  drawsAmount;
+    slug === "financial" &&
+    spec.databaseId === FINANCE_DB_IDS.transactions &&
+    drawsAmount;
   const accountColId = isFinanceAmount
-  ? (db.columns.find((c) => c.name === "account")?.id ?? "")
-  : "";
+    ? (db.columns.find((c) => c.name === "account")?.id ?? "")
+    : "";
   const accountsDbId = isFinanceAmount
-  ? (db.columns.find((c) => c.id === accountColId)?.relationDatabaseId as string | undefined)
-  : undefined;
-  const accountRowIds = new Set<string>();
-  if (isFinanceAmount && accountColId) {
-    for (const raw of rawRows) {
-      const cells = parseCells(raw.cells);
-      const v = cells ? cells[accountColId] : undefined;
-      if (typeof v === "string" && v) accountRowIds.add(v);
-    }
-  }
-  const accountCurrency = isFinanceAmount
-  ? await readAccountCurrenciesMap(root, slug, registry, accountsDbId, accountRowIds)
-  : new Map<string, string>();
+    ? (db.columns.find((c) => c.id === accountColId)?.relationDatabaseId as string | undefined)
+    : undefined;
   const usdZarRate = registry.finance?.usdZarRate ?? null;
+
+  // The pooled read-only handle already answers null for a missing book; no
+  // separate fs.access syscall per block.
+  const sqlite = await openBookReadOnly(root, slug);
+  if (!sqlite) {
+    warnings.push("No database for this domain yet.");
+  }
   if (isFinanceAmount && usdZarRate == null) {
     warnings.push("usdZarRate is unset; USD amounts cannot convert to ZAR.");
   }
@@ -1690,129 +1769,295 @@ async function runBlock(
   // and only the fold differs. The rows it prints are therefore the same rows a
   // table over the same window would have counted.
   if (isRow) {
+    let rawRows: Array<{ id: string; cells: string }> = [];
+    if (sqlite) {
+      const { sql, params } = buildReadSql(spec, timeColId, start, end);
+      rawRows = sqlite.prepare(sql).all(...params) as Array<{ id: string; cells: string }>;
+    }
+    const parsedRows: Array<Record<string, unknown>> = [];
+    const relationRequests: RelationLabelRequests = new Map();
+    const accountRowIds = new Set<string>();
+    const listedColumns = spec.columns
+      .map((id) => db.columns.find((c) => c.id === id))
+      .filter((c): c is DatabaseColumn => Boolean(c));
+    for (const raw of rawRows) {
+      const cells = parseCells(raw.cells);
+      if (!cells) continue;
+      parsedRows.push(cells);
+      if (isFinanceAmount && accountColId) {
+        const v = cells[accountColId];
+        if (typeof v === "string" && v) accountRowIds.add(v);
+      }
+      for (const column of listedColumns) {
+        if (column.type === "relation") addRelationId(relationRequests, column, cells[column.id]);
+      }
+    }
+    const accountCurrency = isFinanceAmount
+      ? readAccountCurrenciesMap(sqlite, registry, accountsDbId, accountRowIds)
+      : new Map<string, string>();
+    const relationLabels = loadRelationLabels(sqlite, registry, relationRequests);
     return {
       ok: true,
       value: listResult(
-        rawRows, db, spec, relationLabels, accountColId, amountColumnId,
+        parsedRows, db, spec, relationLabels, accountColId, amountColumnId,
         accountCurrency, usdZarRate, isFinanceAmount, warnings,
       ),
     };
   }
 
-  // Aggregate in TS: every rule the design pins as a warning lives here, one
-  // loop, no silent bucket. Conversion happens per row at aggregation time,
-  // so a group sum is already in home currency when conversion applies.
+  // Aggregate in TS (or push the fold into SQL): every rule the design pins as
+  // a warning lives in one place. Conversion happens per account group at
+  // aggregation time, so a group sum is already in home currency when
+  // conversion applies.
   //
   // A group carries its per-series split when `seriesBy` names a category
   // column. `value` stays the per-label TOTAL across every series, so the
   // dataset has one number per label whatever the drawing does with the split:
   // a metric folds the totals, a table can print a column per series, and a
   // chart draws one line or bar cluster per series.
-  type SeriesBucket = { value: number; count: number };
-  type GroupBucket = {
-    label: string;
-    value: number;
-    count: number;
-    series: Map<string, SeriesBucket>;
-  };
-  const groups = new Map<string, GroupBucket>();
+  const groups = new Map<string, ViewGroupBucket>();
   let undatedCount = 0;
   const seenCurrencies = new Set<string>();
-  const seriesCol = spec.seriesBy
-    ? (db.columns.find((c) => c.id === spec.seriesBy) as DatabaseColumn | undefined)
-    : undefined;
+  let relationLabels = new Map<string, string>();
 
-  /** A column cell as the label a reader sees: relation ids resolved, dates bucketless. */
-  const cellLabel = (column: DatabaseColumn, cells: Record<string, unknown>): string => {
-    const raw = cells[column.id];
-    if (column.type === "relation") {
-      const rid = typeof raw === "string" && raw ? raw : null;
-      return rid ? (relationLabels.get(`${column.relationDatabaseId}::${rid}`) ?? rid) : "(none)";
+  /** A group label plus whether the raw date failed to parse. */
+  const groupLabelFor = (value: unknown): { label: string; undated: boolean } => {
+    if (!groupCol) return { label: "value", undated: false };
+    if (groupCol.type === "relation") {
+      const rid = typeof value === "string" && value ? value : null;
+      return {
+        label: rid
+          ? (relationLabels.get(`${groupCol.relationDatabaseId}::${rid}`) ?? rid)
+          : "(none)",
+        undated: false,
+      };
     }
-    return labelForValue(raw);
+    if (groupCol.type === "date") {
+      if (!isDateString(value)) {
+        // An unparseable date is a visible group plus a counted warning,
+        // never a silent extra bucket.
+        return { label: "Undated", undated: true };
+      }
+      if (spec.timeBucket === "month") return { label: value.slice(0, 7), undated: false };
+      if (spec.timeBucket === "week") return { label: isoWeekLabel(value), undated: false };
+      return { label: value, undated: false };
+    }
+    return { label: labelForValue(value), undated: false };
   };
 
-  for (const raw of rawRows) {
-    const cells = parseCells(raw.cells);
-    if (!cells) continue;
-
-    let value: number | null = null;
-    let rowCurrency: string | null = null;
-    if (countsRows) {
-      value = 1;
-    } else if (isFinanceAmount && accountColId) {
-      const resolved = financeAmount(cells, measureCol!.id, accountColId, accountCurrency, usdZarRate);
-      if (resolved.value === null) continue;
-      value = resolved.value;
-      rowCurrency = resolved.currency;
-      if (rowCurrency) seenCurrencies.add(rowCurrency);
-    } else {
-      const mv = cells[measureCol!.id];
-      if (typeof mv !== "number" || !Number.isFinite(mv)) continue;
-      value = mv;
-    }
-
-    let label: string;
-    if (!groupCol) {
-      label = "value";
-    } else {
-      const gval = cells[groupCol.id];
-      if (groupCol.type === "relation") {
-        const rid = typeof gval === "string" && gval ? gval : null;
-        label = rid
-        ? (relationLabels.get(`${groupCol.relationDatabaseId}::${rid}`) ?? rid)
+  /** A column cell as the label a reader sees: relation ids resolved. */
+  const seriesLabelFor = (column: DatabaseColumn, value: unknown): string => {
+    if (column.type === "relation") {
+      const rid = typeof value === "string" && value ? value : null;
+      return rid
+        ? (relationLabels.get(`${column.relationDatabaseId}::${rid}`) ?? rid)
         : "(none)";
-      } else if (groupCol.type === "date") {
-        if (!isDateString(gval)) {
-          // An unparseable date is a visible group plus a counted warning,
-          // never a silent extra bucket.
-          undatedCount += 1;
-          label = "Undated";
-        } else if (spec.timeBucket === "month") {
-          label = gval.slice(0, 7);
-        } else if (spec.timeBucket === "week") {
-          label = isoWeekLabel(gval);
-        } else {
-          label = gval;
-        }
-      } else {
-        label = labelForValue(gval);
-      }
     }
+    return labelForValue(value);
+  };
 
-    const seriesKey = seriesCol ? cellLabel(seriesCol, cells) : "";
+  const bucketFor = (
+    label: string,
+    seriesKey: string | null,
+  ): { bucket: ViewGroupBucket; seriesBucket: ViewSeriesBucket | undefined } => {
     let bucket = groups.get(label);
     if (!bucket) {
       bucket = { label, value: 0, count: 0, series: new Map() };
       groups.set(label, bucket);
     }
-    let seriesBucket = seriesCol ? bucket.series.get(seriesKey) : undefined;
-    if (seriesCol && !seriesBucket) {
+    if (!seriesCol) return { bucket, seriesBucket: undefined };
+    const key = seriesKey ?? "";
+    let seriesBucket = bucket.series.get(key);
+    if (!seriesBucket) {
       seriesBucket = { value: 0, count: 0 };
-      bucket.series.set(seriesKey, seriesBucket);
+      bucket.series.set(key, seriesBucket);
     }
+    return { bucket, seriesBucket };
+  };
 
-    if (spec.measure === "last") {
-      // rows arrive oldest-first, so plain assignment leaves the newest row.
-      bucket.value = value;
-      bucket.count = 1;
-      if (seriesBucket) {
-        seriesBucket.value = value;
-        seriesBucket.count = 1;
+  const accumulate = (
+    label: string,
+    value: number,
+    count: number,
+    seriesKey: string | null,
+  ): void => {
+    const { bucket, seriesBucket } = bucketFor(label, seriesKey);
+    bucket.value += value;
+    bucket.count += count;
+    if (seriesBucket) {
+      seriesBucket.value += value;
+      seriesBucket.count += count;
+    }
+  };
+
+  const canPushDown =
+    sqlite !== null &&
+    spec.measure !== "last" &&
+    timeColId !== null &&
+    SAFE_SQL_COLUMN_ID.test(timeColId) &&
+    (!groupCol || SAFE_SQL_COLUMN_ID.test(groupCol.id)) &&
+    (!seriesCol || SAFE_SQL_COLUMN_ID.test(seriesCol.id)) &&
+    (countsRows || (measureCol !== undefined && SAFE_SQL_COLUMN_ID.test(measureCol.id))) &&
+    (!(isFinanceAmount && accountColId) || SAFE_SQL_COLUMN_ID.test(accountColId));
+
+  type PushedRow = {
+    gtype?: string | null;
+    gval?: unknown;
+    stype?: string | null;
+    sval?: unknown;
+    aval?: unknown;
+    total?: number | null;
+    n?: number;
+  };
+  let pushed: PushedRow[] | null = null;
+  if (canPushDown && sqlite) {
+    try {
+      const { where, params } = buildReadWhere(spec, timeColId, start, end);
+      const typeExpr = (colId: string) =>
+        `CASE WHEN json_valid(cells) THEN json_type(cells, '$.${colId}') END`;
+      const valExpr = (colId: string) => `json_extract(cells, '$.${colId}')`;
+      const select: string[] = [];
+      const groupBy: string[] = [];
+      if (groupCol) {
+        select.push(`${typeExpr(groupCol.id)} AS gtype`, `${valExpr(groupCol.id)} AS gval`);
+        groupBy.push("gtype", "gval");
       }
-    } else if (spec.measure === "avg") {
-      bucket.value += value;
-      bucket.count += 1;
-      if (seriesBucket) {
-        seriesBucket.value += value;
-        seriesBucket.count += 1;
+      if (seriesCol) {
+        select.push(`${typeExpr(seriesCol.id)} AS stype`, `${valExpr(seriesCol.id)} AS sval`);
+        groupBy.push("stype", "sval");
       }
-    } else {
-      bucket.value += value;
-      bucket.count += 1;
-      if (seriesBucket) {
-        seriesBucket.value += value;
-        seriesBucket.count += 1;
+      if (isFinanceAmount && accountColId) {
+        const acctPath = `'$.${accountColId}'`;
+        select.push(`json_extract(cells, ${acctPath}) AS aval`);
+        groupBy.push("aval");
+      }
+      const conds = [where, "CASE WHEN json_valid(cells) THEN json_type(cells) END = 'object'"];
+      if (countsRows) {
+        select.push("COUNT(*) AS n");
+      } else {
+        conds.push(`${typeExpr(measureCol!.id)} IN ('integer','real')`);
+        select.push(
+          `SUM(CAST(${valExpr(measureCol!.id)} AS REAL)) AS total`,
+          "COUNT(*) AS n",
+        );
+      }
+      let sql = `SELECT ${select.join(", ")} FROM rows WHERE ${conds.join(" AND ")}`;
+      if (groupBy.length > 0) sql += ` GROUP BY ${groupBy.join(", ")}`;
+      pushed = sqlite.prepare(sql).all(...params) as PushedRow[];
+    } catch {
+      pushed = null;
+    }
+  }
+
+  if (pushed !== null) {
+    // SQL folded the rows into one per (group, series, account). Relation ids
+    // and account currencies are resolved only for the values that survived.
+    const relationRequests: RelationLabelRequests = new Map();
+    const accountRowIds = new Set<string>();
+    for (const row of pushed) {
+      if (groupCol) addRelationId(relationRequests, groupCol, sqlCellValue(row.gtype, row.gval));
+      if (seriesCol) addRelationId(relationRequests, seriesCol, sqlCellValue(row.stype, row.sval));
+      if (
+        isFinanceAmount &&
+        accountColId &&
+        typeof row.aval === "string" &&
+        row.aval
+      ) {
+        accountRowIds.add(row.aval);
+      }
+    }
+    const accountCurrency = isFinanceAmount
+      ? readAccountCurrenciesMap(sqlite, registry, accountsDbId, accountRowIds)
+      : new Map<string, string>();
+    relationLabels = loadRelationLabels(sqlite, registry, relationRequests);
+    for (const row of pushed) {
+      const count = Number(row.n ?? 0);
+      if (!(count > 0)) continue;
+      const gres = groupLabelFor(groupCol ? sqlCellValue(row.gtype, row.gval) : undefined);
+      if (gres.undated) undatedCount += count;
+      let contribution: number;
+      if (countsRows) {
+        contribution = count;
+      } else {
+        const total = Number(row.total ?? 0);
+        if (isFinanceAmount && accountColId) {
+          const acctId = typeof row.aval === "string" ? row.aval : null;
+          const rowCurrency = acctId !== null ? (accountCurrency.get(acctId) ?? null) : null;
+          if (rowCurrency === "USD" && usdZarRate != null) {
+            contribution = total * usdZarRate;
+            seenCurrencies.add("ZAR");
+          } else {
+            contribution = total;
+            if (rowCurrency) seenCurrencies.add(rowCurrency);
+          }
+        } else {
+          contribution = total;
+        }
+      }
+      const seriesKey = seriesCol
+        ? seriesLabelFor(seriesCol, sqlCellValue(row.stype, row.sval))
+        : null;
+      accumulate(gres.label, contribution, count, seriesKey);
+    }
+  } else {
+    let rawRows: Array<{ id: string; cells: string }> = [];
+    if (sqlite) {
+      const { sql, params } = buildReadSql(spec, timeColId, start, end);
+      rawRows = sqlite.prepare(sql).all(...params) as Array<{ id: string; cells: string }>;
+    }
+    const parsedRows: Array<Record<string, unknown>> = [];
+    for (const raw of rawRows) {
+      const cells = parseCells(raw.cells);
+      if (cells) parsedRows.push(cells);
+    }
+    const relationRequests: RelationLabelRequests = new Map();
+    const accountRowIds = new Set<string>();
+    if (groupCol || seriesCol || (isFinanceAmount && accountColId)) {
+      for (const cells of parsedRows) {
+        if (groupCol) addRelationId(relationRequests, groupCol, cells[groupCol.id]);
+        if (seriesCol) addRelationId(relationRequests, seriesCol, cells[seriesCol.id]);
+        if (isFinanceAmount && accountColId) {
+          const v = cells[accountColId];
+          if (typeof v === "string" && v) accountRowIds.add(v);
+        }
+      }
+    }
+    const accountCurrency = isFinanceAmount
+      ? readAccountCurrenciesMap(sqlite, registry, accountsDbId, accountRowIds)
+      : new Map<string, string>();
+    relationLabels = loadRelationLabels(sqlite, registry, relationRequests);
+
+    for (const cells of parsedRows) {
+      let value: number | null = null;
+      let rowCurrency: string | null = null;
+      if (countsRows) {
+        value = 1;
+      } else if (isFinanceAmount && accountColId) {
+        const resolved = financeAmount(cells, measureCol!.id, accountColId, accountCurrency, usdZarRate);
+        if (resolved.value === null) continue;
+        value = resolved.value;
+        rowCurrency = resolved.currency;
+        if (rowCurrency) seenCurrencies.add(rowCurrency);
+      } else {
+        const mv = cells[measureCol!.id];
+        if (typeof mv !== "number" || !Number.isFinite(mv)) continue;
+        value = mv;
+      }
+
+      const gres = groupLabelFor(groupCol ? cells[groupCol.id] : undefined);
+      if (gres.undated) undatedCount += 1;
+      const seriesKey = seriesCol ? seriesLabelFor(seriesCol, cells[seriesCol.id]) : null;
+      if (spec.measure === "last") {
+        // rows arrive oldest-first, so plain assignment leaves the newest row.
+        const { bucket, seriesBucket } = bucketFor(gres.label, seriesKey);
+        bucket.value = value;
+        bucket.count = 1;
+        if (seriesBucket) {
+          seriesBucket.value = value;
+          seriesBucket.count = 1;
+        }
+      } else {
+        accumulate(gres.label, value, 1, seriesKey);
       }
     }
   }
@@ -2042,7 +2287,7 @@ function financeAmount(
  * rather than dropped, because a listing's job is to show the rows as they are.
  */
 function listResult(
-  rawRows: Array<{ id: string; cells: string }>,
+  parsedRows: Array<Record<string, unknown>>,
   db: DatabaseMeta,
   spec: ViewBlockSpec & ViewQuerySpec,
   relationLabels: Map<string, string>,
@@ -2062,10 +2307,7 @@ function listResult(
   const projected: Array<{ cells: ViewListCell[]; sortKey: string }> = [];
   const seenCurrencies = new Set<string>();
 
-  for (const raw of rawRows) {
-    const cells = parseCells(raw.cells);
-    if (!cells) continue;
-
+  for (const cells of parsedRows) {
     let rowCurrency: string | null = null;
     const line: ViewListCell[] = [];
     for (const column of listed) {

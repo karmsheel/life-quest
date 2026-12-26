@@ -30,6 +30,7 @@ import {
   DOCTRINE_ORDER,
   type DocumentKind,
 } from "./types.ts";
+import { openVaultCache, resetVaultCache } from "./vault-cache.ts";
 
 export * from "./search-types.ts";
 
@@ -136,21 +137,29 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
     }
   }
 
-  for (const record of liveRecords) {
-    for (const kind of DOCTRINE_ORDER) {
-      const doc = await getDocument(rootPath, record.slug, kind);
-      if (!doc.ok) continue;
-      entries.push(
-        entry({
-          kind: "doctrine",
-          id: `${record.slug}/${kind}`,
-          title: doc.value.title || DOCUMENT_KIND_LABELS[kind],
-          area: record.meta.name,
-          route: doctrineRoute(record.slug, kind),
-          detail: DOCUMENT_KIND_LABELS[kind],
-        }),
-      );
-    }
+  // Doctrine documents are independent file reads; run them concurrently
+  // instead of one await per area per kind.
+  const doctrineDocs = await Promise.all(
+    liveRecords.flatMap((record) =>
+      DOCTRINE_ORDER.map(async (kind) => ({
+        record,
+        kind,
+        doc: await getDocument(rootPath, record.slug, kind),
+      })),
+    ),
+  );
+  for (const { record, kind, doc } of doctrineDocs) {
+    if (!doc.ok) continue;
+    entries.push(
+      entry({
+        kind: "doctrine",
+        id: `${record.slug}/${kind}`,
+        title: doc.value.title || DOCUMENT_KIND_LABELS[kind],
+        area: record.meta.name,
+        route: doctrineRoute(record.slug, kind),
+        detail: DOCUMENT_KIND_LABELS[kind],
+      }),
+    );
   }
 
   if (pages.ok) {
@@ -266,37 +275,44 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
 
   const databases = await listDatabases(rootPath);
   if (databases.ok) {
-    for (const { domainSlug, database } of databases.value) {
-      const area = areaOf(domainSlug);
-      entries.push(
-        entry({
-          kind: "database",
-          id: `${domainSlug}/${database.id}`,
-          title: database.name,
-          area,
-          route: `/data/${domainSlug}/${database.id}`,
-          detail: area,
-        }),
-      );
-      const rows = await listRows(rootPath, domainSlug, database.id, {
-        limit: ROW_LIMIT_PER_DATABASE,
-      });
-      if (!rows.ok) continue;
-      for (const row of rows.value) {
-        const title = rowTitle(row.cells, database.columns);
-        if (!title) continue;
-        entries.push(
+    // Each database's rows are an independent SQLite read; run them together
+    // rather than one await per book.
+    const databaseEntries = await Promise.all(
+      databases.value.map(async ({ domainSlug, database }) => {
+        const out: SearchEntry[] = [];
+        const area = areaOf(domainSlug);
+        out.push(
           entry({
-            kind: "database-row",
-            id: `${domainSlug}/${database.id}/${row.id}`,
-            title,
+            kind: "database",
+            id: `${domainSlug}/${database.id}`,
+            title: database.name,
             area,
-            route: `/data/${domainSlug}/${database.id}?row=${encodeURIComponent(row.id)}`,
-            detail: database.name,
+            route: `/data/${domainSlug}/${database.id}`,
+            detail: area,
           }),
         );
-      }
-    }
+        const rows = await listRows(rootPath, domainSlug, database.id, {
+          limit: ROW_LIMIT_PER_DATABASE,
+        });
+        if (!rows.ok) return out;
+        for (const row of rows.value) {
+          const title = rowTitle(row.cells, database.columns);
+          if (!title) continue;
+          out.push(
+            entry({
+              kind: "database-row",
+              id: `${domainSlug}/${database.id}/${row.id}`,
+              title,
+              area,
+              route: `/data/${domainSlug}/${database.id}?row=${encodeURIComponent(row.id)}`,
+              detail: database.name,
+            }),
+          );
+        }
+        return out;
+      }),
+    );
+    for (const group of databaseEntries) entries.push(...group);
   }
 
   return entries;
@@ -338,4 +354,216 @@ export function searchEntries(
     const { text: _text, ...hit } = item;
     return hit;
   });
+}
+
+const SEARCH_FTS_TERM = /^[\p{L}\p{N}]+$/u;
+
+function searchEntryKey(entryItem: SearchEntry): string {
+  return `${entryItem.kind}\u0000${entryItem.id}`;
+}
+
+/**
+ * Every suffix of every word in the entry text, so an FTS5 prefix query for
+ * any substring matches: `voice*` hits `voice` inside `invoice`. The palette's
+ * contract is substring matching (`text.includes(term)`), and `unicode61` only
+ * indexes whole tokens, so suffixes are what keeps the FTS path equivalent.
+ */
+function searchSuffixTokens(text: string): string {
+  const tokens = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of tokens) {
+    const capped = token.length > 128 ? token.slice(0, 128) : token;
+    for (let i = 0; i < capped.length; i += 1) {
+      const suffix = capped.slice(i);
+      if (seen.has(suffix)) continue;
+      seen.add(suffix);
+      out.push(suffix);
+    }
+  }
+  return out.join(" ");
+}
+
+function replaceSearchIndex(
+  db: import("node:sqlite").DatabaseSync,
+  entries: readonly SearchEntry[],
+): void {
+  db.exec("BEGIN;");
+  try {
+    db.exec("DELETE FROM search_entries; DELETE FROM search_fts;");
+    const insertEntry = db.prepare(
+      "INSERT INTO search_entries(key, kind, id, title, area, route, detail, text) " +
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    const insertFts = db.prepare(
+      "INSERT INTO search_fts(key, kind, id, title, area, detail, route) VALUES(?, ?, ?, ?, ?, ?, ?)",
+    );
+    const seen = new Set<string>();
+    for (const item of entries) {
+      const baseKey = searchEntryKey(item);
+      let key = baseKey;
+      let suffix = 1;
+      while (seen.has(key)) {
+        key = `${baseKey}#${suffix}`;
+        suffix += 1;
+      }
+      seen.add(key);
+      insertEntry.run(
+        key,
+        item.kind,
+        item.id,
+        item.title,
+        item.area,
+        item.route,
+        item.detail,
+        item.text,
+      );
+      const suffixTokens = searchSuffixTokens(item.text);
+      insertFts.run(
+        key,
+        item.kind,
+        item.id,
+        item.title,
+        item.area ?? "",
+        [item.detail ?? "", suffixTokens].join(" ").trim(),
+        item.route,
+      );
+    }
+    db.exec("COMMIT;");
+  } catch (e) {
+    db.exec("ROLLBACK;");
+    throw e;
+  }
+}
+
+type SearchIndexRow = {
+  kind: SearchKind;
+  id: string;
+  title: string;
+  area: string | null;
+  route: string;
+  detail: string | null;
+};
+
+function rankSearchRows(
+  rows: readonly SearchIndexRow[],
+  query: string,
+  limit: number,
+): SearchHit[] {
+  const scored: { entry: SearchHit; score: number }[] = [];
+  for (const row of rows) {
+    const title = row.title.toLowerCase();
+    const score = title.startsWith(query) ? 0 : title.includes(query) ? 1 : 2;
+    scored.push({
+      entry: {
+        kind: row.kind,
+        id: row.id,
+        title: row.title,
+        area: row.area,
+        route: row.route,
+        detail: row.detail,
+      },
+      score,
+    });
+  }
+  scored.sort(
+    (a, b) =>
+      a.score - b.score ||
+      a.entry.title.localeCompare(b.entry.title) ||
+      a.entry.kind.localeCompare(b.entry.kind),
+  );
+  return scored.slice(0, Math.max(1, limit)).map(({ entry }) => entry);
+}
+
+function querySearchIndex(
+  db: import("node:sqlite").DatabaseSync,
+  query: string,
+  limit: number,
+): SearchHit[] {
+  const terms = query.split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return [];
+  const tokenTerms = terms.every((term) => SEARCH_FTS_TERM.test(term));
+  let rows: SearchIndexRow[];
+  if (tokenTerms) {
+    const match = terms
+      .map((term) => `"${term.replace(/"/g, '""')}"*`)
+      .join(" AND ");
+    rows = db
+      .prepare(
+        "SELECT e.kind AS kind, e.id AS id, e.title AS title, e.area AS area, " +
+          "e.detail AS detail, e.route AS route " +
+          "FROM search_fts f JOIN search_entries e ON e.key = f.key " +
+          "WHERE search_fts MATCH ? ORDER BY f.rowid ASC",
+      )
+      .all(match) as SearchIndexRow[];
+  } else {
+    const where = terms.map(() => "instr(text, ?) > 0").join(" AND ");
+    rows = db
+      .prepare(
+        `SELECT kind, id, title, area, detail, route FROM search_entries WHERE ${where} ORDER BY rowid ASC`,
+      )
+      .all(...terms) as SearchIndexRow[];
+  }
+  return rankSearchRows(rows, query, limit);
+}
+
+/**
+ * Search the vault through the derived `search_entries` / `search_fts` tables.
+ *
+ * The first call (or `refresh: true`, or after `invalidateVaultCacheSearch`)
+ * rebuilds the index from the vault files in one transaction; later calls query
+ * SQLite directly with the same substring/AND ranking semantics as
+ * `searchEntries`. Any cache failure falls back to a fresh in-memory build, so
+ * search never fails because the cache is missing or corrupt.
+ */
+export async function searchVaultCached(
+  rootPath: string,
+  query: string,
+  options?: { refresh?: boolean; limit?: number },
+): Promise<SearchHit[]> {
+  const limit = options?.limit ?? 20;
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+
+  let db: import("node:sqlite").DatabaseSync | null = null;
+  try {
+    db = await openVaultCache(rootPath);
+  } catch {
+    await resetVaultCache(rootPath);
+    db = null;
+  }
+
+  if (db) {
+    let populated = false;
+    try {
+      const row = db
+        .prepare("SELECT COUNT(*) AS n FROM search_entries")
+        .get() as { n?: number } | undefined;
+      populated = (row?.n ?? 0) > 0;
+    } catch {
+      populated = false;
+    }
+    if (options?.refresh || !populated) {
+      let entries: SearchEntry[] = [];
+      try {
+        entries = await buildSearchIndex(rootPath);
+      } catch {
+        entries = [];
+      }
+      if (entries.length === 0) return [];
+      try {
+        replaceSearchIndex(db, entries);
+      } catch {
+        await resetVaultCache(rootPath);
+        return searchEntries(entries, query, limit);
+      }
+    }
+    try {
+      return querySearchIndex(db, trimmed, limit);
+    } catch {
+      await resetVaultCache(rootPath);
+    }
+  }
+
+  return searchEntries(await buildSearchIndex(rootPath), query, limit);
 }

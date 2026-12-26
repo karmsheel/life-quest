@@ -28,9 +28,12 @@ import {
   setAdapterEgressAllowPrivateNetwork,
 } from "./adapter-endpoints.ts";
 import {
+  channelChangeTopics,
+  channelInvalidatesDecisionList,
   channelMayChangeData,
   noteDataChanged,
   onDataChanged,
+  type DataChangeTopic,
 } from "./data-revision.js";
 import { invalidateDecisionList } from "./decision-list-cache.js";
 import * as companion from "./companion.js";
@@ -831,10 +834,15 @@ const ipcMain = {
         return await listener(event, ...args);
       } finally {
         if (channelMayChangeData(channel)) {
-          // A Decision write patched the cached list itself; anything else that
-          // can change what the inbox would draw must throw it away.
-          if (!DECISION_WRITE_CHANNELS.has(channel)) invalidateDecisionList();
-          noteDataChanged();
+          // A Decision write patched the cached list itself; only channels that
+          // touch decisions, domains, or database schemas/rows invalidate it.
+          if (
+            !DECISION_WRITE_CHANNELS.has(channel) &&
+            channelInvalidatesDecisionList(channel)
+          ) {
+            invalidateDecisionList();
+          }
+          noteDataChanged(channelChangeTopics(channel));
         }
       }
     });
@@ -859,19 +867,31 @@ const ipcMain = {
  * about a change that is already on disk, and the next window to open reads it.
  */
 function startDataChangeBroadcast(): void {
-  let pending: number | null = null;
+  let pendingRevision: number | null = null;
+  let pendingTopics: Set<DataChangeTopic> | null = null;
+  let pendingDomainSlug: string | null = null;
   let flush: NodeJS.Timeout | null = null;
   const send = () => {
     flush = null;
-    const revision = pending;
-    pending = null;
+    const revision = pendingRevision;
+    const topicsSet = pendingTopics;
+    const domainSlug = pendingDomainSlug;
+    pendingRevision = null;
+    pendingTopics = null;
+    pendingDomainSlug = null;
     if (revision === null) return;
+    const topics: DataChangeTopic[] =
+      !topicsSet || topicsSet.has("all") ? ["all"] : [...topicsSet];
+    const payload = { revision, topics, domainSlug };
     for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send("vault:dataChanged", revision);
+      if (!win.isDestroyed()) win.webContents.send("vault:dataChanged", payload);
     }
   };
-  onDataChanged((revision) => {
-    pending = revision;
+  onDataChanged((revision, notice) => {
+    pendingRevision = revision;
+    if (!pendingTopics) pendingTopics = new Set();
+    for (const topic of notice.topics) pendingTopics.add(topic);
+    if (notice.domainSlug) pendingDomainSlug = notice.domainSlug;
     if (flush === null) flush = setTimeout(send, 16);
   });
 }
@@ -1190,6 +1210,7 @@ function registerIpcHandlers() {
   ipcMain.handle("finance:saveAssumptionSet", (_e, input: Parameters<typeof vault.financeSaveAssumptionSet>[0]) => vault.financeSaveAssumptionSet(input));
 
   ipcMain.handle("decision:list", () => vault.decisionList());
+  ipcMain.handle("decision:summary", () => vault.decisionSummary());
   ipcMain.handle("search:query", (_e, query: unknown, refresh: unknown) =>
     vault.searchVault(typeof query === "string" ? query : "", refresh === true),
   );
@@ -1222,6 +1243,9 @@ function registerIpcHandlers() {
   );
 
   ipcMain.handle("log:list", () => vault.logList());
+  ipcMain.handle("log:tail", (_e, limit: unknown) =>
+    vault.logTail(typeof limit === "number" && Number.isFinite(limit) ? limit : 50),
+  );
 
   ipcMain.handle("signalChain:list", () => vault.signalChainList());
   ipcMain.handle(
@@ -2856,11 +2880,12 @@ export async function bootForE2e(): Promise<BrowserWindow> {
   }
   if (windowReady) return windowReady;
   windowReady = (async () => {
-    await harness.loadHarnessSelection();
-    await phone.initPhoneMachineState();
-    // Before the first window, so the theme list a fresh profile opens already
-    // holds the bundled showcase. It never wears it: data, not an act.
-    await seedShowcaseThemes();
+    await Promise.all([
+      harness.loadHarnessSelection(),
+      phone.initPhoneMachineState(),
+      seedShowcaseThemes(),
+    ]);
+    void vault.preopenLastVault();
     return createWindow();
   })();
   return windowReady;
@@ -2995,8 +3020,9 @@ async function createWindow() {
       return;
     }
     lastFocusRefreshAt = now;
+    vault.onWindowFocusInvalidate();
     invalidateDecisionList();
-    noteDataChanged();
+    noteDataChanged(["all"]);
     void (async () => {
       try {
         const changes = await vault.detectExternalDoctrineChanges();
@@ -3175,11 +3201,15 @@ app.whenReady().then(() => {
   // the renderer calls companion:ensure on mount, and a lazy probe there would
   // race the answer.
   windowReady = (async () => {
-    await harness.loadHarnessSelection();
-    await phone.initPhoneMachineState();
-    // Before the first window, so the theme list a fresh profile opens already
-    // holds the bundled showcase. It never wears it: data, not an act.
-    await seedShowcaseThemes();
+    await Promise.all([
+      harness.loadHarnessSelection(),
+      phone.initPhoneMachineState(),
+    ]);
+    // Speculatively pre-open the last vault in parallel with window creation so
+    // the renderer's initial vaultGetSnapshot() has data on first mount.
+    void vault.preopenLastVault();
+    // Seed showcase themes in the background; never block first paint on it.
+    void seedShowcaseThemes();
     return createWindow();
   })();
   void windowReady;

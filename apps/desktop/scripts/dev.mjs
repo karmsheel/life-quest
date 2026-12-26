@@ -78,13 +78,23 @@ function waitForPort(port, timeoutMs = 60_000) {
 const DEV_DEFINE = { __LIFEQUEST_E2E_SEAM__: "true" };
 
 async function bundleElectron() {
-  // Main: ESM (.js, loaded natively by Electron main).
+  // Drop chunks from the previous bundle so a renamed lazy module does not
+  // leave orphan hashed files behind.
+  fs.rmSync(path.join(root, "dist-electron", "chunks"), {
+    recursive: true,
+    force: true,
+  });
+  // Main: ESM (.js, loaded natively by Electron main). `splitting` keeps the
+  // boot path free of lazily imported harness/door/updater code; the chunks
+  // land under `dist-electron/chunks/` beside the bundle.
   await build({
     entryPoints: [path.join(root, "electron/main.ts")],
     outdir: path.join(root, "dist-electron"),
     bundle: true,
     platform: "node",
     format: "esm",
+    splitting: true,
+    chunkNames: "chunks/[name]-[hash]",
     external: ["electron"],
     sourcemap: true,
     target: "node20",
@@ -105,6 +115,7 @@ async function bundleElectron() {
     bundle: true,
     platform: "node",
     format: "cjs",
+    splitting: false,
     external: ["electron"],
     sourcemap: true,
     target: "node20",

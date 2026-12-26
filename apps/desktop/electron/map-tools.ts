@@ -79,7 +79,11 @@ import {
   type ReviewScopeState,
   type SignalRecord,
 } from "@lifequest/vault-core";
-import { noteDataChanged } from "./data-revision.ts";
+import {
+  noteDataChanged,
+  toolChangeTopics,
+  toolInvalidatesDecisionList,
+} from "./data-revision.ts";
 import { invalidateDecisionList } from "./decision-list-cache.ts";
 import { hermesChatWithTools } from "./hermes-proxy.ts";
 import { THEME_TOOL_DEFS, executeThemeTool } from "./theme-tools.ts";
@@ -191,8 +195,11 @@ export async function executeTool(
     actor,
     ...(grant ? { grant } : {}),
     onExecutedWrite: async () => {
-      invalidateDecisionList();
-      noteDataChanged();
+      if (toolInvalidatesDecisionList(name)) {
+        invalidateDecisionList();
+      }
+      const topics = toolChangeTopics(name);
+      noteDataChanged(topics.length > 0 ? topics : ["all"]);
       await moveVaultBaseline();
     },
   });

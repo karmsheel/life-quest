@@ -9,9 +9,9 @@ import {
   appendLog,
   assertPhysicalContainment,
   archiveDomain,
-  buildSearchIndex,
   clearVaultPathCache,
   closeAllDomainSqlites,
+  closeAllVaultCaches,
   collectImpliedTurn,
   COMPANION_ACTOR,
   createDatabase,
@@ -40,9 +40,10 @@ import {
   ensureReviewPage,
   fileImpliedChanges,
   getDailyNote,
+  invalidateAreaFence,
+  invalidateVaultCache,
   readCompanionBrief,
-  searchEntries,
-  type SearchEntry,
+  searchVaultCached,
   type SearchHit,
   getDatabase,
   getDocument,
@@ -66,6 +67,7 @@ import {
   listConnectedAgents,
   listDatabases,
   listDailyNotes,
+  listDecisionSummary,
   listDecisions,
   listDoctrineRevisions,
   listIdealStates,
@@ -74,9 +76,12 @@ import {
   listManualDecisions,
   listPages,
   listPinBoard,
+  listPlanningIndex,
+  listReviewIndex,
   listRows,
   listSignals,
   liveAreaSlugs,
+  loadMapState,
   markConnectedAgent,
   markReviewDone,
   openLiveDomain,
@@ -91,8 +96,10 @@ import {
   readImage,
   readSignalFile,
   readSignalImage,
+  readOnboardingProposal,
   readOnboardingRecord,
   readLog,
+  readLogTail,
   runScriptBlock,
   resolveDecision,
   saveDatabaseFile,
@@ -350,11 +357,14 @@ import { runPlannerLoop } from "./map-tools.js";
 import { noteDataChanged } from "./data-revision.js";
 import {
   cachedDecisionList,
+  cachedDecisionSummary,
   decisionListGeneration,
   invalidateDecisionList,
   patchCachedDecision,
   storeDecisionList,
+  type DecisionListSummary,
 } from "./decision-list-cache.js";
+import { clearToolPipelineVaultCache } from "./tool-pipeline.js";
 import {
   startMcp,
   stopMcp,
@@ -384,6 +394,18 @@ import {
 let currentRoot: string | null = null;
 let currentVaultId: string | null = null;
 let currentLens: string | null = null;
+/**
+ * One-shot snapshot populated by `preopenLastVault()` during main startup so
+ * the renderer's first `vaultGetSnapshot()` returns immediately without paying
+ * a second `openVault()` round trip. Cleared once consumed or on any write.
+ */
+let preopenedSnapshot: { root: string; snapshot: VaultSnapshot } | null = null;
+/**
+ * True when a title/record write or focus refresh may have changed what the
+ * command palette indexes. Avoids rebuilding FTS5 on every `Mod+K` press when
+ * nothing changed since the last build.
+ */
+let searchIndexDirty = true;
 
 /**
  * The vault service's lifecycle lane, layered over `@lifequest/vault-core`'s
@@ -416,6 +438,8 @@ function enqueueRead<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function withVault<T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> {
+  preopenedSnapshot = null;
+  searchIndexDirty = true;
   return enqueue(async () => {
     if (!currentRoot) return noVaultError<T>();
     return fn(currentRoot);
@@ -464,6 +488,7 @@ export function runSerializedVaultRead<T>(
  */
 type DoctrineFingerprint = { mtimeMs: number; size: number; digest: string };
 let doctrineBaseline: Map<string, DoctrineFingerprint> = new Map();
+let doctrineBaselinePending: Promise<void> | null = null;
 /** Last MCP start error, surfaced in Settings while a vault is open. */
 let mcpError: string | null = null;
 
@@ -511,7 +536,7 @@ let decisionReadInFlight: {
  * is kept in `decision-list-cache.ts` and only this cache-miss path pays for it.
  */
 function readDecisionList(root: string): Promise<Result<DecisionRecord[]>> {
-  const promise = withVault(async (openRoot) => {
+  const promise = withVaultRead(async (openRoot) => {
     // Captured where the read actually runs, not where it was asked for: the
     // vault queue may have run writes (and their patches) in between, and the
     // generation this read has to survive is the one of the state it is
@@ -666,6 +691,29 @@ async function captureDoctrineBaseline(root: string): Promise<void> {
   doctrineBaseline = next;
 }
 
+/** Update a single tracked file in the baseline instead of rehashing the whole vault. */
+async function updateDoctrineBaselineFile(filePath: string): Promise<void> {
+  const fingerprint = await fingerprintFile(filePath);
+  if (fingerprint) {
+    doctrineBaseline.set(filePath, fingerprint);
+  } else {
+    doctrineBaseline.delete(filePath);
+  }
+}
+
+/**
+ * Drop short-lived read-cache stamps when the window regains focus so external
+ * edits made outside this process are picked up immediately on the next read.
+ */
+export function onWindowFocusInvalidate(): void {
+  preopenedSnapshot = null;
+  searchIndexDirty = true;
+  if (!currentRoot) return;
+  invalidateAreaFence(currentRoot);
+  invalidateVaultCache(currentRoot);
+  clearToolPipelineVaultCache(currentRoot);
+}
+
 /**
  * Move the baseline past writes this process just made through a door that does
  * not go through the IPC wrappers above.
@@ -706,6 +754,7 @@ export function rebaselineVaultFiles(): void {
 export async function detectExternalDoctrineChanges(): Promise<
   { path: string }[]
 > {
+  if (doctrineBaselinePending) await doctrineBaselinePending;
   return enqueueRead(async () => {
     if (!currentRoot || doctrineBaseline.size === 0) return [];
     const entries = [...doctrineBaseline.entries()];
@@ -750,8 +799,11 @@ async function rememberOpen(snapshot: VaultSnapshot): Promise<void> {
   // verified-prefix cache would vouch for directories under the old root.
   if (currentRoot !== snapshot.rootPath) {
     closeAllDomainSqlites();
+    closeAllVaultCaches();
     clearVaultPathCache();
+    clearToolPipelineVaultCache();
   }
+  searchIndexDirty = true;
   currentRoot = snapshot.rootPath;
   currentVaultId = snapshot.lifequest.id;
   // The vault is now current, and that includes everything keyed by it: the
@@ -771,7 +823,20 @@ async function rememberOpen(snapshot: VaultSnapshot): Promise<void> {
   if (persisted !== null && currentLens === null) {
     await setActiveDomain(snapshot.lifequest.id, null);
   }
-  await captureDoctrineBaseline(snapshot.rootPath);
+  // Capture the doctrine baseline in the background on the read lane so opening
+  // the vault does not wait on hashing 35+ files before returning to the UI,
+  // while `detectExternalDoctrineChanges()` awaits it so checks never race.
+  const baselineRoot = snapshot.rootPath;
+  const pending = enqueueRead(async () => {
+    if (currentRoot === baselineRoot) {
+      await captureDoctrineBaseline(baselineRoot);
+    }
+  })
+    .catch(() => undefined)
+    .finally(() => {
+      if (doctrineBaselinePending === pending) doctrineBaselinePending = null;
+    });
+  doctrineBaselinePending = pending;
   // Whether this install has a pre-vault world must be read BEFORE this open is
   // recorded as recent: afterwards every install looks like it had a previous
   // vault, and a fresh install whose machine happens to have Hermes on PATH
@@ -1117,8 +1182,11 @@ export function getCurrentRoot(): string | null {
  * open handle can outlive the process's own exit.
  */
 export function releaseVaultHandles(): void {
+  preopenedSnapshot = null;
   closeAllDomainSqlites();
+  closeAllVaultCaches();
   clearVaultPathCache();
+  clearToolPipelineVaultCache();
 }
 
 export function getCurrentVaultId(): string | null {
@@ -1159,44 +1227,74 @@ export async function vaultOpen(
   rootPath: string,
 ): Promise<Result<VaultSnapshot>> {
   return enqueue(async () => {
+    preopenedSnapshot = null;
     const abs = path.resolve(rootPath);
     const res = await openVault(abs);
     if (!res.ok) return res;
     await rememberOpen(res.value);
-    // The payee repair the old capture and import paths made necessary: one
-    // pass over finance history, once per vault. It is a normalisation the app
-    // can define, so it must not sit in the approval queue — and it must run
-    // before linked adapters sync, so a repair is never read as a local edit
-    // and pushed over a remote row.
-    try {
-      await ensureManualCapturesDatabase(res.value.rootPath);
-    } catch {
-      // Missing Manual captures migration must not block opening the vault.
-    }
-    try {
-      await normaliseFinancePayeeHistory(res.value.rootPath);
-    } catch {
-      // A repair that cannot run is not a reason to refuse the vault; the next
-      // open tries again because the marker was never written.
-    }
-    // KAR-59: sync linked adapters on open (try/catch — sync failure must not block open)
-    try {
-      const secretStore = adapterSecretStore(res.value.lifequest.id);
-      await syncLinkedDatabases(res.value.rootPath, null, {
-        secrets: secretStore,
-        transport: adapterTransport,
-        online: true,
-      });
-    } catch {
-      // Sync failure must not block vault open
-    }
+    // Run one-time migrations/payee repair and linked-adapter network sync
+    // asynchronously after open so slow/offline external APIs never block
+    // opening the studio.
+    const openedRoot = res.value.rootPath;
+    const openedVaultId = res.value.lifequest.id;
+    void enqueue(async () => {
+      if (currentRoot !== openedRoot) return;
+      try {
+        await ensureManualCapturesDatabase(openedRoot);
+      } catch {
+        // Missing Manual captures migration must not block opening the vault.
+      }
+      try {
+        await normaliseFinancePayeeHistory(openedRoot);
+      } catch {
+        // Retry on next open because the marker was never written.
+      }
+      try {
+        const secretStore = adapterSecretStore(openedVaultId);
+        const synced = await syncLinkedDatabases(openedRoot, null, {
+          secrets: secretStore,
+          transport: adapterTransport,
+          online: true,
+        });
+        if (synced.ok && Array.isArray(synced.value) && synced.value.length > 0) {
+          noteDataChanged(["db", "views", "metrics", "log"]);
+        }
+      } catch {
+        // Sync failure must not affect an already-open vault.
+      }
+    }).catch(() => undefined);
     return res;
   });
 }
 
+/**
+ * Speculatively open the most recently opened vault in parallel with window
+ * creation so the renderer's initial `vaultGetSnapshot()` already has data on
+ * first mount. No-op when `recent.json` is empty or another vault is open.
+ */
+export async function preopenLastVault(): Promise<void> {
+  try {
+    if (currentRoot !== null) return;
+    const recent = await listRecentVaults();
+    const target = recent[0]?.path?.trim();
+    if (!target) return;
+    const opened = await vaultOpen(target);
+    if (opened.ok && currentRoot === opened.value.rootPath) {
+      preopenedSnapshot = { root: opened.value.rootPath, snapshot: opened.value };
+    }
+  } catch {
+    // Best-effort boot acceleration: Welcome flow handles any failure cleanly.
+  }
+}
+
 export async function vaultGetSnapshot(): Promise<Result<VaultSnapshot | null>> {
-  return enqueue(async () => {
+  return enqueueRead(async () => {
     if (!currentRoot) return { ok: true, value: null };
+    if (preopenedSnapshot && preopenedSnapshot.root === currentRoot) {
+      const snap = preopenedSnapshot.snapshot;
+      preopenedSnapshot = null;
+      return { ok: true, value: snap };
+    }
     const res = await openVault(currentRoot);
     if (res.ok) {
       await captureDoctrineBaseline(currentRoot);
@@ -1804,9 +1902,11 @@ export async function documentSave(
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
     const res = await saveDocument(root, slug, kind, bodyMarkdown, title, USER_ACTOR, changeNote);
-    // The save rewrote one tracked file; the baseline moves with it so the next
-    // focus check does not report the app's own edit.
-    if (res.ok) await captureDoctrineBaseline(root);
+    // The save rewrote one tracked file; update only that entry in the baseline.
+    if (res.ok) {
+      const area = await openLiveDomain(root, slug);
+      if (area.ok) await updateDoctrineBaselineFile(area.value.paths.documentMd(kind));
+    }
     return res;
   });
 }
@@ -1829,7 +1929,10 @@ export async function documentSetLocked(
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
     const res = await setDocumentLocked(root, slug, kind, locked, USER_ACTOR);
-    if (res.ok) await captureDoctrineBaseline(root);
+    if (res.ok) {
+      const area = await openLiveDomain(root, slug);
+      if (area.ok) await updateDoctrineBaselineFile(area.value.paths.documentMd(kind));
+    }
     return res;
   });
 }
@@ -1970,28 +2073,28 @@ export async function financeSaveAssumptionSet(input: {
  * A build reads files only and never blocks a vault open: nothing here runs
  * until the first query.
  */
-const SEARCH_TTL_MS = 15_000;
-let searchCache: { root: string; at: number; entries: SearchEntry[] } | null = null;
-
 export async function searchVault(
   query: string,
   refresh = false,
 ): Promise<Result<SearchHit[]>> {
-  // A cache hit answers without touching the vault at all; a miss builds the
-  // index on the read lane, so a rename the app just wrote is never missing from
-  // the palette and a write is never held behind a full-vault title scan.
   const root = currentRoot;
   if (root === null) return noVaultError<SearchHit[]>();
-  const fresh =
-    !refresh &&
-    searchCache?.root === root &&
-    Date.now() - searchCache.at < SEARCH_TTL_MS;
-  if (fresh) return { ok: true, value: searchEntries(searchCache!.entries, query) };
+  const shouldRefresh = refresh && searchIndexDirty;
   return withVaultRead(async (openRoot) => {
-    const entries = await buildSearchIndex(openRoot);
-    searchCache = { root: openRoot, at: Date.now(), entries };
-    return { ok: true, value: searchEntries(entries, query) };
+    const hits = await searchVaultCached(openRoot, query, {
+      refresh: shouldRefresh,
+    });
+    if (shouldRefresh) searchIndexDirty = false;
+    return { ok: true, value: hits };
   });
+}
+
+export async function decisionSummary(): Promise<Result<DecisionListSummary>> {
+  const root = currentRoot;
+  if (root === null) return noVaultError<DecisionListSummary>();
+  const cached = cachedDecisionSummary(root);
+  if (cached !== null) return { ok: true, value: cached };
+  return withVaultRead((openRoot) => listDecisionSummary(openRoot));
 }
 
 export async function decisionList(): Promise<Result<DecisionRecord[]>> {
@@ -2085,6 +2188,10 @@ export async function manualDecisionCreate(
 
 export async function logList(): Promise<Result<LifeEvent[]>> {
   return withVaultRead((root) => readLog(root));
+}
+
+export async function logTail(limit = 50): Promise<Result<LifeEvent[]>> {
+  return withVaultRead((root) => readLogTail(root, limit));
 }
 
 export async function signalChainList(): Promise<Result<SignalChainListResult>> {
@@ -2391,14 +2498,7 @@ export async function hermesScanAgentsCall(): Promise<
 }
 
 export async function mapGetState(): Promise<Result<MapStoreState>> {
-  return withVault(async (root) => {
-    const snap = await openVault(root);
-    if (!snap.ok) return snap;
-    if (!snap.value.map) {
-      return { ok: false, error: snap.value.mapError ?? "Map store unreadable" };
-    }
-    return { ok: true, value: snap.value.map };
-  });
+  return withVaultRead((root) => loadMapState(root));
 }
 
 export async function mapApply(
@@ -3182,23 +3282,28 @@ export async function companionChatStreamWithPack(
   const fileUnsolicited = await getFileUnsolicited().catch(() => true);
   const ctx: CompanionInstructionsInput = { ...instructionsContext, fileUnsolicited };
   if (turnRoot) {
-    const snap = await openVault(turnRoot);
-    if (snap.ok) {
-      const reviewContext = await buildBoundReviewContext(
-        turnRoot,
-        snap.value,
-        sessionId,
-      );
-      if (reviewContext) ctx.reviewContext = reviewContext;
-      // The onboarding rubric is vault truth, so main resolves it from the
-      // snapshot it just read rather than trusting the renderer's copy: a
-      // renderer that confirmed the card a moment ago would otherwise send the
-      // pre-confirm status back and re-offer an interview the vault considers
-      // done. Null once complete, which is what keeps the rubric out of every
-      // later turn.
+    // Lightweight targeted reads instead of a full `openVault()` scan on every
+    // chat turn: only onboarding status and bound review/planning indexes are
+    // needed here.
+    const [onboardingRes, proposalRes, reviewsRes, planningRes] = await Promise.all([
+      readOnboardingRecord(turnRoot),
+      readOnboardingProposal(turnRoot),
+      listReviewIndex(turnRoot),
+      listPlanningIndex(turnRoot),
+    ]);
+    const reviewContext = await buildBoundReviewContext(
+      turnRoot,
+      {
+        reviews: reviewsRes.ok ? reviewsRes.value : [],
+        planning: planningRes.ok ? planningRes.value : [],
+      },
+      sessionId,
+    );
+    if (reviewContext) ctx.reviewContext = reviewContext;
+    if (onboardingRes.ok) {
       ctx.onboarding = onboardingContextOf(
-        snap.value.onboarding,
-        snap.value.onboardingProposal !== null,
+        onboardingRes.value,
+        proposalRes.ok && proposalRes.value !== null,
       );
     }
   }

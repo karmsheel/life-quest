@@ -8,19 +8,19 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { Pin as PinIcon } from "lucide-react";
-import type { DecisionRecord, LifeEvent, PageListEntry, Pin } from "@lifequest/vault-core";
+import type { LifeEvent, PageListEntry, Pin } from "@lifequest/vault-core";
 import {
   isAreaLive,
   liveAreas,
   SYSTEM_PIN_KINDS,
   type SystemPinKind,
 } from "@lifequest/vault-core/pure";
-import { api } from "@/lib/ipc";
+import { api, hasBridgeMethod } from "@/lib/ipc";
 import { Button } from "@/components/ui/Button";
 import { PageMenu } from "@/components/ui/PageMenu";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { useVault } from "@/state/VaultProvider";
-import { useLiveData } from "@/state/LiveDataProvider";
+import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import { useChatDock, type ChatCardContext } from "@/state/ChatDockProvider";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
@@ -79,7 +79,15 @@ export default function HomePage() {
    * data too. Both halves are needed: a write that lands while the operator
    * watches must move the ledger table AND the log line that says it happened.
    */
-  const live = useLiveData();
+  const live = useLiveDataTopics([
+    "log",
+    "pins",
+    "pages",
+    "views",
+    "db",
+    "settings",
+    "onboarding",
+  ]);
   const {
     contextCards,
     toggleCardContext,
@@ -99,7 +107,6 @@ export default function HomePage() {
    */
   const { ask, dialog } = useConfirm();
 
-  const [decisions, setDecisions] = useState<DecisionRecord[]>([]);
   const [events, setEvents] = useState<LifeEvent[]>([]);
   const [pins, setPins] = useState<Pin[]>([]);
   /**
@@ -259,6 +266,7 @@ export default function HomePage() {
     // a pass landing mid-drag would fight the hand. The board is re-measured the
     // moment either gesture ends.
     arranging: arrange.isArranging || resizing,
+    editing: editingPinId !== null,
   });
 
   /**
@@ -360,9 +368,8 @@ export default function HomePage() {
   const load = useCallback(async () => {
     const boardSlug = lens.kind === "domain" ? lens.slug : null;
     try {
-      const [decResult, logResult, pinsRes, pagesRes, viewsRes, kitRes] = await Promise.all([
-        api().decisionList(),
-        api().logList(),
+      const [logResult, pinsRes, pagesRes, viewsRes, kitRes] = await Promise.all([
+        hasBridgeMethod("logTail") ? api().logTail!(25) : api().logList(),
         api().pinsList(boardSlug),
         api().pageList(boardSlug),
         // Views exist per area; Life lists every live area's views so a card
@@ -394,14 +401,8 @@ export default function HomePage() {
         // after the five above had already resolved.
         api().kitList("financial"),
       ]);
-      const allDecisions = decResult.ok ? decResult.value : [];
       const allEvents = logResult.ok ? logResult.value : [];
 
-      setDecisions(
-        allDecisions
-          .filter((d) => d.status === "pending")
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      );
       setEvents(allEvents);
       setPins(pinsRes.ok ? pinsRes.value.pins : []);
       setLocked(pinsRes.ok ? pinsRes.value.locked : false);
@@ -409,7 +410,6 @@ export default function HomePage() {
       setViews(viewsRes);
       setInstalledKits(kitRes.ok ? (kitRes.value as string[]) : []);
     } catch {
-      setDecisions([]);
       setEvents([]);
       setPins([]);
       setLocked(false);

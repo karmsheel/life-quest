@@ -30,6 +30,14 @@ import {
   vaultPaths,
 } from "./paths.ts";
 import {
+  getCacheMeta,
+  markCacheReconciled,
+  openVaultCache,
+  resetVaultCache,
+  setCacheMeta,
+  shouldReconcileCache,
+} from "./vault-cache.ts";
+import {
   IMAGE_MIME_TYPES,
   SIGNAL_PRIORITIES,
   SIGNAL_SOURCES,
@@ -656,6 +664,45 @@ async function writeSignalFile(
 ): Promise<void> {
   const filePath = vaultPaths(rootPath).signalChainJson(record.id);
   await atomicWriteFile(filePath, `${JSON.stringify(record, null, 2)}\n`);
+  await indexWrittenSignal(rootPath, filePath, record);
+}
+
+function upsertSignalRow(
+  db: import("node:sqlite").DatabaseSync,
+  record: SignalRecord,
+  mtimeMs: number,
+  size: number,
+): void {
+  db.prepare(
+    "INSERT INTO signals_idx(id, created_at, deleted_at, mtime_ms, size, payload) " +
+      "VALUES(?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at, " +
+      "deleted_at = excluded.deleted_at, mtime_ms = excluded.mtime_ms, " +
+      "size = excluded.size, payload = excluded.payload",
+  ).run(
+    record.id,
+    record.createdAt,
+    record.deletedAt,
+    mtimeMs,
+    size,
+    JSON.stringify(record),
+  );
+}
+
+/** Upsert one just-written Signal into the derived index. Never throws. */
+async function indexWrittenSignal(
+  rootPath: string,
+  filePath: string,
+  record: SignalRecord,
+): Promise<void> {
+  try {
+    const db = await openVaultCache(rootPath);
+    if (!db) return;
+    const st = await fs.stat(filePath);
+    upsertSignalRow(db, record, st.mtimeMs, st.size);
+  } catch {
+    // Derived cache only; reconcile will index it on the next read.
+  }
 }
 
 /**
@@ -822,7 +869,173 @@ async function readLiveSignal(
   }
 }
 
-export async function listSignals(
+/**
+ * Bring `signals_idx` up to date with `.lifequest/signal-chain/*.json`: stat in
+ * parallel chunks of 32, read only added/changed `(mtime, size)` files, and
+ * remember how many entries the chain skipped so a burst without a directory
+ * scan returns the exact count.
+ */
+async function reconcileSignals(
+  rootPath: string,
+  db: import("node:sqlite").DatabaseSync,
+): Promise<void> {
+  const paths = vaultPaths(rootPath);
+  await assertPhysicalContainment(rootPath, paths.signalChainDir, "read");
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(paths.signalChainDir, { withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      db.exec("DELETE FROM signals_idx;");
+      setCacheMeta(db, "signals_skipped", "0");
+      return;
+    }
+    throw e;
+  }
+
+  let skipped = 0;
+  const files: Array<{ id: string; filePath: string }> = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const id = entry.name.slice(0, -".json".length);
+    let filePath: string;
+    try {
+      filePath = paths.signalChainJson(id);
+    } catch {
+      skipped += 1;
+      continue;
+    }
+    files.push({ id, filePath });
+  }
+
+  const existing = new Map<string, { mtime_ms: number; size: number }>();
+  for (const row of db
+    .prepare("SELECT id, mtime_ms, size FROM signals_idx")
+    .all() as Array<{ id: string; mtime_ms: number; size: number }>) {
+    existing.set(row.id, { mtime_ms: row.mtime_ms, size: row.size });
+  }
+  const currentIds = new Set(files.map((file) => file.id));
+  const toDelete: string[] = [];
+  for (const id of existing.keys()) {
+    if (!currentIds.has(id)) toDelete.push(id);
+  }
+
+  type Changed = { id: string; filePath: string; mtimeMs: number; size: number };
+  const changed: Changed[] = [];
+  const failedIds = new Set<string>();
+  for (let i = 0; i < files.length; i += 32) {
+    const chunk = files.slice(i, i + 32);
+    const stats = await Promise.all(
+      chunk.map(async (file) => {
+        try {
+          const st = await fs.stat(file.filePath);
+          return { ...file, mtimeMs: st.mtimeMs, size: st.size };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (let j = 0; j < chunk.length; j += 1) {
+      const stat = stats[j];
+      if (!stat) {
+        failedIds.add(chunk[j]!.id);
+        skipped += 1;
+        continue;
+      }
+      const prior = existing.get(stat.id);
+      if (prior && prior.mtime_ms === stat.mtimeMs && prior.size === stat.size) continue;
+      changed.push(stat);
+    }
+  }
+  for (const id of failedIds) {
+    if (existing.has(id)) toDelete.push(id);
+  }
+
+  const upserts: Array<{ record: SignalRecord; mtimeMs: number; size: number }> = [];
+  const staleIds: string[] = [];
+  for (let i = 0; i < changed.length; i += 32) {
+    const chunk = changed.slice(i, i + 32);
+    const parsed = await Promise.all(
+      chunk.map(async (file) => {
+        try {
+          const raw = await fs.readFile(file.filePath, "utf8");
+          const record = parseSignalRecord(JSON.parse(raw));
+          if (!record) return { file, record: null };
+          return { file, record };
+        } catch {
+          return { file, record: null };
+        }
+      }),
+    );
+    for (const item of parsed) {
+      if (item.record) {
+        upserts.push({
+          record: item.record,
+          mtimeMs: item.file.mtimeMs,
+          size: item.file.size,
+        });
+      } else {
+        skipped += 1;
+        staleIds.push(item.file.id);
+      }
+    }
+  }
+
+  db.exec("BEGIN;");
+  try {
+    const del = db.prepare("DELETE FROM signals_idx WHERE id = ?");
+    for (const id of new Set([...toDelete, ...staleIds])) del.run(id);
+    for (const item of upserts) {
+      upsertSignalRow(db, item.record, item.mtimeMs, item.size);
+    }
+    setCacheMeta(db, "signals_skipped", String(skipped));
+    db.exec("COMMIT;");
+  } catch (e) {
+    db.exec("ROLLBACK;");
+    throw e;
+  }
+}
+
+async function listSignalsFromCache(
+  rootPath: string,
+): Promise<Result<SignalChainListResult> | null> {
+  let db: import("node:sqlite").DatabaseSync | null = null;
+  try {
+    db = await openVaultCache(rootPath);
+    if (!db) return null;
+    if (shouldReconcileCache(rootPath, "signals")) {
+      await reconcileSignals(rootPath, db);
+      markCacheReconciled(rootPath, "signals");
+    }
+    const rows = db
+      .prepare("SELECT payload FROM signals_idx WHERE deleted_at IS NULL")
+      .all() as Array<{ payload: string }>;
+    const records: SignalRecord[] = [];
+    for (const row of rows) {
+      try {
+        const record = parseSignalRecord(JSON.parse(row.payload));
+        if (record && !record.deletedAt) records.push(record);
+      } catch {
+        // A single corrupt cached payload is dropped; reconcile rewrites it.
+      }
+    }
+    records.sort((a, b) => {
+      const byCreated = b.createdAt.localeCompare(a.createdAt);
+      if (byCreated !== 0) return byCreated;
+      return b.id.localeCompare(a.id);
+    });
+    const skipped = Number(getCacheMeta(db, "signals_skipped") ?? "0");
+    return ok({
+      records,
+      skipped: Number.isFinite(skipped) && skipped >= 0 ? skipped : 0,
+    });
+  } catch {
+    await resetVaultCache(rootPath);
+    return null;
+  }
+}
+
+async function listSignalsFromDisk(
   rootPath: string,
 ): Promise<Result<SignalChainListResult>> {
   try {
@@ -871,6 +1084,14 @@ export async function listSignals(
   } catch (e) {
     return fail(asError(e));
   }
+}
+
+export async function listSignals(
+  rootPath: string,
+): Promise<Result<SignalChainListResult>> {
+  const cached = await listSignalsFromCache(rootPath);
+  if (cached) return cached;
+  return listSignalsFromDisk(rootPath);
 }
 
 export async function createSignal(

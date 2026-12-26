@@ -2022,6 +2022,29 @@ async function indexNotebook(rootPath: string, cadence: ReviewCadence, period: s
   };
 }
 
+const REVIEW_INDEX_CONCURRENCY = 16;
+
+/** Bounded parallel map preserving input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      out[index] = await run(items[index]!, index);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker()),
+  );
+  return out;
+}
+
 /**
  * One row per review period, whichever layout it is in: notebook directories and
  * the compatibility release's legacy `.md` files are both periods. A damaged
@@ -2030,25 +2053,32 @@ async function indexNotebook(rootPath: string, cadence: ReviewCadence, period: s
 export async function listReviewIndex(rootPath: string): Promise<Result<ReviewIndexEntry[]>> {
   try {
     const paths = vaultPaths(rootPath);
-    const entries: ReviewIndexEntry[] = [];
     const cadences = ["daily", "weekly", "monthly", "quarterly", "yearly"] as const;
-    for (const cadence of cadences) {
-      const cadDir = paths.reviewsCadenceDir(cadence);
-      let files: import("node:fs").Dirent[];
-      try {
-        files = await fs.readdir(cadDir, { withFileTypes: true });
-      } catch {
-        continue;
-      }
-      for (const f of files) {
-        const period = f.name.replace(/\.md$/, "");
-        if (f.isFile() && f.name.endsWith(".md")) {
-          entries.push(await indexNotebook(rootPath, cadence, period));
-        } else if (f.isDirectory()) {
-          entries.push(await indexNotebook(rootPath, cadence, f.name));
+    const perCadence = await Promise.all(
+      cadences.map(async (cadence) => {
+        const cadDir = paths.reviewsCadenceDir(cadence);
+        let files: import("node:fs").Dirent[];
+        try {
+          files = await fs.readdir(cadDir, { withFileTypes: true });
+        } catch {
+          return [];
         }
-      }
-    }
+        const periods: Array<{ cadence: ReviewCadence; period: string }> = [];
+        for (const f of files) {
+          if (f.isFile() && f.name.endsWith(".md")) {
+            periods.push({ cadence, period: f.name.replace(/\.md$/, "") });
+          } else if (f.isDirectory()) {
+            periods.push({ cadence, period: f.name });
+          }
+        }
+        return periods;
+      }),
+    );
+    const entries = await mapLimit(
+      perCadence.flat(),
+      REVIEW_INDEX_CONCURRENCY,
+      ({ cadence, period }) => indexNotebook(rootPath, cadence, period),
+    );
     return { ok: true, value: entries };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

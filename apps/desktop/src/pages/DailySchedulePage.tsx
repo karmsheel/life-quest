@@ -1,3 +1,4 @@
+import "@/styles/schedule.css";
 import { useEffect, useMemo, useState } from "react";
 import { Clock } from "lucide-react";
 import {

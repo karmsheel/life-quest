@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
@@ -120,20 +120,115 @@ function safeParseRegistry(raw: string): DomainDatabaseRegistry | null {
   }
 }
 
+const REGISTRY_CACHE_MAX = 256;
+type RegistryCacheEntry = {
+  mtimeMs: number;
+  size: number;
+  ino: number;
+  registry: DomainDatabaseRegistry;
+};
+const registryCache = new Map<string, RegistryCacheEntry>();
+
+function emptyRegistry(): DomainDatabaseRegistry {
+  return { schemaVersion: 1, databases: [], installedKits: [] };
+}
+
+/**
+ * A registry object safe for a caller to mutate.
+ *
+ * `withRegistryLock` callers mutate `registry.databases`, push columns and
+ * rewrite `finance` in place before writing the file back; handing them the
+ * cached object itself would silently corrupt every later cached read. The
+ * clone is shallow per record and deep enough for every field those writers
+ * touch.
+ */
+function cloneRegistry(registry: DomainDatabaseRegistry): DomainDatabaseRegistry {
+  const finance = registry.finance
+    ? {
+        ...registry.finance,
+        ...(registry.finance.fxSource
+          ? { fxSource: { ...registry.finance.fxSource } }
+          : {}),
+      }
+    : undefined;
+  return {
+    ...registry,
+    databases: registry.databases.map((db) => ({
+      ...db,
+      columns: db.columns.map((column) => ({
+        ...column,
+        ...(column.options ? { options: [...column.options] } : {}),
+      })),
+    })),
+    installedKits: [...(registry.installedKits ?? [])],
+    ...(finance ? { finance } : {}),
+  };
+}
+
+function invalidateRegistryCache(registryPath: string): void {
+  registryCache.delete(path.resolve(registryPath));
+}
+
+/**
+ * Read `registry.json` with a parsed-object cache keyed by stat metadata.
+ *
+ * `lstat` both proves the leaf is not a symlink and supplies the cache key, so
+ * a warm read costs one lstat and a clone rather than a symlink lstat, a
+ * readFile and a JSON.parse. External writers (the finance kit, fx refresh,
+ * another process) rewrite via atomic rename or replace the file, changing
+ * mtime/size/inode and invalidating the entry without cooperation.
+ */
+export async function readRegistryWithStamp(
+  registryPath: string,
+): Promise<{ registry: DomainDatabaseRegistry; stamp: string }> {
+  const key = path.resolve(registryPath);
+  let stat: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    stat = await fs.lstat(key);
+  } catch {
+    registryCache.delete(key);
+    return { registry: emptyRegistry(), stamp: "missing" };
+  }
+  if (stat.isSymbolicLink()) {
+    registryCache.delete(key);
+    return { registry: emptyRegistry(), stamp: "missing" };
+  }
+  const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
+  const cached = registryCache.get(key);
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.size === stat.size &&
+    cached.ino === stat.ino
+  ) {
+    registryCache.delete(key);
+    registryCache.set(key, cached);
+    return { registry: cloneRegistry(cached.registry), stamp };
+  }
+  let raw: string;
+  try {
+    raw = await fs.readFile(key, "utf8");
+  } catch {
+    return { registry: emptyRegistry(), stamp: "missing" };
+  }
+  const parsed = safeParseRegistry(raw) ?? emptyRegistry();
+  if (registryCache.size >= REGISTRY_CACHE_MAX) {
+    const oldest = registryCache.keys().next().value;
+    if (oldest !== undefined) registryCache.delete(oldest);
+  }
+  registryCache.set(key, {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    ino: stat.ino,
+    registry: parsed,
+  });
+  return { registry: cloneRegistry(parsed), stamp };
+}
+
 export async function readRegistry(
   registryPath: string,
 ): Promise<DomainDatabaseRegistry> {
-  try {
-    // A symlinked `registry.json` would be read from wherever it points; the
-    // write paths refuse to replace it, so treat the read the same way.
-    await assertNoSymlinkLeaf(registryPath);
-    const raw = await fs.readFile(registryPath, "utf8");
-    const parsed = safeParseRegistry(raw);
-    if (parsed) return parsed;
-    return { schemaVersion: 1, databases: [], installedKits: [] };
-  } catch {
-    return { schemaVersion: 1, databases: [], installedKits: [] };
-  }
+  return (await readRegistryWithStamp(registryPath)).registry;
 }
 
 /**
@@ -194,6 +289,9 @@ function sqlitePoolKey(root: string, slug: string): string {
 
 export function closeDomainSqlite(root: string, slug: string): void {
   const key = sqlitePoolKey(root, slug);
+  bumpDomainSqliteVersion(root, slug);
+  createdIndexKeys.clear();
+  registryCache.clear();
   const entry = domainSqlites.get(key);
   if (!entry) return;
   domainSqlites.delete(key);
@@ -202,8 +300,163 @@ export function closeDomainSqlite(root: string, slug: string): void {
 
 /** Release every open book: a vault switch/close, or the app quitting. */
 export function closeAllDomainSqlites(): void {
+  for (const key of domainSqliteVersions.keys()) {
+    domainSqliteVersions.set(key, (domainSqliteVersions.get(key) ?? 0) + 1);
+  }
+  for (const key of domainSqlites.keys()) {
+    domainSqliteVersions.set(key, (domainSqliteVersions.get(key) ?? 0) + 1);
+  }
   for (const entry of domainSqlites.values()) closeEntry(entry);
   domainSqlites.clear();
+  createdIndexKeys.clear();
+  registryCache.clear();
+}
+
+/** Monotonic in-process write counter per domain book; views memoise on it. */
+const domainSqliteVersions = new Map<string, number>();
+
+export function domainSqliteVersion(root: string, slug: string): number {
+  return domainSqliteVersions.get(sqlitePoolKey(root, slug)) ?? 0;
+}
+
+export function bumpDomainSqliteVersion(root: string, slug: string): void {
+  const key = sqlitePoolKey(root, slug);
+  domainSqliteVersions.set(key, (domainSqliteVersions.get(key) ?? 0) + 1);
+}
+
+/**
+ * SQLite's own cross-connection change counter for a pooled handle. Read
+ * connections use it to notice an external writer that bypassed this module's
+ * bump helper; 0 means no open handle yet.
+ */
+export function domainSqliteDataVersion(root: string, slug: string): number {
+  const entry = domainSqlites.get(sqlitePoolKey(root, slug));
+  const handle = entry?.readOnly ?? entry?.readWrite ?? null;
+  if (!handle) return 0;
+  try {
+    const row = handle.prepare("PRAGMA data_version").get() as
+      | { data_version?: number | bigint }
+      | undefined;
+    return Number(row?.data_version ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+const SAFE_INDEX_COLUMN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const INDEXED_COLUMN_TYPES = new Set<DatabaseColumn["type"]>([
+  "date",
+  "select",
+  "relation",
+  "number",
+]);
+/** `(sqlitePath, registry stamp)` pairs whose DDL already ran this process. */
+const createdIndexKeys = new Set<string>();
+
+function indexNameFor(seed: string): string {
+  return `idx_rows_col_${createHash("sha1").update(seed).digest("hex").slice(0, 16)}`;
+}
+
+/**
+ * Create the secondary and expression indexes for one book.
+ *
+ * DDL is idempotent (`IF NOT EXISTS`) and best-effort per statement: a legacy
+ * or read-only file must never fail a read or write because SQLite could not
+ * write the schema. The `(sqlitePath, registryStamp)` guard keeps every later
+ * open at zero DDL cost until the schema file changes.
+ */
+async function ensureDatabaseIndexesInternal(
+  root: string,
+  slug: string,
+  dbMeta: DatabaseMeta | undefined,
+  handle: DatabaseSync | null,
+): Promise<void> {
+  if (!handle) return;
+  try {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return;
+    const sqlitePath = area.value.paths.sqlite;
+    const { registry, stamp } = await readRegistryWithStamp(area.value.paths.registry);
+    const key = `${sqlitePath}\u0000${stamp}`;
+    if (createdIndexKeys.has(key)) return;
+
+    try {
+      handle.exec(
+        "CREATE INDEX IF NOT EXISTS idx_rows_db_created ON rows(database_id, created_at, id);",
+      );
+    } catch {
+      // Legacy/read-only book: schema optimisation only.
+    }
+
+    const databases = dbMeta
+      ? registry.databases.some((db) => db.id === dbMeta.id)
+        ? registry.databases.map((db) => (db.id === dbMeta.id ? dbMeta : db))
+        : [...registry.databases, dbMeta]
+      : registry.databases;
+    for (const db of databases) {
+      for (const column of db.columns) {
+        if (!INDEXED_COLUMN_TYPES.has(column.type)) continue;
+        if (!SAFE_INDEX_COLUMN_ID.test(column.id)) continue;
+        const indexName = indexNameFor(`${db.id}::${column.id}`);
+        try {
+          handle.exec(
+            `CREATE INDEX IF NOT EXISTS ${indexName} ON rows(database_id, json_extract(cells, '$.${column.id}'));`,
+          );
+        } catch {
+          // Best-effort: never fail a read/write over an index.
+        }
+      }
+      if (slug === FINANCE_DOMAIN_SLUG && db.id === FINANCE_DB_IDS.transactions) {
+        const colId = (name: string) =>
+          db.columns.find((column) => column.name.toLowerCase() === name)?.id;
+        const dateId = colId("date");
+        const categoryId = colId("category");
+        const amountId = colId("amount");
+        const accountId = colId("account");
+        if (
+          dateId &&
+          categoryId &&
+          amountId &&
+          accountId &&
+          [dateId, categoryId, amountId, accountId].every((id) =>
+            SAFE_INDEX_COLUMN_ID.test(id),
+          )
+        ) {
+          try {
+            handle.exec(
+              `CREATE INDEX IF NOT EXISTS idx_rows_fin_tx_cov ON rows(database_id, ` +
+                `json_extract(cells, '$.${dateId}'), json_extract(cells, '$.${categoryId}'), ` +
+                `json_extract(cells, '$.${amountId}'), json_extract(cells, '$.${accountId}'));`,
+            );
+          } catch {
+            // Best-effort: never fail a read/write over an index.
+          }
+        }
+      }
+    }
+    createdIndexKeys.add(key);
+  } catch {
+    // Index creation is an optimisation; never fail the caller.
+  }
+}
+
+/**
+ * Ensure every declared column index and the finance covering index exist for
+ * one domain book. Called lazily on first read-write open and after schema
+ * mutations; callers may invoke it directly (e.g. kit setup).
+ */
+export async function ensureDatabaseIndexes(
+  root: string,
+  slug: string,
+  dbMeta?: DatabaseMeta,
+): Promise<void> {
+  try {
+    let handle = domainSqlites.get(sqlitePoolKey(root, slug))?.readWrite ?? null;
+    if (!handle) handle = await openDomainSqlite(root, slug);
+    await ensureDatabaseIndexesInternal(root, slug, dbMeta, handle);
+  } catch {
+    // Best-effort optimization.
+  }
 }
 
 /**
@@ -250,6 +503,7 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
     PRIMARY KEY (database_id, id)
   );`);
   domainSqlites.set(key, { ...(current ?? cached ?? { readOnly: null }), readWrite: db });
+  await ensureDatabaseIndexesInternal(root, slug, undefined, db);
   return db;
 }
 
@@ -369,11 +623,18 @@ export async function createDatabase(
       registry.databases.push(dbMeta);
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
     });
 
     // Open the book so the rows table exists before the first row write; the
     // pooled handle then stays open for the life of the vault.
     await openDomainSqlite(root, slug);
+    await ensureDatabaseIndexesInternal(
+      root,
+      slug,
+      dbMeta,
+      domainSqlites.get(sqlitePoolKey(root, slug))?.readWrite ?? null,
+    );
 
     // Cache dir
     await fs.mkdir(vaultPaths(root).cacheDir, { recursive: true });
@@ -513,6 +774,7 @@ export async function setDatabaseIcon(
       else db.icon = icon;
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
       return { ok: true as const, value: db };
     });
   } catch (e) {
@@ -603,6 +865,13 @@ export async function addDatabaseColumn(
 
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
+      await ensureDatabaseIndexesInternal(
+        root,
+        slug,
+        db,
+        domainSqlites.get(sqlitePoolKey(root, slug))?.readWrite ?? null,
+      );
       return { ok: true as const, value: db };
     });
   } catch (e) {
@@ -650,6 +919,7 @@ export async function updateDatabaseColumnOptions(
       db.updatedAt = new Date().toISOString();
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
       return { ok: true as const, value: db };
     });
   } catch (e) {
@@ -1305,6 +1575,7 @@ export async function updateRowCellsBulk(
         updated += Number(info.changes ?? 0);
       }
       sqlite.exec("COMMIT");
+      bumpDomainSqliteVersion(root, slug);
       return { ok: true, value: { updated } };
     } catch (e) {
       try {
@@ -1361,6 +1632,7 @@ export async function upsertRow(
         "INSERT OR REPLACE INTO rows (database_id, id, created_at, updated_at, cells) VALUES (?, ?, ?, ?, ?)",
       );
       stmt.run(dbId, id, created, now, JSON.stringify(cells));
+      bumpDomainSqliteVersion(root, slug);
       await logPayeeNormalisation(root, slug, id, normalised);
 
       return {
@@ -1428,6 +1700,7 @@ export async function insertRows(
         insert.run(dbId, row.id, now, now, JSON.stringify(row.cells));
       }
       sqlite.exec("COMMIT");
+      bumpDomainSqliteVersion(root, slug);
       for (const row of normalisedRows) {
         await logPayeeNormalisation(root, slug, row.id, row.normalised);
       }
@@ -1553,6 +1826,7 @@ export async function insertMovedRows(
         }
       }
       sqlite.exec("COMMIT");
+      bumpDomainSqliteVersion(root, slug);
       return { ok: true, value: { inserted } };
     } catch (e) {
       try {
@@ -1587,6 +1861,7 @@ export async function deleteRow(
       if (info.changes === 0) {
         return { ok: false, error: `Row not found: ${rowId}` };
       }
+      bumpDomainSqliteVersion(root, slug);
       return { ok: true, value: { id: rowId } };
     }
   } catch (e) {
@@ -1654,12 +1929,14 @@ export async function deleteDatabase(
       registry.databases.splice(index, 1);
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
       return {
         ok: true as const,
         value: { id: db.id, name: db.name, rowCount, columnCount: db.columns.length },
       };
     });
     if (!removed.ok) return removed;
+    bumpDomainSqliteVersion(root, slug);
 
     // A log line that cannot be appended must not fail a deletion that already
     // happened: the next approval would find nothing and call the operator's own
