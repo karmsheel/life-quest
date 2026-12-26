@@ -49,6 +49,7 @@ import {
   getAsset,
   isLiveAreaMeta,
   libraryGet,
+  listAboutRevisions,
   listDecisions,
   listDomains,
   listSignals,
@@ -557,6 +558,22 @@ function buildToolSpecs(): ToolSpec[] {
               return { domains: listed.domains.filter((d) => isGranted(d.slug, grant)) };
             }
             return result;
+          },
+        }),
+      );
+      continue;
+    }
+
+    if (name === "get_about_me_history") {
+      specs.push(
+        spec(name, {
+          access: "read",
+          run: async (ctx) => {
+            const history = await listAboutRevisions(ctx.root);
+            if (!history.ok) {
+              return { error: { code: "NOT_FOUND", message: history.error } };
+            }
+            return { revisions: history.value };
           },
         }),
       );

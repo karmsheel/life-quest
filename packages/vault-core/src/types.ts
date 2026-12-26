@@ -362,6 +362,23 @@ export type DoctrineRevision = {
   actor: Actor;
 };
 
+/**
+ * One append-only snapshot of `.lifequest/about.md`'s evolution.
+ *
+ * About Me is the special agent-owned context document updated over time by
+ * the companion and the operator. Each change records both sides and an
+ * optional note explaining what evolved.
+ */
+export type AboutRevision = {
+  id: string;
+  savedAt: string;
+  bodyMarkdown: string;
+  previousBodyMarkdown: string;
+  note: string | null;
+  source: "save" | "agent";
+  actor: Actor;
+};
+
 export type DomainRecord = {
   slug: string;
   meta: DomainMeta;
@@ -1121,19 +1138,25 @@ export type VaultImage = {
 /**
  * One block of the vision document. Deliberately the small, stable set the
  * operator asked for — text, heading, bullets and a picture with its caption —
- * rather than a general rich-text document.
+ * rather than a general rich-text document. `span` is the tile's width in the
+ * visual Canvas layout: 1 is one column, 2 spans two (headings always span the
+ * full row). Absent reads as 1 and legacy boards round-trip without the key.
  */
 export type VisionBoardBlock =
-  | { id: string; kind: "text"; text: string }
-  | { id: string; kind: "heading"; text: string }
-  | { id: string; kind: "bullets"; items: string[] }
-  | { id: string; kind: "image"; imageId: string; caption: string };
+  | { id: string; kind: "text"; text: string; span?: 1 | 2 }
+  | { id: string; kind: "heading"; text: string; span?: 1 | 2 }
+  | { id: string; kind: "bullets"; items: string[]; span?: 1 | 2 }
+  | { id: string; kind: "image"; imageId: string; caption: string; span?: 1 | 2 };
 
 export type VisionBoardBlockKind = VisionBoardBlock["kind"];
 
-/** The one long document beside the library. */
+/** How the board is laid out: a visual multi-column canvas, or a linear document. */
+export type VisionBoardLayout = "canvas" | "document";
+
+/** The one long document beside the library (per area on an area lens). */
 export type VisionBoard = {
   blocks: VisionBoardBlock[];
+  layout?: VisionBoardLayout;
   updatedAt: string;
 };
 
@@ -1972,6 +1995,14 @@ export type FinanceKitSettings = {
   payeeSanitiserVersion?: number;
 };
 
+export type CaptureSource = "phone" | "chat" | "manual";
+
+export type ManualCaptureReconStatus =
+  | "unreconciled"
+  | "matched"
+  | "unmatched"
+  | "dismissed";
+
 export type CaptureOutcome =
   | { posted: false; ask: string; rowId: null }
   | {
@@ -1984,7 +2015,31 @@ export type CaptureOutcome =
       accountName: string;
       categoryName: string;
       payee: string | null;
+      source?: CaptureSource;
+      reconStatus?: ManualCaptureReconStatus;
+      databaseId?: string;
     };
+
+export type ReconcileMatch = {
+  captureId: string;
+  transactionId: string;
+  capturedDate: string;
+  transactionDate: string;
+  capturedAmount: number;
+  matchedAmount: number;
+  dateDiffDays: number;
+  amountDiff: number;
+  reconNote: string | null;
+  reconciledOn: string;
+};
+
+export type ReconcileManualCapturesResult = {
+  scanned: number;
+  matched: number;
+  unmatched: number;
+  alreadyReconciled: number;
+  matches: ReconcileMatch[];
+};
 
 export type KitInstallResult =
   | {
@@ -2008,6 +2063,7 @@ export const FINANCE_DB_IDS = {
   accounts: "finance:accounts",
   categories: "finance:categories",
   transactions: "finance:transactions",
+  manualCaptures: "finance:manual-captures",
   budgets: "finance:budgets",
   recurring: "finance:recurring",
   holdings: "finance:holdings",

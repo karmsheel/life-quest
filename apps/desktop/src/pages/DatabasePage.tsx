@@ -111,6 +111,8 @@ export default function DatabasePage() {
   const linkedRow = searchParams.get("row");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reconNotice, setReconNotice] = useState<string | null>(null);
+  const [reconciling, setReconciling] = useState(false);
   const [newColName, setNewColName] = useState("");
   const [newColType, setNewColType] = useState("text");
   const [newColOptions, setNewColOptions] = useState("");
@@ -545,6 +547,38 @@ export default function DatabasePage() {
           </div>
 
           <div className="db-head__actions">
+            {slug === "financial" && dbId === "finance:manual-captures" ? (
+              <Button
+                variant="outline"
+                data-testid="db-reconcile-captures"
+                disabled={reconciling}
+                onClick={async () => {
+                  setError(null);
+                  setReconNotice(null);
+                  setReconciling(true);
+                  try {
+                    const res = await api().kitReconcileCaptures();
+                    if (!res.ok) {
+                      setError(res.error);
+                    } else {
+                      const r = res.value;
+                      setReconNotice(
+                        r.matched > 0
+                          ? `Matched ${r.matched} of ${r.scanned} unreconciled capture${r.scanned === 1 ? "" : "s"}${r.unmatched > 0 ? ` · ${r.unmatched} still unreconciled` : ""}.`
+                          : r.scanned === 0
+                            ? "No unreconciled captures to match."
+                            : `No statement matches found for ${r.scanned} unreconciled capture${r.scanned === 1 ? "" : "s"}.`,
+                      );
+                      await load();
+                    }
+                  } finally {
+                    setReconciling(false);
+                  }
+                }}
+              >
+                {reconciling ? "Reconciling…" : "Reconcile"}
+              </Button>
+            ) : null}
             {linked ? (
               <Button
                 variant="ghost"
@@ -594,6 +628,9 @@ export default function DatabasePage() {
 
       {error && dialog === null ? (
         <p className="data-studio__banner data-studio__banner--error" role="alert">{error}</p>
+      ) : null}
+      {reconNotice && dialog === null ? (
+        <p className="data-studio__banner" data-testid="db-reconcile-notice" role="status">{reconNotice}</p>
       ) : null}
 
       <div className="db-toolbar">

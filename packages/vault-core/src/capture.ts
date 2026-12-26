@@ -7,7 +7,7 @@ import { appendLog } from "./log.ts";
 import { deleteRow, getRow, listRows, upsertRow } from "./domain-databases.ts";
 import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { readRegistry } from "./domain-databases.ts";
-import { listInstalledKits } from "./finance-kit.ts";
+import { ensureManualCapturesDatabase, listInstalledKits } from "./finance-kit.ts";
 import { sanitisePayee } from "./payee.ts";
 import {
   FINANCE_KIT_ID,
@@ -15,7 +15,9 @@ import {
   FINANCE_DB_IDS,
   type Actor,
   type CaptureOutcome,
+  type CaptureSource,
   type FinanceKitSettings,
+  type ManualCaptureReconStatus,
   type Result,
 } from "./types.ts";
 
@@ -432,14 +434,18 @@ export async function captureUtterance(
   input: {
     text: string;
     today: string;
+    /** Local YYYY-MM-DD when the capture was logged (defaults to `today`). */
+    loggedOn?: string;
     threadId: string;
     actor: Actor;
+    /** Origin of the capture ("phone", "chat", or "manual"). */
+    source?: CaptureSource;
     /** Vault-relative path of the original this row came from. */
     sourceFile?: string | null;
     /**
      * The phone draft this capture resolves, when the operator confirmed one.
      * It rides into the log payload so the vault can say which draft became
-     * this row; it changes nothing else about the capture.
+     * this row; it also defaults `source` to `"phone"` when omitted.
      */
     phoneDraftId?: string | null;
   },
@@ -447,6 +453,11 @@ export async function captureUtterance(
   const { text, today, threadId, actor } = input;
   const sourceFile = input.sourceFile ?? null;
   const phoneDraftId = input.phoneDraftId ?? null;
+  const source: CaptureSource = input.source ?? (phoneDraftId ? "phone" : "chat");
+  const loggedOn =
+    typeof input.loggedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.loggedOn)
+      ? input.loggedOn
+      : today;
 
   // Refuse before any row work: a row that cites an original which is not in the
   // vault is worse than no row at all, because nothing downstream can tell the
@@ -464,6 +475,10 @@ export async function captureUtterance(
       return { ok: false, error: "Install the Finance kit first" };
     }
 
+    // Ensure the Manual captures inbox exists on upgraded vaults.
+    const ensured = await ensureManualCapturesDatabase(root);
+    if (!ensured.ok) return { ok: false, error: ensured.error };
+
     // Get settings
     const settings = registry.finance ?? {
       homeCurrency: "ZAR",
@@ -473,7 +488,9 @@ export async function captureUtterance(
     };
     const homeCurrency = (settings.homeCurrency as "ZAR" | "USD") ?? "ZAR";
 
-    // Load accounts and categories
+    // Load accounts (used for payee hygiene and optional receipt display —
+    // manual captures are inbox notes, not ledger entries, so an account is not
+    // required to log one).
     const accountsRes = await listRows(
       root,
       FINANCE_DOMAIN_SLUG,
@@ -507,16 +524,10 @@ export async function captureUtterance(
       };
     }
 
-    const { accountId, ask } = selectAccount(parsed, settings, accounts);
-    if (!accountId) {
-      return {
-        ok: true,
-        value: { posted: false, ask: ask ?? "Which account?", rowId: null },
-      };
-    }
+    const { accountId } = selectAccount(parsed, settings, accounts);
 
     // Ensure Uncategorized exists
-    const uncategorizedId = await ensureUncategorized(root, categories);
+    await ensureUncategorized(root, categories);
     // Reload categories to include newly-ensured uncategorized
     const refreshed = await listRows(
       root,
@@ -541,35 +552,39 @@ export async function captureUtterance(
       };
     }
 
-    // Each capture is a new row. The thread file remembers only the latest for undo/correct.
+    // Each capture is a new row in Manual captures (never finance:transactions,
+    // and never a Decision). The thread file remembers only the latest for
+    // undo/correct.
     const threads = await readCaptureThreads(root);
     const rowId = `capture-${randomUUID()}`;
 
-    const accountName =
-      accounts.find((a) => a.id === accountId)?.name ?? "";
-    // The payee the operator sees on the receipt is the stored one: merchant or
-    // item only. The write funnel applies the same rule to the row; computing it
-    // here keeps the receipt from naming a field the row does not hold.
+    const accountName = accountId
+      ? (accounts.find((a) => a.id === accountId)?.name ?? "")
+      : "";
+    // The payee stored and reported on the receipt is merchant or item only;
+    // `description` preserves the operator's verbatim sentence.
     const payee = cleanPayee(parsed.payee, accounts, categories, categoryName);
 
     const cells = {
       date: parsed.date,
       amount,
-      account: accountId,
+      payee,
+      description: text,
       category: categoryId,
-      // The raw payee goes through the write funnel, which normalises it and
-      // records the lint; `notes` carries the operator's verbatim sentence.
-      payee: parsed.payee,
-      notes: text,
+      source,
+      logged_on: loggedOn,
+      recon_status: "unreconciled" as ManualCaptureReconStatus,
+      matched_transaction: null,
+      matched_amount: null,
+      recon_note: null,
+      reconciled_on: null,
       source_file: sourceFile,
-      provenance: `chat:${threadId}`,
-      external_id: null,
     };
 
     const upserted = await upsertRow(
       root,
       FINANCE_DOMAIN_SLUG,
-      FINANCE_DB_IDS.transactions,
+      FINANCE_DB_IDS.manualCaptures,
       { id: rowId, cells },
     );
     if (!upserted.ok) return { ok: false, error: upserted.error };
@@ -578,8 +593,9 @@ export async function captureUtterance(
     threads[threadId] = rowId;
     await writeCaptureThreads(root, threads);
 
+    const accountBit = accountName ? ` • ${accountName}` : "";
     const payeeBit = payee ? ` • ${payee}` : "";
-    const receipt = `${amount < 0 ? "-" : ""}${Math.abs(amount)} ${parsed.currency} on ${parsed.date} • ${accountName} • ${categoryName}${payeeBit}`;
+    const receipt = `${amount < 0 ? "-" : ""}${Math.abs(amount)} ${parsed.currency} on ${parsed.date}${accountBit} • ${categoryName}${payeeBit} (Manual captures · unreconciled)`;
 
     // KAR-9: a posted capture is a vault write, so the life log records who wrote it.
     await appendLog(root, {
@@ -587,6 +603,7 @@ export async function captureUtterance(
       type: "capture.posted",
       summary: `Captured ${receipt}`,
       payload: {
+        databaseId: FINANCE_DB_IDS.manualCaptures,
         rowId,
         amount,
         currency: parsed.currency,
@@ -594,6 +611,8 @@ export async function captureUtterance(
         accountName,
         categoryName,
         payee,
+        source,
+        reconStatus: "unreconciled",
         ...(phoneDraftId === null ? {} : { phoneDraftId }),
       },
       actor,
@@ -611,6 +630,9 @@ export async function captureUtterance(
         accountName,
         categoryName,
         payee,
+        source,
+        reconStatus: "unreconciled",
+        databaseId: FINANCE_DB_IDS.manualCaptures,
       },
     };
   } catch (e) {
@@ -628,38 +650,25 @@ export async function undoCapture(
     return { ok: false, error: "Nothing to undo" };
   }
 
-  // Read the row first for receipt details
-  const existing = await listRows(
+  // Read the capture row first for receipt details
+  const existing = await getRow(
     root,
     FINANCE_DOMAIN_SLUG,
-    FINANCE_DB_IDS.transactions,
+    FINANCE_DB_IDS.manualCaptures,
+    rowId,
   );
-  let rowInfo: { amount: number; accountName: string } | null = null;
-  if (existing.ok) {
-    const row = existing.value.find((r) => r.id === rowId);
-    if (row) {
-      const accounts = await listRows(
-        root,
-        FINANCE_DOMAIN_SLUG,
-        FINANCE_DB_IDS.accounts,
-      );
-      let accountName = "";
-      if (accounts.ok) {
-        const accId = row.cells.account as string;
-        const acc = accounts.value.find((a) => a.id === accId);
-        accountName = acc?.cells.name as string ?? "";
-      }
-      rowInfo = {
-        amount: row.cells.amount as number,
-        accountName,
-      };
-    }
+  let rowInfo: { amount: number; payee: string | null } | null = null;
+  if (existing.ok && existing.value) {
+    rowInfo = {
+      amount: existing.value.cells.amount as number,
+      payee: typeof existing.value.cells.payee === "string" ? existing.value.cells.payee : null,
+    };
   }
 
   const del = await deleteRow(
     root,
     FINANCE_DOMAIN_SLUG,
-    FINANCE_DB_IDS.transactions,
+    FINANCE_DB_IDS.manualCaptures,
     rowId,
   );
   if (!del.ok) return del;
@@ -669,17 +678,18 @@ export async function undoCapture(
   await writeCaptureThreads(root, threads);
 
   const receipt = rowInfo
-    ? `Removed transaction of ${rowInfo.amount} from ${rowInfo.accountName}`
-    : "Removed the last captured transaction";
+    ? `Removed capture of ${rowInfo.amount}${rowInfo.payee ? ` (${rowInfo.payee})` : ""} from Manual captures`
+    : "Removed the last captured entry from Manual captures";
 
   await appendLog(root, {
     domainSlug: FINANCE_DOMAIN_SLUG,
     type: "capture.undone",
     summary: receipt,
     payload: {
+      databaseId: FINANCE_DB_IDS.manualCaptures,
       rowId,
       amount: rowInfo?.amount ?? null,
-      accountName: rowInfo?.accountName ?? null,
+      payee: rowInfo?.payee ?? null,
     },
     actor: input.actor,
   });
@@ -714,6 +724,9 @@ export async function correctCapture(
       return { ok: false, error: "Install the Finance kit first" };
     }
 
+    const ensured = await ensureManualCapturesDatabase(root);
+    if (!ensured.ok) return { ok: false, error: ensured.error };
+
     const settings = registry.finance ?? {
       homeCurrency: "ZAR",
       usdZarRate: null,
@@ -754,15 +767,9 @@ export async function correctCapture(
       };
     }
 
-    const { accountId, ask } = selectAccount(parsed, settings, accounts);
-    if (!accountId) {
-      return {
-        ok: true,
-        value: { posted: false, ask: ask ?? "Which account?", rowId: null },
-      };
-    }
+    const { accountId } = selectAccount(parsed, settings, accounts);
 
-    const uncategorizedId = await ensureUncategorized(root, categories);
+    await ensureUncategorized(root, categories);
     const refreshed = await listRows(
       root,
       FINANCE_DOMAIN_SLUG,
@@ -793,47 +800,63 @@ export async function correctCapture(
       return { ok: false, error: "Nothing to undo" };
     }
 
-    // A correction re-parses the text; it says nothing about where the row came
-    // from, so the original the row already cites is carried across rather than
-    // cleared. Reading it from the row keeps a correction from unlinking a
-    // receipt.
+    // Preserve provenance/reconciliation metadata and any linked receipt file.
     const existing = await getRow(
       root,
       FINANCE_DOMAIN_SLUG,
-      FINANCE_DB_IDS.transactions,
+      FINANCE_DB_IDS.manualCaptures,
       rowId,
     );
-    const existingSourceFile = existing.ok && existing.value
-      ? (existing.value.cells.source_file ?? null)
-      : null;
+    const prev = existing.ok && existing.value ? existing.value.cells : {};
+    const existingSource: CaptureSource =
+      prev.source === "phone" || prev.source === "chat" || prev.source === "manual"
+        ? prev.source
+        : "chat";
+    const existingLoggedOn =
+      typeof prev.logged_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(prev.logged_on)
+        ? prev.logged_on
+        : today;
+    const existingReconStatus: ManualCaptureReconStatus =
+      prev.recon_status === "unreconciled" ||
+      prev.recon_status === "matched" ||
+      prev.recon_status === "unmatched" ||
+      prev.recon_status === "dismissed"
+        ? prev.recon_status
+        : "unreconciled";
 
-    const accountName =
-      accounts.find((a) => a.id === accountId)?.name ?? "";
+    const accountName = accountId
+      ? (accounts.find((a) => a.id === accountId)?.name ?? "")
+      : "";
     const payee = cleanPayee(parsed.payee, accounts, categories, categoryName);
 
     const cells = {
       date: parsed.date,
       amount,
-      account: accountId,
+      payee,
+      // A correction is a new sentence: keep that sentence, not the old wording.
+      description: text,
       category: categoryId,
-      payee: parsed.payee,
-      // A correction is a new sentence: keep that sentence, not the old payee.
-      notes: text,
-      source_file: existingSourceFile,
-      provenance: `chat:${threadId}`,
-      external_id: null,
+      source: existingSource,
+      logged_on: existingLoggedOn,
+      recon_status: existingReconStatus,
+      matched_transaction: prev.matched_transaction ?? null,
+      matched_amount: prev.matched_amount ?? null,
+      recon_note: prev.recon_note ?? null,
+      reconciled_on: prev.reconciled_on ?? null,
+      source_file: prev.source_file ?? null,
     };
 
     const upserted = await upsertRow(
       root,
       FINANCE_DOMAIN_SLUG,
-      FINANCE_DB_IDS.transactions,
+      FINANCE_DB_IDS.manualCaptures,
       { id: rowId, cells },
     );
     if (!upserted.ok) return { ok: false, error: upserted.error };
 
+    const accountBit = accountName ? ` • ${accountName}` : "";
     const payeeBit = payee ? ` • ${payee}` : "";
-    const receipt = `${amount < 0 ? "-" : ""}${Math.abs(amount)} ${parsed.currency} on ${parsed.date} • ${accountName} • ${categoryName}${payeeBit}`;
+    const receipt = `${amount < 0 ? "-" : ""}${Math.abs(amount)} ${parsed.currency} on ${parsed.date}${accountBit} • ${categoryName}${payeeBit} (Manual captures · ${existingReconStatus})`;
 
     return {
       ok: true,
@@ -847,6 +870,9 @@ export async function correctCapture(
         accountName,
         categoryName,
         payee,
+        source: existingSource,
+        reconStatus: existingReconStatus,
+        databaseId: FINANCE_DB_IDS.manualCaptures,
       },
     };
   } catch (e) {

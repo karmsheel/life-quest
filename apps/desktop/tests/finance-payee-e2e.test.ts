@@ -248,6 +248,13 @@ function valueOf<T>(
   return res.value;
 }
 
+async function captureRows(root: string): Promise<DatabaseRow[]> {
+  return valueOf(
+    await listRows(root, "financial", "finance:manual-captures"),
+    "listRows(manual-captures)",
+  );
+}
+
 async function transactionRows(root: string): Promise<DatabaseRow[]> {
   return valueOf(await listRows(root, "financial", "finance:transactions"), "listRows(transactions)");
 }
@@ -420,25 +427,27 @@ describe("finance payee hygiene e2e", () => {
         `the receipt does not show the normalised payee: ${captured.receipt}`,
       );
 
-      const capturedRow = rowById(await transactionRows(root), captured.rowId);
+      const capturedRow = rowById(await captureRows(root), captured.rowId);
       const capturedCells = cellsOf(capturedRow);
       assert.equal(capturedCells.date, "2026-09-28", `the stored date was ${JSON.stringify(capturedCells.date)}`);
       assert.equal(capturedCells.amount, -450, `the stored amount was ${JSON.stringify(capturedCells.amount)}`);
       assert.equal(capturedCells.payee, "Petrol at Engen", `the stored payee was ${JSON.stringify(capturedCells.payee)}`);
       assert.equal(capturedCells.category, categories.fuel, "the stored category is not Fuel");
-      assert.equal(capturedCells.account, accountId, "the stored account is not Capitec");
+      assert.equal(capturedCells.source, "chat", `the stored source was ${JSON.stringify(capturedCells.source)}`);
+      assert.equal(capturedCells.recon_status, "unreconciled", `the stored recon_status was ${JSON.stringify(capturedCells.recon_status)}`);
       assert.equal(
-        capturedCells.notes,
+        capturedCells.description,
         CAPTURE_SENTENCE,
-        `the stored notes are not the verbatim sentence: ${JSON.stringify(capturedCells.notes)}`,
+        `the stored description is not the verbatim sentence: ${JSON.stringify(capturedCells.description)}`,
       );
+      assert.equal((await transactionRows(root)).length, 0, "chat capture wrote into finance:transactions");
       checks.capture = { sentence: CAPTURE_SENTENCE, outcome: captured, row: capturedCells };
 
       // Keyword rules resolve against the categories the vault actually has.
       const butcher = await capture(root, "R120 at butcher", "payee-thread-butcher");
       assert.equal(butcher.categoryName, "Meat", `'butcher' was categorised as ${butcher.categoryName}`);
       assert.equal(butcher.payee, "Butcher", `'butcher' stored the payee ${JSON.stringify(butcher.payee)}`);
-      const butcherRow = rowById(await transactionRows(root), butcher.rowId);
+      const butcherRow = rowById(await captureRows(root), butcher.rowId);
       assert.equal(butcherRow.cells.category, categories.meat, "the butcher row's category relation is not Meat");
 
       // "Food" is only a rule name; the vault's category is "Food & Drink".
@@ -449,7 +458,7 @@ describe("finance payee hygiene e2e", () => {
         `'coffee' was categorised as ${coffee.categoryName}, expected the Food prefix to reach Food & Drink`,
       );
       assert.equal(coffee.date, CAPTURE_TODAY, `an undated capture stored ${coffee.date}`);
-      const coffeeRow = rowById(await transactionRows(root), coffee.rowId);
+      const coffeeRow = rowById(await captureRows(root), coffee.rowId);
       assert.equal(coffeeRow.cells.category, categories.foodDrink, "the coffee row's category relation is not Food & Drink");
 
       // An explicitly named category wins over a keyword rule.
@@ -466,7 +475,7 @@ describe("finance payee hygiene e2e", () => {
       };
 
       // ── a correction re-parses the same row, keeping the new wording ─────
-      const rowsBeforeCorrection = await transactionRows(root);
+      const rowsBeforeCorrection = await captureRows(root);
       const CORRECTION_SENTENCE = "9/28/26 spent on petrol at Shell from Capitec R480";
       const corrected = valueOf(
         await correctCapture(root, {
@@ -480,7 +489,7 @@ describe("finance payee hygiene e2e", () => {
       if (!corrected.posted) throw new Error(`correctCapture asked '${corrected.ask}'`);
       assert.equal(corrected.rowId, captured.rowId, "the correction minted a new row");
       assert.equal(corrected.payee, "Petrol at Shell", `the corrected payee was ${JSON.stringify(corrected.payee)}`);
-      const rowsAfterCorrection = await transactionRows(root);
+      const rowsAfterCorrection = await captureRows(root);
       assert.equal(
         rowsAfterCorrection.length,
         rowsBeforeCorrection.length,
@@ -490,9 +499,9 @@ describe("finance payee hygiene e2e", () => {
       assert.equal(correctedCells.payee, "Petrol at Shell", `the corrected stored payee was ${JSON.stringify(correctedCells.payee)}`);
       assert.equal(correctedCells.amount, -480, `the corrected stored amount was ${JSON.stringify(correctedCells.amount)}`);
       assert.equal(
-        correctedCells.notes,
+        correctedCells.description,
         CORRECTION_SENTENCE,
-        `the corrected notes are not the new sentence: ${JSON.stringify(correctedCells.notes)}`,
+        `the corrected description is not the new sentence: ${JSON.stringify(correctedCells.description)}`,
       );
       checks.correction = {
         sentence: CORRECTION_SENTENCE,

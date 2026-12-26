@@ -1157,6 +1157,7 @@ function registerIpcHandlers() {
     (_e, slug: string, kind: Parameters<typeof vault.documentHistory>[1]) =>
       vault.documentHistory(slug, kind),
   );
+  ipcMain.handle("about:history", () => vault.aboutMeHistory());
   ipcMain.handle(
     "document:setLocked",
     (
@@ -1190,6 +1191,7 @@ function registerIpcHandlers() {
   ipcMain.handle("kit:list", (_e, slug: string) => vault.kitList(slug));
   ipcMain.handle("kit:financeSettings", () => vault.kitFinanceSettings());
   ipcMain.handle("kit:setCaptureAccount", (_e, accountRowId: string | null) => vault.kitSetCaptureAccount(accountRowId));
+  ipcMain.handle("kit:reconcileCaptures", () => vault.kitReconcileCaptures());
 
   // The USD→ZAR rate: read in the MAIN process, never in the renderer, so a
   // source the operator pastes is reached by the app's own network access and
@@ -1861,11 +1863,21 @@ function registerIpcHandlers() {
       vault.imagesUpdate(id, patch),
   );
   ipcMain.handle("images:delete", (_e, id: string) => vault.imagesDelete(id));
-  ipcMain.handle("images:boardGet", () => vault.imagesBoardGet());
+  ipcMain.handle("images:boardGet", (_e, domainSlug?: string | null) =>
+    vault.imagesBoardGet(domainSlug),
+  );
   ipcMain.handle(
     "images:boardSave",
     (_e, input: Parameters<typeof vault.imagesBoardSave>[0]) =>
       vault.imagesBoardSave(input),
+  );
+  // Define → Vision board: generate one picture on the companion's sealed
+  // endpoint and store it in the Library (the key never leaves main). Named in
+  // data-revision.ts so open pages refresh.
+  ipcMain.handle(
+    "vision:generateImage",
+    (_e, input: Parameters<typeof vault.visionGenerateImage>[0]) =>
+      vault.visionGenerateImage(input),
   );
 
   // The Library: the unified asset store. Every file the vault keeps goes

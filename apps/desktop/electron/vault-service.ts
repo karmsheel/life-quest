@@ -62,6 +62,7 @@ import {
   libraryGet,
   libraryList,
   libraryUpdate,
+  listAboutRevisions,
   listAgents,
   listConnectedAgents,
   listDatabases,
@@ -179,6 +180,8 @@ import {
   updateAutomation,
   applyMapCommand,
   installFinanceKit,
+  ensureManualCapturesDatabase,
+  reconcileManualCaptures,
   installMentorsKit,
   applyCareerCommand,
   readCareerBook,
@@ -245,6 +248,7 @@ import {
   type DocumentTarget,
   type ManualDecisionInput,
   type ManualDecisionRecord,
+  type AboutRevision,
   type DoctrineDocument,
   type DoctrineRevision,
   type DomainMeta,
@@ -293,6 +297,12 @@ import {
 import { getFileUnsolicited } from "./companion-filing.js";
 import { readChatImage } from "./chat-image.js";
 import { prepareReceipt } from "./receipt-image.js";
+import {
+  commitVisionImage,
+  prepareVisionImage,
+  type GeneratedVisionImage,
+  type VisionImageSize,
+} from "./vision-image-gen.js";
 import { pendingReceipt } from "./pending-receipt.js";
 import {
   storedAttachmentAbsolutePath,
@@ -1221,12 +1231,18 @@ export async function vaultOpen(
     const res = await openVault(abs);
     if (!res.ok) return res;
     await rememberOpen(res.value);
-    // Run one-time payee repair and linked-adapter network sync asynchronously
-    // after open so slow/offline external APIs never block opening the studio.
+    // Run one-time migrations/payee repair and linked-adapter network sync
+    // asynchronously after open so slow/offline external APIs never block
+    // opening the studio.
     const openedRoot = res.value.rootPath;
     const openedVaultId = res.value.lifequest.id;
     void enqueue(async () => {
       if (currentRoot !== openedRoot) return;
+      try {
+        await ensureManualCapturesDatabase(openedRoot);
+      } catch {
+        // Missing Manual captures migration must not block opening the vault.
+      }
       try {
         await normaliseFinancePayeeHistory(openedRoot);
       } catch {
@@ -1901,6 +1917,10 @@ export async function documentHistory(
   return withVaultRead((root) => listDoctrineRevisions(root, slug, kind));
 }
 
+export async function aboutMeHistory(): Promise<Result<AboutRevision[]>> {
+  return withVaultRead((root) => listAboutRevisions(root));
+}
+
 export async function documentSetLocked(
   slug: string,
   kind: DocumentKind,
@@ -1978,6 +1998,10 @@ export async function kitFinanceSettings(): Promise<Result<unknown>> {
 
 export async function kitSetCaptureAccount(accountRowId: string | null): Promise<Result<unknown>> {
   return withVault((root) => setFinanceCaptureAccount(root, accountRowId));
+}
+
+export async function kitReconcileCaptures(): Promise<Result<import("@lifequest/vault-core").ReconcileManualCapturesResult>> {
+  return withVault((root) => reconcileManualCaptures(root, { actor: USER_ACTOR }));
 }
 
 // KAR-57 finance FX (USD→ZAR): the rate comes from a source the operator names,
@@ -2777,15 +2801,58 @@ export async function imagesDelete(id: string): Promise<Result<{ id: string }>> 
 }
 
 /** The one vision document beside the library. Missing reads as empty. */
-export async function imagesBoardGet(): Promise<Result<VisionBoard>> {
-  return withVaultRead((root) => getAssetBoard(root));
+export async function imagesBoardGet(
+  domainSlug?: string | null,
+): Promise<Result<VisionBoard>> {
+  return withVaultRead((root) => getAssetBoard(root, domainSlug));
 }
 
-/** Replace the vision document's blocks. */
+/** Replace the vision document's blocks and layout. */
 export async function imagesBoardSave(input: {
   blocks: unknown;
+  layout?: unknown;
+  domainSlug?: string | null;
 }): Promise<Result<VisionBoard>> {
   return withVault((root) => saveAssetBoard(root, input));
+}
+
+/**
+ * Define → Vision board: generate a picture on the companion's configured
+ * endpoint and file it in the Library.
+ *
+ * The outbound call and the live-area gate run OUTSIDE the vault lanes — a
+ * generation can take half a minute, and holding a write lock that long stalls
+ * every other read and write — and only the final `saveAsset` enters the write
+ * lane, so a generation racing a vault switch fails closed instead of filing
+ * the picture into the wrong vault.
+ */
+export async function visionGenerateImage(input: {
+  prompt: string;
+  size?: VisionImageSize;
+  model?: string;
+  domainSlug?: string | null;
+}): Promise<Result<GeneratedVisionImage>> {
+  const captured = await withVaultRead(async (openRoot) => ({
+    ok: true as const,
+    value: openRoot,
+  }));
+  if (!captured.ok) return captured;
+  const root = captured.value;
+
+  const prepared = await prepareVisionImage(root, input);
+  if (!prepared.ok) return prepared;
+
+  return withVault(async (openRoot) => {
+    if (openRoot !== root) {
+      return {
+        ok: false,
+        error: "The vault changed while the image was generating.",
+      };
+    }
+    const saved = await commitVisionImage(openRoot, prepared.value);
+    if (saved.ok) noteDataChanged();
+    return saved;
+  });
 }
 
 // ── The Library: the unified asset store ────────────────────────────────────

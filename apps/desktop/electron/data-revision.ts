@@ -181,6 +181,9 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "images:update",
   "images:delete",
   "images:boardSave",
+  // Define → Vision board: a generated picture lands in the Library and its
+  // image block changes the board.
+  "vision:generateImage",
   // Define → Ideal State: the operator's titled documents. Each create, update
   // or delete writes (or removes) a markdown file under notes/ideal-state/.
   "ideal-state:create",
@@ -194,6 +197,7 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "kit:installFinance",
   "kit:installMentors",
   "kit:setCaptureAccount",
+  "kit:reconcileCaptures",
   "fx:refresh",
   "fx:setSource",
   "finance:saveAssumptionSet",
@@ -276,6 +280,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "list_documents",
   "get_document",
   "get_doctrine_history",
+  "get_about_me_history",
   "list_daily_notes",
   "get_daily_note",
   "get_companion_brief",
@@ -395,6 +400,7 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
   "images:update": ["assets"],
   "images:delete": ["assets"],
   "images:boardSave": ["assets"],
+  "vision:generateImage": ["assets"],
 
   "ideal-state:create": ["notes"],
   "ideal-state:update": ["notes"],
@@ -408,6 +414,7 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
   "kit:installFinance": ["db", "views", "metrics", "pages", "pins", "log"],
   "kit:installMentors": ["db", "views", "metrics", "pages", "pins", "log"],
   "kit:setCaptureAccount": SETTINGS_VIEW_METRICS,
+  "kit:reconcileCaptures": DB_VIEW_METRICS_LOG,
 
   "fx:refresh": SETTINGS_VIEW_METRICS,
   "fx:setSource": SETTINGS_VIEW_METRICS,

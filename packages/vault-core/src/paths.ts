@@ -353,6 +353,9 @@ export function vaultPaths(root: string) {
     get aboutMd(): string {
       return build(".lifequest", "about.md");
     },
+    get aboutHistoryJsonl(): string {
+      return build(".lifequest", "about-history.jsonl");
+    },
     /**
      * The companion's brief. One record for the whole studio — the card exists
      * per board, the items do not — so it lives beside the other single-record
@@ -589,6 +592,8 @@ export type DomainPaths = {
   readonly view: (viewId: string) => string;
   readonly metricsDir: string;
   readonly metric: (metricId: string) => string;
+  /** This area's own Vision board (`domains/<slug>/vision-board.json`). */
+  readonly visionBoardJson: string;
 };
 
 /**
@@ -674,6 +679,9 @@ export function unsafeAdminDomainPaths(rootPath: string, slug: string): DomainPa
     },
     metric: (metricId: string) =>
       build("metrics", assertSafeSegment(metricId, "metric id") + ".json"),
+    get visionBoardJson(): string {
+      return build("vision-board.json");
+    },
   };
 }
 

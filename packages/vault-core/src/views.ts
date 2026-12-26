@@ -232,6 +232,7 @@ export function validateViewSpec(
       return { ok: false, error: `A composed view holds at most ${MAX_VIEW_BLOCKS} blocks` };
     }
     const seen = new Set<string>();
+    const blockDatabases = new Set<string>();
     for (let i = 0; i < v.blocks.length; i += 1) {
       const raw = v.blocks[i];
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -256,6 +257,9 @@ export function validateViewSpec(
       });
       const block = toBlockSpec(resolved, i);
       const wants = resolved.databaseId ?? databaseId;
+      if (!resolved.from) {
+        blockDatabases.add(wants);
+      }
       const blockDb =
         wants === db.id
           ? db
@@ -276,6 +280,17 @@ export function validateViewSpec(
       );
       if (!blockCheck.ok) return blockCheck;
       prior.set(b.id, isRowObject(resolved));
+    }
+    if (
+      blockDatabases.has(FINANCE_DB_IDS.transactions) &&
+      blockDatabases.has(FINANCE_DB_IDS.manualCaptures)
+    ) {
+      return {
+        ok: false,
+        error:
+          "A dashboard view must not read both finance:transactions and finance:manual-captures; " +
+          "read finance:transactions for ledger totals and trends.",
+      };
     }
     return { ok: true, value: true };
   }

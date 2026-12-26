@@ -65,18 +65,16 @@ settings sheet instead of a smaller menu.
    **→** move between wings while the band has focus. The wing whose id is
    `execute` reads **Act**; its routes and stored question scopes are unchanged.
 2. **Walk the rail.** Click a page under the active wing. **Home** holds
-   Dashboard, Data, Pages, Documents, **Agents**, **Library** and **Skills**; **Define** holds
+   Dashboard, Databases, Pages, **Library** (which brings together all assets,
+   Documents, **Daily Journal**, and **About Me** behind kind tabs without
+   nested rail sub-pages), **Agents**, and **Skills**; **Define** holds
    Dream, Vision and Ideal State; **Plan** holds Goals, Life Map and Blueprints;
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
-   Daily, Weekly, Monthly, Quarterly and Yearly.
-   A row with pages inside it is a **section**: **Documents** opens the library and its
-   chevron folds the pages in the library's space — the **Daily Journal** and **About Me** —
-   in and out.
-   Arriving on one of its pages opens the section, so the lit row is always one you can
-   see. The chevron folds without leaving the page you are on. Leaving the section for a
-   page it does not hold folds it automatically, and walking back into it opens it again;
-   a page opened over the current one (Settings, Decisions, the quick **Daily Journal**
-   sheet) does not fold it, because the page behind is still the page you are on.
+   Daily, Weekly, Monthly, Quarterly, Yearly and Analytics.
+   **Library** stays highlighted on the rail whenever you open a Document,
+   **Daily Journal** entry, or **About Me** from it; opening a sheet over the
+   page (Settings, Decisions, or the bottom shelf's quick **Daily Journal**
+   sheet) leaves the active rail item untouched.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
    the title bar's lens tab. This is the data filter for area-scoped lists
    (Dashboard boards, Data, Pages, Notebox and others). **←** and **→** move

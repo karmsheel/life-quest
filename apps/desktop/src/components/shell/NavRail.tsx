@@ -189,6 +189,9 @@ export function NavRail() {
     const open = isSection && openGroups.includes(item.id);
     const panelId = `nav-rail-pages-${item.id}`;
     const pageActive = children.some((child) => isWithin(location.pathname, child.href));
+    const extraMatch =
+      !isSection &&
+      (item.matchPaths?.some((prefix) => isWithin(location.pathname, prefix)) ?? false);
 
     const link = (
       <NavLink
@@ -201,7 +204,7 @@ export function NavRail() {
         className={({ isActive }) =>
           [
             "nav-rail__link",
-            isActive ? "nav-rail__link--active" : "",
+            isActive || extraMatch ? "nav-rail__link--active" : "",
             isSection && pageActive && !isActive ? "nav-rail__link--ancestor" : "",
           ]
             .filter(Boolean)

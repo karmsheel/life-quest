@@ -7,7 +7,10 @@ import { appendLog } from "./log.ts";
 import { createDecision, resolveDecision } from "./decisions.ts";
 import { getDatabase, listRows, openDomainSqlite, saveDatabaseFile, upsertRow } from "./domain-databases.ts";
 import { isDomainLive, openLiveDomain } from "./area-fence.ts";
+import { reconcileManualCaptures } from "./finance-reconcile.ts";
 import {
+  FINANCE_DB_IDS,
+  FINANCE_DOMAIN_SLUG,
   type Actor,
   type DatabaseMeta,
   type DecisionRecord,
@@ -1024,6 +1027,20 @@ export async function acceptIngestRows(
         // writer's line does. Absent caller means unattributed, not the operator.
         actor: actor ?? null,
       });
+
+      // Statement import into finance:transactions reconciles pending manual
+      // captures one-to-one against the newly imported ledger rows.
+      if (
+        slug === FINANCE_DOMAIN_SLUG &&
+        batch.database_id === FINANCE_DB_IDS.transactions &&
+        postedIds.length > 0
+      ) {
+        try {
+          await reconcileManualCaptures(root, { actor: actor ?? null });
+        } catch {
+          // Reconciliation failure must never roll back accepted statement rows.
+        }
+      }
 
       return { ok: true, value: { accepted: postedIds.length, postedIds, failed } };
     }

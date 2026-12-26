@@ -200,7 +200,7 @@ async function makeVault(mod, dir) {
 }
 
 const AGENT = { type: "agent", id: "rig-agent", name: "Receipt rig" };
-const TX = (mod) => [mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.transactions];
+const TX = (mod) => [mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.manualCaptures];
 const ABSENT = "domains/financial/data/files/00000000-0000-0000-0000-000000000000/gone.jpg";
 const ESCAPE = "domains/financial/data/files/../../secrets.txt";
 const OTHER_DOMAIN = "domains/health/data/files/x/y.jpg";

@@ -734,86 +734,152 @@ async function scanDomainDatabases(
 
   const { openDomainSqliteReadOnly } = await import("./domain-databases.ts");
   for (const slug of slugs.sort()) {
+    const seenRelPaths = new Set<string>();
     const columns = await readFileColumns(rootPath, slug, { refusals: sink.refusals, unparseable });
-    if (columns.length === 0) continue;
-    let sqlite;
-    try {
-      sqlite = await openDomainSqliteReadOnly(rootPath, slug);
-    } catch (e) {
-      sink.warnings.push(`domains/${slug}/data/domain.sqlite: ${message(e)}`);
-      continue;
-    }
-    if (!sqlite) continue; // No book yet: no cells to rewrite.
-    const byDatabase = new Map<string, string[]>();
-    for (const column of columns) {
-      const list = byDatabase.get(column.databaseId) ?? [];
-      list.push(column.columnId);
-      byDatabase.set(column.databaseId, list);
-    }
-    let raw: Array<{ id: string; database_id: string; cells: string }>;
-    try {
-      raw = sqlite
-        .prepare("SELECT id, database_id, cells FROM rows")
-        .all() as Array<{ id: string; database_id: string; cells: string }>;
-    } catch (e) {
-      sink.warnings.push(`domains/${slug}: ${message(e)}`);
-      continue;
-    }
-    const filePattern = LEGACY_DB_FILE(slug);
-    for (const row of raw) {
-      let cells: Record<string, unknown>;
+    if (columns.length > 0) {
+      let sqlite;
       try {
-        cells = JSON.parse(row.cells) as Record<string, unknown>;
-        if (!cells || typeof cells !== "object") throw new Error("cells is not an object");
-      } catch {
-        unparseable.push(`domains/${slug}/data/domain.sqlite → row ${row.id}`);
-        continue;
+        sqlite = await openDomainSqliteReadOnly(rootPath, slug);
+      } catch (e) {
+        sink.warnings.push(`domains/${slug}/data/domain.sqlite: ${message(e)}`);
+        sqlite = null;
       }
-      rows.push({ slug, databaseId: row.database_id, rowId: row.id, cells });
-      for (const columnId of byDatabase.get(row.database_id) ?? []) {
-        const value = cells[columnId];
-        if (value === undefined || value === null || value === "") continue;
-        if (typeof value !== "string") {
-          unparseable.push(`domains/${slug} → row ${row.id}, column ${columnId}`);
-          continue;
+      if (sqlite) {
+        const byDatabase = new Map<string, string[]>();
+        for (const column of columns) {
+          const list = byDatabase.get(column.databaseId) ?? [];
+          list.push(column.columnId);
+          byDatabase.set(column.databaseId, list);
         }
-        const assetId = ASSET_REF.exec(value);
-        if (assetId) {
-          if (!(await assetBytesOnDisk(rootPath, assetId[1]!))) {
-            sink.broken.push({
-              where: `domains/${slug} → row ${row.id}, column ${columnId}`,
-              reference: value,
-              reason: "it names an asset the store does not hold",
+        let raw: Array<{ id: string; database_id: string; cells: string }> = [];
+        try {
+          raw = sqlite
+            .prepare("SELECT id, database_id, cells FROM rows")
+            .all() as Array<{ id: string; database_id: string; cells: string }>;
+        } catch (e) {
+          sink.warnings.push(`domains/${slug}: ${message(e)}`);
+        }
+        const filePattern = LEGACY_DB_FILE(slug);
+        for (const row of raw) {
+          let cells: Record<string, unknown>;
+          try {
+            cells = JSON.parse(row.cells) as Record<string, unknown>;
+            if (!cells || typeof cells !== "object") throw new Error("cells is not an object");
+          } catch {
+            unparseable.push(`domains/${slug}/data/domain.sqlite → row ${row.id}`);
+            continue;
+          }
+          rows.push({ slug, databaseId: row.database_id, rowId: row.id, cells });
+          for (const columnId of byDatabase.get(row.database_id) ?? []) {
+            const value = cells[columnId];
+            if (value === undefined || value === null || value === "") continue;
+            if (typeof value !== "string") {
+              unparseable.push(`domains/${slug} → row ${row.id}, column ${columnId}`);
+              continue;
+            }
+            const assetId = ASSET_REF.exec(value);
+            if (assetId) {
+              if (!(await assetBytesOnDisk(rootPath, assetId[1]!))) {
+                sink.broken.push({
+                  where: `domains/${slug} → row ${row.id}, column ${columnId}`,
+                  reference: value,
+                  reason: "it names an asset the store does not hold",
+                });
+              }
+              continue;
+            }
+            const match = filePattern.exec(value);
+            if (!match) {
+              unparseable.push(`domains/${slug} → row ${row.id}, column ${columnId}: ${value}`);
+              continue;
+            }
+            seenRelPaths.add(value);
+            // The rewrite is recorded even when the item is already drained: a run
+            // interrupted between a store's last move and its rewrite finishes the
+            // rewrite from the journal, and the cell is where it lands.
+            rewrites.push({
+              databaseId: row.database_id,
+              rowId: row.id,
+              column: columnId,
+              from: value,
+              key: `database-files:${value}`,
             });
+            if (done.has(`database-files:${value}`)) continue;
+            const item = await inspectSource(
+              rootPath,
+              {
+                store: "database-files",
+                relPath: value,
+                name: match[2]!,
+                areaSlugs: [slug],
+                source: { kind: "database", refId: slug },
+                legacyRef: value,
+                where: `domains/${slug} → row ${row.id}, column ${columnId}`,
+              },
+              sink,
+            );
+            if (item) pending.push(item);
+          }
+        }
+      }
+    }
+
+    // Also account for any files sitting directly in `domains/<slug>/data/files/`
+    // (including unreferenced attachments whose database row was removed or that
+    // live outside a `file` column) so Library truly sees every vault file.
+    const filesDir = unsafeAdminDomainPaths(rootPath, slug).filesDir;
+    let topEntries: import("node:fs").Dirent[];
+    try {
+      topEntries = await fs.readdir(filesDir, { withFileTypes: true });
+    } catch (e) {
+      if (isMissing(e)) continue;
+      sink.warnings.push(`domains/${slug}/data/files: ${message(e)}`);
+      continue;
+    }
+    for (const entry of topEntries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isDirectory()) {
+        const subDir = path.join(filesDir, entry.name);
+        let subEntries: import("node:fs").Dirent[];
+        try {
+          subEntries = await fs.readdir(subDir, { withFileTypes: true });
+        } catch (e) {
+          if (!isMissing(e)) {
+            sink.warnings.push(`domains/${slug}/data/files/${entry.name}: ${message(e)}`);
           }
           continue;
         }
-        const match = filePattern.exec(value);
-        if (!match) {
-          unparseable.push(`domains/${slug} → row ${row.id}, column ${columnId}: ${value}`);
-          continue;
+        for (const sub of subEntries.sort((a, b) => a.name.localeCompare(b.name))) {
+          if (!isScannable(sub)) continue;
+          const relPath = `domains/${slug}/data/files/${entry.name}/${sub.name}`;
+          if (seenRelPaths.has(relPath) || done.has(`database-files:${relPath}`)) continue;
+          seenRelPaths.add(relPath);
+          const item = await inspectSource(
+            rootPath,
+            {
+              store: "database-files",
+              relPath,
+              name: sub.name,
+              areaSlugs: [slug],
+              source: { kind: "database", refId: slug },
+              where: `domains/${slug}/data/files/${entry.name}/${sub.name}`,
+            },
+            sink,
+          );
+          if (item) pending.push(item);
         }
-        // The rewrite is recorded even when the item is already drained: a run
-        // interrupted between a store's last move and its rewrite finishes the
-        // rewrite from the journal, and the cell is where it lands.
-        rewrites.push({
-          databaseId: row.database_id,
-          rowId: row.id,
-          column: columnId,
-          from: value,
-          key: `database-files:${value}`,
-        });
-        if (done.has(`database-files:${value}`)) continue;
+      } else if (isScannable(entry)) {
+        const relPath = `domains/${slug}/data/files/${entry.name}`;
+        if (seenRelPaths.has(relPath) || done.has(`database-files:${relPath}`)) continue;
+        seenRelPaths.add(relPath);
         const item = await inspectSource(
           rootPath,
           {
             store: "database-files",
-            relPath: value,
-            name: match[2]!,
+            relPath,
+            name: entry.name,
             areaSlugs: [slug],
             source: { kind: "database", refId: slug },
-            legacyRef: value,
-            where: `domains/${slug} → row ${row.id}, column ${columnId}`,
+            where: `domains/${slug}/data/files/${entry.name}`,
           },
           sink,
         );
@@ -2034,7 +2100,16 @@ export async function proposeLibraryConsolidation(
   if (report.totals.files === 0) {
     return { ok: false, error: "There is nothing left to consolidate; every file is already an asset." };
   }
-  const { createDecision } = await import("./decisions.ts");
+  const { createDecision, listDecisions } = await import("./decisions.ts");
+  const existingDecisions = await listDecisions(rootPath);
+  if (existingDecisions.ok) {
+    const pending = existingDecisions.value.find(
+      (d) => d.status === "pending" && d.target.type === "library-consolidation",
+    );
+    if (pending) {
+      return { ok: true, value: { decisionId: pending.id, report } };
+    }
+  }
   const lines = [
     `Move ${report.totals.files} file(s) (${Math.round(report.totals.bytes / 1024)} KB) into the Library.`,
     "",

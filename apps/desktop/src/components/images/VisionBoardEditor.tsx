@@ -10,12 +10,35 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { Asset, VisionBoardBlock } from "@lifequest/vault-core";
+import type {
+  Asset,
+  Result,
+  VisionBoardBlock,
+  VisionBoardLayout,
+} from "@lifequest/vault-core";
 import { newBlockId } from "./block-id.ts";
 import { looksLikeImage } from "./image-files.ts";
 
+/** The three sizes the image endpoint accepts, as the UI offers them. */
+export type VisionImageSize = "1024x1024" | "1536x1024" | "1024x1536";
+
+/** What the Generate panel sends to the companion's image endpoint. */
+export type VisionGenerateImageInput = {
+  prompt: string;
+  size: VisionImageSize;
+  model?: string;
+};
+
+/** What the vault answers with: the stored Library asset and its caption. */
+export type VisionGenerateImageResult = Result<{
+  asset: Asset;
+  revisedPrompt: string | null;
+}>;
+
 /** How the page reports the autosave of the document. */
 export type BoardStatus = "idle" | "saving" | "saved" | "error";
+
+const DEFAULT_GENERATE_MODEL = "gpt-image-1";
 
 type FocusRequest = {
   blockId: string;
@@ -31,6 +54,9 @@ export type VisionBoardEditorProps = {
   /** One line under the heading, naming where pictures come from. */
   lead?: string;
   blocks: VisionBoardBlock[];
+  /** How the board is drawn: a visual multi-column canvas or a linear document. */
+  layout?: VisionBoardLayout;
+  onLayoutChange?: (next: VisionBoardLayout) => void;
   /** The library's pictures, for image blocks and the picture picker. */
   images: Asset[];
   /** asset id → blob URL; a block whose picture has none is drawn as missing. */
@@ -39,6 +65,12 @@ export type VisionBoardEditorProps = {
   status: BoardStatus;
   /** Uploads the files and answers with the library rows that were stored. */
   onUploadFiles: (files: File[]) => Promise<Asset[]>;
+  /**
+   * Generates a picture on the companion's configured endpoint and returns
+   * the Library asset it was saved as. When provided, the board shows a
+   * **Generate** button beside **Picture**.
+   */
+  onGenerateImage?: (input: VisionGenerateImageInput) => Promise<VisionGenerateImageResult>;
   onChange: (next: VisionBoardBlock[]) => void;
 };
 
@@ -93,14 +125,23 @@ export function VisionBoardEditor({
   title = "The vision",
   lead = "Write it as blocks. Add pictures from the library beside this document, drop one in, or paste one into a text block.",
   blocks,
+  layout = "canvas",
+  onLayoutChange,
   images,
   urls,
   missingImages,
   status,
   onUploadFiles,
+  onGenerateImage,
   onChange,
 }: VisionBoardEditorProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [generateOpen, setGenerateOpen] = useState(false);
+  const [generatePrompt, setGeneratePrompt] = useState("");
+  const [generateSize, setGenerateSize] = useState<VisionImageSize>("1024x1024");
+  const [generateModel, setGenerateModel] = useState(DEFAULT_GENERATE_MODEL);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const blockRefs = useRef(new Map<string, HTMLDivElement | null>());
   const blocksRef = useRef(blocks);
@@ -167,6 +208,13 @@ export function VisionBoardEditor({
     },
     [commit],
   );
+
+  function toggleSpan(block: VisionBoardBlock) {
+    const span = block.span === 2 ? 1 : 2;
+    if (block.kind === "text" || block.kind === "bullets" || block.kind === "image") {
+      replaceBlock(block.id, { ...block, span });
+    }
+  }
 
   function insertAfter(id: string, block: VisionBoardBlock) {
     const current = blocksRef.current;
@@ -243,6 +291,49 @@ export function VisionBoardEditor({
     }));
     commit([...current.slice(0, at), ...added, ...current.slice(at)]);
     setPickerOpen(false);
+  }
+
+  /**
+   * Ask the companion's endpoint for one image, then insert the stored asset
+   * as an image block. The panel stays open on a refusal so the sentence is
+   * readable and a retry is one click; it closes and clears the prompt on a
+   * success.
+   */
+  async function submitGenerate() {
+    if (!onGenerateImage || generating) return;
+    const prompt = generatePrompt.trim();
+    if (!prompt) return;
+    setGenerating(true);
+    setGenerateError(null);
+    try {
+      const model = generateModel.trim();
+      const result = await onGenerateImage({
+        prompt,
+        size: generateSize,
+        ...(model ? { model } : {}),
+      });
+      if (!result.ok) {
+        setGenerateError(result.error);
+        return;
+      }
+      const block: VisionBoardBlock = {
+        id: newBlockId(),
+        kind: "image",
+        imageId: result.value.asset.id,
+        caption: result.value.revisedPrompt || prompt,
+      };
+      commit([...blocksRef.current, block]);
+      setGeneratePrompt("");
+      setGenerateOpen(false);
+    } catch (error) {
+      setGenerateError(
+        error instanceof Error
+          ? error.message
+          : "The image could not be generated.",
+      );
+    } finally {
+      setGenerating(false);
+    }
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -365,8 +456,19 @@ export function VisionBoardEditor({
   function renderBlock(block: VisionBoardBlock, index: number) {
     const first = index === 0;
     const last = index === blocks.length - 1;
+    const spanToggle =
+      layout === "canvas" && block.kind !== "heading" ? (
+        <BlockButton
+          label={block.span === 2 ? "Compact tile" : "Expand tile"}
+          onClick={() => toggleSpan(block)}
+          testId="block-toggle-span"
+        >
+          {block.span === 2 ? "↔" : "⇔"}
+        </BlockButton>
+      ) : null;
     const controls = (
       <div className="vblock__controls" aria-label="Block controls">
+        {spanToggle}
         <BlockButton
           label="Move block up"
           onClick={() => moveBlock(block.id, -1)}
@@ -399,6 +501,7 @@ export function VisionBoardEditor({
           key={block.id}
           className="vblock"
           data-kind="heading"
+          data-span={block.span ?? 1}
           data-testid={`vblock-${block.id}`}
           ref={(el) => {
             blockRefs.current.set(block.id, el);
@@ -427,6 +530,7 @@ export function VisionBoardEditor({
           key={block.id}
           className="vblock"
           data-kind="text"
+          data-span={block.span ?? 1}
           data-testid={`vblock-${block.id}`}
           ref={(el) => {
             blockRefs.current.set(block.id, el);
@@ -456,6 +560,7 @@ export function VisionBoardEditor({
           key={block.id}
           className="vblock"
           data-kind="bullets"
+          data-span={block.span ?? 1}
           data-testid={`vblock-${block.id}`}
           ref={(el) => {
             blockRefs.current.set(block.id, el);
@@ -502,6 +607,7 @@ export function VisionBoardEditor({
         key={block.id}
         className="vblock"
         data-kind="image"
+        data-span={block.span ?? 1}
         data-testid={`vblock-${block.id}`}
       >
         {controls}
@@ -541,21 +647,49 @@ export function VisionBoardEditor({
       className="vision-board"
       aria-labelledby="vision-board-heading"
       data-testid="vision-board"
+      data-layout={layout}
       onDragOver={(e) => {
         if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
       }}
       onDrop={onDrop}
     >
       <header className="vision-board__header">
-        <div className="vision-board__heading">
-          <h2 id="vision-board-heading">{title}</h2>
-          <span
-            className="vision-board__status"
-            data-testid="vision-board-status"
-            data-status={status}
+        <div className="vision-board__head-row">
+          <div className="vision-board__heading">
+            <h2 id="vision-board-heading">{title}</h2>
+            <span
+              className="vision-board__status"
+              data-testid="vision-board-status"
+              data-status={status}
+            >
+              {statusLabel}
+            </span>
+          </div>
+          <div
+            className="vision-board__mode-switch"
+            role="group"
+            aria-label="Board layout"
+            data-testid="vision-board-layout"
           >
-            {statusLabel}
-          </span>
+            <button
+              type="button"
+              className="vision-board__mode-btn"
+              aria-pressed={layout === "canvas"}
+              data-testid="vision-board-mode-canvas"
+              onClick={() => onLayoutChange?.("canvas")}
+            >
+              Canvas
+            </button>
+            <button
+              type="button"
+              className="vision-board__mode-btn"
+              aria-pressed={layout === "document"}
+              data-testid="vision-board-mode-document"
+              onClick={() => onLayoutChange?.("document")}
+            >
+              Document
+            </button>
+          </div>
         </div>
         <p className="vision-board__lead">{lead}</p>
       </header>
@@ -565,7 +699,13 @@ export function VisionBoardEditor({
           The document is empty. Start with a text block, or add a picture.
         </p>
       ) : (
-        <div className="vision-board__blocks">
+        <div
+          className={
+            layout === "canvas"
+              ? "vision-board__blocks vision-board__blocks--canvas"
+              : "vision-board__blocks"
+          }
+        >
           {blocks.map((block, index) => renderBlock(block, index))}
         </div>
       )}
@@ -600,11 +740,111 @@ export function VisionBoardEditor({
           type="button"
           className="vision-board__add-button"
           data-testid="board-add-image"
-          onClick={() => setPickerOpen(true)}
+          onClick={() => {
+            setGenerateOpen(false);
+            setPickerOpen(true);
+          }}
         >
           Picture
         </button>
+        {onGenerateImage ? (
+          <button
+            type="button"
+            className="vision-board__add-button"
+            data-testid="board-generate-image"
+            aria-expanded={generateOpen}
+            onClick={() => {
+              setPickerOpen(false);
+              setGenerateError(null);
+              setGenerateOpen(true);
+            }}
+          >
+            Generate
+          </button>
+        ) : null}
       </div>
+
+      {generateOpen && onGenerateImage ? (
+        <div
+          className="vision-board__generate"
+          role="dialog"
+          aria-label="Generate a vision image"
+          data-testid="vision-generate-panel"
+        >
+          <div className="vision-board__generate-head">
+            <strong>Generate a vision image</strong>
+            <button
+              type="button"
+              className="vision-board__generate-close"
+              data-testid="vision-generate-close"
+              onClick={() => setGenerateOpen(false)}
+            >
+              Close
+            </button>
+          </div>
+          <textarea
+            className="vision-board__generate-prompt"
+            data-testid="vision-generate-prompt"
+            value={generatePrompt}
+            placeholder="Describe the scene, feeling, or future moment you want to visualize…"
+            aria-label="Image prompt"
+            rows={3}
+            disabled={generating}
+            onChange={(e) => setGeneratePrompt(e.target.value)}
+          />
+          <div className="vision-board__generate-row">
+            <label className="vision-board__generate-field">
+              <span className="vision-board__generate-label">Size</span>
+              <select
+                className="vision-board__generate-select"
+                data-testid="vision-generate-size"
+                aria-label="Image size"
+                value={generateSize}
+                disabled={generating}
+                onChange={(e) =>
+                  setGenerateSize(e.target.value as VisionImageSize)
+                }
+              >
+                <option value="1024x1024">Square 1024×1024</option>
+                <option value="1536x1024">Landscape 1536×1024</option>
+                <option value="1024x1536">Portrait 1024×1536</option>
+              </select>
+            </label>
+            <label className="vision-board__generate-field">
+              <span className="vision-board__generate-label">Model</span>
+              <input
+                className="vision-board__generate-model"
+                data-testid="vision-generate-model"
+                aria-label="Image model"
+                value={generateModel}
+                placeholder="gpt-image-1"
+                disabled={generating}
+                onChange={(e) => setGenerateModel(e.target.value)}
+              />
+            </label>
+          </div>
+          {generateError ? (
+            <p
+              className="vision-board__generate-error"
+              role="alert"
+              data-testid="vision-generate-error"
+            >
+              {generateError}
+            </p>
+          ) : null}
+          <div className="vision-board__generate-actions">
+            <button
+              type="button"
+              className="vision-board__generate-submit"
+              data-testid="vision-generate-submit"
+              disabled={!generatePrompt.trim() || generating}
+              onClick={() => void submitGenerate()}
+            >
+              {generating ? "Generating…" : "Generate & add"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {pickerOpen ? (
         <div

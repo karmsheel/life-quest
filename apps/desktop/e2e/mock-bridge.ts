@@ -133,10 +133,13 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
     ),
   sessionJournalRead: () => Promise.resolve(fail("Session journal not found")),
   documentHistory: () => Promise.resolve(ok([])),
+  aboutMeHistory: () => Promise.resolve(ok([])),
   sessionPendingDecisions: () =>
     Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   receiptReady: () => Promise.resolve(ok(false)),
   deadlineGetDismissed: () => Promise.resolve(ok(null)),
+  visionGenerateImage: () =>
+    Promise.resolve(fail("Image generation is not configured in this harness.")),
   windowChrome: DEFAULT_WINDOW_CHROME,
 };
 

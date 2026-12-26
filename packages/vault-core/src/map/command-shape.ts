@@ -178,7 +178,7 @@ const COMMAND_SPECS: Record<Command["type"], CommandSpec> = {
   deleteRecurring: { required: { id: isString } },
   completeRecurring: { required: { id: isString } },
   dismissRecurring: { required: { id: isString, occurrence: isString } },
-  setAboutMe: { required: { text: isString } },
+  setAboutMe: { required: { text: isString }, optional: { note: isString } },
   ensureLiveDay: { required: LIVE_DATE },
   setLiveDayType: { required: { ...LIVE_DATE, dayTypeId: isStringOrNull } },
   addLiveAdHoc: { required: { ...LIVE_DATE, text: isString } },

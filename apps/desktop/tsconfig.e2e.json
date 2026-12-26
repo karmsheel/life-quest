@@ -5,6 +5,7 @@
     "e2e/apply-app-skin.ts",
     "e2e/mock-bridge.ts",
     "e2e/about-me.tsx",
+    "e2e/capture-reconcile.tsx",
     "e2e/companion-brief.tsx",
     "e2e/daily-note.tsx",
     "e2e/dashboard-lock.tsx",

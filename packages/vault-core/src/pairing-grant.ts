@@ -121,6 +121,7 @@ export const COMPANION_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "set_month_objectives",
   "set_month_notes",
   "set_about_me",
+  "get_about_me_history",
   // The phone's queue. A draft is resolved only by the app's own companion,
   // after the operator confirms it in that chat; a connected agent is refused
   // by name and never sees the tools in its manifest.
@@ -263,6 +264,7 @@ export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "capture_transaction",
   "undo_capture",
   "correct_capture",
+  "reconcile_captures",
   "mark_review_done",
   "create_database",
   "insert_rows",
@@ -292,6 +294,7 @@ export const CAPTURE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "capture_transaction",
   "undo_capture",
   "correct_capture",
+  "reconcile_captures",
 ]);
 
 /** How a write reaches the vault: a pending Decision, or applied at once. */

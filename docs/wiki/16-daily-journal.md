@@ -7,9 +7,11 @@ period it covers.
 
 ## Where it lives
 
-- Wing: **Home**. The journal's full page lives inside the **Library** section: the
-  rail's **Library** row opens the asset store, and its chevron folds open
-  **Documents**, **Daily Journal**, and **About Me**.
+- Wing: **Home**. The journal's full page lives inside **Library** (`/library`):
+  filter by the **Daily Journal** tab to browse past entries (clicking any card
+  opens that date in the full editor), or press **Today's journal** in the
+  Library header. **Library** is a flat row on the left rail — Daily Journal is
+  no longer a nested sub-page under it.
 - Rail: the bottom shelf keeps a **Daily Journal** row (icon **NotebookPen**), and
   it is quick access to the day, not a page: pressing it opens today's note in
   **focus mode** — one day, one page of paper — over whatever page you were
