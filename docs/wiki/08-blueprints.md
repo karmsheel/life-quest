@@ -1,33 +1,32 @@
 # Blueprints
 
 Blueprints is the page that defines how a year's weeks are shaped. It holds
-the Strategy (How) document for each area and three planning surfaces: **Day
-types** (named templates with a colour and a checklist), the **Default week**
-(which day type each weekday inherits), and **Real week** (a chosen week of the
-selected year, inherited from the default or detached and edited). It is the
-Plan wing's template editor, and its Default week is what the Daily Schedule
-copies into today.
+three focused planning tabs: **Weekly rhythm** (which day type each weekday
+inherits, plus weekly-only items), **Day types** (named templates with a colour
+and a checklist), and **This week** (a chosen week of the selected year,
+inherited from the default or customized with its own checklist and optional
+time blocks). It is the Plan wing's template editor, and its Weekly rhythm is
+what the Daily Schedule copies into today.
 
 Blueprints plans the week; it does not record the day. The live day belongs to
 [Daily Schedule](./13-daily-schedule.md). The year's events and months belong to
 the [Life Map](./11-life-map.md). Both pages share one selected year and one map
-file.
+file. Strategy (How) documents live in [Doctrine](./07-doctrine.md) and the
+Library rather than on this page.
 
 ## Where it lives
 
 - Plan wing, rail label **Blueprints**, icon Target, route `/blueprints`.
 - Older links to `/track` and `/track/<area>/<kind>` redirect here, so a stored page
   link keeps working.
-- The Strategy (How) editor opens at `/blueprints/:slug/how`; the index lists every
-  unlocked area and links there.
-- The **area lens** in the window title bar filters only that index and the
-  **Events this week** list; the page's own templates are vault-global.
+- The **area lens** in the window title bar filters only the **Events this
+  week** strip on **This week**; the page's own templates are vault-global.
 - Page, not a sheet. It is the only place day types, the default week, and real
   weeks are edited.
-- A **Year** selector sits in the page header, next to the heading
-  **Blueprints**. It shares its selection with the [Life
-  Map](./11-life-map.md): picking a year on one page opens the other on the same
-  year.
+- A **Year** stepper (`< YYYY >`) sits in the page header, next to the heading
+  **Blueprints**. Clicking the year opens a jump menu. It shares its selection
+  with the [Life Map](./11-life-map.md): picking a year on one page opens the
+  other on the same year.
 
 Return to [Wiki home](./index.md).
 
@@ -42,79 +41,58 @@ already lived, and the Life Map's archive keeps the plan a year actually ran on.
 
 ## How to use it
 
-1. Open **Blueprints** from the Plan rail. The page loads the selected year
-   and, if that year is archived, shows **Read-only archive** and disables the
-   editing controls.
-2. Use the **Year** selector to change the year. Years are labelled `YYYY`;
-   archived years carry `(archive)` after the year. Creating or deleting a year
+1. Open **Blueprints** from the Plan rail. The page opens on **Weekly rhythm**
+   for the selected year and, if that year is archived, shows **Read-only
+   archive** and disables the editing controls.
+2. Use the `< YYYY >` year stepper (or click the year label to jump) to change
+   years. Archived years carry an `archive` badge. Creating or deleting a year
    is done on the **Life Map**, not here.
-3. To edit an area's Strategy (How), click it in the list under the header. The
-   list has one row per unlocked area labelled **Strategy (How)** with a
-   **Locked** or **Unlocked** badge. The editor is the doctrine editor described
-   in [Doctrine](./07-doctrine.md).
-4. To create a day type, go to **Day types**, type a name under **New type**,
-   choose one of the eight colour swatches, and click **Create**.
-5. To change a day type, edit its **Name** (it commits when the field loses
-   focus), click a colour swatch, or use its **Checklist**: type in the field at
-   the bottom, click **Add**, reorder with **Up** and **Down**, and remove a row
-   with **Remove**.
-6. To delete a day type, click **Delete** on its card. If no week uses it, it
-   goes immediately. If the default week or a live detached week still uses it,
-   the card asks you to pick a **Replacement** and then click **Replace and
-   delete**.
-7. To set the normal week, go to **Default week** and choose a day type (or
-   **None**) for each of **Monday** through **Sunday**. Add recurring untimed
-   items under **Weekly-only items**.
-8. To plan one specific week, go to **Real week**, choose a week in the **Week**
-   selector (options read `YYYY-MM-DD – YYYY-MM-DD`), and change a day's type or
-   its items. The first change detaches the week: the badge turns from
-   **Inheriting** to **Detached**, and priority tags become editable.
-9. To put an item on a clock, use **Place item** above the **Hourly grid**,
-   choose an item, then click a slot. Click an occupied block to clear it;
-   clearing removes the block, not the item.
-10. To undo all changes to one week, click **Reset to default** while the week
-    is detached. The week reattaches to the default and the button disappears.
+3. On **Weekly rhythm**, click any weekday's day-type pill to open the popover
+   and choose a day type (or **None (open day)**). Each column previews that
+   type's checklist items. Add recurring untimed items in the **Weekly-only
+   items** panel below — click text to edit, drag the grip handle to reorder,
+   or click `×` on hover to remove.
+4. Switch to **Day types** to create or edit templates. In the **New day type**
+   row, enter a name, optionally click the colour dot to pick one of the eight
+   colours, and press Enter or click **Create**.
+5. On any day type card, click its colour dot to open the 8-colour popover,
+   click its title to rename inline, edit/drag/remove checklist items inline,
+   and type in **Add item…** + Enter to append.
+6. To delete a day type, click the trash icon on its card. If no week uses it,
+   it goes immediately. If the default week or a live detached week still uses
+   it, the card reveals an inline replacement picker and **Replace & delete**.
+7. Switch to **This week** to plan one specific week. Use `< YYYY-MM-DD –
+   YYYY-MM-DD >` (or click the date range to jump) to pick a week. Editing any
+   day type or checklist item detaches the week: the badge switches from
+   **Following default** to **Customized**, and each item gets a clickable
+   priority dot (`○` optional → `◐` semi-optional → `●` required).
+8. Toggle **Checklist** / **Time blocks** on **This week** to place items onto
+   the 06:00–22:00 30-minute grid: click an item chip then click a slot, or
+   click an empty slot directly to choose from the quick-pick popover. Click an
+   occupied block to clear it without deleting the item.
+9. To undo all overrides for one week, click **Reset** while the week is
+   customized. The week returns to **Following default**.
 
-Empty states: **No day types yet.** under Day types, **No items.** in a
-checklist with no rows, and **No weekly items.** under Weekly-only items.
+Empty states: **No day types yet.** under Day types, **Open day** on an
+unassigned weekday, and **No weekly items yet.** under Weekly-only items.
 
 ## The screen
 
 | Part | What it is |
 |---|---|
-| Heading and **Year** selector | The page name, the line *Strategy, day types, and the week this year actually runs.*, and the year every panel below reads |
-| **Read-only archive** banner | Shown for an archived year; every edit control is disabled and the panels read that year's frozen snapshot |
-| Strategy (How) list | One row per unlocked area, filtered by the area lens, linking to the doctrine editor |
-| **Day types** | The shared library: name, colour, checklist, delete |
-| **Default week** | Seven weekday selects plus the weekly-only item list |
-| **Real week** | Week picker, **Inheriting**/**Detached** badge, **Reset to default**, **Events this week**, seven day columns, weekly-only items, and the hourly grid |
+| Heading and **Year** stepper | The page name, the line *Your normal week, reusable day templates, and overrides for a specific week.*, and the `< YYYY >` year stepper |
+| **Read-only archive** banner | Shown for an archived year; every edit control is disabled and all three tabs read that year's frozen snapshot |
+| Inline error banner | Shown with `role="alert"` whenever a vault command is refused |
+| Tab bar | Three tabs: **Weekly rhythm** (default), **Day types** (with count badge), and **This week** |
+| **Weekly rhythm** | Seven colour-accented weekday cards with day-type popover pickers and template previews, plus the **Weekly-only items** card |
+| **Day types** | Responsive card gallery of day templates (colour dot popover, inline title, drag-reorder checklist, delete/replace) plus a **New day type** creator |
+| **This week** | Week stepper, **Following default**/**Customized** badge, **Reset**, **Checklist** / **Time blocks** switch, **Events this week** strip, and either the seven day columns + weekly items or the 06:00–22:00 time-block grid |
 
-The page head and every block below it wear the shared studio chrome: grey
-eyebrow, 1.5rem title, one-line lead and 2px panels.
+The page head and panels wear the shared studio chrome: grey eyebrow, 1.5rem
+title, one-line lead, semantic tokens, and quiet panels.
 
 Loading shows **Loading map…**; a map that cannot be read shows the vault's
 error instead of the panels.
-
-**Day types panel.** A new type is made in the **New type** form: a name field,
-a swatch row (aria labels `gold`, `red`, `blue`, `green`, `orange`, `purple`,
-`teal`, `pink`), and **Create**. Each existing type is a card with a colour
-swatch, a **Name** field, a swatch row for its own colour, a **Delete** button,
-and a **Checklist**. The checklist has an **Add** row at the bottom, and every
-item has **Up**, **Down**, and **Remove** buttons. The whole library is shared
-by every live year.
-
-**Default week panel.** Seven labelled selects, **Monday** through **Sunday**,
-each holding **None** plus the current day types. Beneath them, **Weekly-only
-items** is a checklist that repeats every week without belonging to a particular
-weekday.
-
-**Real week panel.** The toolbar has a **Week** select whose options are the
-Mondays of the selected year, each labelled with its Monday–Sunday range, a
-state badge, and the **Reset to default** button when detached. **Events this
-week** lists the events that fall inside the chosen week, each with an area
-colour mark. The seven day columns each show a day-type select and that day's
-item list. The **Hourly grid** is a seven-column, 06:00–22:00 slot grid with a
-**Place item** select above it.
 
 ## Rules and behaviour
 
