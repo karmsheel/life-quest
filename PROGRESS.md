@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-24 · master `0b693fd5`
+Last updated: 2026-12-26 · master (`0.5.0` release bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,31 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.4.13**, tagged 2026-12-24 |
-| Released since | 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
-| Master | `0b693fd5` (the 0.4.13 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.5.0**, tagged 2026-12-26 |
+| Released since | 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
+| Master | the 0.5.0 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.4.13 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.5.0 |
 
 ## Release history
+
+### 0.5.0 — 2026-12-26
+
+**Library** becomes the one surface for the vault's primary material: a single page behind kind tabs — **All**, **Images**, **PDFs**, **Documents**, **Daily Journal**, **Links**, **Other** — with search, area and tag filters that brings assets together with authored Notes, Doctrine, Projects, Ideal State, **About Me** and every written **Daily Journal** day. **Documents**, **Daily Journal** and **About Me** are no longer nested rail rows; clicking any card opens its editor directly and **Library** stays lit while you edit. A vault still holding files in older folders shows an amber **Consolidate into Library** banner naming the count, bytes and folders, which files the move as a Decision. **About Me** records every edit as a snapshot in `.lifequest/about-history.jsonl` and reads it back in an **Evolution** panel.
+
+**Doctrine** gains a fifth document per area, **Principles** (`principles.md`), beside **Beliefs & Premise**, **Vision & Desire**, **Purpose** and **Strategy (How)**; the Dream page shows four cards per area. Every real doctrine change — a save or an approved Decision — appends a revision with its optional **Why did this evolve?** note, actor and line diff, browsable newest-first in the editor's collapsible **Evolution** panel and by the companion through `get_doctrine_history`. Doctrine markdown renders images from the unified Library.
+
+The **Vision board** becomes a per-area canvas: the area lens selects the board (`assets/board.json` on **Life**, `domains/<slug>/vision-board.json` per area), the header switches between **Canvas** and **Document**, and canvas tiles toggle their span with **Expand tile** / **Compact tile**. **Generate** composes a picture from a prompt, size and optional model through the companion's OpenAI-compatible endpoint and its OS-sealed key, sniffs the response as PNG, JPEG, GIF or WebP, files it under the active live area tagged `vision` and `ai-generated`, and inserts it captioned with the model's revised prompt. The companion can read the board (`get_vision_board`), **Ideal State** documents (`list_ideal_states`, `get_ideal_state`) and **About Me** history (`get_about_me_history`), while writes to Ideal State remain absent.
+
+**Data** gains the **Digital Mentors kit**: two new databases — **Mentors** and **Mentor resources** — and a **Digital Mentors** starter page in **Life** for prompts, strategies, tools, books, frameworks and recommendations with attribution and lookback notes.
+
+**Finance** routes every chat and phone capture into **Manual captures** (`finance:manual-captures`) as an unreconciled row with its source (`chat`, `phone`, `manual`) instead of writing **Transactions**. Importing a statement reconciles captures one-to-one against statement rows on the same date or a day either side within tolerance, preserving the captured amount and recording the matched row, with **Reconcile** in the sheet and `reconcile_captures` on the tool surface.
+
+**Agents** discovers remote **Hermes Desktop** machines from `gateway-connections.json` — SSH or token-authenticated HTTPS — shows a machine badge on discovered cards, and attaches a remote SSH agent through the automatic reverse tunnel to the Invite MCP door (`127.0.0.1:8646`) with a read-only scoped MCP grant per area; a plain-HTTP remote entry is skipped rather than sending its token in clear text. **Customizations → Components** gains a **Wing switcher** quick card with **Labels**, **Initials** and **Icons** modes and placement beside **Area lens**, **Agent picker** and **Review layout** (Compact is replaced by Initials).
+
+The studio also gets faster end to end: a derived SQLite cache and indexes, view and analytics SQL pushdown, parallel vault I/O, topic-scoped live data, lazy main and CSS splitting, splash removal and virtualized lists.
+
+Fixed: locked areas are gated out of the overview lens, phone lists, project and goal writes and area boards, and vision image generation refuses a locked or archived area before any API call; all credentialed outbound HTTP routes through the sealed `secretFetch` transport, remote Hermes scans are read-only and refuse plain-HTTP remote tokens, the image-gen bridge refuses extra fields, and E2E types its mock bridge; script blocks refuse quoted names for banned SQL functions, journal prose stays out of `list_daily_notes` replies, the vault's write lane runs through `LiveDomainHandle` with a transactional `JsonStore`, and one live-area fence and shared keyed write lock replace per-call copies.
 
 ### 0.4.13 — 2026-12-24
 

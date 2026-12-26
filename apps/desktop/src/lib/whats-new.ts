@@ -85,6 +85,105 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.5.0": {
+    version: "0.5.0",
+    date: "2026-12-26T00:00:00Z",
+    deck: "Library becomes the one surface for every asset, document, journal day and About Me, the Vision board gains a per-area canvas and sealed AI image generation, Doctrine gains Principles with evolution history, Finance routes captures through a Manual captures inbox reconciled one-to-one, and the studio runs faster end to end.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.0",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layers",
+            title: "Library holds every file, document and journal in one place",
+            detail:
+              "Library is now one surface with kind tabs — All, Images, PDFs, Documents, Daily Journal, Links and Other — plus search, area and tag filters; Notes, About Me, Doctrine, Projects, Ideal State and Daily Journal open directly from it instead of nested rail rows, and a legacy banner consolidates older folders into the asset store through a Decision.",
+          },
+          {
+            icon: "palette",
+            title: "Vision board canvas and AI image generation",
+            detail:
+              "The Vision board gains a Canvas / Document switch, two-column tiles with Expand and Compact controls, a board per area on an area lens (assets/board.json for Life, domains/<slug>/vision-board.json per area), and a Generate panel that calls the companion's OpenAI-compatible endpoint through the sealed transport, files the picture under the active area and inserts it captioned with the model's revised prompt.",
+          },
+          {
+            icon: "notebook",
+            title: "Principles and evolution history in Doctrine",
+            detail:
+              "Every area's Doctrine gains Principles (principles.md) as a fifth document, each real change appends a revision with an optional Why did this evolve? note, and the Evolution panel lists revisions newest first with actor and line diff; doctrine markdown also renders Library asset images.",
+          },
+          {
+            icon: "map",
+            title: "Digital Mentors kit",
+            detail:
+              "Data settings installs a Digital Mentors kit — Mentors and Mentor resources databases plus a Digital Mentors starter page in Life — for prompts, strategies, tools, books, frameworks and recommendations with attribution and lookback notes.",
+          },
+          {
+            icon: "smartphone",
+            title: "Remote Hermes Desktop agents",
+            detail:
+              "Scan Hermes agents discovers remote Hermes Desktop machines from gateway-connections.json over SSH or token-authenticated HTTPS, shows a machine badge, and attaches a remote SSH agent through an automatic reverse tunnel to the Invite MCP door with a read-only scoped MCP grant per area; plain-HTTP remote entries are skipped.",
+          },
+          {
+            icon: "refresh",
+            title: "Manual captures inbox for finance",
+            detail:
+              "Chat and phone captures post to the Manual captures database as unreconciled rows instead of the ledger; importing a statement into Transactions reconciles captures one-to-one on the date within tolerance, keeping the captured amount untouched, and Reconcile is available from the sheet or the reconcile_captures tool.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "gauge",
+            title: "Faster across the vault",
+            detail:
+              "A derived SQLite cache, indexes, SQL view and analytics pushdown, parallel I/O, topic-scoped live data, lazy main and CSS splitting, splash removal and virtualized lists cut startup and page cost across the app.",
+          },
+          {
+            icon: "layout",
+            title: "Wing switcher component and About Me history",
+            detail:
+              "Customizations → Components adds a Wing switcher card with Labels, Initials and Icons modes and a placement toggle (Compact is replaced by Initials and true icons), and About Me records every edit in an Evolution panel stored in .lifequest/about-history.jsonl.",
+          },
+          {
+            icon: "wand",
+            title: "The companion reads Define surfaces",
+            detail:
+              "The companion can read the Vision board (get_vision_board, scoped to Life or an area), Ideal State documents (list_ideal_states, get_ideal_state), doctrine history (get_doctrine_history) and About Me history (get_about_me_history), while writes to Ideal State remain absent.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked areas stay out of every read",
+            detail:
+              "The overview lens, phone lists, project and goal writes, asset deletion and area boards all gate on live areas; a locked area's board is neither read nor written, and AI generation refuses a locked or archived area before an API call.",
+          },
+          {
+            icon: "shield",
+            title: "Credentials route through the sealed transport",
+            detail:
+              "All credentialed outbound HTTP goes through secretFetch; remote Hermes scans are read-only and refuse plain-HTTP remote tokens, and the image-gen renderer cannot widen its request beyond prompt, size, model and board scope.",
+          },
+          {
+            icon: "wrench",
+            title: "Script SQL and journal replies are fenced",
+            detail:
+              "Script blocks refuse quoted names for banned SQL functions, journal prose stays out of the list_daily_notes tool reply, the vault write lane runs through LiveDomainHandle with a transactional JsonStore, and E2E uses a typed LifequestApi mock bridge.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.13": {
     version: "0.4.13",
     date: "2026-12-24T00:00:00Z",
