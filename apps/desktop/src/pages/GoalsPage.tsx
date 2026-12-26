@@ -1,3 +1,4 @@
+import "@/styles/goals.css";
 import {
   useCallback,
   useEffect,

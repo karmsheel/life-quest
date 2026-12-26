@@ -250,41 +250,75 @@ async function readPageFile(filePath: string): Promise<PageRecord | null> {
   }
 }
 
+const PAGE_LIST_CONCURRENCY = 16;
+
+/** Bounded parallel map preserving input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      out[index] = await run(items[index]!, index);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker()),
+  );
+  return out;
+}
+
 export async function listPages(
   root: string,
   domainSlug?: string | null,
 ): Promise<Result<PageListEntry[]>> {
   try {
-    const entries: PageListEntry[] = [];
-
     const slugs: string[] =
       domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
-    for (const slug of slugs) {
+    const areas = await mapLimit(slugs, PAGE_LIST_CONCURRENCY, async (slug) => {
       const area = await openLiveDomain(root, slug);
-      if (!area.ok) continue;
-      const pagesDir = area.value.paths.pagesDir;
+      if (!area.ok) return { slug, filePaths: [] as string[] };
+      const paths = area.value.paths;
       try {
-        const pageEntries = await fs.readdir(pagesDir, { withFileTypes: true });
+        // Validate the directory once per area instead of once per page file.
+        await assertPhysicalContainment(root, paths.pagesDir, "read");
+        const pageEntries = await fs.readdir(paths.pagesDir, { withFileTypes: true });
+        const filePaths: string[] = [];
         for (const entry of pageEntries) {
           if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+          if (entry.isSymbolicLink()) continue;
           const pageId = entry.name.replace(/\.json$/, "");
           try {
-            const filePath = area.value.paths.page(pageId);
-            // One unreadable/odd file must not blank the whole page list, and a
-            // symlink must not be followed out of the vault.
-            await assertPhysicalContainment(root, filePath, "read");
-            const page = await readPageFile(filePath);
-            if (page) {
-              entries.push({ domainSlug: slug, page });
-            }
+            // The path builder enforces the page-id segment fence; an invalid
+            // name is refused here and skipped like the old per-file check.
+            filePaths.push(paths.page(pageId));
           } catch {
-            // skipped: invalid id, symlinked path, or unreadable file
+            // skipped: invalid page id
           }
         }
+        return { slug, filePaths };
       } catch {
-        // missing pages/ → that domain contributes []
+        // missing or invalid pages/ → that domain contributes []
+        return { slug, filePaths: [] as string[] };
       }
+    });
+
+    const tasks = areas.flatMap(({ slug, filePaths }) =>
+      filePaths.map((filePath) => ({ slug, filePath })),
+    );
+    const read = await mapLimit(tasks, PAGE_LIST_CONCURRENCY, async ({ slug, filePath }) => ({
+      slug,
+      page: await readPageFile(filePath),
+    }));
+    const entries: PageListEntry[] = [];
+    for (const item of read) {
+      if (item.page) entries.push({ domainSlug: item.slug, page: item.page });
     }
 
     return { ok: true, value: entries };

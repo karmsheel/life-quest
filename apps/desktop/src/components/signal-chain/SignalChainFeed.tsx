@@ -61,6 +61,7 @@ import {
   taskFromSignal,
 } from "@/lib/signal-chain";
 import { useVault } from "@/state/VaultProvider";
+import { useVirtualRows } from "@/components/ui/useVirtualRows";
 import { useSignalImageUrls } from "./useSignalImageUrls";
 
 /** The largest picture the vault will take, repeated here for a fast refusal. */
@@ -150,6 +151,7 @@ export function SignalChainFeed() {
   const [link, setLink] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const dragDepth = useRef(0);
   /** The preview URL as it stands, so an unmount can revoke the last one. */
   const pendingImageRef = useRef<PendingImage | null>(null);
@@ -559,6 +561,15 @@ export function SignalChainFeed() {
     return visible[0];
   }, [visible, selectedId]);
 
+  const { virtualized, startIndex, endIndex, topSpacerPx, bottomSpacerPx } = useVirtualRows({
+    count: visible.length,
+    rowHeight: 112,
+    overscan: 10,
+    threshold: 100,
+    containerRef: listRef,
+  });
+  const renderedSignals = virtualized ? visible.slice(startIndex, endIndex) : visible;
+
   const selectedImageAttachment =
     selectedSignal?.attachment?.kind === "image"
       ? selectedSignal.attachment
@@ -837,8 +848,14 @@ export function SignalChainFeed() {
               No signals match these filters.
             </p>
           ) : (
-            <ul className="signal-chain__list notebox-list">
-              {visible.map((item) => {
+            <ul className="signal-chain__list notebox-list" ref={listRef}>
+              {virtualized && topSpacerPx > 0 ? (
+                <li
+                  aria-hidden="true"
+                  style={{ height: topSpacerPx, padding: 0, border: 0, flex: "0 0 auto" }}
+                />
+              ) : null}
+              {renderedSignals.map((item) => {
                 const imageAttachment =
                   item.attachment?.kind === "image" ? item.attachment : null;
                 return (
@@ -867,6 +884,12 @@ export function SignalChainFeed() {
                   />
                 );
               })}
+              {virtualized && bottomSpacerPx > 0 ? (
+                <li
+                  aria-hidden="true"
+                  style={{ height: bottomSpacerPx, padding: 0, border: 0, flex: "0 0 auto" }}
+                />
+              ) : null}
             </ul>
           )}
         </section>

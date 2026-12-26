@@ -1,3 +1,4 @@
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -27,21 +28,33 @@ import type { Result } from "./types.ts";
  * type), so a lock, archive or external sync edit is seen on the next call
  * without a per-call read and parse of every area.
  */
-type FenceCache = { stamp: string; live: ReadonlySet<string> };
+type FenceCache = {
+  stamp: string;
+  live: ReadonlySet<string>;
+  verifiedUntil: number;
+};
 const fences = new Map<string, FenceCache>();
 
-async function fenceStamp(
+/**
+ * Trust window for a verified live-area set, matching the path component
+ * cache in `paths.ts`. Mutations invalidate immediately; this only bounds how
+ * long an externally changed `domain.json` can lag behind.
+ */
+export const AREA_FENCE_TTL_MS = 2_000;
+
+function fenceStampSync(
   root: string,
   slugs: readonly string[],
-): Promise<string> {
-  const parts: string[] = [];
-  for (const slug of slugs) {
+): string {
+  const parts: string[] = new Array(slugs.length);
+  for (let i = 0; i < slugs.length; i += 1) {
+    const slug = slugs[i]!;
     const metaPath = unsafeAdminDomainPaths(root, slug).json;
     try {
-      const st = await fs.lstat(metaPath);
-      parts.push(`${slug}:${st.mtimeMs}:${st.size}:${st.ino}:${st.mode}`);
+      const st = fsSync.lstatSync(metaPath);
+      parts[i] = `${slug}:${st.mtimeMs}:${st.size}:${st.ino}:${st.mode}`;
     } catch {
-      parts.push(`${slug}:absent`);
+      parts[i] = `${slug}:absent`;
     }
   }
   return parts.join("|");
@@ -54,12 +67,18 @@ async function fenceStamp(
  * metadata cannot be trusted must not vouch for any area.
  */
 export async function liveAreaSlugs(root: string): Promise<ReadonlySet<string>> {
-  const paths = vaultPaths(root);
   const key = path.resolve(root);
+  const cached = fences.get(key);
+
+  const paths = vaultPaths(root);
   let slugs: string[];
   try {
-    await assertNoSymlinkLeaf(paths.domainsDir);
-    const entries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
+    const dirStat = fsSync.lstatSync(paths.domainsDir);
+    if (dirStat.isSymbolicLink()) {
+      fences.delete(key);
+      return new Set();
+    }
+    const entries = fsSync.readdirSync(paths.domainsDir, { withFileTypes: true });
     slugs = entries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
@@ -68,27 +87,39 @@ export async function liveAreaSlugs(root: string): Promise<ReadonlySet<string>> 
     fences.delete(key);
     return new Set();
   }
-  const stamp = await fenceStamp(root, slugs);
-  const cached = fences.get(key);
-  if (cached && cached.stamp === stamp) return cached.live;
-
-  const live = new Set<string>();
-  for (const slug of slugs) {
-    const metaPath = unsafeAdminDomainPaths(root, slug).json;
-    try {
-      await assertPhysicalContainment(root, metaPath, "read");
-      await assertNoSymlinkLeaf(metaPath);
-      const raw = await fs.readFile(metaPath, "utf8");
-      const meta = JSON.parse(raw) as {
-        archivedAt?: string | null;
-        unlockedAt?: string | null;
-      };
-      if (isLiveAreaMeta(meta)) live.add(slug);
-    } catch {
-      // Unreadable or malformed metadata: the area is not live, never a guess.
-    }
+  const stamp = fenceStampSync(root, slugs);
+  if (cached && cached.stamp === stamp) {
+    cached.verifiedUntil = Date.now() + AREA_FENCE_TTL_MS;
+    return cached.live;
   }
-  fences.set(key, { stamp, live });
+
+  const liveFlags = await Promise.all(
+    slugs.map(async (slug) => {
+      const metaPath = unsafeAdminDomainPaths(root, slug).json;
+      try {
+        await assertPhysicalContainment(root, metaPath, "read");
+        await assertNoSymlinkLeaf(metaPath);
+        const raw = await fs.readFile(metaPath, "utf8");
+        const meta = JSON.parse(raw) as {
+          archivedAt?: string | null;
+          unlockedAt?: string | null;
+        };
+        return isLiveAreaMeta(meta);
+      } catch {
+        // Unreadable or malformed metadata: the area is not live, never a guess.
+        return false;
+      }
+    }),
+  );
+  const live = new Set<string>();
+  slugs.forEach((slug, index) => {
+    if (liveFlags[index]) live.add(slug);
+  });
+  fences.set(key, {
+    stamp,
+    live,
+    verifiedUntil: Date.now() + AREA_FENCE_TTL_MS,
+  });
   return live;
 }
 

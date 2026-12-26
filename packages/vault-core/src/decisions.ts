@@ -44,6 +44,12 @@ import {
   applyReviewPageBody,
 } from "./reviews.ts";
 import { isReviewCadence } from "./period.ts";
+import {
+  markCacheReconciled,
+  openVaultCache,
+  resetVaultCache,
+  shouldReconcileCache,
+} from "./vault-cache.ts";
 
 function isDocumentKind(kind: string): kind is DocumentKind {
   return (DOCUMENT_KINDS as readonly string[]).includes(kind);
@@ -613,7 +619,69 @@ async function mapLimit<T, R>(
   return out;
 }
 
-export async function listDecisions(rootPath: string): Promise<Result<DecisionRecord[]>> {
+async function reportUnreadableDecision(
+  rootPath: string,
+  name: string,
+  filePath: string,
+  error: unknown,
+): Promise<void> {
+  if (reportedUnreadableDecisions.has(filePath)) return;
+  reportedUnreadableDecisions.add(filePath);
+  try {
+    await appendLog(rootPath, {
+      domainSlug: null,
+      type: "decision.unreadable",
+      summary: `Could not read the Decision file ${name}`,
+      payload: {
+        file: name,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      actor: null,
+    });
+  } catch {
+    // The read path is not a write path; a log failure changes nothing.
+  }
+}
+
+function upsertDecisionRow(
+  db: import("node:sqlite").DatabaseSync,
+  decision: DecisionRecord,
+  mtimeMs: number,
+  size: number,
+): void {
+  db.prepare(
+    "INSERT INTO decisions_idx(id, status, created_at, mtime_ms, size, payload) " +
+      "VALUES(?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET status = excluded.status, " +
+      "created_at = excluded.created_at, mtime_ms = excluded.mtime_ms, " +
+      "size = excluded.size, payload = excluded.payload",
+  ).run(
+    decision.id,
+    decision.status,
+    decision.createdAt,
+    mtimeMs,
+    size,
+    JSON.stringify(decision),
+  );
+}
+
+/** Upsert one Decision the write paths just saved into the derived index. */
+async function indexWrittenDecision(
+  rootPath: string,
+  filePath: string,
+  decision: DecisionRecord,
+): Promise<void> {
+  try {
+    const db = await openVaultCache(rootPath);
+    if (!db) return;
+    const st = await fs.stat(filePath);
+    upsertDecisionRow(db, decision, st.mtimeMs, st.size);
+  } catch {
+    // Cache is derived; a failed upsert only leaves the row for reconcile.
+  }
+}
+
+async function listDecisionsFromDisk(rootPath: string): Promise<Result<DecisionRecord[]>> {
   try {
     const paths = vaultPaths(rootPath);
     // The directory is validated ONCE, not once per file. `assertPhysicalContainment`
@@ -667,23 +735,7 @@ export async function listDecisions(rootPath: string): Promise<Result<DecisionRe
           // Decision the operator had, made invisible by one file. The broken
           // file is left on disk (never deleted or rewritten); it is reported
           // once so it can be repaired, and the rest of the inbox is read.
-          if (!reportedUnreadableDecisions.has(filePath)) {
-            reportedUnreadableDecisions.add(filePath);
-            try {
-              await appendLog(rootPath, {
-                domainSlug: null,
-                type: "decision.unreadable",
-                summary: `Could not read the Decision file ${name}`,
-                payload: {
-                  file: name,
-                  error: e instanceof Error ? e.message : String(e),
-                },
-                actor: null,
-              });
-            } catch {
-              // The read path is not a write path; a log failure changes nothing.
-            }
-          }
+          await reportUnreadableDecision(rootPath, name, filePath, e);
           return null;
         }
       })
@@ -694,6 +746,233 @@ export async function listDecisions(rootPath: string): Promise<Result<DecisionRe
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Bring `decisions_idx` up to date with `.lifequest/decisions/*.json`: stat the
+ * directory entries in parallel chunks of 32, read only new/changed
+ * `(mtime, size)` files, delete rows whose file disappeared, and keep the
+ * per-file "unreadable" report-once behaviour.
+ */
+async function reconcileDecisions(
+  rootPath: string,
+  db: import("node:sqlite").DatabaseSync,
+): Promise<void> {
+  const paths = vaultPaths(rootPath);
+  await assertPhysicalContainment(rootPath, paths.decisionsDir, "read");
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(paths.decisionsDir, { withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      db.prepare("DELETE FROM decisions_idx").run();
+      return;
+    }
+    throw e;
+  }
+
+  const files: Array<{ id: string; name: string; filePath: string }> = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    if (entry.isSymbolicLink()) continue;
+    const id = entry.name.replace(/\.json$/, "");
+    try {
+      assertSafeSegment(id, "decision id");
+    } catch {
+      continue;
+    }
+    files.push({ id, name: entry.name, filePath: path.join(paths.decisionsDir, entry.name) });
+  }
+
+  const existing = new Map<string, { mtime_ms: number; size: number }>();
+  for (const row of db
+    .prepare("SELECT id, mtime_ms, size FROM decisions_idx")
+    .all() as Array<{ id: string; mtime_ms: number; size: number }>) {
+    existing.set(row.id, { mtime_ms: row.mtime_ms, size: row.size });
+  }
+
+  const toDelete: string[] = [];
+  const currentIds = new Set(files.map((file) => file.id));
+  for (const id of existing.keys()) {
+    if (!currentIds.has(id)) toDelete.push(id);
+  }
+
+  type Candidate = { id: string; name: string; filePath: string; mtimeMs: number; size: number };
+  const changed: Candidate[] = [];
+  const failedIds = new Set<string>();
+  for (let i = 0; i < files.length; i += 32) {
+    const chunk = files.slice(i, i + 32);
+    const stats = await Promise.all(
+      chunk.map(async (file): Promise<Candidate | null> => {
+        try {
+          const st = await fs.stat(file.filePath);
+          return { ...file, mtimeMs: st.mtimeMs, size: st.size };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (let j = 0; j < chunk.length; j += 1) {
+      const stat = stats[j];
+      if (!stat) {
+        failedIds.add(chunk[j]!.id);
+        continue;
+      }
+      const prior = existing.get(stat.id);
+      if (prior && prior.mtime_ms === stat.mtimeMs && prior.size === stat.size) continue;
+      changed.push(stat);
+    }
+  }
+  // A listed file whose stat failed is gone or unreadable: drop any stale row.
+  for (const id of failedIds) {
+    if (existing.has(id)) toDelete.push(id);
+  }
+
+  const upserts: Array<{ decision: DecisionRecord; mtimeMs: number; size: number }> = [];
+  const staleIds: string[] = [];
+  for (let i = 0; i < changed.length; i += 32) {
+    const chunk = changed.slice(i, i + 32);
+    const parsed = await Promise.all(
+      chunk.map(async (row) => {
+        try {
+          const decision = await readDecisionFile(row.filePath);
+          return { row, decision };
+        } catch (e) {
+          await reportUnreadableDecision(rootPath, row.name, row.filePath, e);
+          return { row, decision: null };
+        }
+      }),
+    );
+    for (const item of parsed) {
+      if (item.decision) {
+        upserts.push({
+          decision: item.decision,
+          mtimeMs: item.row.mtimeMs,
+          size: item.row.size,
+        });
+      } else {
+        staleIds.push(item.row.id);
+      }
+    }
+  }
+
+  db.exec("BEGIN;");
+  try {
+    const del = db.prepare("DELETE FROM decisions_idx WHERE id = ?");
+    for (const id of new Set([...toDelete, ...staleIds])) del.run(id);
+    for (const item of upserts) {
+      upsertDecisionRow(db, item.decision, item.mtimeMs, item.size);
+    }
+    db.exec("COMMIT;");
+  } catch (e) {
+    db.exec("ROLLBACK;");
+    throw e;
+  }
+}
+
+async function ensureDecisionsCache(
+  rootPath: string,
+): Promise<import("node:sqlite").DatabaseSync | null> {
+  try {
+    const db = await openVaultCache(rootPath);
+    if (!db) return null;
+    if (shouldReconcileCache(rootPath, "decisions")) {
+      await reconcileDecisions(rootPath, db);
+      markCacheReconciled(rootPath, "decisions");
+    }
+    return db;
+  } catch {
+    await resetVaultCache(rootPath);
+    return null;
+  }
+}
+
+export async function listDecisions(rootPath: string): Promise<Result<DecisionRecord[]>> {
+  const db = await ensureDecisionsCache(rootPath);
+  if (db) {
+    try {
+      const rows = db
+        .prepare("SELECT payload FROM decisions_idx")
+        .all() as Array<{ payload: string }>;
+      const decisions = rows.map((row) => JSON.parse(row.payload) as DecisionRecord);
+      decisions.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      return { ok: true, value: decisions };
+    } catch {
+      await resetVaultCache(rootPath);
+    }
+  }
+  return listDecisionsFromDisk(rootPath);
+}
+
+/**
+ * The inbox badge's question answered from the index: how many Decisions are
+ * pending and which ids, without parsing and cloning the whole history.
+ */
+export async function listDecisionSummary(
+  rootPath: string,
+): Promise<Result<{ pendingCount: number; pendingIds: string[]; totalCount: number }>> {
+  const db = await ensureDecisionsCache(rootPath);
+  if (db) {
+    try {
+      const total = db
+        .prepare("SELECT COUNT(*) AS n FROM decisions_idx")
+        .get() as { n?: number } | undefined;
+      const pending = db
+        .prepare(
+          "SELECT id FROM decisions_idx WHERE status = 'pending' ORDER BY created_at ASC, id ASC",
+        )
+        .all() as Array<{ id: string }>;
+      const pendingIds = pending.map((row) => row.id);
+      return {
+        ok: true,
+        value: {
+          pendingCount: pendingIds.length,
+          pendingIds,
+          totalCount: total?.n ?? 0,
+        },
+      };
+    } catch {
+      await resetVaultCache(rootPath);
+    }
+  }
+  const listed = await listDecisionsFromDisk(rootPath);
+  if (!listed.ok) return listed;
+  const pendingIds = listed.value
+    .filter((decision) => decision.status === "pending")
+    .map((decision) => decision.id);
+  return {
+    ok: true,
+    value: {
+      pendingCount: pendingIds.length,
+      pendingIds,
+      totalCount: listed.value.length,
+    },
+  };
+}
+
+/** Every pending Decision, straight from `decisions_idx`, oldest first. */
+export async function listPendingDecisions(
+  rootPath: string,
+): Promise<Result<DecisionRecord[]>> {
+  const db = await ensureDecisionsCache(rootPath);
+  if (db) {
+    try {
+      const rows = db
+        .prepare("SELECT payload FROM decisions_idx WHERE status = 'pending'")
+        .all() as Array<{ payload: string }>;
+      const decisions = rows.map((row) => JSON.parse(row.payload) as DecisionRecord);
+      decisions.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      return { ok: true, value: decisions };
+    } catch {
+      await resetVaultCache(rootPath);
+    }
+  }
+  const listed = await listDecisionsFromDisk(rootPath);
+  if (!listed.ok) return listed;
+  return {
+    ok: true,
+    value: listed.value.filter((decision) => decision.status === "pending"),
+  };
 }
 
 export async function createDecision(
@@ -1198,6 +1477,7 @@ export async function createDecision(
 
     await fs.mkdir(paths.decisionsDir, { recursive: true });
     await writeDecisionFile(rootPath, paths.decisionJson(id), decision);
+    await indexWrittenDecision(rootPath, paths.decisionJson(id), decision);
 
     const logRes = await appendLog(paths.root, {
       domainSlug: domainSlugForLog,
@@ -1408,6 +1688,7 @@ export async function amendDecision(
         amendmentNote: null,
       };
       await writeDecisionFile(rootPath, filePath, decision);
+      await indexWrittenDecision(rootPath, filePath, decision);
       const revertLog = await appendLog(paths.root, {
         domainSlug: decision.domainSlugs[0] ?? null,
         type: "decision.amended",
@@ -1517,6 +1798,7 @@ export async function amendDecision(
     };
 
     await writeDecisionFile(rootPath, filePath, decision);
+    await indexWrittenDecision(rootPath, filePath, decision);
 
     const logRes = await appendLog(paths.root, {
       domainSlug: decision.domainSlugs[0] ?? null,
@@ -2758,6 +3040,7 @@ export async function resolveDecision(
             resolvedAt: now,
           };
           await writeDecisionFile(rootPath, filePath, decision);
+          await indexWrittenDecision(rootPath, filePath, decision);
           const failedLog = await appendLog(paths.root, {
             domainSlug: decision.domainSlugs[0] ?? null,
             type: "decision.resolved",
@@ -2778,6 +3061,7 @@ export async function resolveDecision(
       resolvedAt: now,
     };
     await writeDecisionFile(rootPath, filePath, decision);
+    await indexWrittenDecision(rootPath, filePath, decision);
 
     const logRes = await appendLog(paths.root, {
       domainSlug: decision.domainSlugs[0] ?? null,

@@ -1,3 +1,4 @@
+import "@/styles/projects.css";
 import {
   useCallback,
   useEffect,

@@ -20,7 +20,6 @@
 import { BrowserWindow, app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
-import QRCode from "qrcode";
 import {
   PHONE_PORT,
   createJsonStore,
@@ -403,6 +402,12 @@ export async function pairingStart(): Promise<
   const link = `${origin}/phone/#pair=${minted.value.code}`;
   let qrDataUrl = "";
   try {
+    // `qrcode` (with `pngjs` and its encoders) is only needed when the
+    // operator actually opens the pairing sheet, so it is loaded on demand
+    // instead of evaluated as part of the main process's boot path.
+    const qrMod = await import("qrcode");
+    const QRCode =
+      (qrMod as unknown as { default?: typeof qrMod }).default ?? qrMod;
     qrDataUrl = await QRCode.toDataURL(link, { width: 240, margin: 1 });
   } catch {
     // A QR that cannot render leaves the code visible; pairing still works.
