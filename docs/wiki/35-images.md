@@ -158,7 +158,9 @@ document), so you know what to change rather than being told "in use".
    **Close** dismisses the panel; a refusal stays inline so the prompt is not
    lost. With no key configured the panel says **Configure an API key in
    Companion settings to generate vision images.**, and a locked or archived
-   area refuses before any API call.
+   area refuses before any API call. The renderer names only the prompt, size,
+   model and board scope — the main process drops any other field from the
+   request, so the endpoint and key always stay the operator's configured ones.
 10. Switch the **area lens** to edit another board. **Life** edits the vault-level
     `assets/board.json`; an area lens edits that area's own
     `domains/<slug>/vision-board.json` and titles the panel **<Area> Vision

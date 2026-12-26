@@ -300,6 +300,7 @@ import { prepareReceipt } from "./receipt-image.js";
 import {
   commitVisionImage,
   prepareVisionImage,
+  visionGenerateRequest,
   type GeneratedVisionImage,
   type VisionImageSize,
 } from "./vision-image-gen.js";
@@ -2832,6 +2833,9 @@ export async function visionGenerateImage(input: {
   model?: string;
   domainSlug?: string | null;
 }): Promise<Result<GeneratedVisionImage>> {
+  // The IPC payload is whatever the renderer sent: keep only the fields it may
+  // name, so the module's E2E `endpointOverride` seam can never arrive here.
+  const request = visionGenerateRequest(input);
   const captured = await withVaultRead(async (openRoot) => ({
     ok: true as const,
     value: openRoot,
@@ -2839,7 +2843,7 @@ export async function visionGenerateImage(input: {
   if (!captured.ok) return captured;
   const root = captured.value;
 
-  const prepared = await prepareVisionImage(root, input);
+  const prepared = await prepareVisionImage(root, request);
   if (!prepared.ok) return prepared;
 
   return withVault(async (openRoot) => {
