@@ -1,39 +1,22 @@
 import { useId, useState } from "react";
 import { ChevronDown, Compass } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { AreaIconsEditor } from "@/components/settings/AreaIconsEditor";
 import {
-  DOMAIN_PICKER_AXIS_LABELS,
-  DOMAIN_PICKER_CHOICES,
   DOMAIN_PICKER_MODE_BLURBS,
   DOMAIN_PICKER_MODE_LABELS,
-  resolveDomainPicker,
-  type DomainPickerChoiceMode,
-  type DomainPickerRecipe,
+  DOMAIN_PICKER_MODES,
+  type AreaIconId,
+  type DomainPickerMode,
 } from "@/lib/themes/theme-file";
 
-type Axis = keyof DomainPickerRecipe;
-
-const AXES: readonly Axis[] = ["arrangement", "mark", "labels", "chips"];
-
-const AXIS_LABELS: Readonly<Record<Axis, string>> = {
-  arrangement: "Arrangement",
-  mark: "Mark",
-  labels: "Labels",
-  chips: "Chips",
-};
-
-function shapeOf(recipe: DomainPickerRecipe): string[] {
-  return [
-    `arrangement ${DOMAIN_PICKER_AXIS_LABELS.arrangement[recipe.arrangement]?.toLowerCase() ?? recipe.arrangement}`,
-    `mark ${DOMAIN_PICKER_AXIS_LABELS.mark[recipe.mark]?.toLowerCase() ?? recipe.mark}`,
-    `labels ${DOMAIN_PICKER_AXIS_LABELS.labels[recipe.labels]?.toLowerCase() ?? recipe.labels}`,
-    `chips ${DOMAIN_PICKER_AXIS_LABELS.chips[recipe.chips]?.toLowerCase() ?? recipe.chips}`,
-  ];
-}
-
 /**
- * Area lens quick card on the Customizations page — sibling to AgentPickerCard.
- * Mode row sits on the card face; the four finer axes expand behind one click.
+ * Area lens quick card on the Customizations page — sibling to WingSwitcherCard,
+ * AgentPickerCard, and ReviewLayoutCard.
+ *
+ * The six major modes sit on the card face; Colored dots and per-area icon
+ * settings expand behind one click.
  */
 export function DomainPickerCard() {
   const { chrome, chromeOverride, setChromeOverride } = useTheme();
@@ -42,20 +25,29 @@ export function DomainPickerCard() {
   const labelPrefix = useId();
 
   const choice = chrome.domainPicker;
-  const recipe = resolveDomainPicker(choice);
+  const showDots = Boolean(choice.showDots);
+  const customIconCount = Object.keys(choice.areaIcons ?? {}).length;
   const yours = chromeOverride.domainPicker !== undefined;
 
-  const pickMode = (mode: DomainPickerChoiceMode) =>
-    setChromeOverride({
-      domainPicker: mode === "custom" ? { mode, recipe } : { mode },
-    });
+  const pickMode = (mode: DomainPickerMode) =>
+    setChromeOverride({ domainPicker: { mode } });
 
-  const pickAxis = (axis: Axis, value: string) =>
-    setChromeOverride({
-      domainPicker: {
-        recipe: { [axis]: value } as Partial<DomainPickerRecipe>,
-      },
-    });
+  const toggleDots = (next: boolean) =>
+    setChromeOverride({ domainPicker: { showDots: next } });
+
+  const pickIcon = (slug: string, icon: AreaIconId | null) =>
+    setChromeOverride({ domainPicker: { areaIcons: { [slug]: icon } } });
+
+  const resetIcons = () =>
+    setChromeOverride({ domainPicker: { areaIcons: null } });
+
+  const chips = [
+    `mode ${DOMAIN_PICKER_MODE_LABELS[choice.mode].toLowerCase()}`,
+    showDots ? "colored dots" : null,
+    customIconCount > 0
+      ? `${customIconCount} custom icon${customIconCount === 1 ? "" : "s"}`
+      : null,
+  ].filter((c): c is string => Boolean(c));
 
   return (
     <article
@@ -81,7 +73,7 @@ export function DomainPickerCard() {
             {DOMAIN_PICKER_MODE_BLURBS[choice.mode]}
           </span>
           <span className="component-card__chips">
-            {shapeOf(recipe).map((chip) => (
+            {chips.map((chip) => (
               <span className="customization-chip" key={chip}>
                 {chip}
               </span>
@@ -109,7 +101,7 @@ export function DomainPickerCard() {
             role="radiogroup"
             aria-labelledby={`${labelPrefix}-mode`}
           >
-            {DOMAIN_PICKER_CHOICES.map((mode) => {
+            {DOMAIN_PICKER_MODES.map((mode) => {
               const active = choice.mode === mode;
               return (
                 <button
@@ -135,39 +127,28 @@ export function DomainPickerCard() {
           id={detailsId}
           data-testid="customizations-component-domain-picker-details"
         >
-          {AXES.map((axis) => {
-            const options = Object.entries(DOMAIN_PICKER_AXIS_LABELS[axis]);
-            const rowId = `${labelPrefix}-${axis}`;
-            return (
-              <div className="theme-layout__row" key={axis}>
-                <span className="theme-layout__label" id={rowId}>
-                  {AXIS_LABELS[axis]}
-                </span>
-                <div
-                  className="ui-segmented ui-segmented--sm"
-                  role="radiogroup"
-                  aria-labelledby={rowId}
-                >
-                  {options.map(([value, label]) => {
-                    const active = recipe[axis] === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`ui-segmented__option${active ? " is-active" : ""}`}
-                        data-testid={`customizations-domain-picker-${axis}-${value}`}
-                        onClick={() => pickAxis(axis, value)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+          <div className="domain-picker-toggle-row">
+            <div className="domain-picker-toggle-row__copy">
+              <span className="theme-layout__label">Colored dots</span>
+              <span className="area-icons-editor__hint">
+                Show a colored dot in front of each area for a quick visual link.
+              </span>
+            </div>
+            <Toggle
+              checked={showDots}
+              onChange={toggleDots}
+              label="Show colored dots for areas"
+              testId="customizations-domain-picker-dots"
+            />
+          </div>
+
+          <AreaIconsEditor
+            areaIcons={choice.areaIcons}
+            showDots={showDots}
+            onPickIcon={pickIcon}
+            onResetIcons={resetIcons}
+            testIdPrefix="customizations-"
+          />
         </div>
       ) : null}
     </article>

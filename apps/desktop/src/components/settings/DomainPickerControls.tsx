@@ -1,51 +1,26 @@
 import { useId } from "react";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { Toggle } from "@/components/ui/Toggle";
 import {
-  DOMAIN_PICKER_AXIS_LABELS,
-  DOMAIN_PICKER_CHOICES,
   DOMAIN_PICKER_MODE_BLURBS,
   DOMAIN_PICKER_MODE_LABELS,
-  resolveDomainPicker,
+  DOMAIN_PICKER_MODES,
+  type AreaIconId,
   type DomainPickerChoice,
-  type DomainPickerChoiceMode,
-  type DomainPickerRecipe,
+  type DomainPickerMode,
   type ThemeChromeOverride,
 } from "@/lib/themes/theme-file";
+import { AreaIconsEditor } from "./AreaIconsEditor";
 
 /**
- * The area lens's recipe, as one control.
+ * The area lens's mode and options, as one control.
  *
  * Settings → Appearance and the Theme Studio's Components section edit the same
  * `DomainPickerChoice` through this component. Uncontrolled, it reads the worn
  * chrome and writes the operator's `chromeOverride.domainPicker`. Controlled,
  * it paints the draft theme passed as `value` and hands each patch to
- * `onChange`. The wrapper decides where that patch lands.
- *
- * The mode row names the four shipped modes — presets over the four axes — and
- * `custom`. A mode is data, never code: every axis is a closed enum the
- * renderer already knows how to draw.
- *
- * The axis rows stay visible for a shipped mode too. A mode is a preset, not a
- * lock, so the rows show the resolved recipe and an axis pick writes only that
- * axis. `custom` is the one pick that materialises the whole recipe, so leaving
- * a shipped mode does not snap the axes back to life mark.
- *
- * There is no Reset button here. In Settings the Layout section's one Reset
- * drops the whole override, this branch included.
+ * `onChange`.
  */
-
-type Axis = keyof DomainPickerRecipe;
-
-/** The axes in the order the file comment names them. */
-const AXES: readonly Axis[] = ["arrangement", "mark", "labels", "chips"];
-
-const AXIS_LABELS: Readonly<Record<Axis, string>> = {
-  arrangement: "Arrangement",
-  mark: "Mark",
-  labels: "Labels",
-  chips: "Chips",
-};
-
 export interface DomainPickerControlsProps {
   /** Controlled mode: the choice to render (the draft's resolved picker). */
   value?: DomainPickerChoice;
@@ -63,7 +38,7 @@ export function DomainPickerControls({
   const { chrome, chromeOverride, setChromeOverride } = useTheme();
   const controlled = value !== undefined;
   const choice = value ?? chrome.domainPicker;
-  const recipe = resolveDomainPicker(choice);
+  const showDots = Boolean(choice.showDots);
   const headingId = useId();
   const labelPrefix = useId();
   const yours = !controlled && chromeOverride.domainPicker !== undefined;
@@ -76,18 +51,17 @@ export function DomainPickerControls({
     setChromeOverride(patch);
   };
 
-  /*
-   * `custom` carries the recipe on screen, so choosing it does not jump back
-   * to life mark's axes. A shipped mode names only the mode, and any axis the
-   * choice already has stays layered on the new preset.
-   */
-  const pickMode = (mode: DomainPickerChoiceMode) =>
-    pick({ domainPicker: mode === "custom" ? { mode, recipe } : { mode } });
+  const pickMode = (mode: DomainPickerMode) =>
+    pick({ domainPicker: { mode } });
 
-  const pickAxis = (axis: Axis, axisValue: string) =>
-    pick({
-      domainPicker: { recipe: { [axis]: axisValue } as Partial<DomainPickerRecipe> },
-    });
+  const toggleDots = (next: boolean) =>
+    pick({ domainPicker: { showDots: next } });
+
+  const pickIcon = (slug: string, icon: AreaIconId | null) =>
+    pick({ domainPicker: { areaIcons: { [slug]: icon } } });
+
+  const resetIcons = () =>
+    pick({ domainPicker: { areaIcons: null } });
 
   return (
     <section
@@ -104,19 +78,16 @@ export function DomainPickerControls({
             {controlled ? (
               <>
                 The area lens, as the file&rsquo;s <code>chrome.domainPicker</code>:
-                one of four shipped modes, or your own combination of four closed
-                axes — data the renderer already draws, never code. The studio
-                paints the draft, so the lens changes as you pick; that is the
-                preview. Where the lens sits stays in Chrome.
+                choose one of the six modes, toggle colored dots, and pick icons
+                for each area. The studio paints the draft live.
               </>
             ) : (
               <>
-                A theme proposes the area lens&rsquo;s shape — one of four shipped
-                modes, or a combination of four closed axes, which is data, never
-                code. A pick marked &ldquo;yours&rdquo; outranks the theme and
-                survives swapping it; <strong>Reset to theme</strong> (Layout,
-                above) hands it back with every other chrome pick. Where the lens
-                sits stays in Layout.
+                Choose how the area lens appears — Life mark, Named strip,
+                Initials, Icons, a bottom-left Stack, or a top-left Dropdown —
+                plus optional colored dots and custom area icons. A pick marked
+                &ldquo;yours&rdquo; outranks the theme until{" "}
+                <strong>Reset to theme</strong> (Layout, above).
               </>
             )}
           </p>
@@ -145,7 +116,7 @@ export function DomainPickerControls({
             role="radiogroup"
             aria-labelledby={`${labelPrefix}-mode`}
           >
-            {DOMAIN_PICKER_CHOICES.map((mode) => {
+            {DOMAIN_PICKER_MODES.map((mode) => {
               const active = choice.mode === mode;
               return (
                 <button
@@ -165,43 +136,32 @@ export function DomainPickerControls({
           </div>
         </div>
 
-        {AXES.map((axis) => {
-          const labelId = `${labelPrefix}-${axis}`;
-          return (
-            <div key={axis} className="settings-card__row theme-layout__row">
-              <div className="settings-card__copy">
-                <div className="settings-card__label theme-layout__label">
-                  <span id={labelId}>{AXIS_LABELS[axis]}</span>
-                </div>
-              </div>
-              <div
-                className="ui-segmented ui-segmented--sm theme-layout__control"
-                role="radiogroup"
-                aria-labelledby={labelId}
-              >
-                {Object.entries(DOMAIN_PICKER_AXIS_LABELS[axis]).map(
-                  ([axisValue, axisLabel]) => {
-                    const active = recipe[axis] === axisValue;
-                    return (
-                      <button
-                        key={axisValue}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-label={`${AXIS_LABELS[axis]}: ${axisLabel}`}
-                        className={`ui-segmented__option${active ? " is-active" : ""}`}
-                        data-testid={`${testIdPrefix}domain-picker-${axis}-${axisValue}`}
-                        onClick={() => pickAxis(axis, axisValue)}
-                      >
-                        {axisLabel}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
+        <div className="settings-card__row theme-layout__row">
+          <div className="settings-card__copy">
+            <div className="settings-card__label theme-layout__label">
+              <span>Colored dots</span>
             </div>
-          );
-        })}
+            <p className="settings-card__desc">
+              Show a colored dot in front of each area as a visual link.
+            </p>
+          </div>
+          <Toggle
+            checked={showDots}
+            onChange={toggleDots}
+            label="Show colored dots for areas"
+            testId={`${testIdPrefix}domain-picker-dots`}
+          />
+        </div>
+
+        <div className="settings-card__row">
+          <AreaIconsEditor
+            areaIcons={choice.areaIcons}
+            showDots={showDots}
+            onPickIcon={pickIcon}
+            onResetIcons={resetIcons}
+            testIdPrefix={testIdPrefix}
+          />
+        </div>
       </div>
 
       <p className="theme-layout__note">

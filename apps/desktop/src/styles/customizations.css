@@ -746,6 +746,193 @@
   max-width: 100%;
 }
 
+/* Area lens component settings: Colored dots toggle + Area icons picker */
+.domain-picker-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.domain-picker-toggle-row__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.area-icons-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.area-icons-editor__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.area-icons-editor__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.area-icons-editor__hint {
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+  line-height: 1.4;
+}
+
+.area-icons-editor__reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 0 auto;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition:
+    color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out);
+}
+
+.area-icons-editor__reset:hover {
+  color: var(--foreground);
+  border-color: var(--input);
+}
+
+.area-icons-editor__reset:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.area-icons-editor__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.area-icons-editor__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.area-icons-editor__chip:hover {
+  background: var(--muted-surface);
+  border-color: var(--input);
+}
+
+.area-icons-editor__chip.is-open {
+  border-color: var(--primary);
+  background: var(--accent-fill);
+}
+
+.area-icons-editor__chip.is-custom .area-icons-editor__glyph {
+  color: var(--primary);
+}
+
+.area-icons-editor__chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.area-icons-editor__glyph {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+
+.area-icons-editor__name {
+  white-space: nowrap;
+}
+
+.area-icons-editor__picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+}
+
+.area-icons-editor__picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.area-icons-editor__picker-title {
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+}
+
+.area-icons-editor__picker-title strong {
+  color: var(--foreground);
+}
+
+.area-icons-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2rem, 1fr));
+  gap: 0.25rem;
+}
+
+.area-icons-editor__choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.area-icons-editor__choice:hover {
+  background: var(--muted-surface);
+}
+
+.area-icons-editor__choice.is-active {
+  background: var(--accent-fill);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.area-icons-editor__choice:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
 /* Expandable Parts Accordion (Design A modular rows) */
 .parts-accordion {
   border: 1px solid var(--border);

@@ -42,8 +42,11 @@ routes still say "domain". Formerly **Domain**. See [Areas](./05-areas.md).
 At zero or one unlocked area it is a quiet **LIFE** label; after a second area
 opens it becomes a segmented control with a round **LIFE** button in the centre
 and one chip per unlocked area on either side. That is the default **Life mark**
-mode. **Named strip**, **Initials**, **Stack** and a custom combination are the
-other shapes, chosen in **Settings → Appearance** or by a theme. Formerly
+mode. **Named strip**, **Initials**, **Icons**, **Stack** (anchored at the
+bottom-left of the page), and **Dropdown** (a compact top-left picker in the
+title bar) are the other modes — plus optional colored dots and customizable
+area icons — chosen on **Customizations**, in **Settings → Appearance**, or by
+a theme. Formerly
 **domain lens**. See [Areas](./05-areas.md) and
 [Customizations](./37-customizations.md).
 

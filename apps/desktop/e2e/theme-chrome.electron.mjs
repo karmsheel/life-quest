@@ -231,6 +231,7 @@ const SAMPLE = `(async () => {
     domainBelow: Boolean(document.querySelector('[data-chrome-place="below-titlebar"]')),
     domainFloating: Boolean(document.querySelector('[data-chrome-place="floating-bottom-right"]')),
     domainPill: Boolean(document.querySelector(".domain-switcher--pill")),
+    domainDots: Boolean(document.querySelector('.domain-switcher[data-dots="true"]')),
     // The bare-frame probe reads the floating dock the way a user sees it: the
     // wrapper's own frame, the inner lens frame, and each row's paint.
     bareFrame: (() => {
@@ -2357,7 +2358,7 @@ async function main() {
   const pressedWing = await click("chrome-wing-place-titlebar-left");
   const pressedWingVariant = await click("chrome-wing-variant-icons");
   const pressedDomain = await click("chrome-domain-place-bottom-center");
-  const pressedDomainVariant = await click("settings-domain-picker-chips-pill");
+  const pressedDomainVariant = await click("settings-domain-picker-dots");
   const pressedRight = await click("chrome-nav-place-right");
   const pressedDockLeft = await click("chrome-chat-side-left");
   const pressedTitlebarTall = await click("chrome-titlebar-size-tall");
@@ -2377,7 +2378,7 @@ async function main() {
       s.railRect.left >= s.mainRect.right - 16 &&
       s.wingIcons &&
       s.wingIconCount === 5 &&
-      s.domainPill,
+      s.domainDots,
   );
   check(
     "operator-chrome-overrides-the-theme",
@@ -2395,7 +2396,7 @@ async function main() {
       overriddenChrome.wingIconCount === 5 &&
       overriddenChrome.domainBottom === true &&
       overriddenChrome.domainBelow === false &&
-      overriddenChrome.domainPill === true &&
+      overriddenChrome.domainDots === true &&
       overriddenChrome.navWidthAttr === "narrow" &&
       overriddenChrome.navPlaceAttr === "right" &&
       overriddenChrome.dockLeft === true &&
@@ -2413,7 +2414,7 @@ async function main() {
         pressedNarrow,
       wingTitlebar: overriddenChrome?.wingTitlebar,
       wingText: overriddenChrome?.wingText,
-      pill: overriddenChrome?.domainPill,
+      dots: overriddenChrome?.domainDots,
       navPlace: overriddenChrome?.navPlaceAttr,
       dockLeft: overriddenChrome?.dockLeft,
       titlebarHeight: overriddenChrome?.titlebarHeight,
@@ -6555,8 +6556,8 @@ async function main() {
     8_000,
   );
 
-  // Swap Area lens: Custom -> Named strip -> Initials -> Life mark
-  await clickId("customizations-domain-picker-mode-custom");
+  // Swap Area lens: Dropdown -> Named strip -> Initials -> Icons -> Stack -> Life mark
+  await clickId("customizations-domain-picker-mode-dropdown");
   await sleep(120);
   await clickId("customizations-domain-picker-mode-named-strip");
   const domainSwappedToStrip = await untilTrue(

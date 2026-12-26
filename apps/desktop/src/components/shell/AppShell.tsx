@@ -7,6 +7,7 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { useNavDock } from "@/state/NavDockProvider";
 import { ChatDivider } from "./ChatDivider";
 import { ChromeHosts } from "./ChromeHosts";
+import { DomainSwitcher } from "./DomainSwitcher";
 import { ThemePreviewBar } from "./ThemePreviewBar";
 import { NavRail } from "./NavRail";
 import { SceneBackdrop } from "./SceneBackdrop";
@@ -22,6 +23,7 @@ import { WhatsNewGate } from "./WhatsNewGate";
 import { CommandPalette } from "./CommandPalette";
 import { useOptionalPageZoom } from "@/state/PageZoomProvider";
 import { DEFAULT_PAGE_ZOOM } from "@/lib/page-zoom";
+import { resolveDomainPicker } from "@/lib/themes/theme-file";
 
 export function AppShell() {
   const {
@@ -194,6 +196,19 @@ export function AppShell() {
                   band in it. It is navigation the theme placed, drawn behind
                   nothing and blocking nothing. */}
               <CompositionSlot region="page.orbit" />
+              {/* Stack mode for the area lens anchors cleanly in the bottom-left
+                  of the page instead of overflowing the 32px window strip. */}
+              {chrome.domainSwitcher.place === "titlebar-center" &&
+              resolveDomainPicker(chrome.domainPicker).arrangement === "stack" ? (
+                <div
+                  className="page-lens-stack"
+                  data-chrome-slot="domain"
+                  data-chrome-place="page-bottom-left"
+                  data-chrome-frame={chrome.domainSwitcher.frame}
+                >
+                  <DomainSwitcher />
+                </div>
+              ) : null}
             </div>
             <ChatPanel open={chatOpen} onOpenChange={setChatOpen} />
             {/* The handle on the seam, drawn only while there is a column to drag:

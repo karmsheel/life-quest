@@ -5,6 +5,7 @@ import { useChatDock } from "@/state/ChatDockProvider";
 import { useNavDock } from "@/state/NavDockProvider";
 import { useVault } from "@/state/VaultProvider";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { resolveDomainPicker } from "@/lib/themes/theme-file";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { LayoutsMenu } from "./LayoutsMenu";
 import { ThemeQuickMenu } from "./ThemeQuickMenu";
@@ -46,6 +47,15 @@ export function WindowTitleBar() {
 
   const chrome = window.lifequest?.windowChrome;
   const showTrailing = chatPresent || (fallbackControls && Boolean(chrome));
+  const lensRecipe = resolveDomainPicker(themeChrome.domainPicker);
+  // Stack mode anchors at the bottom-left of the page (see AppShell) when
+  // placement is the default titlebar, so a vertical column is never squeezed
+  // into the 32px top strip.
+  const showTitlebarLens =
+    chatPresent &&
+    themeChrome.domainSwitcher.place === "titlebar-center" &&
+    lensRecipe.arrangement !== "stack";
+  const leadingLens = lensRecipe.arrangement === "dropdown";
 
   return (
     <header
@@ -58,14 +68,20 @@ export function WindowTitleBar() {
         floating in the chrome: it is painted on the page canvas and reaches the
         sheet's own top edge, with the page flaring into the strip at its bottom
         corners, so the operator reads one tab of the page rather than a second
-        band above it. Only a mounted shell has a workspace to lens — the welcome
-        and companion screens get the empty strip.
+        band above it. In dropdown mode it aligns to the top-left of the strip.
+        Only a mounted shell has a workspace to lens — the welcome and companion
+        screens get the empty strip.
       */}
-      {chatPresent && themeChrome.domainSwitcher.place === "titlebar-center" ? (
+      {showTitlebarLens ? (
         <div
-          className="window-titlebar__lens"
+          className={
+            leadingLens
+              ? "window-titlebar__lens window-titlebar__lens--leading"
+              : "window-titlebar__lens"
+          }
           data-chrome-slot="domain"
           data-chrome-place="titlebar-center"
+          data-lens-align={leadingLens ? "start" : "center"}
         >
           <DomainSwitcher />
         </div>

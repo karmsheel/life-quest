@@ -22,8 +22,10 @@ home](./index.md) has the full page index.
   With fewer than two unlocked areas the tab is a quiet, inert **LIFE** label
   rather than a control; it becomes the segmented control once a second area
   opens. That centred circle is the **Life mark** mode, the one a new vault
-  wears. **Settings → Appearance** and a theme can wear **Named strip**,
-  **Initials**, **Stack**, or a custom combination instead — see
+  wears. **Customizations**, **Settings → Appearance**, and themes can wear
+  **Named strip**, **Initials**, **Icons**, **Stack** (bottom-left of the page),
+  or **Dropdown** (top-left of the title bar), with optional colored dots and
+  customizable area icons — see
   [Customizations](./37-customizations.md).
 - **Managing areas**: the **Settings** sheet, tab **Areas**, at
   `/settings?tab=domains`. The legacy path `/domains` redirects there.
