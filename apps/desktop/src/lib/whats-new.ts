@@ -85,6 +85,105 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.5.1": {
+    version: "0.5.1",
+    date: "2026-12-27T00:00:00Z",
+    deck: "The Act and Plan wings are rebuilt — a Time-Axis Desk for the day, Triage Split and Horizon Ledger task boards, a read-first Goals page, and Life Map and Blueprints views that put the year and week first — alongside read-only external calendars, area lens modes with location and icons, and locked-area fences on the phone and palette.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.1",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "calendar",
+            title: "Read-only external calendars on Life Map and Daily Schedule",
+            detail:
+              "Connect a Google Calendar (Calendar ID and OAuth access token) or a private ICS URL feed; tokens and feed URLs stay in OS secure storage while metadata lives in .lifequest/calendars.json and cached occurrences in calendar-cache.json. Synced events appear on the Year, Quarter, Timeline and month grids and as fixed read-only anchors on Daily Schedule that local blocks flow around without moving them.",
+          },
+          {
+            icon: "layout",
+            title: "Time-Axis Desk for Daily Schedule",
+            detail:
+              "Daily Schedule becomes a proportional vertical clock with a live current-time hairline, drag-to-move and bottom-edge drag-to-resize blocks, inline time and duration editing, and synced external calendar anchors, beside a grouped Unplaced Pool (Today's Tasks, Day Type Template, Ad-hoc) with Slot HH:MM and custom time picking, a Previous / Today / Next date stepper, and ?date= and ?placeTask= deep links.",
+          },
+          {
+            icon: "notebook",
+            title: "Task Manager switches between Triage Split and Horizon Ledger",
+            detail:
+              "Task Manager offers two views: Triage Split puts In-progress, Today and This week columns beside a tabbed Supply Rail (Backlog, 30d, Done, Recurring) with a due-recurring footer, while Horizon Ledger shows collapsible horizon lists beside a persistent Selected Task inspector, with Area, Project and Origin filters over both.",
+          },
+          {
+            icon: "map",
+            title: "Life Map views: Year wall, Quarter spread, Timeline spine",
+            detail:
+              "The Life Map opens on a Year wall of twelve Monday–Sunday mini-months with a peek inspector, switches to a Quarter focus spread with a 12-month scrubber above the active quarter's months and objectives, or a Timeline spine of twelve 31-day ribbons beside a milestones list; any month still opens as a calm Monday–Sunday calendar sheet.",
+          },
+          {
+            icon: "rows",
+            title: "Projects Active Briefs and portfolio ledger",
+            detail:
+              "Projects surfaces up to three Blocked and Active projects in an Active Briefs strip with next action, linked Act tasks, progress and target countdown, and its Register becomes a portfolio ledger with search, Status / Area / Flat grouping, linked task completion and inline + Log.",
+          },
+          {
+            icon: "layers",
+            title: "Blueprints as Weekly rhythm, Day types and This week",
+            detail:
+              "Blueprints becomes three focused tabs: Weekly rhythm with weekday cards and day-type popovers, Day types as an inline-editable card gallery with drag-reorder checklists, and This week with override priority dots and a Checklist / Time blocks switch over a 06:00–22:00 30-minute grid, while Strategy (How) lives in Doctrine and the Library.",
+          },
+          {
+            icon: "palette",
+            title: "Area lens modes, location, marks and area icons",
+            detail:
+              "The area lens ships six modes — Life mark, Named strip, Initials, Icons, Stack (top-left of the page by default) and Dropdown (top-left of the title bar) — with six page locations, mutually exclusive Area marks (None, Colored dots, Icons, Colored icons) and a per-area icon picker, editable from Customizations → Components and Settings → Appearance; older custom recipes still parse.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "check",
+            title: "Goals reads first, edits on demand",
+            detail:
+              "Goals shows goal cards with area chip, deadline badge (amber within 7 days, red when overdue), progress bar, +1 quick increment or definition-of-done toggle, and linked events count; creating or clicking a goal opens a right-hand inspector, and Plan period moved into the header popover.",
+          },
+          {
+            icon: "wrench",
+            title: "Database file cells clear in place",
+            detail:
+              "A file cell in a database sheet now has a Remove (×) button that clears the cell while keeping the rest of the row, and an asset deletion refusal names the citing row's title, database, area and column.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked areas stay out of the phone and the palette",
+            detail:
+              "Phone Today, Studio lists, task handover and task completion now hide tasks in a locked or archived area or linked to that area's project or goal, PATCH /notebox fails closed when listSignals errors, and the command palette no longer labels or caches projects, goals and tasks from locked areas.",
+          },
+          {
+            icon: "shield",
+            title: "Approving a pending pairing resets its grant",
+            detail:
+              "Approving a pairing Decision now resets access to read-only, clears the area list and turns Schedule off instead of carrying a pending row's pre-filled grant into an active pairing.",
+          },
+          {
+            icon: "bug",
+            title: "A malformed calendar bridge payload no longer crashes pages",
+            detail:
+              "A calendarList reply of ok(null) from an older or stub bridge is normalised to the empty state with its error surfaced, so ChartPage and DailySchedulePage render instead of failing on first paint, and the SSH ticket gateway channel now carries its request id.",
+          },
+        ],
+      },
+    ],
+  },
   "0.5.0": {
     version: "0.5.0",
     date: "2026-12-26T00:00:00Z",

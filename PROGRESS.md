@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-26 · master `d7443fd6`
+Last updated: 2026-12-27 · master (`0.5.1` release bump; the release merge lands this file's top row)
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,25 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.5.0**, tagged 2026-12-26 |
-| Released since | 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
-| Master | `d7443fd6` (the 0.5.0 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.5.1**, tagged 2026-12-27 |
+| Released since | 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
+| Master | the 0.5.1 release merge (named in the evidence row below); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch and at the 0.5.0 tag; the packaged smoke and live update feed are green for 0.5.0 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch; the packaged smoke and live update feed are run for 0.5.1 |
 
 ## Release history
+
+### 0.5.1 — 2026-12-27
+
+**The Act wing is rebuilt around the live day.** Daily Schedule becomes the **Time-Axis Desk**: a proportional vertical clock with a live current-time hairline, drag-to-move and bottom-edge drag-to-resize blocks, inline time and duration editing, and synced external calendar anchors, beside a grouped **Unplaced Pool** (**Today's Tasks**, **Day Type Template**, **Ad-hoc**) with one-click **Slot HH:MM** and custom time picking, a **Previous / Today / Next** date stepper, and `?date=`/`?placeTask=` deep links. Task Manager switches between **Triage Split** (In-progress, Today and This week columns beside a tabbed **Supply Rail** of Backlog, 30d, Done and Recurring with a due-recurring footer) and **Horizon Ledger** (collapsible horizon lists beside a persistent **Selected Task** inspector), with Area, Project and Origin filters. Projects gains an **Active Briefs** strip of up to three Blocked and Active projects with next action, linked tasks, progress and target countdown, and its Register becomes a portfolio ledger with search, Status / Area / Flat grouping and inline **+ Log**.
+
+**The Plan wing is rebuilt read-first.** Life Map opens on a **Year** wall of twelve Monday–Sunday mini-months with a peek inspector, switches to a **Quarter** focus spread with a 12-month scrubber above the active quarter's months and objectives, or a **Timeline** spine of twelve 31-day ribbons beside a milestones list, and keeps a calm borderless Monday–Sunday month sheet. Blueprints becomes three focused tabs — **Weekly rhythm** with weekday cards and day-type popovers, **Day types** as an inline-editable card gallery with drag-reorder checklists, and **This week** with override priority dots and a **Checklist** / **Time blocks** switch over a 06:00–22:00 grid — while Strategy (How) lives in Doctrine and the Library. Goals shows cards first with area chip, deadline badge, progress bar and **+1** or definition-of-done quick updates, opening its right-hand inspector only on create, row click or deep link.
+
+**Connected external calendars are read-only projections.** A calendar connects as a **Google Calendar** (Calendar ID and OAuth access token) or a private **ICS URL** feed; tokens and feed URLs stay in OS secure storage while metadata lives in `.lifequest/calendars.json` and cached occurrences in `.lifequest/calendar-cache.json`. Synced events appear on the Life Map views and as fixed read-only anchors on Daily Schedule that local blocks flow around without moving them. [`LAWS/CALENDARS.md`](LAWS/CALENDARS.md) records the contract.
+
+**The area lens becomes six modes with placement and marks.** **Life mark**, **Named strip**, **Initials**, **Icons**, **Stack** (anchored top-left of the page by default) and **Dropdown** (top-left of the title bar), with six page locations, mutually exclusive **Area marks** (None, Colored dots, Icons, Colored icons) and a per-area icon picker, editable from Customizations → Components and Settings → Appearance; legacy custom recipes and `showDots` still parse.
+
+Fixed: locked or archived areas are fenced out of phone Today and Studio lists, task handover and task completion and out of the command palette's labels and cache; approving a pending pairing Decision resets access to read-only with no areas and Schedule off; a database `file` cell clears with its **Remove** (`×`) button while keeping the row and an asset deletion refusal names the citing row, database, area and column; a malformed calendar bridge `ok(null)` payload renders the empty state instead of crashing pages; the SSH ticket gateway channel sends its request id.
 
 ### 0.5.0 — 2026-12-26
 
