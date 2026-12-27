@@ -1,51 +1,106 @@
-/* —— Plan Goals page —— */
+/* —— Plan · Goals ——
+   Read-first: at rest the page is the list itself, full measure, with no
+   permanent form beside it. A goal's editor is an on-demand inspector on the
+   right, opened by a row click or the header's New goal. Semantic tokens only;
+   colour means state (deadline pressure, done), never decoration. */
 
-/* The page, its two columns and both surfaces wear studio-sheet.css:
-   .studio-sheet, .studio-sheet__split and .studio-panel. Only what is
-   inside a row is owned here. */
+.goals-page__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* —— Plan period popover —— */
+
+.goals-page__plan {
+  position: relative;
+}
+
+.goals-page__plan-popover {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 30;
+  min-width: 16rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-md);
+  animation: goals-pop-in var(--dur-enter) var(--ease-out);
+}
+
+.goals-page__plan-label {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.goals-page__cadence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+}
+
+.goals-page__cadence .ui-segmented__option {
+  font-size: 0.72rem;
+}
+
+.goals-page__plan-submit {
+  width: 100%;
+}
+
+/* —— Read-first layout —— */
+
+.goals-page__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-board-gap);
+  align-items: start;
+}
+
+.goals-page__layout--editing {
+  grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 24rem);
+}
+
+.goals-page__board {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.goals-page__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
 
 .goals-page__filters {
   align-self: flex-start;
 }
 
-.goals-page__composer {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+.goals-page__filters .ui-segmented__option {
+  white-space: nowrap;
 }
 
-.goals-page__shape {
-  align-self: flex-start;
+.goals-page__empty {
+  margin: 0;
 }
 
-.goals-page__measure {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.65rem;
-}
-
-.goals-page .field input,
-.goals-page .field select,
-.goals-page .field textarea {
-  border: 1px solid var(--border);
-  border-radius: var(--studio-radius);
-  padding: 0.45rem 0.55rem;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  width: 100%;
-}
-
-.goals-page .field textarea {
-  min-height: 6rem;
-  resize: vertical;
-}
-
-.goals-page__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
+/* —— Goal cards ——
+   Each row draws its own shell (One Frame Per Card): no panel frame around
+   the list. Gap is the shared board rhythm, never below 12px. */
 
 .goals-page__list {
   list-style: none;
@@ -57,52 +112,368 @@
 }
 
 .goals-page__row {
-  appearance: none;
-  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.9rem 1rem;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem;
   border: 1px solid var(--border);
-  border-radius: var(--studio-radius);
-  background: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out);
 }
 
-.goals-page__row:hover:not(:disabled) {
-  background: var(--selected-soft);
-  border-color: var(--accent);
+.goals-page__row:hover:not([aria-disabled="true"]) {
+  border-color: var(--input);
 }
 
 .goals-page__row.is-selected {
-  border-color: var(--accent);
+  border-color: var(--primary);
   background: var(--selected-soft);
 }
 
-.goals-page__row-name {
-  font-size: 1.05rem;
-  font-weight: 700;
+.goals-page__row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
-.goals-page__row-meta {
+.goals-page__row[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.goals-page__row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.85rem;
+  min-width: 0;
+}
+
+.goals-page__row-name {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+}
+
+.goals-page__row-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 0.85rem;
-  font-size: 0.75rem;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.goals-page__chip,
+.goals-page__deadline,
+.goals-page__status,
+.goals-page__events {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
   font-weight: 600;
-  color: var(--muted);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.goals-page__chip {
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+}
+
+.goals-page__deadline {
+  background: transparent;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.goals-page__deadline--soon {
+  border-color: var(--amber);
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.goals-page__deadline--overdue {
+  border-color: var(--destructive);
+  background: var(--red-bg);
+  color: var(--destructive);
+}
+
+.goals-page__status {
+  border-color: var(--green-border);
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+/* —— Numeric progress —— */
+
+.goals-page__progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+}
+
+.goals-page__progress-track {
+  flex: 1 1 7rem;
+  min-width: 5rem;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--muted-surface);
+  overflow: hidden;
+}
+
+.goals-page__progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+}
+
+.goals-page__progress-value {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.goals-page__quick.btn {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* —— Definition-of-done check —— */
+
+.goals-page__dod {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.goals-page__check {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.1rem;
+  padding: 0;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+  color: var(--accent-fg);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out);
+}
+
+.goals-page__check:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.goals-page__check:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.goals-page__check:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.goals-page__check.is-done {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.goals-page__dod-text {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* —— Meta footer —— */
+
+.goals-page__row-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
 }
 
 .goals-page__row-notes {
+  flex: 1 1 12rem;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.85rem;
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
   line-height: 1.4;
+}
+
+.goals-page__events {
+  flex: 0 0 auto;
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+}
+
+/* —— On-demand inspector (composer) —— */
+
+.goals-page__composer {
+  position: sticky;
+  top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  animation: goals-panel-in var(--dur-enter) var(--ease-out);
+}
+
+.goals-page__composer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.goals-page__composer-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.goals-page__composer-close.btn {
+  padding: 0.3rem;
+  min-width: 0;
+  line-height: 1;
+}
+
+.goals-page__composer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.goals-page__field-label {
+  font-size: 0.85rem;
+}
+
+.goals-page__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.goals-page__measure-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.goals-page__shape {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.goals-page__measure {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.goals-page .field input,
+.goals-page .field select,
+.goals-page .field textarea {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.42rem 0.55rem;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.85rem;
+  width: 100%;
+}
+
+.goals-page .field textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.goals-page__composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+}
+
+/* —— Motion (opacity + transform only) —— */
+
+@keyframes goals-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes goals-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goals-page__composer,
+  .goals-page__plan-popover {
+    animation: none;
+  }
+
+  .goals-page__row,
+  .goals-page__check {
+    transition: none;
+  }
+}
+
+@container (max-width: 720px) {
+  .goals-page__layout--editing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .goals-page__composer {
+    position: static;
+  }
+}
+
+@container (max-width: 420px) {
+  .goals-page__pair,
+  .goals-page__measure {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -137,6 +137,12 @@ const DB_ROWS: DatabaseRow[] = ROWS.map((row) => ({
   updatedAt: "2026-01-01T00:00:00.000Z",
 }));
 
+/** The rows the page reads, mutated by `dbUpsertRow` so a cleared cell stays cleared. */
+let currentRows: DatabaseRow[] = DB_ROWS.map((row) => ({
+  ...row,
+  cells: { ...row.cells },
+}));
+
 /* ── the bytes the bridge answers with ─────────────────────────────────────── */
 
 /**
@@ -231,6 +237,8 @@ type HarnessWindow = Window & {
   dataFileCellThumbCalls?: string[];
   /** The most reads that were open at one moment. */
   dataFileCellMaxInflight?: number;
+  /** Every `dbUpsertRow` the page sent, so the clear claim can read the cells. */
+  dataFileCellUpserts?: Array<{ id?: string; cells: Record<string, unknown> }>;
   dataFileCellUnexpectedCalls?: string[];
   dataFileCellExpected?: {
     rows: number;
@@ -245,6 +253,7 @@ type HarnessWindow = Window & {
 const harness = window as HarnessWindow;
 harness.dataFileCellThumbCalls = [];
 harness.dataFileCellMaxInflight = 0;
+harness.dataFileCellUpserts = [];
 harness.dataFileCellUnexpectedCalls = [];
 harness.dataFileCellExpected = {
   rows: ROWS.length,
@@ -302,7 +311,10 @@ const bridge: Record<string, unknown> = {
   receiptReady: () => Promise.resolve(ok(false)),
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
+  themeSyncLive: () => Promise.resolve(ok(true)),
   onThemesChanged: () => () => {},
+  sessionPendingDecisions: () =>
+    Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   companionSessionsList: () => ok([SESSION]),
   companionSessionCreate: () => ok(SESSION),
   companionSessionMessages: () => ok([]),
@@ -333,7 +345,9 @@ const bridge: Record<string, unknown> = {
     if (slug !== SLUG || dbId !== DB_ID) {
       return Promise.resolve(fail(`Unknown database: ${slug}/${dbId}`));
     }
-    return Promise.resolve(ok(DB_ROWS.map((row) => ({ ...row, cells: { ...row.cells } }))));
+    return Promise.resolve(
+      ok(currentRows.map((row) => ({ ...row, cells: { ...row.cells } }))),
+    );
   },
   dbList: (slug: string | null) => {
     const entry: DatabaseListEntry = { domainSlug: SLUG, database: copyMeta() };
@@ -349,8 +363,25 @@ const bridge: Record<string, unknown> = {
     if (slug !== SLUG || dbId !== DB_ID) {
       return Promise.resolve(fail(`Unknown database: ${slug}/${dbId}`));
     }
+    harness.dataFileCellUpserts?.push({
+      ...(input.id ? { id: input.id } : {}),
+      cells: { ...input.cells },
+    });
+    const id = input.id ?? "photo-new";
+    const prior = currentRows.find((row) => row.id === id);
+    const saved: DatabaseRow = {
+      id,
+      databaseId: DB_ID,
+      domainSlug: SLUG,
+      cells: { ...input.cells },
+      createdAt: prior?.createdAt ?? "2026-01-01T00:00:00.000Z",
+      updatedAt: new Date().toISOString(),
+    };
+    currentRows = prior
+      ? currentRows.map((row) => (row.id === id ? saved : row))
+      : [...currentRows, saved];
     announceDataChanged();
-    return Promise.resolve(ok({ id: input.id ?? "photo-new", cells: { ...input.cells } }));
+    return Promise.resolve(ok({ ...saved, cells: { ...saved.cells } }));
   },
 
   /**

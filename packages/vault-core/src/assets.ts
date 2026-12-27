@@ -1187,6 +1187,34 @@ export async function linkAssetArea(
   });
 }
 
+/** The operator's name for an area, or its slug when `domain.json` cannot be read. */
+async function liveAreaLabel(area: { readonly slug: string; readonly paths: { readonly json: string } }): Promise<string> {
+  try {
+    const raw = await fs.readFile(area.paths.json, "utf8");
+    const meta = JSON.parse(raw) as { name?: unknown };
+    if (typeof meta.name === "string" && meta.name.trim()) return meta.name.trim();
+  } catch {
+    // An unreadable area record still names its area by slug.
+  }
+  return area.slug;
+}
+
+/** The row's first non-empty text cell, so a refusal can name the row to fix. */
+function databaseRowLabel(
+  database: { columns: ReadonlyArray<{ id: string; name: string; type: string }> },
+  cells: Record<string, unknown>,
+): string | null {
+  for (const column of database.columns) {
+    if (column.type !== "text") continue;
+    const raw = cells[column.id] ?? cells[column.name];
+    if (typeof raw !== "string") continue;
+    const label = raw.replace(/\s+/g, " ").trim();
+    if (!label) continue;
+    return label.length > 40 ? `${label.slice(0, 39)}…` : label;
+  }
+  return null;
+}
+
 /**
  * What still points at an asset, in the operator's words, or null.
  *
@@ -1237,7 +1265,11 @@ async function assetReference(rootPath: string, id: string): Promise<string | nu
           // legacy row, never the key for a user- or agent-created column.
           const value = cells[column.id] ?? cells[column.name];
           if (parseAssetRef(value) === id) {
-            return `the ${database.name} row in ${slug} (${column.name})`;
+            const label = databaseRowLabel(database, cells);
+            const where = await liveAreaLabel(area.value);
+            return label
+              ? `the "${label}" row of the ${database.name} database in ${where} (${column.name})`
+              : `the ${database.name} database row in ${where} (${column.name})`;
           }
         }
       }

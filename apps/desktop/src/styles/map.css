@@ -1508,9 +1508,35 @@ body.is-task-dragging * {
   gap: 0.35rem;
   height: 1.85rem;
   padding: 0 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+  color: var(--foreground);
   font-size: 0.8rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.life-map__cal-btn:hover:not(:disabled) {
+  border-color: var(--input);
+  background: var(--accent-fill);
+}
+
+.life-map__cal-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* The month sheet's synced external event row: the calendar name beside the title. */
+.life-map .lm-sheet__event-cal {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-size: 0.66rem;
 }
 
 .calendar-sync {

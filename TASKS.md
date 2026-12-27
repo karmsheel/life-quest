@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-26 · master `d7443fd6`
+Last updated: 2026-12-27 · master `20397956`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -66,6 +66,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-27 | Library deletion dead-end: a database `file` cell now exposes **Remove file** (`×`) so a citing row can be un-cited while keeping its other cells, and the refusal names the row, database, area and column (`"Kitchen" row of the Photos database in Health (File)`) | merge `20397956` · branch `room/i-tried-deleting-an-image-in-the-library-ffk8` · `apps/desktop/e2e/artifacts/{data-file-cell.json,data-file-cell-cleared.png,data-file-cell-engine.json}` |
 | 2026-12-21 | LQ-UX-02 (Option B): a quiet **Name by job** suggestion in the dock and rail rename fields, seeded from the page and active area (`Weekly review`, `Finance capture`), applied only when clicked and hidden once the draft matches; new chats still start unnamed and keep their first-question preview | branch `room/what-are-the-outstanding-tasks-that-we-h-3siu` · `apps/desktop/e2e/artifacts/chat-job-rename.{json,png}`, `chat-job-rename-area.png` |
 | 2026-12-21 | Per-chat **Needs you** state: a pending Decision marks the dock status line and every chat's rail row, and approving or rejecting clears that chat live while the other chats keep their own | commit `176798d0` · `apps/desktop/e2e/artifacts/session-journal.json`, `session-journal-needs-you.png` |
 | 2026-12-21 | Silent upgrade proved on a real Windows machine: v0.4.10 -> v0.4.11 via `electron-updater`'s `quitAndInstall(true, true)` and the real electron-builder NSIS installer — silent update (`/S --updated --force-run`), no wizard, old exit 0, installed exe/asar 0.4.11, automatic relaunch with `--updated`. Built from tags v0.4.10/v0.4.11 with isolated app identity, profile and loopback ports/feed, because the operator's machine has a live per-machine LifeQuest install and the app hard-codes `app.setName("LifeQuest")`; real install, profile and vault untouched | local proof · `.scratch/upgrade-proof/silent-upgrade-proof.json`, `01-v0.4.10-update-ready.png`, `02-v0.4.11-relaunched.png`, `03-v0.4.11-dashboard.png` |

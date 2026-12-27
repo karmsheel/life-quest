@@ -12,6 +12,7 @@
     "e2e/dashboard-lock.tsx",
     "e2e/dashboard-objects.tsx",
     "e2e/mentors-kit.tsx",
+    "e2e/plan-wing.tsx",
     "e2e/view-card.tsx",
     "e2e/wing-eyebrow.tsx"
   ]
