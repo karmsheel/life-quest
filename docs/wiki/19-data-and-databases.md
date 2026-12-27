@@ -77,7 +77,8 @@ The toolbar under the header is how you read a catalogue of fifty without scroll
 4. Choose **+ New row** in the header or at the bottom of the sheet. Cells read calmly at rest;
    click any cell to edit inline (**Enter** or blur saves, **Escape** cancels). `select` cells
    display as pills and open a dropdown of options; `checkbox` cells toggle in one click; `file`
-   cells keep their 64px thumbnail beside the path and expose **Attach** / **Replace** on hover
+   cells keep their 64px thumbnail beside the path and expose **Attach** / **Replace** on hover,
+   plus a **Remove file** (`×`) button that clears the cell while keeping the rest of the row
    (shrunk by the main process before it reaches the page; a PDF or missing file shows the plain
    path). Use the toolbar above the sheet to search rows or click a column header to sort; hover
    a row to reveal its **×** delete button.

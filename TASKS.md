@@ -12,7 +12,7 @@ command and artifact that show it works), and the **plan** or spec it follows.
 
 ## Now
 
-- Nothing in flight. The ordered queue is under **Next**.
+- **Library deletion dead-end:** a database `file` cell now exposes **Remove file** (`×`) so a citing row can be un-cited, and the refusal names the row, database, area and column (`"Kitchen" row of the Photos database in Health (File)`) — branch `room/i-tried-deleting-an-image-in-the-library-ffk8` · `apps/desktop/e2e/artifacts/{data-file-cell.json,data-file-cell-cleared.png,data-file-cell-engine.json}`
 
 ## Next
 
