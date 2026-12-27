@@ -1,19 +1,20 @@
-import { useEffect, useState } from "react";
-import { dayTypeInUse } from "@lifequest/vault-core/map";
-import { COLOR_IDS } from "@lifequest/vault-core/map";
+import { useEffect, useRef, useState } from "react";
+import { GripVertical, Trash2, X } from "lucide-react";
+import { COLOR_IDS, dayTypeInUse } from "@lifequest/vault-core/map";
 import type {
   ChecklistItem,
   ColorId,
-  MapCommand,
   DayType,
   StoreState,
   YearRecord,
 } from "@lifequest/vault-core/map";
+import { Button } from "@/components/ui/Button";
+import { InlineText, moveItem, type OnCommand } from "./DefaultWeek";
 
 type Props = {
   state: StoreState;
   year: YearRecord;
-  onCommand: (command: MapCommand) => void;
+  onCommand: OnCommand;
 };
 
 function typesFor(state: StoreState, year: YearRecord): DayType[] {
@@ -25,25 +26,27 @@ export function DayTypes({ state, year, onCommand }: Props) {
   const readOnly = year.status === "archive";
   const types = typesFor(state, year);
   const [name, setName] = useState("");
-  const [color, setColor] = useState<ColorId>(COLOR_IDS[0]);
+  const [pickedColor, setPickedColor] = useState<ColorId | null>(null);
+  const nextColor =
+    COLOR_IDS.find((id) => !types.some((t) => t.color === id)) ?? COLOR_IDS[0];
+  const color = pickedColor ?? nextColor;
 
   function create() {
     const trimmed = name.trim();
     if (!trimmed || readOnly) return;
-    onCommand({ type: "createDayType", name: trimmed, color });
+    void onCommand({ type: "createDayType", name: trimmed, color });
     setName("");
-    setColor(COLOR_IDS[0]);
+    setPickedColor(null);
   }
 
   return (
-    <section className="arch-panel studio-panel">
-      <h3>Day types</h3>
+    <section className="bp-section">
       {types.length === 0 ? (
-        <p className="arch-empty">No day types yet.</p>
+        <p className="bp-empty">No day types yet.</p>
       ) : (
-        <ul className="arch-type-list">
+        <ul className="arch-type-list bp-type-list">
           {types.map((type) => (
-            <li key={type.id}>
+            <li key={type.id} className="bp-type-item">
               <TypeEditor
                 state={state}
                 type={type}
@@ -57,33 +60,32 @@ export function DayTypes({ state, year, onCommand }: Props) {
       )}
       {!readOnly && (
         <form
-          className="arch-create"
+          className="bp-type-create"
           onSubmit={(e) => {
             e.preventDefault();
             create();
           }}
         >
-          <label>
-            New type
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              aria-label="New day type name"
-            />
-          </label>
-          <div className="key-swatches" role="group" aria-label="New day type color">
-            {COLOR_IDS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={id === color ? "swatch selected" : "swatch"}
-                data-map-color={id}
-                aria-label={id}
-                onClick={() => setColor(id)}
-              />
-            ))}
-          </div>
-          <button type="submit">Create</button>
+          <ColorPicker
+            color={color}
+            label="New day type color"
+            onChange={setPickedColor}
+          />
+          <input
+            className="bp-type-create__input"
+            value={name}
+            placeholder="+ New day type"
+            aria-label="New day type name"
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            className="bp-btn-sm"
+            disabled={!name.trim()}
+          >
+            Create
+          </Button>
         </form>
       )}
     </section>
@@ -101,15 +103,10 @@ function TypeEditor({
   type: DayType;
   others: DayType[];
   readOnly: boolean;
-  onCommand: (command: MapCommand) => void;
+  onCommand: OnCommand;
 }) {
-  const [name, setName] = useState(type.name);
   const [replacing, setReplacing] = useState(false);
   const [replacementId, setReplacementId] = useState(others[0]?.id ?? "");
-
-  useEffect(() => {
-    setName(type.name);
-  }, [type.name]);
 
   useEffect(() => {
     if (!others.some((t) => t.id === replacementId)) {
@@ -117,17 +114,8 @@ function TypeEditor({
     }
   }, [others, replacementId]);
 
-  function commitName() {
-    const trimmed = name.trim();
-    if (!readOnly && trimmed && trimmed !== type.name) {
-      onCommand({ type: "updateDayType", id: type.id, name: trimmed });
-    } else {
-      setName(type.name);
-    }
-  }
-
   function setItems(items: ChecklistItem[]) {
-    onCommand({ type: "updateDayType", id: type.id, items });
+    void onCommand({ type: "updateDayType", id: type.id, items });
   }
 
   function requestDelete() {
@@ -136,11 +124,11 @@ function TypeEditor({
       setReplacing(true);
       return;
     }
-    onCommand({ type: "deleteDayType", id: type.id });
+    void onCommand({ type: "deleteDayType", id: type.id });
   }
 
   function confirmReplace() {
-    onCommand({
+    void onCommand({
       type: "deleteDayType",
       id: type.id,
       replacementId: replacementId || undefined,
@@ -149,78 +137,97 @@ function TypeEditor({
   }
 
   return (
-    <div className="arch-type-card">
-      <div className="arch-type-head">
-        <span
-          className="arch-type-swatch"
-          data-map-color={type.color}
-          aria-hidden
+    <div className="arch-type-card bp-type-card">
+      <div className="bp-type-card__head">
+        <ColorPicker
+          color={type.color}
+          disabled={readOnly}
+          label={`${type.name} color`}
+          onChange={(nextColor) => {
+            if (nextColor !== type.color) {
+              void onCommand({
+                type: "updateDayType",
+                id: type.id,
+                color: nextColor,
+              });
+            }
+          }}
         />
-        <label>
-          Name
-          <input
-            value={name}
-            disabled={readOnly}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={commitName}
-          />
-        </label>
-        <button type="button" disabled={readOnly} onClick={requestDelete}>
-          Delete
-        </button>
-      </div>
-      <div className="key-swatches" role="group" aria-label={`${type.name} color`}>
-        {COLOR_IDS.map((id) => (
+        <InlineText
+          value={type.name}
+          readOnly={readOnly}
+          ariaLabel="Day type name"
+          className="bp-type-card__name"
+          onCommit={(nextName) => {
+            if (nextName !== type.name) {
+              void onCommand({
+                type: "updateDayType",
+                id: type.id,
+                name: nextName,
+              });
+            }
+          }}
+        />
+        {!readOnly && (
           <button
-            key={id}
             type="button"
-            className={id === type.color ? "swatch selected" : "swatch"}
-            data-map-color={id}
-            aria-label={id}
-            disabled={readOnly}
-            onClick={() => {
-              if (id !== type.color) {
-                onCommand({ type: "updateDayType", id: type.id, color: id });
-              }
-            }}
-          />
-        ))}
+            className="bp-icon-btn bp-type-card__delete"
+            aria-label={`Delete ${type.name}`}
+            title={`Delete ${type.name}`}
+            onClick={requestDelete}
+          >
+            <Trash2 size={14} aria-hidden />
+          </button>
+        )}
       </div>
       {replacing && (
-        <div className="arch-replace">
-          <p>This type is in use. Pick a replacement.</p>
+        <div
+          className="bp-replace"
+          role="group"
+          aria-label={`Replace ${type.name}`}
+        >
+          <span className="bp-replace__label">In use — replace with</span>
           {others.length === 0 ? (
-            <p className="arch-empty">Reassign the default week and live detached weeks first.</p>
+            <span className="bp-replace__note">
+              Reassign the default week and live detached weeks first.
+            </span>
           ) : (
-            <label>
-              Replacement
-              <select
-                value={replacementId}
-                onChange={(e) => setReplacementId(e.target.value)}
-              >
-                {others.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="arch-replace-actions">
-            <button
-              type="button"
-              disabled={others.length === 0}
-              onClick={confirmReplace}
+            <select
+              className="bp-replace__select"
+              value={replacementId}
+              aria-label="Replacement day type"
+              onChange={(e) => setReplacementId(e.target.value)}
             >
-              Replace and delete
-            </button>
-            <button type="button" onClick={() => setReplacing(false)}>
-              Cancel
-            </button>
-          </div>
+              {others.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <Button
+            variant="primary"
+            destructive
+            className="bp-btn-sm"
+            disabled={others.length === 0}
+            onClick={confirmReplace}
+          >
+            Replace &amp; delete
+          </Button>
+          <Button
+            variant="ghost"
+            className="bp-btn-sm"
+            onClick={() => setReplacing(false)}
+          >
+            Cancel
+          </Button>
         </div>
       )}
-      <ChecklistEditor items={type.items} readOnly={readOnly} onChange={setItems} />
+      <ChecklistEditor
+        items={type.items}
+        readOnly={readOnly}
+        onChange={setItems}
+      />
     </div>
   );
 }
@@ -235,6 +242,8 @@ function ChecklistEditor({
   onChange: (items: ChecklistItem[]) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
 
   function add() {
     const text = draft.trim();
@@ -243,105 +252,166 @@ function ChecklistEditor({
     setDraft("");
   }
 
-  function move(index: number, dir: -1 | 1) {
-    const next = index + dir;
-    if (next < 0 || next >= items.length) return;
-    const copy = items.slice();
-    const [row] = copy.splice(index, 1);
-    copy.splice(next, 0, row);
-    onChange(copy);
+  function drop(index: number) {
+    if (dragIndex != null && dragIndex !== index) {
+      onChange(moveItem(items, dragIndex, index));
+    }
+    setDragIndex(null);
+    setOverIndex(null);
   }
 
   return (
-    <div className="arch-checklist">
-      <h4>Checklist</h4>
+    <div className="bp-checklist">
       {items.length === 0 ? (
-        <p className="arch-empty">No items.</p>
+        <p className="bp-empty">No items yet.</p>
       ) : (
-        <ul>
+        <ul className="bp-list">
           {items.map((item, index) => (
-            <li key={item.id} className="arch-item">
-              <ItemText
+            <li
+              key={item.id}
+              className={`bp-row${dragIndex === index ? " is-dragging" : ""}${
+                overIndex === index && dragIndex !== index ? " is-drop-target" : ""
+              }`}
+              draggable={!readOnly}
+              onDragStart={(e) => {
+                if (readOnly) return;
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", item.id);
+                setDragIndex(index);
+              }}
+              onDragOver={(e) => {
+                if (readOnly || dragIndex == null) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setOverIndex(index);
+              }}
+              onDrop={(e) => {
+                if (readOnly) return;
+                e.preventDefault();
+                drop(index);
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setOverIndex(null);
+              }}
+            >
+              {!readOnly && (
+                <span className="bp-row__grip" aria-hidden>
+                  <GripVertical size={14} />
+                </span>
+              )}
+              <InlineText
                 value={item.text}
                 readOnly={readOnly}
+                ariaLabel="Item text"
                 onCommit={(text) =>
-                  onChange(items.map((i) => (i.id === item.id ? { ...i, text } : i)))
+                  onChange(
+                    items.map((i) => (i.id === item.id ? { ...i, text } : i)),
+                  )
                 }
               />
-              <button
-                type="button"
-                disabled={readOnly || index === 0}
-                aria-label="Move up"
-                onClick={() => move(index, -1)}
-              >
-                Up
-              </button>
-              <button
-                type="button"
-                disabled={readOnly || index === items.length - 1}
-                aria-label="Move down"
-                onClick={() => move(index, 1)}
-              >
-                Down
-              </button>
-              <button
-                type="button"
-                disabled={readOnly}
-                aria-label={`Remove ${item.text}`}
-                onClick={() => onChange(items.filter((i) => i.id !== item.id))}
-              >
-                Remove
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="bp-row__remove"
+                  aria-label={`Remove ${item.text}`}
+                  onClick={() => onChange(items.filter((i) => i.id !== item.id))}
+                >
+                  <X size={13} aria-hidden />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
       {!readOnly && (
         <form
-          className="arch-add-item"
+          className="bp-add"
           onSubmit={(e) => {
             e.preventDefault();
             add();
           }}
         >
           <input
+            className="bp-add__input"
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            placeholder="+ Add item…"
             aria-label="New checklist item"
+            onChange={(e) => setDraft(e.target.value)}
           />
-          <button type="submit">Add</button>
         </form>
       )}
     </div>
   );
 }
 
-function ItemText({
-  value,
-  readOnly,
-  onCommit,
+function ColorPicker({
+  color,
+  disabled = false,
+  label,
+  onChange,
 }: {
-  value: string;
-  readOnly: boolean;
-  onCommit: (text: string) => void;
+  color: ColorId;
+  disabled?: boolean;
+  label: string;
+  onChange: (color: ColorId) => void;
 }) {
-  const [text, setText] = useState(value);
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    setText(value);
-  }, [value]);
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   return (
-    <input
-      value={text}
-      disabled={readOnly}
-      aria-label="Item text"
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const trimmed = text.trim();
-        if (!readOnly && trimmed && trimmed !== value) onCommit(trimmed);
-        else setText(value);
-      }}
-    />
+    <div className="bp-color" ref={wrapRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="bp-swatch-btn"
+        data-map-color={color}
+        disabled={disabled}
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      />
+      {open && (
+        <div className="bp-swatch-menu" role="group" aria-label={label}>
+          {COLOR_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`bp-swatch-menu__swatch${
+                id === color ? " is-selected" : ""
+              }`}
+              data-map-color={id}
+              aria-label={id}
+              aria-pressed={id === color}
+              onClick={() => {
+                setOpen(false);
+                if (id !== color) onChange(id);
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

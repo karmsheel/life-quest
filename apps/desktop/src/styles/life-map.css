@@ -1,0 +1,1623 @@
+/* Life Map — year wall, peek inspector, quarter focus, timeline spine and the
+   calm month sheet. Semantic tokens only; no raw colour literals. */
+
+.life-map .lm-head__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.life-map .lm-view-switch {
+  flex-shrink: 0;
+}
+
+.life-map .lm-view-switch .ui-segmented__option {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.life-map .lm-btn-sm {
+  padding: 0.32rem 0.65rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.life-map .lm-icon-btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-icon-btn:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--accent-fill);
+}
+
+.life-map .lm-btn-sm:focus-visible,
+.life-map .lm-icon-btn:focus-visible,
+.life-map .lm-year-btn:focus-visible,
+.life-map .lm-menu__item:focus-visible,
+.life-map .lm-month-card__name:focus-visible,
+.life-map .lm-event-card:focus-visible,
+.life-map .lm-agenda__row:focus-visible,
+.life-map .lm-scrubber__month:focus-visible,
+.life-map .lm-qcal__day:focus-visible,
+.life-map .lm-qmonth__event:focus-visible,
+.life-map .lm-spine__month:focus-visible,
+.life-map .lm-spine__day:focus-visible,
+.life-map .lm-milestones__row:focus-visible,
+.life-map .lm-sheet__event:focus-visible,
+.life-map .lm-mini__day:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.life-map .lm-add-event {
+  font-weight: 600;
+}
+
+/* —— Year stepper + popover menus —— */
+.life-map .lm-year-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.15rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-year-stepper .lm-icon-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-xs);
+}
+
+.life-map .lm-year-pick {
+  position: relative;
+}
+
+.life-map .lm-year-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.75rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.life-map .lm-year-btn:hover,
+.life-map .lm-year-btn[aria-expanded="true"] {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-year-btn__tag {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.life-map .lm-popover {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 9.5rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+}
+
+.life-map .lm-menu__item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.life-map .lm-menu__item:hover,
+.life-map .lm-menu__item.is-active {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-menu__item.is-active {
+  font-weight: 600;
+}
+
+.life-map .lm-menu__item--danger {
+  color: var(--destructive);
+}
+
+.life-map .lm-menu__item--danger:hover {
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+}
+
+.life-map .lm-menu__hint {
+  font-size: 0.68rem;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-actions {
+  position: relative;
+  display: inline-flex;
+}
+
+.life-map .lm-actions-menu {
+  min-width: 10rem;
+}
+
+/* —— Banners —— */
+.life-map .lm-banner {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--muted-surface);
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+}
+
+.life-map .lm-banner--error {
+  color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 35%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 8%, var(--background));
+}
+
+.life-map .lm-banner--archive {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 32%, var(--border));
+  background: var(--amber-bg);
+}
+
+/* —— Shared fields and chips —— */
+.life-map .lm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.life-map .lm-field > span {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-field--wide {
+  grid-column: 1 / -1;
+}
+
+.life-map .lm-input,
+.life-map .lm-select,
+.life-map .lm-textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.36rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.life-map .lm-textarea {
+  min-height: 2.8rem;
+  resize: vertical;
+}
+
+.life-map .lm-input::placeholder,
+.life-map .lm-textarea::placeholder {
+  color: var(--text-soft);
+}
+
+.life-map .lm-input:focus-visible,
+.life-map .lm-select:focus-visible,
+.life-map .lm-textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-color: var(--ring);
+}
+
+.life-map .lm-input:disabled,
+.life-map .lm-select:disabled,
+.life-map .lm-textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.life-map .lm-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--map-event-default);
+}
+
+.life-map .lm-dot--sm {
+  width: 0.38rem;
+  height: 0.38rem;
+}
+
+.life-map .lm-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.08rem 0.42rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--muted-foreground);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.life-map .lm-chip--goal {
+  background: transparent;
+  border-style: dashed;
+}
+
+.life-map .lm-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.5rem;
+  min-width: 0;
+}
+
+.life-map .lm-editor__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.life-map .lm-editor__delete {
+  margin-left: auto;
+}
+
+/* —— Year view: 4×3 month wall + peek inspector —— */
+.life-map .lm-year {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem);
+  gap: var(--space-board-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.life-map .lm-year-wall.quarters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  flex: unset;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.life-map .lm-month-card.quarter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  min-width: 0;
+  padding: 0.5rem 0.5rem 0.55rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-month-card.quarter:hover {
+  border-color: var(--border);
+}
+
+.life-map .lm-month-card__name {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.1rem 0.15rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.life-map .lm-month-card__name:hover {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-month-card__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-map .lm-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.life-map .lm-mini__weekdays,
+.life-map .lm-mini__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.life-map .lm-mini__weekdays span {
+  text-align: center;
+  font-size: 0.52rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-mini__empty {
+  min-height: 1.05rem;
+}
+
+.life-map .lm-mini__day {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 1.05rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.56rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.life-map .lm-mini__day:hover {
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
+.life-map .lm-mini__day.has-events {
+  color: var(--foreground);
+}
+
+.life-map .lm-mini__day.is-today {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: var(--radius-pill);
+}
+
+.life-map .lm-mini__day.is-today:hover {
+  background: var(--primary-hover);
+  color: var(--primary-hover-foreground);
+}
+
+.life-map .lm-mini__day.is-selected {
+  background: var(--accent-fill);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--foreground);
+}
+
+.life-map .lm-mini__day.is-today.is-selected {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 0 2px var(--accent-fill);
+}
+
+.life-map .lm-mini__dots {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+}
+
+.life-map .lm-mini__dot {
+  flex-shrink: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+}
+
+/* —— Peek inspector —— */
+.life-map .lm-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.life-map .lm-peek__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.life-map .lm-peek__date {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.life-map .lm-peek__empty {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+
+.life-map .lm-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.life-map .lm-quick__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.life-map .lm-quick__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.life-map .lm-quick__toggle svg {
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-quick__toggle.is-open svg {
+  transform: rotate(180deg);
+}
+
+.life-map .lm-quick__more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.5rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.life-map .lm-peek__day {
+  min-width: 0;
+}
+
+.life-map .lm-peek__events {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.life-map .lm-event-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out);
+}
+
+.life-map button.lm-event-card:hover {
+  border-color: var(--border);
+  background: var(--accent-fill);
+}
+
+.life-map .lm-event-card.is-static,
+.life-map .lm-event-card.is-open {
+  cursor: default;
+}
+
+.life-map .lm-event-card.is-open {
+  gap: 0.55rem;
+  border-color: var(--border);
+  background: var(--card);
+}
+
+.life-map .lm-event-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.life-map .lm-event-card__row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.life-map .lm-event-card__title {
+  min-width: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.life-map .lm-event-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.life-map .lm-event-card__notes {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.life-map .lm-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.life-map .lm-agenda__head {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-agenda__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.life-map .lm-agenda__row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.life-map .lm-agenda__row:hover {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-agenda__date {
+  flex: 0 0 3rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-map .lm-agenda__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* —— Quarter view —— */
+.life-map .lm-quarter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.life-map .lm-scrubber {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-scrubber__month {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  min-width: 0;
+  padding: 0.3rem 0.15rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.life-map .lm-scrubber__month:hover {
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
+.life-map .lm-scrubber__month.is-in-quarter {
+  background: var(--accent-fill);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border-soft));
+  color: var(--foreground);
+}
+
+.life-map .lm-scrubber__dots {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  min-height: 0.3rem;
+}
+
+.life-map .lm-scrubber__dot {
+  width: 0.28rem;
+  height: 0.28rem;
+  border-radius: var(--radius-pill);
+}
+
+.life-map .lm-quarter__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.life-map .lm-quarter__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-quarter__nav .lm-icon-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.life-map .lm-quarter__label {
+  padding: 0 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-map .lm-quarter__range {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+
+.life-map .lm-quarter__months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-board-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.life-map .lm-qmonth {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.7rem 0.75rem 0.8rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-qmonth__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.life-map .lm-qmonth__name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.life-map .lm-qcal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.life-map .lm-qcal__weekdays,
+.life-map .lm-qcal__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.life-map .lm-qcal__weekdays span {
+  padding-bottom: 0.1rem;
+  text-align: center;
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-qcal__empty {
+  min-height: 1.7rem;
+}
+
+.life-map .lm-qcal__day {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 1.7rem;
+  padding: 0.1rem 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.life-map .lm-qcal__day:hover {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-qcal__day.is-today {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: var(--radius-pill);
+}
+
+.life-map .lm-qcal__day.is-today:hover {
+  background: var(--primary-hover);
+  color: var(--primary-hover-foreground);
+}
+
+.life-map .lm-qcal__day.is-selected {
+  background: var(--accent-fill);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.life-map .lm-qcal__day.is-today.is-selected {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 0 2px var(--accent-fill);
+}
+
+.life-map .lm-qcal__dots {
+  display: flex;
+  gap: 1px;
+  min-height: 0.18rem;
+}
+
+.life-map .lm-qcal__dot {
+  width: 0.2rem;
+  height: 0.2rem;
+  border-radius: var(--radius-pill);
+}
+
+.life-map .lm-qmonth__subhead {
+  margin: 0;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-qmonth__events {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.life-map .lm-qmonth__empty {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.life-map .lm-qmonth__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.life-map .lm-qmonth__item {
+  min-width: 0;
+}
+
+.life-map .lm-qmonth__event {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.28rem 0.3rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.life-map button.lm-qmonth__event:hover {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-qmonth__event.is-static {
+  cursor: default;
+}
+
+.life-map .lm-qmonth__event-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.life-map .lm-qmonth__event-day {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-map .lm-qmonth__addform {
+  min-width: 0;
+}
+
+.life-map .lm-qmonth__add {
+  width: 100%;
+}
+
+.life-map .lm-qmonth__objective-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-top: 0.1rem;
+}
+
+.life-map .lm-objective {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.3rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  resize: vertical;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-objective:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--muted-surface) 45%, transparent);
+}
+
+.life-map .lm-objective:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: var(--background);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
+}
+
+.life-map .lm-objective:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+
+/* —— Timeline view —— */
+.life-map .lm-timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14.5rem, 17.5rem);
+  gap: var(--space-board-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.life-map .lm-spine {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.life-map .lm-spine__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.life-map .lm-spine__qhead {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0 0 0.1rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-spine__qhead span {
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--text-soft);
+}
+
+.life-map .lm-spine__row {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr);
+  gap: 0.4rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.life-map .lm-spine__month {
+  appearance: none;
+  min-width: 0;
+  padding: 0.2rem 0.25rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.life-map .lm-spine__month:hover {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-spine__days {
+  display: grid;
+  grid-template-columns: repeat(31, minmax(0, 1fr));
+  gap: 1px;
+  min-width: 0;
+}
+
+.life-map .lm-spine__blank {
+  min-height: 1.15rem;
+}
+
+.life-map .lm-spine__day {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 1.15rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.5rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.life-map .lm-spine__day:hover {
+  border-color: var(--border);
+  background: var(--accent-fill);
+  color: var(--foreground);
+}
+
+.life-map .lm-spine__day.is-weekend {
+  background: var(--muted-surface);
+}
+
+.life-map .lm-spine__day.is-event {
+  background: color-mix(
+    in srgb,
+    var(--lm-mark, var(--primary)) 16%,
+    var(--background)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--lm-mark, var(--primary)) 55%,
+    var(--border)
+  );
+  color: var(--foreground);
+}
+
+.life-map .lm-spine__day.is-today {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.life-map .lm-spine__day.is-selected {
+  box-shadow: inset 0 0 0 1.5px var(--ring);
+}
+
+.life-map .lm-spine__day.is-today.is-selected {
+  box-shadow: 0 0 0 2px var(--accent-fill);
+}
+
+.life-map .lm-milestones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.life-map .lm-milestones__head {
+  margin-bottom: 0;
+}
+
+.life-map .lm-milestones__target {
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+.life-map .lm-milestones__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.life-map .lm-milestone {
+  min-width: 0;
+}
+
+.life-map .lm-milestone + .lm-milestone {
+  border-top: 1px solid var(--border-soft);
+}
+
+.life-map .lm-milestones__row {
+  appearance: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.35rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.32rem 0.3rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.life-map button.lm-milestones__row:hover {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-milestones__row.is-static {
+  cursor: default;
+}
+
+.life-map .lm-milestone.is-selected .lm-milestones__row {
+  background: var(--accent-fill);
+}
+
+.life-map .lm-milestone.is-open .lm-milestones__row {
+  background: var(--bg-subtle);
+}
+
+.life-map .lm-milestones__date {
+  flex: 0 0 2.9rem;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-map .lm-milestones__title {
+  flex: 1 1 5rem;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.life-map .lm-milestone .lm-editor {
+  margin: 0.35rem 0 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+}
+
+/* —— Month sheet —— */
+.life-map .lm-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.life-map .lm-sheet__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.life-map .lm-sheet__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.life-map .lm-sheet__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: auto;
+  padding: 0.15rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-sheet__nav .lm-icon-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.life-map .lm-sheet__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3rem 0.5rem;
+  min-width: 0;
+}
+
+.life-map .lm-sheet__weekday {
+  padding: 0 0.25rem 0.3rem;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-sheet__day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+  min-height: 8.5rem;
+  padding: 0.3rem 0.3rem 0.4rem;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-sheet__day:not(.is-inert):hover {
+  background: color-mix(in srgb, var(--muted-surface) 55%, transparent);
+}
+
+.life-map .lm-sheet__day.is-inert {
+  min-height: 8.5rem;
+  pointer-events: none;
+}
+
+.life-map .lm-sheet__dayhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem;
+  min-height: 1.5rem;
+}
+
+.life-map .lm-sheet__daynum {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.2rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-sheet__day.is-weekend .lm-sheet__daynum {
+  color: var(--text-soft);
+}
+
+.life-map .lm-sheet__day.is-today .lm-sheet__daynum {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.life-map .lm-sheet__addbtn {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-sheet__day:hover .lm-sheet__addbtn,
+.life-map .lm-sheet__day:focus-within .lm-sheet__addbtn {
+  opacity: 1;
+}
+
+.life-map .lm-sheet__addbtn:hover {
+  background: var(--accent-fill);
+  color: var(--foreground);
+  border-color: var(--border-soft);
+}
+
+.life-map .lm-sheet__addbtn:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.life-map .lm-sheet__events {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.life-map .lm-sheet__event {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.18rem 0.45rem 0.18rem 0.35rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.life-map button.lm-sheet__event:hover {
+  border-color: var(--border);
+  background: var(--accent-fill);
+}
+
+.life-map .lm-sheet__event.is-static {
+  cursor: default;
+}
+
+.life-map .lm-sheet__event-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.life-map .lm-sheet__addform {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-sheet__addinput {
+  padding: 0.3rem 0.4rem;
+  font-size: 0.76rem;
+}
+
+.life-map .lm-sheet__addactions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.life-map .lm-sheet__note {
+  flex: 1;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.18rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  resize: none;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-sheet__note:hover {
+  background: color-mix(in srgb, var(--muted-surface) 45%, transparent);
+}
+
+.life-map .lm-sheet__note:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: var(--background);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
+}
+
+.life-map .lm-sheet__note::placeholder {
+  color: var(--text-soft);
+}
+
+.life-map .lm-sheet__note:read-only {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.life-map .lm-sheet__pop {
+  position: absolute;
+  top: 1.9rem;
+  left: 0;
+  z-index: 20;
+  width: min(19rem, 70vw);
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+}
+
+.life-map .lm-sheet__pop--right {
+  left: auto;
+  right: 0;
+}
+
+.life-map .lm-sheet__foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-board-gap);
+}
+
+.life-map .lm-sheet__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.7rem 0.8rem 0.75rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.life-map .lm-sheet__card-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.life-map .lm-sheet__card-text {
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.3rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  resize: vertical;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.life-map .lm-sheet__card-text:hover {
+  background: color-mix(in srgb, var(--muted-surface) 45%, transparent);
+}
+
+.life-map .lm-sheet__card-text:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: var(--background);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
+}
+
+.life-map .lm-sheet__card-text:read-only {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Responsive mini-month columns so 7-day rows never crowd on docked sheets. */
+@container (max-width: 1020px) {
+  .life-map .lm-year-wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 780px) {
+  .life-map .lm-year-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Narrow sheets fold the side columns under the main surface. */
+@container (max-width: 680px) {
+  .life-map .lm-year,
+  .life-map .lm-timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .life-map .lm-quarter__months,
+  .life-map .lm-sheet__foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
