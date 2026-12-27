@@ -138,6 +138,11 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
     Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   receiptReady: () => Promise.resolve(ok(false)),
   deadlineGetDismissed: () => Promise.resolve(ok(null)),
+  calendarList: () => Promise.resolve(ok({ calendars: [], events: [] })),
+  calendarAdd: () => Promise.resolve(ok({ calendars: [], events: [] })),
+  calendarUpdate: () => Promise.resolve(ok({ calendars: [], events: [] })),
+  calendarRemove: () => Promise.resolve(ok({ calendars: [], events: [] })),
+  calendarSync: () => Promise.resolve(ok({ calendars: [], events: [] })),
   visionGenerateImage: () =>
     Promise.resolve(fail("Image generation is not configured in this harness.")),
   windowChrome: DEFAULT_WINDOW_CHROME,

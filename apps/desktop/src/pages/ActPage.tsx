@@ -266,8 +266,9 @@ function ActContent() {
           <WingEyebrow page="Task Manager" />
           <h1 className="act-page__title studio-sheet__title">{title}</h1>
           <p className="studio-sheet__lead">
-            Six horizons, from finished work out to the backlog. Add a task on
-            the board, or hand a card to an agent.          </p>
+            Active work on the left, supply rail on the right — or switch to Horizon
+            Ledger for a stacked list with a persistent inspector.
+          </p>
         </div>
       </header>
 
@@ -277,6 +278,7 @@ function ActContent() {
           goals={snapshot.goals}
           projects={projects}
           areas={areas}
+          weekStartDay={snapshot.settings.weekStartDay}
           onCommand={(c) => void onMapCommand(c)}
           onSendToAgent={onSendToAgent}
           initialOpenId={taskParam}
@@ -358,7 +360,7 @@ function ActContent() {
 
             {!canDispatch ? (
               <p className="muted act-run__gate">
-                Add a Strategy (How) in Track to enable dispatch.
+                Add a Strategy (How) in Blueprints to enable dispatch.
               </p>
             ) : null}
 

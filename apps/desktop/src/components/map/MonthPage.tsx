@@ -7,10 +7,13 @@ import {
   type YearRecord,
 } from "@lifequest/vault-core/map";
 import {
+  externalEventsInMonth,
+  externalEventsOnDate,
   filterByLens,
   lensSlug,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Goal,
   type Result,
 } from "@lifequest/vault-core/pure";
@@ -37,6 +40,7 @@ type Props = {
   domains: DomainRecord[];
   goals: Goal[];
   lens: DomainLens;
+  externalEvents?: ExternalCalendarEvent[];
 };
 
 export function MonthPage({
@@ -48,6 +52,7 @@ export function MonthPage({
   domains,
   goals,
   lens,
+  externalEvents = [],
 }: Props) {
   const readOnly = year.status === "archive";
   const today = todayLocalIso();
@@ -79,6 +84,15 @@ export function MonthPage({
     }
     return map;
   }, [events]);
+
+  const extInMonth = useMemo(
+    () =>
+      filterByLens(
+        externalEventsInMonth(externalEvents, year.year, month),
+        lens,
+      ),
+    [externalEvents, year.year, month, lens],
+  );
 
   const [expandedEvent, setExpandedEvent] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
@@ -182,6 +196,7 @@ export function MonthPage({
             const day = cell.day;
             const date = isoForDate(year.year, month, day);
             const dayEvents = byDate.get(date) ?? [];
+            const extOnDay = externalEventsOnDate(extInMonth, date);
             const isToday = date === today;
             const openEvent =
               expandedEvent &&
@@ -218,7 +233,7 @@ export function MonthPage({
                   )}
                 </div>
 
-                {dayEvents.length > 0 && (
+                {(dayEvents.length > 0 || extOnDay.length > 0) && (
                   <div className="lm-sheet__events">
                     {dayEvents.map((event) => {
                       const dot = (
@@ -266,6 +281,26 @@ export function MonthPage({
                         </button>
                       );
                     })}
+                    {extOnDay.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="lm-sheet__event is-static"
+                        data-external="true"
+                        title={`${ev.title} (${ev.calendarName})`}
+                      >
+                        <span
+                          className="lm-dot lm-dot--sm"
+                          style={{ background: `var(--map-${ev.color})` }}
+                          aria-hidden="true"
+                        />
+                        <span className="lm-sheet__event-title">
+                          {ev.title}
+                        </span>
+                        <span className="lm-sheet__event-cal">
+                          {ev.calendarName}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
 

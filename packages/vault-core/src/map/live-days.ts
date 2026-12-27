@@ -3,6 +3,7 @@ import { isIsoDate, weekdayOf } from "./dates.ts";
 import { updateTask } from "./tasks.ts";
 import type {
   ApplyContext,
+  FixedAnchorSlot,
   IsoDate,
   LiveBlock,
   LiveDay,
@@ -90,7 +91,36 @@ function assertMinutes(start: number, duration: number): Result<true> {
   return ok(true);
 }
 
-function cascadeFrom(blocks: LiveBlock[], editedId: string): LiveBlock[] {
+function skipPastAnchors(
+  start: number,
+  duration: number,
+  anchors: readonly FixedAnchorSlot[],
+): number {
+  if (anchors.length === 0) return start;
+  const sortedAnchors = [...anchors]
+    .filter((a) => Number.isFinite(a.startMinutes) && Number.isFinite(a.durationMinutes) && a.durationMinutes > 0)
+    .sort((a, b) => a.startMinutes - b.startMinutes);
+  let cursor = start;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for (const anchor of sortedAnchors) {
+      const aStart = anchor.startMinutes;
+      const aEnd = anchor.startMinutes + anchor.durationMinutes;
+      if (cursor < aEnd && cursor + duration > aStart) {
+        cursor = aEnd;
+        moved = true;
+      }
+    }
+  }
+  return cursor;
+}
+
+function cascadeFrom(
+  blocks: LiveBlock[],
+  editedId: string,
+  anchors: readonly FixedAnchorSlot[] = [],
+): LiveBlock[] {
   const sorted = [...blocks].sort(
     (a, b) => a.startMinutes - b.startMinutes || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
@@ -99,8 +129,10 @@ function cascadeFrom(blocks: LiveBlock[], editedId: string): LiveBlock[] {
 
   let end = sorted[idx].startMinutes + sorted[idx].durationMinutes;
   for (let i = idx + 1; i < sorted.length; i++) {
-    if (sorted[i].startMinutes < end) {
-      sorted[i] = { ...sorted[i], startMinutes: end };
+    let nextStart = sorted[i].startMinutes;
+    if (nextStart < end) {
+      nextStart = skipPastAnchors(end, sorted[i].durationMinutes, anchors);
+      sorted[i] = { ...sorted[i], startMinutes: nextStart };
     }
     end = sorted[i].startMinutes + sorted[i].durationMinutes;
   }
@@ -176,7 +208,13 @@ export function addLiveAdHoc(
 export function placeLiveBlock(
   state: StoreState,
   date: IsoDate,
-  spec: { leftoverId?: string; taskId?: string; startMinutes: number; durationMinutes: number },
+  spec: {
+    leftoverId?: string;
+    taskId?: string;
+    startMinutes: number;
+    durationMinutes: number;
+    anchors?: readonly FixedAnchorSlot[];
+  },
   ctx: ApplyContext,
 ): Result<StoreState> {
   const dr = requireDay(state, date);
@@ -205,7 +243,7 @@ export function placeLiveBlock(
       source: item.source,
     };
     const newLeftover = day.leftover.filter((r) => r.id !== spec.leftoverId);
-    const newBlocks = cascadeFrom([...day.blocks, block], block.id);
+    const newBlocks = cascadeFrom([...day.blocks, block], block.id, spec.anchors ?? []);
     return ok(putDay(state, { ...day, leftover: newLeftover, blocks: newBlocks }));
   }
 
@@ -231,7 +269,7 @@ export function placeLiveBlock(
     done: false,
     source: { type: "task", taskId },
   };
-  const newBlocks = cascadeFrom([...day.blocks, block], block.id);
+  const newBlocks = cascadeFrom([...day.blocks, block], block.id, spec.anchors ?? []);
   return ok(putDay(state, { ...day, blocks: newBlocks }));
 }
 
@@ -239,7 +277,11 @@ export function updateLiveBlock(
   state: StoreState,
   date: IsoDate,
   blockId: string,
-  patch: { startMinutes?: number; durationMinutes?: number },
+  patch: {
+    startMinutes?: number;
+    durationMinutes?: number;
+    anchors?: readonly FixedAnchorSlot[];
+  },
 ): Result<StoreState> {
   const dr = requireDay(state, date);
   if (!dr.ok) return dr;
@@ -255,7 +297,7 @@ export function updateLiveBlock(
 
   const newBlocks = day.blocks.slice();
   newBlocks[idx] = { ...block, startMinutes: start, durationMinutes: duration };
-  const cascaded = cascadeFrom(newBlocks, blockId);
+  const cascaded = cascadeFrom(newBlocks, blockId, patch.anchors ?? []);
   return ok(putDay(state, { ...day, blocks: cascaded }));
 }
 

@@ -2,8 +2,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { fetchExternalCalendarEvents } from "./calendar-transport.ts";
 import { hermesRoot, listHermesProfiles } from "./companion-profile.ts";
 import {
+  addCalendarConnection,
   amendDecision,
   applyScriptBlock,
   appendLog,
@@ -42,7 +44,15 @@ import {
   getDailyNote,
   invalidateAreaFence,
   invalidateVaultCache,
+  loadCalendarState,
   readCompanionBrief,
+  recordCalendarSyncResult,
+  removeCalendarConnection,
+  todayLocalIso,
+  updateCalendarConnection,
+  type CalendarAddInput,
+  type CalendarUpdateInput,
+  type ExternalCalendarState,
   searchVaultCached,
   type SearchHit,
   getDatabase,
@@ -3569,5 +3579,137 @@ export async function dbResolveConflict(
       transport: adapterTransport,
       online: true,
     });
+  });
+}
+
+// External read-only calendar sync (Google Calendar + ICS URL)
+function calendarSecretBinding(id: string): string {
+  return `calendar:${id}`;
+}
+
+export async function calendarList(): Promise<Result<ExternalCalendarState>> {
+  return withVaultRead((root) => loadCalendarState(root));
+}
+
+export async function calendarAdd(
+  input: CalendarAddInput,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const secret = typeof input.secret === "string" ? input.secret.trim() : "";
+    if (!secret) {
+      return {
+        ok: false,
+        error:
+          input.provider === "google"
+            ? "Google Calendar access token is required"
+            : "ICS feed URL is required",
+      };
+    }
+    const added = await addCalendarConnection(root, {
+      provider: input.provider,
+      name: input.name,
+      color: input.color,
+      calendarId: input.calendarId,
+      domainSlug: input.domainSlug,
+    });
+    if (!added.ok) return added;
+
+    const owner = currentVaultId ?? "";
+    const stored = await setAdapterSecret(
+      owner,
+      calendarSecretBinding(added.value.id),
+      secret,
+    );
+    if (!stored.ok) {
+      await removeCalendarConnection(root, added.value.id).catch(() => undefined);
+      return stored;
+    }
+
+    const fetched = await fetchExternalCalendarEvents(
+      added.value,
+      secret,
+      todayLocalIso(),
+    );
+    const syncedAt = new Date().toISOString();
+    return recordCalendarSyncResult(
+      root,
+      added.value.id,
+      fetched.ok
+        ? { ok: true, events: fetched.value, syncedAt }
+        : { ok: false, error: fetched.error, syncedAt },
+    );
+  });
+}
+
+export async function calendarUpdate(
+  id: string,
+  patch: CalendarUpdateInput,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const updated = await updateCalendarConnection(root, id, {
+      name: patch.name,
+      color: patch.color,
+      calendarId: patch.calendarId,
+      domainSlug: patch.domainSlug,
+      enabled: patch.enabled,
+    });
+    if (!updated.ok) return updated;
+
+    if (typeof patch.secret === "string" && patch.secret.trim()) {
+      const owner = currentVaultId ?? "";
+      const stored = await setAdapterSecret(
+        owner,
+        calendarSecretBinding(id),
+        patch.secret.trim(),
+      );
+      if (!stored.ok) return stored;
+    }
+
+    return loadCalendarState(root);
+  });
+}
+
+export async function calendarRemove(
+  id: string,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const removed = await removeCalendarConnection(root, id);
+    if (!removed.ok) return removed;
+    const owner = currentVaultId ?? "";
+    await clearAdapterSecret(owner, calendarSecretBinding(id)).catch(() => undefined);
+    return loadCalendarState(root);
+  });
+}
+
+export async function calendarSync(
+  id?: string,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const current = await loadCalendarState(root);
+    if (!current.ok) return current;
+    const targets = id
+      ? current.value.calendars.filter((c) => c.id === id)
+      : current.value.calendars.filter((c) => c.enabled);
+    if (id && targets.length === 0) {
+      return { ok: false, error: `Calendar not found: ${id}` };
+    }
+
+    const owner = currentVaultId ?? "";
+    const today = todayLocalIso();
+    let latest: ExternalCalendarState = current.value;
+    for (const cal of targets) {
+      const secret = await getAdapterSecret(owner, calendarSecretBinding(cal.id));
+      const fetched = await fetchExternalCalendarEvents(cal, secret ?? "", today);
+      const syncedAt = new Date().toISOString();
+      const recorded = await recordCalendarSyncResult(
+        root,
+        cal.id,
+        fetched.ok
+          ? { ok: true, events: fetched.value, syncedAt }
+          : { ok: false, error: fetched.error, syncedAt },
+      );
+      if (recorded.ok) latest = recorded.value;
+    }
+    return { ok: true, value: latest };
   });
 }

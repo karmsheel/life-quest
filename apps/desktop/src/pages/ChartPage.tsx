@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Calendar,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
+  RefreshCw,
 } from "lucide-react";
 import "@/styles/life-map.css";
+import { CalendarSyncPanel } from "@/components/map/CalendarSyncPanel";
 import { Dashboard } from "@/components/map/Dashboard";
 import { MonthPage } from "@/components/map/MonthPage";
 import { QuarterView } from "@/components/map/QuarterView";
@@ -15,6 +18,7 @@ import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
+import { useExternalCalendars } from "@/lib/useExternalCalendars";
 import { useVault } from "@/state/VaultProvider";
 import { useMapYear } from "@/state/MapYearProvider";
 import { api } from "@/lib/ipc";
@@ -56,6 +60,8 @@ function ChartContent() {
   const lens = useDomainLens();
   const { yearNum, month, setYearNum, setMonth } = useMapYear();
   const map = snapshot?.map ?? null;
+  const extCal = useExternalCalendars();
+  const [calendarsOpen, setCalendarsOpen] = useState(false);
   const { ask, dialog } = useConfirm();
   const [view, setView] = useState<MapView>("year");
   const [commandError, setCommandError] = useState<string | null>(null);
@@ -250,6 +256,28 @@ function ChartContent() {
             isArchive={readOnly}
             onSelect={selectYear}
           />
+          <button
+            type="button"
+            className="life-map__cal-btn"
+            onClick={() => setCalendarsOpen((v) => !v)}
+            aria-expanded={calendarsOpen}
+            data-testid="lifemap-calendars-toggle"
+          >
+            <Calendar size={14} aria-hidden />
+            Calendars{extCal.calendars.length > 0 ? ` (${extCal.calendars.length})` : ""}
+          </button>
+          {extCal.calendars.length > 0 && (
+            <button
+              type="button"
+              className="life-map__cal-btn"
+              disabled={extCal.syncing}
+              onClick={() => void extCal.syncCalendars()}
+              data-testid="lifemap-calendars-sync"
+            >
+              <RefreshCw size={13} className={extCal.syncing ? "spin" : undefined} aria-hidden />
+              {extCal.syncing ? "Syncing…" : "Sync"}
+            </button>
+          )}
           {!readOnly && month == null && (
             <Button
               variant="primary"
@@ -262,6 +290,20 @@ function ChartContent() {
           {actions.length > 0 && <ActionsMenu items={actions} />}
         </div>
       </header>
+
+      {calendarsOpen && (
+        <CalendarSyncPanel
+          calendars={extCal.calendars}
+          domains={snapshot.domains}
+          syncing={extCal.syncing}
+          error={extCal.error}
+          onAdd={extCal.addCalendar}
+          onUpdate={extCal.updateCalendar}
+          onRemove={extCal.removeCalendar}
+          onSync={extCal.syncCalendars}
+          onClose={() => setCalendarsOpen(false)}
+        />
+      )}
 
       {commandError ? (
         <p className="lm-banner lm-banner--error" role="alert">
@@ -283,6 +325,7 @@ function ChartContent() {
           goals={snapshot.goals}
           lens={lens}
           addRequest={addRequest}
+          externalEvents={extCal.events}
         />
       )}
       {month == null && view === "quarter" && (
@@ -294,6 +337,7 @@ function ChartContent() {
           domains={snapshot.domains}
           goals={snapshot.goals}
           lens={lens}
+          externalEvents={extCal.events}
         />
       )}
       {month == null && view === "timeline" && (
@@ -305,6 +349,7 @@ function ChartContent() {
           domains={snapshot.domains}
           goals={snapshot.goals}
           lens={lens}
+          externalEvents={extCal.events}
         />
       )}
       {month != null && (
@@ -318,6 +363,7 @@ function ChartContent() {
           domains={snapshot.domains}
           goals={snapshot.goals}
           lens={lens}
+          externalEvents={extCal.events}
         />
       )}
       {dialog}

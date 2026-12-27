@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  externalEventsInYear,
+  externalEventsOnDate,
   filterByLens,
   lensSlug,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Goal,
 } from "@lifequest/vault-core/pure";
 import {
@@ -34,6 +37,7 @@ type Props = {
   domains: DomainRecord[];
   goals: Goal[];
   lens: DomainLens;
+  externalEvents?: ExternalCalendarEvent[];
 };
 
 export function QuarterView({
@@ -43,6 +47,7 @@ export function QuarterView({
   domains,
   goals,
   lens,
+  externalEvents = [],
 }: Props) {
   const readOnly = year.status === "archive";
   const today = todayLocalIso();
@@ -88,6 +93,24 @@ export function QuarterView({
     return months;
   }, [visible]);
 
+  /** Synced external calendar occurrences for this year, under the same lens. */
+  const visibleExternal = useMemo(
+    () => filterByLens(externalEventsInYear(externalEvents, year.year), lens),
+    [externalEvents, year.year, lens],
+  );
+
+  const extByMonth = useMemo(() => {
+    const months = Array.from(
+      { length: 12 },
+      () => [] as ExternalCalendarEvent[],
+    );
+    for (const ev of visibleExternal) {
+      const month = Number(ev.date.slice(5, 7));
+      if (month >= 1 && month <= 12) months[month - 1]!.push(ev);
+    }
+    return months;
+  }, [visibleExternal]);
+
   const months = [
     (quarter - 1) * 3 + 1,
     (quarter - 1) * 3 + 2,
@@ -101,6 +124,8 @@ export function QuarterView({
           const month = index + 1;
           const inQuarter = Math.floor((month - 1) / 3) + 1 === quarter;
           const monthEvents = byMonth[index] ?? [];
+          const monthExt = extByMonth[index] ?? [];
+          const monthTotal = monthEvents.length + monthExt.length;
           return (
             <button
               key={month}
@@ -108,8 +133,8 @@ export function QuarterView({
               className={`lm-scrubber__month${inQuarter ? " is-in-quarter" : ""}`}
               aria-pressed={inQuarter}
               aria-label={`${MONTH_NAMES[index]} ${year.year}, ${
-                monthEvents.length
-              } event${monthEvents.length === 1 ? "" : "s"}`}
+                monthTotal
+              } event${monthTotal === 1 ? "" : "s"}`}
               title={MONTH_NAMES[index]}
               onClick={() => setQuarter(Math.floor((month - 1) / 3) + 1)}
             >
@@ -124,6 +149,15 @@ export function QuarterView({
                     }}
                   />
                 ))}
+                {monthExt
+                  .slice(0, Math.max(0, 3 - Math.min(monthEvents.length, 3)))
+                  .map((ev) => (
+                    <span
+                      key={ev.id}
+                      className="lm-scrubber__dot"
+                      style={{ background: `var(--map-${ev.color})` }}
+                    />
+                  ))}
               </span>
             </button>
           );
@@ -165,6 +199,7 @@ export function QuarterView({
             year={year}
             month={month}
             monthEvents={byMonth[month - 1] ?? []}
+            monthExternal={extByMonth[month - 1] ?? []}
             byDate={byDate}
             today={today}
             selectedDate={selectedDate}
@@ -188,6 +223,7 @@ function QuarterMonthCard({
   year,
   month,
   monthEvents,
+  monthExternal,
   byDate,
   today,
   selectedDate,
@@ -204,6 +240,7 @@ function QuarterMonthCard({
   year: YearRecord;
   month: number;
   monthEvents: MapEvent[];
+  monthExternal: ExternalCalendarEvent[];
   byDate: Map<string, MapEvent[]>;
   today: string;
   selectedDate: string;
@@ -305,13 +342,15 @@ function QuarterMonthCard({
               }
               const date = isoForDate(year.year, month, cell.day);
               const events = byDate.get(date) ?? [];
+              const extOnDay = externalEventsOnDate(monthExternal, date);
+              const totalEvents = events.length + extOnDay.length;
               const isToday = date === today;
               const isSelected = date === selectedDate;
               const className = [
                 "lm-qcal__day",
                 isToday ? "is-today" : "",
                 isSelected ? "is-selected" : "",
-                events.length > 0 ? "has-events" : "",
+                totalEvents > 0 ? "has-events" : "",
               ]
                 .filter(Boolean)
                 .join(" ");
@@ -324,22 +363,27 @@ function QuarterMonthCard({
                   aria-label={`${monthName} ${cell.day}${
                     isToday ? ", today" : ""
                   }${
-                    events.length > 0
-                      ? `, ${events.length} event${
-                          events.length === 1 ? "" : "s"
+                    totalEvents > 0
+                      ? `, ${totalEvents} event${
+                          totalEvents === 1 ? "" : "s"
                         }`
                       : ""
                   }`}
                   aria-pressed={isSelected}
                   title={
-                    events.length > 0
-                      ? events.map((event) => event.title).join("\n")
+                    totalEvents > 0
+                      ? [
+                          ...events.map((event) => event.title),
+                          ...extOnDay.map(
+                            (ev) => `${ev.title} (${ev.calendarName})`,
+                          ),
+                        ].join("\n")
                       : undefined
                   }
                   onClick={() => onSelectDate(date)}
                 >
                   <span className="lm-qcal__num">{cell.day}</span>
-                  {events.length > 0 && (
+                  {totalEvents > 0 && (
                     <span className="lm-qcal__dots" aria-hidden="true">
                       {events.slice(0, 2).map((event) => (
                         <span
@@ -353,6 +397,15 @@ function QuarterMonthCard({
                           }}
                         />
                       ))}
+                      {extOnDay
+                        .slice(0, Math.max(0, 2 - Math.min(events.length, 2)))
+                        .map((ev) => (
+                          <span
+                            key={ev.id}
+                            className="lm-qcal__dot lm-qcal__dot--external"
+                            style={{ background: `var(--map-${ev.color})` }}
+                          />
+                        ))}
                     </span>
                   )}
                 </button>
@@ -364,7 +417,7 @@ function QuarterMonthCard({
 
       <div className="lm-qmonth__events">
         <h4 className="lm-qmonth__subhead">Events</h4>
-        {monthEvents.length === 0 ? (
+        {monthEvents.length === 0 && monthExternal.length === 0 ? (
           <p className="lm-qmonth__empty">No events this month.</p>
         ) : (
           <ul className="lm-qmonth__list">
@@ -415,6 +468,25 @@ function QuarterMonthCard({
                 </li>
               );
             })}
+            {monthExternal.map((ev) => (
+              <li key={ev.id} className="lm-qmonth__item">
+                <div
+                  className="lm-qmonth__event is-static"
+                  data-external="true"
+                  title={`${ev.title} (${ev.calendarName})`}
+                >
+                  <span
+                    className="lm-dot"
+                    style={{ background: `var(--map-${ev.color})` }}
+                    aria-hidden="true"
+                  />
+                  <span className="lm-qmonth__event-title">{ev.title}</span>
+                  <span className="lm-qmonth__event-day">
+                    {Number(ev.date.slice(8))}
+                  </span>
+                </div>
+              </li>
+            ))}
           </ul>
         )}
       </div>

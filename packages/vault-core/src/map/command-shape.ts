@@ -184,11 +184,11 @@ const COMMAND_SPECS: Record<Command["type"], CommandSpec> = {
   addLiveAdHoc: { required: { ...LIVE_DATE, text: isString } },
   placeLiveBlock: {
     required: { ...LIVE_DATE, startMinutes: isNumber, durationMinutes: isNumber },
-    optional: { leftoverId: isString, taskId: isString },
+    optional: { leftoverId: isString, taskId: isString, anchors: Array.isArray },
   },
   updateLiveBlock: {
     required: { ...LIVE_DATE, blockId: isString },
-    optional: { startMinutes: isNumber, durationMinutes: isNumber },
+    optional: { startMinutes: isNumber, durationMinutes: isNumber, anchors: Array.isArray },
   },
   unplaceLiveBlock: { required: { ...LIVE_DATE, blockId: isString } },
   completeLiveLeftover: { required: { ...LIVE_DATE, leftoverId: isString } },

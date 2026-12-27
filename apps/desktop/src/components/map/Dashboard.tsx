@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import {
+  externalEventsInYear,
+  externalEventsOnDate,
   filterByLens,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Goal,
 } from "@lifequest/vault-core/pure";
 import {
@@ -30,6 +33,7 @@ type Props = {
   goals: Goal[];
   lens: DomainLens;
   addRequest: number;
+  externalEvents?: ExternalCalendarEvent[];
 };
 
 export function Dashboard({
@@ -40,6 +44,7 @@ export function Dashboard({
   goals,
   lens,
   addRequest,
+  externalEvents = [],
 }: Props) {
   const readOnly = year.status === "archive";
   const today = todayLocalIso();
@@ -47,6 +52,12 @@ export function Dashboard({
   const visible = useMemo(
     () => filterByLens(year.events, lens),
     [year.events, lens],
+  );
+
+  /** Synced external calendar occurrences for this year, under the same lens. */
+  const visibleExternal = useMemo(
+    () => filterByLens(externalEventsInYear(externalEvents, year.year), lens),
+    [externalEvents, year.year, lens],
   );
 
   const byDate = useMemo(() => {
@@ -68,8 +79,12 @@ export function Dashboard({
       const month = Number(event.date.slice(5, 7));
       if (month >= 1 && month <= 12) counts[month - 1] += 1;
     }
+    for (const event of visibleExternal) {
+      const month = Number(event.date.slice(5, 7));
+      if (month >= 1 && month <= 12) counts[month - 1] += 1;
+    }
     return counts;
-  }, [visible]);
+  }, [visible, visibleExternal]);
 
   const defaultDate = useMemo(() => {
     if (yearOf(today) === year.year) return today;
@@ -137,13 +152,15 @@ export function Dashboard({
                       }
                       const date = isoForDate(year.year, month, cell.day);
                       const events = byDate.get(date) ?? [];
+                      const extOnDay = externalEventsOnDate(visibleExternal, date);
+                      const totalEvents = events.length + extOnDay.length;
                       const isToday = date === today;
                       const isSelected = date === selectedDate;
                       const className = [
                         "lm-mini__day",
                         isToday ? "is-today" : "",
                         isSelected ? "is-selected" : "",
-                        events.length > 0 ? "has-events" : "",
+                        totalEvents > 0 ? "has-events" : "",
                       ]
                         .filter(Boolean)
                         .join(" ");
@@ -156,22 +173,27 @@ export function Dashboard({
                           aria-label={`${name} ${cell.day}${
                             isToday ? ", today" : ""
                           }${
-                            events.length > 0
-                              ? `, ${events.length} event${
-                                  events.length === 1 ? "" : "s"
+                            totalEvents > 0
+                              ? `, ${totalEvents} event${
+                                  totalEvents === 1 ? "" : "s"
                                 }`
                               : ""
                           }`}
                           aria-pressed={isSelected}
                           title={
-                            events.length > 0
-                              ? events.map((event) => event.title).join("\n")
+                            totalEvents > 0
+                              ? [
+                                  ...events.map((event) => event.title),
+                                  ...extOnDay.map(
+                                    (ev) => `${ev.title} (${ev.calendarName})`,
+                                  ),
+                                ].join("\n")
                               : undefined
                           }
                           onClick={() => setSelectedDate(date)}
                         >
                           <span className="lm-mini__num">{cell.day}</span>
-                          {events.length > 0 && (
+                          {totalEvents > 0 && (
                             <span className="lm-mini__dots" aria-hidden="true">
                               {events.slice(0, 3).map((event) => (
                                 <span
@@ -185,6 +207,15 @@ export function Dashboard({
                                   }}
                                 />
                               ))}
+                              {extOnDay
+                                .slice(0, Math.max(0, 3 - Math.min(events.length, 3)))
+                                .map((ev) => (
+                                  <span
+                                    key={ev.id}
+                                    className="lm-mini__dot lm-mini__dot--external"
+                                    style={{ background: `var(--map-${ev.color})` }}
+                                  />
+                                ))}
                             </span>
                           )}
                         </button>
@@ -208,6 +239,7 @@ export function Dashboard({
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
         addRequest={addRequest}
+        externalEvents={visibleExternal}
       />
     </section>
   );

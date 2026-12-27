@@ -7,18 +7,22 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import {
+  daysUntilDeadline,
   lensSlug,
   PROJECT_PRIORITIES,
   PROJECT_STATUSES,
   recordVisible,
+  todayLocalIso,
   unlockedAreas,
   type Project,
   type ProjectPriority,
   type ProjectStatus,
 } from "@lifequest/vault-core/pure";
+import type { Task } from "@lifequest/vault-core/map";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
@@ -29,22 +33,22 @@ import {
   PROJECT_PRIORITY_LABELS,
   PROJECT_STATUS_LABELS,
   PROJECT_TYPE_SUGGESTIONS,
+  TASK_COLUMN_LABELS,
 } from "@/lib/projects";
 import { useLiveData } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
 
-/**
- * Execute · Projects.
- *
- * A Project is not a database the operator has to build first: every vault ships
- * with the schema, one markdown file per project, and the body is its context
- * document. This page is the register — the rows say where each project stands
- * and open the project's own page, which is where the work around it collates.
- *
- * KAR-7: an operator write here goes straight to the vault; no Decision.
- */
-
 type StatusFilter = "all" | ProjectStatus;
+type GroupMode = "status" | "area" | "flat";
+
+const STATUS_GROUP_ORDER: readonly ProjectStatus[] = [
+  "blocked",
+  "active",
+  "open",
+  "paused",
+  "done",
+  "closed",
+];
 
 type Composer = {
   title: string;
@@ -82,37 +86,72 @@ function emptyComposer(domainSlug: string): Composer {
   };
 }
 
+function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, Math.trunc(value)));
+}
+
+function targetPressure(targetDate: string | null, today: string): {
+  label: string;
+  tone: "normal" | "amber" | "red";
+} | null {
+  if (!targetDate) return null;
+  const days = daysUntilDeadline(targetDate, today);
+  if (days === null) return { label: formatProjectDay(targetDate), tone: "normal" };
+  if (days < 0) return { label: `${Math.abs(days)}d overdue`, tone: "red" };
+  if (days === 0) return { label: "Due today", tone: "red" };
+  if (days <= 14) return { label: `${days}d left`, tone: "red" };
+  if (days <= 30) return { label: formatProjectDay(targetDate), tone: "amber" };
+  return { label: formatProjectDay(targetDate), tone: "normal" };
+}
+
 export default function ProjectsPage() {
   const { snapshot, refresh, reloadGeneration } = useVault();
   const lens = useDomainLens();
   const liveRevision = useLiveData();
+  const today = todayLocalIso();
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [groupMode, setGroupMode] = useState<GroupMode>("flat");
+  const [searchQuery, setSearchQuery] = useState("");
   const [domainDirty, setDomainDirty] = useState(false);
   const [composer, setComposer] = useState<Composer>(() =>
     emptyComposer(lensSlug(lens) ?? ""),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /**
-   * Creating is a modal over the register, not a section below it: the register
-   * is the page, and a project starts from the heading's own button. The form is
-   * the same form; only where it lives changed.
-   */
   const [creating, setCreating] = useState(false);
-  /** The button that opened the modal, so closing hands focus back to it. */
+
+  // Inline quick progress logger right inside the Portfolio Ledger.
+  const [quickLogId, setQuickLogId] = useState<string | null>(null);
+  const [quickLogPct, setQuickLogPct] = useState<number>(0);
+  const [quickLogNote, setQuickLogNote] = useState("");
+  const [quickLogBusy, setQuickLogBusy] = useState(false);
+  const [quickLogError, setQuickLogError] = useState<string | null>(null);
+
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  // The composer assigns a project to an area: unlocked areas only, base hidden.
   const liveDomains = useMemo(
     () => unlockedAreas(snapshot?.domains ?? []),
     [snapshot],
   );
-
   const goals = snapshot?.goals ?? [];
+  const allTasks = snapshot?.map?.tasks ?? [];
+
+  const tasksByProject = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const task of allTasks) {
+      const pid = task.links.projectId;
+      if (!pid) continue;
+      const list = map.get(pid);
+      if (list) list.push(task);
+      else map.set(pid, [task]);
+    }
+    return map;
+  }, [allTasks]);
 
   const load = useCallback(async () => {
     try {
@@ -132,19 +171,9 @@ export default function ProjectsPage() {
     void load();
   }, [load, reloadGeneration, liveRevision]);
 
-  // The area lens is the app's, not a second filter on the page: Life shows
-  // every project, an area lens shows that area's own.
   const visible = useMemo(
     () => projects.filter((p) => recordVisible(lens, p.domainSlug)),
     [projects, lens],
-  );
-
-  const listed = useMemo(
-    () =>
-      statusFilter === "all"
-        ? visible
-        : visible.filter((p) => p.status === statusFilter),
-    [statusFilter, visible],
   );
 
   const domainName = useCallback(
@@ -167,7 +196,81 @@ export default function ProjectsPage() {
     [goals],
   );
 
-  // Keep the composer's domain following the lens until the operator picks one.
+  const listed = useMemo(() => {
+    const byStatus =
+      statusFilter === "all"
+        ? visible
+        : visible.filter((p) => p.status === statusFilter);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byStatus;
+    return byStatus.filter((p) => {
+      const hay = [
+        p.title,
+        p.summary,
+        p.stateNote,
+        p.nextAction,
+        p.projectType,
+        domainName(p.domainSlug),
+        goalLabel(p.goalId),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [statusFilter, visible, searchQuery, domainName, goalLabel]);
+
+  // Option C Active Briefs strip: blocked + active projects surfaced at top.
+  const activeBriefs = useMemo(() => {
+    if (
+      searchQuery.trim() !== "" ||
+      (statusFilter !== "all" && statusFilter !== "active" && statusFilter !== "blocked")
+    ) {
+      return [];
+    }
+    return listed
+      .filter((p) => p.status === "blocked" || p.status === "active")
+      .sort((a, b) => {
+        if (a.status !== b.status) return a.status === "blocked" ? -1 : 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      })
+      .slice(0, 3);
+  }, [listed, searchQuery, statusFilter]);
+
+  const groupedSections = useMemo(() => {
+    if (groupMode === "flat") {
+      return [{ key: "all", label: null as string | null, status: null as ProjectStatus | null, items: listed }];
+    }
+    if (groupMode === "status") {
+      return STATUS_GROUP_ORDER.map((st) => ({
+        key: st,
+        label: PROJECT_STATUS_LABELS[st],
+        status: st,
+        items: listed.filter((p) => p.status === st),
+      })).filter((g) => g.items.length > 0);
+    }
+    // Group by area
+    const buckets = new Map<string, Project[]>();
+    for (const p of listed) {
+      const k = p.domainSlug ?? "__unassigned__";
+      const arr = buckets.get(k);
+      if (arr) arr.push(p);
+      else buckets.set(k, [p]);
+    }
+    return Array.from(buckets.entries()).map(([k, items]) => ({
+      key: k,
+      label: k === "__unassigned__" ? "Unassigned" : domainName(k),
+      status: null as ProjectStatus | null,
+      items,
+    }));
+  }, [groupMode, listed, domainName]);
+
+  const statusCounts = useMemo(() => {
+    const active = visible.filter((p) => p.status === "active").length;
+    const blocked = visible.filter((p) => p.status === "blocked").length;
+    return { active, blocked };
+  }, [visible]);
+
   useEffect(() => {
     if (domainDirty) return;
     setComposer((prev) => ({ ...prev, domainSlug: lensSlug(lens) ?? "" }));
@@ -178,8 +281,6 @@ export default function ProjectsPage() {
   };
 
   const openCreate = useCallback(() => {
-    // Each opening starts clean, on the lens's domain, with no stale error from
-    // the last attempt.
     setComposer(emptyComposer(lensSlug(lens) ?? ""));
     setDomainDirty(false);
     setError(null);
@@ -189,8 +290,6 @@ export default function ProjectsPage() {
   const closeCreate = useCallback(() => {
     setCreating(false);
     setError(null);
-    // The modal was opened from the heading's button; leaving returns to it
-    // rather than dropping the caret at the top of the document.
     requestAnimationFrame(() => newButtonRef.current?.focus());
   }, []);
 
@@ -198,8 +297,6 @@ export default function ProjectsPage() {
     if (!creating) return;
     titleInputRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      // A create in flight keeps the modal up: closing it would hide the only
-      // place the failure can be reported.
       if (event.key !== "Escape" || busy) return;
       event.preventDefault();
       closeCreate();
@@ -250,29 +347,71 @@ export default function ProjectsPage() {
     }
   }
 
+  function openQuickLog(project: Project) {
+    if (quickLogId === project.id) {
+      setQuickLogId(null);
+      return;
+    }
+    setQuickLogId(project.id);
+    setQuickLogPct(project.progress);
+    setQuickLogNote("");
+    setQuickLogError(null);
+  }
+
+  async function submitQuickLog(project: Project, e: FormEvent) {
+    e.preventDefault();
+    if (quickLogBusy) return;
+    if (!quickLogNote.trim()) {
+      setQuickLogError("Write a short note for this progress log.");
+      return;
+    }
+    setQuickLogBusy(true);
+    setQuickLogError(null);
+    try {
+      const res = await api().projectsUpdate(project.id, {
+        progress: quickLogPct,
+        addUpdate: { note: quickLogNote.trim(), progress: quickLogPct },
+      });
+      if (!res.ok) {
+        setQuickLogError(res.error);
+        return;
+      }
+      setQuickLogId(null);
+      setQuickLogNote("");
+      await refresh();
+      await load();
+    } catch (err) {
+      setQuickLogError(err instanceof Error ? err.message : "Failed to log progress");
+    } finally {
+      setQuickLogBusy(false);
+    }
+  }
+
   return (
     <div className="projects-page studio-sheet" data-testid="projects-page">
-      <header className="act-page__header studio-sheet__head">
-        <div>
+      <header className="act-page__header studio-sheet__head projects-page__head">
+        <div className="projects-page__head-title">
           <WingEyebrow page="Projects" />
-          <h1 className="act-page__title studio-sheet__title">Projects</h1>
+          <div className="projects-page__head-row">
+            <h1 className="act-page__title studio-sheet__title">Projects</h1>
+            <div className="projects-page__header-actions studio-sheet__actions">
+              <span className="muted projects-page__count">
+                {visible.length === 1 ? "1 project" : `${visible.length} projects`}
+              </span>
+              <button
+                ref={newButtonRef}
+                type="button"
+                className={buttonClassName({ variant: "primary" })}
+                onClick={openCreate}
+                data-testid="project-new"
+              >
+                New project
+              </button>
+            </div>
+          </div>
           <p className="studio-sheet__lead">
-            One vault document per project. Open it to log progress and see the
-            tasks, signals, Decisions and log lines around it.
+            Active briefs surface immediate next actions; the ledger below tracks every project.
           </p>
-        </div>
-        <div className="projects-page__header-actions studio-sheet__actions">
-          <span className="muted projects-page__count">
-            {visible.length === 1 ? "1 project" : `${visible.length} projects`}
-          </span>          <button
-            ref={newButtonRef}
-            type="button"
-            className={buttonClassName({ variant: "primary" })}
-            onClick={openCreate}
-            data-testid="project-new"
-          >
-            New project
-          </button>
         </div>
       </header>
 
@@ -282,6 +421,109 @@ export default function ProjectsPage() {
         </p>
       ) : null}
 
+      {/* Option C Active Briefs strip for Blocked & Active work */}
+      {activeBriefs.length > 0 ? (
+        <section
+          className="project-briefs"
+          aria-label="Active project briefs"
+          data-testid="project-active-briefs"
+        >
+          <div className="project-briefs__grid">
+            {activeBriefs.map((project) => {
+              const pTasks = tasksByProject.get(project.id) ?? [];
+              const openTasks = pTasks.filter((t) => t.column !== "done").slice(0, 2);
+              const pressure = targetPressure(project.targetDate, today);
+              const isBlocked = project.status === "blocked";
+              return (
+                <article
+                  key={project.id}
+                  className={`project-brief${isBlocked ? " is-blocked" : ""}`}
+                  data-testid="project-brief-card"
+                >
+                  <div className="project-brief__head">
+                    <div className="project-brief__titles">
+                      <Link
+                        to={`/projects/${project.id}`}
+                        className="project-brief__title"
+                      >
+                        {project.title}
+                      </Link>
+                      <span className="project-brief__sub muted">
+                        {domainName(project.domainSlug)} · {goalLabel(project.goalId)}
+                      </span>
+                    </div>
+                    <span className={`projects-chip projects-chip--${project.status}`}>
+                      {PROJECT_STATUS_LABELS[project.status]}
+                    </span>
+                  </div>
+
+                  <div className={`project-brief__callout${isBlocked ? " is-blocked" : ""}`}>
+                    <span className="project-brief__callout-label">
+                      {isBlocked ? "Blocker / Standing" : "Next action"}
+                    </span>
+                    <span className="project-brief__callout-text">
+                      {isBlocked
+                        ? project.stateNote || project.nextAction || project.summary || "No blocker note yet."
+                        : project.nextAction || project.stateNote || project.summary || "Nothing chosen yet."}
+                    </span>
+                  </div>
+
+                  {openTasks.length > 0 ? (
+                    <ul className="project-brief__tasks">
+                      {openTasks.map((task) => (
+                        <li key={task.id} className="project-brief__task">
+                          <span
+                            className={`project-brief__task-dot project-brief__task-dot--${task.column}`}
+                            aria-hidden
+                          />
+                          <Link
+                            to={`/act?task=${encodeURIComponent(task.id)}`}
+                            className="project-brief__task-link"
+                          >
+                            {task.title}
+                          </Link>
+                          <span className="projects-chip">
+                            {TASK_COLUMN_LABELS[task.column]}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+
+                  <div className="project-brief__foot">
+                    <span className="projects-progress project-brief__progress">
+                      <span className="projects-progress__track" aria-hidden="true">
+                        <span
+                          className={`projects-progress__fill${isBlocked ? " is-blocked" : ""}`}
+                          style={{ width: `${project.progress}%` }}
+                        />
+                      </span>
+                      <span className="projects-progress__value">
+                        {project.progress}%
+                      </span>
+                    </span>
+                    {pressure ? (
+                      <span
+                        className={`projects-chip${
+                          pressure.tone === "red"
+                            ? " projects-chip--blocked"
+                            : pressure.tone === "amber"
+                              ? " projects-chip--paused"
+                              : ""
+                        }`}
+                      >
+                        {pressure.label}
+                      </span>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Toolbar: status filter + search + grouping */}
       <div className="projects-page__toolbar">
         <div
           className="ui-segmented projects-page__filters"
@@ -302,114 +544,290 @@ export default function ProjectsPage() {
             </button>
           ))}
         </div>
-        <p className="muted projects-page__scope">
-          {lens.kind === "overview"
-            ? "Life — every area"
-            : `Scoped to ${domainName(lens.slug)}`}
-        </p>
+
+        <div className="projects-page__tools-right">
+          <label className="projects-search">
+            <Search size={13} aria-hidden />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter projects, goals, next actions…"
+              aria-label="Filter projects"
+              data-testid="project-search"
+            />
+          </label>
+          <div
+            className="ui-segmented"
+            role="radiogroup"
+            aria-label="Group projects by"
+          >
+            {(
+              [
+                ["status", "Status"],
+                ["area", "Area"],
+                ["flat", "Flat"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={groupMode === mode}
+                className={`ui-segmented__option${groupMode === mode ? " is-active" : ""}`}
+                onClick={() => setGroupMode(mode)}
+                data-testid={`project-group-${mode}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="muted projects-page__scope">
+            {statusCounts.active > 0 ? `${statusCounts.active} active · ` : ""}
+            {statusCounts.blocked > 0 ? `${statusCounts.blocked} blocked · ` : ""}
+            {lens.kind === "overview"
+              ? "Life — every area"
+              : `Scoped to ${domainName(lens.slug)}`}
+          </p>
+        </div>
       </div>
 
-      <section className="studio-panel" aria-labelledby="projects-register-heading">
-        <div className="studio-panel__head">
+      {/* Option B Horizon Portfolio Ledger */}
+      <section className="studio-panel projects-ledger" aria-labelledby="projects-register-heading">
+        <div className="studio-panel__head projects-ledger__head">
           <h2 id="projects-register-heading">Register</h2>
           <span className="studio-panel__count">{listed.length}</span>
         </div>
+
         {projects.length === 0 ? (
-        <p className="muted projects-page__empty" data-testid="projects-empty">
-          No projects yet. Use New project above — it becomes a markdown file in
-          the vault the moment you create it.
-        </p>
-      ) : visible.length === 0 ? (
-        <p className="muted projects-page__empty">
-          No projects in {domainName(lens.kind === "domain" ? lens.slug : null)}.
-        </p>
-      ) : listed.length === 0 ? (
-        <p className="muted projects-page__empty">
-          No {statusFilter === "all" ? "" : `${statusFilter} `}projects.
-        </p>
-      ) : (
-        <ul className="projects-list" aria-label="Projects">
-          {listed.map((project) => (
-            <li key={project.id} className="projects-list__item">
-              <Link
-                to={`/projects/${project.id}`}
-                className="projects-row"
-                data-testid="project-row"
-                data-project-id={project.id}
-                data-status={project.status}
-              >
-                <span className="projects-row__main">
-                  <span className="projects-row__head">
-                    <span className="projects-row__title">{project.title}</span>
-                    {project.projectType ? (
+          <p className="muted projects-page__empty" data-testid="projects-empty">
+            No projects yet. Use New project above — it becomes a markdown file in
+            the vault the moment you create it.
+          </p>
+        ) : visible.length === 0 ? (
+          <p className="muted projects-page__empty">
+            No projects in {domainName(lens.kind === "domain" ? lens.slug : null)}.
+          </p>
+        ) : listed.length === 0 ? (
+          <p className="muted projects-page__empty">
+            {searchQuery.trim()
+              ? `No projects matching "${searchQuery.trim()}".`
+              : `No ${statusFilter === "all" ? "" : `${statusFilter} `}projects.`}
+          </p>
+        ) : (
+          <div className="projects-ledger__body">
+            <div className="projects-ledger__cols" aria-hidden="true">
+              <span>Project & Next Action</span>
+              <span>Tasks</span>
+              <span>Target</span>
+              <span>Progress</span>
+              <span>Quick</span>
+            </div>
+
+            {groupedSections.map((group) => (
+              <div key={group.key} className="projects-ledger__group">
+                {group.label ? (
+                  <div className="projects-ledger__band">
+                    {group.status ? (
                       <span
-                        className="projects-row__type muted"
-                        data-testid="project-row-type"
-                      >
-                        {project.projectType}
-                      </span>
-                    ) : null}
-                    <span
-                      className={`projects-chip projects-chip--${project.status}`}
-                    >
-                      {PROJECT_STATUS_LABELS[project.status]}
-                    </span>
-                    {project.priority ? (
-                      <span className="projects-row__priority muted">
-                        {PROJECT_PRIORITY_LABELS[project.priority]}
-                      </span>
-                    ) : null}
-                  </span>
-                  {project.stateNote || project.summary ? (
-                    <span className="projects-row__summary">
-                      {project.stateNote || project.summary}
-                    </span>
-                  ) : null}
-                  <span className="projects-row__meta">
-                    <span>{goalLabel(project.goalId)}</span>
-                    <span>{domainName(project.domainSlug)}</span>
-                    {project.targetDate ? (
-                      <span>Target {formatProjectDay(project.targetDate)}</span>
-                    ) : null}
-                    {project.nextAction ? (
-                      <span className="projects-row__next">
-                        Next: {project.nextAction}
-                      </span>
-                    ) : null}
-                  </span>
-                </span>
-                <span
-                  className="projects-row__aside"
-                  aria-label={`${project.progress}% complete`}
-                >
-                  <span className="projects-progress">
-                    <span className="projects-progress__track" aria-hidden="true">
-                      <span
-                        className="projects-progress__fill"
-                        style={{ width: `${project.progress}%` }}
+                        className={`projects-ledger__dot projects-ledger__dot--${group.status}`}
+                        aria-hidden
                       />
+                    ) : null}
+                    <span>
+                      {group.label} · {group.items.length}
                     </span>
-                    <span className="projects-progress__value">
-                      {project.progress}%
-                    </span>
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  </div>
+                ) : null}
+
+                <ul className="projects-list" aria-label={group.label ? `${group.label} projects` : "Projects"}>
+                  {group.items.map((project) => {
+                    const pTasks = tasksByProject.get(project.id) ?? [];
+                    const doneTasks = pTasks.filter((t) => t.column === "done").length;
+                    const pressure = targetPressure(project.targetDate, today);
+                    const isLogging = quickLogId === project.id;
+
+                    return (
+                      <li key={project.id} className="projects-list__item">
+                        <div className="projects-ledger__row-wrap">
+                          <Link
+                            to={`/projects/${project.id}`}
+                            className="projects-row"
+                            data-testid="project-row"
+                            data-project-id={project.id}
+                            data-status={project.status}
+                          >
+                            <span className="projects-row__main">
+                              <span className="projects-row__head">
+                                <span className="projects-row__title">{project.title}</span>
+                                {project.projectType ? (
+                                  <span
+                                    className="projects-row__type muted"
+                                    data-testid="project-row-type"
+                                  >
+                                    {project.projectType}
+                                  </span>
+                                ) : null}
+                                <span
+                                  className={`projects-chip projects-chip--${project.status}`}
+                                >
+                                  {PROJECT_STATUS_LABELS[project.status]}
+                                </span>
+                                {project.priority ? (
+                                  <span className="projects-row__priority muted">
+                                    {PROJECT_PRIORITY_LABELS[project.priority]}
+                                  </span>
+                                ) : null}
+                              </span>
+                              {project.stateNote || project.summary ? (
+                                <span className="projects-row__summary">
+                                  {project.stateNote || project.summary}
+                                </span>
+                              ) : null}
+                              <span className="projects-row__meta">
+                                <span>{goalLabel(project.goalId)}</span>
+                                <span>{domainName(project.domainSlug)}</span>
+                                {project.targetDate ? (
+                                  <span>Target {formatProjectDay(project.targetDate)}</span>
+                                ) : null}
+                                {project.nextAction ? (
+                                  <span className="projects-row__next">
+                                    Next: {project.nextAction}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </span>
+
+                            <span className="projects-row__tasks muted">
+                              {pTasks.length > 0
+                                ? `${doneTasks} / ${pTasks.length} done`
+                                : "—"}
+                            </span>
+
+                            <span className="projects-row__target">
+                              {pressure ? (
+                                <span
+                                  className={`projects-chip${
+                                    pressure.tone === "red"
+                                      ? " projects-chip--blocked"
+                                      : pressure.tone === "amber"
+                                        ? " projects-chip--paused"
+                                        : ""
+                                  }`}
+                                >
+                                  {pressure.label}
+                                </span>
+                              ) : (
+                                <span className="muted">—</span>
+                              )}
+                            </span>
+
+                            <span
+                              className="projects-row__aside"
+                              aria-label={`${project.progress}% complete`}
+                            >
+                              <span className="projects-progress">
+                                <span className="projects-progress__track" aria-hidden="true">
+                                  <span
+                                    className={`projects-progress__fill${
+                                      project.status === "blocked" ? " is-blocked" : ""
+                                    }`}
+                                    style={{ width: `${project.progress}%` }}
+                                  />
+                                </span>
+                                <span className="projects-progress__value">
+                                  {project.progress}%
+                                </span>
+                              </span>
+                            </span>
+                          </Link>
+
+                          <div className="projects-ledger__quick">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="projects-ledger__log-btn"
+                              onClick={() => openQuickLog(project)}
+                              data-testid="project-quick-log"
+                              aria-expanded={isLogging}
+                            >
+                              <Plus size={12} aria-hidden /> Log
+                            </Button>
+                          </div>
+                        </div>
+
+                        {isLogging ? (
+                          <form
+                            className="projects-quicklog"
+                            onSubmit={(e) => void submitQuickLog(project, e)}
+                            data-testid="project-quick-log-form"
+                          >
+                            <label className="projects-quicklog__pct">
+                              <span>%</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                value={quickLogPct}
+                                onChange={(e) =>
+                                  setQuickLogPct(clampPercent(Number(e.target.value)))
+                                }
+                                aria-label="New progress percent"
+                                data-testid="project-quick-log-pct"
+                              />
+                            </label>
+                            <input
+                              type="text"
+                              className="projects-quicklog__note"
+                              value={quickLogNote}
+                              onChange={(e) => setQuickLogNote(e.target.value)}
+                              placeholder="What moved since last time?"
+                              aria-label="Progress note"
+                              data-testid="project-quick-log-note"
+                              autoFocus
+                            />
+                            <Button
+                              type="submit"
+                              variant="primary"
+                              disabled={quickLogBusy || !quickLogNote.trim()}
+                              data-testid="project-quick-log-submit"
+                            >
+                              {quickLogBusy ? "Saving…" : "Log progress"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => setQuickLogId(null)}
+                            >
+                              Cancel
+                            </Button>
+                            {quickLogError ? (
+                              <span className="form-error" role="alert">
+                                {quickLogError}
+                              </span>
+                            ) : null}
+                          </form>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
         )}
       </section>
 
-      {creating ? (
-        <div
-          className="project-modal-backdrop"
-          role="presentation"
-          data-testid="project-create-backdrop"
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !busy) closeCreate();
-          }}
-        >
+      {creating
+        ? createPortal(
+            <div
+              className="project-modal-backdrop"
+              role="presentation"
+              data-testid="project-create-backdrop"
+              onClick={(event) => {
+                if (event.target === event.currentTarget && !busy) closeCreate();
+              }}
+            >
           <div
             className="project-modal"
             role="dialog"
@@ -654,8 +1072,10 @@ export default function ProjectsPage() {
               </div>
             </form>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

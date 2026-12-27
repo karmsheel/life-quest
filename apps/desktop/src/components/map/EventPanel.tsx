@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import {
+  externalEventsInYear,
+  externalEventsOnDate,
   filterByLens,
   lensSlug,
   unlockedAreas,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Goal,
   type Result,
 } from "@lifequest/vault-core/pure";
@@ -354,7 +357,16 @@ type Props = {
   selectedDate: string;
   onSelectDate: (date: string) => void;
   addRequest: number;
+  externalEvents?: ExternalCalendarEvent[];
 };
+
+/** HH:MM (or All day) for a synced external event, in the panel's own words. */
+function externalTimeLabel(ev: ExternalCalendarEvent): string {
+  if (ev.allDay || ev.startMinutes === undefined) return "All day";
+  const hh = String(Math.floor(ev.startMinutes / 60) % 24).padStart(2, "0");
+  const mm = String(ev.startMinutes % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
 
 export function EventPanel({
   year,
@@ -367,6 +379,7 @@ export function EventPanel({
   selectedDate,
   onSelectDate,
   addRequest,
+  externalEvents = [],
 }: Props) {
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
@@ -403,6 +416,16 @@ export function EventPanel({
   const dayEvents = useMemo(
     () => visible.filter((event) => event.date === selectedDate),
     [visible, selectedDate],
+  );
+
+  const extInYear = useMemo(
+    () =>
+      filterByLens(externalEventsInYear(externalEvents, year.year), lens),
+    [externalEvents, year.year, lens],
+  );
+  const dayExternal = useMemo(
+    () => externalEventsOnDate(extInYear, selectedDate),
+    [extInYear, selectedDate],
   );
 
   const today = todayLocalIso();
@@ -547,7 +570,7 @@ export function EventPanel({
       )}
 
       <div className="lm-peek__day">
-        {dayEvents.length === 0 ? (
+        {dayEvents.length === 0 && dayExternal.length === 0 ? (
           <p className="lm-peek__empty">No events on this day.</p>
         ) : (
           <div className="lm-peek__events">
@@ -599,6 +622,27 @@ export function EventPanel({
                 </button>
               );
             })}
+            {dayExternal.map((ev) => (
+              <div
+                key={ev.id}
+                className="lm-event-card is-static"
+                data-external="true"
+                title={`${ev.title} (${ev.calendarName})`}
+              >
+                <span className="lm-event-card__row">
+                  <span
+                    className="lm-dot"
+                    style={{ background: `var(--map-${ev.color})` }}
+                    aria-hidden="true"
+                  />
+                  <span className="lm-event-card__title">{ev.title}</span>
+                </span>
+                <span className="lm-event-card__chips">
+                  <span className="lm-chip">{ev.calendarName}</span>
+                  <span className="lm-chip">{externalTimeLabel(ev)}</span>
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -655,6 +699,37 @@ export function EventPanel({
           </ul>
         )}
       </section>
+
+      {extInYear.length > 0 ? (
+        <div className="event-panel__synced" data-testid="lifemap-synced-events">
+          <h3 className="event-panel__synced-title">
+            Synced Calendar Events ({extInYear.length})
+          </h3>
+          <ul className="event-panel__synced-list">
+            {extInYear.slice(0, 40).map((ev) => (
+              <li key={ev.id} className="event-panel__synced-row">
+                <span
+                  className="event-mark event-mark--external"
+                  style={{ background: `var(--map-${ev.color})` }}
+                  aria-hidden
+                />
+                <div className="event-panel__synced-body">
+                  <span className="event-panel__synced-name">{ev.title}</span>
+                  <span className="event-panel__synced-meta muted">
+                    {ev.date}
+                    {ev.endDate ? `–${ev.endDate}` : ""}
+                    {!ev.allDay && ev.startMinutes !== undefined
+                      ? ` · ${String(Math.floor(ev.startMinutes / 60)).padStart(2, "0")}:${String(ev.startMinutes % 60).padStart(2, "0")}`
+                      : " · All day"}
+                    {" · "}
+                    {ev.calendarName}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </aside>
   );
 }
