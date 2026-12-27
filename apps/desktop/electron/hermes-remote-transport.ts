@@ -353,6 +353,7 @@ function validateLoopbackOrigin(rawOrigin: unknown): {
 // ── Ticket line channel (`hermes gateway tickets --serve --json`) ──────────
 
 type PendingTicket = {
+  id: number;
   resolve: (value: Record<string, unknown>) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -369,7 +370,8 @@ class SshTicketChannel {
   private resolveHello!: (value: Record<string, unknown>) => void;
   private rejectHello!: (err: Error) => void;
   private helloSettled = false;
-  private queue: PendingTicket[] = [];
+  private pending = new Map<number, PendingTicket>();
+  private nextId = 1;
   private stderrTail = "";
 
   constructor(
@@ -495,8 +497,25 @@ class SshTicketChannel {
       return;
     }
 
-    const next = this.queue.shift();
-    if (!next) return;
+    let next: PendingTicket | undefined;
+    if (obj.id !== undefined && obj.id !== null) {
+      // Correlate strictly by id: a late reply for a timed-out request carries
+      // an id we no longer track and must not resolve an unrelated request.
+      if (typeof obj.id === "number") {
+        next = this.pending.get(obj.id);
+        if (!next) return;
+        this.pending.delete(obj.id);
+      } else {
+        // The gateway only echoes integer ids we generated; any other id is unknown.
+        return;
+      }
+    } else {
+      // Older Hermes gateways ignore request ids and omit id from replies.
+      const oldest = this.pending.values().next();
+      if (oldest.done) return;
+      next = oldest.value;
+      this.pending.delete(next.id);
+    }
     clearTimeout(next.timer);
     next.resolve(obj);
   }
@@ -513,25 +532,26 @@ class SshTicketChannel {
     if (!this.isOpen || !this.child?.stdin) {
       throw new Error(`Remote ticket channel on ${this.conn.label} is closed.`);
     }
-    const payload: Record<string, unknown> = { purpose };
+    const id = this.nextId++;
+    const payload: Record<string, unknown> = { id, purpose };
     if (purpose !== "interactive" && profile) {
       payload.profile = profile;
     }
     const reply = await new Promise<Record<string, unknown>>((resolve, reject) => {
       const timer = setTimeout(() => {
-        const pos = this.queue.findIndex((item) => item.resolve === resolve);
-        if (pos !== -1) this.queue.splice(pos, 1);
-        reject(new Error(`Timed out minting ${purpose} ticket on ${this.conn.label}.`));
+        if (this.pending.delete(id)) {
+          reject(new Error(`Timed out minting ${purpose} ticket on ${this.conn.label}.`));
+        }
       }, TICKET_REQUEST_TIMEOUT_MS);
       timer.unref?.();
-      this.queue.push({ resolve, reject, timer });
+      this.pending.set(id, { id, resolve, reject, timer });
       try {
         this.child!.stdin!.write(`${JSON.stringify(payload)}\n`);
       } catch (err) {
         clearTimeout(timer);
-        const pos = this.queue.findIndex((item) => item.resolve === resolve);
-        if (pos !== -1) this.queue.splice(pos, 1);
-        reject(err instanceof Error ? err : new Error(String(err)));
+        if (this.pending.delete(id)) {
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
       }
     });
     if (reply.ok === true && typeof reply.ticket === "string" && reply.ticket) {
@@ -554,11 +574,11 @@ class SshTicketChannel {
       this.helloSettled = true;
       this.rejectHello(err);
     }
-    while (this.queue.length > 0) {
-      const pending = this.queue.shift()!;
+    for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
       pending.reject(err);
     }
+    this.pending.clear();
     const child = this.child;
     this.child = null;
     if (child && child.exitCode === null) {

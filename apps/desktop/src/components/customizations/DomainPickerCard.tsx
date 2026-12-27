@@ -1,39 +1,36 @@
 import { useId, useState } from "react";
 import { ChevronDown, Compass } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { AreaIconsEditor } from "@/components/settings/AreaIconsEditor";
 import {
-  DOMAIN_PICKER_AXIS_LABELS,
-  DOMAIN_PICKER_CHOICES,
+  DOMAIN_PICKER_INDICATOR_LABELS,
+  DOMAIN_PICKER_INDICATORS,
+  DOMAIN_PICKER_LOCATION_LABELS,
+  DOMAIN_PICKER_LOCATIONS,
   DOMAIN_PICKER_MODE_BLURBS,
   DOMAIN_PICKER_MODE_LABELS,
+  DOMAIN_PICKER_MODES,
   resolveDomainPicker,
-  type DomainPickerChoiceMode,
-  type DomainPickerRecipe,
+  resolveDomainPickerIndicator,
+  resolveDomainPickerLocation,
+  type AreaIconId,
+  type DomainPickerIndicator,
+  type DomainPickerLocation,
+  type DomainPickerMode,
 } from "@/lib/themes/theme-file";
 
-type Axis = keyof DomainPickerRecipe;
-
-const AXES: readonly Axis[] = ["arrangement", "mark", "labels", "chips"];
-
-const AXIS_LABELS: Readonly<Record<Axis, string>> = {
-  arrangement: "Arrangement",
-  mark: "Mark",
-  labels: "Labels",
-  chips: "Chips",
-};
-
-function shapeOf(recipe: DomainPickerRecipe): string[] {
-  return [
-    `arrangement ${DOMAIN_PICKER_AXIS_LABELS.arrangement[recipe.arrangement]?.toLowerCase() ?? recipe.arrangement}`,
-    `mark ${DOMAIN_PICKER_AXIS_LABELS.mark[recipe.mark]?.toLowerCase() ?? recipe.mark}`,
-    `labels ${DOMAIN_PICKER_AXIS_LABELS.labels[recipe.labels]?.toLowerCase() ?? recipe.labels}`,
-    `chips ${DOMAIN_PICKER_AXIS_LABELS.chips[recipe.chips]?.toLowerCase() ?? recipe.chips}`,
-  ];
-}
+const ICON_MODE_INDICATORS: readonly DomainPickerIndicator[] = [
+  "icons",
+  "colored-icons",
+];
 
 /**
- * Area lens quick card on the Customizations page — sibling to AgentPickerCard.
- * Mode row sits on the card face; the four finer axes expand behind one click.
+ * Area lens quick card on the Customizations page — sibling to WingSwitcherCard,
+ * AgentPickerCard, and ReviewLayoutCard.
+ *
+ * The six major modes sit on the card face; Location, Area marks (mutually
+ * exclusive: None / Colored dots / Icons / Colored icons), and per-area icon
+ * settings expand behind one click.
  */
 export function DomainPickerCard() {
   const { chrome, chromeOverride, setChromeOverride } = useTheme();
@@ -43,19 +40,42 @@ export function DomainPickerCard() {
 
   const choice = chrome.domainPicker;
   const recipe = resolveDomainPicker(choice);
+  const isIconsMode = recipe.labels === "icons";
+  const location = resolveDomainPickerLocation(choice);
+  const indicator = resolveDomainPickerIndicator(choice);
+  const indicatorOptions = isIconsMode
+    ? ICON_MODE_INDICATORS
+    : DOMAIN_PICKER_INDICATORS;
+  const activeIndicator: DomainPickerIndicator =
+    isIconsMode && indicator !== "colored-icons" ? "icons" : indicator;
+  const customIconCount = Object.keys(choice.areaIcons ?? {}).length;
   const yours = chromeOverride.domainPicker !== undefined;
 
-  const pickMode = (mode: DomainPickerChoiceMode) =>
-    setChromeOverride({
-      domainPicker: mode === "custom" ? { mode, recipe } : { mode },
-    });
+  const pickMode = (mode: DomainPickerMode) =>
+    setChromeOverride({ domainPicker: { mode } });
 
-  const pickAxis = (axis: Axis, value: string) =>
-    setChromeOverride({
-      domainPicker: {
-        recipe: { [axis]: value } as Partial<DomainPickerRecipe>,
-      },
-    });
+  const pickLocation = (next: DomainPickerLocation) =>
+    setChromeOverride({ domainPicker: { location: next } });
+
+  const pickIndicator = (next: DomainPickerIndicator) =>
+    setChromeOverride({ domainPicker: { indicator: next } });
+
+  const pickIcon = (slug: string, icon: AreaIconId | null) =>
+    setChromeOverride({ domainPicker: { areaIcons: { [slug]: icon } } });
+
+  const resetIcons = () =>
+    setChromeOverride({ domainPicker: { areaIcons: null } });
+
+  const chips = [
+    `mode ${DOMAIN_PICKER_MODE_LABELS[choice.mode].toLowerCase()}`,
+    DOMAIN_PICKER_LOCATION_LABELS[location].toLowerCase(),
+    indicator !== "none" && !(isIconsMode && indicator === "icons")
+      ? DOMAIN_PICKER_INDICATOR_LABELS[indicator].toLowerCase()
+      : null,
+    customIconCount > 0
+      ? `${customIconCount} custom icon${customIconCount === 1 ? "" : "s"}`
+      : null,
+  ].filter((c): c is string => Boolean(c));
 
   return (
     <article
@@ -81,7 +101,7 @@ export function DomainPickerCard() {
             {DOMAIN_PICKER_MODE_BLURBS[choice.mode]}
           </span>
           <span className="component-card__chips">
-            {shapeOf(recipe).map((chip) => (
+            {chips.map((chip) => (
               <span className="customization-chip" key={chip}>
                 {chip}
               </span>
@@ -109,7 +129,7 @@ export function DomainPickerCard() {
             role="radiogroup"
             aria-labelledby={`${labelPrefix}-mode`}
           >
-            {DOMAIN_PICKER_CHOICES.map((mode) => {
+            {DOMAIN_PICKER_MODES.map((mode) => {
               const active = choice.mode === mode;
               return (
                 <button
@@ -135,39 +155,69 @@ export function DomainPickerCard() {
           id={detailsId}
           data-testid="customizations-component-domain-picker-details"
         >
-          {AXES.map((axis) => {
-            const options = Object.entries(DOMAIN_PICKER_AXIS_LABELS[axis]);
-            const rowId = `${labelPrefix}-${axis}`;
-            return (
-              <div className="theme-layout__row" key={axis}>
-                <span className="theme-layout__label" id={rowId}>
-                  {AXIS_LABELS[axis]}
-                </span>
-                <div
-                  className="ui-segmented ui-segmented--sm"
-                  role="radiogroup"
-                  aria-labelledby={rowId}
-                >
-                  {options.map(([value, label]) => {
-                    const active = recipe[axis] === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`ui-segmented__option${active ? " is-active" : ""}`}
-                        data-testid={`customizations-domain-picker-${axis}-${value}`}
-                        onClick={() => pickAxis(axis, value)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+          <div className="theme-layout__row">
+            <span className="theme-layout__label" id={`${labelPrefix}-location`}>
+              Location
+            </span>
+            <div
+              className="ui-segmented ui-segmented--sm"
+              role="radiogroup"
+              aria-labelledby={`${labelPrefix}-location`}
+            >
+              {DOMAIN_PICKER_LOCATIONS.map((loc) => {
+                const active = location === loc;
+                return (
+                  <button
+                    key={loc}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`ui-segmented__option${active ? " is-active" : ""}`}
+                    data-testid={`customizations-domain-picker-location-${loc}`}
+                    onClick={() => pickLocation(loc)}
+                  >
+                    {DOMAIN_PICKER_LOCATION_LABELS[loc]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="theme-layout__row">
+            <span className="theme-layout__label" id={`${labelPrefix}-indicator`}>
+              Area marks
+            </span>
+            <div
+              className="ui-segmented ui-segmented--sm"
+              role="radiogroup"
+              aria-labelledby={`${labelPrefix}-indicator`}
+            >
+              {indicatorOptions.map((opt) => {
+                const active = activeIndicator === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`ui-segmented__option${active ? " is-active" : ""}`}
+                    data-testid={`customizations-domain-picker-indicator-${opt}`}
+                    onClick={() => pickIndicator(opt)}
+                  >
+                    {DOMAIN_PICKER_INDICATOR_LABELS[opt]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <AreaIconsEditor
+            areaIcons={choice.areaIcons}
+            coloredIcons={indicator === "colored-icons"}
+            onPickIcon={pickIcon}
+            onResetIcons={resetIcons}
+            testIdPrefix="customizations-"
+          />
         </div>
       ) : null}
     </article>
