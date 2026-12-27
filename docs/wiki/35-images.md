@@ -115,8 +115,11 @@ proposal in [Decisions](./23-decisions.md) so approving moves those files into
 Choose **Remove**. It asks first: **Remove this asset?** — `"<name>" will be
 removed from the vault. A record that still cites it will refuse the removal.` —
 with the confirm labelled **Remove asset**. The refusal names the record that
-holds the asset (a database row, a vision-board block, a capture, a doctrine
-document), so you know what to change rather than being told "in use".
+holds the asset (a database row — named by its title — with its area and
+column, a vision-board block, a capture, a doctrine document), so you know what
+to change rather than being told "in use". A database `file` cell is cleared
+with its **Remove** (`×`) button on the database page first; the row keeps its
+other cells.
 
 ### Write the vision board
 
@@ -280,7 +283,10 @@ own area instead of folding into that record.
 A deletion is reference-checked. The store refuses while a database `file` cell
 (`asset:<id>`), a vision-board block (on the Life board or any live area's
 board), a signal-chain capture, or a doctrine document still cites the asset,
-and the refusal names which one.
+and the refusal names which one — for a database cell, the row's title, the
+database, the area and the column. Clear the cell with its **Remove** (`×`)
+button on the database page (or remove the citing block, capture or markdown)
+and then remove the asset.
 
 The board is a document, not rich text. Its block kinds are `text`, `heading`,
 `bullets` and `image`; an image block names an asset id, and a block whose

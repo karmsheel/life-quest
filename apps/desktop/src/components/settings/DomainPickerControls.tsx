@@ -1,51 +1,39 @@
 import { useId } from "react";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import {
-  DOMAIN_PICKER_AXIS_LABELS,
-  DOMAIN_PICKER_CHOICES,
+  DOMAIN_PICKER_INDICATOR_LABELS,
+  DOMAIN_PICKER_INDICATORS,
+  DOMAIN_PICKER_LOCATION_LABELS,
+  DOMAIN_PICKER_LOCATIONS,
   DOMAIN_PICKER_MODE_BLURBS,
   DOMAIN_PICKER_MODE_LABELS,
+  DOMAIN_PICKER_MODES,
   resolveDomainPicker,
+  resolveDomainPickerIndicator,
+  resolveDomainPickerLocation,
+  type AreaIconId,
   type DomainPickerChoice,
-  type DomainPickerChoiceMode,
-  type DomainPickerRecipe,
+  type DomainPickerIndicator,
+  type DomainPickerLocation,
+  type DomainPickerMode,
   type ThemeChromeOverride,
 } from "@/lib/themes/theme-file";
+import { AreaIconsEditor } from "./AreaIconsEditor";
+
+const ICON_MODE_INDICATORS: readonly DomainPickerIndicator[] = [
+  "icons",
+  "colored-icons",
+];
 
 /**
- * The area lens's recipe, as one control.
+ * The area lens's mode, location, area marks, and icons, as one control.
  *
  * Settings → Appearance and the Theme Studio's Components section edit the same
  * `DomainPickerChoice` through this component. Uncontrolled, it reads the worn
  * chrome and writes the operator's `chromeOverride.domainPicker`. Controlled,
  * it paints the draft theme passed as `value` and hands each patch to
- * `onChange`. The wrapper decides where that patch lands.
- *
- * The mode row names the four shipped modes — presets over the four axes — and
- * `custom`. A mode is data, never code: every axis is a closed enum the
- * renderer already knows how to draw.
- *
- * The axis rows stay visible for a shipped mode too. A mode is a preset, not a
- * lock, so the rows show the resolved recipe and an axis pick writes only that
- * axis. `custom` is the one pick that materialises the whole recipe, so leaving
- * a shipped mode does not snap the axes back to life mark.
- *
- * There is no Reset button here. In Settings the Layout section's one Reset
- * drops the whole override, this branch included.
+ * `onChange`.
  */
-
-type Axis = keyof DomainPickerRecipe;
-
-/** The axes in the order the file comment names them. */
-const AXES: readonly Axis[] = ["arrangement", "mark", "labels", "chips"];
-
-const AXIS_LABELS: Readonly<Record<Axis, string>> = {
-  arrangement: "Arrangement",
-  mark: "Mark",
-  labels: "Labels",
-  chips: "Chips",
-};
-
 export interface DomainPickerControlsProps {
   /** Controlled mode: the choice to render (the draft's resolved picker). */
   value?: DomainPickerChoice;
@@ -64,6 +52,14 @@ export function DomainPickerControls({
   const controlled = value !== undefined;
   const choice = value ?? chrome.domainPicker;
   const recipe = resolveDomainPicker(choice);
+  const isIconsMode = recipe.labels === "icons";
+  const location = resolveDomainPickerLocation(choice);
+  const indicator = resolveDomainPickerIndicator(choice);
+  const indicatorOptions = isIconsMode
+    ? ICON_MODE_INDICATORS
+    : DOMAIN_PICKER_INDICATORS;
+  const activeIndicator: DomainPickerIndicator =
+    isIconsMode && indicator !== "colored-icons" ? "icons" : indicator;
   const headingId = useId();
   const labelPrefix = useId();
   const yours = !controlled && chromeOverride.domainPicker !== undefined;
@@ -76,18 +72,20 @@ export function DomainPickerControls({
     setChromeOverride(patch);
   };
 
-  /*
-   * `custom` carries the recipe on screen, so choosing it does not jump back
-   * to life mark's axes. A shipped mode names only the mode, and any axis the
-   * choice already has stays layered on the new preset.
-   */
-  const pickMode = (mode: DomainPickerChoiceMode) =>
-    pick({ domainPicker: mode === "custom" ? { mode, recipe } : { mode } });
+  const pickMode = (mode: DomainPickerMode) =>
+    pick({ domainPicker: { mode } });
 
-  const pickAxis = (axis: Axis, axisValue: string) =>
-    pick({
-      domainPicker: { recipe: { [axis]: axisValue } as Partial<DomainPickerRecipe> },
-    });
+  const pickLocation = (next: DomainPickerLocation) =>
+    pick({ domainPicker: { location: next } });
+
+  const pickIndicator = (next: DomainPickerIndicator) =>
+    pick({ domainPicker: { indicator: next } });
+
+  const pickIcon = (slug: string, icon: AreaIconId | null) =>
+    pick({ domainPicker: { areaIcons: { [slug]: icon } } });
+
+  const resetIcons = () =>
+    pick({ domainPicker: { areaIcons: null } });
 
   return (
     <section
@@ -104,19 +102,18 @@ export function DomainPickerControls({
             {controlled ? (
               <>
                 The area lens, as the file&rsquo;s <code>chrome.domainPicker</code>:
-                one of four shipped modes, or your own combination of four closed
-                axes — data the renderer already draws, never code. The studio
-                paints the draft, so the lens changes as you pick; that is the
-                preview. Where the lens sits stays in Chrome.
+                choose one of the six modes, its location on the page, its area
+                marks (colored dots, icons, or colored icons), and per-area
+                icons. The studio paints the draft live.
               </>
             ) : (
               <>
-                A theme proposes the area lens&rsquo;s shape — one of four shipped
-                modes, or a combination of four closed axes, which is data, never
-                code. A pick marked &ldquo;yours&rdquo; outranks the theme and
-                survives swapping it; <strong>Reset to theme</strong> (Layout,
-                above) hands it back with every other chrome pick. Where the lens
-                sits stays in Layout.
+                Choose how the area lens appears — Life mark, Named strip,
+                Initials, Icons, Stack, or Dropdown — where it sits on the page,
+                whether areas show colored dots, icons, or colored icons, and
+                custom icons per area. A pick marked &ldquo;yours&rdquo;
+                outranks the theme until <strong>Reset to theme</strong>{" "}
+                (Layout, above).
               </>
             )}
           </p>
@@ -145,7 +142,7 @@ export function DomainPickerControls({
             role="radiogroup"
             aria-labelledby={`${labelPrefix}-mode`}
           >
-            {DOMAIN_PICKER_CHOICES.map((mode) => {
+            {DOMAIN_PICKER_MODES.map((mode) => {
               const active = choice.mode === mode;
               return (
                 <button
@@ -165,43 +162,77 @@ export function DomainPickerControls({
           </div>
         </div>
 
-        {AXES.map((axis) => {
-          const labelId = `${labelPrefix}-${axis}`;
-          return (
-            <div key={axis} className="settings-card__row theme-layout__row">
-              <div className="settings-card__copy">
-                <div className="settings-card__label theme-layout__label">
-                  <span id={labelId}>{AXIS_LABELS[axis]}</span>
-                </div>
-              </div>
-              <div
-                className="ui-segmented ui-segmented--sm theme-layout__control"
-                role="radiogroup"
-                aria-labelledby={labelId}
-              >
-                {Object.entries(DOMAIN_PICKER_AXIS_LABELS[axis]).map(
-                  ([axisValue, axisLabel]) => {
-                    const active = recipe[axis] === axisValue;
-                    return (
-                      <button
-                        key={axisValue}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-label={`${AXIS_LABELS[axis]}: ${axisLabel}`}
-                        className={`ui-segmented__option${active ? " is-active" : ""}`}
-                        data-testid={`${testIdPrefix}domain-picker-${axis}-${axisValue}`}
-                        onClick={() => pickAxis(axis, axisValue)}
-                      >
-                        {axisLabel}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
+        <div className="settings-card__row theme-layout__row">
+          <div className="settings-card__copy">
+            <div className="settings-card__label theme-layout__label">
+              <span id={`${labelPrefix}-location`}>Location</span>
             </div>
-          );
-        })}
+          </div>
+          <div
+            className="ui-segmented ui-segmented--sm theme-layout__control theme-layout__control--wrap"
+            role="radiogroup"
+            aria-labelledby={`${labelPrefix}-location`}
+          >
+            {DOMAIN_PICKER_LOCATIONS.map((loc) => {
+              const active = location === loc;
+              return (
+                <button
+                  key={loc}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Location: ${DOMAIN_PICKER_LOCATION_LABELS[loc]}`}
+                  className={`ui-segmented__option${active ? " is-active" : ""}`}
+                  data-testid={`${testIdPrefix}domain-picker-location-${loc}`}
+                  onClick={() => pickLocation(loc)}
+                >
+                  {DOMAIN_PICKER_LOCATION_LABELS[loc]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="settings-card__row theme-layout__row">
+          <div className="settings-card__copy">
+            <div className="settings-card__label theme-layout__label">
+              <span id={`${labelPrefix}-indicator`}>Area marks</span>
+            </div>
+          </div>
+          <div
+            className="ui-segmented ui-segmented--sm theme-layout__control theme-layout__control--wrap"
+            role="radiogroup"
+            aria-labelledby={`${labelPrefix}-indicator`}
+          >
+            {indicatorOptions.map((opt) => {
+              const active = activeIndicator === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Area marks: ${DOMAIN_PICKER_INDICATOR_LABELS[opt]}`}
+                  className={`ui-segmented__option${active ? " is-active" : ""}`}
+                  data-testid={`${testIdPrefix}domain-picker-indicator-${opt}`}
+                  onClick={() => pickIndicator(opt)}
+                >
+                  {DOMAIN_PICKER_INDICATOR_LABELS[opt]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="settings-card__row">
+          <AreaIconsEditor
+            areaIcons={choice.areaIcons}
+            coloredIcons={indicator === "colored-icons"}
+            onPickIcon={pickIcon}
+            onResetIcons={resetIcons}
+            testIdPrefix={testIdPrefix}
+          />
+        </div>
       </div>
 
       <p className="theme-layout__note">
