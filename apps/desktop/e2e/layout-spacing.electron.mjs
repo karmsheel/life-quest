@@ -976,6 +976,29 @@ async function main() {
    * reloads the page when it does, clearing the harness globals mid-wait — so
    * poll instead of assuming the first evaluate lands after the module ran.
    */
+  /**
+   * Vite can answer a module request with a 504 during a dependency re-optimise,
+   * leaving a blank document whose module never ran (no globals, empty #root).
+   * The fix is the same click a person makes: reload, with a fresh cache-buster.
+   */
+  const loadUrlWithHarness = async (target, label) => {
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        await win.loadURL(target());
+        await waitForHarness();
+        return;
+      } catch (error) {
+        lastError = error;
+        console.error(
+          `${label}: load attempt ${attempt} failed (${String(error)}); retrying`,
+        );
+        await sleep(600);
+      }
+    }
+    throw lastError ?? new Error(`${label}: load failed`);
+  };
+
   const waitForHarness = async (timeoutMs = 30_000) => {
     const deadline = Date.now() + timeoutMs;
     let lastError = "harness globals never appeared";
@@ -1045,11 +1068,13 @@ async function main() {
 
   /** A cold load of one route, settled until its real content has drawn. */
   const loadRoute = async (spec, extraQuery = "") => {
-    loads += 1;
-    await win.loadURL(
-      `${url}?route=${encodeURIComponent(spec.route)}&mode=${MODE}&v=${Date.now()}-${loads}${extraQuery}`,
+    await loadUrlWithHarness(
+      () => {
+        loads += 1;
+        return `${url}?route=${encodeURIComponent(spec.route)}&mode=${MODE}&v=${Date.now()}-${loads}${extraQuery}`;
+      },
+      spec.route,
     );
-    await waitForHarness();
     await waitFor(
       `window.layoutSpacingRoute === ${JSON.stringify(spec.route)}`,
       `${spec.route} committed`,
@@ -1093,8 +1118,13 @@ async function main() {
   }, 300_000);
 
   try {
-    await win.loadURL(`${url}?route=/home&mode=${MODE}`);
-    await waitForHarness();
+    await loadUrlWithHarness(
+      () => {
+        loads += 1;
+        return `${url}?route=/home&mode=${MODE}&v=${Date.now()}-${loads}`;
+      },
+      "/home",
+    );
     win.setContentSize(SIZE.width, SIZE.height);
     await sleep(250);
     win.showInactive();
