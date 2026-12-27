@@ -163,6 +163,15 @@ function errorCode(value: unknown): string | null {
   return (value as { error?: { code?: string } } | undefined)?.error?.code ?? null;
 }
 
+/** Windows keeps the pooled SQLite cache handle open until the process exits. */
+function cleanupWorkDir(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (e) {
+    if (process.platform !== "win32") throw e;
+  }
+}
+
 /** Every file under `root`, keyed by relative path, as a content digest. */
 function treeDigest(root: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -643,6 +652,145 @@ describe("MCP agent pairing and permission gate e2e", () => {
       await doors.close();
     }
 
-    fs.rmSync(workDir, { recursive: true, force: true });
+    cleanupWorkDir(workDir);
+  });
+
+  it("approval resets grant fields pre-filled on a pending pairing row", async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "lq-pairing-prefilled-"));
+    const vaultRoot = path.join(workDir, "vault");
+    const secretsDir = path.join(workDir, "userData", "pairing-secrets");
+    fs.mkdirSync(secretsDir, { recursive: true });
+
+    const created = await createVault(vaultRoot, "E2E Prefilled");
+    assert.equal(created.ok, true, `createVault failed: ${created.ok ? "" : created.error}`);
+    const vaultId = (created as { ok: true; value: { lifequest: { id: string } } }).value.lifequest.id;
+    const unlocked = await unlockDomain(vaultRoot, "financial");
+    assert.equal(
+      unlocked.ok,
+      true,
+      `unlockDomain(financial) failed: ${unlocked.ok ? "" : unlocked.error}`,
+    );
+
+    // The DOOR-04 threat model treats the vault roster as untrusted data: a
+    // synced or hand-edited `connected-agents.json` can carry a pending row with
+    // a grant already filled in. First contact binds the bearer to that row and
+    // files its Decision; approving it must still leave the row read-only, with
+    // no areas and Schedule off (wiki 25 "Approval grants nothing on its own").
+    const bearer = bearerFor("prefilled");
+    const fingerprint = createHash("sha256").update(bearer, "utf8").digest("hex").slice(0, 12);
+    const agentId = "agent-prefilled";
+    const rosterPath = path.join(vaultRoot, ".lifequest", "connected-agents.json");
+    fs.writeFileSync(
+      rosterPath,
+      `${JSON.stringify(
+        {
+          agents: [
+            {
+              id: agentId,
+              name: "Prefilled",
+              fingerprint,
+              status: "pending",
+              access: "write",
+              domainSlugs: ["financial"],
+              schedule: true,
+              door: "local",
+              createdAt: new Date().toISOString(),
+              decidedAt: null,
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+
+    const doors = await startPairingDoors({
+      root: vaultRoot,
+      vaultId,
+      secretsDir,
+      localPort: 0,
+      invitePort: 0,
+    });
+    try {
+      assert.equal(doors.localError, null, `the local door did not bind: ${doors.localError}`);
+      assert.equal(doors.inviteError, null, `the invite door did not bind: ${doors.inviteError}`);
+
+      const first = await callTool(
+        doors.localPort,
+        { bearer, name: "Prefilled" },
+        "get_state",
+      );
+      assert.equal(errorCode(first.value), "PAIRING_PENDING", "the crafted pending row was not treated as a first contact");
+
+      const listed = (await listDecisions(vaultRoot)) as unknown as {
+        ok: boolean;
+        value: { id: string; status: string; target?: { agentId?: string } }[];
+      };
+      const pending = listed.value.filter(
+        (d) => d.status === "pending" && d.target?.agentId === agentId,
+      );
+      assert.equal(
+        pending.length,
+        1,
+        `the first contact filed ${pending.length} pairing Decisions for the pending row, not one`,
+      );
+
+      const approved = await resolveDecision(vaultRoot, pending[0]!.id, "approved");
+      assert.equal(
+        approved.ok,
+        true,
+        `approving failed: ${approved.ok ? "" : (approved as { error: string }).error}`,
+      );
+
+      const row = (
+        (await listConnectedAgents(vaultRoot)) as unknown as { value: ConnectedAgent[] }
+      ).value.find((a) => a.id === agentId);
+      assert.ok(row, "the approved row is gone");
+      assert.equal(row.status, "active");
+      assert.equal(row.access, "read", "approval activated a pre-filled Write grant");
+      assert.deepEqual(row.domainSlugs, [], "approval activated a pre-filled area grant");
+      assert.equal(row.schedule, false, "approval activated a pre-filled Schedule grant");
+
+      const tools = await toolsList(doors.localPort, { bearer });
+      assert.deepEqual(tools, [], "an approved empty grant was offered tools");
+      const state = await callTool(doors.localPort, { bearer }, "get_state");
+      assert.equal(errorCode(state.value), "NO_GRANT", "an approved empty grant was not NO_GRANT");
+
+      const artifact = path.resolve(
+        desktopRoot,
+        "..",
+        "..",
+        ".scratch",
+        "security-sweep",
+        "pairing-approval-reset.json",
+      );
+      fs.mkdirSync(path.dirname(artifact), { recursive: true });
+      fs.writeFileSync(
+        artifact,
+        `${JSON.stringify(
+          {
+            pass: true,
+            what: "a pre-filled pending pairing row approved through the real door ends read-only, domainless, Schedule off",
+            command:
+              "node --experimental-strip-types --test --test-name-pattern=pre-filled tests/mcp-agent-pairing-e2e.test.ts",
+            row: {
+              status: row.status,
+              access: row.access,
+              domains: row.domainSlugs,
+              schedule: row.schedule,
+            },
+            tools,
+            call: { status: state.status, code: errorCode(state.value) },
+            generatedAt: new Date().toISOString(),
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      assert.equal(fs.existsSync(artifact), true, "the run wrote no artifact");
+    } finally {
+      await doors.close();
+    }
+    cleanupWorkDir(workDir);
   });
 });
