@@ -749,7 +749,9 @@ export {
   deriveTaskFromSignal,
   formatPhoneNoteboxAttachment,
   lookupPhoneIdempotency,
+  phoneTaskVisible,
   readPhoneNotebox,
+  readPhoneTaskFence,
   readPhoneToday,
   readPhoneTranscriptionMap,
   recordPhoneIdempotency,
@@ -760,6 +762,7 @@ export {
 export type {
   PhoneIdempotencyRecord,
   PhoneNoteboxFilter,
+  PhoneTaskFence,
   PhoneTranscriptionRecord,
 } from "./phone-v2.ts";
 export { PHONE_TOOL_DEFS, executePhoneTool } from "./phone-tools.ts";
