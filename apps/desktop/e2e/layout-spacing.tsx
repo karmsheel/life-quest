@@ -853,6 +853,12 @@ const LIVE_DAY: LiveDay = {
       done: false,
       source: { type: "ad-hoc" },
     },
+    {
+      id: "lo-2",
+      text: "Ad-hoc: reply to the accountant",
+      done: false,
+      source: { type: "ad-hoc" },
+    },
   ],
   blocks: [
     {

@@ -7,10 +7,9 @@
  *  2. The boards' cards and blocks get more air: `--space-board-gap` is 20px
  *     (1.25rem) where the CSS converts a container, and a measured gap between
  *     two sibling cards reads that same 20px.
- *  3. On Task Manager (`/act`) the add-task box's right edge equals the last
- *     kanban column's right edge (within 1px) on a sheet wide enough to hold
- *     the board; at a narrow sheet the board scrolls and that state is reported,
- *     not failed.
+ *  3. On Task Manager (`/act`) the add-task box's right edge equals the board's
+ *     trailing edge (within 1px) on a sheet wide enough to hold the board; at a
+ *     narrow sheet the board scrolls and that state is reported, not failed.
  *
  * The screenshots show the shipped LIGHT day theme (`?mode=light`); the harness
  * paints whichever mode the query asks for.
@@ -225,8 +224,8 @@ const ROUTES = [
     route: "/daily",
     slug: "daily",
     root: ".schedule",
-    container: ".schedule__list",
-    card: "li",
+    container: ".schedule-pool__groups",
+    card: ".schedule-pool-row",
     minCards: 2,
     spacing: "compact",
   },
@@ -236,7 +235,7 @@ const ROUTES = [
     root: ".act-page",
     container: ".task-columns",
     card: ".task-column",
-    minCards: 6,
+    minCards: 3,
     spacing: "compact",
   },
 ];
@@ -283,7 +282,7 @@ const MEASURE_ROUTES = [
     root: ".automations-page",
     expect: "measure",
     content: ".automations-page__groups",
-    card: ".automation-card, .automations-page__empty",
+    card: ".automations-page__group",
   },
   {
     route: "/home",
@@ -374,12 +373,14 @@ const measureExpression = (spec) => `(() => {
 /**
  * Where the Task Manager alignment is judged.
  *
- * The board can only line its add-task row up with its last column when the
- * columns fit the sheet. The page content is ~(window − rail − dock): at
- * 2000x900 it is narrower than the board's 90rem ceiling and still fits all six
- * columns, and at 2400x900 the board is capped at 90rem so the head and the
- * columns share their trailing edge. At 1280x800 the board is narrower than its
- * columns and legitimately scrolls, so that state is reported, not failed.
+ * The add-task row closes the board's head, so its right edge must line up with
+ * the board's trailing surface: the Supply rail's outer edge in the Triage Split
+ * (the active columns stop before it) and the last column's right edge in a
+ * single-column board. The page content is ~(window − rail − dock): at 2000x900
+ * it is narrower than the board's 90rem ceiling and still holds the split, and
+ * at 2400x900 the board is capped at 90rem so the head and the rail share their
+ * trailing edge. At 1280x800 the Supply rail stacks below the active columns, so
+ * that state is reported, not failed.
  */
 const ACT_SIZES = [
   { id: "2000x900", width: 2000, height: 900, assertAlignment: true },
@@ -668,6 +669,12 @@ const measurementExpression = (spec) => `(() => {
       columnRects.length > 0
         ? columnRects[columnRects.length - 1].rect.right
         : null;
+    // The board's trailing surface: in the Triage Split the Supply rail closes
+    // the board (the active columns stop before it), so the add-task row aligns
+    // with the rail's outer edge — the last column's right edge in the Ledger.
+    const supplyEl = document.querySelector(".task-supply");
+    const supplyRect = rectOf(supplyEl);
+    const boardTrailingRight = supplyRect ? supplyRect.right : lastColumnRight;
     const formRight = union ? union.right : null;
     act = {
       head: headRect,
@@ -692,6 +699,10 @@ const measurementExpression = (spec) => `(() => {
         formRightMinusLastColumnRight:
           formRight !== null && lastColumnRight !== null
             ? round(formRight - lastColumnRight)
+            : null,
+        formRightMinusBoardRight:
+          formRight !== null && boardTrailingRight !== null
+            ? round(formRight - boardTrailingRight)
             : null,
         formRightMinusColumnsRight:
           formRight !== null && columnsRect !== null
@@ -1241,9 +1252,9 @@ async function main() {
           if (sizeSpec.assertAlignment) {
             const deltas = sized.act?.deltas;
             check(
-              `/act ${sizeSpec.id} form right = last column right`,
-              near(deltas?.formRightMinusLastColumnRight, 0, ALIGN_TOLERANCE),
-              `delta ${deltas?.formRightMinusLastColumnRight}px (want within ±${ALIGN_TOLERANCE})`,
+              `/act ${sizeSpec.id} form right = board trailing edge`,
+              near(deltas?.formRightMinusBoardRight, 0, ALIGN_TOLERANCE),
+              `delta ${deltas?.formRightMinusBoardRight}px (want within ±${ALIGN_TOLERANCE})`,
             );
             check(
               `/act ${sizeSpec.id} board is not horizontally scrolled`,
@@ -1254,7 +1265,7 @@ async function main() {
             console.log(
               `/act ${sizeSpec.id}: reported, not judged — viewport ` +
                 `${sized.act?.viewportScroll?.scrollWidth}/${sized.act?.viewportScroll?.clientWidth}, ` +
-                `form-to-last-column ${sized.act?.deltas?.formRightMinusLastColumnRight}px`,
+                `form-to-board ${sized.act?.deltas?.formRightMinusBoardRight}px`,
             );
           }
         }
@@ -1582,14 +1593,14 @@ async function main() {
     for (const entry of report.taskManager.sizes ?? []) {
       console.log(
         `/act ${entry.size}: page ${entry.content?.rect?.width}px, ` +
-          `form-to-last-column ${entry.act?.deltas?.formRightMinusLastColumnRight}px, ` +
+          `form-to-board ${entry.act?.deltas?.formRightMinusBoardRight}px, ` +
           `viewport ${entry.act?.viewportScroll?.scrollWidth}/${entry.act?.viewportScroll?.clientWidth}, ` +
           `judged=${entry.assertAlignment}`,
       );
     }
     console.log(
-      `/act chat-closed at standard sheet: form-to-last-column ` +
-        `${report.taskManager.chatClosedDeltas?.formRightMinusLastColumnRight}px`,
+      `/act chat-closed at standard sheet: form-to-board ` +
+        `${report.taskManager.chatClosedDeltas?.formRightMinusBoardRight}px`,
     );
   }
 
