@@ -788,6 +788,7 @@ export default function DatabasePage() {
                             thumbs={fileThumbs}
                             onCommit={(value) => onCellChange(row, col, value)}
                             onFile={(file) => onFileUpload(row, col.id, file)}
+                            onClearFile={() => void onCellChange(row, col, "")}
                           />
                         </td>
                       ))}
@@ -1139,6 +1140,7 @@ function SheetCell({
   value,
   onCommit,
   onFile,
+  onClearFile,
   thumbs,
 }: {
   row: DatabaseRow;
@@ -1146,6 +1148,8 @@ function SheetCell({
   value: unknown;
   onCommit: (value: string | boolean) => void;
   onFile?: (file: File) => void;
+  /** Clear a `file` cell; the row keeps its other cells. */
+  onClearFile?: () => void;
   /** The pictures behind `file` cells; unused by every other column type. */
   thumbs?: FileThumbs;
 }) {
@@ -1205,6 +1209,7 @@ function SheetCell({
       <FileCell
         relPath={value ? String(value) : null}
         onFile={onFile}
+        onClear={onClearFile}
         thumbs={thumbs}
       />
     );
@@ -1462,10 +1467,12 @@ function IngestSection({ slug, dbId, meta, ingestBatches, onReload }: {
 function FileCell({
   relPath,
   onFile,
+  onClear,
   thumbs,
 }: {
   relPath: string | null;
   onFile?: (file: File) => void;
+  onClear?: () => void;
   thumbs?: FileThumbs;
 }) {
   const holder = useRef<HTMLDivElement | null>(null);
@@ -1492,6 +1499,17 @@ function FileCell({
       >
         {relPath ? "Replace" : "Attach"}
       </button>
+      {relPath && onClear ? (
+        <button
+          type="button"
+          className="data-cell-file__clear"
+          aria-label="Remove file"
+          title="Remove file"
+          onClick={onClear}
+        >
+          ×
+        </button>
+      ) : null}
       <input
         ref={input}
         type="file"

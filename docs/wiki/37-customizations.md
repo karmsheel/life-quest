@@ -264,68 +264,80 @@ owns — deliberately a *subset*, not a second copy of that panel, and it says s
 
 ## The area lens as a component
 
-The title bar's area lens is a component too, and the operator is allowed to disagree with its
-shape. A round **LIFE** mark in the centre is right for someone who thinks of Life as the union
-of the areas, and wrong for someone who wants a plain row, a letter each, or a column in the
-rail. Where the lens sits — title bar, sidebar, under the title bar, the bottom, or a floating
-dock — stays a placement. The shape is its own data.
+The area lens is a component too, and the operator is allowed to disagree with its shape. A
+round **LIFE** mark in the centre is right for someone who thinks of Life as the union of the
+areas, and wrong for someone who wants a plain row, icons, a bottom-left stack, or a compact
+top-left dropdown. Where the lens sits — title bar, sidebar, under the title bar, the bottom,
+or a floating dock — stays a placement. The shape and visual options are its own data.
 
-Four modes ship. **Life mark** is the default, and it is the bar a new vault already wears.
+Six major modes ship. **Life mark** is the default, and it is the bar a new vault already wears.
 
-- **Life mark** — a round **LIFE** button in the centre of the bar, with the unlocked areas'
-  names on either side, in their usual order. In the title bar the row shows every name in full
-  at a normal width, with a hairline between neighbouring areas, and the **LIFE** circle is
-  half again as large as the row, hanging over the page's top edge and keeping its ring while
+- **Life mark** — a round **LIFE** button in the centre of the title bar, with the unlocked
+  areas' names on either side, in their usual order. In the title bar the row shows every name
+  in full at a normal width, with a hairline between neighbouring areas, and the **LIFE** circle
+  is half again as large as the row, hanging over the page's top edge and keeping its ring while
   another area is the active lens. The bar itself is one filled pill on the page's top edge:
   square top corners, only the bottom corners rounded, with no page-ink connector on either
   side. A window genuinely too narrow for the rail, the names and the trailing controls
   together lets a word ellipsize rather than pushing either pane's controls off the window.
-- **Named strip** — **LIFE** leads one row of chips, the same shape as the areas. No circle.
-- **Initials** — the centred **LIFE** circle, and each area as its letter, so a crowded bar
-  stays short.
-- **Stack** — **LIFE** on top and the areas as rows under it. This is the shape the rail's
-  column is built for.
+- **Named strip** — **LIFE** leads one horizontal row of chips, the same shape as the areas.
+  No circle.
+- **Initials** — the centred **LIFE** circle, and each area as its initial letter, so a crowded
+  bar stays short.
+- **Icons** — compact icons for **LIFE** and each unlocked area, keeping the strip minimal and
+  visual. Sensible default icons are set for every area, and you can change any area's icon
+  under the component settings.
+- **Stack** — a vertical top-down stack (**LIFE** on top, areas listed underneath) anchored at
+  the **top-left of the page** by default, so it never clips inside the 32px title bar.
+- **Dropdown** — one compact rectangular block at the **top-left of the title bar** showing the
+  currently selected area; click it to open a dropdown menu and switch areas.
 
 Until a second area is unlocked the lens is still the quiet **LIFE** label, in every mode.
 
-**Custom** is your own combination of four closed axes, each a named step rather than a free
-value:
+Three independent options sit inside the **Area lens** component settings (expand the **Area
+lens** card on **Customizations**, or scroll to **Area lens** under **Settings → Appearance**):
 
-| Axis | Values | What it decides |
-|---|---|---|
-| **Arrangement** | `Centre` / `Leading` / `Stack` | **LIFE** in the middle, **LIFE** first in a row, or a column. |
-| **Mark** | `Circle` / `Chip` | The round **LIFE** button, or **LIFE** as a normal chip. |
-| **Labels** | `Names` / `Initials` | Area words, or a letter each. **LIFE** itself stays the word. |
-| **Chips** | `Segment` / `Pill` | The ordinary segments, or round pill chips. |
+- **Location** — moves the area lens to **Top left**, **Top center**, **Top right**, **Bottom
+  left**, **Bottom center**, or **Bottom right**. Horizontal modes default to **Top center**;
+  **Stack** and **Dropdown** default to **Top left**.
+- **Area marks** — mutually exclusive visual marks for areas: **None**, **Colored dots**,
+  **Icons**, or **Colored icons**. Colored dots and icons are never combined; in **Icons** mode,
+  choose between monochrome **Icons** and **Colored icons**.
+- **Area icons** — shows **LIFE** and every unlocked area with its default icon; click any area
+  to open the inline icon grid and choose a different icon, or reset back to defaults.
 
-A custom mode is **data in the theme file, never code**: it is written as
-`chrome.domainPicker` — a `mode` name (a shipped mode or `custom`) plus, for `custom` or for a
-tweak on top of a shipped mode, `recipe: { arrangement, mark, labels, chips }`. The parser
-refuses an unknown mode or axis value by field name (`chrome.domainPicker.mode must be one of
-life-mark, named-strip, initials, stack, custom`; `chrome.domainPicker.recipe.mark must be one
-of circle, chip`), so a bad theme is a named error in the editor rather than a lens that
-silently wears something else.
+These choices are **data in the theme file, never code**: they are written as
+`chrome.domainPicker` — a `mode` name (`life-mark`, `named-strip`, `initials`, `icons`, `stack`,
+or `dropdown`), optional `location` (`top-left`, `top-center`, `top-right`, `bottom-left`,
+`bottom-center`, or `bottom-right`), optional `indicator` (`none`, `dots`, `icons`, or
+`colored-icons`), and optional `areaIcons` (a map of area slug to icon id). The parser refuses
+an unknown mode, location, indicator, or icon id by field name (`chrome.domainPicker.mode must
+be one of …`), so a bad theme is a named error in the editor rather than a lens that silently
+wears something else. Legacy theme files that carry `mode: "custom"`, an older `recipe` object,
+or `showDots` still parse and render cleanly.
 
 An older file that never mentions `chrome.domainPicker` keeps the look its variant already
 drew: `segmented` is **Life mark**, `pill` is **Life mark** with pill chips, `icons` is
 **Initials**, and `list` is **Stack**. Once the file names `domainPicker`, that choice wins
 and the variant no longer decides the shape. Place and frame stay on `chrome.domainSwitcher`.
 
-There are two places to change it, and they stack the way the rest of the look does:
+There are three places to change it, and they stack the way the rest of the look does:
 
-- **Customizations studio → Components** — open a theme's **Edit** panel and pick the mode (or
-  the four axes) in **Components**, above the agent picker. It writes the draft theme's
-  `chrome.domainPicker`, and because the studio paints the draft, the lens changes live.
-  **Save** writes it through the same parser gate as any other field, then previews for ten
-  seconds with **Keep** and **Revert**.
+- **Customizations → Components → Area lens** — quick card with the six modes on the face, and
+  **Location**, **Area marks**, and **Area icons** behind the card toggle. Picks apply live as
+  your override and mark the theme modified until you save or reset.
+- **Customizations studio → Components** — open a theme's **Edit** panel and pick the mode,
+  location, area marks, and area icons in **Components**, above the agent picker. It writes the
+  draft theme's `chrome.domainPicker`, and because the studio paints the draft, the lens changes
+  live. **Save** writes it through the same parser gate as any other field, then previews for
+  ten seconds with **Keep** and **Revert**.
 - **Settings → Appearance** — the same control as *your* override, directly under **Layout**.
   A pick made there outranks the theme, is marked as yours, and survives the file being kept,
   swapped or removed; **Reset to theme** (in Layout) hands the lens back to the theme's
   choice, exactly like the other rows in that section.
 
-Both edit the same choice, and a theme's mode and your axis can layer: a theme that ships
-**Named strip** still lets you set just **Chips → Pill** without flattening the mode into four
-axes.
+Both edit the same choice, and your **Location**, **Area marks**, and **Area icons** overrides
+stay intact when layering over a theme.
 
 ## The agent picker as a component
 

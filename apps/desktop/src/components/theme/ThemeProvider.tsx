@@ -78,7 +78,7 @@ import {
   mergeAgentPickerOverride,
   mergeDomainPickerOverride,
   parseAgentPickerChoice,
-  parseDomainPickerChoice,
+  parseDomainPickerOverride,
   REVIEW_LAYOUTS,
   WING_PLACES,
   WING_VARIANTS,
@@ -262,8 +262,10 @@ function readStoredChromeOverride(): ThemeChromeOverride {
      * wearing a word the renderer has never drawn.
      */
     if (isRecord(raw.domainPicker)) {
-      const parsed = parseDomainPickerChoice(raw.domainPicker, "domainPicker");
-      if (parsed.ok) override.domainPicker = parsed.value;
+      const parsed = parseDomainPickerOverride(raw.domainPicker, "domainPicker");
+      if (parsed.ok && Object.keys(parsed.value).length > 0) {
+        override.domainPicker = parsed.value;
+      }
     }
     const reviewLayout = pick(raw.reviewLayout, REVIEW_LAYOUTS);
     if (reviewLayout) override.reviewLayout = reviewLayout;

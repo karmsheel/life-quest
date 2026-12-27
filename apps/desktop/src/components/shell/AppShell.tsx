@@ -7,6 +7,7 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { useNavDock } from "@/state/NavDockProvider";
 import { ChatDivider } from "./ChatDivider";
 import { ChromeHosts } from "./ChromeHosts";
+import { DomainSwitcher } from "./DomainSwitcher";
 import { ThemePreviewBar } from "./ThemePreviewBar";
 import { NavRail } from "./NavRail";
 import { SceneBackdrop } from "./SceneBackdrop";
@@ -22,6 +23,10 @@ import { WhatsNewGate } from "./WhatsNewGate";
 import { CommandPalette } from "./CommandPalette";
 import { useOptionalPageZoom } from "@/state/PageZoomProvider";
 import { DEFAULT_PAGE_ZOOM } from "@/lib/page-zoom";
+import {
+  resolveDomainPicker,
+  resolveDomainPickerLocation,
+} from "@/lib/themes/theme-file";
 
 export function AppShell() {
   const {
@@ -194,6 +199,35 @@ export function AppShell() {
                   band in it. It is navigation the theme placed, drawn behind
                   nothing and blocking nothing. */}
               <CompositionSlot region="page.orbit" />
+              {/* Vertical stacks (at any of the 6 locations) and any lens placed
+                  along the bottom edge anchor cleanly inside the page pane. */}
+              {(() => {
+                if (chrome.domainSwitcher.place !== "titlebar-center") {
+                  return null;
+                }
+                const lensRecipe = resolveDomainPicker(chrome.domainPicker);
+                const lensLocation = resolveDomainPickerLocation(
+                  chrome.domainPicker,
+                );
+                const isBottom =
+                  lensLocation === "bottom-left" ||
+                  lensLocation === "bottom-center" ||
+                  lensLocation === "bottom-right";
+                const mountInPage =
+                  lensRecipe.arrangement === "stack" || isBottom;
+                if (!mountInPage) return null;
+                return (
+                  <div
+                    className={`page-lens page-lens--${lensLocation} page-lens--${lensRecipe.arrangement}`}
+                    data-chrome-slot="domain"
+                    data-chrome-place={`page-${lensLocation}`}
+                    data-lens-location={lensLocation}
+                    data-chrome-frame={chrome.domainSwitcher.frame}
+                  >
+                    <DomainSwitcher />
+                  </div>
+                );
+              })()}
             </div>
             <ChatPanel open={chatOpen} onOpenChange={setChatOpen} />
             {/* The handle on the seam, drawn only while there is a column to drag:
