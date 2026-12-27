@@ -2,9 +2,11 @@ import { useState } from "react";
 import { dashboardDays } from "@lifequest/vault-core/map";
 import type { MapCommand, YearRecord } from "@lifequest/vault-core/map";
 import {
+  externalEventsOnDate,
   filterByLens,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Goal,
   type Result,
 } from "@lifequest/vault-core/pure";
@@ -40,6 +42,7 @@ type Props = {
   domains: DomainRecord[];
   goals: Goal[];
   lens: DomainLens;
+  externalEvents?: ExternalCalendarEvent[];
 };
 
 function isoFor(year: number, month: number, day: number): string {
@@ -53,9 +56,11 @@ export function Dashboard({
   domains,
   goals,
   lens,
+  externalEvents = [],
 }: Props) {
   const readOnly = year.status === "archive";
   const [seedDate, setSeedDate] = useState<string | null>(null);
+  const visibleExternal = filterByLens(externalEvents, lens);
 
   return (
     <section className={readOnly ? "dashboard is-archive" : "dashboard"}>
@@ -83,6 +88,7 @@ export function Dashboard({
                       {days.map(({ day, events }) => {
                         const date = isoFor(year.year, month, day);
                         const visible = filterByLens(events, lens);
+                        const extOnDay = externalEventsOnDate(visibleExternal, date);
                         return (
                           <div
                             key={date}
@@ -100,6 +106,16 @@ export function Dashboard({
                                   className="event-mark"
                                   style={{
                                     background: eventMarkColor(ev.domainSlug, domains),
+                                  }}
+                                />
+                              ))}
+                              {extOnDay.map((ev) => (
+                                <span
+                                  key={ev.id}
+                                  className="event-mark event-mark--external"
+                                  title={`${ev.title} (${ev.calendarName})`}
+                                  style={{
+                                    background: `var(--map-${ev.color})`,
                                   }}
                                 />
                               ))}
@@ -122,6 +138,7 @@ export function Dashboard({
           goals={goals}
           domains={domains}
           lens={lens}
+          externalEvents={visibleExternal}
           seedDate={seedDate}
           onConsumedSeed={() => setSeedDate(null)}
         />

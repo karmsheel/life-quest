@@ -7,6 +7,8 @@ import type {
   AssetFilter,
   AssetSaveInput,
   AssetUpdatePatch,
+  CalendarAddInput,
+  CalendarUpdateInput,
   ConnectedAgent,
   ConsolidationReport,
   DatabaseListEntry,
@@ -21,6 +23,7 @@ import type {
   DomainBooksExport,
   DomainMeta,
   DomainRecord,
+  ExternalCalendarState,
   GoalsCommand,
   LibraryCreateInput,
   LibraryDocument,
@@ -980,6 +983,14 @@ type LifequestApi = {
   onCompanionStream: (cb: (frame: CompanionStreamFrame) => void) => () => void;
   mapGetState: () => Promise<Result<MapStoreState>>;
   mapApply: (command: MapCommand) => Promise<Result<VaultSnapshot>>;
+  calendarList: () => Promise<Result<ExternalCalendarState>>;
+  calendarAdd: (input: CalendarAddInput) => Promise<Result<ExternalCalendarState>>;
+  calendarUpdate: (
+    id: string,
+    patch: CalendarUpdateInput,
+  ) => Promise<Result<ExternalCalendarState>>;
+  calendarRemove: (id: string) => Promise<Result<ExternalCalendarState>>;
+  calendarSync: (id?: string) => Promise<Result<ExternalCalendarState>>;
   goalsApply: (command: GoalsCommand) => Promise<Result<VaultSnapshot>>;
   careerGet: () => Promise<Result<CareerBook>>;
   careerApply: (command: CareerCommand) => Promise<Result<CareerBook>>;

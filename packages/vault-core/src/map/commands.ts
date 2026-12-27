@@ -223,6 +223,7 @@ export function applyCommand(
           taskId: command.taskId,
           startMinutes: command.startMinutes,
           durationMinutes: command.durationMinutes,
+          anchors: command.anchors,
         },
         ctx,
       );
@@ -230,6 +231,7 @@ export function applyCommand(
       return updateLiveBlock(state, command.date, command.blockId, {
         startMinutes: command.startMinutes,
         durationMinutes: command.durationMinutes,
+        anchors: command.anchors,
       });
     case "unplaceLiveBlock":
       return unplaceLiveBlock(state, command.date, command.blockId);

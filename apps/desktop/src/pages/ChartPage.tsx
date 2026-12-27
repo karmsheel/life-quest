@@ -1,9 +1,13 @@
+import { useState } from "react";
+import { Calendar, RefreshCw } from "lucide-react";
+import { CalendarSyncPanel } from "@/components/map/CalendarSyncPanel";
 import { Dashboard } from "@/components/map/Dashboard";
 import { MonthPage } from "@/components/map/MonthPage";
 import { DoctrineStrip } from "@/components/doctrine/DoctrineStrip";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { useConfirm } from "@/components/ui/useConfirm";
+import { useExternalCalendars } from "@/lib/useExternalCalendars";
 import { useVault } from "@/state/VaultProvider";
 import { useMapYear } from "@/state/MapYearProvider";
 import { api } from "@/lib/ipc";
@@ -29,6 +33,8 @@ function ChartContent() {
   const lens = useDomainLens();
   const { yearNum, month, setYearNum, setMonth } = useMapYear();
   const map = snapshot?.map ?? null;
+  const extCal = useExternalCalendars();
+  const [calendarsOpen, setCalendarsOpen] = useState(false);
   /** The year's delete asks in the app's own dialog, not the platform's. */
   const { ask, dialog } = useConfirm();
 
@@ -121,8 +127,43 @@ function ChartContent() {
               Add {addYear}
             </button>
           )}
+          <button
+            type="button"
+            className="life-map__cal-btn"
+            onClick={() => setCalendarsOpen((v) => !v)}
+            aria-expanded={calendarsOpen}
+            data-testid="lifemap-calendars-toggle"
+          >
+            <Calendar size={14} aria-hidden />
+            Calendars{extCal.calendars.length > 0 ? ` (${extCal.calendars.length})` : ""}
+          </button>
+          {extCal.calendars.length > 0 && (
+            <button
+              type="button"
+              className="life-map__cal-btn"
+              disabled={extCal.syncing}
+              onClick={() => void extCal.syncCalendars()}
+              data-testid="lifemap-calendars-sync"
+            >
+              <RefreshCw size={13} className={extCal.syncing ? "spin" : undefined} aria-hidden />
+              {extCal.syncing ? "Syncing…" : "Sync"}
+            </button>
+          )}
         </div>
       </header>
+      {calendarsOpen && (
+        <CalendarSyncPanel
+          calendars={extCal.calendars}
+          domains={snapshot.domains}
+          syncing={extCal.syncing}
+          error={extCal.error}
+          onAdd={extCal.addCalendar}
+          onUpdate={extCal.updateCalendar}
+          onRemove={extCal.removeCalendar}
+          onSync={extCal.syncCalendars}
+          onClose={() => setCalendarsOpen(false)}
+        />
+      )}
       <DoctrineStrip kind="what" />
       {selected && month == null && (
         <Dashboard
@@ -132,6 +173,7 @@ function ChartContent() {
           domains={snapshot.domains}
           goals={snapshot.goals}
           lens={lens}
+          externalEvents={extCal.events}
         />
       )}
       {selected && month != null && (
@@ -142,6 +184,7 @@ function ChartContent() {
           onCommand={onCommand}
           domains={snapshot.domains}
           lens={lens}
+          externalEvents={extCal.events}
         />
       )}
       {dialog}

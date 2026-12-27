@@ -73,11 +73,11 @@ becomes a markdown file in the vault the moment you create it."
 
 | Part | What it does |
 |---|---|
-| **Projects** eyebrow, title and lead | The grey eyebrow, the 1.5rem **Projects** title, and the one-line lead "One vault document per project. Open it to log progress and see the tasks, signals, Decisions and log lines around it." At the head's right edge: the count ("N projects") and **New project**. |
-| Status filter | Square-cornered segmented control above the panel: **All**, **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**. |
+| **Projects** eyebrow, title and lead | The grey eyebrow, the 1.5rem **Projects** title, and the lead describing Active Briefs and the Portfolio Ledger. At the head's right edge: the count ("N projects") and **New project**. |
+| **Active Briefs** strip | Up to three **Blocked** and **Active** projects surfaced above the register as focus cards, each showing its next action or blocker, top linked Act tasks (jumping straight to `/act?task=<id>`), progress bar and target countdown. |
+| Status filter, search & grouping | Status segmented control (**All**, **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**), text search input, and **Status / Area / Flat** grouping control. |
 | Scope line | "Life — every area" or `Scoped to <area>` — the lens, not a second filter. |
-| **Register** panel | The one 2px panel holding the list, with the row count in its head. Rows are hairline-separated and square-cornered, not inset cards. |
-| Project row | Title, its **Type** when set, status chip, priority, state note (or summary), goal, area, target date, next action, and a progress bar with its percent. |
+| **Register** portfolio ledger | Grouped rows showing title, status, priority, state note/summary, goal, area, linked task completion (`done / total`), target countdown chip, progress bar, and an inline **+ Log** control that logs progress without leaving the register. |
 | Status chip / priority | Readable labels: **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**; **Low priority**, **Normal priority**, **High priority**. |
 | Project header | Back link **← Projects**, eyebrow **Project**, title, status chip, summary, and the meta line (goal, area, type, "From …", the source link, priority, "Started …", "Target …", "Updated …"). |
 | Next action strip | The current next action, or "Nothing chosen yet." |

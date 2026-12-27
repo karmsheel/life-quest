@@ -235,6 +235,11 @@ export type LiveBlock = {
   source: LiveSource;
 };
 
+export type FixedAnchorSlot = {
+  startMinutes: number;
+  durationMinutes: number;
+};
+
 export type LiveDay = {
   date: IsoDate;
   dayTypeId: string | null;
@@ -400,6 +405,7 @@ export type Command =
       taskId?: string;
       startMinutes: number;
       durationMinutes: number;
+      anchors?: FixedAnchorSlot[];
     }
   | {
       type: "updateLiveBlock";
@@ -407,6 +413,7 @@ export type Command =
       blockId: string;
       startMinutes?: number;
       durationMinutes?: number;
+      anchors?: FixedAnchorSlot[];
     }
   | { type: "unplaceLiveBlock"; date: IsoDate; blockId: string }
   | { type: "completeLiveLeftover"; date: IsoDate; leftoverId: string }

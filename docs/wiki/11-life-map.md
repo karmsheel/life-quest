@@ -72,6 +72,8 @@ The **Add event** and **Add** buttons are shown only on a live year. On an archi
 
 **The year record.** Each year in `map.json` carries its `year`, its `status` (`live` or `archive`), an `events` array, twelve `months` records (each with `objectives`, `notes`, and a `days` map keyed by day number), and `detachedWeeks` keyed by Monday date. An archived year also carries the frozen `snapshot` that [Blueprints](./08-blueprints.md) reads for its templates.
 
+**Connected external calendars (read-only).** Choose **Calendars** in the Life Map header to connect a **Google Calendar** (Calendar ID + OAuth access token) or any private **ICS URL** feed (Apple iCloud, Google secret ICS address, Fastmail, etc.). Tokens and private ICS feed URLs stay in OS secure storage — never in the vault — while non-secret connection metadata lives in `.lifequest/calendars.json` and cached occurrences live in `.lifequest/calendar-cache.json`. Synced events appear on the year and month grids, in the **Synced Calendar Events** list, and as fixed read-only anchors on [Daily Schedule](./13-daily-schedule.md). See [`LAWS/CALENDARS.md`](../../LAWS/CALENDARS.md).
+
 ## Rules and behaviour
 
 **What the year holds.** Each year has a status (`live` or `archive`). The vault ensures the current calendar year exists when it opens and archives any live year that has ended, freezing a snapshot of that year's day types, default week, and materialised weeks. Archives are unlimited and read-only.

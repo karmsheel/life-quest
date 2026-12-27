@@ -344,6 +344,12 @@ export function vaultPaths(root: string) {
     get mapJson(): string {
       return build(".lifequest", "map.json");
     },
+    get calendarsJson(): string {
+      return build(".lifequest", "calendars.json");
+    },
+    get calendarCacheJson(): string {
+      return build(".lifequest", "calendar-cache.json");
+    },
     get goalsJson(): string {
       return build(".lifequest", "goals.json");
     },

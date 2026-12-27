@@ -106,6 +106,15 @@ export {
   isIsoDate,
 } from "./map/public.ts";
 export { applyMapCommand, ensureMapOnOpen, loadMapState } from "./map/persist.ts";
+export * from "./calendar-types.ts";
+export * from "./calendar-parse.ts";
+export {
+  addCalendarConnection,
+  loadCalendarState,
+  recordCalendarSyncResult,
+  removeCalendarConnection,
+  updateCalendarConnection,
+} from "./calendars.ts";
 export * from "./recurrence.ts";
 export * from "./practices.ts";
 export {

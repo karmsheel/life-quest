@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { eventsInMonth, eventsOnDate } from "@lifequest/vault-core/map";
 import type { MapCommand, YearRecord } from "@lifequest/vault-core/map";
 import {
+  externalEventsInMonth,
+  externalEventsOnDate,
   filterByLens,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Result,
 } from "@lifequest/vault-core/pure";
 import { eventMarkColor } from "./eventColor";
@@ -34,7 +37,15 @@ type Props = {
   onCommand: (command: MapCommand) => Promise<Result<unknown>>;
   domains: DomainRecord[];
   lens: DomainLens;
+  externalEvents?: ExternalCalendarEvent[];
 };
+
+function formatTimeRange(ev: ExternalCalendarEvent): string {
+  if (ev.allDay || ev.startMinutes === undefined) return "All day";
+  const fmt = (m: number) =>
+    `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return `${fmt(ev.startMinutes)}–${fmt(ev.startMinutes + (ev.durationMinutes ?? 30))}`;
+}
 
 function isoFor(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -47,6 +58,7 @@ export function MonthPage({
   onCommand,
   domains,
   lens,
+  externalEvents = [],
 }: Props) {
   const readOnly = year.status === "archive";
   const data = year.months[month - 1];
@@ -56,6 +68,10 @@ export function MonthPage({
         .slice()
         .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title)),
     [year, month, lens],
+  );
+  const extInMonth = useMemo(
+    () => filterByLens(externalEventsInMonth(externalEvents, year.year, month), lens),
+    [externalEvents, year.year, month, lens],
   );
   const grid = monthGrid(year.year, month);
 
@@ -85,6 +101,7 @@ export function MonthPage({
               const day = cell.day;
               const date = isoFor(year.year, month, day);
               const marks = filterByLens(eventsOnDate(year, date), lens);
+              const extMarks = externalEventsOnDate(extInMonth, date);
               return (
                 <div key={date} className="month-day-cell">
                   <div className="month-day-meta">
@@ -96,6 +113,16 @@ export function MonthPage({
                           className="event-mark"
                           style={{
                             background: eventMarkColor(ev.domainSlug, domains),
+                          }}
+                        />
+                      ))}
+                      {extMarks.map((ev) => (
+                        <span
+                          key={ev.id}
+                          className="event-mark event-mark--external"
+                          title={`${ev.title} (${ev.calendarName})`}
+                          style={{
+                            background: `var(--map-${ev.color})`,
                           }}
                         />
                       ))}
@@ -123,7 +150,7 @@ export function MonthPage({
       <div className="month-below">
         <section className="month-events">
           <h3>Events</h3>
-          {events.length === 0 ? (
+          {events.length === 0 && extInMonth.length === 0 ? (
             <p className="month-empty">No events this month.</p>
           ) : (
             <ul>
@@ -135,6 +162,20 @@ export function MonthPage({
                     aria-hidden
                   />
                   {ev.title}
+                </li>
+              ))}
+              {extInMonth.map((ev) => (
+                <li key={ev.id} className="month-events__external">
+                  <span
+                    className="event-mark event-mark--external"
+                    style={{ background: `var(--map-${ev.color})` }}
+                    aria-hidden
+                  />
+                  <span>{ev.title}</span>
+                  <span className="muted">
+                    {" "}
+                    · {ev.date.slice(5)} · {formatTimeRange(ev)} · {ev.calendarName}
+                  </span>
                 </li>
               ))}
             </ul>

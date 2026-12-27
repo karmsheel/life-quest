@@ -23,11 +23,14 @@ export type AdapterBaseUrls = {
   googleSheet: string;
   /** Base of the Notion v1 API: `https://api.notion.com` shipped. */
   notion: string;
+  /** Base of the Google Calendar v3 API: `https://www.googleapis.com` shipped. */
+  googleCalendar: string;
 };
 
 const SHIPPED: AdapterBaseUrls = {
   googleSheet: "https://sheets.googleapis.com",
   notion: "https://api.notion.com",
+  googleCalendar: "https://www.googleapis.com",
 };
 
 let inForce: AdapterBaseUrls = { ...SHIPPED };
@@ -83,12 +86,15 @@ function usableBase(value: unknown): string | null {
 export function setAdapterBaseUrls(next: {
   googleSheet?: unknown;
   notion?: unknown;
+  googleCalendar?: unknown;
 }): AdapterBaseUrls {
   const googleSheet = usableBase(next.googleSheet);
   const notion = usableBase(next.notion);
+  const googleCalendar = usableBase(next.googleCalendar);
   inForce = {
     googleSheet: googleSheet ?? inForce.googleSheet,
     notion: notion ?? inForce.notion,
+    googleCalendar: googleCalendar ?? inForce.googleCalendar,
   };
   return inForce;
 }
