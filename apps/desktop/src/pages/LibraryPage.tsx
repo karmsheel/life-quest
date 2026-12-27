@@ -833,9 +833,36 @@ export default function LibraryPage() {
       destructive: true,
       run: () => {
         void (async () => {
+          setError(null);
           const result = await api().assetsDelete(asset.id);
           if (!result.ok) {
             setError(result.error);
+            if (result.error.startsWith("That asset is still used by ")) {
+              ask({
+                title: "Asset is still in use",
+                message: `${result.error} Unlink it from all referencing records and delete "${asset.name}" in one step?`,
+                confirmLabel: "Unlink & delete",
+                destructive: true,
+                run: () => {
+                  void (async () => {
+                    setError(null);
+                    const forced = await api().assetsDelete(asset.id, {
+                      unlink: true,
+                    });
+                    if (!forced.ok) {
+                      setError(forced.error);
+                      return;
+                    }
+                    setAssets((prev) =>
+                      prev ? prev.filter((entry) => entry.id !== asset.id) : prev,
+                    );
+                    setNotice(
+                      `"${asset.name}" unlinked and removed from the library.`,
+                    );
+                  })();
+                },
+              });
+            }
             return;
           }
           setAssets((prev) =>
@@ -1399,6 +1426,7 @@ export default function LibraryPage() {
                         <button
                           type="button"
                           className="image-card__action image-card__action--quiet"
+                          data-testid={`library-remove-${asset.id}`}
                           onClick={() => removeAsset(asset)}
                         >
                           Remove

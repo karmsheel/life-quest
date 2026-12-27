@@ -853,6 +853,9 @@ async function pageChecks(root, assets) {
   if (missingAsset?.relPath) {
     fs.rmSync(path.join(root, ...missingAsset.relPath.split("/")), { force: true });
   }
+  const referencedAsset = assets.find(
+    (asset) => asset.kind === "image" && asset.id !== missingAsset?.id,
+  );
   const records = [];
   for (const asset of assets) {
     let base64 = null;
@@ -863,7 +866,13 @@ async function pageChecks(root, assets) {
         base64 = null;
       }
     }
-    records.push({ asset, base64 });
+    records.push({
+      asset,
+      base64,
+      ...(asset.id === referencedAsset?.id
+        ? { referencedBy: "the Photos database row in Health (file)" }
+        : {}),
+    });
   }
 
   nativeTheme.themeSource = "dark";
@@ -900,6 +909,13 @@ async function pageChecks(root, assets) {
   );
   await waitFor(win, "Boolean(window.libraryStoreReady)", "libraryStoreReady", 30_000);
   const js = (expression) => win.webContents.executeJavaScript(expression, true);
+  // Dismiss the one-time "Here's what's new" release sheet if it opened on mount.
+  await js(`(() => {
+    for (const btn of document.querySelectorAll("button")) {
+      if (btn.textContent?.trim() === "Got it") { btn.click(); return true; }
+    }
+    return false;
+  })()`);
   const sample = () => js(SAMPLE);
 
   const first = await sample();
@@ -1011,6 +1027,51 @@ async function pageChecks(root, assets) {
   await js(setSelect('[data-testid="library-area-filter"]', "all"));
   await waitFor(win, `document.querySelectorAll('[data-testid^="library-card-"]').length === ${expectedTotal}`, "the area filter to clear");
 
+  // Unlink & delete flow: removing a referenced image offers the second confirm
+  // dialog ("Asset is still in use" / "Unlink & delete") and deletes it in one go.
+  let unlinkShot = null;
+  if (referencedAsset) {
+    await js(clickSelector(`[data-testid="library-remove-${referencedAsset.id}"]`));
+    await waitFor(
+      win,
+      `document.querySelector('.confirm-dialog__title')?.textContent === "Remove this asset?"`,
+      "first remove confirmation dialog",
+    );
+    await js(clickSelector(".confirm-dialog__confirm"));
+    await waitFor(
+      win,
+      `document.querySelector('.confirm-dialog__title')?.textContent === "Asset is still in use"`,
+      "second unlink & delete confirmation dialog",
+    );
+    const unlinkDialogText = await js(
+      `({ title: document.querySelector('.confirm-dialog__title')?.textContent ?? "", message: document.querySelector('.confirm-dialog__message')?.textContent ?? "", confirm: document.querySelector('.confirm-dialog__confirm')?.textContent ?? "" })`,
+    );
+    check(
+      "the unlink dialog names the citing record",
+      unlinkDialogText.message.includes("Photos database row in Health (file)"),
+      JSON.stringify(unlinkDialogText),
+    );
+    check(
+      "the unlink dialog offers Unlink & delete",
+      unlinkDialogText.confirm === "Unlink & delete",
+      JSON.stringify(unlinkDialogText),
+    );
+    unlinkShot = await capture(win, "unlink-dialog");
+    checks.page.unlinkScreenshot = unlinkShot;
+    await js(clickSelector(".confirm-dialog__confirm"));
+    await waitFor(
+      win,
+      `!document.querySelector('[data-testid="library-card-${referencedAsset.id}"]') && /unlinked and removed from the library/.test(document.querySelector('[data-testid="library-notice"]')?.textContent ?? "")`,
+      "the asset card to disappear after Unlink & delete",
+    );
+    const writes = await js("window.libraryStoreWrites ?? []");
+    check(
+      "Unlink & delete called assetsDelete with unlink: true",
+      writes.some((entry) => entry.op === "delete" && entry.id === referencedAsset.id && entry.unlink === true),
+      JSON.stringify(writes),
+    );
+  }
+
   const final = await sample();
   checks.page.final = {
     unexpected: final.unexpected,
@@ -1024,7 +1085,8 @@ async function pageChecks(root, assets) {
   check("the grid is on screen", final.grid === true, "the page drew no grid");
 
   win.destroy();
-  return { shots: [shot, docShot, areaShot].map((frame) => frame.file), frames: [shot, docShot, areaShot] };
+  const frames = unlinkShot ? [shot, docShot, areaShot, unlinkShot] : [shot, docShot, areaShot];
+  return { shots: frames.map((frame) => frame.file), frames };
 }
 
 const clickSelector = (selector) => `(() => {

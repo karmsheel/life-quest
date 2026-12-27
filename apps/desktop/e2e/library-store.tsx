@@ -38,6 +38,8 @@ type SeedRecord = {
   asset: Asset;
   /** The file's bytes as base64, or null when the driver deleted them. */
   base64: string | null;
+  /** Optional simulated reference label that refuses deletion until `unlink: true`. */
+  referencedBy?: string | null;
 };
 
 type HarnessWindow = Window & {
@@ -62,6 +64,7 @@ const assets = new Map<string, Asset>();
 const bytesById = new Map<string, Uint8Array>();
 /** Index rows whose file the driver removed: the page must draw them as missing. */
 const missing = new Set<string>();
+const referencedBy = new Map<string, string>();
 const reads: string[] = [];
 
 harness.libraryStoreSnapshot = () => ({
@@ -85,11 +88,13 @@ harness.libraryStoreSeed = (records) => {
   assets.clear();
   bytesById.clear();
   missing.clear();
+  referencedBy.clear();
   reads.length = 0;
   for (const record of records) {
     assets.set(record.asset.id, { ...record.asset });
     if (record.base64 === null) missing.add(record.asset.id);
     else bytesById.set(record.asset.id, decode(record.base64));
+    if (record.referencedBy) referencedBy.set(record.asset.id, record.referencedBy);
   }
   harness.libraryStoreSeeded = records.length;
   if (!mounted) {
@@ -299,14 +304,25 @@ const bridge: Record<string, unknown> = {
     return Promise.resolve(ok({ ...next }));
   },
 
-  assetsDelete: (id: string) => {
-    harness.libraryStoreCalls?.push(`assetsDelete:${id}`);
+  assetsDelete: (id: string, options?: { unlink?: boolean }) => {
+    harness.libraryStoreCalls?.push(
+      `assetsDelete:${id}${options?.unlink ? ":unlink" : ""}`,
+    );
     if (!assets.has(id)) return Promise.resolve(fail("Asset not found"));
+    const ref = referencedBy.get(id);
+    if (ref && !options?.unlink) {
+      return Promise.resolve(fail(`That asset is still used by ${ref}.`));
+    }
+    referencedBy.delete(id);
     assets.delete(id);
     bytesById.delete(id);
     missing.delete(id);
-    harness.libraryStoreWrites?.push({ op: "delete", id });
-    return Promise.resolve(ok({ id }));
+    harness.libraryStoreWrites?.push({
+      op: "delete",
+      id,
+      unlink: Boolean(options?.unlink),
+    });
+    return Promise.resolve(ok(options?.unlink ? { id, unlinked: ref ? 1 : 0 } : { id }));
   },
 
   libraryList: () =>
