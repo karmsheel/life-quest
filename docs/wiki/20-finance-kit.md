@@ -273,9 +273,11 @@ provenance is the chat thread, which is what undo and correct key on.
 
 Receipt images. Attach the picture with the composer's plus (**Attach a file**) —
 the same control takes any file — then press **Use as receipt** on its chip. That
-press is what makes the picture a receipt: its original goes into
-`domains/financial/data/files/<fileId>/<name>` exactly as it arrived, and the row
-cites that vault-relative path in `source_file`. A receipt is one JPEG or PNG, up
+press is what makes the picture a receipt: its original goes into the asset store
+under the Financial area (`assets/files/<uuid>/<name>`) exactly as it arrived, and
+the row's `source_file` cites that `asset:<uuid>` reference. A vault written before
+the asset store still holds the legacy `domains/financial/data/files/<fileId>/<name>`
+path, and both references are accepted. A receipt is one JPEG or PNG, up
 to 25 MB, by picker, drag-and-drop or a pasted screenshot, sniffed from the bytes
 rather than trusted from the file name. The copy the agent sees is a re-encoded
 JPEG at the 1600 px / quality 80 rung, stepping down to 1600/60 and 1200/55 until
@@ -287,8 +289,8 @@ that is not a JPEG or PNG carries no **Use as receipt**, and neither does any
 picture while the Finance kit is missing or the Financial area is archived, so
 the offer is absent rather than a dead-end press. A file over 25 MB is refused
 when you attach it, with **That file is larger than 25 MB.** The agent may only
-cite a path that already exists in the finance file store; a made-up or escaping
-path refuses the whole capture. Undo deletes the row and leaves the file; correct
+cite a reference that already exists in the finance area's store; a made-up,
+missing or escaping reference refuses the whole capture. Undo deletes the row and leaves the file; correct
 preserves `source_file`.
 
 The FX rate. Only USD→ZAR exists; the house currency is ZAR and USD amounts

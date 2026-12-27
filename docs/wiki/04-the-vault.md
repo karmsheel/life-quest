@@ -109,7 +109,7 @@ add):
 | `data/domain.sqlite` | The area's database book — tables, columns and rows |
 | `data/registry.json` | The database registry for the area |
 | `data/books.json` | The JSON export of the area's tables (created by **Export books**) |
-| `data/files/<fileId>/<name>` | Files attached to database rows, including receipt images |
+| `data/files/<fileId>/<name>` | Legacy files attached to database rows, including receipt images; new files land in the asset store and the cell cites `asset:<uuid>` |
 | `data/mappings/` | Ingest mappings, one JSON file each |
 | `data/sync-index.json` | Adapter sync state |
 | `data/sync-queue.json` | Writes queued while a linked source is unreachable |
