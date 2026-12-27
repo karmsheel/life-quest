@@ -1193,6 +1193,38 @@
   outline-offset: 1px;
 }
 
+/* Clearing the cell releases the file from the row, so a file still cited by a
+   row can be un-cited here and then removed from the Library. */
+.data-cell-file__clear {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.data-cell-file__clear:hover {
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
+
+.data-cell-file__clear:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
 .data-cell-file__input {
   position: absolute;
   width: 1px;
