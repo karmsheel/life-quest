@@ -6,7 +6,7 @@
  * rather show a partial board than a blank one.
  */
 import { listDecisions } from "./decisions.ts";
-import { liveAreaSlugs } from "./area-fence.ts";
+import { phoneTaskVisible, readPhoneTaskFence } from "./phone-v2.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
 import { projectList } from "./projects.ts";
@@ -50,9 +50,10 @@ export async function readPhoneStudio(
 ): Promise<PhoneStudioSnapshot> {
   const notes: string[] = [];
   // Locked and archived areas are invisible to the phone, as in the Notebox:
-  // a goal or project filed to one is not listed. A vault whose areas cannot
-  // be read hides every scoped row rather than guessing (`liveAreaSlugs`).
-  const liveSlugs = await liveAreaSlugs(root);
+  // a goal, project or task filed to one is not listed. A vault whose areas
+  // cannot be read hides every scoped row rather than guessing.
+  const fence = await readPhoneTaskFence(root);
+  const liveSlugs = fence.liveSlugs;
   const inLiveArea = (domainSlug: string | null): boolean =>
     domainSlug === null || liveSlugs.has(domainSlug);
 
@@ -123,7 +124,9 @@ export async function readPhoneStudio(
     if (!loaded.ok) {
       if (loaded.error !== "ENOENT") notes.push("Tasks could not be read.");
     } else {
-      const open = loaded.value.tasks.filter((task: Task) => task.column !== "done");
+      const open = loaded.value.tasks.filter(
+        (task: Task) => task.column !== "done" && phoneTaskVisible(task, fence),
+      );
       open.sort((a, b) => taskRank(a.column) - taskRank(b.column) || a.title.localeCompare(b.title));
       tasks = open.slice(0, 30).map((task) => ({
         id: task.id,

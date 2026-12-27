@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import {
   applyGoalsCommand,
   applyMapCommand,
+  buildPhoneTaskHandover,
   createVault,
   domainLens,
   filterByLens,
@@ -47,7 +48,9 @@ import {
  * 4. `applyGoalsCommand` updateGoal/deleteGoal must refuse a goal in a locked
  *    area, and still apply to one in a live area.
  * 5. The phone lists (`readPhoneNotebox`, `readPhoneToday`, `readPhoneStudio`)
- *    must not carry a locked area's project or goal.
+ *    must not carry a locked area's project, goal or task — a task filed to the
+ *    area, or pointing at its project or goal, is hidden too — and
+ *    `buildPhoneTaskHandover` must refuse that task.
  */
 
 function must<T>(res: Result<T>): T {
@@ -93,6 +96,81 @@ async function setup() {
     await projectCreate(root, { title: "Life project", domainSlug: "life" }),
   );
 
+  // Tasks filed to the area, or pointing at its project or goal: hidden from
+  // the phone once the area locks. A base task and a live-area task stay.
+  const taskIdOf = (state: { tasks: Array<{ id: string; title: string }> }, title: string) =>
+    state.tasks.find((t) => t.title === title)!.id;
+  const lockedTaskId = taskIdOf(
+    must(
+      await applyMapCommand(
+        root,
+        {
+          type: "createTask",
+          title: "Locked area task",
+          column: "today",
+          links: { domainSlug: "financial" },
+        },
+        "operator",
+      ),
+    ),
+    "Locked area task",
+  );
+  const lockedProjectTaskId = taskIdOf(
+    must(
+      await applyMapCommand(
+        root,
+        {
+          type: "createTask",
+          title: "Locked project task",
+          column: "today",
+          links: { projectId: project.id },
+        },
+        "operator",
+      ),
+    ),
+    "Locked project task",
+  );
+  const lockedGoalTaskId = taskIdOf(
+    must(
+      await applyMapCommand(
+        root,
+        {
+          type: "createTask",
+          title: "Locked goal task",
+          column: "today",
+          links: { goalId },
+        },
+        "operator",
+      ),
+    ),
+    "Locked goal task",
+  );
+  const baseTaskId = taskIdOf(
+    must(
+      await applyMapCommand(
+        root,
+        { type: "createTask", title: "Base task", column: "today" },
+        "operator",
+      ),
+    ),
+    "Base task",
+  );
+  const liveTaskId = taskIdOf(
+    must(
+      await applyMapCommand(
+        root,
+        {
+          type: "createTask",
+          title: "Life task",
+          column: "today",
+          links: { domainSlug: "life" },
+        },
+        "operator",
+      ),
+    ),
+    "Life task",
+  );
+
   // Re-lock the area the way the vault stores a lock.
   const domainJson = path.join(root, "domains", "financial", "domain.json");
   const meta = JSON.parse(fs.readFileSync(domainJson, "utf8")) as { unlockedAt: string | null };
@@ -101,7 +179,20 @@ async function setup() {
 
   const domains = must(await listDomains(root));
   const lens = withLiveAreas(overviewLens(), liveDomainSlugs(domains));
-  return { root, projectId: project.id, goalId, baseProjectId: baseProject.id, liveProjectId: liveProject.id, lens, year };
+  return {
+    root,
+    projectId: project.id,
+    goalId,
+    baseProjectId: baseProject.id,
+    liveProjectId: liveProject.id,
+    lockedTaskId,
+    lockedProjectTaskId,
+    lockedGoalTaskId,
+    baseTaskId,
+    liveTaskId,
+    lens,
+    year,
+  };
 }
 
 describe("a locked area is invisible on the overview lens", () => {
@@ -201,5 +292,34 @@ describe("the phone lists leave a locked area out", () => {
     const studio = await readPhoneStudio(root);
     assert.equal(studio.projects.some((p) => p.title === "Locked project"), false);
     assert.equal(studio.goals.some((g) => g.name === "Locked goal"), false);
+  });
+
+  it("Today and Studio carry no locked task, and handover refuses it", async () => {
+    const {
+      root,
+      lockedTaskId,
+      lockedProjectTaskId,
+      lockedGoalTaskId,
+      baseTaskId,
+      liveTaskId,
+    } = await setup();
+    const hidden = [lockedTaskId, lockedProjectTaskId, lockedGoalTaskId];
+    const shown = [baseTaskId, liveTaskId];
+
+    const today = must(await readPhoneToday(root));
+    const todayIds = [...today.todayTasks, ...today.thisWeekTasks].map((t) => t.id);
+    assert.equal(hidden.some((id) => todayIds.includes(id)), false);
+    assert.equal(shown.every((id) => todayIds.includes(id)), true);
+
+    const studio = await readPhoneStudio(root);
+    const studioIds = studio.tasks.map((t) => t.id);
+    assert.equal(hidden.some((id) => studioIds.includes(id)), false);
+    assert.equal(shown.every((id) => studioIds.includes(id)), true);
+
+    for (const id of hidden) {
+      assert.equal((await buildPhoneTaskHandover(root, id)).ok, false);
+    }
+    const visible = await buildPhoneTaskHandover(root, liveTaskId);
+    assert.equal(visible.ok, true);
   });
 });
