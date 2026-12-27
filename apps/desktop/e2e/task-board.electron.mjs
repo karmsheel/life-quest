@@ -9,79 +9,91 @@
  * Exit code 0 = every claim held. The JSON report and the screenshots are the
  * repeatable artifact.
  *
+ * The shipped board (v0.5.0 Act wing redesign) has two views, toggled from the
+ * board's own heading:
+ *
+ *   Triage Split (default) — the three execution columns (In-progress, Today,
+ *   This week) on the left and a tabbed Supply rail (Backlog, 30d, Done,
+ *   Recurring) on the right. Narrow sheets stack the rail under the active
+ *   columns through the sheet's own container query.
+ *
+ *   Horizon Ledger — six stacked horizon lanes with a persistent Selected Task
+ *   inspector. Done starts collapsed.
+ *
  * The claims, and what makes each falsifiable:
  *
  *  1. `page-order`   — the page's header comes before the board. The board is the
  *                      page's working surface, not a thing above the page's name;
  *                      reading `.act-page`'s children in DOM order is the claim.
- *  2. `columns`      — six columns, in board order, each with its own dot, title
- *                      and count: Done 1, In-progress 1, Today 2, This week 2,
- *                      Next 30 days 1, Backlog 4.
- *  2b. `page-trimmed` — the Strategy badge and the Execution brief section are
+ *  2. `page-trimmed` — the Strategy badge and the Execution brief section are
  *                      gone from the page, while the agent and activity sections
  *                      remain.
- *  7b. `drag-across`  — a real pointer drag carries a card from Backlog to Next
- *                      30 days, shows the ghost and the target column while it
- *                      is in the air, and releases exactly one `moveTask`.
- *  7c. `drag-reorder` — a drag within a column places the card before another
- *                      card and sends its id as `beforeId`.
- *  7d. `drag-cancel`  — Escape during a drag leaves the board untouched.
- *  7e. `column-add`   — a column's own Add control creates a card in that column,
- *                      not in Backlog.
- *  7f. `drag-scroll`  — at the standard sheet, where the last columns sit off
- *                      screen, holding a drag at the board's right edge scrolls
- *                      the board under the hand.
- *  3. `card-anatomy` — every card is a title, a 3-dot menu and its own metadata;
+ *  3. `triage-split` — the default view is the Triage Split: three active
+ *                      columns in order In-progress 1, Today 2, This week 2; the
+ *                      Supply rail holds Backlog (4), 30d (1), Done (1),
+ *                      Recurring (0); the view toggle reads Triage Split /
+ *                      Horizon Ledger; the board count reads 11.
+ *  4. `supply-tabs`  — each Supply tab shows its own horizon and only its own:
+ *                      30d shows t-month, Done shows t-savings, Recurring shows
+ *                      the standing-schedules panel (never cards), Backlog
+ *                      shows its four cards again.
+ *  5. `ledger-view`  — the Horizon Ledger toggle draws six lanes in order
+ *                      In-progress, Today, This week, Next 30 days, Backlog,
+ *                      Done with counts 1, 2, 2, 1, 4, 1; Done starts collapsed
+ *                      and expands to its one row; selecting a row updates the
+ *                      Selected Task inspector, whose editor carries the column
+ *                      select and whose Send to agent control is the raised key;
+ *                      toggling back restores the Triage Split.
+ *  6. `card-anatomy` — every card is a title, a 3-dot menu and its own metadata;
  *                      no card carries a bare Column select or a bare Delete on its
  *                      face, and the dangling goal says "Missing goal" in the
  *                      destructive ink. Card and column radii are the design's
- *                      studio sheet's 2px step, not the old 6/12px wells.
- *  4. `menu`         — the 3-dot opens a `role="menu"` with Edit details and
- *                      Delete (last, destructive), a press outside closes it, and
- *                      Escape closes it and returns focus to its trigger.
- *  5. `delete`       — Delete is reached only through that menu, sends exactly one
- *                      `deleteTask`, and the card leaves the board as the vault
- *                      applies it — the Done column falls from 1 to 0.
- *  6. `edit-move`    — Edit details opens the card's editor, where the Column
- *                      select now lives; changing it sends one `updateTask` and
- *                      the card moves to that column.
- *  7. `create`       — typing a title and pressing Add task creates exactly one
- *                      backlog task and shows it on the board.
- *  8. `width-growth` — at every wider sheet the six columns get wider together,
- *                      and they stay equal. This is the reported "narrow at its
- *                      standard size" case, measured.
- *  9. `width-cap`    — past the board's own ceiling the columns stop growing even
- *                      though the sheet keeps expanding. "Up to a point" is a
- *                      number in the report, not an intention.
- * 10. `no-overflow`  — at every width the board fits its scroller: no column and
- *                      no card paints past the sheet.
- *
- * The second request this rig grew — card heading size, the agent-added mark, the
- * column composer's outside press, and handing a card to an agent — adds:
- *
- * 11. `card-title-scale` — a card's title renders at exactly the column heading's
+ *                      studio sheet's 2px step.
+ *  7. `card-title-scale` — a card's title renders at exactly the column heading's
  *                      computed size, card by card, and every column agrees.
- * 12. `agent-origin` — exactly one card (the agent-seeded one) wears the
- *                      provenance mark, whose tooltip and accessible name both
- *                      say "Added by agent".
- * 13. `send-agent-control` — every card offers a raised button whose visible label
- *                      is "Send to agent", with a Send glyph before the words and the
- *                      tooltip of the same name.
- * 14. `send-agent-confirm` — pressing it opens the app's own confirmation dialog,
- *                      which explains that a new session starts, the card's context
- *                      is given to it, and the agent begins work; nothing is created
- *                      until the operator confirms.
- * 15. `send-agent-cancel` — cancelling (or Escape) closes the question and creates
- *                      no chat, giving the agent nothing.
- * 16. `send-agent`    — confirming creates ONE companion chat named for the task,
- *                      asks the dock to open that chat, and gives it a kickoff
- *                      carrying the task id, title, notes, column and links plus
- *                      an explicit `move_task` -> `column: "done"` completion
- *                      gate; it writes no map command itself.
- * 17. `send-agent-failure` — a session the gateway refuses is printed on the
- *                      board, and creates no chat and moves no card.
- * 18. `composer-outside` — a column composer stays open on a press inside it and
- *                      closes on a press outside it, with no map write either way.
+ *  8. `agent-origin` — exactly one card (the agent-seeded one) wears the
+ *                      "Added by agent" mark and tooltip.
+ *  9. `send-agent-control` — every card offers the compact foot button with the
+ *                      Send glyph first, the visible label "Send to agent", and
+ *                      an accessible name that leads with its visible label; the
+ *                      label fits inside the card.
+ * 10. `menu` / `menu-outside` / `menu-escape` — the 3-dot opens a `role="menu"`
+ *                      with Edit details and Delete (last, destructive), a press
+ *                      outside closes it, and Escape closes it and returns focus
+ *                      to its trigger.
+ * 11. `send-agent-confirm` / `send-agent-cancel` / `send-agent` /
+ *     `send-agent-failure` — pressing Send to agent asks first, explains the new
+ *                      session, cancelling starts nothing, confirming creates ONE
+ *                      new chat named for the task and hands it the task id with
+ *                      a move_task-to-done gate; a refused session prints the
+ *                      failure on the board.
+ * 12. `delete`      — Delete is reached only through the menu, sends exactly one
+ *                      `deleteTask`, and the card leaves the board as the vault
+ *                      applies it — the Done tab falls from 1 to 0.
+ * 13. `edit-open` / `edit-move` — Edit details opens the card's editor, where the
+ *                      Column select lives; changing it sends one `updateTask` and
+ *                      the card moves to that column.
+ * 14. `create`      — typing a title and pressing Add task creates exactly one
+ *                      backlog task and shows it in the Supply Backlog tab.
+ * 15. `drag-across` — a real pointer drag carries a card from the Supply Backlog
+ *                      column into Today (before t-review), shows the ghost and
+ *                      the target column while it is in the air, and releases
+ *                      exactly one `moveTask`.
+ * 16. `drag-reorder` — a drag within a column places the card before another card
+ *                      and sends its id as `beforeId`.
+ * 17. `drag-cancel` — Escape during a drag leaves the board untouched.
+ * 18. `column-add`  — a column's own Add control creates a card in that column,
+ *                      not in Backlog.
+ * 19. `composer-outside` — a column composer stays open on a press inside it and
+ *                      closes on a press outside it without writing.
+ * 20. `width-growth` — at wider sheets the page expands and the active columns
+ *                      grow with it.
+ * 21. `width-cap`   — past the board's own 90rem ceiling the board and its
+ *                      columns stop growing even though the sheet expands.
+ * 22. `triage-reflow` — the Supply rail stacks under the active columns at the
+ *                      standard sheet and sits beside them at an expanded sheet.
+ * 23. `no-overflow` — at every width, in both views, the page never scrolls
+ *                      sideways and the board fits its page.
  *
  * NOT covered here: the board's persistence beyond `mapApply` (that is
  * `map`'s own rig), the map store's provenance write (that is
@@ -107,10 +119,10 @@ const url =
  * The sheet widths the board is judged at.
  *
  * The app's default window is 1280 wide, with a 4.25rem rail and a 22.5rem dock,
- * so the sheet it leaves the page is about 840px. `standard-sheet` is that case:
- * the width the operator called narrow. `expanded-sheet` and `wide-sheet` are the
- * dock collapsed or the window made larger. `capped-sheet` is wider than the
- * board's 90rem ceiling, so it is where "up to a point" is measured.
+ * so the sheet it leaves the page is about 840px. `standard-sheet` is that case.
+ * `expanded-sheet` and `wide-sheet` are the dock collapsed or the window made
+ * larger. `capped-sheet` is wider than the board's 90rem ceiling, so it is where
+ * "up to a point" is measured.
  */
 const WIDTHS = [
   { name: "standard-sheet", width: 840, height: 1000 },
@@ -119,23 +131,13 @@ const WIDTHS = [
   { name: "capped-sheet", width: 2000, height: 1000 },
 ];
 
-const COLUMN_ORDER = [
-  "done",
-  "in-progress",
-  "today",
-  "this-week",
-  "next-30-days",
-  "backlog",
-];
-const COLUMN_LABELS = [
-  "Done",
-  "In-progress",
-  "Today",
-  "This week",
-  "Next 30 days",
-  "Backlog",
-];
-const COLUMN_COUNTS = ["1", "1", "2", "2", "1", "4"];
+const ACTIVE_ORDER = ["in-progress", "today", "this-week"];
+const ACTIVE_LABELS = ["In-progress", "Today", "This week"];
+const ACTIVE_COUNTS = ["1", "2", "2"];
+const LANE_ORDER = ["in-progress", "today", "this-week", "next-30-days", "backlog", "done"];
+const LANE_LABELS = ["In-progress", "Today", "This week", "Next 30 days", "Backlog", "Done"];
+const LANE_COUNTS = ["1", "2", "2", "1", "4", "1"];
+const SUPPLY_TABS = ["Backlog (4)", "30d (1)", "Done (1)", "Recurring (0)"];
 
 const errors = [];
 const scenarios = [];
@@ -152,12 +154,8 @@ function check(name, pass, detail) {
 }
 
 /**
- * Everything one settled width says about the page and its board.
- *
- * The radii are read as computed pixels rather than as class names: the first
- * version of this board drew 4px cards inside 6px columns, and only a computed
- * value can tell that from the design's 6px/12px steps. The menu is read when it
- * is open; the card's own text is read always.
+ * Everything one settled state says about the page, its board and its views.
+ * The radii are read as computed pixels rather than as class names.
  */
 const SAMPLE = `(() => {
   const round = (n) => Math.round(n * 10) / 10;
@@ -166,17 +164,17 @@ const SAMPLE = `(() => {
   const rect = (el) => {
     if (!el) return null;
     const r = el.getBoundingClientRect();
-    return { left: round(r.left), top: round(r.top), width: round(r.width), height: round(r.height) };
+    return { left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom), width: round(r.width), height: round(r.height) };
   };
   const scroller = document.querySelector(".shell__content");
   const page = document.querySelector(".act-page");
   const board = document.querySelector(".task-board");
-  const grid = document.querySelector(".task-columns");
   const viewport = document.querySelector(".task-board__viewport");
-  const gridStyle = grid ? getComputedStyle(grid) : null;
+  const activeGrid = document.querySelector(".task-triage__active");
+  const supply = document.querySelector(".task-supply");
   const cards = [...document.querySelectorAll(".task-card")];
 
-  const columns = [...document.querySelectorAll(".task-column")].map((col) => {
+  const columns = [...document.querySelectorAll(".task-triage__active .task-column")].map((col) => {
     const colStyle = getComputedStyle(col);
     const colTitle = col.querySelector(".task-column__title");
     const colCards = [...col.querySelectorAll(".task-list > li > .task-card")];
@@ -196,6 +194,80 @@ const SAMPLE = `(() => {
     };
   });
 
+  const supplyColumn = (() => {
+    const col = document.querySelector('.task-supply .task-column');
+    if (!col) return null;
+    const colCards = [...col.querySelectorAll(".task-list > li > .task-card")];
+    return {
+      id: col.dataset.column ?? null,
+      hasHead: Boolean(col.querySelector(".task-column__head")),
+      radius: px(getComputedStyle(col).borderTopLeftRadius),
+      cardCount: colCards.length,
+      cards: colCards.map((card) => card.dataset.taskId ?? null),
+    };
+  })();
+
+  const supplyTabs = [...document.querySelectorAll(".task-supply__tabs .ui-segmented__option")].map((b) => ({
+    label: text(b),
+    selected: b.getAttribute("aria-selected") === "true",
+    testid: b.getAttribute("data-testid"),
+  }));
+
+  const viewToggle = [...document.querySelectorAll(".task-board__view-toggle .ui-segmented__option")].map((b) => ({
+    label: text(b),
+    checked: b.getAttribute("aria-checked") === "true",
+    testid: b.getAttribute("data-testid"),
+  }));
+
+  const ledger = (() => {
+    const root = document.querySelector('[data-testid="task-ledger-view"]');
+    if (!root) return null;
+    const lanes = [...root.querySelectorAll(".task-lane")].map((lane) => {
+      const head = lane.querySelector(".task-lane__head");
+      return {
+        id: lane.dataset.lane ?? null,
+        label: text(lane.querySelector(".task-lane__title")),
+        count: text(lane.querySelector(".task-lane__count")),
+        expanded: head?.getAttribute("aria-expanded") === "true",
+        rows: [...lane.querySelectorAll('[data-testid="task-ledger-row"]')].map((row) => row.dataset.taskId ?? null),
+        selected: [...lane.querySelectorAll(".task-lane__row.is-selected")].map((row) => row.dataset.taskId ?? null),
+      };
+    });
+    const inspector = root.querySelector('[data-testid="task-ledger-inspector"]');
+    const send = inspector?.querySelector('[data-testid="task-send-agent"]');
+    const sendStyle = send ? getComputedStyle(send) : null;
+    return {
+      active: true,
+      lanes,
+      laneCount: lanes.length,
+      rows: lanes.reduce((n, lane) => n + lane.rows.length, 0),
+      rootRect: rect(root),
+      lanesRect: rect(root.querySelector(".task-ledger__lanes")),
+      inspectorRect: rect(inspector),
+      inspector: inspector
+        ? {
+            exists: true,
+            title: text(inspector.querySelector(".task-ledger__inspector-title")),
+            hasEditor: Boolean(inspector.querySelector(".task-editor")),
+            columnSelect: Boolean(inspector.querySelector('select[aria-label$="column"]')),
+            send: send
+              ? {
+                  label: send.getAttribute("aria-label"),
+                  text: text(send),
+                  style: {
+                    backgroundImage: sendStyle.backgroundImage,
+                    boxShadow: sendStyle.boxShadow,
+                  },
+                }
+              : null,
+            hasDelete: [...inspector.querySelectorAll("button")].some(
+              (button) => text(button) === "Delete task",
+            ),
+          }
+        : null,
+    };
+  })();
+
   return {
     pageChildren: page
       ? [...page.children].map((el) => {
@@ -209,6 +281,12 @@ const SAMPLE = `(() => {
     briefSection: Boolean(document.querySelector(".act-brief")),
     sectionTitles: [...document.querySelectorAll(".act-page__section-title")].map(text),
     taskPageText: page ? (page.textContent || "").includes("Execution brief") : false,
+    view: board?.dataset.view ?? null,
+    viewToggle,
+    supplyTabs,
+    supplyColumn,
+    recurringPanel: Boolean(document.querySelector('[data-testid="task-supply-recurring"]')),
+    recurringNote: text(document.querySelector(".task-supply__rec-note")),
     dragGhost: Boolean(document.querySelector(".task-drag-ghost")),
     dropTargetColumn:
       document.querySelector(".task-column.is-drop-target")?.dataset.column ?? null,
@@ -217,7 +295,11 @@ const SAMPLE = `(() => {
     ),
     page: rect(page),
     board: rect(board),
-    grid: rect(grid),
+    activeGrid: rect(activeGrid),
+    supply: rect(supply),
+    gridTracks: activeGrid
+      ? getComputedStyle(activeGrid).gridTemplateColumns.trim().split(" ").filter(Boolean).map(px)
+      : [],
     viewport: viewport
       ? {
           ...rect(viewport),
@@ -227,7 +309,6 @@ const SAMPLE = `(() => {
           overflowX: getComputedStyle(viewport).overflowX,
         }
       : null,
-    tracks: gridStyle ? gridStyle.gridTemplateColumns.trim().split(/\\s+/).map(px) : [],
     total: text(document.querySelector(".task-board__count")),
     heading: text(document.querySelector(".act-page__title")),
     scrollport: scroller
@@ -239,6 +320,7 @@ const SAMPLE = `(() => {
       : null,
     bodyWidth: document.body.scrollWidth,
     columns,
+    ledger,
     // The inline composer under a column, by the column it belongs to: the
     // dismissal claim is "a press outside it closes it", so the driver needs to
     // see which column, if any, is composing right now.
@@ -288,8 +370,9 @@ const SAMPLE = `(() => {
               title: agent.getAttribute("title"),
             }
           : null,
-        // The send-to-agent control's own words: the verb the operator reads, and
-        // the accessible name that says which task it would send to agent.
+        // The compact send-to-agent control's own words: the verb the operator
+        // reads, the accessible name that says which task it would send, and the
+        // proof its label stays inside the card instead of being ellipsized.
         sendAgent: sendAgent
           ? {
               label: sendAgent.getAttribute("aria-label"),
@@ -299,14 +382,9 @@ const SAMPLE = `(() => {
               // A visible control in the title's row squeezed narrow-card titles
               // into mid-word breaks; the foot is where it has to stay.
               inFoot: Boolean(sendAgent.closest(".task-card__foot")),
+              compact: sendAgent.classList.contains("task-card__send-compact"),
               // The glyph sits before the words, as the requirement says.
               iconFirst: sendAgent.firstElementChild?.tagName.toLowerCase() === "svg",
-              // The raised key's own shading: a gradient face and a drop shadow,
-              // measured as computed values rather than trusted from a class.
-              style: (() => {
-                const cs = getComputedStyle(sendAgent);
-                return { backgroundImage: cs.backgroundImage, boxShadow: cs.boxShadow };
-              })(),
               // The label has to fit on one line inside the card: a truncated
               // action label ("Send to ag…") is not the requested button.
               box: (() => {
@@ -403,9 +481,6 @@ function step(name) {
 
 /** A real pointer press at the centre of a selector, after proving it is hit-testable. */
 async function clickSelector(win, selector) {
-  // The board scrolls sideways at the standard sheet, so a control in a far
-  // column may exist but be off-viewport. A person scrolls it into reach; the
-  // rig does the same before it measures the point.
   await win.webContents.executeJavaScript(
     `document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: "nearest", inline: "nearest" })`,
   );
@@ -542,14 +617,6 @@ async function dropDrag(win, taskId, target) {
   ).slice(before);
 }
 
-async function dragTask(win, taskId, column, beforeId = null) {
-  const source = await beginDrag(win, taskId);
-  const target = await dropPoint(win, column, beforeId);
-  await moveDrag(win, source, target);
-  const commands = await dropDrag(win, taskId, target);
-  return { source, target, commands };
-}
-
 function sample(win, name) {
   return win.webContents.executeJavaScript(SAMPLE).then((value) => {
     if (!value) throw new Error(`${name}: no sample`);
@@ -559,6 +626,9 @@ function sample(win, name) {
 
 const cardOf = (board, id) => board.cards.find((card) => card.id === id) ?? null;
 const columnOf = (board, id) => board.columns.find((column) => column.id === id) ?? null;
+const supplyOf = (board, id) => (board.supplyColumn?.id === id ? board.supplyColumn : null);
+const tabLabel = (board, id) =>
+  board.supplyTabs.find((tab) => tab.testid === `task-supply-tab-${id}`)?.label ?? null;
 
 let loads = 0;
 
@@ -569,8 +639,19 @@ async function loadPage(win, query = "") {
   await waitFor(win, "Boolean(window.taskBoardReady)", "taskBoardReady");
   await waitFor(
     win,
-    `document.querySelectorAll(".task-card").length === 11`,
-    "the board to render its eleven cards",
+    `document.querySelector('.task-board')?.dataset.view === "triage"`,
+    "the Triage Split view to render",
+  );
+  await waitFor(
+    win,
+    `document.querySelectorAll(".task-triage__active .task-column").length === 3`,
+    "the three active columns",
+  );
+  await waitFor(
+    win,
+    `document.querySelectorAll(".task-triage__active .task-card").length === 5 &&
+     document.querySelectorAll('.task-supply .task-card').length === 4`,
+    "the board's nine visible cards (five active, four in the Supply Backlog tab)",
   );
   await waitFor(
     win,
@@ -627,7 +708,7 @@ async function main() {
     `the harness painted ${JSON.stringify(skin)}`,
   );
 
-  // ── The page's order, and the board's own anatomy at its standard width ─────
+  // ── The page's order, and the Triage Split at the standard width ───────────
   step("standard-sheet");
   win.setContentSize(WIDTHS[0].width, WIDTHS[0].height);
   await settleFrames(win);
@@ -652,32 +733,217 @@ async function main() {
   );
 
   check(
-    "columns",
-    JSON.stringify(standard.columns.map((column) => column.id)) === JSON.stringify(COLUMN_ORDER) &&
+    "triage-split",
+    standard.view === "triage" &&
+      JSON.stringify(standard.columns.map((column) => column.id)) ===
+        JSON.stringify(ACTIVE_ORDER) &&
       JSON.stringify(standard.columns.map((column) => column.label)) ===
-        JSON.stringify(COLUMN_LABELS) &&
+        JSON.stringify(ACTIVE_LABELS) &&
       JSON.stringify(standard.columns.map((column) => column.headerCount)) ===
-        JSON.stringify(COLUMN_COUNTS) &&
+        JSON.stringify(ACTIVE_COUNTS) &&
       JSON.stringify(standard.columns.map((column) => column.cardCount)) ===
-        JSON.stringify([1, 1, 2, 2, 1, 4]) &&
+        JSON.stringify([1, 2, 2]) &&
+      standard.columns[0]?.cards?.[0] === "t-quarter" &&
+      JSON.stringify(standard.columns[1]?.cards) === JSON.stringify(["t-review", "t-tax"]) &&
+      JSON.stringify(standard.columns[2]?.cards) === JSON.stringify(["t-ship", "t-landlord"]) &&
+      JSON.stringify(standard.supplyTabs.map((tab) => tab.label)) ===
+        JSON.stringify(SUPPLY_TABS) &&
+      standard.supplyTabs[0]?.selected === true &&
+      standard.supplyTabs.slice(1).every((tab) => tab.selected === false) &&
+      standard.supplyColumn?.id === "backlog" &&
+      standard.supplyColumn?.hasHead === false &&
+      standard.supplyColumn?.cardCount === 4 &&
+      JSON.stringify(standard.supplyColumn?.cards) ===
+        JSON.stringify(["t-brief", "t-receipts", "t-banking", "t-legacy"]) &&
+      JSON.stringify(standard.viewToggle) ===
+        JSON.stringify([
+          { label: "Triage Split", checked: true, testid: "task-view-triage" },
+          { label: "Horizon Ledger", checked: false, testid: "task-view-ledger" },
+        ]) &&
       standard.total === "11",
-    `columns are ${JSON.stringify(
-      standard.columns.map((column) => [column.id, column.label, column.headerCount, column.cardCount]),
-    )} with total ${standard.total}`,
+    `view=${standard.view}, columns ${JSON.stringify(
+      standard.columns.map((column) => [column.id, column.label, column.headerCount, column.cards]),
+    )}, supply ${JSON.stringify(standard.supplyColumn)}, tabs ${JSON.stringify(
+      standard.supplyTabs,
+    )}, toggle ${JSON.stringify(standard.viewToggle)}, total ${standard.total}`,
   );
 
+  // ── The Supply rail's tabs each show only their own horizon ────────────────
+  step("supply-tabs");
+  await clickSelector(win, '[data-testid="task-supply-tab-next-30-days"]');
+  await waitFor(
+    win,
+    `document.querySelector('.task-supply .task-column')?.dataset.column === "next-30-days"`,
+    "the 30d supply tab",
+  );
+  const supply30 = await sample(win, "supply-30d");
+  await clickSelector(win, '[data-testid="task-supply-tab-done"]');
+  await waitFor(
+    win,
+    `document.querySelector('.task-supply .task-column')?.dataset.column === "done"`,
+    "the Done supply tab",
+  );
+  const supplyDone = await sample(win, "supply-done");
+  await clickSelector(win, '[data-testid="task-supply-tab-recurring"]');
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="task-supply-recurring"]') !== null`,
+    "the Recurring supply tab",
+  );
+  const supplyRecurring = await sample(win, "supply-recurring");
+  await clickSelector(win, '[data-testid="task-supply-tab-backlog"]');
+  await waitFor(
+    win,
+    `document.querySelector('.task-supply .task-column')?.dataset.column === "backlog"`,
+    "the Backlog supply tab",
+  );
+  const supplyBacklog = await sample(win, "supply-backlog");
+  check(
+    "supply-tabs",
+    supply30.supplyColumn?.id === "next-30-days" &&
+      JSON.stringify(supply30.supplyColumn?.cards) === JSON.stringify(["t-month"]) &&
+      supply30.supplyTabs.find((tab) => tab.testid === "task-supply-tab-next-30-days")
+        ?.selected === true &&
+      supplyDone.supplyColumn?.id === "done" &&
+      JSON.stringify(supplyDone.supplyColumn?.cards) === JSON.stringify(["t-savings"]) &&
+      supplyRecurring.recurringPanel === true &&
+      supplyRecurring.supplyColumn === null &&
+      (supplyRecurring.recurringNote ?? "").includes("never as board cards") &&
+      supplyRecurring.cards.length === 5 &&
+      supplyBacklog.supplyColumn?.id === "backlog" &&
+      supplyBacklog.supplyColumn?.cardCount === 4,
+    `30d ${JSON.stringify(supply30.supplyColumn)}, done ${JSON.stringify(
+      supplyDone.supplyColumn,
+    )}, recurring panel=${supplyRecurring.recurringPanel} note=${JSON.stringify(
+      supplyRecurring.recurringNote,
+    )} cards=${supplyRecurring.cards.length}, backlog ${JSON.stringify(
+      supplyBacklog.supplyColumn,
+    )}`,
+  );
+
+  // ── The Horizon Ledger view: six lanes and a persistent inspector ──────────
+  step("ledger-view");
+  await clickSelector(win, '[data-testid="task-view-ledger"]');
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="task-ledger-view"]') !== null`,
+    "the Horizon Ledger view",
+  );
+  await waitFor(
+    win,
+    `document.querySelectorAll(".task-lane").length === 6`,
+    "the six ledger lanes",
+  );
+  await settleFrames(win);
+  await sleep(120);
+  const ledgerDefault = await sample(win, "ledger-default");
+
+  await clickSelector(win, '[data-lane="done"] .task-lane__head');
+  await waitFor(
+    win,
+    `document.querySelectorAll('[data-lane="done"] [data-testid="task-ledger-row"]').length === 1`,
+    "the Done lane to expand",
+  );
+  const ledgerExpanded = await sample(win, "ledger-expanded");
+
+  await clickSelector(
+    win,
+    '[data-testid="task-ledger-row"][data-task-id="t-ship"] .task-lane__select',
+  );
+  await waitFor(
+    win,
+    `document.querySelector(".task-ledger__inspector-title")?.textContent.trim() === "Ship the redesigned Act board"`,
+    "the inspector to follow the selected row",
+  );
+  await settleFrames(win);
+  const ledgerSelected = await sample(win, "ledger-selected");
+  const ledgerSend = ledgerSelected.ledger?.inspector?.send ?? null;
+
+  await clickSelector(win, '[data-testid="task-view-triage"]');
+  await waitFor(
+    win,
+    `document.querySelector('.task-board')?.dataset.view === "triage" &&
+     document.querySelectorAll(".task-triage__active .task-column").length === 3`,
+    "the Triage Split view to return",
+  );
+  await settleFrames(win);
+  await sleep(120);
+  const backToTriage = await sample(win, "back-to-triage");
+  const backLedger = backToTriage.ledger;
+  // Selecting the row left its card open; close it so the menu's first item is
+  // the shipped "Edit details" label rather than its "Hide details" flip.
+  if (backToTriage.cards.some((card) => card.expanded)) {
+    await clickSelector(win, ".task-card.is-open .task-card__title");
+    await waitFor(
+      win,
+      `document.querySelector(".task-card.is-open") === null`,
+      "the card the ledger selected to close",
+    );
+    await settleFrames(win);
+  }
+
+  const laneSummary = (ledger) =>
+    (ledger?.lanes ?? []).map((lane) => [lane.id, lane.label, lane.count, lane.expanded]);
+  check(
+    "ledger-view",
+    ledgerDefault.ledger?.active === true &&
+      ledgerDefault.view === "ledger" &&
+      ledgerDefault.viewToggle?.[1]?.checked === true &&
+      ledgerDefault.viewToggle?.[0]?.checked === false &&
+      JSON.stringify(ledgerDefault.ledger.lanes.map((lane) => lane.id)) ===
+        JSON.stringify(LANE_ORDER) &&
+      JSON.stringify(ledgerDefault.ledger.lanes.map((lane) => lane.label)) ===
+        JSON.stringify(LANE_LABELS) &&
+      JSON.stringify(ledgerDefault.ledger.lanes.map((lane) => lane.count)) ===
+        JSON.stringify(LANE_COUNTS) &&
+      ledgerDefault.ledger.lanes[5]?.expanded === false &&
+      ledgerDefault.ledger.lanes[5]?.rows.length === 0 &&
+      ledgerDefault.ledger.lanes.slice(0, 5).every((lane) => lane.expanded === true) &&
+      ledgerDefault.ledger.rows === 10 &&
+      ledgerDefault.ledger.inspector?.exists === true &&
+      ledgerDefault.ledger.inspector?.title === "Review last month's spending" &&
+      ledgerDefault.ledger.inspector?.hasEditor === true &&
+      ledgerDefault.ledger.inspector?.columnSelect === true &&
+      ledgerDefault.ledger.inspector?.hasDelete === true &&
+      ledgerDefault.ledger.inspector?.send?.label ===
+        "Send to agent: Review last month's spending" &&
+      ledgerExpanded.ledger?.lanes[5]?.expanded === true &&
+      JSON.stringify(ledgerExpanded.ledger?.lanes[5]?.rows) ===
+        JSON.stringify(["t-savings"]) &&
+      ledgerExpanded.ledger?.rows === 11 &&
+      ledgerSelected.ledger?.inspector?.title === "Ship the redesigned Act board" &&
+      JSON.stringify(ledgerSelected.ledger?.lanes[2]?.selected) ===
+        JSON.stringify(["t-ship"]) &&
+      ledgerSend?.text === "Send to agent" &&
+      (ledgerSend?.style?.backgroundImage ?? "").includes("gradient") &&
+      ledgerSend?.style?.boxShadow !== "none" &&
+      backLedger === null &&
+      backToTriage.view === "triage" &&
+      backToTriage.supplyColumn?.id === "backlog" &&
+      backToTriage.columns.length === 3,
+    `default lanes ${JSON.stringify(laneSummary(ledgerDefault.ledger))} rows=${
+      ledgerDefault.ledger?.rows
+    } inspector ${JSON.stringify(ledgerDefault.ledger?.inspector)}; ` +
+      `expanded done ${JSON.stringify(ledgerExpanded.ledger?.lanes[5])} rows=${
+        ledgerExpanded.ledger?.rows
+      }; selected ${JSON.stringify(ledgerSelected.ledger?.inspector)} ` +
+      `send=${JSON.stringify(ledgerSend)}; back view=${backToTriage.view} ledger=${JSON.stringify(
+        backLedger,
+      )}`,
+  );
+
+  // ── The standard sheet: every visible card is a title, a menu, and metadata ─
   const brief = cardOf(standard, "t-brief");
   const legacy = cardOf(standard, "t-legacy");
   const missingGoal = legacy?.chips.find((chip) => chip.label === "Missing goal");
-  const radii = (board) => {
-    const card = board.cards[0];
-    const column = board.columns[0];
-    return { card: card?.radius, column: column?.radius };
+  const designRadii = {
+    card: standard.cards[0]?.radius,
+    column: standard.columns[0]?.radius,
+    supply: standard.supplyColumn?.radius,
   };
-  const designRadii = radii(standard);
   check(
     "card-anatomy",
-    standard.cards.length === 11 &&
+    standard.cards.length === 9 &&
       standard.cards.every(
         (card) =>
           card.title &&
@@ -691,8 +957,9 @@ async function main() {
       (brief?.chips.length ?? 0) >= 2 &&
       missingGoal?.danger === true &&
       designRadii.card === 2 &&
-      designRadii.column === 2,
-    `${standard.cards.length} card(s); radii card=${designRadii.card} column=${designRadii.column}; ` +
+      designRadii.column === 2 &&
+      designRadii.supply === 2,
+    `${standard.cards.length} card(s); radii card=${designRadii.card} column=${designRadii.column} supply=${designRadii.supply}; ` +
       `brief chips ${JSON.stringify(brief?.chips.map((chip) => chip.label))}; ` +
       `dangling chip ${JSON.stringify(missingGoal)}; ` +
       `bare deletes ${standard.cards.reduce((n, card) => n + card.bareDeletes, 0)}`,
@@ -702,21 +969,15 @@ async function main() {
   step("card-title-scale");
   const columnTitlePx = standard.columns.map((column) => column.titlePx);
   const cardTitlePx = standard.cards.map((card) => card.titlePx);
-  const cardMatchesColumn = standard.cards.every((card) => {
-    const column = standard.columns.find((entry) => entry.id === card.column);
-    return Boolean(column) && card.titlePx === column.titlePx;
-  });
   check(
     "card-title-scale",
-    new Set(columnTitlePx).size === 1 &&
+    columnTitlePx.length === 3 &&
+      new Set(columnTitlePx).size === 1 &&
       cardTitlePx.length === standard.cards.length &&
-      cardMatchesColumn &&
-      cardTitlePx.every((size) => typeof size === "number" && size > 0),
+      cardTitlePx.every((size) => typeof size === "number" && size > 0) &&
+      cardTitlePx.every((size) => size === columnTitlePx[0]),
     `column headings ${JSON.stringify(columnTitlePx)}; ` +
-      `card titles ${JSON.stringify(cardTitlePx)}; ` +
-      `card/column pairs ${JSON.stringify(
-        standard.cards.map((card) => [card.id, card.titlePx, card.column]),
-      )}`,
+      `card titles ${JSON.stringify(cardTitlePx)}`,
   );
 
   // ── Provenance: exactly the agent-added card wears the mark ────────────────
@@ -732,7 +993,7 @@ async function main() {
       `${JSON.stringify(marked.map((card) => [card.id, card.agentBadge]))}`,
   );
 
-  // ── Every card offers the first-class send-to-agent control ────────────────────
+  // ── Every card offers the compact send-to-agent control in its foot ────────
   step("send-agent-control");
   check(
     "send-agent-control",
@@ -740,17 +1001,16 @@ async function main() {
       (card) =>
         card.sendAgent?.tag === "button" &&
         card.sendAgent?.inFoot === true &&
+        card.sendAgent?.compact === true &&
         card.sendAgent?.title === "Send to agent" &&
         card.sendAgent?.text === "Send to agent" &&
         card.sendAgent?.iconFirst === true &&
-        card.sendAgent?.style?.backgroundImage?.includes("gradient") &&
-        card.sendAgent?.style?.boxShadow !== "none" &&
         // The visible label leads the accessible name (WCAG Label in Name).
         card.sendAgent?.label === `Send to agent: ${card.title}` &&
         // And the action's own words are readable, not ellipsized away.
         typeof card.sendAgent?.box?.labelClient === "number" &&
         typeof card.sendAgent?.box?.labelScroll === "number" &&
-        card.sendAgent.box.labelScroll <= card.sendAgent.box.labelClient,
+        card.sendAgent.box.labelScroll <= card.sendAgent.box.labelClient + 1,
     ),
     `controls ${JSON.stringify(standard.cards.map((card) => [card.id, card.sendAgent]))}`,
   );
@@ -926,6 +1186,12 @@ async function main() {
 
   // ── Delete is one deliberate step behind the 3-dot, and it lands ────────────
   step("delete");
+  await clickSelector(win, '[data-testid="task-supply-tab-done"]');
+  await waitFor(
+    win,
+    `document.querySelector('[data-column="done"] [data-task-id="t-savings"]') !== null`,
+    "the Done tab to show the finished card",
+  );
   const beforeDelete = await win.webContents.executeJavaScript("window.taskBoardCommands.length");
   await openMenu(win, "t-savings");
   await clickSelector(win, `[data-task-id="t-savings"] [data-testid="task-menu-delete"]`);
@@ -949,10 +1215,19 @@ async function main() {
       deleteCommands[0]?.type === "deleteTask" &&
       deleteCommands[0]?.id === "t-savings" &&
       afterDelete.total === "10" &&
-      columnOf(afterDelete, "done")?.headerCount === "0" &&
-      columnOf(afterDelete, "done")?.cardCount === 0,
-    `delete sent ${JSON.stringify(deleteCommands)}; Done is now ` +
-      `${JSON.stringify(columnOf(afterDelete, "done"))}`,
+      tabLabel(afterDelete, "done") === "Done (0)" &&
+      supplyOf(afterDelete, "done")?.cardCount === 0 &&
+      supplyOf(afterDelete, "done")?.cards.length === 0,
+    `delete sent ${JSON.stringify(deleteCommands)}; Done tab is now ` +
+      `${JSON.stringify(tabLabel(afterDelete, "done"))} with ${JSON.stringify(
+        supplyOf(afterDelete, "done"),
+      )}`,
+  );
+  await clickSelector(win, '[data-testid="task-supply-tab-backlog"]');
+  await waitFor(
+    win,
+    `document.querySelector('.task-supply .task-column')?.dataset.column === "backlog"`,
+    "the Backlog supply tab to return",
   );
 
   // ── Edit details opens the editor; the Column select lives there now ────────
@@ -998,9 +1273,18 @@ async function main() {
       moveCommands[0]?.id === "t-receipts" &&
       moveCommands[0]?.column === "today" &&
       columnOf(afterMove, "today")?.headerCount === "3" &&
-      columnOf(afterMove, "backlog")?.headerCount === "3",
+      tabLabel(afterMove, "backlog") === "Backlog (3)" &&
+      !supplyOf(afterMove, "backlog")?.cards.includes("t-receipts"),
     `move sent ${JSON.stringify(moveCommands)}; Today=${columnOf(afterMove, "today")?.headerCount}, ` +
-      `Backlog=${columnOf(afterMove, "backlog")?.headerCount}`,
+      `Backlog tab=${tabLabel(afterMove, "backlog")}`,
+  );
+  // Close the moved card's editor: an open editor makes the column very tall,
+  // and the next drag needs Today's reading position on screen to be reachable.
+  await clickSelector(win, '[data-task-id="t-receipts"] .task-card__title');
+  await waitFor(
+    win,
+    `document.querySelector('[data-task-id="t-receipts"]')?.classList.contains("is-open") === false`,
+    "the moved card's editor to close",
   );
 
   // ── Create: the board's one entry point adds a backlog task ────────────────
@@ -1017,7 +1301,7 @@ async function main() {
   await waitFor(
     win,
     `[...document.querySelectorAll('[data-column="backlog"] .task-card__title')].some((el) => el.textContent.trim() === "Write the Friday note")`,
-    "the created card to appear in Backlog",
+    "the created card to appear in the Backlog tab",
   );
   const afterCreate = await sample(win, "create");
   const createCommands = (
@@ -1029,22 +1313,23 @@ async function main() {
       createCommands[0]?.type === "createTask" &&
       createCommands[0]?.title === "Write the Friday note" &&
       afterCreate.total === "11" &&
-      columnOf(afterCreate, "backlog")?.headerCount === "4",
+      tabLabel(afterCreate, "backlog") === "Backlog (4)" &&
+      supplyOf(afterCreate, "backlog")?.cards.includes("t-new-1"),
     `create sent ${JSON.stringify(createCommands)}; total=${afterCreate.total}, ` +
-      `Backlog=${columnOf(afterCreate, "backlog")?.headerCount}`,
+      `Backlog tab=${tabLabel(afterCreate, "backlog")}`,
   );
 
-  // ── The drag: across two columns, within one, and one cancelled mid-air ────
-  // The sheet is expanded first: six columns need the room, and a drag across
-  // two of them should not be judged at the narrowest width the board supports.
+  // ── The drag: across the split, within a column, and one cancelled mid-air ──
+  // The sheet is expanded first: the active columns and the Supply rail sit side
+  // by side there, so a drag from supply into execution crosses real columns.
   win.setContentSize(WIDTHS[1].width, WIDTHS[1].height);
   await settleFrames(win);
   await sleep(180);
 
   step("drag-across");
   const source = await beginDrag(win, "t-brief");
-  const monthTarget = await dropPoint(win, "next-30-days", "t-month");
-  await moveDrag(win, source, monthTarget);
+  const reviewTarget = await dropPoint(win, "today", "t-review");
+  await moveDrag(win, source, reviewTarget);
   const inFlight = await sample(win, "drag-in-flight");
   try {
     const image = await win.webContents.capturePage();
@@ -1053,35 +1338,38 @@ async function main() {
   } catch (error) {
     console.log(`[task-board-drag.png skipped] ${error}`);
   }
-  const acrossCommands = await dropDrag(win, "t-brief", monthTarget);
+  const acrossCommands = await dropDrag(win, "t-brief", reviewTarget);
   await waitFor(
     win,
-    `document.querySelector('[data-column="next-30-days"] [data-task-id="t-brief"]') !== null`,
-    "the dragged card to land in Next 30 days",
+    `document.querySelector('[data-column="today"] [data-task-id="t-brief"]') !== null`,
+    "the dragged card to land in Today",
   );
   const across = await sample(win, "drag-across");
   check(
     "drag-across",
     inFlight.dragGhost === true &&
-      inFlight.dropTargetColumn === "next-30-days" &&
+      inFlight.dropTargetColumn === "today" &&
       JSON.stringify(inFlight.draggingIds) === JSON.stringify(["t-brief"]) &&
       acrossCommands.length === 1 &&
       acrossCommands[0]?.type === "moveTask" &&
       acrossCommands[0]?.id === "t-brief" &&
-      acrossCommands[0]?.column === "next-30-days" &&
-      acrossCommands[0]?.beforeId === "t-month" &&
-      JSON.stringify(columnOf(across, "next-30-days")?.cards) ===
-        JSON.stringify(["t-brief", "t-month"]) &&
-      columnOf(across, "next-30-days")?.headerCount === "2" &&
-      columnOf(across, "backlog")?.headerCount === "3",
+      acrossCommands[0]?.column === "today" &&
+      acrossCommands[0]?.beforeId === "t-review" &&
+      // `updateTask` in vault-core (and the fixture) keeps a task's array slot
+      // when its column changes, so t-receipts leads today's by-order list and
+      // the dragged t-brief lands before t-review as asked.
+      JSON.stringify(columnOf(across, "today")?.cards) ===
+        JSON.stringify(["t-receipts", "t-brief", "t-review", "t-tax"]) &&
+      columnOf(across, "today")?.headerCount === "4" &&
+      tabLabel(across, "backlog") === "Backlog (3)",
     `flight ${JSON.stringify({
       ghost: inFlight.dragGhost,
       target: inFlight.dropTargetColumn,
       dragging: inFlight.draggingIds,
     })}; ` +
       `commands ${JSON.stringify(acrossCommands)}; ` +
-      `month ${JSON.stringify(columnOf(across, "next-30-days"))}; ` +
-      `backlog ${columnOf(across, "backlog")?.headerCount}`,
+      `today ${JSON.stringify(columnOf(across, "today"))}; ` +
+      `backlog tab ${tabLabel(across, "backlog")}`,
   );
 
   step("drag-reorder");
@@ -1095,6 +1383,7 @@ async function main() {
     "the reordered card to lead Backlog",
   );
   const reordered = await sample(win, "drag-reorder");
+  const backlogCards = supplyOf(reordered, "backlog")?.cards ?? [];
   check(
     "drag-reorder",
     reorderCommands.length === 1 &&
@@ -1102,10 +1391,9 @@ async function main() {
       reorderCommands[0]?.id === "t-legacy" &&
       reorderCommands[0]?.column === "backlog" &&
       reorderCommands[0]?.beforeId === "t-banking" &&
-      JSON.stringify(columnOf(reordered, "backlog")?.cards) ===
-        JSON.stringify(["t-legacy", "t-banking", "t-new-1"]),
+      JSON.stringify(backlogCards) === JSON.stringify(["t-legacy", "t-banking", "t-new-1"]),
     `commands ${JSON.stringify(reorderCommands)}; ` +
-      `backlog order ${JSON.stringify(columnOf(reordered, "backlog")?.cards)}`,
+      `backlog order ${JSON.stringify(backlogCards)}`,
   );
 
   step("drag-cancel");
@@ -1142,19 +1430,19 @@ async function main() {
   const beforeColumnAdd = await win.webContents.executeJavaScript(
     "window.taskBoardCommands.length",
   );
-  await clickSelector(win, '[data-column="next-30-days"] .task-column__add');
+  await clickSelector(win, '[data-column="today"] .task-column__add');
   await waitFor(
     win,
-    `document.querySelector('[data-column="next-30-days"] .task-composer input') !== null`,
-    "the Next 30 days composer to open",
+    `document.querySelector('[data-column="today"] .task-composer input') !== null`,
+    "the Today composer to open",
   );
-  await clickSelector(win, '[data-column="next-30-days"] .task-composer input');
+  await clickSelector(win, '[data-column="today"] .task-composer input');
   await win.webContents.insertText("Book the accountant");
-  await clickSelector(win, '[data-column="next-30-days"] .task-composer__add');
+  await clickSelector(win, '[data-column="today"] .task-composer__add');
   await waitFor(
     win,
-    `[...document.querySelectorAll('[data-column="next-30-days"] .task-card__title')].some((el) => el.textContent.trim() === "Book the accountant")`,
-    "the column-created card to appear in Next 30 days",
+    `[...document.querySelectorAll('[data-column="today"] .task-card__title')].some((el) => el.textContent.trim() === "Book the accountant")`,
+    "the column-created card to appear in Today",
   );
   const added = await sample(win, "column-add");
   const columnAddCommands = (
@@ -1165,18 +1453,19 @@ async function main() {
     columnAddCommands.length === 1 &&
       columnAddCommands[0]?.type === "createTask" &&
       columnAddCommands[0]?.title === "Book the accountant" &&
-      columnAddCommands[0]?.column === "next-30-days" &&
-      columnOf(added, "next-30-days")?.headerCount === "3" &&
-      columnOf(added, "backlog")?.headerCount === "3",
+      columnAddCommands[0]?.column === "today" &&
+      columnOf(added, "today")?.headerCount === "5" &&
+      added.total === "12" &&
+      tabLabel(added, "backlog") === "Backlog (3)",
     `column add sent ${JSON.stringify(columnAddCommands)}; ` +
-      `month=${columnOf(added, "next-30-days")?.headerCount}, ` +
-      `backlog=${columnOf(added, "backlog")?.headerCount}`,
+      `today=${columnOf(added, "today")?.headerCount}, total=${added.total}, ` +
+      `backlog tab=${tabLabel(added, "backlog")}`,
   );
 
   // ── A press outside the composer closes it; a press inside does not ───────
   step("composer-outside");
   const composing = await sample(win, "composer-open");
-  await clickSelector(win, '[data-column="next-30-days"] .task-composer input');
+  await clickSelector(win, '[data-column="today"] .task-composer input');
   await settleFrames(win);
   const afterInsidePress = await sample(win, "composer-inside");
   await clickSelector(win, ".task-board h2");
@@ -1191,8 +1480,8 @@ async function main() {
   );
   check(
     "composer-outside",
-    composing.composer === "next-30-days" &&
-      afterInsidePress.composer === "next-30-days" &&
+    composing.composer === "today" &&
+      afterInsidePress.composer === "today" &&
       afterOutsidePress.composer === null &&
       commandsAfterDismiss === beforeColumnAdd + 1,
     `composing ${JSON.stringify(composing.composer)}; ` +
@@ -1201,68 +1490,7 @@ async function main() {
       `commands ${commandsAfterDismiss - beforeColumnAdd}`,
   );
 
-  // ── The standard sheet scrolls the board under a drag at its edge ──────────
-  step("drag-scroll");
-  win.setContentSize(WIDTHS[0].width, WIDTHS[0].height);
-  await settleFrames(win);
-  await sleep(180);
-  const beforeScroll = await win.webContents.executeJavaScript(
-    "window.taskBoardCommands.length",
-  );
-  const scrollViewport = await win.webContents.executeJavaScript(
-    `(() => {
-       const el = document.querySelector(".task-board__viewport");
-       if (!el) return null;
-       const r = el.getBoundingClientRect();
-       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, scrollLeft: el.scrollLeft };
-     })()`,
-  );
-  if (!scrollViewport) throw new Error("the board has no scroll viewport");
-  // Start at the left edge, where Done and Today are visible. A card from one
-  // of those columns can then be carried to the right edge, and only the
-  // auto-scroll loop can move the board toward the off-screen backlog.
-  await win.webContents.executeJavaScript(
-    `document.querySelector(".task-board__viewport").scrollLeft = 0`,
-  );
-  await settleFrames(win);
-  const scrollSource = await beginDrag(win, "t-tax");
-  const startScroll = await win.webContents.executeJavaScript(
-    `document.querySelector(".task-board__viewport").scrollLeft`,
-  );
-  await moveDrag(win, scrollSource, {
-    x: scrollViewport.right - 8,
-    y: scrollViewport.top + 120,
-  });
-  // The hand now holds still at the edge: only the auto-scroll loop can move
-  // the board, which is exactly the claim.
-  await sleep(420);
-  const scrolled = await win.webContents.executeJavaScript(
-    `(() => {
-       const el = document.querySelector(".task-board__viewport");
-       return el ? { scrollLeft: el.scrollLeft, scroll: el.scrollWidth, client: el.clientWidth } : null;
-     })()`,
-  );
-  await pressKey(win, "Escape");
-  await waitFor(
-    win,
-    `document.querySelector('[data-task-id="t-tax"]')?.classList.contains("is-dragging") !== true`,
-    "Escape to end the auto-scroll drag",
-  );
-  mouse(win, "mouseUp", scrollViewport.right - 8, scrollViewport.top + 120);
-  await sleep(160);
-  const scrollCommands = (
-    await win.webContents.executeJavaScript("window.taskBoardCommands")
-  ).slice(beforeScroll);
-  check(
-    "drag-scroll",
-    (scrolled?.scrollLeft ?? 0) > startScroll + 20 &&
-      (scrolled?.scroll ?? 0) > (scrolled?.client ?? 0) &&
-      scrollCommands.length === 0,
-    `board ${JSON.stringify(scrolled)} from ${startScroll}; ` +
-      `commands ${JSON.stringify(scrollCommands)}`,
-  );
-
-  // ── Width: the columns grow with the page, then stop at the board's ceiling ─
+  // ── Width: the page expands, the columns grow, then stop at the ceiling ────
   step("widths");
   await loadPage(win);
   const boards = [];
@@ -1270,74 +1498,122 @@ async function main() {
     win.setContentSize(entry.width, entry.height);
     await settleFrames(win);
     await sleep(180);
-    boards.push({ name: entry.name, width: entry.width, board: await sample(win, entry.name) });
+    const triage = await sample(win, entry.name);
+    await clickSelector(win, '[data-testid="task-view-ledger"]');
+    await waitFor(
+      win,
+      `document.querySelector('[data-testid="task-ledger-view"]') !== null`,
+      `the ledger view at ${entry.name}`,
+    );
+    await settleFrames(win);
+    await sleep(140);
+    const ledger = await sample(win, `${entry.name}-ledger`);
+    await clickSelector(win, '[data-testid="task-view-triage"]');
+    await waitFor(
+      win,
+      `document.querySelector('.task-board')?.dataset.view === "triage"`,
+      `the triage view again at ${entry.name}`,
+    );
+    boards.push({ name: entry.name, width: entry.width, triage, ledger });
   }
 
-  const standardBoard = boards.find((entry) => entry.name === "standard-sheet").board;
-  const expandedBoard = boards.find((entry) => entry.name === "expanded-sheet").board;
-  const wideBoard = boards.find((entry) => entry.name === "wide-sheet").board;
-  const cappedBoard = boards.find((entry) => entry.name === "capped-sheet").board;
+  const standardBoard = boards.find((entry) => entry.name === "standard-sheet");
+  const expandedBoard = boards.find((entry) => entry.name === "expanded-sheet");
+  const wideBoard = boards.find((entry) => entry.name === "wide-sheet");
+  const cappedBoard = boards.find((entry) => entry.name === "capped-sheet");
   const columnWidths = (board) => board.columns.map((column) => column.width);
   const spread = (widths) => Math.max(...widths) - Math.min(...widths);
 
   check(
     "width-growth",
-    expandedBoard.page.width > standardBoard.page.width + 200 &&
-      expandedBoard.columns[0].width > standardBoard.columns[0].width + 5 &&
-      spread(columnWidths(standardBoard)) <= 1 &&
-      spread(columnWidths(expandedBoard)) <= 1,
-    `page ${standardBoard.page.width}→${expandedBoard.page.width}px; ` +
-      `columns ${JSON.stringify(columnWidths(standardBoard))}→` +
-      `${JSON.stringify(columnWidths(expandedBoard))}`,
+    expandedBoard.triage.page.width > standardBoard.triage.page.width + 200 &&
+      spread(columnWidths(standardBoard.triage)) <= 1 &&
+      spread(columnWidths(expandedBoard.triage)) <= 1 &&
+      spread(columnWidths(wideBoard.triage)) <= 1 &&
+      columnWidths(expandedBoard.triage)[0] >= 120 &&
+      columnWidths(wideBoard.triage)[0] > columnWidths(expandedBoard.triage)[0] + 40,
+    `page ${standardBoard.triage.page.width}→${expandedBoard.triage.page.width}→${wideBoard.triage.page.width}px; ` +
+      `active columns ${JSON.stringify(columnWidths(standardBoard.triage))}→` +
+      `${JSON.stringify(columnWidths(expandedBoard.triage))}→` +
+      `${JSON.stringify(columnWidths(wideBoard.triage))}`,
   );
 
   check(
     "width-cap",
-    cappedBoard.page.width > wideBoard.page.width + 200 &&
-      Math.abs(cappedBoard.grid.width - wideBoard.grid.width) <= 1 &&
-      spread(columnWidths(wideBoard)) <= 1 &&
-      spread(columnWidths(cappedBoard)) <= 1 &&
-      cappedBoard.columns.every((column) => column.width <= 361),
-    `page ${wideBoard.page.width}→${cappedBoard.page.width}px but board ` +
-      `${wideBoard.grid.width}→${cappedBoard.grid.width}px; ` +
-      `columns ${JSON.stringify(columnWidths(wideBoard))}→` +
-      `${JSON.stringify(columnWidths(cappedBoard))}`,
+    cappedBoard.triage.page.width > wideBoard.triage.page.width + 200 &&
+      cappedBoard.triage.board.width <= 1441 &&
+      Math.abs(cappedBoard.triage.board.width - wideBoard.triage.board.width) <= 1 &&
+      Math.abs(columnWidths(cappedBoard.triage)[0] - columnWidths(wideBoard.triage)[0]) <= 1 &&
+      cappedBoard.ledger.ledger?.rootRect?.width <= 1441,
+    `page ${wideBoard.triage.page.width}→${cappedBoard.triage.page.width}px but board ` +
+      `${wideBoard.triage.board.width}→${cappedBoard.triage.board.width}px; ` +
+      `active columns ${JSON.stringify(columnWidths(wideBoard.triage))}→` +
+      `${JSON.stringify(columnWidths(cappedBoard.triage))}; ` +
+      `ledger width ${cappedBoard.ledger.ledger?.rootRect?.width}`,
   );
 
-  // The page itself never scrolls sideways; the board's own viewport carries
-  // the overflow at the standard sheet, and is still once the sheet is wide
-  // enough for all six readable columns.
+  // The Supply rail stacks under the active columns on a narrow sheet and sits
+  // beside them once the sheet is wide enough.
+  const stacked = standardBoard.triage;
+  const beside = expandedBoard.triage;
+  check(
+    "triage-reflow",
+    Boolean(stacked.activeGrid && stacked.supply) &&
+      stacked.supply.top >= stacked.activeGrid.bottom - 1 &&
+      Math.abs(stacked.supply.left - stacked.activeGrid.left) <= 2 &&
+      Boolean(beside.activeGrid && beside.supply) &&
+      beside.supply.left >= beside.activeGrid.right - 1 &&
+      Math.abs(beside.supply.top - beside.activeGrid.top) <= 2 &&
+      beside.supply.width < beside.activeGrid.width,
+    `standard active ${JSON.stringify(stacked.activeGrid)} supply ${JSON.stringify(stacked.supply)}; ` +
+      `expanded active ${JSON.stringify(beside.activeGrid)} supply ${JSON.stringify(beside.supply)}`,
+  );
+
+  // Nothing paints past the sheet at any width, in either view.
   const spills = boards.flatMap((entry) => {
-    const scroller = entry.board.scrollport;
+    const scroller = entry.triage.scrollport;
     return scroller && scroller.scroll > scroller.client + 1
       ? [{ name: entry.name, scroll: scroller.scroll, client: scroller.client }]
       : [];
   });
-  const standardViewport = standardBoard.viewport;
-  const expandedViewport = expandedBoard.viewport;
   check(
     "no-overflow",
     spills.length === 0 &&
       boards.every((entry) => {
-        const viewport = entry.board.viewport;
+        const t = entry.triage;
+        const l = entry.ledger;
+        const ledger = l.ledger;
         return (
-          viewport &&
-          entry.board.board.width <= entry.board.page.width + 1 &&
-          viewport.width <= entry.board.page.width + 1 &&
-          viewport.scroll >= viewport.client
+          Boolean(t.viewport && t.scrollport && t.board && t.page) &&
+          t.board.width <= t.page.width + 1 &&
+          t.viewport.width <= t.page.width + 1 &&
+          t.viewport.scroll <= t.viewport.client + 1 &&
+          t.supply &&
+          t.supply.right <= t.page.right + 1 &&
+          l.scrollport &&
+          l.scrollport.scroll <= l.scrollport.client + 1 &&
+          Boolean(ledger?.rootRect && ledger.lanesRect && ledger.inspectorRect) &&
+          ledger.rootRect.width <= l.page.width + 1 &&
+          ledger.lanesRect.right <= l.page.right + 1 &&
+          ledger.inspectorRect.right <= l.page.right + 1
         );
-      }) &&
-      Boolean(standardViewport) &&
-      (standardViewport?.scroll ?? 0) > (standardViewport?.client ?? 0) + 20 &&
-      (standardViewport?.overflowX === "auto" || standardViewport?.overflowX === "scroll") &&
-      Boolean(expandedViewport) &&
-      (expandedViewport?.scroll ?? 0) <= (expandedViewport?.client ?? 0) + 1,
+      }),
     `page spills: ${JSON.stringify(spills)}; ` +
-      `standard board ${JSON.stringify(standardViewport)}; ` +
-      `expanded board ${JSON.stringify(expandedViewport)}`,
+      `boards ${JSON.stringify(
+        boards.map((entry) => ({
+          name: entry.name,
+          page: entry.triage.page?.width,
+          board: entry.triage.board?.width,
+          viewport: entry.triage.viewport,
+          supplyRight: entry.triage.supply?.right,
+          ledgerRoot: entry.ledger.ledger?.rootRect?.width,
+          ledgerLanesRight: entry.ledger.ledger?.lanesRect?.right,
+          ledgerInspectorRight: entry.ledger.ledger?.inspectorRect?.right,
+        })),
+      )}`,
   );
 
-  // ── Artifact: the board as the operator sees it, and its menu ──────────────
+  // ── Artifact: the board as the operator sees it, in both views ─────────────
   step("artifact");
   await loadPage(win);
   fs.mkdirSync(artifactsDir, { recursive: true });
@@ -1388,6 +1664,31 @@ async function main() {
     console.log(`[task-board-editor.png skipped] ${error}`);
   }
 
+  // The Horizon Ledger with its Selected Task inspector.
+  await clickSelector(win, '[data-testid="task-view-ledger"]');
+  await waitFor(
+    win,
+    `document.querySelector('[data-testid="task-ledger-view"]') !== null`,
+    "the ledger view for the screenshot",
+  );
+  await clickSelector(
+    win,
+    '[data-testid="task-ledger-row"][data-task-id="t-ship"] .task-lane__select',
+  );
+  await waitFor(
+    win,
+    `document.querySelector(".task-ledger__inspector-title")?.textContent.trim() === "Ship the redesigned Act board"`,
+    "the ledger inspector for the screenshot",
+  );
+  await settleFrames(win);
+  await sleep(150);
+  try {
+    const image = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(artifactsDir, "task-board-ledger.png"), image.toPNG());
+  } catch (error) {
+    console.log(`[task-board-ledger.png skipped] ${error}`);
+  }
+
   // The same board in the day palette: the columns are wells on the page and the
   // cards step up, in both halves of the Dark Ladder.
   step("artifact-light");
@@ -1416,28 +1717,44 @@ async function main() {
     pass: errors.length === 0,
     failures: errors,
     what:
-      "the Act page's task board: header before board, six titled and counted columns through " +
-      "In-progress and Next 30 days, card titles at the column heading's own size, the agent-added " +
-      "mark on exactly the card an agent created, a raised Send-to-agent control that asks first, " +
-      "explains the new session and hands the card's context to it, then creates the chat and hands " +
-      "it the task id with a move_task-to-done gate, a column composer that closes on an outside " +
-      "press, cards that can be dragged across columns or reordered in place, columns that widen " +
-      "with the sheet up to the board's own ceiling, and a page without the Strategy badge or " +
-      "Execution brief",
+      "the Act page's task board after the v0.5.0 redesign: header before board, a Triage Split of " +
+      "three active columns (In-progress, Today, This week) beside a tabbed Supply rail " +
+      "(Backlog, 30d, Done, Recurring) that stacks under the columns on a narrow sheet, a Horizon " +
+      "Ledger toggle with six horizon lanes and a persistent Selected Task inspector whose Send to " +
+      "agent control is the raised key, card titles at the column heading's own size, the " +
+      "agent-added mark on exactly the card an agent created, a compact Send-to-agent control on " +
+      "every card foot that asks first and hands the card's context to one new chat, a column " +
+      "composer that closes on an outside press, cards dragged across the split or reordered in " +
+      "place, and a board that widens with the sheet up to its own 90rem ceiling",
     skin,
     checks: {
       scenarios,
       widths: boards.map((entry) => ({
         name: entry.name,
         width: entry.width,
-        pageWidth: entry.board.page.width,
-        boardWidth: entry.board.board.width,
-        gridWidth: entry.board.grid.width,
-        tracks: entry.board.tracks,
-        columns: entry.board.columns,
-        total: entry.board.total,
-        scrollport: entry.board.scrollport,
-        viewport: entry.board.viewport,
+        triage: {
+          pageWidth: entry.triage.page.width,
+          page: entry.triage.page,
+          boardWidth: entry.triage.board.width,
+          activeGridWidth: entry.triage.activeGrid?.width ?? null,
+          activeGrid: entry.triage.activeGrid,
+          activeColumns: entry.triage.columns,
+          supply: entry.triage.supply,
+          tracks: entry.triage.gridTracks,
+          total: entry.triage.total,
+          scrollport: entry.triage.scrollport,
+          viewport: entry.triage.viewport,
+        },
+        ledger: {
+          pageWidth: entry.ledger.page.width,
+          boardWidth: entry.ledger.board.width,
+          rootWidth: entry.ledger.ledger?.rootRect?.width ?? null,
+          lanesWidth: entry.ledger.ledger?.lanesRect?.width ?? null,
+          inspectorWidth: entry.ledger.ledger?.inspectorRect?.width ?? null,
+          laneCount: entry.ledger.ledger?.laneCount ?? 0,
+          rows: entry.ledger.ledger?.rows ?? 0,
+          scrollport: entry.ledger.scrollport,
+        },
       })),
       dom: {
         pageChildren: standard.pageChildren,
@@ -1445,6 +1762,7 @@ async function main() {
         cardCount: standard.cards.length,
         cardRadii: standard.cards.map((card) => card.radius),
         columnRadii: standard.columns.map((column) => column.radius),
+        supplyRadius: standard.supplyColumn?.radius ?? null,
         chips: standard.cards.map((card) => ({ id: card.id, chips: card.chips })),
         // The two sizes the operator compared, as rendered pixels.
         cardTitlePx,
@@ -1459,6 +1777,18 @@ async function main() {
           title: card.title,
           control: card.sendAgent,
         })),
+        triage: {
+          columns: standard.columns,
+          supplyTabs: standard.supplyTabs,
+          supplyColumn: standard.supplyColumn,
+          viewToggle: standard.viewToggle,
+          total: standard.total,
+        },
+        ledger: {
+          default: ledgerDefault.ledger,
+          expanded: ledgerExpanded.ledger,
+          selected: ledgerSelected.ledger,
+        },
         // What the one send-to-agent press created and told the dock.
         // What the confirmation asked, when it was up.
         dialog: confirming.dialog,
@@ -1502,8 +1832,9 @@ async function main() {
 
   for (const entry of boards) {
     console.log(
-      `${entry.name.padEnd(15)} ${entry.width}px window: page ${entry.board.page.width}px, ` +
-        `columns ${JSON.stringify(columnWidths(entry.board))}, grid ${entry.board.grid.width}px`,
+      `${entry.name.padEnd(15)} ${entry.width}px window: page ${entry.triage.page.width}px, ` +
+        `active columns ${JSON.stringify(columnWidths(entry.triage))}, board ${entry.triage.board.width}px, ` +
+        `ledger ${entry.ledger.ledger?.rootRect?.width}px`,
     );
   }
   for (const scenario of scenarios) {
