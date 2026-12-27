@@ -9,6 +9,15 @@ import { useLiveData } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
 
 const EMPTY_STATE: ExternalCalendarState = { calendars: [], events: [] };
+const BAD_STATE = "Calendar bridge returned an unexpected state";
+
+/** A result the hook can trust: both lists present, or nothing is applied. */
+function normalizeState(value: unknown): ExternalCalendarState | null {
+  if (!value || typeof value !== "object") return null;
+  const next = value as Partial<ExternalCalendarState>;
+  if (!Array.isArray(next.calendars) || !Array.isArray(next.events)) return null;
+  return { calendars: next.calendars, events: next.events };
+}
 
 export function useExternalCalendars() {
   const { reloadGeneration } = useVault();
@@ -27,11 +36,17 @@ export function useExternalCalendars() {
         return;
       }
       const res = await bridge.calendarList();
-      if (res.ok) {
-        setState(res.value);
-        setError(null);
-      } else {
+      if (!res.ok) {
         setError(res.error);
+      } else {
+        const next = normalizeState(res.value);
+        if (next) {
+          setState(next);
+          setError(null);
+        } else {
+          setState(EMPTY_STATE);
+          setError(BAD_STATE);
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load calendars");
@@ -50,8 +65,13 @@ export function useExternalCalendars() {
     try {
       const res = await api().calendarAdd(input);
       if (res.ok) {
-        setState(res.value);
-        return { ok: true as const };
+        const next = normalizeState(res.value);
+        if (next) {
+          setState(next);
+          return { ok: true as const };
+        }
+        setError(BAD_STATE);
+        return { ok: false as const, error: BAD_STATE };
       }
       setError(res.error);
       return { ok: false as const, error: res.error };
@@ -70,8 +90,13 @@ export function useExternalCalendars() {
       try {
         const res = await api().calendarUpdate(id, patch);
         if (res.ok) {
-          setState(res.value);
-          return { ok: true as const };
+          const next = normalizeState(res.value);
+          if (next) {
+            setState(next);
+            return { ok: true as const };
+          }
+          setError(BAD_STATE);
+          return { ok: false as const, error: BAD_STATE };
         }
         setError(res.error);
         return { ok: false as const, error: res.error };
@@ -89,8 +114,13 @@ export function useExternalCalendars() {
     try {
       const res = await api().calendarRemove(id);
       if (res.ok) {
-        setState(res.value);
-        return { ok: true as const };
+        const next = normalizeState(res.value);
+        if (next) {
+          setState(next);
+          return { ok: true as const };
+        }
+        setError(BAD_STATE);
+        return { ok: false as const, error: BAD_STATE };
       }
       setError(res.error);
       return { ok: false as const, error: res.error };
@@ -107,8 +137,13 @@ export function useExternalCalendars() {
     try {
       const res = await api().calendarSync(id);
       if (res.ok) {
-        setState(res.value);
-        return { ok: true as const };
+        const next = normalizeState(res.value);
+        if (next) {
+          setState(next);
+          return { ok: true as const };
+        }
+        setError(BAD_STATE);
+        return { ok: false as const, error: BAD_STATE };
       }
       setError(res.error);
       return { ok: false as const, error: res.error };
