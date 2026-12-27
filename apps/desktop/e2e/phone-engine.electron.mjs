@@ -1576,6 +1576,103 @@ async function doorV2Leg(mod) {
       await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders })
     ).json();
 
+    // 6 — A locked/archived area is invisible to the phone: its tasks and
+    // Notebox items drop out of Today/Studio/Notebox, and completing, handing
+    // over or patching one answers 404.
+    await must("unlock career", mod.unlockDomain(root, "career"));
+    const careerProject = await must(
+      "career project",
+      mod.projectCreate(root, { title: "Career plan", domainSlug: "career" }),
+    );
+    const careerTaskRes = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        title: "Draft career plan",
+        column: "today",
+        domainSlug: "career",
+      }),
+    });
+    const careerTask = await careerTaskRes.json();
+    const careerProjectTaskRes = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        title: "Update CV for career plan",
+        column: "today",
+        projectId: careerProject.id,
+      }),
+    });
+    const careerProjectTask = await careerProjectTaskRes.json();
+    const careerNoteboxRes = await fetch(`${door.url}/api/phone/notebox`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        body: "Career note that must not surface after the area is archived",
+        domainSlug: "career",
+      }),
+    });
+    const careerNotebox = await careerNoteboxRes.json();
+    await must("archive career", mod.archiveDomain(root, "career"));
+
+    const todayLocked = await (
+      await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders })
+    ).json();
+    const studioLocked = await (
+      await fetch(`${door.url}/api/phone/studio`, { headers: bearerHeaders })
+    ).json();
+    const noteboxLocked = await (
+      await fetch(`${door.url}/api/phone/notebox`, { headers: bearerHeaders })
+    ).json();
+    const completeLocked = await fetch(
+      `${door.url}/api/phone/tasks/${encodeURIComponent(careerTask.taskId)}/complete`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    const handoverLocked = await fetch(
+      `${door.url}/api/phone/tasks/${encodeURIComponent(careerProjectTask.taskId)}/handover`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSend: false }),
+      },
+    );
+    const patchLocked = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(careerNotebox.item?.id)}`,
+      {
+        method: "PATCH",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "done" }),
+      },
+    );
+    const mapAfterLocked = await must("map after locked", mod.loadMapState(root));
+    const hiddenTaskIds = [careerTask.taskId, careerProjectTask.taskId];
+    check(
+      "v2 locked-area tasks and Notebox items are fenced from the phone",
+      careerTaskRes.status === 201 &&
+        careerProjectTaskRes.status === 201 &&
+        careerNoteboxRes.status === 201 &&
+        careerTask.taskId &&
+        careerProjectTask.taskId &&
+        careerNotebox.item?.id &&
+        [...todayLocked.todayTasks, ...todayLocked.thisWeekTasks].every(
+          (t) => !hiddenTaskIds.includes(t.id),
+        ) &&
+        studioLocked.tasks.every((t) => !hiddenTaskIds.includes(t.id)) &&
+        noteboxLocked.items.every((row) => row.id !== careerNotebox.item?.id) &&
+        completeLocked.status === 404 &&
+        handoverLocked.status === 404 &&
+        patchLocked.status === 404 &&
+        mapAfterLocked.tasks.find((t) => t.id === careerTask.taskId)?.column === "today",
+      `created ${careerTaskRes.status}/${careerProjectTaskRes.status}/${careerNoteboxRes.status} / complete ${completeLocked.status} / handover ${handoverLocked.status} / patch ${patchLocked.status}`,
+    );
+
     await door.revokeDevice(pairBody.deviceId);
     const afterRevoke = await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders });
 

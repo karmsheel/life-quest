@@ -165,6 +165,10 @@ just needs the studio to be reachable each time.
 - **The phone may see the live work.** Pending decisions, open goals, open
   projects, and open tasks. It may answer a pending decision. It may not open the
   ledger, a document editor, or Blueprints.
+- **A locked or archived area is invisible to the phone.** Its goals, projects,
+  tasks and Notebox captures are left out of the phone's lists, and a task filed
+  to that area — or pointing at its project or goal — cannot be completed or
+  handed to the companion from the phone.
 - **It answers only what it can show you.** A decision's body arrives in full, and
   **Read the full decision** opens it before **Approve** becomes available. A body
   longer than 4,000 characters is not sent at all: the phone says to answer that

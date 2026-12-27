@@ -30,7 +30,12 @@ import {
   DOCTRINE_ORDER,
   type DocumentKind,
 } from "./types.ts";
-import { openVaultCache, resetVaultCache } from "./vault-cache.ts";
+import {
+  getCacheMeta,
+  openVaultCache,
+  resetVaultCache,
+  setCacheMeta,
+} from "./vault-cache.ts";
 
 export * from "./search-types.ts";
 
@@ -124,14 +129,18 @@ export async function buildSearchIndex(rootPath: string): Promise<SearchEntry[]>
 
   if (library.ok) {
     for (const note of library.value.records) {
+      // `libraryList` keeps a note visible while ANY of its areas is live; the
+      // palette's label and area count must describe only those live areas, or
+      // a note shared with a live area would name the locked one beside it.
+      const liveNoteSlugs = note.domainSlugs.filter((slug) => liveSlugs.has(slug));
       entries.push(
         entry({
           kind: "note",
           id: note.id,
           title: note.title,
-          area: areaOf(note.domainSlugs[0]),
+          area: areaOf(liveNoteSlugs[0]),
           route: `/documents?note=${encodeURIComponent(note.id)}`,
-          detail: note.domainSlugs.length > 1 ? `${note.domainSlugs.length} areas` : null,
+          detail: liveNoteSlugs.length > 1 ? `${liveNoteSlugs.length} areas` : null,
         }),
       );
     }
@@ -510,12 +519,20 @@ function querySearchIndex(
 /**
  * Search the vault through the derived `search_entries` / `search_fts` tables.
  *
- * The first call (or `refresh: true`, or after `invalidateVaultCacheSearch`)
- * rebuilds the index from the vault files in one transaction; later calls query
- * SQLite directly with the same substring/AND ranking semantics as
- * `searchEntries`. Any cache failure falls back to a fresh in-memory build, so
- * search never fails because the cache is missing or corrupt.
+ * The first call (or `refresh: true`, or after `invalidateVaultCacheSearch`,
+ * or when the live-area set changed) rebuilds the index from the vault files
+ * in one transaction; later calls query SQLite directly with the same
+ * substring/AND ranking semantics as `searchEntries`. Any cache failure falls
+ * back to a fresh in-memory build, so search never fails because the cache is
+ * missing or corrupt.
+ *
+ * The live-area stamp is what keeps a lock or archive honest on disk: the
+ * palette's cache is the one derived read whose rows depend on which areas may
+ * be shown, so a lock made outside the app must not leave its rows answering
+ * queries until some unrelated write marks the index dirty.
  */
+const SEARCH_LIVE_AREAS_META_KEY = "search_live_areas";
+
 export async function searchVaultCached(
   rootPath: string,
   query: string,
@@ -543,16 +560,28 @@ export async function searchVaultCached(
     } catch {
       populated = false;
     }
-    if (options?.refresh || !populated) {
+    // `liveAreaSlugs` re-stats every `domain.json` (cached for 2s), so a lock
+    // written by sync or another checkout is seen on the next query.
+    let liveStamp = "";
+    try {
+      liveStamp = [...(await liveAreaSlugs(rootPath))].sort().join("\n");
+    } catch {
+      liveStamp = "";
+    }
+    const liveChanged = getCacheMeta(db, SEARCH_LIVE_AREAS_META_KEY) !== liveStamp;
+    if (options?.refresh || !populated || liveChanged) {
       let entries: SearchEntry[] = [];
       try {
         entries = await buildSearchIndex(rootPath);
       } catch {
         entries = [];
       }
-      if (entries.length === 0) return [];
+      // Replace even when the build found nothing: returning early would leave
+      // the previous rows (possibly a now-locked area's) answering later
+      // queries from the cache.
       try {
         replaceSearchIndex(db, entries);
+        setCacheMeta(db, SEARCH_LIVE_AREAS_META_KEY, liveStamp);
       } catch {
         await resetVaultCache(rootPath);
         return searchEntries(entries, query, limit);
