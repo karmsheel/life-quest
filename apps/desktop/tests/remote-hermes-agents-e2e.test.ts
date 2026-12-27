@@ -16,6 +16,7 @@ import {
   registerScopedConnectedAgent,
   unlockDomain,
 } from "@lifequest/vault-core";
+import { asAgentChoice } from "../electron/harness/types.ts";
 import {
   loadHermesDesktopConnections,
   parseGatewayConnectionsJson,
@@ -111,6 +112,9 @@ function acceptWs(
   };
 
   let buf = Buffer.alloc(0);
+  socket.on("error", () => {
+    /* ignore teardown ECONNRESET on Windows */
+  });
   socket.on("data", (chunk: Buffer) => {
     buf = Buffer.concat([buf, chunk]);
     while (buf.length >= 2) {
@@ -215,6 +219,26 @@ async function startHermesGatewayTwin(opts: {
       return;
     }
     if (req.method === "GET" && parsed.pathname === "/api/sessions") {
+      // Mirror Hermes' native FastAPI validation (`le=100`): a request with
+      // `limit > 100` returns 422 rather than silently succeeding.
+      const limitParam = parsed.searchParams.get("limit");
+      if (limitParam !== null) {
+        const limit = Number(limitParam);
+        if (!Number.isInteger(limit) || limit < 0 || limit > 100) {
+          reply(422, {
+            detail: [
+              {
+                type: "less_than_equal",
+                loc: ["query", "limit"],
+                msg: "Input should be less than or equal to 100",
+                input: limitParam,
+                ctx: { le: 100 },
+              },
+            ],
+          });
+          return;
+        }
+      }
       reply(200, {
         sessions: [...sessions.values()].map((s) => ({
           id: s.id,
@@ -363,7 +387,7 @@ async function startHermesGatewayTwin(opts: {
  * AND creates real bidirectional TCP relays for `-L` and `-R 127.0.0.1:0:...`.
  */
 function writeFakeSshBinary(dir: string, remoteGatewayPort: number): string {
-  const scriptPath = path.join(dir, "fake-ssh");
+  const scriptPath = path.join(dir, "fake-ssh.cjs");
   const script = `#!/usr/bin/env node
 const net = require("node:net");
 const readline = require("node:readline");
@@ -720,6 +744,21 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
         "A profile scan must never open a reverse tunnel into the Invite MCP door (-R)",
       );
 
+      // Regression: the IPC choice gate (`asAgentChoice`) must pass remote
+      // Hermes refs through instead of silently collapsing them to `"pi"`,
+      // while still rejecting malformed/traversal refs.
+      assert.equal(
+        asAgentChoice("hermes:remote:homelab:coder"),
+        "hermes:remote:homelab:coder",
+      );
+      assert.equal(asAgentChoice("hermes:coder"), "hermes:coder");
+      assert.equal(asAgentChoice("hermes"), "hermes");
+      assert.equal(asAgentChoice("pi"), "pi");
+      assert.equal(asAgentChoice("hermes:remote:local:coder"), "pi");
+      assert.equal(asAgentChoice("hermes:remote:homelab:../etc"), "pi");
+      assert.equal(asAgentChoice("hermes:../evil"), "pi");
+      assert.equal(asAgentChoice("hermes:"), "pi");
+
       // 4. Ensure SSH profile & verify automatic reverse tunnel was allocated.
       const sshReady = await remoteEnsureProfile(hermesHome, "homelab", "coder");
       assert.equal(sshReady.connectionKind, "ssh");
@@ -926,7 +965,11 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       else process.env.LIFEQUEST_SSH_BIN = prevSshBin;
       if (prevSshLog === undefined) delete process.env.LQ_FAKE_SSH_LOG;
       else process.env.LQ_FAKE_SSH_LOG = prevSshLog;
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      try {
+        fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        /* best effort cleanup on Windows */
+      }
     }
   });
 

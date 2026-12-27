@@ -4,6 +4,7 @@
 // defined by what Hermes could say, and a built-in companion has a different
 // vocabulary. Everything the renderer reads is here so that adding a harness
 // does not mean teaching the renderer a second dialect.
+import { isSafeHermesProfileRef } from "../../shared/hermes-profile-ref.ts";
 import type {
   ChatStreamEvent,
   CompanionInstructionsInput,
@@ -43,6 +44,22 @@ export function profileOfChoice(id: AgentChoiceId): string | null {
 /** The choice that names one Hermes profile. */
 export function choiceOfProfile(profile: string): AgentChoiceId {
   return `hermes:${profile}`;
+}
+
+/**
+ * Narrow an untrusted agent choice (e.g. from IPC) into a valid `AgentChoiceId`.
+ *
+ * Accepts `"hermes"`, `"hermes:<localProfile>"`, and
+ * `"hermes:remote:<connectionId>:<profile>"`. Any malformed, empty, or unsafe
+ * value falls back to `"pi"`.
+ */
+export function asAgentChoice(id: unknown): AgentChoiceId {
+  if (id === "hermes") return "hermes";
+  if (typeof id === "string" && id.startsWith("hermes:")) {
+    const profile = id.slice("hermes:".length).trim();
+    if (isSafeHermesProfileRef(profile)) return `hermes:${profile}`;
+  }
+  return "pi";
 }
 
 /** A companion that is up and can take a turn. */
