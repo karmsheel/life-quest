@@ -22,6 +22,10 @@
  *  6. The build writes: a cache file, a recreated document or a touched note
  *     would make "a search writes nothing" false.
  *  7. An empty query matches everything instead of nothing.
+ *  8. A note shared with a live area names the locked area it is also tagged
+ *     with, or counts it in the detail line.
+ *  9. The cached palette index keeps serving a locked area's rows after the
+ *     area is locked on disk, or after a rebuild that indexes nothing.
  *
  * The artifact is `e2e/artifacts/search-index.json`: the hits and the routes
  * the index returned, plus the before/after tree fingerprint. A run that skips
@@ -38,14 +42,17 @@ import {
   applyGoalsCommand,
   applyMapCommand,
   buildSearchIndex,
+  closeVaultCache,
   createDatabase,
   createIdealState,
   createPage,
   createVault,
   ensureReview,
+  invalidateAreaFence,
   libraryCreate,
   projectCreate,
   searchEntries,
+  searchVaultCached,
   unlockDomain,
   unsafeAdminDomainPaths,
   vaultPaths,
@@ -277,6 +284,14 @@ describe("vault search index", () => {
       // disk, then rebuild the index.
       const finance = await unlockDomain(root, "financial");
       assert.equal(finance.ok, true, finance.ok ? "" : finance.error);
+      // A note shared with a live area stays visible after the other area is
+      // locked, but the palette must not name the locked area it is also filed
+      // under: its label and area count describe the live side only.
+      const sharedNote = await libraryCreate(root, {
+        title: "Shared Atlas ledger",
+        domainSlugs: ["financial", "life"],
+      });
+      assert.equal(sharedNote.ok, true, sharedNote.ok ? "" : sharedNote.error);
       const lockedPage = await createPage(root, "financial", { title: "Locked page" });
       assert.equal(lockedPage.ok, true, lockedPage.ok ? "" : lockedPage.error);
       const lockedNote = await libraryCreate(root, {
@@ -316,14 +331,47 @@ describe("vault search index", () => {
       );
       assert.equal(lockedTask.ok, true, lockedTask.ok ? "" : lockedTask.error);
 
+      // The palette's cached path is warmed while Finance is live, so the lock
+      // below is a lock with a pre-existing search cache row for the area.
+      const liveCachedHit = await searchVaultCached(root, "locked page", {
+        refresh: true,
+      });
+      assert.ok(
+        liveCachedHit.some((hit) => hit.title === "Locked page"),
+        "the unlocked area's page was not in the cached index before the lock",
+      );
+
       const metaPath = unsafeAdminDomainPaths(root, "financial").json;
       const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as {
         unlockedAt: string | null;
       };
       meta.unlockedAt = null;
       fs.writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+      invalidateAreaFence(root);
 
       const afterLock = await buildSearchIndex(root);
+      const sharedAfterLock = searchEntries(afterLock, "shared atlas ledger");
+      assert.equal(
+        sharedAfterLock.length,
+        1,
+        "the note shared with the live area vanished from the palette",
+      );
+      assert.equal(
+        sharedAfterLock[0]?.area,
+        "Life",
+        `the shared note named the locked area: ${String(sharedAfterLock[0]?.area)}`,
+      );
+      assert.equal(
+        sharedAfterLock[0]?.detail,
+        null,
+        "the shared note counted the locked area in its detail",
+      );
+      const lockedCachedHit = await searchVaultCached(root, "locked page");
+      assert.deepEqual(
+        lockedCachedHit,
+        [],
+        "the cached index served a locked area's page without a refresh",
+      );
       const lockedHits = searchEntries(afterLock, "locked");
       assert.deepEqual(
         lockedHits.map((hit) => `${hit.kind}:${hit.title}`),
@@ -358,6 +406,9 @@ describe("vault search index", () => {
               entries: afterLock.length,
               kinds: [...new Set(afterLock.map((entry) => entry.kind))].sort(),
               lifeHits: lifeAfterLock.length,
+              shared: sharedAfterLock,
+              cachedHitBeforeLock: liveCachedHit.length,
+              cachedHitAfterLock: lockedCachedHit.length,
             },
           },
           null,
@@ -365,6 +416,79 @@ describe("vault search index", () => {
         )}\n`,
       );
     } finally {
+      closeVaultCache(root);
+      try {
+        fs.rmSync(root, { recursive: true, force: true });
+      } catch {
+        // Windows can hold a SQLite handle past the close; never mask a failure.
+      }
+    }
+  });
+
+  it("clears stale cached rows when a rebuild indexes nothing", async () => {
+    // The palette's cached path: a lock can leave zero indexable records (all
+    // areas locked, or every read failing). The rebuild must then replace the
+    // rows with none instead of returning early and letting the old locked-area
+    // rows answer the next query.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lq-search-cache-"));
+    const REPORT_EMPTY = path.join(desktopRoot, "e2e/artifacts/search-cache.json");
+    try {
+      const vault = await createVault(root, "Search Cache Rig");
+      assert.equal(vault.ok, true, vault.ok ? "" : vault.error);
+      const finance = await unlockDomain(root, "financial");
+      assert.equal(finance.ok, true, finance.ok ? "" : finance.error);
+      const page = await createPage(root, "financial", {
+        title: "Quarantine ledger",
+      });
+      assert.equal(page.ok, true, page.ok ? "" : page.error);
+
+      const primed = await searchVaultCached(root, "quarantine ledger", {
+        refresh: true,
+      });
+      assert.deepEqual(
+        primed.map((hit) => hit.title),
+        ["Quarantine ledger"],
+        "the unlocked area's page was not in the primed cache",
+      );
+
+      // Lock both areas on disk so the next build has nothing it may index.
+      for (const slug of ["financial", "life"]) {
+        const metaPath = unsafeAdminDomainPaths(root, slug).json;
+        const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as {
+          unlockedAt: string | null;
+        };
+        meta.unlockedAt = null;
+        fs.writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+      }
+      invalidateAreaFence(root);
+
+      const rebuiltEmpty = await searchVaultCached(root, "quarantine ledger", {
+        refresh: true,
+      });
+      assert.deepEqual(rebuiltEmpty, [], "an empty rebuild returned stale hits");
+      const afterEmpty = await searchVaultCached(root, "quarantine ledger");
+      assert.deepEqual(
+        afterEmpty,
+        [],
+        "the stale cache answered after an empty rebuild",
+      );
+
+      fs.mkdirSync(path.dirname(REPORT_EMPTY), { recursive: true });
+      fs.writeFileSync(
+        REPORT_EMPTY,
+        `${JSON.stringify(
+          {
+            pass: true,
+            primed: primed.map((hit) => `${hit.kind}:${hit.title}`),
+            rebuiltEmpty: rebuiltEmpty.length,
+            afterEmpty: afterEmpty.length,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } finally {
+      closeVaultCache(root);
       try {
         fs.rmSync(root, { recursive: true, force: true });
       } catch {
