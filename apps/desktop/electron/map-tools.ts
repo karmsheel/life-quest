@@ -83,6 +83,7 @@ import {
   noteDataChanged,
   toolChangeTopics,
   toolInvalidatesDecisionList,
+  toolResultFiledDecision,
 } from "./data-revision.ts";
 import { invalidateDecisionList } from "./decision-list-cache.ts";
 import { hermesChatWithTools } from "./hermes-proxy.ts";
@@ -194,12 +195,21 @@ export async function executeTool(
     args,
     actor,
     ...(grant ? { grant } : {}),
-    onExecutedWrite: async () => {
-      if (toolInvalidatesDecisionList(name)) {
+    onExecutedWrite: async (result) => {
+      const filedDecision = toolResultFiledDecision(result);
+      if (filedDecision || toolInvalidatesDecisionList(name)) {
         invalidateDecisionList();
       }
-      const topics = toolChangeTopics(name);
-      noteDataChanged(topics.length > 0 ? topics : ["all"]);
+      const baseTopics = toolChangeTopics(name);
+      const topics =
+        baseTopics.length === 0
+          ? (["all"] as const)
+          : filedDecision &&
+              !baseTopics.includes("decisions") &&
+              !baseTopics.includes("all")
+            ? [...baseTopics, "decisions" as const]
+            : baseTopics;
+      noteDataChanged(topics);
       await moveVaultBaseline();
     },
   });

@@ -55,6 +55,11 @@ type Sample = {
     chrome: Box | null;
   } | null;
   close: { box: Box; label: string | null; title: string | null } | null;
+  autoOpenToggle: {
+    box: Box;
+    checked: boolean;
+    caption: string | null;
+  } | null;
   title: string | null;
   subtitle: string | null;
   cardBox: Box | null;
@@ -70,6 +75,7 @@ type Sample = {
     markerTop: number | null;
   };
   resolveCalls: Array<{ id: string; resolution: string }>;
+  settingsPatches: Array<Record<string, unknown>>;
   focus: {
     tag: string;
     className: string;
@@ -88,6 +94,7 @@ type Report = {
     scroll?: boolean;
     openedClick?: boolean;
     insidePressHit?: string | null;
+    autoOpenClick?: boolean;
     approveId?: string | null;
     approveClick?: boolean;
     crossClick?: boolean;
@@ -157,6 +164,7 @@ describe("the decisions sheet over the app", () => {
       parked,
       opened,
       insidePress,
+      autoOpenToggled,
       approved,
       closedByCross,
       closedByEscape,
@@ -302,6 +310,18 @@ describe("the decisions sheet over the app", () => {
       "the press did not land on the panel",
     );
     assert.equal(insidePress.path, "/decisions", "a press inside the panel navigated away");
+
+    // 7b — the inline Auto-open switch in the sheet header toggles and persists.
+    assert.ok(opened.autoOpenToggle, "the Auto-open toggle is missing from the sheet header");
+    assert.equal(opened.autoOpenToggle.caption, "Auto-open");
+    assert.equal(opened.autoOpenToggle.checked, true);
+    assert.equal(report.steps.autoOpenClick, true, "the Auto-open toggle could not be clicked");
+    assert.equal(autoOpenToggled.autoOpenToggle?.checked, false, "clicking Auto-open did not flip it off");
+    assert.deepEqual(
+      autoOpenToggled.settingsPatches,
+      [{ decisionInbox: { autoOpen: false, autoClose: true } }],
+      "toggling Auto-open did not write the decisionInbox setting patch",
+    );
 
     // 8 — approving works from the surface, and the answered card leaves Pending.
     const approvedId = report.steps.approveId;

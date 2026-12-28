@@ -300,7 +300,7 @@ export interface PipelineCallInput {
   readonly args: unknown;
   readonly actor: VaultActor;
   readonly grant?: ConnectedGrant;
-  readonly onExecutedWrite: () => Promise<void>;
+  readonly onExecutedWrite: (result: unknown) => Promise<void>;
 }
 
 /**
@@ -387,7 +387,7 @@ export async function runToolPipeline(
     : await withVaultRead(root, run);
 
   if (mutates && executedHandler) {
-    await onExecutedWrite();
+    await onExecutedWrite(result);
   }
   return result;
 }
