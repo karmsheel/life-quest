@@ -14,6 +14,13 @@ export type CalendarParseMeta = {
 
 const MAX_OCCURRENCES_PER_EVENT = 400;
 
+/**
+ * Ceiling on events produced by one feed parse, across every VEVENT / item.
+ * A feed is untrusted input: without this a 4 MB ICS of daily RRULEs expands
+ * to millions of events and exhausts the main process.
+ */
+export const MAX_CALENDAR_EVENTS = 20_000;
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -307,6 +314,7 @@ export function parseIcsEvents(
       : [start.date];
 
     for (const occDate of dates) {
+      if (events.length >= MAX_CALENDAR_EVENTS) return;
       if (exdates.has(occDate)) continue;
       const endDate = spanDays > 0 ? addDaysIso(occDate, spanDays) : undefined;
       if ((endDate ?? occDate) < windowStart || occDate > windowEnd) continue;
@@ -334,6 +342,7 @@ export function parseIcsEvents(
   };
 
   for (const rawLine of lines) {
+    if (events.length >= MAX_CALENDAR_EVENTS) break;
     const line = rawLine.trim();
     if (!line) continue;
     const upper = line.toUpperCase();
@@ -375,6 +384,7 @@ export function parseGoogleCalendarEvents(
 
   const events: ExternalCalendarEvent[] = [];
   for (const raw of items) {
+    if (events.length >= MAX_CALENDAR_EVENTS) break;
     if (!raw || typeof raw !== "object") continue;
     const item = raw as Record<string, unknown>;
     if (item.status === "cancelled") continue;

@@ -24,5 +24,12 @@ projections layered onto the Life Map and Daily Schedule.
   MUST NOT move or overwrite them.
 - Disconnecting a calendar MUST remove its cached events from
   `.lifequest/calendar-cache.json` and clear its secret from OS secure storage.
+- A calendar bound to an area that is locked or archived MUST be hidden with its
+  cached events: reads, syncs, updates and disconnects act as if it did not
+  exist, and its events MUST NOT reach the Life Map or Daily Schedule; moving it
+  to the vault or to a live area is the only change allowed. A calendar bound to
+  the vault (`domainSlug` null) is never hidden by this rule.
+- Parsing one feed MUST be bounded: a single ICS or Google Calendar payload MUST
+  NOT expand to more than 20,000 events.
 - External calendar sync MUST be verifiable offline against a loopback digital
   twin without contacting a live Google or third-party calendar account.
