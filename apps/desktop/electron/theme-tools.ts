@@ -24,6 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   assertPhysicalContainment,
+  isVaultPathVisible,
 } from "@lifequest/vault-core";
 import {
   DEFAULT_BACKGROUND_IMAGE,
@@ -298,6 +299,12 @@ async function storeBackgroundPicture(
   try {
     contained = await assertPhysicalContainment(vaultRoot, resolved);
   } catch {
+    return malformed("source must be a picture inside the vault");
+  }
+  // A picture inside the vault is still not the companion's to copy out of a
+  // locked or archived area: the background lands in the app profile, where
+  // the area fence can no longer hide it.
+  if (!(await isVaultPathVisible(vaultRoot, contained))) {
     return malformed("source must be a picture inside the vault");
   }
   const { storeBackground } = await import("./theme-background.ts");

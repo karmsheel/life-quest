@@ -369,6 +369,7 @@ export {
   deleteAsset,
   getAsset,
   getAssetBoard,
+  isVaultPathVisible,
   linkAssetArea,
   listAssets,
   normalizeAssetUrl,
