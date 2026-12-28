@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { requireLiveArea } from "./area-fence.ts";
+import { liveAreaSlugs, requireLiveArea } from "./area-fence.ts";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { appendLog } from "./log.ts";
@@ -141,9 +141,23 @@ async function writeCacheFile(rootPath: string, data: CalendarCacheFile): Promis
   await atomicWriteFile(paths.calendarCacheJson, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-function buildState(file: CalendarsFile, cache: CalendarCacheFile): ExternalCalendarState {
+/**
+ * Whether a calendar bound to `domainSlug` is in view. A calendar filed to an
+ * area is hidden — config and cached events alike — once that area is locked or
+ * archived, or no longer exists; a vault-wide calendar (null) is always in view.
+ */
+function calendarInView(live: ReadonlySet<string>, domainSlug: string | null): boolean {
+  return domainSlug === null || live.has(domainSlug);
+}
+
+function buildState(
+  file: CalendarsFile,
+  cache: CalendarCacheFile,
+  live: ReadonlySet<string>,
+): ExternalCalendarState {
+  const calendars = file.calendars.filter((cal) => calendarInView(live, cal.domainSlug));
   const events: ExternalCalendarEvent[] = [];
-  for (const cal of file.calendars) {
+  for (const cal of calendars) {
     if (!cal.enabled) continue;
     const rawList = cache.byCalendar[cal.id];
     if (!Array.isArray(rawList)) continue;
@@ -152,18 +166,19 @@ function buildState(file: CalendarsFile, cache: CalendarCacheFile): ExternalCale
       if (normalized) events.push(normalized);
     }
   }
-  return { calendars: file.calendars, events };
+  return { calendars, events };
 }
 
 export async function loadCalendarState(
   rootPath: string,
 ): Promise<Result<ExternalCalendarState>> {
   try {
-    const [file, cache] = await Promise.all([
+    const [file, cache, live] = await Promise.all([
       readCalendarsFile(rootPath),
       readCacheFile(rootPath),
+      liveAreaSlugs(rootPath),
     ]);
-    return { ok: true, value: buildState(file, cache) };
+    return { ok: true, value: buildState(file, cache, live) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -243,6 +258,14 @@ export function updateCalendarConnection(
       const idx = file.calendars.findIndex((c) => c.id === id);
       if (idx < 0) return { ok: false, error: `Calendar not found: ${id}` };
       const cur = file.calendars[idx]!;
+      // A calendar in a locked or archived area is hidden. Only a patch that
+      // names its area (moving it to the vault or a live area) may touch it.
+      if (
+        patch.domainSlug === undefined &&
+        !calendarInView(await liveAreaSlugs(rootPath), cur.domainSlug)
+      ) {
+        return { ok: false, error: `Calendar not found: ${id}` };
+      }
       const next: ExternalCalendarConfig = { ...cur };
 
       if (patch.name !== undefined) {
@@ -282,6 +305,9 @@ export function removeCalendarConnection(
       const file = await readCalendarsFile(rootPath);
       const existing = file.calendars.find((c) => c.id === id);
       if (!existing) return { ok: false, error: `Calendar not found: ${id}` };
+      if (!calendarInView(await liveAreaSlugs(rootPath), existing.domainSlug)) {
+        return { ok: false, error: `Calendar not found: ${id}` };
+      }
       file.calendars = file.calendars.filter((c) => c.id !== id);
       await writeCalendarsFile(rootPath, file);
 
@@ -317,7 +343,11 @@ export function recordCalendarSyncResult(
       const idx = file.calendars.findIndex((c) => c.id === id);
       if (idx < 0) return { ok: false, error: `Calendar not found: ${id}` };
       const cache = await readCacheFile(rootPath);
+      const live = await liveAreaSlugs(rootPath);
       const cur = file.calendars[idx]!;
+      if (!calendarInView(live, cur.domainSlug)) {
+        return { ok: false, error: `Calendar not found: ${id}` };
+      }
 
       if (outcome.ok) {
         cache.byCalendar[id] = outcome.events;
@@ -335,7 +365,7 @@ export function recordCalendarSyncResult(
         };
       }
       await writeCalendarsFile(rootPath, file);
-      return { ok: true, value: buildState(file, cache) };
+      return { ok: true, value: buildState(file, cache, live) };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
