@@ -41,6 +41,11 @@
  */
 
 import type { ChatStreamEvent, TurnUsage } from "./companion-client.ts";
+import {
+  buildSecretWebSocketDial,
+  type AllowedDialUrl,
+  type AuthorizedWebSocketDial,
+} from "./secret-transport.ts";
 
 /** The owner endpoint `hermes gateway ensure --json` answers. */
 export type GatewayEndpoint = {
@@ -116,7 +121,7 @@ function messageOf(error: unknown): string {
  * semantics live where they can be tested without a socket.
  */
 class GatewaySocket {
-  private readonly url: string;
+  private readonly url: AllowedDialUrl;
   private readonly subprotocols: string[];
   private readonly onFrame: (frame: Record<string, unknown>) => void;
   private readonly onClosed: (detail: string) => void;
@@ -128,7 +133,7 @@ class GatewaySocket {
   private closed = false;
 
   constructor(
-    url: string,
+    url: AllowedDialUrl,
     subprotocols: string[],
     onFrame: (frame: Record<string, unknown>) => void,
     onClosed: (detail: string) => void,
@@ -161,7 +166,7 @@ class GatewaySocket {
       );
       let socket: WebSocket;
       try {
-        socket = new WebSocket(this.url, this.subprotocols);
+        socket = new WebSocket(this.url.href, this.subprotocols);
       } catch (error) {
         settle(() => reject(new Error(messageOf(error))));
         return;
@@ -348,13 +353,14 @@ class GatewaySocket {
  * waiting on that session. A chat is resumed once per socket; a socket that
  * closes forgets its resumes, and the next turn dials again.
  */
-export type GatewayDialTarget = {
-  url: string;
-  subprotocols: string[];
-};
+/**
+ * A WebSocket dial target authorized by `secret-transport.ts`'s single dial
+ * gate (`buildSecretWebSocketDial`), carrying a branded `AllowedDialUrl`.
+ */
+export type GatewayDialTarget = AuthorizedWebSocketDial;
 
 export type GatewayContinuationOptions = {
-  /** Override how `/api/ws` is dialled (e.g. direct token-authenticated remote gateways). */
+  /** Override how `/api/ws` is dialled (must still return an authorized `GatewayDialTarget`). */
   buildDial?: () => Promise<GatewayDialTarget>;
 };
 
@@ -398,12 +404,18 @@ export class GatewayContinuation {
     if (this.options.buildDial) {
       target = await this.options.buildDial();
     } else {
-      const ticket = await this.mintTicket();
-      if (!ticket) throw new Error(NOT_AVAILABLE);
-      target = {
-        url: `${this.endpoint.apiOrigin.replace(/^http/, "ws")}/api/ws`,
-        subprotocols: [WS_PROTOCOL, `${WS_TICKET_PREFIX}${ticket}`],
-      };
+      target = await buildSecretWebSocketDial({
+        baseUrl: this.endpoint.apiOrigin,
+        pathname: "/api/ws",
+        boundEndpoint: this.endpoint.apiOrigin,
+        subprotocols: [WS_PROTOCOL],
+        resolveSecret: this.mintTicket,
+        credentialMode: {
+          kind: "subprotocol-prefix",
+          prefix: WS_TICKET_PREFIX,
+          missingError: NOT_AVAILABLE,
+        },
+      });
     }
     const socket = new GatewaySocket(
       target.url,

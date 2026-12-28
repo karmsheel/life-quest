@@ -29,7 +29,7 @@
  * Usage:
  *
  *   const twin = await startImageGenTwin({ mode: "b64_json" });
- *   twin.url // http://127.0.0.1:<port>/v1 — pass as endpointOverride.baseUrl
+ *   twin.url // http://127.0.0.1:<port>/v1 — register via setVisionImageE2eOverride()
  *   twin.requests // what arrived: [{ method, path, authorization, body, status }]
  *   await twin.close();
  */
@@ -173,7 +173,7 @@ export async function startImageGenTwin(seed = {}) {
   const { port } = server.address();
   const origin = `http://127.0.0.1:${port}`;
   return {
-    /** The OpenAI-compatible base URL (`.../v1`) for `endpointOverride`. */
+    /** The OpenAI-compatible base URL (`.../v1`) for `setVisionImageE2eOverride`. */
     url: `${origin}/v1`,
     baseUrl: origin,
     port,

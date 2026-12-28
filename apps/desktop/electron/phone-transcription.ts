@@ -8,13 +8,10 @@
  */
 import type { Result } from "@lifequest/vault-core";
 import { setPhoneTranscriptionState } from "@lifequest/vault-core";
-import {
-  isLoopbackEndpoint,
-  readPiEndpointStamp,
-  readPiKey,
-  readPiSettings,
-} from "./harness/pi-settings.ts";
+import { getPhoneTranscriptionE2eOverride } from "./e2e-overrides.ts";
 import { secretFetch } from "./secret-transport.ts";
+
+declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
 
 const DEFAULT_TRANSCRIPTION_MODEL = "whisper-1";
 const TRANSCRIPTION_TIMEOUT_MS = 120_000;
@@ -24,8 +21,6 @@ export type TranscribeAudioInput = {
   filename: string;
   mime: string;
   model?: string;
-  /** Optional override for E2E digital twin testing against a loopback server. */
-  endpointOverride?: { baseUrl: string; apiKey?: string | null };
 };
 
 export type TranscribeAudioFn = (
@@ -45,12 +40,19 @@ export async function transcribeAudioViaApi(
   let boundEndpoint: string | null;
   let resolveSecret: () => Promise<string | null> | string | null;
 
-  if (input.endpointOverride) {
-    baseUrl = input.endpointOverride.baseUrl.trim();
-    const overrideKey = input.endpointOverride.apiKey ?? null;
-    boundEndpoint = baseUrl;
+  const e2eOverride =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getPhoneTranscriptionE2eOverride()
+      : null;
+
+  if (e2eOverride) {
+    baseUrl = e2eOverride.baseUrl.trim();
+    const overrideKey = e2eOverride.apiKey ?? null;
+    boundEndpoint = e2eOverride.boundEndpoint ?? baseUrl;
     resolveSecret = () => overrideKey;
   } else {
+    const { isLoopbackEndpoint, readPiEndpointStamp, readPiKey, readPiSettings } =
+      await import("./harness/pi-settings.ts");
     const settings = await readPiSettings();
     baseUrl = settings.baseUrl.trim();
     boundEndpoint = await readPiEndpointStamp();

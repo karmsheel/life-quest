@@ -25,6 +25,7 @@ import {
   VISION_PROMPT_MAX,
   DEFAULT_VISION_IMAGE_MODEL,
 } from "../electron/vision-image-gen.ts";
+import { setVisionImageE2eOverride } from "../electron/e2e-overrides.ts";
 import { channelMayChangeData } from "../electron/data-revision.ts";
 import { endpointRefusal } from "../shared/pi-endpoint.ts";
 import { startImageGenTwin } from "../e2e/twins/image-gen.mjs";
@@ -463,13 +464,15 @@ describe("vision image generation e2e (loopback image twin)", () => {
 
     const twin = await startImageGenTwin({ mode: "b64_json" });
     try {
+      setVisionImageE2eOverride({
+        endpoint: { baseUrl: twin.url, apiKey: "twin-key" },
+      });
       // ── 1. b64_json generation: sealed POST + real PNG saved to the Library ─
       const generated = await generateVisionImage(vaultRoot, {
         prompt: "A calm sunrise over the sea",
         size: "1536x1024",
         model: "gpt-image-1",
         domainSlug: "health",
-        endpointOverride: { baseUrl: twin.url, apiKey: "twin-key" },
       });
       assert.equal(
         generated.ok,
@@ -567,7 +570,6 @@ describe("vision image generation e2e (loopback image twin)", () => {
       const viaUrl = await generateVisionImage(vaultRoot, {
         prompt: "A quiet desk by a window",
         domainSlug: null,
-        endpointOverride: { baseUrl: twin.url, apiKey: "twin-key" },
       });
       assert.equal(
         viaUrl.ok,
@@ -611,7 +613,6 @@ describe("vision image generation e2e (loopback image twin)", () => {
       const imageCountBefore = beforeBad.ok ? beforeBad.value.length : -1;
       const bad = await generateVisionImage(vaultRoot, {
         prompt: "An HTML page pretending to be a picture",
-        endpointOverride: { baseUrl: twin.url, apiKey: "twin-key" },
       });
       assert.equal(bad.ok, false, "HTML bytes disguised as base64 PNG must be refused");
       if (!bad.ok) {
@@ -634,7 +635,6 @@ describe("vision image generation e2e (loopback image twin)", () => {
       twin.setMode({ mode: "status", status: 401 });
       const apiError = await generateVisionImage(vaultRoot, {
         prompt: "A city at night",
-        endpointOverride: { baseUrl: twin.url, apiKey: "twin-key" },
       });
       assert.equal(apiError.ok, false, "a 401 must return ok:false");
       if (!apiError.ok) {
@@ -656,10 +656,12 @@ describe("vision image generation e2e (loopback image twin)", () => {
           return "twin-key";
         },
       } as unknown as string;
+      setVisionImageE2eOverride({
+        endpoint: { baseUrl: "http://example.com/v1", apiKey: apiKeySpy },
+        fetchImpl: spyFetch,
+      });
       const remoteHttp = await generateVisionImage(vaultRoot, {
         prompt: "Should never leave the machine",
-        endpointOverride: { baseUrl: "http://example.com/v1", apiKey: apiKeySpy },
-        fetchImpl: spyFetch,
       });
       assert.equal(remoteHttp.ok, false, "remote plain http must be refused");
       if (!remoteHttp.ok) {
@@ -686,14 +688,16 @@ describe("vision image generation e2e (loopback image twin)", () => {
           return "twin-key";
         },
       } as unknown as string;
-      const mismatched = await generateVisionImage(vaultRoot, {
-        prompt: "Key bound to another host",
-        endpointOverride: {
+      setVisionImageE2eOverride({
+        endpoint: {
           baseUrl: twin.url,
           boundEndpoint: "https://api.openai.com/v1",
           apiKey: boundKeySpy,
         },
         fetchImpl: spyFetch,
+      });
+      const mismatched = await generateVisionImage(vaultRoot, {
+        prompt: "Key bound to another host",
       });
       assert.equal(mismatched.ok, false, "a mismatched boundEndpoint must be refused");
       if (!mismatched.ok) {
@@ -707,11 +711,13 @@ describe("vision image generation e2e (loopback image twin)", () => {
       };
 
       // ── 8. locked and archived areas fail closed BEFORE any outbound call ──
+      setVisionImageE2eOverride({
+        endpoint: { baseUrl: twin.url, apiKey: "twin-key" },
+      });
       twin.requests.length = 0;
       const lockedArea = await generateVisionImage(vaultRoot, {
         prompt: "Behind a locked area",
         domainSlug: "business",
-        endpointOverride: { baseUrl: twin.url, apiKey: "twin-key" },
       });
       assert.equal(lockedArea.ok, false, "a locked area must refuse generation");
       if (!lockedArea.ok) assert.match(lockedArea.error, /business/, `error ${lockedArea.error}`);
@@ -723,7 +729,6 @@ describe("vision image generation e2e (loopback image twin)", () => {
       const archivedArea = await generateVisionImage(vaultRoot, {
         prompt: "After archiving the area",
         domainSlug: "health",
-        endpointOverride: { baseUrl: twin.url, apiKey: "twin-key" },
       });
       assert.equal(archivedArea.ok, false, "an archived area must refuse generation");
       assert.equal(twin.requests.length, 0, "an archived area still spent an outbound call");
@@ -741,17 +746,19 @@ describe("vision image generation e2e (loopback image twin)", () => {
       );
       checks.channelMutates = true;
 
-      // ── 10. the door's picker drops the module's E2E seams ─────────────────
+      // ── 10. no E2E seam fields on the production input or IPC door ─────────
+      setVisionImageE2eOverride(null);
       twin.requests.length = 0;
       twin.setMode({ mode: "b64_json" });
-      const picked = visionGenerateRequest({
+      const rawHostilePayload = {
         prompt: "Renderer payload",
-        size: "1024x1024",
+        size: "1024x1024" as const,
         model: "gpt-image-1",
         domainSlug: null,
         endpointOverride: { baseUrl: twin.url, apiKey: "attacker-key" },
         fetchImpl: spyFetch,
-      });
+      };
+      const picked = visionGenerateRequest(rawHostilePayload);
       assert.deepEqual(
         picked,
         {
@@ -772,20 +779,25 @@ describe("vision image generation e2e (loopback image twin)", () => {
         false,
         "fetchImpl survived the IPC picker",
       );
-      // The picked object, run through the generator, must not reach the twin
-      // (it has no override endpoint; the rendered payload never supplies one).
+      // Even passing the unpicked hostile payload straight into
+      // generateVisionImage must ignore endpointOverride/fetchImpl completely
+      // (seams live exclusively in e2e-overrides.ts, not on the input type).
+      const directHostile = await generateVisionImage(vaultRoot, rawHostilePayload);
       const afterPick = await generateVisionImage(vaultRoot, picked);
       assert.equal(
         twin.requests.length,
         0,
-        "a picked renderer payload reached the twin through an override seam",
+        "a renderer payload reached the twin through an input override seam",
       );
+      assert.equal(remoteFetches.length, 0, "a renderer payload invoked an input fetchImpl");
       checks.ipcSeam = {
         pickedKeys: Object.keys(picked).sort(),
+        directHostileOk: directHostile.ok,
         afterPickOk: afterPick.ok,
         twinRequests: twin.requests.length,
       };
     } finally {
+      setVisionImageE2eOverride(null);
       await twin.close();
     }
 

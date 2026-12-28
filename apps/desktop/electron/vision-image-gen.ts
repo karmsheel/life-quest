@@ -12,9 +12,10 @@
  * a locked, archived or unknown area refuses BEFORE any outbound call.
  *
  * Electron-free at import time: `harness/pi-settings.ts` (which imports
- * Electron's `app` / `safeStorage`) is loaded lazily only when no
- * `endpointOverride` is supplied, so the security rules and the full flow can
- * be driven in plain Node against a loopback digital twin.
+ * Electron's `app` / `safeStorage`) is loaded lazily only when no compiled-in
+ * E2E override (`e2e-overrides.ts`) is active, so the security rules and full
+ * flow can be driven in plain Node against a loopback digital twin while the
+ * production input type carries zero test-seam fields.
  */
 import type { Asset, Result } from "@lifequest/vault-core";
 import {
@@ -26,7 +27,10 @@ import {
   saveAsset,
   sniffImageMime,
 } from "@lifequest/vault-core";
+import { getVisionImageE2eOverride } from "./e2e-overrides.ts";
 import { secretFetch } from "./secret-transport.ts";
+
+declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
 
 export type VisionImageSize = "1024x1024" | "1536x1024" | "1024x1536";
 
@@ -50,13 +54,6 @@ export type GenerateVisionImageInput = {
   size?: VisionImageSize;
   model?: string;
   domainSlug?: string | null;
-  /** Optional override for E2E digital-twin testing against a loopback server. */
-  endpointOverride?: {
-    baseUrl: string;
-    apiKey?: string | null;
-    boundEndpoint?: string | null;
-  };
-  fetchImpl?: typeof fetch;
 };
 
 export type GeneratedVisionImage = {
@@ -65,22 +62,14 @@ export type GeneratedVisionImage = {
 };
 
 /** What the `vision:generateImage` IPC door accepts from the renderer. */
-export type VisionGenerateImageRequest = {
-  prompt: string;
-  size?: VisionImageSize;
-  model?: string;
-  domainSlug?: string | null;
-};
+export type VisionGenerateImageRequest = GenerateVisionImageInput;
 
 /**
  * Keep only the four fields a renderer may name.
  *
- * `endpointOverride` and `fetchImpl` are E2E seams on `GenerateVisionImageInput`,
- * and the IPC handler receives whatever object the renderer sent. Forwarding
- * that payload would let renderer script point the generation POST (and the
- * returned-URL download) at any host the renderer names. Picking the declared
- * fields here keeps the seams off the door; `prepareVisionImage` still validates
- * each value's type.
+ * Test overrides live in `e2e-overrides.ts` behind `__LIFEQUEST_E2E_SEAM__`
+ * (never on `GenerateVisionImageInput`), and picking the declared fields here
+ * keeps unknown IPC properties off the door as defense in depth.
  */
 export function visionGenerateRequest(raw: unknown): VisionGenerateImageRequest {
   const input = (
@@ -161,26 +150,28 @@ async function resolveLiveArea(
   return { ok: true, value: slug };
 }
 
-async function resolveEndpoint(
-  input: GenerateVisionImageInput,
-): Promise<Result<EndpointConfig>> {
-  if (input.endpointOverride) {
-    const baseUrl = input.endpointOverride.baseUrl.trim();
+async function resolveEndpoint(): Promise<Result<EndpointConfig>> {
+  const e2eOverride =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getVisionImageE2eOverride()
+      : null;
+  if (e2eOverride?.endpoint) {
+    const baseUrl = e2eOverride.endpoint.baseUrl.trim();
     if (!baseUrl) {
       return { ok: false, error: "The image generation endpoint is empty." };
     }
-    const apiKey = input.endpointOverride.apiKey ?? null;
+    const apiKey = e2eOverride.endpoint.apiKey ?? null;
     return {
       ok: true,
       value: {
         baseUrl,
-        boundEndpoint: input.endpointOverride.boundEndpoint ?? baseUrl,
+        boundEndpoint: e2eOverride.endpoint.boundEndpoint ?? baseUrl,
         resolveSecret: () => apiKey,
       },
     };
   }
   // Lazy on purpose: this module is imported directly by the plain-Node E2E rig
-  // with `endpointOverride`, and `pi-settings.ts` imports Electron.
+  // with `e2e-overrides.ts`, and `pi-settings.ts` imports Electron.
   const { isLoopbackEndpoint, readPiEndpointStamp, readPiKey, readPiSettings } =
     await import("./harness/pi-settings.ts");
   const settings = await readPiSettings();
@@ -293,13 +284,17 @@ export async function prepareVisionImage(
   const liveAreaSlug = area.value;
 
   try {
-    const endpoint = await resolveEndpoint(input);
+    const endpoint = await resolveEndpoint();
     if (!endpoint.ok) return endpoint;
     const { baseUrl, boundEndpoint, resolveSecret } = endpoint.value;
     const cleanBase = baseUrl.replace(/\/+$/, "");
     if (!cleanBase) {
       return { ok: false, error: "The image generation endpoint is empty." };
     }
+    const e2eFetch =
+      typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+        ? getVisionImageE2eOverride()?.fetchImpl
+        : undefined;
 
     const res = await secretFetch({
       url: `${cleanBase}/images/generations`,
@@ -320,7 +315,7 @@ export async function prepareVisionImage(
         }),
       },
       timeoutMs: GENERATION_TIMEOUT_MS,
-      fetchImpl: input.fetchImpl,
+      fetchImpl: e2eFetch,
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
@@ -363,7 +358,7 @@ export async function prepareVisionImage(
     } else if (typeof record.url === "string" && record.url.trim()) {
       const downloaded = await downloadGeneratedImage(
         record.url.trim(),
-        input.fetchImpl,
+        e2eFetch,
       );
       if (!downloaded.ok) return downloaded;
       bytes = downloaded.value;
