@@ -133,7 +133,8 @@ a `.json` in that folder. A new or changed file is worn for ten seconds as a
 back by itself. A fresh profile also starts with three bundled **preset** themes
 beside **Default** — *Paper Trail* (daylight editorial), *Control Room*
 (dense instrument panel with inline compact agents) and *Observatory*
-(floating rail, orbit sky, haloed canvas and a polar ring of quick actions) —
+(floating rail, translucent orbit sky, haloed canvas, side-rail agents, focused
+review ribbon and titlebar telemetry) —
 copied into the folder on first run so you can see the whole ladder without
 asking an agent for anything. Each carries a **Preset** chip on the
 **Customizations** page; they are normal files from then on, and if you Remove

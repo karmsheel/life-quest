@@ -2682,9 +2682,22 @@ async function main() {
       s.navPlaceAttr === "floating" &&
       s.navWidthAttr === "narrow" &&
       s.titlebarHeight === 40 &&
-      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     25_000,
   );
+  const titlebarTelemetry = await evaluate(`(() => {
+    const slot = document.querySelector('.window-titlebar__leading [data-composition-region="titlebar.left"]');
+    if (!slot) return null;
+    const widgets = [...slot.querySelectorAll('[data-testid="composition-widget"]')];
+    return {
+      count: widgets.length,
+      types: widgets.map((w) => w.getAttribute("data-widget-type")),
+      labels: widgets.map((w) => (w.querySelector(".composition-widget__label")?.textContent ?? "").trim()),
+      orbitCount: document.querySelectorAll('[data-composition-region="page.orbit"] [data-testid="composition-widget"], [data-composition-region="page.orbit"] [data-testid="composition-quick-action"]').length,
+      panelSidebar: document.documentElement.dataset.scenePanelSidebar ?? null,
+      panelChat: document.documentElement.dataset.scenePanelChat ?? null,
+    };
+  })()`);
   check(
     "the-showcase-wears-its-whole-ladder",
     showcaseRow === true &&
@@ -2695,7 +2708,12 @@ async function main() {
       showcase.navPlaceAttr === "floating" &&
       showcase.navWidthAttr === "narrow" &&
       showcase.titlebarHeight === 40 &&
-      ["#0e1424", "#080d18"].includes((showcase.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((showcase.bgVar ?? "").toLowerCase()) &&
+      titlebarTelemetry?.count === 3 &&
+      JSON.stringify(titlebarTelemetry?.types) === JSON.stringify(["clock", "badge", "meter"]) &&
+      titlebarTelemetry?.orbitCount === 0 &&
+      titlebarTelemetry?.panelSidebar === "solid" &&
+      titlebarTelemetry?.panelChat === "medium",
     JSON.stringify({
       row: showcaseRow,
       clicked: showcaseClicked,
@@ -2707,6 +2725,7 @@ async function main() {
       nav: showcase?.navPlaceAttr,
       strip: showcase?.titlebarHeight,
       bg: showcase?.bgVar,
+      titlebarTelemetry,
     }),
   );
   const showcaseShot = await win.webContents.capturePage();
@@ -2728,7 +2747,7 @@ async function main() {
       s.scenePresetAttr === "orbit" &&
       s.sceneCanvasFrameAttr === "halo" &&
       s.navPlaceAttr === "floating" &&
-      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     25_000,
   );
   check(
@@ -2739,7 +2758,7 @@ async function main() {
       afterShowcaseReload.scenePresetAttr === "orbit" &&
       afterShowcaseReload.sceneCanvasFrameAttr === "halo" &&
       afterShowcaseReload.navPlaceAttr === "floating" &&
-      ["#0e1424", "#080d18"].includes((afterShowcaseReload.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((afterShowcaseReload.bgVar ?? "").toLowerCase()),
     JSON.stringify({
       kept: afterShowcaseReload?.kept,
       preset: afterShowcaseReload?.scenePresetAttr,
@@ -4074,8 +4093,8 @@ async function main() {
   check(
     "the-helios-showcase-ships-in-a-fresh-profile",
     bundledHelios?.label === "Observatory" &&
-      bundledHelios.layout === "polar" &&
-      bundledHelios.widgets === 6 &&
+      bundledHelios.layout === "stack" &&
+      bundledHelios.widgets === 3 &&
       bundledHelios.preset === "orbit" &&
       bundledHelios.canvas === "halo",
     JSON.stringify(bundledHelios),
@@ -4090,6 +4109,18 @@ async function main() {
     label: "Helios Authored",
     description:
       "Written through the companion door: the solar HUD, ring and all, without a line of code.",
+    composition: {
+      layout: "polar",
+      radius: "wide",
+      widgets: [
+        { type: "quickAction", region: "page.orbit", route: "home", label: "Home", tone: "accent" },
+        { type: "quickAction", region: "page.orbit", route: "goals", label: "Goals", tone: "accent" },
+        { type: "quickAction", region: "page.orbit", route: "projects", label: "Projects", tone: "warning" },
+        { type: "quickAction", region: "page.orbit", route: "notes", label: "Notes", tone: "warning" },
+        { type: "badge", region: "page.orbit", data: "decisions.count", label: "Decisions", tone: "muted" },
+        { type: "meter", region: "page.orbit", data: "weekly.files", label: "Week", max: 7, tone: "success" },
+      ],
+    },
   };
   const heliosWritten = await gateCall("write_theme", {
     theme: HELIOS_AUTHORED,
@@ -4474,7 +4505,7 @@ async function main() {
     (s) =>
       s.kept === "showcase-observatory.json" &&
       s.customizationsActive === true &&
-      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     20_000,
   );
   await sleep(600);
@@ -5462,6 +5493,7 @@ async function main() {
       )
     : null;
   const regionNames = [
+    "titlebar.left",
     "page.masthead",
     "page.footer",
     "page.orbit",

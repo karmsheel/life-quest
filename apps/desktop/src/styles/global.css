@@ -19507,6 +19507,40 @@ button.chat-panel__activity-line:hover {
   min-width: 0;
 }
 
+.composition-slot--titlebar-left {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  height: 100%;
+  max-width: 100%;
+  padding-left: calc(max(var(--titlebar-leading), env(titlebar-area-x, 0px)) + 0.65rem);
+  padding-right: 0.5rem;
+  overflow: hidden;
+}
+
+.composition-slot--titlebar-left .composition-widget {
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.68rem;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+
+.composition-slot--titlebar-left .composition-widget--clock .composition-widget__value {
+  font-size: 0.72rem;
+}
+
+.composition-slot--titlebar-left .composition-widget--meter {
+  grid-template-columns: auto auto 2.4rem;
+  align-items: center;
+  gap: 0 0.35rem;
+}
+
+.composition-slot--titlebar-left .composition-widget--meter .composition-widget__track {
+  grid-column: 3;
+  height: 0.25rem;
+}
+
 .composition-slot--page-masthead {
   padding: var(--density-pad-page-y) var(--density-pad-page-x) 0;
 }

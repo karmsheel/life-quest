@@ -83,9 +83,10 @@ distinct corner of the contract without overlapping:
   and type, narrow rail, tall titlebar, inline compact agent picker, zero motion, and a
   three-column masthead grid (decisions badge, week meter, automations quick action).
 - **Observatory** — atmospheric orbit studio (consolidating the earlier *Solar System*,
-  *Helios*, and *Night Shift* examples): deep twilight palette, floating narrow rail,
-  floating-left icon wings, `named-chip` agent picker, orbit sky, haloed canvas, raised cards,
-  and a polar ring of quick actions.
+  *Helios*, and *Night Shift* examples): daylight astral-slate and deep night palettes, floating
+  narrow rail, floating-left icon wings, `side-rail` agent picker, `focused-ribbon` review layout,
+  translucent panels over an orbit sky, haloed canvas, raised cards, and compact telemetry in the
+  top-left of the title bar (time, decisions, and week meter).
 - **How they arrive** — seeding records every offered preset name in `theme-state.json`
   (`seededShowcase`), writes only names it has not offered before, and never overwrites an
   existing file. Removing a bundled preset is final: a recorded name is never re-added.
@@ -134,12 +135,12 @@ the draft into the textarea, and JSON → Fields takes the text back only when i
 
 The composition is authored first, in three parts:
 
-- **The schematic** — the shell drawn as its five widget regions: the page's masthead, footer
-  and orbit, and the rail's top and foot. Each region holds a chip for every widget placed
-  there, and pressing a chip selects that widget for the form. The drawing is a map, not a
-  canvas: it is decorative to a screen reader (the form is the source of truth), nothing is
-  dragged or placed by pointer, and a live summary reads the surface back — *3 widgets: 1
-  badge, 1 quick action, 1 brief.*
+- **The schematic** — the shell drawn as its six widget regions: the title bar's top-left, the
+  page's masthead, footer and orbit, and the rail's top and foot. Each region holds a chip for
+  every widget placed there, and pressing a chip selects that widget for the form. The drawing is
+  a map, not a canvas: it is decorative to a screen reader (the form is the source of truth),
+  nothing is dragged or placed by pointer, and a live summary reads the surface back — *3
+  widgets: 1 badge, 1 quick action, 1 brief.*
 - **The widget form** — the selected widget's **type** (`badge`, `meter`, `quickAction`,
   `avatar`, `list`, `clock`, `calendar` or `brief`), its **region**, its **label**
   (≤ 32 characters) and the fields that type needs. A badge, meter or brief reads one of the
@@ -157,7 +158,7 @@ The composition is authored first, in three parts:
 **Add** takes a type and a region and appends a widget to that region; it stops at **eight**
 widgets and says why. Each widget can be **removed**, or moved **up** and **down** — the order
 inside a region is the order stack and polar draw. The studio writes the same closed
-vocabulary as the JSON tab: eight widget types, five regions, one of three layouts, and no
+vocabulary as the JSON tab: eight widget types, six regions, one of three layouts, and no
 field the parser does not already know.
 
 **The draft is temporary.** Every change repaints the window with the draft at once, so the
