@@ -1,10 +1,12 @@
 import fs from "node:fs/promises";
+import { liveAreaSlugs } from "./area-fence.ts";
 import { dailyNotesInWindow } from "./daily-notes.ts";
 import { listDomains } from "./domains.ts";
 import { unlockedAreas } from "./domain-lens.ts";
 import { loadGoals } from "./goals.ts";
 import { readLog } from "./log.ts";
 import { loadMapState } from "./map/persist.ts";
+import { projectList } from "./projects.ts";
 import {
   periodBounds,
   previousPeriod,
@@ -123,6 +125,14 @@ export async function getPeriodPack(
 
   const { start, end } = bounds.value;
   const isOverall = input.scope === "overall";
+  // The same rule for the overall pack: records filed to a locked or archived
+  // area leave the pack (unscoped base-area records stay), so the overall
+  // review — the companion's context and the `get_period_pack` tool — never
+  // reads what a named pack would refuse. Fails closed when the areas cannot
+  // be verified: an empty live set hides every area-scoped record.
+  const liveAreas = isOverall ? await liveAreaSlugs(rootPath) : new Set<string>();
+  const areaVisible = (slug: string | null): boolean =>
+    slug === null || liveAreas.has(slug);
   // "Current" is the OPEN review period, not the calendar's: before a weekly
   // review's Sunday-morning window the current review is still last week's, so
   // the pack's current-period task rules follow the review the operator is
@@ -147,7 +157,7 @@ export async function getPeriodPack(
         if (e.domainSlug === null) return false;
         return e.domainSlug === input.scope;
       }
-      return true;
+      return areaVisible(e.domainSlug);
     });
   }
 
@@ -192,6 +202,8 @@ export async function getPeriodPack(
         if (!isOverall) {
           if (ev.domainSlug === null) continue;
           if (ev.domainSlug !== input.scope) continue;
+        } else if (!areaVisible(ev.domainSlug)) {
+          continue;
         }
         events.push(ev);
       }
@@ -213,7 +225,7 @@ export async function getPeriodPack(
           if (g.domainSlug === null) return false;
           return g.domainSlug === input.scope;
         }
-        return true;
+        return areaVisible(g.domainSlug);
       }
       return false;
     });
@@ -242,6 +254,42 @@ export async function getPeriodPack(
         return gSlug === input.scope;
       });
     }
+  } else {
+    // The overall pack's tasks follow the same fence as the phone's task
+    // paths: a task filed to a locked area, or pointing at that area's project
+    // or goal, is hidden. Fail-closed where the link cannot be attributed.
+    const hiddenGoalIds = new Set<string>();
+    if (goalsLoaded && goalsRes.ok) {
+      for (const g of goalsRes.value) {
+        if (g.domainSlug !== null && !liveAreas.has(g.domainSlug)) {
+          hiddenGoalIds.add(g.id);
+        }
+      }
+    }
+    const hiddenProjectIds = new Set<string>();
+    const projectsRes = await projectList(rootPath);
+    if (projectsRes.ok) {
+      for (const p of projectsRes.value.records) {
+        if (p.domainSlug !== null && !liveAreas.has(p.domainSlug)) {
+          hiddenProjectIds.add(p.id);
+        }
+      }
+    } else {
+      missingSources.push("projects");
+    }
+    tasks = tasks.filter((t) => {
+      const slug = t.links?.domainSlug;
+      if (slug !== undefined && slug !== null && !liveAreas.has(slug)) return false;
+      const goalId = t.links?.goalId;
+      if (goalId && (!goalsLoaded || !goalsRes.ok || hiddenGoalIds.has(goalId))) {
+        return false;
+      }
+      const projectId = t.links?.projectId;
+      if (projectId && (!projectsRes.ok || hiddenProjectIds.has(projectId))) {
+        return false;
+      }
+      return true;
+    });
   }
 
   // --- Daily notes ---
@@ -283,6 +331,8 @@ export async function getPeriodPack(
       const domainNames = new Map<string, string>();
       if (listed.ok) {
         for (const d of listed.value) {
+          // Only a live area's name may map a heading to a section.
+          if (!liveAreas.has(d.slug)) continue;
           domainNames.set(d.slug, d.meta.name);
         }
       }
