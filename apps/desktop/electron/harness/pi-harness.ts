@@ -40,15 +40,18 @@ import { sanitizeTranscriptRows } from "../companion-client.ts";
 import type { AgentHarness } from "./agent-harness.ts";
 import {
   adoptPiKeyEndpoint,
-  hasPiKey,
   isLoopbackEndpoint,
   readPiEndpointStamp,
   readPiKey,
   readPiSettings,
   type PiEndpointSettings,
 } from "./pi-settings.ts";
-import { endpointRefusal, storedKeyRefusal } from "../../shared/pi-endpoint.ts";
-import { secretFetch } from "../secret-transport.ts";
+import {
+  SecretTransportError,
+  authorizeSecretDial,
+  secretFetch,
+  type AllowedDialUrl,
+} from "../secret-transport.ts";
 import {
   createPiSession,
   deletePiSession,
@@ -100,27 +103,58 @@ export function piStatus(): HarnessStatus {
  */
 type ModelProbe = { ok: true; ids: string[] } | { ok: false; auth: boolean; error: string };
 
+type PiAuthorizedDial =
+  | { ok: true; url: AllowedDialUrl; key: string | null; boundEndpoint: string | null }
+  | { ok: false; error: string };
+
+/**
+ * Single dial gate for every built-in companion call (probe, ensure, SDK turn).
+ *
+ * Routes through `authorizeSecretDial` so URL scheme and endpoint-binding
+ * checks run BEFORE OS secure storage is read. A legacy key predating endpoint
+ * stamping adopts the endpoint once after the gate clears.
+ */
+async function authorizePiDial(settings: PiEndpointSettings): Promise<PiAuthorizedDial> {
+  const stored = await readPiEndpointStamp();
+  try {
+    const { url, secret: key } = await authorizeSecretDial({
+      url: settings.baseUrl,
+      boundEndpoint: stored,
+      resolveSecret: readPiKey,
+    });
+    if (!stored && key) {
+      await adoptPiKeyEndpoint(settings.baseUrl).catch(() => undefined);
+    }
+    return { ok: true, url, key, boundEndpoint: stored };
+  } catch (e) {
+    const error =
+      e instanceof SecretTransportError
+        ? e.message
+        : e instanceof Error
+          ? e.message
+          : String(e);
+    return { ok: false, error };
+  }
+}
+
 async function probeModels(
   settings: PiEndpointSettings,
-  key: string | null,
   timeoutMs = 8_000,
 ): Promise<ModelProbe> {
   // Routed through secretFetch so URL scheme, endpoint binding, and manual
-  // redirect checks run BEFORE any key is attached to the request.
-  const boundEndpoint = key ? await readPiEndpointStamp() : null;
+  // redirect checks run BEFORE `readPiKey()` ever touches OS secure storage.
+  const boundEndpoint = await readPiEndpointStamp();
   const cleanBase = settings.baseUrl.replace(/\/+$/, "");
   const url = `${cleanBase}/models`;
   try {
     const res = await secretFetch({
       url,
       endpointBase: cleanBase,
-      binding: key
-        ? {
-            boundEndpoint,
-            headerName: RUN_TOKEN_HEADER,
-            resolveSecret: () => key,
-          }
-        : null,
+      binding: {
+        boundEndpoint,
+        headerName: RUN_TOKEN_HEADER,
+        resolveSecret: readPiKey,
+      },
       init: { headers: { Accept: "application/json" } },
       timeoutMs,
     });
@@ -144,40 +178,13 @@ async function probeModels(
   }
 }
 
-/**
- * Why the stored key may not travel to this endpoint.
- *
- * Both rules in one answer, asked at the moment of use rather than only when a
- * form is submitted: the URL must be one the key may go to at all (https, or
- * plain http only on this machine or its own network), and it must be the
- * endpoint the key was entered for. `pi-endpoint.json` and the key live in app
- * userData, which no save path in this process watches — a sync client, an
- * editor or another tool can rewrite either between two turns — so the binding
- * is checked here, on every send, exactly as the vault's Hermes key is
- * (`vault-service.ts`, `storedKeyRefusal`).
- *
- * A key written before this record existed adopts the endpoint it is first used
- * against, once; a stamp that cannot be written must not fail the turn.
- */
-async function piKeyRefusal(baseUrl: string): Promise<string | null> {
-  const stored = await readPiEndpointStamp();
-  const refusal = storedKeyRefusal(baseUrl, stored);
-  if (refusal) return refusal;
-  if (!stored && (await hasPiKey())) {
-    await adoptPiKeyEndpoint(baseUrl).catch(() => undefined);
-  }
-  return null;
-}
-
 export async function piEnsure(): Promise<HarnessStatus> {
   const settings = await readPiSettings();
-  const key = await readPiKey();
-  // The endpoint carries the credential, so an endpoint that may not receive it
-  // — or is not the one the key was entered for — is a setup problem, not a
-  // connection failure: nothing is sent anywhere until the operator fixes it.
-  const refusal = await piKeyRefusal(settings.baseUrl);
-  if (refusal) {
-    return publish({ kind: "needs_setup", message: refusal });
+  // Gate the endpoint before touching OS secure storage or probing the network:
+  // an endpoint that may not receive the credential is a setup problem.
+  const auth = await authorizePiDial(settings);
+  if (!auth.ok) {
+    return publish({ kind: "needs_setup", message: auth.error });
   }
   if (!settings.model) {
     return publish({
@@ -185,13 +192,13 @@ export async function piEnsure(): Promise<HarnessStatus> {
       message: "Choose a model for the built-in companion.",
     });
   }
-  if (!key && !isLoopbackEndpoint(settings.baseUrl)) {
+  if (!auth.key && !isLoopbackEndpoint(settings.baseUrl)) {
     return publish({
       kind: "needs_setup",
       message: "Add the API key for this endpoint.",
     });
   }
-  const probe = await probeModels(settings, key);
+  const probe = await probeModels(settings);
   if (!probe.ok) {
     return publish(probe.auth ? { kind: "auth_error" } : { kind: "disconnected" });
   }
@@ -230,15 +237,16 @@ function statusMessage(status: HarnessStatus): string {
 // ---------------------------------------------------------------------------
 
 function modelFor(
-  settings: PiEndpointSettings,
+  allowedUrl: AllowedDialUrl,
   modelId: string,
 ): Model<"openai-completions"> {
+  const baseUrl = allowedUrl.href.replace(/\/+$/, "");
   return {
     id: modelId,
     name: modelId,
     api: "openai-completions",
     provider: PROVIDER_ID,
-    baseUrl: settings.baseUrl,
+    baseUrl,
     reasoning: false,
     input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -253,15 +261,17 @@ type Built = {
   key: string | null;
 };
 
-async function buildModels(
+function buildModels(
   settings: PiEndpointSettings,
   modelId: string,
-): Promise<Built> {
-  const key = await readPiKey();
+  auth: { url: AllowedDialUrl; key: string | null },
+): Built {
+  const baseUrl = auth.url.href.replace(/\/+$/, "");
+  const key = auth.key;
   const provider = createProvider({
     id: PROVIDER_ID,
     name: settings.providerName,
-    baseUrl: settings.baseUrl,
+    baseUrl,
     // Every provider declares auth, even a keyless local one: `resolve` is what
     // tells the library whether this provider is configured at all.
     auth: {
@@ -272,18 +282,18 @@ async function buildModels(
           // A local server ignores the value, but the library refuses to
           // dispatch a request with no key at all. "local" is the placeholder
           // pi's own Ollama example uses.
-          return isLoopbackEndpoint(settings.baseUrl)
+          return isLoopbackEndpoint(baseUrl)
             ? { auth: { apiKey: "local" } }
             : undefined;
         },
       },
     },
-    models: [modelFor(settings, modelId)],
+    models: [modelFor(auth.url, modelId)],
     api: openAICompletionsApi(),
   });
   const models = createModels();
   models.setProvider(provider);
-  return { models, model: modelFor(settings, modelId), key };
+  return { models, model: modelFor(auth.url, modelId), key };
 }
 
 // ---------------------------------------------------------------------------
@@ -781,22 +791,23 @@ function promptFingerprint(prompt: string): string {
   return createHash("sha1").update(prompt).digest("base64url").slice(0, 22);
 }
 
-async function agentFor(
+function agentFor(
   session: PiStoredSession,
   bucket: string,
   settings: PiEndpointSettings,
   modelId: string,
+  auth: { url: AllowedDialUrl; key: string | null },
   signature: string,
   tools: AgentTool<any>[],
   systemPrompt: string,
-): Promise<{ agent: Agent; built: Built }> {
+): { agent: Agent; built: Built } {
   const cacheKey = `${bucket}:${session.id}`;
   const cached = agents.get(cacheKey);
   if (cached && cached.signature === signature) {
     cached.agent.state.tools = tools;
-    return { agent: cached.agent, built: await buildModels(settings, modelId) };
+    return { agent: cached.agent, built: buildModels(settings, modelId, auth) };
   }
-  const built = await buildModels(settings, modelId);
+  const built = buildModels(settings, modelId, auth);
   const agent = new Agent({
     initialState: {
       systemPrompt,
@@ -820,10 +831,10 @@ async function chatStream(
   // that vault even if the operator switches away before the answer settles.
   const bucket = currentVaultBucket();
   const settings = await readPiSettings();
-  // The turn's own guard: a chat that skipped the ensure would carry the key to
-  // an endpoint that must never receive it, or to one it was not entered for.
-  const refusal = await piKeyRefusal(settings.baseUrl);
-  if (refusal) return { ok: false, error: refusal };
+  // Single dial gate: validates URL scheme and endpoint binding before reading
+  // the key and produces the branded AllowedDialUrl the SDK provider requires.
+  const auth = await authorizePiDial(settings);
+  if (!auth.ok) return { ok: false, error: auth.error };
   const modelId = request.runtime?.model?.trim() || settings.model;
   if (!modelId) {
     return { ok: false, error: statusMessage(await piEnsure()) };
@@ -855,7 +866,7 @@ async function chatStream(
   // and a cache hit would otherwise keep replaying the old one (see
   // `promptFingerprint`).
   const signature = `${settings.baseUrl}|${modelId}|${tools.length}|${tools.map((t) => t.name).join(",")}|${promptFingerprint(systemPrompt)}`;
-  const { agent } = await agentFor(session, bucket, settings, modelId, signature, tools, systemPrompt);
+  const { agent } = agentFor(session, bucket, settings, modelId, auth, signature, tools, systemPrompt);
 
   const runId = randomUUID();
   const live: LiveRun = {
@@ -1144,8 +1155,10 @@ async function approve(
 
 async function modelCatalog(): Promise<HarnessResult<CompanionModelCatalog>> {
   const settings = await readPiSettings();
-  const key = await readPiKey();
-  const probe = await probeModels(settings, key, 4_000);
+  const auth = await authorizePiDial(settings);
+  const probe = auth.ok
+    ? await probeModels(settings, 4_000)
+    : { ok: false as const, auth: false, error: auth.error };
   const ids = probe.ok && probe.ids.length > 0 ? probe.ids : settings.model ? [settings.model] : [];
   if (ids.length === 0) {
     return { ok: false, error: "The endpoint listed no models" };
@@ -1157,7 +1170,7 @@ async function modelCatalog(): Promise<HarnessResult<CompanionModelCatalog>> {
         {
           slug: PROVIDER_ID,
           name: settings.providerName,
-          authenticated: Boolean(key) || isLoopbackEndpoint(settings.baseUrl),
+          authenticated: auth.ok && (Boolean(auth.key) || isLoopbackEndpoint(settings.baseUrl)),
           models: ids.map((id) => ({
             id,
             // No thinking-level mapping yet: a control that lies is worse than

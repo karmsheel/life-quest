@@ -28,7 +28,11 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { secretFetch, type SecretBinding } from "./secret-transport.ts";
+import {
+  buildSecretWebSocketDial,
+  secretFetch,
+  type SecretBinding,
+} from "./secret-transport.ts";
 import {
   findHermesDesktopConnection,
   loadHermesDesktopConnections,
@@ -58,7 +62,6 @@ import {
   formatRemoteProfileRef,
   isSafeSegment,
 } from "../shared/hermes-profile-ref.ts";
-import { endpointRefusal } from "../shared/pi-endpoint.ts";
 import {
   getActiveInviteDoorPort,
   registerInviteTunnelPort,
@@ -1405,24 +1408,18 @@ async function getRemoteWs(
           endpoint,
           async () => state.conn.token,
           {
-            buildDial: async () => {
-              // The session token rides the WS URL (`?token=`), which does not
-              // go through `secretFetch`, so the same scheme law (LAWS/SECRETS
-              // §3) is applied here: no plain ws:// to a host that is not this
-              // machine or its local network.
-              const urlRefusal = endpointRefusal(state.baseUrl);
-              if (urlRefusal) throw new Error(urlRefusal);
-              const parsed = new URL(state.baseUrl);
-              const scheme = parsed.protocol === "https:" ? "wss" : "ws";
-              const prefix = parsed.pathname.replace(/\/+$/, "");
-              const query = state.conn.token
-                ? `?token=${encodeURIComponent(state.conn.token)}`
-                : "";
-              return {
-                url: `${scheme}://${parsed.host}${prefix}/api/ws${query}`,
+            buildDial: () =>
+              // Route the direct-token WS handshake through the same single
+              // dial gate (`buildSecretWebSocketDial`), so scheme, origin, and
+              // endpoint binding are enforced before the session token is read.
+              buildSecretWebSocketDial({
+                baseUrl: state.baseUrl,
+                pathname: "/api/ws",
+                boundEndpoint: state.baseUrl,
                 subprotocols: [WS_PROTOCOL],
-              };
-            },
+                resolveSecret: () => state.conn.token || null,
+                credentialMode: { kind: "query-param", name: "token" },
+              }),
           },
         );
 

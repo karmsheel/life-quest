@@ -18,6 +18,11 @@
  */
 import type { AdapterKind } from "@lifequest/vault-core";
 
+declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
+
+const E2E_SEAM_COMPILED_IN =
+  typeof __LIFEQUEST_E2E_SEAM__ === "boolean" ? __LIFEQUEST_E2E_SEAM__ : true;
+
 export type AdapterBaseUrls = {
   /** Base of the Sheets v4 API: `https://sheets.googleapis.com` shipped. */
   googleSheet: string;
@@ -45,10 +50,11 @@ let inForce: AdapterBaseUrls = { ...SHIPPED };
 let egressAllowPrivateNetwork = false;
 
 export function adapterEgressAllowPrivateNetwork(): boolean {
-  return egressAllowPrivateNetwork;
+  return E2E_SEAM_COMPILED_IN ? egressAllowPrivateNetwork : false;
 }
 
 export function setAdapterEgressAllowPrivateNetwork(allowed: boolean): void {
+  if (!E2E_SEAM_COMPILED_IN) return;
   egressAllowPrivateNetwork = allowed === true;
 }
 
@@ -57,7 +63,7 @@ export function setAdapterEgressAllowPrivateNetwork(allowed: boolean): void {
  * boot, and a module captured earlier would still hold the shipped hosts.
  */
 export function adapterBaseUrls(): AdapterBaseUrls {
-  return inForce;
+  return E2E_SEAM_COMPILED_IN ? inForce : SHIPPED;
 }
 
 /**
@@ -88,6 +94,7 @@ export function setAdapterBaseUrls(next: {
   notion?: unknown;
   googleCalendar?: unknown;
 }): AdapterBaseUrls {
+  if (!E2E_SEAM_COMPILED_IN) return SHIPPED;
   const googleSheet = usableBase(next.googleSheet);
   const notion = usableBase(next.notion);
   const googleCalendar = usableBase(next.googleCalendar);
@@ -101,6 +108,7 @@ export function setAdapterBaseUrls(next: {
 
 /** Back to the shipped hosts. A rig that reuses one process between phases. */
 export function resetAdapterBaseUrls(): AdapterBaseUrls {
+  if (!E2E_SEAM_COMPILED_IN) return SHIPPED;
   inForce = { ...SHIPPED };
   return inForce;
 }
@@ -110,7 +118,8 @@ export function resetAdapterBaseUrls(): AdapterBaseUrls {
  * so they have no base here — `null` means "the binding names the address".
  */
 export function adapterBaseUrlOf(kind: AdapterKind): string | null {
-  if (kind === "google-sheet") return inForce.googleSheet;
-  if (kind === "notion") return inForce.notion;
+  const urls = adapterBaseUrls();
+  if (kind === "google-sheet") return urls.googleSheet;
+  if (kind === "notion") return urls.notion;
   return null;
 }

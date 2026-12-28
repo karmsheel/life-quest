@@ -377,10 +377,14 @@ agent caller, and `apply_script_block`, `create_page` and `update_page` refuse a
 script block that carries fetches when the writer is an agent. Only the operator's
 own page save may put a fetch URL on a page; it runs from the page's **Run** button.
 
-The read-only script validator refuses write/attach/pragma statements (including
-`pragma_*` table-valued functions, which would expose the host path), and blocks
-allocation helpers such as `randomblob`, `zeroblob`, `printf` and `format`. A script
-block also refuses to run against a locked or archived area.
+The read-only script connection (`openDomainSqliteForScript`) enforces SELECT-only
+execution inside SQLite itself through `DatabaseSync.setAuthorizer` at prepare time
+on a dedicated read-only handle — denying writes, DDL, `ATTACH`/`DETACH`, `PRAGMA`
+and `pragma_*` table-valued functions, recursive CTEs, and allocation/file helpers
+(`randomblob`, `zeroblob`, `readfile`, `writefile`, `load_extension`, `printf`,
+`format`) regardless of identifier quoting or comments. The text pre-check stays
+to keep operator error messages readable and to reject invalid scripts before save.
+A script block also refuses to run against a locked or archived area.
 
 ## What the app refuses to do
 

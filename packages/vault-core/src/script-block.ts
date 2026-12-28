@@ -5,7 +5,10 @@ import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
 import { withPageLock } from "./page-lock.ts";
 import { assertPhysicalContainment } from "./paths.ts";
-import { openDomainSqliteReadOnly } from "./domain-databases.ts";
+import {
+  SCRIPT_BANNED_SQL_FUNCTIONS,
+  openDomainSqliteForScript,
+} from "./domain-databases.ts";
 import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { toSqlBindable } from "./sql-bind.ts";
 import { EGRESS_MAX_BODY_BYTES, fetchPublicText } from "./egress.ts";
@@ -53,41 +56,21 @@ const FORBIDDEN_WORDS = [
   "recursive",
 ];
 
-/**
- * Functions a read-only script has no use for and which can allocate or touch
- * files outside the row store. `randomblob(500_000_000)` measured as a 4 s,
- * 500 MB allocation inside the synchronous main-process call, so the argument is
- * not something a bounds check on the result set can contain.
- */
-const BANNED_FUNCTIONS = [
-  "randomblob",
-  "zeroblob",
-  "readfile",
-  "writefile",
-  "load_extension",
-  // `printf`/`format` can allocate an arbitrary-sized string from a width
-  // argument (`printf('%.*c', 1_000_000, 'x')`), bypassing the blob guards.
-  "printf",
-  "format",
-];
+const FORBIDDEN_SET = new Set(FORBIDDEN_WORDS.map((word) => word.toLowerCase()));
 
 type ScriptParam = string | number | boolean | null;
 
 type SqlToken = { kind: "word"; value: string; quoted: boolean } | { kind: "punct"; value: string };
 
-const FORBIDDEN_SET = new Set(FORBIDDEN_WORDS.map((word) => word.toLowerCase()));
-const BANNED_FUNCTIONS_SET = new Set(BANNED_FUNCTIONS.map((fn) => fn.toLowerCase()));
-
 /**
- * Split SQL into just the tokens the read-only checks need: bare words,
+ * Split SQL into just the tokens the friendly pre-check needs: bare words,
  * quoted identifiers (unquoted), and punctuation. Single-quoted strings,
- * comments, and numeric literals are dropped: SQLite gives them no power to
- * call a function or name a keyword.
+ * comments, and numeric literals are dropped.
  *
- * This exists because the regex checks could not see a banned function when
- * the caller wrote it as a quoted identifier (`"randomblob"(N)`, `[printf](…)`,
- * `` `format`(…) ``) or put a comment between the name and the opening paren.
- * SQLite treats all of those as the same function call.
+ * The real security boundary is SQLite's own `setAuthorizer` on the dedicated
+ * read-only connection (`openDomainSqliteForScript`); this pre-check stays to
+ * reject invalid scripts before save (`applyScriptBlock`) and to return
+ * readable operator error messages.
  */
 function tokenizeSql(sql: string): Result<SqlToken[]> {
   const tokens: SqlToken[] = [];
@@ -236,7 +219,7 @@ function checkReadOnly(sql: string): Result<string> {
     if (lower.startsWith("pragma_") || FORBIDDEN_SET.has(lower)) {
       return { ok: false, error: READ_ONLY_ERROR };
     }
-    if (BANNED_FUNCTIONS_SET.has(lower)) {
+    if (SCRIPT_BANNED_SQL_FUNCTIONS.has(lower)) {
       const next = tokens[index + 1];
       if (next && next.kind === "punct" && next.value === "(") {
         return { ok: false, error: `Script queries cannot use ${lower}()` };
@@ -385,19 +368,16 @@ async function runQueries(
 
   const out: ScriptQueryResult[] = [];
   /**
-   * The pool's read-only handle (`domain-databases.ts`), not a connection of
-   * this call's own.
+   * The pool's dedicated script read-only handle (`openDomainSqliteForScript`),
+   * permanently armed with SQLite's engine-level authorizer.
    *
-   * A script block runs on every render of the page that holds it, and opening a
-   * fresh connection per run — with the file existence check, the symlink walk
-   * and the WAL header read that came with it — was most of what a block cost.
-   * The pool already refused a symlinked book before handing the handle over, so
-   * the guards above stay for the miss and the handle is reused after it.
-   *
-   * Crucially this is NOT closed below: the handle belongs to the pool, and a
-   * caller that closes "its" connection closes every later script block's too.
+   * Even if any SQL text check is bypassed, SQLite refuses non-SELECT
+   * statements, PRAGMAs (`pragma_*`), recursive CTEs, and banned functions at
+   * prepare time. Crucially this is NOT closed below: the handle belongs to
+   * the pool, and a caller that closes "its" connection closes every later
+   * script block's too.
    */
-  const db = await openDomainSqliteReadOnly(root, domainSlug);
+  const db = await openDomainSqliteForScript(root, domainSlug);
   if (!db) {
     warnings.push("No database for this domain yet.");
     return { ok: true, value: [] };
