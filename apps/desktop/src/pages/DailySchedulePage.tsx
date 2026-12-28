@@ -33,11 +33,13 @@ import {
 } from "@lifequest/vault-core/map";
 import {
   externalEventsOnDate,
+  filterByLens,
   isCalendarDate,
   shiftLocalIsoDate,
   type ExternalCalendarEvent,
 } from "@lifequest/vault-core/pure";
 import { CalendarSyncPanel } from "@/components/map/CalendarSyncPanel";
+import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/ipc";
@@ -129,6 +131,7 @@ export default function DailySchedulePage() {
   const placeTaskParam = params.get("placeTask");
 
   const extCal = useExternalCalendars();
+  const lens = useDomainLens();
   const [calendarsOpen, setCalendarsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placingId, setPlacingId] = useState<string | null>(null);
@@ -169,9 +172,11 @@ export default function DailySchedulePage() {
     );
   }, [day]);
 
+  // Synced external events obey the same area lens as the Life Map pages: a
+  // locked or archived area's anchors never reach the clock.
   const dayExternalEvents = useMemo(
-    () => externalEventsOnDate(extCal.events, date),
-    [extCal.events, date],
+    () => filterByLens(externalEventsOnDate(extCal.events, date), lens),
+    [extCal.events, date, lens],
   );
 
   const timedExternalEvents = useMemo(
