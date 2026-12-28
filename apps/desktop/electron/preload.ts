@@ -741,6 +741,16 @@ const lifequest = {
     ipcRenderer.invoke("map:getState") as Promise<Result<unknown>>,
   mapApply: (command: unknown) =>
     ipcRenderer.invoke("map:apply", command) as Promise<Result<unknown>>,
+  calendarList: () =>
+    ipcRenderer.invoke("calendar:list") as Promise<Result<unknown>>,
+  calendarAdd: (input: unknown) =>
+    ipcRenderer.invoke("calendar:add", input) as Promise<Result<unknown>>,
+  calendarUpdate: (id: string, patch: unknown) =>
+    ipcRenderer.invoke("calendar:update", id, patch) as Promise<Result<unknown>>,
+  calendarRemove: (id: string) =>
+    ipcRenderer.invoke("calendar:remove", id) as Promise<Result<unknown>>,
+  calendarSync: (id?: string) =>
+    ipcRenderer.invoke("calendar:sync", id) as Promise<Result<unknown>>,
   goalsApply: (command: unknown) =>
     ipcRenderer.invoke("goals:apply", command) as Promise<Result<unknown>>,
   careerGet: () => ipcRenderer.invoke("career:get") as Promise<Result<unknown>>,
@@ -976,8 +986,8 @@ const lifequest = {
   ) => ipcRenderer.invoke("assets:update", id, patch) as Promise<Result<unknown>>,
   assetsLinkArea: (id: string, areaSlug: string) =>
     ipcRenderer.invoke("assets:linkArea", id, areaSlug) as Promise<Result<unknown>>,
-  assetsDelete: (id: string) =>
-    ipcRenderer.invoke("assets:delete", id) as Promise<Result<unknown>>,
+  assetsDelete: (id: string, options?: { unlink?: boolean }) =>
+    ipcRenderer.invoke("assets:delete", id, options) as Promise<Result<unknown>>,
   // The one-time consolidation: a preview that writes nothing, and the door
   // that files the Decision an approval runs.
   libraryConsolidateDryRun: () =>

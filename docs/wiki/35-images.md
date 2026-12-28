@@ -114,12 +114,14 @@ proposal in [Decisions](./23-decisions.md) so approving moves those files into
 
 Choose **Remove**. It asks first: **Remove this asset?** — `"<name>" will be
 removed from the vault. A record that still cites it will refuse the removal.` —
-with the confirm labelled **Remove asset**. The refusal names the record that
-holds the asset (a database row — named by its title — with its area and
-column, a vision-board block, a capture, a doctrine document), so you know what
-to change rather than being told "in use". A database `file` cell is cleared
-with its **Remove** (`×`) button on the database page first; the row keeps its
-other cells.
+with the confirm labelled **Remove asset**. When a record still cites the asset
+(a database row — named by its title — with its area and column, a vision-board
+block, a capture, or a doctrine document), the refusal names that record and
+offers an **Asset is still in use** confirmation with **Unlink & delete** to
+clear every citing reference and remove the asset in one step (keeping the
+database row's other cells). Locked doctrine documents are never edited in
+place — unlock them first. You can also clear a database `file` cell manually
+with its **Remove** (`×`) button on the database page first.
 
 ### Write the vision board
 
@@ -280,13 +282,16 @@ that also sits in a live area is shown with only its live areas. An identical
 upload from an area the caller does not see becomes a new asset in the caller's
 own area instead of folding into that record.
 
-A deletion is reference-checked. The store refuses while a database `file` cell
-(`asset:<id>`), a vision-board block (on the Life board or any live area's
-board), a signal-chain capture, or a doctrine document still cites the asset,
-and the refusal names which one — for a database cell, the row's title, the
-database, the area and the column. Clear the cell with its **Remove** (`×`)
-button on the database page (or remove the citing block, capture or markdown)
-and then remove the asset.
+A deletion is reference-checked. By default, the store refuses while a database
+`file` cell (`asset:<id>`), a vision-board block (on the Life board or any live
+area's board), a signal-chain capture, or a doctrine document still cites the
+asset, and the refusal names which one — for a database cell, the row's title,
+the database, the area and the column. In the Library UI, you can either clear
+the reference manually first or choose **Unlink & delete** to clear every
+citing reference (database `file` cells, vision-board image blocks, capture
+attachments, and unlocked doctrine markdown links) and delete the asset in one
+step. Locked doctrine documents are never modified in place and still refuse
+until unlocked.
 
 The board is a document, not rich text. Its block kinds are `text`, `heading`,
 `bullets` and `image`; an image block names an asset id, and a block whose

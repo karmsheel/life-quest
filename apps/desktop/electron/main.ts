@@ -177,7 +177,7 @@ const E2E: {
    * proven offline. Absent everywhere else, and the product's bases are the
    * shipped hosts (`adapter-endpoints.ts`).
    */
-  adapters?: { googleSheet?: string; notion?: string };
+  adapters?: { googleSheet?: string; notion?: string; googleCalendar?: string };
   /**
    * Where the install's bytes are allowed to come from. Present only for the
    * auto-update rig, which serves them over loopback; the product leaves the
@@ -243,7 +243,7 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         };
         themeImportSources?: unknown;
         themeBackgroundSources?: unknown;
-        adapters?: { googleSheet?: unknown; notion?: unknown };
+        adapters?: { googleSheet?: unknown; notion?: unknown; googleCalendar?: unknown };
       };
       if (typeof parsed.userData === "string" && parsed.userData.trim()) {
         // Realpath, not the string: `userData` must be absolute and existing
@@ -352,12 +352,19 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
       // refuses anything that is not an http(s) base, so a malformed value
       // leaves the shipped hosts in force.
       if (parsed.adapters && typeof parsed.adapters === "object") {
-        const adapters: { googleSheet?: string; notion?: string } = {};
+        const adapters: {
+          googleSheet?: string;
+          notion?: string;
+          googleCalendar?: string;
+        } = {};
         if (typeof parsed.adapters.googleSheet === "string") {
           adapters.googleSheet = parsed.adapters.googleSheet;
         }
         if (typeof parsed.adapters.notion === "string") {
           adapters.notion = parsed.adapters.notion;
+        }
+        if (typeof parsed.adapters.googleCalendar === "string") {
+          adapters.googleCalendar = parsed.adapters.googleCalendar;
         }
         E2E.adapters = adapters;
       }
@@ -1688,6 +1695,21 @@ function registerIpcHandlers() {
   ipcMain.handle("map:apply", (_e, command: Parameters<typeof vault.mapApply>[0]) =>
     vault.mapApply(command, "user"),
   );
+  ipcMain.handle("calendar:list", () => vault.calendarList());
+  ipcMain.handle("calendar:add", (_e, input: Parameters<typeof vault.calendarAdd>[0]) =>
+    vault.calendarAdd(input),
+  );
+  ipcMain.handle(
+    "calendar:update",
+    (_e, id: string, patch: Parameters<typeof vault.calendarUpdate>[1]) =>
+      vault.calendarUpdate(typeof id === "string" ? id : "", patch),
+  );
+  ipcMain.handle("calendar:remove", (_e, id: string) =>
+    vault.calendarRemove(typeof id === "string" ? id : ""),
+  );
+  ipcMain.handle("calendar:sync", (_e, id?: string) =>
+    vault.calendarSync(typeof id === "string" ? id : undefined),
+  );
   ipcMain.handle("goals:apply", (_e, command: Parameters<typeof vault.goalsApply>[0]) =>
     vault.goalsApply(command),
   );
@@ -1881,7 +1903,11 @@ function registerIpcHandlers() {
   ipcMain.handle("assets:linkArea", (_e, id: string, areaSlug: string) =>
     vault.assetsLinkArea(id, areaSlug),
   );
-  ipcMain.handle("assets:delete", (_e, id: string) => vault.assetsDelete(id));
+  ipcMain.handle(
+    "assets:delete",
+    (_e, id: string, options?: Parameters<typeof vault.assetsDelete>[1]) =>
+      vault.assetsDelete(id, options),
+  );
   // The one-time consolidation of the vault's older file stores (pictures,
   // database files, doctrine media, captures, chat attachments) into `assets/`.
   // The preview writes nothing; the second door files the Decision that runs it.

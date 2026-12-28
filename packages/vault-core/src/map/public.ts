@@ -28,6 +28,7 @@ export type {
   LiveBlock,
   LiveLeftoverItem,
   LiveSource,
+  FixedAnchorSlot,
 } from "./types.ts";
 export { applyCommand as applyMapCommandPure } from "./commands.ts";
 export { TASK_COLUMNS, isTaskColumn } from "./tasks.ts";

@@ -1,9 +1,12 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import {
+  externalEventsInYear,
+  externalEventsOnDate,
   filterByLens,
   lensSlug,
   type DomainLens,
   type DomainRecord,
+  type ExternalCalendarEvent,
   type Goal,
 } from "@lifequest/vault-core/pure";
 import {
@@ -41,6 +44,7 @@ type Props = {
   domains: DomainRecord[];
   goals: Goal[];
   lens: DomainLens;
+  externalEvents?: ExternalCalendarEvent[];
 };
 
 export function TimelineView({
@@ -50,6 +54,7 @@ export function TimelineView({
   domains,
   goals,
   lens,
+  externalEvents = [],
 }: Props) {
   const readOnly = year.status === "archive";
   const today = todayLocalIso();
@@ -74,6 +79,12 @@ export function TimelineView({
     }
     return map;
   }, [visible]);
+
+  /** Synced external calendar occurrences for this year, under the same lens. */
+  const visibleExternal = useMemo(
+    () => filterByLens(externalEventsInYear(externalEvents, year.year), lens),
+    [externalEvents, year.year, lens],
+  );
 
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (year.year === yearOf(today)) return today;
@@ -156,17 +167,24 @@ export function TimelineView({
                       }
                       const date = isoForDate(year.year, month, day);
                       const events = byDate.get(date) ?? [];
+                      const extOnDay = externalEventsOnDate(
+                        visibleExternal,
+                        date,
+                      );
+                      const totalEvents = events.length + extOnDay.length;
                       const weekend = weekdayOf(date) >= 5;
                       const isToday = date === today;
                       const isSelected = date === selectedDate;
                       const mark =
                         events.length > 0
                           ? eventMarkColor(events[0]!.domainSlug, domains)
-                          : null;
+                          : extOnDay.length > 0
+                            ? `var(--map-${extOnDay[0]!.color})`
+                            : null;
                       const className = [
                         "lm-spine__day",
                         weekend ? "is-weekend" : "",
-                        events.length > 0 ? "is-event" : "",
+                        totalEvents > 0 ? "is-event" : "",
                         isToday ? "is-today" : "",
                         isSelected ? "is-selected" : "",
                       ]
@@ -181,9 +199,9 @@ export function TimelineView({
                           aria-label={`${monthName} ${day}${
                             isToday ? ", today" : ""
                           }${
-                            events.length > 0
-                              ? `, ${events.length} event${
-                                  events.length === 1 ? "" : "s"
+                            totalEvents > 0
+                              ? `, ${totalEvents} event${
+                                  totalEvents === 1 ? "" : "s"
                                 }`
                               : ""
                           }`}
@@ -194,10 +212,13 @@ export function TimelineView({
                               : undefined
                           }
                           title={
-                            events.length > 0
-                              ? `${monthName} ${day}: ${events
-                                  .map((event) => event.title)
-                                  .join(", ")}`
+                            totalEvents > 0
+                              ? `${monthName} ${day}: ${[
+                                  ...events.map((event) => event.title),
+                                  ...extOnDay.map(
+                                    (ev) => `${ev.title} (${ev.calendarName})`,
+                                  ),
+                                ].join(", ")}`
                               : `${monthName} ${day}`
                           }
                           onClick={() => setSelectedDate(date)}
@@ -241,7 +262,7 @@ export function TimelineView({
           </form>
         )}
 
-        {visible.length === 0 ? (
+        {visible.length === 0 && visibleExternal.length === 0 ? (
           <p className="lm-peek__empty">No events this year.</p>
         ) : (
           <ul className="lm-milestones__list">
@@ -302,6 +323,31 @@ export function TimelineView({
                 </li>
               );
             })}
+            {visibleExternal.map((ev) => (
+              <li
+                key={ev.id}
+                className={`lm-milestone${
+                  ev.date === selectedDate ? " is-selected" : ""
+                }`}
+                data-external="true"
+              >
+                <div
+                  className="lm-milestones__row is-static"
+                  title={`${ev.title} (${ev.calendarName})`}
+                >
+                  <span className="lm-milestones__date">
+                    {formatShortDate(ev.date)}
+                  </span>
+                  <span
+                    className="lm-dot"
+                    style={{ background: `var(--map-${ev.color})` }}
+                    aria-hidden="true"
+                  />
+                  <span className="lm-milestones__title">{ev.title}</span>
+                  <span className="lm-chip">{ev.calendarName}</span>
+                </div>
+              </li>
+            ))}
           </ul>
         )}
       </aside>

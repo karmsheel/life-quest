@@ -19,10 +19,7 @@ schedule, and it is the schedule the Dashboard reads when it says what is due.
 - Route: `/act`. A task link from elsewhere arrives as `/act?task=<task-id>`, and the
   Dashboard's **Manage recurring →** arrives as `/act?manage=recurring`, which opens the page
   on its **Recurring tasks** section.
-- Surface: a full sheet in the centre pane under the shared studio chrome — grey eyebrow,
-  1.5rem title and a one-line lead about the six horizons — then the board, **Recurring
-  tasks**, **Run an agent** and **Recent activity** as 2px panels. The columns and cards
-  are square-cornered.
+- Surface: a full sheet offering two switchable views — **Triage Split** (default: three active columns **In-progress**, **Today**, and **This week** beside a tabbed **Supply Rail** holding **Backlog**, **30d**, **Done**, and **Recurring**, plus a read-only **Due recurring today** footer) and **Horizon Ledger** (collapsible vertical horizon lists beside a persistent **Selected Task** inspector) — plus Area, Project, and Origin filters, **Recurring tasks**, **Run an agent**, and **Recent activity** below.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -234,7 +231,7 @@ same chat title; the only difference is delivery — see
 The **Run an agent** section is the older, prompt-driven dispatch: it sends a task prompt to
 the chosen agent together with the active area's doctrine. **Run** is disabled until the
 current scope has a non-empty Strategy (How) document; the hint under the button reads: "Add
-a Strategy (How) in Track to enable dispatch." With no active agents, the section offers
+a Strategy (How) in Blueprints to enable dispatch." With no active agents, the section offers
 **Manage agents** and a link to **Go to Agents →**.
 
 ### Where tasks appear outside this page

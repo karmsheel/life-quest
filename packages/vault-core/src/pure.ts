@@ -59,3 +59,5 @@ export type {
 } from "./analytics.ts";
 // The command palette names a result by kind; browser-safe, types only.
 export * from "./search-types.ts";
+export * from "./calendar-types.ts";
+export * from "./calendar-parse.ts";

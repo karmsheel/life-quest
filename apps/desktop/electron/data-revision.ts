@@ -181,6 +181,11 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "images:update",
   "images:delete",
   "images:boardSave",
+  // Library: unified asset store (deleting with unlink also clears citing records)
+  "assets:save",
+  "assets:update",
+  "assets:linkArea",
+  "assets:delete",
   // Define → Vision board: a generated picture lands in the Library and its
   // image block changes the board.
   "vision:generateImage",

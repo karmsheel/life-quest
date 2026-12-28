@@ -40,6 +40,7 @@ import {
   createVault,
   deleteAsset,
   getAsset,
+  listRows,
   readDatabaseFile,
   saveAsset,
   saveDatabaseFile,
@@ -343,6 +344,42 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
       const released = await deleteAsset(root, kitchen.value.id);
       claims.deleteAfterClear = released.ok ? released.value.id : released.error;
       assert.equal(released.ok, true, "the asset was still held after its file cell was cleared");
+
+      // 7. `deleteAsset(..., { unlink: true })` clears citing database `file`
+      //    cells (keeping the row's other cells intact) and removes the asset in
+      //    one step.
+      const meal = await saveAsset(root, {
+        bytes: Buffer.concat([PNG_BYTES, Buffer.from("meal")]),
+        name: "meal.png",
+        areaSlugs: [SLUG],
+      });
+      assert.equal(meal.ok, true, meal.ok ? "" : meal.error);
+      assert.ok(meal.ok);
+      const mealRow = await upsertRow(root, SLUG, photos.value.id, {
+        id: "photo-2",
+        cells: { [titleId]: "Lunch", [fileId]: `asset:${meal.value.id}` },
+      });
+      assert.equal(mealRow.ok, true, mealRow.ok ? "" : mealRow.error);
+      const heldMeal = await deleteAsset(root, meal.value.id);
+      assert.equal(heldMeal.ok, false, "an asset cited by a file cell must refuse without unlink");
+      const unlinkedMeal = await deleteAsset(root, meal.value.id, { unlink: true });
+      claims.unlinkAndDelete = unlinkedMeal.ok ? unlinkedMeal.value : unlinkedMeal.error;
+      assert.equal(
+        unlinkedMeal.ok,
+        true,
+        unlinkedMeal.ok ? "" : `unlink and delete failed: ${unlinkedMeal.error}`,
+      );
+      assert.ok(unlinkedMeal.ok);
+      assert.equal(unlinkedMeal.value.unlinked, 1, "expected 1 unlinked reference");
+      const mealRowAfter = await listRows(root, SLUG, photos.value.id);
+      assert.equal(mealRowAfter.ok, true, mealRowAfter.ok ? "" : mealRowAfter.error);
+      assert.ok(mealRowAfter.ok);
+      const keptLunch = mealRowAfter.value.find((entry) => entry.id === "photo-2");
+      assert.ok(keptLunch, "unlinking the file cell must keep the database row");
+      assert.equal(keptLunch.cells[titleId], "Lunch", "unlinking must keep other cells intact");
+      assert.equal(keptLunch.cells[fileId], undefined, "unlinking must clear the file cell");
+      const mealGone = await getAsset(root, meal.value.id);
+      assert.equal(mealGone.ok, false, "the unlinked asset must be deleted from the store");
 
       fs.mkdirSync(path.dirname(ENGINE_REPORT), { recursive: true });
       fs.writeFileSync(

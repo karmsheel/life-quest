@@ -106,6 +106,15 @@ export {
   isIsoDate,
 } from "./map/public.ts";
 export { applyMapCommand, ensureMapOnOpen, loadMapState } from "./map/persist.ts";
+export * from "./calendar-types.ts";
+export * from "./calendar-parse.ts";
+export {
+  addCalendarConnection,
+  loadCalendarState,
+  recordCalendarSyncResult,
+  removeCalendarConnection,
+  updateCalendarConnection,
+} from "./calendars.ts";
 export * from "./recurrence.ts";
 export * from "./practices.ts";
 export {
@@ -373,7 +382,7 @@ export {
   sniffAssetMime,
   updateAsset,
 } from "./assets.ts";
-export type { SniffedAsset } from "./assets.ts";
+export type { DeleteAssetOptions, SniffedAsset } from "./assets.ts";
 export type { AssetSaveOptions } from "./assets.ts";
 export { adoptAsset, assetBytesOnDisk, assetSha256 } from "./assets.ts";
 export type { AssetAdoption } from "./assets.ts";
