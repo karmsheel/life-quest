@@ -38,8 +38,7 @@ import {
 import { invalidateDecisionList } from "./decision-list-cache.js";
 import * as companion from "./companion.js";
 import * as harness from "./harness/facade.js";
-import type { AgentChoiceId } from "./harness/types.js";
-import { isSafeProfileName } from "./companion-profile.js";
+import { asAgentChoice } from "./harness/types.js";
 import {
   clearPiKey,
   hasPiKey,
@@ -940,23 +939,6 @@ function startCompanionHarnessBroadcast(): void {
       }
     }
   });
-}
-
-/**
- * An agent choice from the renderer, narrowed at the bridge.
- *
- * `pi` and a bare `hermes` are the two engines; `hermes:<profile>` names one of
- * the vault's agents and is passed through. Anything else — `hermes:` with no
- * name, a value with a slash, a number — is refused as Pi, because the id is
- * about to become a profile lookup and a malformed one must not reach it.
- */
-function asAgentChoice(id: unknown): AgentChoiceId {
-  if (id === "hermes") return "hermes";
-  if (typeof id === "string" && id.startsWith("hermes:")) {
-    const profile = id.slice("hermes:".length).trim();
-    if (isSafeProfileName(profile)) return `hermes:${profile}`;
-  }
-  return "pi";
 }
 
 function registerIpcHandlers() {
