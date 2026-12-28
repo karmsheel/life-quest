@@ -163,7 +163,7 @@ taken: the welcome screen for an open, the editor's error line for a save.
 | Images library | `images/files/<uuid>.<ext>`, indexed by `images/library.json` | A pre-consolidation store the migration drains; PNG, JPEG, GIF or WebP sniffed from the bytes; 8 MB; the display name is a label, never a path |
 | Vision board | `images/board.json` | Typed blocks; 1,000 blocks, 2 MB document cap |
 | Notebox attachments | `.lifequest/signal-chain/files/<uuid>.<ext>` | One image per capture, same sniff-and-bound rules |
-| Finance receipts | the finance area's `data/files/<uuid>/<name>` | Format sniff, 25 MB original, dimension cap, re-encoded model copy |
+| Finance receipts | the finance area's asset (`assets/files/<uuid>/<name>`, cited as `asset:<uuid>`; legacy `data/files/` still reads) | Format sniff, 25 MB original, dimension cap, re-encoded model copy |
 
 The attachment store is deliberately vault-level, not an area's: a voice memo
 dropped in a chat belongs to no area, and filing it under one would invent a lens
@@ -346,8 +346,9 @@ document:
   (JPEG or PNG only) and reads the declared canvas from the header: over 12,000 px
   on a side or 40,000,000 pixels is refused before decoding, and the original is
   capped at 25 MB. The model's copy is re-encoded down a ladder to at most 2 MB;
-  the vault keeps the original, named through `path.basename`, inside the area's
-  contained `data/files/` directory.
+  the vault keeps the original, named through `path.basename`, in the asset store
+  under the finance area (a vault written before the asset store keeps its
+  original in the area's contained `data/files/` directory).
 
 ## Egress controls
 

@@ -1775,7 +1775,7 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
     // The promotion channel: attach the picture, then press "Use as receipt".
     "attaches the picture as a general attachment first",
     "promotes the attached picture into the finance store and the receipt slot",
-    "moves the picture out of the general-attachment store",
+    "keeps one copy of the picture as the finance receipt",
     "a refusal leaves the waiting receipt untouched",
     "posts a row citing the promoted receipt",
     "hands the promoted receipt to the turn that follows",
@@ -1855,11 +1855,11 @@ describe("chat panel rigs", { concurrency: 2 }, () => {
         assert.equal(scenario.pass, true, `"${name}" failed: ${scenario.detail ?? "no detail"}`);
       }
 
-      // The path the row cites has to be the store's own shape, not a path the
-      // rig invented and the tool happened to accept.
+      // The reference the row cites has to be the store's own shape, not a path
+      // the rig invented and the tool happened to accept.
       assert.match(
         report.fixture?.path ?? "",
-        /^domains\/financial\/data\/files\/[0-9a-f-]{36}\/receipt\.jpg$/,
+        /^asset:[0-9a-f-]{36}$/,
         `the fixture was stored at ${report.fixture?.path}`,
       );
     });

@@ -244,7 +244,7 @@ async function mainLeg(mod) {
   });
   if (!saved.ok) throw new Error(`saveDatabaseFile failed: ${saved.error}`);
   const storedPath = saved.value.relPath;
-  const storedAbs = path.join(root, storedPath);
+  const storedAbs = await storedAttachmentPath(mod, root, storedPath);
 
   // 1 — the path the app stored is the path the row cites.
   const posted = await capture(mod, root, { threadId: "t-receipt", source_file: storedPath });
@@ -309,13 +309,15 @@ async function mainLeg(mod) {
   const second = await capture(mod, root, { threadId: "t-two-b", source_file: storedPath });
   const firstCell = first?.posted ? await sourceFileOf(mod, root, first.rowId) : null;
   const secondCell = second?.posted ? await sourceFileOf(mod, root, second.rowId) : null;
-  const storeFiles = fs.existsSync(path.join(root, "domains/financial/data/files"))
-    ? fs.readdirSync(path.join(root, "domains/financial/data/files")).length
-    : 0;
+  const receiptAssetId = mod.parseAssetRef(storedPath);
+  const receiptAsset = receiptAssetId ? await mod.getAsset(root, receiptAssetId) : null;
   check(
     "one receipt backs two rows",
-    firstCell === storedPath && secondCell === storedPath && storeFiles === 1,
-    `cells ${JSON.stringify([firstCell, secondCell])} / stores ${storeFiles}`,
+    firstCell === storedPath &&
+      secondCell === storedPath &&
+      receiptAsset?.ok === true &&
+      fs.existsSync(storedAbs),
+    `cells ${JSON.stringify([firstCell, secondCell])} / asset ${receiptAsset?.ok === true ? "kept" : "missing"}`,
   );
 
   // 8 — correcting the text must not erase the file link.
@@ -392,23 +394,30 @@ async function prepareLeg(mod, vaultRoot) {
   const jpegBytes = jpegFixture();
   const pngBytes = pngFixture();
 
-  // 1 — the original lands in the domain's own file store, byte for byte.
+  // 1 — the original lands in the finance area's part of the asset store,
+  // byte for byte, and the reference names that asset.
   const stored = await mod.prepareReceipt(vaultRoot, {
     bytes: jpegBytes,
     mime: "image/jpeg",
     name: "receipt.jpg",
   });
-  const storedAbs = stored.ok ? path.join(vaultRoot, stored.value.relPath) : null;
+  const storedAssetId = stored.ok ? mod.parseAssetRef(stored.value.relPath) : null;
+  const storedAsset = storedAssetId ? await mod.getAsset(vaultRoot, storedAssetId) : null;
+  const storedAbs = stored.ok
+    ? await storedAttachmentPath(mod, vaultRoot, stored.value.relPath)
+    : null;
   const onDisk = storedAbs && fs.existsSync(storedAbs) ? readBytes(storedAbs) : null;
   check(
     "stores the original in the finance file store",
     stored.ok === true &&
-      /^domains\/financial\/data\/files\/[0-9a-f-]{36}\/receipt\.jpg$/.test(stored.value.relPath) &&
+      typeof storedAssetId === "string" &&
+      storedAsset?.ok === true &&
+      storedAsset.value.areaSlugs.includes("financial") &&
       onDisk !== null &&
       sha256(onDisk) === sha256(jpegBytes) &&
       stored.value.size === jpegBytes.byteLength,
     stored.ok
-      ? `path ${stored.value.relPath} / onDisk ${onDisk ? sha256(onDisk).slice(0, 12) : "missing"} vs ${sha256(jpegBytes).slice(0, 12)} / size ${stored.value.size} vs ${jpegBytes.byteLength}`
+      ? `path ${stored.value.relPath} / asset ${storedAsset?.ok === true ? JSON.stringify(storedAsset.value.areaSlugs) : "missing"} / onDisk ${onDisk ? sha256(onDisk).slice(0, 12) : "missing"} vs ${sha256(jpegBytes).slice(0, 12)} / size ${stored.value.size} vs ${jpegBytes.byteLength}`
       : `refused: ${stored.error}`,
   );
 
@@ -418,7 +427,9 @@ async function prepareLeg(mod, vaultRoot) {
     mime: "image/png",
     name: "receipt.png",
   });
-  const pngAbs = png.ok ? path.join(vaultRoot, png.value.relPath) : null;
+  const pngAbs = png.ok
+    ? await storedAttachmentPath(mod, vaultRoot, png.value.relPath)
+    : null;
   const pngOnDisk = pngAbs && fs.existsSync(pngAbs) ? readBytes(pngAbs) : null;
   const modelIsJpeg = png.ok
     ? png.value.modelCopy[0] === 0xff &&
@@ -532,6 +543,22 @@ async function prepareLeg(mod, vaultRoot) {
 }
 
 /**
+ * The on-disk path of one stored attachment, whichever store holds it.
+ *
+ * A current attachment is an asset (`asset:<uuid>`), so its bytes live at
+ * `assets/files/<uuid>/<name>` and are found through the index; a legacy path
+ * is already vault-relative.
+ */
+async function storedAttachmentPath(mod, vaultRoot, relPath) {
+  const id = mod.parseAssetRef(relPath);
+  if (!id) return path.join(vaultRoot, ...relPath.split("/"));
+  const asset = await mod.getAsset(vaultRoot, id);
+  return asset.ok && asset.value.relPath
+    ? path.join(vaultRoot, ...asset.value.relPath.split("/"))
+    : null;
+}
+
+/**
  * The promote channel's own path: attach a picture the way the plus does, then
  * promote it the way the chip does, against the real vault.
  *
@@ -565,29 +592,37 @@ async function attachLeg(mod, vaultRoot) {
     return null;
   }
   const attachmentId = attached.value.id;
-  const attachmentAbs = path.join(vaultRoot, attached.value.relPath);
+  const attachmentAssetId = mod.parseAssetRef(attached.value.relPath);
+  const attachmentAbs = await storedAttachmentPath(mod, vaultRoot, attached.value.relPath);
   check(
     "attaches the picture as a general attachment first",
     attached.value.kind === "image" &&
-      attached.value.relPath.startsWith("attachments/files/") &&
+      typeof attachmentAssetId === "string" &&
+      attachmentAbs !== null &&
       fs.existsSync(attachmentAbs) &&
       sha256(readBytes(attachmentAbs)) === sha256(jpegBytes) &&
       mod.pendingAttachments.find(attachmentId) !== null &&
       mod.pendingReceipt.peek() === null,
-    `kind ${attached.value.kind} / path ${attached.value.relPath} / on disk ${fs.existsSync(attachmentAbs)} / pending ${mod.pendingAttachments.find(attachmentId) !== null} / receipt slot ${mod.pendingReceipt.peek()?.relPath ?? "empty"}`,
+    `kind ${attached.value.kind} / path ${attached.value.relPath} / on disk ${attachmentAbs !== null && fs.existsSync(attachmentAbs)} / pending ${mod.pendingAttachments.find(attachmentId) !== null} / receipt slot ${mod.pendingReceipt.peek()?.relPath ?? "empty"}`,
   );
 
-  // The press: one id in, the finance path and the receipt slot out.
+  // The press: one id in, the finance asset and the receipt slot out.
   const promoted = await mod.receiptPromoteAttachment({ id: attachmentId });
   const held = promoted.ok ? mod.pendingReceipt.peek() : null;
-  const financeAbs = promoted.ok ? path.join(vaultRoot, promoted.value.relPath) : null;
+  const promotedAssetId = promoted.ok ? mod.parseAssetRef(promoted.value.relPath) : null;
+  const promotedAsset = promotedAssetId
+    ? await mod.getAsset(vaultRoot, promotedAssetId)
+    : null;
+  const financeAbs = promoted.ok
+    ? await storedAttachmentPath(mod, vaultRoot, promoted.value.relPath)
+    : null;
   const financeOnDisk = financeAbs && fs.existsSync(financeAbs) ? readBytes(financeAbs) : null;
   check(
     "promotes the attached picture into the finance store and the receipt slot",
     promoted.ok === true &&
-      /^domains\/financial\/data\/files\/[0-9a-f-]{36}\/receipt-held\.jpg$/.test(
-        promoted.value.relPath,
-      ) &&
+      typeof promotedAssetId === "string" &&
+      promotedAsset?.ok === true &&
+      promotedAsset.value.areaSlugs.includes("financial") &&
       held?.relPath === promoted.value.relPath &&
       held?.name === "receipt-held.jpg" &&
       typeof held?.dataUrl === "string" &&
@@ -596,19 +631,24 @@ async function attachLeg(mod, vaultRoot) {
       sha256(financeOnDisk) === sha256(jpegBytes) &&
       promoted.value.size === jpegBytes.byteLength,
     promoted.ok
-      ? `path ${promoted.value.relPath} / held ${held?.relPath ?? "none"} / on disk ${financeOnDisk ? sha256(financeOnDisk).slice(0, 12) : "missing"} vs ${sha256(jpegBytes).slice(0, 12)} / model copy ${String(held?.dataUrl ?? "").slice(0, 22)}`
+      ? `path ${promoted.value.relPath} / asset ${promotedAsset?.ok === true ? JSON.stringify(promotedAsset.value.areaSlugs) : "missing"} / held ${held?.relPath ?? "none"} / on disk ${financeOnDisk ? sha256(financeOnDisk).slice(0, 12) : "missing"} vs ${sha256(jpegBytes).slice(0, 12)} / model copy ${String(held?.dataUrl ?? "").slice(0, 22)}`
       : `refused: ${promoted.error}`,
   );
 
-  // Moved, not copied: the same bytes must not be paid for twice.
+  // One copy, not two: an asset is content-addressed, so the receipt's save
+  // folded the attachment's bytes into the Finance area's asset — there is one
+  // asset row and one file on disk holding them, and the pending entry is gone.
+  const financeAsset = promoted.ok ? mod.parseAssetRef(held?.relPath ?? "") : null;
   check(
-    "moves the picture out of the general-attachment store",
+    "keeps one copy of the picture as the finance receipt",
     promoted.ok === true &&
       mod.pendingAttachments.find(attachmentId) === null &&
-      fs.existsSync(attachmentAbs) === false &&
+      financeAsset !== null &&
+      financeAsset === attachmentAssetId &&
+      (await mod.getAsset(vaultRoot, financeAsset))?.ok === true &&
       financeOnDisk !== null,
     promoted.ok
-      ? `pending ${mod.pendingAttachments.find(attachmentId) === null ? "cleared" : "still held"} / attachment file ${fs.existsSync(attachmentAbs)} / finance copy ${financeOnDisk !== null}`
+      ? `pending ${mod.pendingAttachments.find(attachmentId) === null ? "cleared" : "still held"} / receipt asset ${financeAsset ?? "none"} / attachment asset ${attachmentAssetId ?? "none"} / finance copy ${financeOnDisk !== null}`
       : `refused: ${promoted.error}`,
   );
 
@@ -621,7 +661,9 @@ async function attachLeg(mod, vaultRoot) {
     mime: "video/mp4",
     name: "clip.mp4",
   });
-  const clipAbs = clip.ok ? path.join(vaultRoot, clip.value.relPath) : null;
+  const clipAbs = clip.ok
+    ? await storedAttachmentPath(mod, vaultRoot, clip.value.relPath)
+    : null;
   const heldBeforeRefusal = mod.pendingReceipt.peek();
   const refusedHeld = clip.ok ? await mod.receiptPromoteAttachment({ id: clip.value.id }) : null;
   const heldAfterRefusal = mod.pendingReceipt.peek();
@@ -698,7 +740,9 @@ async function attachLeg(mod, vaultRoot) {
     mime: "image/jpeg",
     name: "fake.jpg",
   });
-  const fakeAbs = fake.ok ? path.join(vaultRoot, fake.value.relPath) : null;
+  const fakeAbs = fake.ok
+    ? await storedAttachmentPath(mod, vaultRoot, fake.value.relPath)
+    : null;
   const refusedBytes = fake.ok ? await mod.receiptPromoteAttachment({ id: fake.value.id }) : null;
   check(
     "refuses a file whose bytes are not a picture and leaves it waiting",
