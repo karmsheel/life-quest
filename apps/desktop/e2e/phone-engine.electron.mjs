@@ -87,6 +87,7 @@ async function loadModules() {
         `export * from ${JSON.stringify(path.join(repoRoot, "packages/vault-core/src/index.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-door.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-transcription.ts"))};`,
+        `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/e2e-overrides.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-service.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-machine.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/companion-client.ts"))};`,
@@ -1255,6 +1256,7 @@ async function doorV2Leg(mod) {
     },
   };
 
+  mod.setPhoneTranscriptionE2eOverride({ baseUrl: twinBaseUrl, apiKey: "twin-key" });
   const created = await mod.createPhoneDoor({
     root,
     vaultName: "Phone door v2",
@@ -1264,11 +1266,7 @@ async function doorV2Leg(mod) {
     pairingTtlMs: 60_000,
     machine,
     chat: chatHandler,
-    transcribeAudio: (input) =>
-      mod.transcribeAudioViaApi({
-        ...input,
-        endpointOverride: { baseUrl: twinBaseUrl, apiKey: "twin-key" },
-      }),
+    transcribeAudio: (input) => mod.transcribeAudioViaApi(input),
   });
   if (!created.ok) throw new Error(`createPhoneDoor v2: ${created.error}`);
   const door = created.value;
@@ -1693,6 +1691,7 @@ async function doorV2Leg(mod) {
       `add ${addTask1.status}/${addTask2.status} / handover ${handoverRes.status} / complete ${completeRes.status} / revoked ${afterRevoke.status}`,
     );
   } finally {
+    mod.setPhoneTranscriptionE2eOverride(null);
     await door.close();
     await new Promise((resolve) => twinServer.close(resolve));
   }

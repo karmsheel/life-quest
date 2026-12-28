@@ -1,20 +1,25 @@
 /**
  * Sealed Outbound Secret Transport (P5).
  *
- * Single choke point for every credentialed outbound HTTP request in the
- * Electron main process (`LAWS/SECRETS.md` §3, §5).
+ * Single choke point and dial gate for every credentialed outbound transport
+ * in the Electron main process — HTTP (`secretFetch`), WebSocket
+ * (`buildSecretWebSocketDial`), and SDK providers (`authorizeSecretDial`) —
+ * enforcing `LAWS/SECRETS.md` §3, §5.
  *
  * Invariants enforced BEFORE a secret is ever read or sent:
- *   1. URL & scheme check (`endpointRefusal`): plain `http://` to any remote
- *      host is refused before `resolveSecret()` runs.
+ *   1. URL & scheme check (`endpointRefusal`): plain `http://` (and `ws://`)
+ *      to any remote host is refused before `resolveSecret()` runs.
  *   2. Endpoint binding (`storedKeyRefusal`): a credential entered for one
  *      endpoint is refused if the target endpoint moved.
- *   3. Exact origin lock: when `endpointBase` (or `createBoundSecretFetcher`)
- *      is used, the resolved request URL MUST share the exact same `origin`
- *      (blocking `@evil.com`, `//evil.com`, and absolute-URL path smuggling).
- *   4. Lazy decryption: `binding.resolveSecret()` runs ONLY AFTER checks 1–3
- *      pass, so a refused request never touches OS secure storage.
- *   5. Redirect protection: every request runs with `redirect: "manual"`.
+ *   3. Exact origin lock: when `endpointBase` (or `createBoundSecretFetcher`
+ *      / `buildSecretWebSocketDial`) is used, the resolved request URL MUST
+ *      share the exact same `origin` (blocking `@evil.com`, `//evil.com`, and
+ *      absolute-URL path smuggling).
+ *   4. Branded dial target (`AllowedDialUrl`): every gated helper returns a
+ *      branded URL so WebSocket and SDK callers cannot dial an unchecked string.
+ *   5. Lazy decryption: `resolveSecret()` runs ONLY AFTER checks 1–3 pass, so
+ *      a refused request never touches OS secure storage.
+ *   6. Redirect protection: every HTTP request runs with `redirect: "manual"`.
  *      By default, any 3xx redirect is refused (`REDIRECT_REFUSED`). When
  *      `allowSameOriginRedirects` is true, hops are capped at 3 and any
  *      cross-origin hop is refused (`CROSS_ORIGIN_REDIRECT`), closing both
@@ -22,9 +27,28 @@
  *      `X-Hermes-Gateway-Ticket`) redirect exfiltration.
  *
  * Electron-free by design so every security rule is testable directly in plain
- * Node against real loopback HTTP servers.
+ * Node against real loopback HTTP/WS servers.
  */
 import { endpointRefusal, storedKeyRefusal } from "../shared/pi-endpoint.ts";
+
+declare const ALLOWED_DIAL_URL_BRAND: unique symbol;
+
+/**
+ * A URL that has passed the single credential dial gate
+ * (`assertSecretEndpointAllowed` / `authorizeSecretDial` /
+ * `buildSecretWebSocketDial`).
+ *
+ * Transports that carry credentials accept this branded type rather than a raw
+ * string so a new door cannot send a key or token without the scheme, origin,
+ * and endpoint-binding check running first.
+ */
+export type AllowedDialUrl = URL & {
+  readonly [ALLOWED_DIAL_URL_BRAND]: "allowed";
+};
+
+function brandAllowedUrl(url: URL): AllowedDialUrl {
+  return url as AllowedDialUrl;
+}
 
 export type SecretTransportErrorCode =
   | "INVALID_URL"
@@ -104,18 +128,34 @@ function parseHttpUrl(raw: string): URL {
   return parsed;
 }
 
+function assertRelativePathname(pathname: string): string {
+  const trimmed = pathname.trim();
+  if (
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("@")
+  ) {
+    throw new SecretTransportError(
+      "ORIGIN_MISMATCH",
+      `Refused non-relative request path on bound endpoint: ${pathname}`,
+    );
+  }
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
 /**
  * Verify that `targetUrl` is allowed to receive credentials bound to
- * `boundEndpoint` (and shares `endpointBase`'s exact origin when given).
+ * `boundEndpoint` (and shares `endpointBase`'s exact origin when given), and
+ * return it as a branded `AllowedDialUrl`.
  *
- * Exported so SDK-driven transports (like Pi's model client) can run the exact
- * same gate as `secretFetch`.
+ * Single dial gate shared by HTTP (`secretFetch`), WebSocket
+ * (`buildSecretWebSocketDial`), and SDK (`authorizeSecretDial`) transports.
  */
 export function assertSecretEndpointAllowed(
   targetUrl: string,
   boundEndpoint: string | null,
   endpointBase?: string,
-): URL {
+): AllowedDialUrl {
   const target = parseHttpUrl(targetUrl);
 
   const targetRefusal = endpointRefusal(target.href);
@@ -139,7 +179,135 @@ export function assertSecretEndpointAllowed(
     throw new SecretTransportError("ENDPOINT_REFUSED", keyRefusal);
   }
 
-  return target;
+  return brandAllowedUrl(target);
+}
+
+/**
+ * Non-throwing refusal check through the same single dial gate, for connection
+ * parsers that skip disallowed entries instead of throwing.
+ */
+export function secretEndpointRefusal(
+  targetUrl: string,
+  boundEndpoint: string | null = null,
+  endpointBase?: string,
+): string | null {
+  try {
+    assertSecretEndpointAllowed(targetUrl, boundEndpoint, endpointBase);
+    return null;
+  } catch (err) {
+    if (err instanceof SecretTransportError) return err.message;
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+export type SecretDialRequest<TSecret = string | null> = {
+  /** Target absolute http/https URL (e.g. an SDK provider's baseUrl). */
+  url: string;
+  /** Optional base endpoint URL whose exact origin must match `url`. */
+  endpointBase?: string;
+  /** Endpoint the credential was entered for, or `null` for legacy keys. */
+  boundEndpoint: string | null;
+  /**
+   * Lazily resolves the credential ONLY AFTER `assertSecretEndpointAllowed`
+   * passes, so a refused target never decrypts or reads a secret.
+   */
+  resolveSecret: () => Promise<TSecret> | TSecret;
+};
+
+export type AuthorizedSecretDial<TSecret = string | null> = {
+  url: AllowedDialUrl;
+  secret: TSecret;
+};
+
+/**
+ * Gate a non-HTTP (e.g. SDK) dial: verify scheme, origin, and endpoint binding
+ * FIRST, and only then resolve the secret.
+ */
+export async function authorizeSecretDial<TSecret = string | null>(
+  request: SecretDialRequest<TSecret>,
+): Promise<AuthorizedSecretDial<TSecret>> {
+  const url = assertSecretEndpointAllowed(
+    request.url,
+    request.boundEndpoint,
+    request.endpointBase,
+  );
+  const secret = await request.resolveSecret();
+  return { url, secret };
+}
+
+export type SecretWebSocketCredentialMode =
+  | {
+      kind: "subprotocol-prefix";
+      prefix: string;
+      /** Error message to throw when `resolveSecret()` yields an empty value. */
+      missingError?: string;
+    }
+  | {
+      kind: "query-param";
+      name: string;
+    };
+
+export type SecretWebSocketDialRequest = {
+  /** Base http/https URL of the server (e.g. `https://host/prefix` or `http://127.0.0.1:8642`). */
+  baseUrl: string;
+  /** Relative WebSocket pathname (e.g. `"/api/ws"`). */
+  pathname: string;
+  /** Endpoint the credential belongs to, or `null`. */
+  boundEndpoint: string | null;
+  /** Base WebSocket subprotocols (e.g. `["hermes-gateway-v1"]`). */
+  subprotocols: readonly string[];
+  /** Lazily resolves the token/ticket ONLY AFTER the dial gate passes. */
+  resolveSecret?: () => Promise<string | null> | string | null;
+  /** How the resolved secret attaches to the WebSocket handshake. */
+  credentialMode?: SecretWebSocketCredentialMode;
+};
+
+export type AuthorizedWebSocketDial = {
+  url: AllowedDialUrl;
+  subprotocols: string[];
+};
+
+/**
+ * Single credential dial gate for outbound WebSockets.
+ *
+ * Enforces scheme (`wss:` for remote, `ws:` only for loopback/LAN), exact
+ * origin lock against `baseUrl`, and `boundEndpoint` matching BEFORE resolving
+ * any ticket or session token, and returns a branded `AllowedDialUrl`.
+ */
+export async function buildSecretWebSocketDial(
+  request: SecretWebSocketDialRequest,
+): Promise<AuthorizedWebSocketDial> {
+  const cleanBase = request.baseUrl.trim().replace(/\/+$/, "");
+  const suffix = assertRelativePathname(request.pathname);
+  const allowedHttp = assertSecretEndpointAllowed(
+    `${cleanBase}${suffix}`,
+    request.boundEndpoint,
+    cleanBase,
+  );
+
+  const wsUrl = new URL(allowedHttp.href);
+  wsUrl.protocol = allowedHttp.protocol === "https:" ? "wss:" : "ws:";
+
+  const subprotocols = [...request.subprotocols];
+  if (request.resolveSecret && request.credentialMode) {
+    const secret = await request.resolveSecret();
+    if (request.credentialMode.kind === "subprotocol-prefix") {
+      if (!secret) {
+        if (request.credentialMode.missingError) {
+          throw new Error(request.credentialMode.missingError);
+        }
+      } else {
+        subprotocols.push(`${request.credentialMode.prefix}${secret}`);
+      }
+    } else if (secret) {
+      wsUrl.searchParams.set(request.credentialMode.name, secret);
+    }
+  }
+
+  return {
+    url: brandAllowedUrl(wsUrl),
+    subprotocols,
+  };
 }
 
 function combinedSignal(
@@ -295,18 +463,7 @@ export function createBoundSecretFetcher(
 ): (pathname: string, init?: RequestInit) => Promise<Response> {
   const cleanBase = config.baseUrl.trim().replace(/\/+$/, "");
   return async (pathname: string, init?: RequestInit): Promise<Response> => {
-    const trimmed = pathname.trim();
-    if (
-      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ||
-      trimmed.startsWith("//") ||
-      trimmed.startsWith("@")
-    ) {
-      throw new SecretTransportError(
-        "ORIGIN_MISMATCH",
-        `Refused non-relative request path on bound endpoint: ${pathname}`,
-      );
-    }
-    const suffix = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+    const suffix = assertRelativePathname(pathname);
     const url = `${cleanBase}${suffix}`;
     return secretFetch({
       url,
