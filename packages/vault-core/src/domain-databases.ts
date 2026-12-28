@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, constants as sqliteConstants } from "node:sqlite";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import {
@@ -259,14 +259,78 @@ export async function readRegistry(
 type DomainSqliteEntry = {
   /** The row API's connection: creates the file and the `rows` table on demand. */
   readWrite: DatabaseSync | null;
-  /** The view/script reader's connection: opened only when the file already exists. */
+  /** The view/internal reader's connection: opened only when the file already exists. */
   readOnly: DatabaseSync | null;
+  /**
+   * Dedicated read-only connection for untrusted page script-block queries.
+   *
+   * Permanently armed with `setAuthorizer` so SQLite itself enforces SELECT-only,
+   * no-pragma, no-recursive, no-banned-function rules at prepare time, regardless
+   * of identifier quoting, comments, or syntax tricks. Kept separate from
+   * `readOnly` so internal callers (such as `PRAGMA data_version`) are unaffected.
+   */
+  scriptReadOnly: DatabaseSync | null;
 };
+
+/**
+ * SQL functions a read-only script block has no use for and which can allocate
+ * unbounded memory or touch host files. Shared between SQLite's authorizer
+ * (`installScriptSqlAuthorizer`) and `script-block.ts`'s friendly pre-check.
+ */
+export const SCRIPT_BANNED_SQL_FUNCTIONS: ReadonlySet<string> = new Set([
+  "randomblob",
+  "zeroblob",
+  "readfile",
+  "writefile",
+  "load_extension",
+  // `printf`/`format` can allocate an arbitrary-sized string from a width
+  // argument (`printf('%.*c', 1_000_000, 'x')`), bypassing the blob guards.
+  "printf",
+  "format",
+]);
+
+/**
+ * Install the engine-level read-only authorizer on a script-block SQLite handle.
+ *
+ * SQLite invokes this at statement prepare time after parsing identifiers,
+ * comments, and function names, so quoting tricks (`"randomblob"`, `[printf]`,
+ * `` `format` ``) and `pragma_*` table functions cannot slip past it.
+ */
+export function installScriptSqlAuthorizer(db: DatabaseSync): void {
+  const {
+    SQLITE_OK,
+    SQLITE_DENY,
+    SQLITE_SELECT,
+    SQLITE_READ,
+    SQLITE_FUNCTION,
+  } = sqliteConstants;
+  db.setAuthorizer((actionCode, arg1, arg2, dbName) => {
+    if (actionCode === SQLITE_SELECT) return SQLITE_OK;
+    if (actionCode === SQLITE_READ) {
+      if (dbName !== null && dbName !== "main") return SQLITE_DENY;
+      if (arg1 && arg1.toLowerCase().startsWith("pragma_")) return SQLITE_DENY;
+      return SQLITE_OK;
+    }
+    if (actionCode === SQLITE_FUNCTION) {
+      if (arg2 && SCRIPT_BANNED_SQL_FUNCTIONS.has(arg2.toLowerCase())) {
+        return SQLITE_DENY;
+      }
+      return SQLITE_OK;
+    }
+    // Every other action (INSERT/UPDATE/DELETE, DDL, ATTACH/DETACH, PRAGMA,
+    // RECURSIVE CTE, TRANSACTION/SAVEPOINT, ANALYZE/REINDEX) is denied.
+    return SQLITE_DENY;
+  });
+}
 
 const domainSqlites = new Map<string, DomainSqliteEntry>();
 
+function emptyPoolEntry(): DomainSqliteEntry {
+  return { readWrite: null, readOnly: null, scriptReadOnly: null };
+}
+
 function closeEntry(entry: DomainSqliteEntry): void {
-  for (const handle of [entry.readOnly, entry.readWrite]) {
+  for (const handle of [entry.scriptReadOnly, entry.readOnly, entry.readWrite]) {
     if (!handle) continue;
     try {
       handle.close();
@@ -502,13 +566,13 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
     cells TEXT NOT NULL,
     PRIMARY KEY (database_id, id)
   );`);
-  domainSqlites.set(key, { ...(current ?? cached ?? { readOnly: null }), readWrite: db });
+  domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), readWrite: db });
   await ensureDatabaseIndexesInternal(root, slug, undefined, db);
   return db;
 }
 
 /**
- * The pooled read-only handle, for a view or a script block.
+ * The pooled read-only handle, for internal views and vault readers.
  *
  * A read must never create the file, so this refuses ENOENT the way the callers
  * did and opens `readOnly: true` — SQLite itself then refuses anything that would
@@ -538,7 +602,42 @@ export async function openDomainSqliteReadOnly(
   if (current?.readOnly) return current.readOnly;
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   db.exec("PRAGMA busy_timeout=5000;");
-  domainSqlites.set(key, { ...(current ?? cached ?? { readWrite: null }), readOnly: db });
+  domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), readOnly: db });
+  return db;
+}
+
+/**
+ * The pooled read-only handle for page script blocks, hardened with SQLite's
+ * engine-level `setAuthorizer` callback.
+ *
+ * Never creates a missing database file; refuses locked/archived areas and
+ * symlinked books; runs `PRAGMA busy_timeout` before locking down the handle
+ * so no subsequent script query can run any PRAGMA, write, DDL, ATTACH,
+ * recursive CTE, or banned allocation/file function.
+ */
+export async function openDomainSqliteForScript(
+  root: string,
+  slug: string,
+): Promise<DatabaseSync | null> {
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return null;
+  const sqlitePath = area.value.paths.sqlite;
+  const key = sqlitePoolKey(root, slug);
+  const cached = domainSqlites.get(key);
+  if (cached?.scriptReadOnly) return cached.scriptReadOnly;
+  await assertPhysicalContainment(root, sqlitePath, "read");
+  await assertNoSymlinkLeaf(sqlitePath);
+  try {
+    await fs.access(sqlitePath);
+  } catch {
+    return null; // No book yet: never create a file on a read.
+  }
+  const current = domainSqlites.get(key);
+  if (current?.scriptReadOnly) return current.scriptReadOnly;
+  const db = new DatabaseSync(sqlitePath, { readOnly: true, allowExtension: false });
+  db.exec("PRAGMA busy_timeout=5000;");
+  installScriptSqlAuthorizer(db);
+  domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), scriptReadOnly: db });
   return db;
 }
 

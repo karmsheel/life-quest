@@ -369,6 +369,7 @@ export {
   deleteAsset,
   getAsset,
   getAssetBoard,
+  isVaultPathVisible,
   linkAssetArea,
   listAssets,
   normalizeAssetUrl,
@@ -456,6 +457,9 @@ export {
   invalidateDomainCache,
   openDomainSqlite,
   openDomainSqliteReadOnly,
+  openDomainSqliteForScript,
+  installScriptSqlAuthorizer,
+  SCRIPT_BANNED_SQL_FUNCTIONS,
   closeDomainSqlite,
   closeAllDomainSqlites,
 } from "./domain-databases.ts";

@@ -40,7 +40,7 @@ export const CAPTURE_TOOL_DEFS: MapToolDef[] = [
         text: { type: "string", description: "The transaction description, e.g. 'Bought food for R85 today'." },
         threadId: { type: "string", description: "Optional thread id for undo/correct grouping. The companion's default is 'companion'; a connected agent's thread is namespaced by its own agent id, so it can only reach its own captures." },
         today: { type: "string", description: "Optional YYYY-MM-DD date for 'today'. Defaults to local date." },
-        source_file: { type: "string", description: "Vault-relative path of the original receipt, exactly as the app reported it (domains/financial/data/files/<id>/<name>). Omit when the row came from stated text with no stored original." },
+        source_file: { type: "string", description: "Reference to the original receipt, exactly as the app reported it (`asset:<uuid>`, or a legacy `domains/financial/data/files/<id>/<name>` path). Omit when the row came from stated text with no stored original." },
       },
       required: ["text"],
     },

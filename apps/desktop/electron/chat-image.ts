@@ -17,6 +17,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   assertPhysicalContainment,
+  isVaultPathVisible,
   parseAssetRef,
   readAsset,
   type Result,
@@ -134,19 +135,29 @@ export async function readChatImage(input: {
   if (!target) return refuse();
 
   const containers = [
-    vaultRoot,
-    profileHome ? path.join(profileHome, "native-inputs") : null,
-  ].filter((root): root is string => root !== null);
+    vaultRoot ? { root: vaultRoot, inVault: true } : null,
+    profileHome
+      ? { root: path.join(profileHome, "native-inputs"), inVault: false }
+      : null,
+  ].filter((entry): entry is { root: string; inVault: boolean } => entry !== null);
   let contained: string | null = null;
+  let containedInVault = false;
   for (const container of containers) {
     try {
-      contained = await assertPhysicalContainment(container, target);
+      contained = await assertPhysicalContainment(container.root, target);
+      containedInVault = container.inVault;
       break;
     } catch {
       // Not in this tree; the other allowed tree may still hold it.
     }
   }
   if (!contained) return refuse();
+  // Containment is not the whole fence: a vault path inside a locked or
+  // archived area (or an asset filed only there) is not a picture the chat may
+  // draw, exactly as it is not one the Library or the record doors return.
+  if (containedInVault && vaultRoot && !(await isVaultPathVisible(vaultRoot, contained))) {
+    return refuse();
+  }
 
   const mime = MIME_BY_EXTENSION[path.extname(contained).toLowerCase()];
   if (!mime) return refuse();

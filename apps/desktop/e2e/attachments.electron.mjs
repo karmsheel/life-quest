@@ -299,8 +299,12 @@ async function main() {
     image.ok ? String(image.value.dataUrl).slice(0, 40) : "not ok",
   );
 
-  // 2 - a video attaches and cannot be inlined.
-  const videoBytes = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
+  // 2 - a video attaches and cannot be inlined. Its twelve leading bytes are
+  // a real MP4 `ftyp` box header, so the store sniffs video/mp4 from the bytes
+  // rather than believing the declared mime.
+  const videoBytes = new Uint8Array([
+    0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
+  ]);
   const video = await mod.storeAttachment(VAULT, {
     bytes: videoBytes,
     mime: "video/mp4",
@@ -318,24 +322,35 @@ async function main() {
     video.ok ? String(image.value.dataUrl) : "not ok",
   );
 
-  // 3 - the stored file is really on disk, with the bytes that were sent.
+  // 3 - the stored file is really on disk, with the bytes that were sent. The
+  // attachment is named by the asset store's `asset:<uuid>` reference; its
+  // bytes live under `assets/files/<uuid>/` and are read back through the
+  // store's own guarded reader.
   if (image.ok) {
-    const abs = path.join(VAULT, image.value.relPath);
+    const assetId = mod.parseAssetRef(image.value.relPath);
+    const found = assetId ? await mod.getAsset(VAULT, assetId) : null;
+    const storedRel = found?.ok && found.value.relPath ? found.value.relPath : "";
+    const abs = storedRel ? path.join(VAULT, ...storedRel.split("/")) : "";
+    check(
+      "the stored reference names an asset in the store",
+      typeof assetId === "string" && found?.ok === true,
+      `${image.value.relPath} -> ${found?.ok === true ? found.value.relPath : "not found"}`,
+    );
     check(
       "the stored path is a file on disk",
-      fs.existsSync(abs) && fs.statSync(abs).isFile(),
-      abs,
+      abs !== "" && fs.existsSync(abs) && fs.statSync(abs).isFile(),
+      abs || "no path",
     );
-    const onDisk = fs.readFileSync(abs);
+    const onDisk = abs ? fs.readFileSync(abs) : null;
     check(
       "the stored bytes are the bytes that were sent",
-      Buffer.compare(onDisk, Buffer.from(jpeg)) === 0,
-      `${onDisk.length} bytes on disk vs ${jpeg.length} sent`,
+      onDisk !== null && Buffer.compare(onDisk, Buffer.from(jpeg)) === 0,
+      onDisk ? `${onDisk.length} bytes on disk vs ${jpeg.length} sent` : "missing",
     );
     check(
       "the stored path stays inside the vault",
-      image.value.relPath.startsWith("attachments/files/"),
-      image.value.relPath,
+      storedRel.startsWith("assets/files/"),
+      storedRel || "no path",
     );
   }
 
@@ -360,7 +375,9 @@ async function main() {
       size: jpeg.length,
       mime: "image/jpeg",
       dataUrl: image.ok ? image.value.dataUrl : null,
-      absolutePath: image.ok ? path.join(VAULT, image.value.relPath) : "",
+      absolutePath: image.ok
+        ? await mod.storedAttachmentAbsolutePath(VAULT, image.value.relPath)
+        : "",
     },
     {
       id: "a2",
@@ -370,7 +387,9 @@ async function main() {
       size: videoBytes.length,
       mime: "video/mp4",
       dataUrl: null,
-      absolutePath: video.ok ? path.join(VAULT, video.value.relPath) : "",
+      absolutePath: video.ok
+        ? await mod.storedAttachmentAbsolutePath(VAULT, video.value.relPath)
+        : "",
     },
   ];
   const body = mod.buildTurnInput("look at these", attachments);

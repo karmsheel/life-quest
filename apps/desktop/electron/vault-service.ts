@@ -120,6 +120,7 @@ import {
   saveAsset,
   saveAssetBoard,
   readAsset,
+  parseAssetRef,
   updateAsset,
   deleteAsset,
   linkAssetArea,
@@ -345,7 +346,7 @@ import {
   setAdapterSecret,
   clearAdapterSecret,
 } from "./secrets.js";
-import { storedKeyRefusal } from "../shared/pi-endpoint.ts";
+import { authorizeSecretDial } from "./secret-transport.ts";
 import { isSafeSessionId } from "../shared/session-id.ts";
 import {
   bindRemoteAgentId,
@@ -1616,21 +1617,38 @@ export async function receiptPromoteAttachment(input: {
     }
 
     // The bytes are read out of the vault rather than handed back through the
-    // bridge: the path in the pending store is the only source of the file, so
-    // the receipt the ledger cites and the picture the operator picked cannot
-    // come from two different places.
-    let target: string;
+    // bridge: the reference in the pending store is the only source of the
+    // file, so the receipt the ledger cites and the picture the operator picked
+    // cannot come from two different places. A current attachment is named by
+    // the asset store's `asset:<uuid>`; a turn from before the consolidation
+    // still names a vault path, and both are read here the same way.
+    const assetId = parseAssetRef(pending.relPath);
+    let target: string | null = null;
     let bytes: Uint8Array;
     try {
-      target = await assertPhysicalContainment(
-        root,
-        path.resolve(root, ...pending.relPath.split("/")),
-      );
-      const stat = await fs.stat(target);
-      if (!stat.isFile()) {
-        return { ok: false, error: "Only a picture can become a receipt." };
+      if (assetId) {
+        const asset = await readAsset(root, assetId);
+        if (!asset.ok) {
+          const stale = /not found|missing/i.test(asset.error);
+          return {
+            ok: false,
+            error: stale
+              ? "That attachment is no longer waiting."
+              : "That attachment could not be read back.",
+          };
+        }
+        bytes = asset.value.bytes;
+      } else {
+        target = await assertPhysicalContainment(
+          root,
+          path.resolve(root, ...pending.relPath.split("/")),
+        );
+        const stat = await fs.stat(target);
+        if (!stat.isFile()) {
+          return { ok: false, error: "Only a picture can become a receipt." };
+        }
+        bytes = new Uint8Array(await fs.readFile(target));
       }
-      bytes = new Uint8Array(await fs.readFile(target));
     } catch (err) {
       // A missing file is the stale-chip case — the pending store outlived the
       // bytes. Anything else (a symlinked component, a permission that changed
@@ -1661,12 +1679,15 @@ export async function receiptPromoteAttachment(input: {
       dataUrl: `data:image/jpeg;base64,${Buffer.from(modelCopy).toString("base64")}`,
       bytes: modelCopy.byteLength,
     });
-    // The picture moved, not copied: the finance store holds the same original
-    // bytes now, so leaving the general-attachment copy behind would be the
-    // vault paying twice for one photo. This is last and best-effort — a file
-    // that cannot be removed leaves a harmless duplicate, never a receipt
-    // without its original.
-    await fs.unlink(target).catch(() => undefined);
+    // The picture is in the finance store now. An asset is content-addressed,
+    // so the receipt's save either added the Finance area to the attachment's
+    // own asset or folded these identical bytes into an asset that already
+    // existed; either way there is one copy of the bytes and the asset stays
+    // (it may be cited by another record). A legacy path copy is this turn's
+    // alone, so it leaves the vault.
+    if (!assetId && target) {
+      await fs.unlink(target).catch(() => undefined);
+    }
     return { ok: true, value: { relPath, fileId, name, size } };
   });
 }
@@ -2406,16 +2427,16 @@ async function loadHermesCreds(): Promise<
     if (!baseUrl) {
       return { ok: false, error: "Hermes base URL is not configured" };
     }
-    // LAWS/SECRETS.md §3 and §5, in one answer: the endpoint must be one the key
-    // may travel to at all (https, or plain http only on this machine or its
-    // network), and it must be the endpoint the key was entered for. Checked
-    // HERE, on every send, because `settings.json` is a file inside a vault that
-    // syncs and opens in other tools — an edit made outside the app never passes
-    // a save path this process sees.
-    const storedEndpoint = await hermesKeyEndpoint(currentVaultId);
-    const refusal = storedKeyRefusal(baseUrl, storedEndpoint);
-    if (refusal) return { ok: false, error: refusal };
-    const apiKey = await getHermesKey(currentVaultId);
+    // Single credential dial gate (`secret-transport.ts`, LAWS/SECRETS.md §3
+    // and §5): validates scheme and endpoint binding BEFORE decrypting the
+    // stored key from OS secure storage, on every send.
+    const vaultId = currentVaultId;
+    const storedEndpoint = await hermesKeyEndpoint(vaultId);
+    const { secret: apiKey } = await authorizeSecretDial({
+      url: baseUrl,
+      boundEndpoint: storedEndpoint,
+      resolveSecret: () => getHermesKey(vaultId),
+    });
     if (!apiKey) {
       return {
         ok: false,
@@ -2843,8 +2864,8 @@ export async function visionGenerateImage(input: {
   model?: string;
   domainSlug?: string | null;
 }): Promise<Result<GeneratedVisionImage>> {
-  // The IPC payload is whatever the renderer sent: keep only the fields it may
-  // name, so the module's E2E `endpointOverride` seam can never arrive here.
+  // Pick only the declared IPC fields at the door (E2E overrides live in the
+  // compiled-out `e2e-overrides.ts` module, never on the input payload).
   const request = visionGenerateRequest(input);
   const captured = await withVaultRead(async (openRoot) => ({
     ok: true as const,

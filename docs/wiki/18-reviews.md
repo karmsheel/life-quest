@@ -669,7 +669,10 @@ period and scope: life-log events, tasks, open goals and goals due in the window
 Daily Schedule actuals, map events, the period's daily notes, the previous
 review of the same cadence, and on an overall review the area sections already
 drafted. An area scope filters log, tasks, goals and events to that area;
-daily notes stay unscoped because a note belongs to no area. Doctrine is not
+an overall review leaves out every record filed to a locked or archived area
+(and any task pointing at that area's project or goal), so a locked area cannot
+reach the companion through the pack; daily notes stay unscoped because a note
+belongs to no area. Doctrine is not
 in the pack, and the pack carries no table rows — the only database figures are
 the ones the metric definitions and your own custom fences name. Lists are capped
 and a `truncated` flag says so. The composer's context tray counts the same

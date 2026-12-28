@@ -191,11 +191,17 @@ packaged smoke test proves, because it is the only place the three actually meet
 - The renderer has no Node access; every privileged action crosses the bridge.
 - Vault writes are serialized in one queue; no handler writes around it.
 - Locks and Decisions are enforced in main/vault-core, never trusted to an agent.
-- The renderer never holds a raw API key; secrets live in OS secure storage, and credentialed
-  outbound HTTP in main goes through `electron/secret-transport.ts` (`secretFetch` enforces
-  scheme, endpoint binding, origin lock, and manual redirect blocking before reading a secret).
+- The renderer never holds a raw API key; secrets live in OS secure storage, and every
+  credentialed outbound transport in main — HTTP (`secretFetch`), WebSocket
+  (`buildSecretWebSocketDial`), and SDK providers (`authorizeSecretDial`) — goes through
+  `electron/secret-transport.ts`'s single dial gate (enforcing scheme, endpoint binding,
+  origin lock, branded `AllowedDialUrl`, and manual redirect blocking before reading a secret).
+- Page script-block SQL runs on a dedicated read-only SQLite connection (`openDomainSqliteForScript`)
+  armed with `DatabaseSync.setAuthorizer` at prepare time (SELECT/READ/safe functions only).
 - A vault schema bump is a decision, not a side effect of a feature.
-- The E2E seam is compiled out of packaged builds.
+- E2E overrides live in `electron/e2e-overrides.ts` and `electron/adapter-endpoints.ts` behind
+  `__LIFEQUEST_E2E_SEAM__` (never as fields on production inputs) and are compiled out of
+  packaged builds.
 - One dev server per machine: Vite runs `strictPort`, and the MCP doors are single-instance.
 
 ## Source-of-truth hierarchy

@@ -41,6 +41,7 @@ import {
   listPages,
   loadAutomations,
   markAutomationRun,
+  openDomainSqliteForScript,
   runScriptBlock,
   unlockDomain,
   upsertRow,
@@ -167,6 +168,57 @@ describe("automation and script-block security guards", () => {
     });
     assert.equal(harmless.ok, true, harmless.ok ? "" : harmless.error);
     checks.harmlessSelect = harmless.ok ? harmless.value.queries[0]?.rows : null;
+
+    // ── Engine-level SQLite authorizer (direct handle, bypassing text guard) ─
+    // Unlock a live book so a real `domain.sqlite` exists, then call `prepare()`
+    // straight on `openDomainSqliteForScript` without `checkReadOnly`. SQLite
+    // itself must deny every write, DDL, pragma, recursive CTE, and banned
+    // function regardless of quoting or comments.
+    const lifeDb = await createDatabase(scriptRoot, "life", { name: "Notes" });
+    assert.equal(lifeDb.ok, true, lifeDb.ok ? "" : lifeDb.error);
+    const scriptHandle = await openDomainSqliteForScript(scriptRoot, "life");
+    assert.ok(scriptHandle, "expected an authorized script SQLite handle");
+    assert.equal(
+      Number((scriptHandle.prepare("SELECT COUNT(*) AS n FROM rows").get() as { n: number }).n),
+      0,
+    );
+    const cteRow = scriptHandle
+      .prepare("WITH cte AS (SELECT 42 AS v) SELECT v FROM cte")
+      .get() as { v: number };
+    assert.equal(cteRow.v, 42);
+
+    const engineDeniedQueries = [
+      'SELECT length("randomblob"(10))',
+      "SELECT length([zeroblob](10))",
+      "SELECT length(`printf`('%.*c', 10, 'x'))",
+      "SELECT length(format /*c*/ ('%.*c', 10, 'x'))",
+      "SELECT load_extension('x')",
+      "SELECT file FROM pragma_database_list",
+      "SELECT * FROM pragma_table_info('rows')",
+      "PRAGMA user_version",
+      "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM r LIMIT 5) SELECT x FROM r",
+      "INSERT INTO rows VALUES ('a','b','c','d','{}')",
+      "DELETE FROM rows",
+      "CREATE TABLE evil (x INT)",
+      "ATTACH DATABASE ':memory:' AS extra",
+    ];
+    const engineDenied: Array<{ sql: string; error: string }> = [];
+    for (const sql of engineDeniedQueries) {
+      let thrown: string | null = null;
+      try {
+        scriptHandle.prepare(sql);
+      } catch (err) {
+        thrown = err instanceof Error ? err.message : String(err);
+      }
+      assert.ok(thrown, `SQLite authorizer failed to deny: ${sql}`);
+      assert.match(
+        thrown!,
+        /not authorized|prohibited/i,
+        `unexpected SQLite error for ${sql}: ${thrown}`,
+      );
+      engineDenied.push({ sql, error: thrown! });
+    }
+    checks.engineAuthorizerDenied = engineDenied;
 
     // ── applyScriptBlock validation and agent-written fetches ───────────────
     const pageRes = await createPage(scriptRoot, "life", { title: "Script guards" }, AGENT);
