@@ -1231,7 +1231,10 @@ type LifequestApi = {
   ) => Promise<Result<{ bytes: Uint8Array; mime: string; name: string }>>;
   assetsUpdate: (id: string, patch: AssetUpdatePatch) => Promise<Result<Asset>>;
   assetsLinkArea: (id: string, areaSlug: string) => Promise<Result<Asset>>;
-  assetsDelete: (id: string) => Promise<Result<{ id: string }>>;
+  assetsDelete: (
+    id: string,
+    options?: { unlink?: boolean },
+  ) => Promise<Result<{ id: string; unlinked?: number }>>;
   /**
    * The one-time consolidation of the vault's older file stores into the
    * Library. The dry run writes nothing (no journal, no index, no byte moved);

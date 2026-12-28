@@ -2932,9 +2932,12 @@ export async function assetsLinkArea(id: string, areaSlug: string): Promise<Resu
   return withVault((root) => linkAssetArea(root, id, areaSlug));
 }
 
-/** Remove an asset and its bytes, unless another record still cites it. */
-export async function assetsDelete(id: string): Promise<Result<{ id: string }>> {
-  return withVault((root) => deleteAsset(root, id));
+/** Remove an asset and its bytes, unless another record still cites it (or `unlink` clears them first). */
+export async function assetsDelete(
+  id: string,
+  options?: { unlink?: boolean },
+): Promise<Result<{ id: string; unlinked?: number }>> {
+  return withVault((root) => deleteAsset(root, id, options));
 }
 
 /**

@@ -383,7 +383,7 @@ export {
   sniffAssetMime,
   updateAsset,
 } from "./assets.ts";
-export type { SniffedAsset } from "./assets.ts";
+export type { DeleteAssetOptions, SniffedAsset } from "./assets.ts";
 export type { AssetSaveOptions } from "./assets.ts";
 export { adoptAsset, assetBytesOnDisk, assetSha256 } from "./assets.ts";
 export type { AssetAdoption } from "./assets.ts";

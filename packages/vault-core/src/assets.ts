@@ -1395,22 +1395,249 @@ async function documentReference(rootPath: string, ref: string): Promise<string 
   return null;
 }
 
+/** Options for deleting an asset from the Library. */
+export type DeleteAssetOptions = {
+  /**
+   * When true, clear every citing reference (database `file` cells, vision
+   * board image blocks, signal-chain capture attachments, and unlocked doctrine
+   * document markdown references) before deleting the asset. Locked doctrine
+   * documents are never modified in place and still refuse the deletion.
+   */
+  unlink?: boolean;
+};
+
+/** Remove markdown references to `asset:<id>` from a doctrine document body. */
+function stripAssetFromMarkdown(markdown: string, id: string): string {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const linkPattern = new RegExp(`!?\\[[^\\]]*\\]\\(asset:${escaped}\\)`, "gi");
+  const barePattern = new RegExp(`asset:${escaped}`, "gi");
+  return markdown
+    .replace(linkPattern, "")
+    .replace(barePattern, "")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * Clear every reference to `id` across databases, vision boards, signal-chain
+ * captures and unlocked doctrine documents.
+ *
+ * Checks for locked doctrine documents first so a refusal never leaves partial
+ * unlinks behind.
+ */
+async function unlinkAssetReferences(
+  rootPath: string,
+  id: string,
+): Promise<Result<number>> {
+  const ref = assetRef(id);
+  const now = new Date().toISOString();
+  const slugs = [...(await liveAreaSlugs(rootPath))].sort();
+  const { parseFrontmatter, serializeFrontmatter } = await import("./frontmatter.ts");
+  const { lockedFromFrontmatter } = await import("./documents.ts");
+
+  // 0. Pre-flight: never edit a locked doctrine document in place.
+  const doctrineTargets: Array<{ filePath: string; raw: string; slug: string; kind: string }> = [];
+  for (const slug of slugs) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) continue;
+    for (const kind of DOCUMENT_KINDS) {
+      const filePath = area.value.paths.documentMd(kind);
+      let raw: string;
+      try {
+        await assertPhysicalContainment(rootPath, filePath, "read");
+        await assertNoSymlinkLeaf(filePath);
+        raw = await fs.readFile(filePath, "utf8");
+      } catch {
+        continue;
+      }
+      if (!raw.toLowerCase().includes(ref.toLowerCase())) continue;
+      const { data } = parseFrontmatter(raw);
+      if (lockedFromFrontmatter(data)) {
+        return {
+          ok: false,
+          error: `Cannot unlink from locked document: the ${slug} ${kind} document. Unlock it first.`,
+        };
+      }
+      doctrineTargets.push({ filePath, raw, slug, kind });
+    }
+  }
+
+  let unlinked = 0;
+
+  // 1. Database `file` cells across live areas.
+  const {
+    bumpDomainSqliteVersion,
+    openDomainSqlite,
+    openDomainSqliteReadOnly,
+    readRegistry,
+  } = await import("./domain-databases.ts");
+  for (const slug of slugs) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) continue;
+    let registry;
+    try {
+      registry = await readRegistry(area.value.paths.registry);
+    } catch {
+      continue;
+    }
+    const readSqlite = await openDomainSqliteReadOnly(rootPath, slug).catch(() => null);
+    if (!readSqlite) continue;
+    const updates: Array<{ databaseId: string; rowId: string; cells: Record<string, unknown> }> = [];
+    for (const database of registry.databases) {
+      const fileColumns = database.columns.filter((column) => column.type === "file");
+      if (fileColumns.length === 0) continue;
+      let rows: Array<{ id: string; cells: string }>;
+      try {
+        rows = readSqlite
+          .prepare("SELECT id, cells FROM rows WHERE database_id = ?")
+          .all(database.id) as Array<{ id: string; cells: string }>;
+      } catch {
+        continue;
+      }
+      for (const row of rows) {
+        let cells: Record<string, unknown>;
+        try {
+          cells = JSON.parse(row.cells) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        let changed = false;
+        for (const column of fileColumns) {
+          if (parseAssetRef(cells[column.id]) === id) {
+            delete cells[column.id];
+            changed = true;
+          }
+          if (parseAssetRef(cells[column.name]) === id) {
+            delete cells[column.name];
+            changed = true;
+          }
+        }
+        if (changed) {
+          updates.push({ databaseId: database.id, rowId: row.id, cells });
+        }
+      }
+    }
+    if (updates.length > 0) {
+      await assertPhysicalContainment(rootPath, area.value.paths.sqlite, "write");
+      const writeSqlite = await openDomainSqlite(rootPath, slug);
+      const stmt = writeSqlite.prepare(
+        "UPDATE rows SET cells = ?, updated_at = ? WHERE database_id = ? AND id = ?",
+      );
+      for (const update of updates) {
+        stmt.run(JSON.stringify(update.cells), now, update.databaseId, update.rowId);
+        unlinked += 1;
+      }
+      bumpDomainSqliteVersion(rootPath, slug);
+    }
+  }
+
+  // 2. Vision boards (Life board and every live area's own board).
+  const boards: Array<string | null> = [null];
+  for (const slug of slugs) {
+    if (slug === BASE_AREA_SLUG) continue;
+    boards.push(slug);
+  }
+  for (const slug of boards) {
+    const board = await getAssetBoard(rootPath, slug);
+    if (!board.ok) continue;
+    const kept = board.value.blocks.filter(
+      (candidate) => !(candidate.kind === "image" && candidate.imageId === id),
+    );
+    const removedCount = board.value.blocks.length - kept.length;
+    if (removedCount === 0) continue;
+    const saved = await saveAssetBoard(rootPath, {
+      blocks: kept,
+      layout: board.value.layout,
+      domainSlug: slug,
+    });
+    if (!saved.ok) return saved;
+    unlinked += removedCount;
+  }
+
+  // 3. Signal-chain capture records.
+  const signalDir = vaultPaths(rootPath).signalChainDir;
+  let signalEntries: string[] = [];
+  try {
+    signalEntries = await fs.readdir(signalDir);
+  } catch {
+    signalEntries = [];
+  }
+  const needle = `"asset:${id}"`;
+  for (const entry of signalEntries) {
+    if (!entry.endsWith(".json")) continue;
+    const filePath = path.join(signalDir, entry);
+    let raw: string;
+    try {
+      await assertPhysicalContainment(rootPath, filePath, "read");
+      await assertNoSymlinkLeaf(filePath);
+      raw = await fs.readFile(filePath, "utf8");
+    } catch {
+      continue;
+    }
+    if (!raw.includes(needle)) continue;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const attachment = parsed.attachment;
+    if (
+      attachment &&
+      typeof attachment === "object" &&
+      parseAssetRef((attachment as Record<string, unknown>).relPath) === id
+    ) {
+      parsed.attachment = null;
+      parsed.updatedAt = now;
+      await assertPhysicalContainment(rootPath, filePath, "write");
+      await assertNoSymlinkLeaf(filePath);
+      await atomicWriteFile(filePath, `${JSON.stringify(parsed, null, 2)}\n`);
+      unlinked += 1;
+    }
+  }
+
+  // 4. Unlocked doctrine documents.
+  for (const target of doctrineTargets) {
+    const { data, body } = parseFrontmatter(target.raw);
+    const nextBody = stripAssetFromMarkdown(body, id);
+    if (nextBody === body) continue;
+    await assertPhysicalContainment(rootPath, target.filePath, "write");
+    await assertNoSymlinkLeaf(target.filePath);
+    const nextContent = serializeFrontmatter({ ...data, updatedAt: now }, nextBody);
+    await atomicWriteFile(target.filePath, nextContent);
+    unlinked += 1;
+  }
+
+  return { ok: true, value: unlinked };
+}
+
 /**
  * Remove an asset and its bytes — unless something cites it.
  *
  * The refusal names the record, so the operator knows what to change rather
- * than being told "in use" by a machine that knows more than it says.
+ * than being told "in use" by a machine that knows more than it says. Passing
+ * `{ unlink: true }` clears citing references first and then removes the asset
+ * in one step.
  */
 export async function deleteAsset(
   rootPath: string,
   id: string,
-): Promise<Result<{ id: string }>> {
+  options?: DeleteAssetOptions,
+): Promise<Result<{ id: string; unlinked?: number }>> {
   if (typeof id !== "string" || !ASSET_ID.test(id)) {
     return { ok: false, error: "Invalid asset id" };
   }
-  const visible = await getAsset(rootPath, id.toLowerCase());
+  const normalizedId = id.toLowerCase();
+  const visible = await getAsset(rootPath, normalizedId);
   if (!visible.ok) return { ok: false, error: "Asset not found" };
-  const referenced = await assetReference(rootPath, id.toLowerCase());
+
+  let unlinkedCount: number | undefined;
+  if (options?.unlink) {
+    const cleared = await unlinkAssetReferences(rootPath, normalizedId);
+    if (!cleared.ok) return cleared;
+    unlinkedCount = cleared.value;
+  }
+
+  const referenced = await assetReference(rootPath, normalizedId);
   if (referenced) {
     return { ok: false, error: `That asset is still used by ${referenced}.` };
   }
@@ -1418,7 +1645,7 @@ export async function deleteAsset(
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
-      const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
+      const existing = index.value.assets.find((asset) => asset.id === normalizedId);
       if (!existing) return { ok: false, error: "Asset not found" };
       const live = await liveAreasFor(rootPath, [existing]);
       if (!visibleAsset(existing, live)) return { ok: false, error: "Asset not found" };
@@ -1432,7 +1659,13 @@ export async function deleteAsset(
         await assertPhysicalContainment(rootPath, dir, "write");
         await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
       }
-      return { ok: true, value: { id: existing.id } };
+      return {
+        ok: true,
+        value:
+          unlinkedCount !== undefined
+            ? { id: existing.id, unlinked: unlinkedCount }
+            : { id: existing.id },
+      };
     } catch (e) {
       return { ok: false, error: `Could not remove that asset: ${message(e)}` };
     }

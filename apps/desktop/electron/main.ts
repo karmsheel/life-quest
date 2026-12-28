@@ -1921,7 +1921,11 @@ function registerIpcHandlers() {
   ipcMain.handle("assets:linkArea", (_e, id: string, areaSlug: string) =>
     vault.assetsLinkArea(id, areaSlug),
   );
-  ipcMain.handle("assets:delete", (_e, id: string) => vault.assetsDelete(id));
+  ipcMain.handle(
+    "assets:delete",
+    (_e, id: string, options?: Parameters<typeof vault.assetsDelete>[1]) =>
+      vault.assetsDelete(id, options),
+  );
   // The one-time consolidation of the vault's older file stores (pictures,
   // database files, doctrine media, captures, chat attachments) into `assets/`.
   // The preview writes nothing; the second door files the Decision that runs it.
