@@ -274,7 +274,10 @@ export async function storeAttachment(
       value: {
         fileId: asset.id,
         relPath: assetRef(asset.id),
-        name: asset.name,
+        // The chip and the receipt keep the name the operator dropped. A
+        // duplicate save folds into an existing asset row whose display name
+        // may be older, so the row's name is not this file's name.
+        name: safeName,
         size: asset.bytes,
         mime: asset.mime,
         kind,

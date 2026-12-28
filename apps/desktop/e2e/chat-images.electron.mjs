@@ -508,6 +508,85 @@ async function readDoorLeg() {
   await forbid("refuses an empty ref", "");
   await forbid("refuses a NUL in the ref", `${storedRelative}\u0000.png`);
 
+  // A picture in a locked or archived area is not the chat's to draw by path:
+  // the area fence governs path-shaped refs too, exactly as it governs the
+  // Library and the record doors. A live area's picture still reads.
+  const lockedDir = path.join(vaultRoot, "domains", "health");
+  const lockedPicture = path.join(lockedDir, "files", "00000000-0000-0000-0000-000000000001", "locked.png");
+  writeFixture(lockedPicture);
+  fs.writeFileSync(
+    path.join(lockedDir, "domain.json"),
+    JSON.stringify({ name: "Health", unlockedAt: null, archivedAt: null }),
+  );
+  await forbid("refuses a picture inside a locked area", "domains/health/files/00000000-0000-0000-0000-000000000001/locked.png");
+  await forbid("refuses an absolute picture inside a locked area", lockedPicture);
+
+  const liveDir = path.join(vaultRoot, "domains", "career");
+  const livePicture = path.join(liveDir, "files", "00000000-0000-0000-0000-000000000002", "live.png");
+  writeFixture(livePicture);
+  fs.writeFileSync(
+    path.join(liveDir, "domain.json"),
+    JSON.stringify({
+      name: "Career",
+      unlockedAt: "2026-01-01T00:00:00.000Z",
+      archivedAt: null,
+    }),
+  );
+  await allowed(
+    "reads a picture inside a live area",
+    "domains/career/files/00000000-0000-0000-0000-000000000002/live.png",
+  );
+
+  // An asset filed only under a locked area stays hidden through a raw path
+  // too: the asset index answers for `assets/files/<uuid>/...`.
+  const assetId = "00000000-0000-4000-8000-000000000003";
+  const assetRel = `assets/files/${assetId}/filed.png`;
+  const assetPicture = writeFixture(path.join(vaultRoot, ...assetRel.split("/")));
+  fs.mkdirSync(path.join(vaultRoot, "assets"), { recursive: true });
+  fs.writeFileSync(
+    path.join(vaultRoot, "assets", "index.json"),
+    JSON.stringify({
+      version: 1,
+      assets: [
+        {
+          id: assetId,
+          relPath: assetRel,
+          name: "filed.png",
+          mime: "image/png",
+          kind: "image",
+          bytes: FIXTURE_PNG.byteLength,
+          sha256: null,
+          caption: "",
+          url: null,
+          areaSlugs: ["health"],
+          projectIds: [],
+          tags: [],
+          source: { kind: "upload" },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    }),
+  );
+  await forbid("refuses an asset filed only under a locked area", assetRel);
+  await forbid("refuses an absolute asset path filed under a locked area", assetPicture);
+  // Unlocking the area makes the same asset path readable.
+  fs.writeFileSync(
+    path.join(lockedDir, "domain.json"),
+    JSON.stringify({
+      name: "Health",
+      unlockedAt: "2026-01-01T00:00:00.000Z",
+      archivedAt: null,
+    }),
+  );
+  const lockedAfterUnlock = path.join(vaultRoot, "domains", "spiritual", "files", "x.png");
+  writeFixture(lockedAfterUnlock);
+  fs.writeFileSync(
+    path.join(vaultRoot, "domains", "spiritual", "domain.json"),
+    JSON.stringify({ name: "Spiritual", unlockedAt: null, archivedAt: null }),
+  );
+  await allowed("reads the asset once its area is unlocked", assetRel);
+  await forbid("still refuses a picture in another locked area", "domains/spiritual/files/x.png");
+
   // A relative ref is resolved against the vault root: the same file reached
   // through an absolute path must be the byte-identical file.
   const relativeRead = await read(storedRelative);
