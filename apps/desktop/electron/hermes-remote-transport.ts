@@ -127,10 +127,17 @@ type AttachedRemoteEndpoint = {
 
 // ── SSH process helpers ────────────────────────────────────────────────────
 
-function sshBinary(): string {
+function sshSpawnSpec(args: string[]): { command: string; args: string[] } {
   const override = process.env.LIFEQUEST_SSH_BIN?.trim();
-  if (override) return override;
-  return "ssh";
+  if (override) {
+    // On Windows a Node-based test shim (`fake-ssh.cjs`) cannot execute via
+    // POSIX shebang directly; run it through Node without invoking a shell.
+    if (process.platform === "win32" && /\.(?:cjs|mjs|js)$/i.test(override)) {
+      return { command: process.execPath, args: [override, ...args] };
+    }
+    return { command: override, args };
+  }
+  return { command: "ssh", args };
 }
 
 function sshTarget(conn: HermesSshConnection): string {
@@ -223,7 +230,8 @@ function sshExec(
   return new Promise((resolve, reject) => {
     let child: ChildProcess;
     try {
-      child = spawn(sshBinary(), args, {
+      const spec = sshSpawnSpec(args);
+      child = spawn(spec.command, spec.args, {
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -402,7 +410,8 @@ class SshTicketChannel {
     ];
     let child: ChildProcess;
     try {
-      child = spawn(sshBinary(), args, {
+      const spec = sshSpawnSpec(args);
+      child = spawn(spec.command, spec.args, {
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -630,7 +639,8 @@ async function openSshTunnelOnce(
   }
   args.push(sshTarget(conn));
 
-  const child = spawn(sshBinary(), args, {
+  const spec = sshSpawnSpec(args);
+  const child = spawn(spec.command, spec.args, {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -1431,10 +1441,12 @@ export async function remoteSessionsList(
   try {
     const state = await ensureLiveConnection(hermesRootDir, connectionId, profile);
     const archivedParam = options.includeArchived ? "include" : "exclude";
+    // Hermes' native gateway API validates `limit <= 100` (422 otherwise) and
+    // supports `order=recent` so the latest active chats stay on page one.
     const res = await remoteRestFetch(
       state,
       withProfileQuery(
-        `/api/sessions?limit=200&archived=${archivedParam}`,
+        `/api/sessions?limit=100&order=recent&archived=${archivedParam}`,
         profile,
       ),
       { profile },

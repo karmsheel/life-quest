@@ -5,6 +5,7 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { calendarDateFromParts } from "./calendar-date.ts";
 import { appendLog } from "./log.ts";
 import { deleteRow, getRow, listRows, upsertRow } from "./domain-databases.ts";
+import { getAsset, parseAssetRef } from "./assets.ts";
 import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { readRegistry } from "./domain-databases.ts";
 import { ensureManualCapturesDatabase, listInstalledKits } from "./finance-kit.ts";
@@ -397,16 +398,23 @@ export function resolveAmount(
  * The `source_file` contract for a captured row, in one place.
  *
  * The shape half is what `checkDatabaseCells` already enforces for every `file`
- * column: a vault-relative path inside this domain's own file store, with no
- * ascent and no Windows separator. The existence half is what keeps a row from
- * citing an original that was never stored — the defect this whole path exists
- * to prevent.
+ * column: the unified asset store's `asset:<uuid>` (what every new save writes)
+ * or the legacy vault-relative path inside this domain's own file store, with
+ * no ascent and no Windows separator. Either way the cited record must exist:
+ * an asset must be a visible one held by the Finance area, so a receipt can
+ * never point at another area's file or at bytes that were never stored.
  */
 export async function isStoredReceiptPath(
   root: string,
   relPath: unknown,
 ): Promise<boolean> {
   if (typeof relPath !== "string" || relPath.length === 0) return false;
+  const assetId = parseAssetRef(relPath);
+  if (assetId) {
+    const asset = await getAsset(root, assetId);
+    if (!asset.ok || !asset.value.relPath) return false;
+    return asset.value.areaSlugs.includes(FINANCE_DOMAIN_SLUG);
+  }
   if (path.isAbsolute(relPath)) return false;
   if (relPath.includes("..") || relPath.includes("\\")) return false;
   if (!relPath.startsWith(`domains/${FINANCE_DOMAIN_SLUG}/data/files/`)) return false;

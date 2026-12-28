@@ -649,6 +649,56 @@ export async function getAsset(rootPath: string, id: string): Promise<Result<Ass
   return shown ? { ok: true, value: shown } : { ok: false, error: "Asset not found" };
 }
 
+/**
+ * Whether a vault path may be read by a path-based door right now.
+ *
+ * Most vault reads go through a record layer that asks the area fence first.
+ * Two picture doors take a raw path instead — the chat bubble's
+ * `chat:imageRead` and the companion's `store_background_picture` — and a path
+ * alone must not become a way to read a locked area's files:
+ *
+ *  - `domains/<slug>/...` is readable only while that area is live (unlocked
+ *    and not archived), the same rule every other locked-area read keeps;
+ *  - `assets/files/<uuid>/...` is readable only when its index row is a visible
+ *    asset, so an asset filed under a locked area stays hidden by its path too;
+ *  - anything else in the vault (attachments, legacy folders) is not
+ *    area-scoped.
+ *
+ * A path outside the vault root answers false rather than trusting the caller
+ * to have checked containment.
+ */
+export async function isVaultPathVisible(
+  rootPath: string,
+  candidate: string,
+): Promise<boolean> {
+  if (typeof candidate !== "string" || candidate.trim() === "") return false;
+  let root = path.resolve(rootPath);
+  try {
+    // `assertPhysicalContainment` answers with real paths; compare the vault
+    // the same way so a symlinked root (macOS /var, a linked folder) still
+    // matches its own files.
+    root = await fs.realpath(root);
+  } catch {
+    // Root not on disk yet: the lexical check below still answers.
+  }
+  const abs = path.isAbsolute(candidate)
+    ? path.resolve(candidate)
+    : path.resolve(root, candidate);
+  const rel = path.relative(root, abs);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  const parts = rel.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (parts.length === 0) return false;
+  if (parts[0] === "domains") {
+    const slug = parts[1];
+    if (!slug) return false;
+    return (await liveAreaSlugs(root)).has(slug);
+  }
+  if (parts[0] === "assets" && parts[1] === "files" && parts[2]) {
+    return (await getAsset(root, parts[2])).ok;
+  }
+  return true;
+}
+
 /** Whether an id names a visible asset in the index. Used by the `file` cell validator. */
 export async function assetExists(rootPath: string, id: string): Promise<boolean> {
   if (typeof id !== "string" || !ASSET_ID.test(id)) return false;
