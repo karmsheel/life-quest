@@ -75,6 +75,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { version as appVersion } from "../package.json";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import type {
   DecisionRecord,
   DomainRecord,
@@ -438,7 +439,7 @@ harness.decisionsBadgePulse = () => {
 
 // ── the bridge, playing the main process ────────────────────────────────────
 
-const stubs: Record<string, (...args: unknown[]) => Promise<unknown> | unknown> = {
+const stubs: Record<string, unknown> = {
   vaultGetSnapshot: async () => ok(SNAPSHOT),
   vaultListRecent: async () => [],
   domainGetActive: async () => null,
@@ -477,16 +478,37 @@ const stubs: Record<string, (...args: unknown[]) => Promise<unknown> | unknown> 
   }),
   onUpdateProgress: () => () => {},
   onUpdateDecision: () => () => {},
+  // ChatSessionsProvider reads pending Decisions per chat at mount; an empty
+  // inbox is the well-formed answer and keeps the rail's calls accounted for.
+  sessionPendingDecisions: async () =>
+    ok({ bySession: {}, pendingIds: [], counts: {} }),
+  // NavRail reads the theme's chrome, so the harness wraps it in the real
+  // ThemeProvider; these are the channels that provider touches at mount.
+  themesList: () => ok([]),
+  themeGetState: () => ok({ keptFile: null }),
+  themeSetKept: () => ok({ keptFile: null }),
+  onThemesChanged: () => () => {},
+  themeSyncLive: async () => ok(null),
+  windowChrome: {
+    get: () => Promise.resolve({ overlay: true, platform: "win32" }),
+    setTitleBarOverlay: () => Promise.resolve(),
+    minimize: () => {},
+    toggleMaximize: () => {},
+    close: () => {},
+    isMaximized: () => Promise.resolve(false),
+    onMaximizeChange: () => () => {},
+  },
 };
 
 (window as unknown as { lifequest: object }).lifequest = new Proxy(stubs, {
   get(target, prop) {
     if (typeof prop !== "string") return undefined;
     const found = target[prop];
-    if (found) {
+    if (found !== undefined) {
+      if (typeof found !== "function") return found;
       return (...args: unknown[]) => {
         harness.decisionsBadgeCalls!.push(prop);
-        return found(...args);
+        return (found as (...a: unknown[]) => unknown)(...args);
       };
     }
     return (..._args: unknown[]) => {
@@ -593,21 +615,23 @@ window.localStorage.removeItem("lifequest.companion.openTabs");
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MemoryRouter initialEntries={["/decisions"]}>
-      <UpdateProvider>
-        <VaultProvider>
-          <LiveDataProvider>
-            <ChatDockProvider>
-              <NavDockProvider>
-                <WingProvider>
-                  <ChatSessionsProvider>
-                    <Harness />
-                  </ChatSessionsProvider>
-                </WingProvider>
-              </NavDockProvider>
-            </ChatDockProvider>
-          </LiveDataProvider>
-        </VaultProvider>
-      </UpdateProvider>
+      <ThemeProvider>
+        <UpdateProvider>
+          <VaultProvider>
+            <LiveDataProvider>
+              <ChatDockProvider>
+                <NavDockProvider>
+                  <WingProvider>
+                    <ChatSessionsProvider>
+                      <Harness />
+                    </ChatSessionsProvider>
+                  </WingProvider>
+                </NavDockProvider>
+              </ChatDockProvider>
+            </LiveDataProvider>
+          </VaultProvider>
+        </UpdateProvider>
+      </ThemeProvider>
     </MemoryRouter>
   </StrictMode>,
 );

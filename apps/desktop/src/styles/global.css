@@ -8296,9 +8296,22 @@ a.home-mini-list__link:hover {
 
 .sheet-overlay__heading {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
   gap: 0.1rem;
+}
+
+.decisions-overlay__controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: auto;
+  padding-right: 0.25rem;
+}
+
+.decisions-overlay__chrome .decisions-overlay__close {
+  margin-left: 0;
 }
 
 .sheet-overlay__title {
