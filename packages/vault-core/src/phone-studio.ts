@@ -50,12 +50,18 @@ export async function readPhoneStudio(
 ): Promise<PhoneStudioSnapshot> {
   const notes: string[] = [];
   // Locked and archived areas are invisible to the phone, as in the Notebox:
-  // a goal, project or task filed to one is not listed. A vault whose areas
-  // cannot be read hides every scoped row rather than guessing.
+  // a goal, project or task filed to one is not listed, and neither is a
+  // pending Decision whose areas are not live — its card carries the proposed
+  // body of a document the operator has hidden. A vault whose areas cannot be
+  // read hides every scoped row rather than guessing.
   const fence = await readPhoneTaskFence(root);
   const liveSlugs = fence.liveSlugs;
   const inLiveArea = (domainSlug: string | null): boolean =>
     domainSlug === null || liveSlugs.has(domainSlug);
+  // Decisions without areas (day templates, review skills, pairing) are
+  // vault-level and stay; every area a Decision names must be live.
+  const decisionInLiveAreas = (domainSlugs: readonly string[]): boolean =>
+    domainSlugs.every((slug) => liveSlugs.has(slug));
 
   let decisions: PhoneStudioSnapshot["decisions"] = [];
   try {
@@ -63,7 +69,9 @@ export async function readPhoneStudio(
     if (!listed.ok) notes.push("Decisions could not be read.");
     else {
       decisions = listed.value
-        .filter((row) => row.status === "pending")
+        .filter(
+          (row) => row.status === "pending" && decisionInLiveAreas(row.domainSlugs),
+        )
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 20)
         .map((row) => ({
