@@ -19188,6 +19188,10 @@ button.chat-panel__activity-line:hover {
   position: relative;
   box-sizing: border-box;
   padding: 0.55rem;
+  box-shadow: none;
+  /* Clip the pane's own backdrop wash/grid and every child to the exact
+     rounded frame edge so nothing sticks out at any corner. */
+  clip-path: inset(0.55rem round calc(var(--radius-md) - 2px));
 }
 
 :root:not([data-scene-canvas-frame="none"]) .shell__main > .shell__content {

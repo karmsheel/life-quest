@@ -1920,6 +1920,7 @@ async function main() {
     if (!main || !content) return null;
     const m = main.getBoundingClientRect();
     const c = content.getBoundingClientRect();
+    const mainStyle = getComputedStyle(main);
     const afterStyle = getComputedStyle(main, "::after");
     const contentStyle = getComputedStyle(content);
     return {
@@ -1929,6 +1930,7 @@ async function main() {
       bottomInset: Math.round(m.bottom - c.bottom),
       afterRadius: afterStyle.borderTopLeftRadius,
       contentRadius: contentStyle.borderTopLeftRadius,
+      mainClipPath: mainStyle.clipPath,
     };
   })()`);
   check(
@@ -1943,7 +1945,9 @@ async function main() {
       frameClip.leftInset >= 7 &&
       frameClip.rightInset >= 7 &&
       frameClip.bottomInset >= 7 &&
-      frameClip.contentRadius === frameClip.afterRadius,
+      frameClip.contentRadius === frameClip.afterRadius &&
+      typeof frameClip.mainClipPath === "string" &&
+      frameClip.mainClipPath.startsWith("inset("),
     JSON.stringify({
       canvas: framesLab?.sceneCanvasFrameAttr,
       cards: framesLab?.sceneCardFrameAttr,
