@@ -31,13 +31,11 @@ const PINNED_PATHS = new Set([
   "/log",
   "/decisions",
   "/settings",
-  // The journal's two addresses. The full page belongs to Home (it is a page
-  // inside Documents), and the focus sheet is the shelf's own row: neither is a
-  // wing's page, so walking into them must not move the wing the operator was
-  // in. `/notes` is the journal's old address and lives on only as a redirect —
-  // kept here so a stored pin that still names it cannot flip the wing on its
-  // way to `/documents/daily-journal`.
-  "/notes",
+  // The shelf's Daily Journal quick sheet is not a wing's page, so walking into
+  // it must not move the wing the operator was in. (`/notes` is NOT a pinned
+  // path: it is a legacy redirect to `/documents/daily-journal`, which belongs
+  // to Home — recording it under another wing would trap that wing in a
+  // redirect loop back to Home.)
   "/notes/focus",
 ]);
 
@@ -49,7 +47,12 @@ const PATH_WING: Record<string, WingId> = {
   // The journal's full page lives inside the Documents section, so it is a Home
   // page: the wing the operator is in does not change when they open a section's
   // page. (The focus route is a pinned path, not a wing's — see PINNED_PATHS.)
+  // `/notes` stays mapped to Home because it redirects to
+  // `/documents/daily-journal` — keeping it out of PINNED_PATHS ensures
+  // clicking `/notes` from another wing (e.g. Observatory's orbit) never
+  // overwrites that wing's `lastPath`.
   "/documents/daily-journal": "home",
+  "/notes": "home",
   "/documents/about-me": "home",
   "/personnel": "home",
   // The Library moved from Define to Home: the asset store is part of what the

@@ -4,7 +4,11 @@ import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { getDocument } from "./domain-documents.ts";
 import { appendDoctrineRevision } from "./doctrine-history.ts";
-import { libraryGet, normalizeDomains } from "./library-documents.ts";
+import {
+  libraryGet,
+  libraryNotePresence,
+  normalizeDomains,
+} from "./library-documents.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
 import {
@@ -2849,6 +2853,23 @@ async function applyApprovedBody(
       // Library: load record (including locked), write title + body, keep locked.
       const noteRes = await libraryGet(rootPath, decision.target.id);
       if (!noteRes.ok) {
+        // `libraryGet` answers "not found" for a missing file, a deleted
+        // tombstone and a note hidden by a locked area alike. Only a file that
+        // is genuinely absent may be created here: creating over a deleted note
+        // resurrects it (dropping its lock and tags), and creating over a note
+        // hidden by a lock would write into an area the operator closed.
+        const presence = await libraryNotePresence(rootPath, decision.target.id);
+        if (presence === "deleted") {
+          return {
+            ok: false,
+            terminal: true,
+            error:
+              "The note was deleted after this proposal was filed, so there is nothing to update. File a new proposal.",
+          };
+        }
+        if (presence !== "missing") {
+          return { ok: false, error: "Document not found", terminal: false };
+        }
         // Agent-proposed note that did not exist at propose time. Approve creates it
         // under the id the decision was filed with.
         if (decision.proposedTitle === null) {

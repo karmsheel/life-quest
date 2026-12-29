@@ -19,9 +19,10 @@ import type { ThemeFile } from "./theme-file.ts";
  *  - **Control Room** — dense instrument panel: narrow rail, 3-column masthead
  *    grid, inline compact agent picker, hairline grid backdrop, zero motion.
  *  - **Observatory** — atmospheric workspace (consolidating the earlier Solar
- *    System, Helios, and Night Shift examples): floating narrow rail, orbit
- *    sky, haloed sheet, named-chip agent picker, and a polar ring of quick
- *    actions.
+ *    System, Helios, and Night Shift examples): daylight & night observatory
+ *    palettes, floating narrow rail, translucent orbit sky, haloed canvas,
+ *    side-rail agent picker, focused review ribbon, and compact titlebar-left
+ *    telemetry.
  *
  * They stay in `shared/` so main (seeding), the renderer, and the rigs share
  * the exact same data. Each carries both `colors` and `darkColors` so toggling
@@ -233,34 +234,35 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
   },
   /**
    * Atmospheric orbit studio: consolidates Solar System, Helios, and Night
-   * Shift into one cohesive look — deep night palette, floating rail, named
-   * agent chip, orbit sky, haloed canvas, and a polar ring of quick actions.
+   * Shift into one cohesive look — daylight astral-slate & deep night
+   * palettes, floating rail, translucent orbit sky, haloed canvas, side-rail
+   * agent picker, focused review ribbon, and compact titlebar-left telemetry.
    */
   {
     name: "showcase-observatory",
     label: "Observatory",
     description:
-      "A calm atmospheric studio: floating rail, orbit sky, haloed canvas, named agent chip, and a polar ring of quick actions.",
+      "An atmospheric studio: floating rail, translucent orbit sky, haloed canvas, side-rail agents, focused review ribbon, and titlebar telemetry.",
     colors: {
-      background: "#0e1424",
-      foreground: "#e6ebf7",
-      card: "#172036",
-      cardForeground: "#e6ebf7",
-      muted: "#121a2d",
-      mutedForeground: "#aab6cf",
-      popover: "#182137",
-      popoverForeground: "#e6ebf7",
-      primary: "#f0c674",
-      primaryForeground: "#241a05",
-      secondary: "#232e47",
-      secondaryForeground: "#e6ebf7",
-      accent: "#7fc8e8",
-      accentForeground: "#061a24",
-      border: "#2a3550",
-      input: "#111a2e",
-      ring: "#7fc8e8",
-      destructive: "#f4796b",
-      destructiveForeground: "#2a0906",
+      background: "#eef2f8",
+      foreground: "#151e30",
+      card: "#f7f9fd",
+      cardForeground: "#151e30",
+      muted: "#e2e8f3",
+      mutedForeground: "#42506b",
+      popover: "#f7f9fd",
+      popoverForeground: "#151e30",
+      primary: "#8f5b0a",
+      primaryForeground: "#fffaf0",
+      secondary: "#d6e0f0",
+      secondaryForeground: "#151e30",
+      accent: "#145c7d",
+      accentForeground: "#f2fbff",
+      border: "#c5d1e4",
+      input: "#ffffff",
+      ring: "#145c7d",
+      destructive: "#a3241f",
+      destructiveForeground: "#fff5f3",
     },
     darkColors: {
       background: "#080d18",
@@ -293,7 +295,8 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
       navRail: { place: "floating", width: "narrow" },
       chatDock: { side: "right" },
       titlebar: { size: "tall" },
-      agentPicker: { mode: "named-chip" },
+      agentPicker: { mode: "side-rail" },
+      reviewLayout: "focused-ribbon",
     },
     material: {
       radius: "round",
@@ -304,51 +307,33 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
       backdrop: "wash",
     },
     scene: {
-      background: { preset: "orbit", intensity: "calm" },
+      background: {
+        preset: "orbit",
+        intensity: "default",
+        panels: { navRail: "medium", chat: "medium" },
+      },
       frames: { canvas: "halo", cards: "raised" },
     },
     composition: {
-      layout: "polar",
-      radius: "wide",
+      layout: "stack",
       widgets: [
         {
-          type: "quickAction",
-          region: "page.orbit",
-          route: "home",
-          label: "Home",
+          type: "clock",
+          region: "titlebar.left",
+          label: "Time",
+          format: "24h",
           tone: "accent",
-        },
-        {
-          type: "quickAction",
-          region: "page.orbit",
-          route: "goals",
-          label: "Goals",
-          tone: "accent",
-        },
-        {
-          type: "quickAction",
-          region: "page.orbit",
-          route: "projects",
-          label: "Projects",
-          tone: "warning",
-        },
-        {
-          type: "quickAction",
-          region: "page.orbit",
-          route: "notes",
-          label: "Notes",
-          tone: "warning",
         },
         {
           type: "badge",
-          region: "page.orbit",
+          region: "titlebar.left",
           data: "decisions.count",
           label: "Decisions",
           tone: "muted",
         },
         {
           type: "meter",
-          region: "page.orbit",
+          region: "titlebar.left",
           data: "weekly.files",
           label: "Week",
           max: 7,

@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-27 · master `39b5986b`
+Last updated: 2026-12-28 · master `ef44d949`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -66,6 +66,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-28 | An Observatory orbit click on **Notes** no longer traps the **Act** wing (or any non-Home wing) on Library: `/notes` is a legacy redirect to `/documents/daily-journal`, and it was pinned and saved as the active wing's remembered route, so every later click on Act replayed `/notes` → `/documents/daily-journal` and snapped back to Home. `/notes` now maps to the Home wing like `/images`, so the redirect cannot overwrite another wing's `lastPath` | merge `ef44d949` · branch `room/an-error-popped-up-where-i-was-navigatin-qqxj` · `.scratch/observatory-act-wing/{report.json,act-wing-after-notes.png}` |
 | 2026-12-27 | Library deletion dead-end: a database `file` cell now exposes **Remove file** (`×`) so a citing row can be un-cited while keeping its other cells, and the refusal names the row, database, area and column (`"Kitchen" row of the Photos database in Health (File)`) | merge `20397956` · branch `room/i-tried-deleting-an-image-in-the-library-ffk8` · `apps/desktop/e2e/artifacts/{data-file-cell.json,data-file-cell-cleared.png,data-file-cell-engine.json}` |
 | 2026-12-21 | LQ-UX-02 (Option B): a quiet **Name by job** suggestion in the dock and rail rename fields, seeded from the page and active area (`Weekly review`, `Finance capture`), applied only when clicked and hidden once the draft matches; new chats still start unnamed and keep their first-question preview | branch `room/what-are-the-outstanding-tasks-that-we-h-3siu` · `apps/desktop/e2e/artifacts/chat-job-rename.{json,png}`, `chat-job-rename-area.png` |
 | 2026-12-21 | Per-chat **Needs you** state: a pending Decision marks the dock status line and every chat's rail row, and approving or rejecting clears that chat live while the other chats keep their own | commit `176798d0` · `apps/desktop/e2e/artifacts/session-journal.json`, `session-journal-needs-you.png` |

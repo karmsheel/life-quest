@@ -569,10 +569,9 @@ a {
   --titlebar-leading: var(--shell-nav-width-collapsed);
 }
 
-/* A floating rail rides below the strip, and a trailing rail stops at its bottom
-   edge, so neither occupies the strip's leading track. */
-.window-titlebar[data-nav-place="floating"],
-.window-titlebar[data-nav-place="right"] {
+/* A floating rail rides below the strip, so it does not occupy the strip's
+   leading track. */
+.window-titlebar[data-nav-place="floating"] {
   --titlebar-leading: 0px;
 }
 
@@ -8339,9 +8338,22 @@ a.home-mini-list__link:hover {
 
 .sheet-overlay__heading {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
   gap: 0.1rem;
+}
+
+.decisions-overlay__controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: auto;
+  padding-right: 0.25rem;
+}
+
+.decisions-overlay__chrome .decisions-overlay__close {
+  margin-left: 0;
 }
 
 .sheet-overlay__title {
@@ -18964,101 +18976,19 @@ button.chat-panel__activity-line:hover {
   max-width: 100%;
 }
 
-/* ——— the sidebar on the right ————————————————————————————————————————————
-   A theme can put the navigation on the window's trailing edge. The panes keep
-   their DOM order and the tray re-places them by track; the rail trades its
-   trailing hairline for a leading one and carries the frame's slack out to the
-   window's edge, which the dock does when it is the last column.
-
-   The rail also stops overlapping the window strip here: the strip's own
-   trailing controls (the caption buttons on Windows and Linux) live in that
-   corner, and the sidebar must never paint over them. */
-:root[data-chrome-nav-place="right"] .shell {
-  grid-template-columns: 1fr var(--chat-column) var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell > .nav-rail {
-  grid-column: 3;
-  border-right: 0;
-  border-left: 1px solid var(--border);
-  width: calc(var(--nav-column) + var(--shell-frame));
-  height: calc(100% + var(--shell-frame));
-  margin-top: 0;
-  margin-right: calc(-1 * var(--shell-frame));
-}
-
-/* The header keeps its centring at this placement: the base rule's inline negative
-   margins already span the rail's box, so the lockup sits on the column's centre
-   line here exactly as it does on the leading rail. */
-
-:root[data-chrome-nav-place="right"] .shell > .shell__main {
-  grid-column: 1;
-}
-
-:root[data-chrome-nav-place="right"] .shell > .chat-panel {
-  grid-column: 2;
-  width: var(--chat-column);
-}
-
-/* The dock beside the rail, when the rail is on the right: the dock takes the
-   window's leading column, the sheet the middle, the rail the trailing one. */
-:root[data-chrome-nav-place="right"] .shell--chat-left {
-  grid-template-columns: var(--chat-column) 1fr var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell--chat-left > .shell__main {
-  grid-column: 2;
-}
-
-:root[data-chrome-nav-place="right"] .shell--chat-left > .chat-panel {
-  grid-column: 1;
-  width: calc(var(--chat-column) + var(--shell-frame));
-}
-
-/* Collapsed dock: the sheet already gives up its frame to the window edge in
-   the trailing arrangement, but the rail is the trailing pane now, so the sheet
-   keeps its own box and the rail carries the slack. */
-:root[data-chrome-nav-place="right"] .shell--chat-collapsed.shell--chat-right > .shell__main {
-  width: 100%;
-}
-
-/* The seam's handle follows the dock: its leading edge in the trailing
-   arrangement, its trailing edge in the leading one. */
-:root[data-chrome-nav-place="right"] .shell--chat-right > .chat-divider {
-  left: calc(100% - var(--chat-column) - var(--nav-column));
-}
-
-:root[data-chrome-nav-place="right"] .shell--chat-left > .chat-divider {
-  left: var(--chat-column);
-}
-
-/* The rail is on the trailing edge here, but it stops at the strip's bottom (the
-   caption buttons own that corner), so the strip's leading track is empty and
-   the lens balances against the trailing cluster alone: `--titlebar-leading:
-   0px` above is this placement's whole strip geometry. */
-
-/* The moved wing switcher anchors to the page's leading edge when the rail no
-   longer owns it. */
-:root[data-chrome-nav-place="right"] .chrome-bar--titlebar-left {
-  left: 0.6rem;
-}
-
 /* ——— the sidebar afloat —————————————————————————————————————————————————
-   Floating chrome: the rail leaves the tray's first track entirely and rides
-   over the page as its own card, the way a floating dock does. The page keeps
-   the window's full width underneath — the operator chooses the overlay, and
-   the collapsed column still works as a thin launcher. */
+   Floating chrome: the rail sits as a rounded floating card on the left with
+   0.75rem breathing room around it, while the tray's leading track reserves
+   that exact footprint (`--floating-rail-width + 1.5rem`) so the main page and
+   chat panel start beside the floating card and are never occluded by it. */
 :root[data-chrome-nav-place="floating"] .shell {
-  --nav-column: 0px;
-  /* The floating card's own width, which the focus arrangement below needs:
-     `--nav-column` is zero here because the rail left the grid, and a collapsed
-     card is narrower than the token the theme picked. */
   --floating-rail-width: var(--shell-sidebar-width);
-  grid-template-columns: 0 1fr var(--chat-column);
+  --nav-column: calc(var(--floating-rail-width) + 1.5rem);
+  grid-template-columns: var(--nav-column) 1fr var(--chat-column);
 }
 
 :root[data-chrome-nav-place="floating"] .shell--chat-left {
-  grid-template-columns: 0 var(--chat-column) 1fr;
+  grid-template-columns: var(--nav-column) var(--chat-column) 1fr;
 }
 
 :root[data-chrome-nav-place="floating"] .shell > .shell__main {
@@ -19080,9 +19010,9 @@ button.chat-panel__activity-line:hover {
   width: calc(100% + var(--shell-frame));
 }
 
-/* The rail itself: out of the grid, a rounded card below the strip, holding
-   the same column layout inside. Its own width is the token the theme picked;
-   collapsed, it narrows to the icon column like the docked rail. */
+/* The rail itself: a rounded floating card below the strip, holding the same
+   column layout inside. Its own width is the token the theme picked; collapsed,
+   it narrows to the icon column and the leading track shrinks with it. */
 :root[data-chrome-nav-place="floating"] .shell > .nav-rail {
   grid-column: 1;
   position: absolute;
@@ -19090,7 +19020,7 @@ button.chat-panel__activity-line:hover {
   top: calc(var(--window-titlebar-height) + 0.75rem);
   left: 0.75rem;
   bottom: 0.75rem;
-  width: var(--shell-sidebar-width);
+  width: var(--floating-rail-width);
   height: auto;
   margin: 0;
   border: 1px solid var(--border);
@@ -19100,10 +19030,6 @@ button.chat-panel__activity-line:hover {
 
 :root[data-chrome-nav-place="floating"] .shell.shell--nav-collapsed {
   --floating-rail-width: var(--shell-nav-width-collapsed);
-}
-
- :root[data-chrome-nav-place="floating"] .shell.shell--nav-collapsed > .nav-rail {
-  width: var(--shell-nav-width-collapsed);
 }
 
 :root[data-chrome-nav-place="floating"] .shell > .nav-rail .nav-rail__header {
@@ -19537,10 +19463,22 @@ button.chat-panel__activity-line:hover {
    theme picks a word, the stylesheet owns the drawing — so a frame can never
    become an arbitrary outline, and the operator's Reset takes it away.
 
-   The edge is `pointer-events: none` and floats over scrolled content rather
-   than shrinking the page: a frame must not cost a control its target. */
+   The edge is `pointer-events: none` and sits on the exact `0.55rem` inset
+   that `.shell__main` pads around its content, with `.shell__content` clipped
+   to the same rounded corners so scrolled pages never stick out past the
+   frame. */
 :root:not([data-scene-canvas-frame="none"]) .shell__main {
   position: relative;
+  box-sizing: border-box;
+  padding: 0.55rem;
+  box-shadow: none;
+  /* Clip the pane's own backdrop wash/grid and every child to the exact
+     rounded frame edge so nothing sticks out at any corner. */
+  clip-path: inset(0.55rem round calc(var(--radius-md) - 2px));
+}
+
+:root:not([data-scene-canvas-frame="none"]) .shell__main > .shell__content {
+  border-radius: calc(var(--radius-md) - 2px);
 }
 
 :root:not([data-scene-canvas-frame="none"]) .shell__main::after {
@@ -19696,48 +19634,25 @@ button.chat-panel__activity-line:hover {
    The right-hand rail keeps its trailing column; the dock takes the leading one
    and meets the rail's edge, exactly as it met the left rail's. */
 :root[data-chrome-nav-place="floating"] .shell.shell--chat-focus {
-  grid-template-columns: 0 1fr;
+  grid-template-columns: var(--nav-column) 1fr;
 }
 
 :root[data-chrome-nav-place="floating"] .shell.shell--chat-focus > .chat-panel {
   grid-column: 2;
-  margin-left: calc(1.5rem + var(--floating-rail-width));
+  margin-left: 0;
   /* The tray pads its trailing edge by the frame slack; the dock carries that
      slack out to the glass, exactly as the base focus rule does. */
-  width: calc(100% - 1.5rem - var(--floating-rail-width) + var(--shell-frame));
+  width: calc(100% + var(--shell-frame));
 }
 
-:root[data-chrome-nav-place="right"] .shell.shell--chat-focus {
-  grid-template-columns: 1fr var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--chat-focus > .nav-rail {
-  grid-column: 2;
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--chat-focus > .chat-panel {
-  grid-column: 1;
-  width: 100%;
-}
-
-/* —— The even split beside a moved rail ————————————————————————————————
-   The split's base rule measures the window from the rail's trailing edge; with
-   the rail moved it has to measure from the edge the rail actually owns, or the
-   two panes stop being halves. Same shape as the focus pair above: the
-   placement blocks already say where every pane stands, and these rules restate
-   only the tracks and widths the split changes, one class more specific so they
-   win whatever order the placements were written in.
-
-   A floating rail is out of the tray, so the split is the window itself: two
-   equal panes from glass to glass, the rail's card riding over the page as it
-   does in the studio. The trailing pane keeps carrying the frame slack back.
-   The right-hand rail is the trailing pane and keeps its own escape, so the two
-   surviving panes simply halve the tray. */
+/* —— The even split beside a floating rail ————————————————————————————————
+   With the floating rail reserving `--nav-column`, the two surviving panes
+   split the remaining width beside it equally so neither is occluded. */
 :root[data-chrome-nav-place="floating"] .shell.shell--layout-split {
   grid-template-columns:
-    0
-    calc((100% + var(--shell-frame)) / 2)
-    calc((100% + var(--shell-frame)) / 2 - var(--shell-frame));
+    var(--nav-column)
+    calc((100% - var(--nav-column) + var(--shell-frame)) / 2)
+    calc((100% - var(--nav-column) + var(--shell-frame)) / 2 - var(--shell-frame));
 }
 
 :root[data-chrome-nav-place="floating"] .shell.shell--layout-split > .chat-panel {
@@ -19747,17 +19662,6 @@ button.chat-panel__activity-line:hover {
 :root[data-chrome-nav-place="floating"]
   .shell.shell--layout-split.shell--chat-left
   > .chat-panel {
-  width: 100%;
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--layout-split {
-  grid-template-columns:
-    calc((100% - var(--nav-column)) / 2)
-    calc((100% - var(--nav-column)) / 2)
-    var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--layout-split > .chat-panel {
   width: 100%;
 }
 
@@ -19775,6 +19679,40 @@ button.chat-panel__activity-line:hover {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.composition-slot--titlebar-left {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  height: 100%;
+  max-width: 100%;
+  padding-left: calc(max(var(--titlebar-leading), env(titlebar-area-x, 0px)) + 0.65rem);
+  padding-right: 0.5rem;
+  overflow: hidden;
+}
+
+.composition-slot--titlebar-left .composition-widget {
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.68rem;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+
+.composition-slot--titlebar-left .composition-widget--clock .composition-widget__value {
+  font-size: 0.72rem;
+}
+
+.composition-slot--titlebar-left .composition-widget--meter {
+  grid-template-columns: auto auto 2.4rem;
+  align-items: center;
+  gap: 0 0.35rem;
+}
+
+.composition-slot--titlebar-left .composition-widget--meter .composition-widget__track {
+  grid-column: 3;
+  height: 0.25rem;
 }
 
 .composition-slot--page-masthead {

@@ -225,6 +225,14 @@ async function main() {
   // ══ one filing, while the rail is mounted ═════════════════════════════════
   const filedId = await call(win, "decisionsBadgeFile", "Premise revision 1");
   const landed = await settle(win, "window.decisionsBadgeScreen().badgePresent", 6_000);
+  // The arrival mark is stamped by an effect one commit after the count moves,
+  // so settle on the mark too before reading the screen (the pulse lasts
+  // seconds, so a real absence still times out).
+  const landedMarked = await settle(
+    win,
+    "window.decisionsBadgeScreen().arrived === 'true'",
+    2_000,
+  );
   // The money shot: the count on the rail, with the arrival mark on it.
   await paint(win);
   const image = await win.webContents.capturePage();
@@ -254,8 +262,8 @@ async function main() {
   );
   claim(
     "the-arrival-mark-is-on-the-badge",
-    afterFirst.arrived === "true" && afterFirst.arrivedClass === true,
-    `data-arrived=${JSON.stringify(afterFirst.arrived)} class=${afterFirst.arrivedClass}`,
+    landedMarked && afterFirst.arrived === "true" && afterFirst.arrivedClass === true,
+    `landedMarked=${landedMarked} data-arrived=${JSON.stringify(afterFirst.arrived)} class=${afterFirst.arrivedClass}`,
   );
   claim(
     "the-count-arrives-without-a-remount-or-a-reload",
@@ -376,6 +384,11 @@ async function main() {
     "window.decisionsBadgeScreen().badgeText === '2'",
     6_000,
   );
+  const crossMarked = await settle(
+    win,
+    "window.decisionsBadgeScreen().arrived === 'true'",
+    2_000,
+  );
   const afterCross = await screen(win);
   checks.lensSet = lensSet;
   checks.afterCross = afterCross;
@@ -384,6 +397,7 @@ async function main() {
     "a-cross-domain-filing-is-counted-under-the-active-lens",
     lensSet &&
       crossCounted &&
+      crossMarked &&
       afterCross.badgePresent === true &&
       afterCross.badgeText === "2" &&
       afterCross.ariaLabel === "Decisions, 2 pending" &&

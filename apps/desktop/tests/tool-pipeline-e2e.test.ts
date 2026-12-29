@@ -44,7 +44,18 @@ import {
   unlockDomain,
   type ConnectedGrant,
 } from "@lifequest/vault-core";
-import { dataRevision, READ_ONLY_TOOLS, toolMayChangeData } from "../electron/data-revision.ts";
+import {
+  dataRevision,
+  onDataChanged,
+  READ_ONLY_TOOLS,
+  toolMayChangeData,
+  type DataChangeTopic,
+} from "../electron/data-revision.ts";
+import {
+  cachedDecisionList,
+  decisionListGeneration,
+  storeDecisionList,
+} from "../electron/decision-list-cache.ts";
 import { executeTool, TOOL_REGISTRY } from "../electron/map-tools.ts";
 import { THEME_TOOL_DEFS } from "../electron/theme-tools.ts";
 
@@ -399,6 +410,83 @@ describe("P3 — single declarative MCP tool pipeline", () => {
       );
 
       record("single_handler_parity_projection_and_actor_attribution", `${agentEntries.length} logged writes`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("emits the decisions topic and invalidates the decision cache whenever any MCP tool files a Decision", async () => {
+    const root = await freshVault();
+    const notices: Array<{ tool: string; topics: DataChangeTopic[] }> = [];
+    let activeTool = "";
+    const unsubscribe = onDataChanged((_rev, notice) => {
+      notices.push({ tool: activeTool, topics: [...notice.topics] });
+    });
+
+    try {
+      const filingCalls: Array<{ name: string; args: Record<string, unknown> }> = [
+        {
+          name: "create_goal",
+          args: { name: "Ship real-time decision badge", domainSlug: "financial" },
+        },
+        {
+          name: "create_project",
+          args: { title: "Real-time decision notifications", domainSlug: "financial" },
+        },
+        {
+          name: "create_library_document",
+          args: {
+            title: "Decision latency notes",
+            bodyMarkdown: "Notes from Dec 27 analysis.",
+            domainSlugs: ["financial"],
+          },
+        },
+      ];
+
+      for (const call of filingCalls) {
+        // Pre-seed the decision list cache so we can prove the tool invalidated it.
+        storeDecisionList(root, [], decisionListGeneration());
+        assert.notEqual(cachedDecisionList(root), null, `cache should be warm before ${call.name}`);
+
+        activeTool = call.name;
+        const result = (await executeTool(root, null, call.name, call.args)) as {
+          decisionId?: string;
+        };
+        assert.equal(errorCode(result), null, `${call.name} failed: ${JSON.stringify(result)}`);
+        assert.ok(
+          typeof result?.decisionId === "string" && result.decisionId.length > 0,
+          `${call.name} should file a Decision with a decisionId, got ${JSON.stringify(result)}`,
+        );
+        assert.equal(
+          cachedDecisionList(root),
+          null,
+          `${call.name} must invalidate the cached decision list when it files a Decision`,
+        );
+        const emitted = notices.filter((n) => n.tool === call.name);
+        assert.ok(emitted.length > 0, `${call.name} did not emit a data-change notice`);
+        assert.ok(
+          emitted.some((n) => n.topics.includes("decisions") || n.topics.includes("all")),
+          `${call.name} must emit the "decisions" topic so NavRail and DecisionInboxAutoOpen update immediately; got ${JSON.stringify(emitted)}`,
+        );
+      }
+
+      // Control: a direct write that does NOT file a Decision must not spuriously emit "decisions".
+      activeTool = "create_signal";
+      const sigRes = await executeTool(root, null, "create_signal", {
+        type: "thought",
+        body: "Direct signal write without a decision",
+        domainSlug: "financial",
+      });
+      assert.equal(errorCode(sigRes), null, `create_signal failed: ${JSON.stringify(sigRes)}`);
+      const sigNotices = notices.filter((n) => n.tool === "create_signal");
+      assert.ok(sigNotices.length > 0, "create_signal did not emit a data-change notice");
+      assert.equal(
+        sigNotices.some((n) => n.topics.includes("decisions")),
+        false,
+        `create_signal should not emit "decisions", got ${JSON.stringify(sigNotices)}`,
+      );
+
+      record("decision_filing_tools_emit_decisions_topic_and_invalidate_cache", `${filingCalls.length} tools verified`);
 
       fs.mkdirSync(path.dirname(ARTIFACT), { recursive: true });
       fs.writeFileSync(
@@ -415,6 +503,7 @@ describe("P3 — single declarative MCP tool pipeline", () => {
         )}\n`,
       );
     } finally {
+      unsubscribe();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

@@ -200,6 +200,10 @@ async function main() {
     record("insidePress", await settle());
     step("insidePressHit", insidePress.hit);
 
+    // 4b — toggle the inline Auto-open switch in the sheet header.
+    step("autoOpenClick", await click('[data-testid="decisions-sheet-auto-open"]'));
+    record("autoOpenToggled", await settle());
+
     // 5 — approve the newest proposal from inside the sheet.
     const firstId = opened.cards[0]?.id;
     step("approveId", firstId ?? null);

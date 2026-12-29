@@ -9,6 +9,7 @@ import {
   resolveDomainPicker,
   resolveDomainPickerLocation,
 } from "@/lib/themes/theme-file";
+import { CompositionSlot } from "@/components/composition/CompositionSlot";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { LayoutsMenu } from "./LayoutsMenu";
 import { ThemeQuickMenu } from "./ThemeQuickMenu";
@@ -99,13 +100,15 @@ export function WindowTitleBar() {
         </div>
       ) : null}
       {/*
-        The leading track is the window's drag handle and nothing else: the vault
-        that used to be named here lives at the foot of the sidebar, with the rest
-        of the navigation. The box stays because the tab is centred by the two
+        The leading track is the window's drag handle, and also hosts optional
+        `titlebar.left` composition telemetry widgets when the active theme
+        places them there. The box stays because the tab is centred by the two
         outer tracks sharing the slack equally, and this is the leading one of
         that pair.
       */}
-      <div className="window-titlebar__leading" />
+      <div className="window-titlebar__leading">
+        {chatPresent ? <CompositionSlot region="titlebar.left" /> : null}
+      </div>
       {showTrailing ? (
         <div className="window-titlebar__trailing">
           {chatPresent ? (

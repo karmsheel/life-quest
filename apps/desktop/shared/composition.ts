@@ -28,6 +28,7 @@
 
 /** Where a composition widget may stand. Closed. */
 export type CompositionRegion =
+  | "titlebar.left"
   | "page.masthead"
   | "page.footer"
   | "page.orbit"
@@ -35,6 +36,7 @@ export type CompositionRegion =
   | "rail.footer";
 
 export const COMPOSITION_REGIONS: readonly CompositionRegion[] = [
+  "titlebar.left",
   "page.masthead",
   "page.footer",
   "page.orbit",
@@ -644,7 +646,7 @@ export function layerComposition(
  */
 export const COMPOSITION_VOCABULARY = [
   "composition (optional): { layout: stack | grid | polar, columns?: 2|3 (grid), radius?: tight|default|wide (polar), widgets: [ …1–8 ] } places small widgets on named regions. No code, no CSS, no images, no arbitrary text beyond a 32-char label.",
-  "composition.widgets[].type: badge | meter | quickAction | avatar | list | clock | calendar | brief; region: page.masthead | page.footer | page.orbit | rail.top | rail.footer (page.orbit only with the polar layout).",
+  "composition.widgets[].type: badge | meter | quickAction | avatar | list | clock | calendar | brief; region: titlebar.left | page.masthead | page.footer | page.orbit | rail.top | rail.footer (page.orbit only with the polar layout).",
   "badge/meter/brief read one of: domains.count | agents.count | decisions.count | goals.count | reviews.count | weekly.files (meter also needs max: an integer 1–1000; brief may carry caption: ≤48 plain-text chars). quickAction is a link to one of the app's own routes: home | goals | projects | data | notes | automations. avatar reads only vault.name; list reads domains.names | goals.titles with limit 1–5; clock has format 24h | 12h; calendar takes no data — it draws this week.",
   "composition.widgets[].label: ≤32 chars; tone: accent | muted | success | warning (optional). Polar places widgets on a ring, top first and clockwise, each a plain tabbable link — never a drag, never a keyboard trap.",
   "The operator can hide the composition in Settings › Appearance › Composition, and Reset hands it back to the theme; a composition never draws chrome, a Decision, or a control that can remove the way out.",
