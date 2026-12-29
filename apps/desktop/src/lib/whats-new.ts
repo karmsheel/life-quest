@@ -85,6 +85,99 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.5.2": {
+    version: "0.5.2",
+    date: "2026-12-29T00:00:00Z",
+    deck: "Task Manager cards and companion chats now link both ways, Library assets gain Unlink & delete, the theme studio adds a titlebar widget region and a rebuilt Observatory preset, and the Decisions inbox updates live with Auto-open in its header.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.2",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "rows",
+            title: "Task Manager cards and chats link both ways",
+            detail:
+              "Sending a task to an agent — from the Task Manager card or the Dashboard's Today & this week row — links the chat to the task and moves the card to In-progress. The card then offers Resume chat with a +N count when several chats are linked, the Dashboard shows a quiet In-progress band above its lanes, and the chat shows a Tasks strip under its tab bar. Archiving the last active linked chat completes the task; deleting a chat only removes its link.",
+          },
+          {
+            icon: "sparkles",
+            title: "Inline task proposals in chat",
+            detail:
+              "When an ordinary conversation turns into concrete actionable work, the companion shows a lightweight proposal under its reply — Link & start, Create new instead, Add & link or Dismiss — without filing into the Decisions inbox or triggering Needs you. Explicitly asking the companion to start or record a task writes or links the card in In-progress directly.",
+          },
+          {
+            icon: "palette",
+            title: "Titlebar widgets and a rebuilt Observatory theme",
+            detail:
+              "Theme composition gains a titlebar top-left region for compact telemetry, and the bundled Observatory preset is rebuilt with daylight and deep-night palettes, a side-rail agent picker, focused-ribbon review layout, translucent panels over the orbit sky, a haloed canvas and titlebar telemetry.",
+          },
+          {
+            icon: "layers",
+            title: "Unlink & delete an in-use Library asset",
+            detail:
+              "Deleting an asset that is still cited now offers Unlink & delete, clearing database file cells, vision-board image blocks, capture attachments and unlocked doctrine links in one step and removing the asset; locked doctrine documents still refuse until unlocked.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "zap",
+            title: "Decisions inbox updates live",
+            detail:
+              "New proposals from the companion, MCP tools and other writers light the rail's badge immediately, and the Decisions sheet header exposes the Auto-open switch directly.",
+          },
+          {
+            icon: "smartphone",
+            title: "Switch to and chat with remote Hermes agents",
+            detail:
+              "LifeQuest now switches to a remote Hermes profile discovered over SSH or token-authenticated HTTPS and chats on it, with session list requests capped.",
+          },
+          {
+            icon: "layout",
+            title: "Floating sidebar no longer covers the page",
+            detail:
+              "The right sidebar placement is retired: the sidebar sits Left or Floating on the left with breathing room beside the page, and rounded canvas frames clip their backdrop and content cleanly.",
+          },
+          {
+            icon: "wrench",
+            title: "Finance receipts live in the asset store",
+            detail:
+              "Receipts promoted from chat attachments are filed under the Finance area's asset store and cited as asset:<uuid> references, while older data/files/ receipts continue to read; made-up, missing or escaping references refuse the capture.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked and archived areas stay out of calendars, reviews, decisions and pictures",
+            detail:
+              "Connected calendars filed to a locked area are hidden and stop syncing (with event parse counts capped), the overall review period pack excludes locked-area records, locked-area decisions and library approvals refuse, and locked-area picture paths are fenced.",
+          },
+          {
+            icon: "shield",
+            title: "Script blocks run on a SQLite authorizer",
+            detail:
+              "Read-only scripts execute on a dedicated SELECT-only SQLite handle that denies writes, DDL, ATTACH, PRAGMA, recursive CTEs and allocation or file helpers regardless of quoting or comments, and credentialed outbound HTTP routes through one gated transport.",
+          },
+          {
+            icon: "bug",
+            title: "/notes redirect stays in the Home wing",
+            detail:
+              "The /notes redirect resolves inside the Home wing so a stale redirect cannot poison another wing's routing.",
+          },
+        ],
+      },
+    ],
+  },
   "0.5.1": {
     version: "0.5.1",
     date: "2026-12-27T00:00:00Z",
