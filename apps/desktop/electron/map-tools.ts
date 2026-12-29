@@ -49,6 +49,7 @@ import {
   getAsset,
   isLiveAreaMeta,
   libraryGet,
+  liveAreaSlugs,
   listAboutRevisions,
   listDecisions,
   listDomains,
@@ -83,6 +84,7 @@ import {
   noteDataChanged,
   toolChangeTopics,
   toolInvalidatesDecisionList,
+  toolResultFiledDecision,
 } from "./data-revision.ts";
 import { invalidateDecisionList } from "./decision-list-cache.ts";
 import { hermesChatWithTools } from "./hermes-proxy.ts";
@@ -194,12 +196,21 @@ export async function executeTool(
     args,
     actor,
     ...(grant ? { grant } : {}),
-    onExecutedWrite: async () => {
-      if (toolInvalidatesDecisionList(name)) {
+    onExecutedWrite: async (result) => {
+      const filedDecision = toolResultFiledDecision(result);
+      if (filedDecision || toolInvalidatesDecisionList(name)) {
         invalidateDecisionList();
       }
-      const topics = toolChangeTopics(name);
-      noteDataChanged(topics.length > 0 ? topics : ["all"]);
+      const baseTopics = toolChangeTopics(name);
+      const topics =
+        baseTopics.length === 0
+          ? (["all"] as const)
+          : filedDecision &&
+              !baseTopics.includes("decisions") &&
+              !baseTopics.includes("all")
+            ? [...baseTopics, "decisions" as const]
+            : baseTopics;
+      noteDataChanged(topics);
       await moveVaultBaseline();
     },
   });
@@ -1106,7 +1117,15 @@ function buildToolSpecs(): ToolSpec[] {
             }
             const listed = await listDecisions(ctx.root);
             if (!listed.ok) return { error: { code: "FAILED", message: listed.error } };
-            let items = listed.value.filter((d) => connectedDecisionVisible(d, ctx.grant!));
+            // A Decision in an area the operator locked or archived after
+            // pairing is no longer the agent's to read, even though the grant
+            // still names the area; the same fence the read tools apply.
+            const liveSlugs = await liveAreaSlugs(ctx.root);
+            let items = listed.value.filter(
+              (d) =>
+                connectedDecisionVisible(d, ctx.grant!) &&
+                d.domainSlugs.every((slug) => liveSlugs.has(slug)),
+            );
             if (typeof ctx.args.status === "string") {
               items = items.filter((d) => d.status === ctx.args.status);
             }

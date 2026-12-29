@@ -2,7 +2,9 @@ import {
   SheetOverlay,
   useSheetCloseRequest,
 } from "@/components/shell/SheetOverlay";
+import { Toggle } from "@/components/ui/Toggle";
 import { DecisionsInbox } from "./DecisionsInbox";
+import { useDecisionInboxSettings } from "./useDecisionInboxSettings";
 
 /**
  * The decisions inbox as a sheet over the app.
@@ -32,6 +34,8 @@ export function DecisionsOverlay({
   /** Pending Decision ids whose filing opened this sheet (see `DecisionInboxAutoOpen`). */
   arrivalIds?: readonly string[];
 }) {
+  const { current, busy, toggle } = useDecisionInboxSettings();
+
   return (
     <SheetOverlay
       sheet="decisions"
@@ -42,6 +46,22 @@ export function DecisionsOverlay({
       onClose={onClose}
       scroll
       bodyClassName="decisions-sheet__body"
+      header={
+        <div className="decisions-overlay__controls">
+          <Toggle
+            caption="Auto-open"
+            label={
+              current.autoOpen
+                ? "Auto-open decisions when filed (on — click to only show the sidebar badge)"
+                : "Auto-open decisions when filed (off — new decisions show on the sidebar badge)"
+            }
+            checked={current.autoOpen}
+            disabled={busy}
+            testId="decisions-sheet-auto-open"
+            onChange={(next) => void toggle("autoOpen", next)}
+          />
+        </div>
+      }
     >
       <InboxInSheet arrivalIds={arrivalIds} />
     </SheetOverlay>

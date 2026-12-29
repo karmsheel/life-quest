@@ -379,9 +379,9 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
   "db:resolveConflict": DB_VIEW_METRICS_LOG,
 
   "ingest:file": ["db"],
-  "ingest:proposeMapping": ["db"],
+  "ingest:proposeMapping": ["db", "decisions"],
   "ingest:editRow": ["db"],
-  "ingest:accept": DB_VIEW_METRICS_LOG,
+  "ingest:accept": ["decisions", ...DB_VIEW_METRICS_LOG],
   "ingest:reject": ["db"],
 
   "page:create": PAGES_LOG,
@@ -416,15 +416,15 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
   "library:delete": ["notes"],
   "library:setLocked": ["notes"],
 
-  "kit:installFinance": ["db", "views", "metrics", "pages", "pins", "log"],
-  "kit:installMentors": ["db", "views", "metrics", "pages", "pins", "log"],
+  "kit:installFinance": ["decisions", "db", "views", "metrics", "pages", "pins", "log"],
+  "kit:installMentors": ["decisions", "db", "views", "metrics", "pages", "pins", "log"],
   "kit:setCaptureAccount": SETTINGS_VIEW_METRICS,
   "kit:reconcileCaptures": DB_VIEW_METRICS_LOG,
 
   "fx:refresh": SETTINGS_VIEW_METRICS,
   "fx:setSource": SETTINGS_VIEW_METRICS,
 
-  "finance:saveAssumptionSet": DB_VIEW_METRICS_LOG,
+  "finance:saveAssumptionSet": ["decisions", ...DB_VIEW_METRICS_LOG],
 
   "decision:create": DECISIONS_LOG,
   "decision:amend": DECISIONS_LOG,
@@ -450,7 +450,7 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
 
   "map:apply": MAP_LOG,
   "goals:apply": GOALS_LOG,
-  "career:apply": DB_VIEW_METRICS_LOG,
+  "career:apply": ["decisions", ...DB_VIEW_METRICS_LOG],
 
   "review:ensure": REVIEWS_LOG,
   "review:pageEnsure": REVIEWS_LOG,
@@ -631,20 +631,49 @@ export function toolChangeTopics(name: string): readonly DataChangeTopic[] {
   return topics ?? ALL_TOPICS;
 }
 
+/**
+ * Whether an MCP tool's return value indicates that a pending Decision was
+ * filed. Every decision-filing tool returns `{ decisionId, ... }` (or
+ * `{ decisionIds: [...] }`), so inspecting the result guarantees that
+ * `NavRail` and `DecisionInboxAutoOpen` hear `"decisions"` immediately even
+ * when the tool's static topic list is scoped to its target domain/store.
+ */
+export function toolResultFiledDecision(result: unknown): boolean {
+  if (result === null || typeof result !== "object") return false;
+  const rec = result as Record<string, unknown>;
+  if (typeof rec.decisionId === "string" && rec.decisionId.length > 0) {
+    return true;
+  }
+  if (Array.isArray(rec.decisionIds) && rec.decisionIds.length > 0) {
+    return true;
+  }
+  return false;
+}
+
 const DECISION_LIST_INVALIDATING_TOOLS: ReadonlySet<string> = new Set([
   "propose_onboarding_unlock",
   ...DB_MUTATING_TOOLS,
   ...CAPTURE_MUTATING_TOOLS,
+  ...GOAL_MUTATING_TOOLS,
+  ...PROJECT_MUTATING_TOOLS,
+  "create_day_type",
+  "update_day_type",
+  "delete_day_type",
+  "set_default_weekday_type",
+  "set_default_weekly_items",
   "define_metric",
   "log_metric",
   "write_review",
   "write_review_skill",
+  "write_review_template",
   "create_library_document",
   "update_document",
   "delete_asset",
   "save_view",
   "arrange_dashboard",
+  "create_page",
   "update_page",
+  "apply_script_block",
 ]);
 
 /** Whether an MCP tool call can make the cached Decision list stale. */

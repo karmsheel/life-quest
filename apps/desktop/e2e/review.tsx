@@ -1687,6 +1687,10 @@ const bridge: Record<string, unknown> = {
   reviewPeriodPack: () => Promise.resolve(fail("not modelled here")),
   dailyNoteWindow: () => Promise.resolve(ok([])),
   dailyNoteList: () => Promise.resolve(ok([])),
+  // ChatSessionsProvider reads this on mount to mark chats with pending
+  // Decisions as "Needs you"; an empty inbox is the well-formed answer.
+  sessionPendingDecisions: () =>
+    Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
 };
 
 const stubbed = new Proxy(bridge, {
