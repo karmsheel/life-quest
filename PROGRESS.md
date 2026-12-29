@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-27 · master `39b5986b`
+Last updated: 2026-12-29 · master `39196b19`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,25 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.5.1**, tagged 2026-12-27 |
-| Released since | 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
-| Master | `39b5986b` (the 0.5.1 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.5.2**, tagged 2026-12-29 |
+| Released since | 0.5.1 (12-27), 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
+| Master | `39196b19` (the 0.5.2 release merge); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch and at the 0.5.1 tag; the packaged smoke and live update feed are green for 0.5.1 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch and at the 0.5.2 tag; the packaged smoke and live update feed are green for 0.5.2 |
 
 ## Release history
+
+### 0.5.2 — 2026-12-29
+
+**Task Manager cards and companion chats are linked both ways.** Sending a task to an agent — from a Task Manager card or the Dashboard's **Today & this week** row — links the chat to the task (`links.chatIds`) and moves the card to **In-progress**. The card then carries **Resume chat** (with a `+N` count when several active chats are linked) to reopen the latest conversation, its detail editor lists every linked chat, the Dashboard draws a quiet **In-progress** band above its Today and This week lanes, and the chat shows a **Tasks** strip under its tab bar. Archiving the last active link marks the task **Done**; deleting a chat only removes its link. When an ordinary conversation turns into concrete work, the companion offers an inline proposal under its reply — **Link & start**, **Create new instead**, **Add & link** or **Dismiss** — without filing into the Decisions inbox or raising **Needs you**, and an explicit request to start or record a task writes or links the card in **In-progress** directly.
+
+**The theme studio gains titlebar widgets and a rebuilt Observatory.** Theme composition adds a `titlebar.left` region for compact telemetry (time, decisions, week meter) beside the existing five, and the bundled **Observatory** preset is overhauled with daylight and deep-night palettes, a side-rail agent picker, a focused-ribbon review layout, translucent panels over an orbit sky, a haloed canvas and titlebar telemetry. The right sidebar placement is retired: the sidebar sits **Left** or **Floating** on the left with breathing room beside the page, and rounded canvas frames clip their backdrop and content cleanly.
+
+**Library assets can be unlinked and deleted in one step.** Deleting an asset that a record still cites now offers an **Asset is still in use** confirmation with **Unlink & delete**, clearing database `file` cells, vision-board image blocks, capture attachments and unlocked doctrine markdown links in one press and removing the asset; locked doctrine documents still refuse until unlocked. Finance receipts promoted from chat attachments now file into the Finance area's asset store and are cited as `asset:<uuid>`, while legacy `data/files/` receipts still read and a missing, made-up or escaping reference refuses the capture.
+
+**The Decisions inbox updates live, and remote Hermes agents are first-class.** Proposals from the companion, MCP tools and other writers light the rail badge immediately, and the Decisions sheet header exposes the **Auto-open** switch directly. LifeQuest switches to a remote Hermes profile discovered over SSH or token-authenticated HTTPS and chats on it, with session list requests capped.
+
+Fixed: connected calendars filed to a locked or archived area are hidden, stop syncing and drop their cached events, and calendar feed parses cap at 20,000 events; the overall review period pack excludes locked-area log lines, goals, map events, projects and tasks; locked-area decisions, picture paths and library approvals are fenced; read-only script blocks run on a dedicated SELECT-only SQLite handle whose authorizer refuses writes, DDL, `ATTACH`/`DETACH`, `PRAGMA` and `pragma_*` functions, recursive CTEs and allocation or file helpers regardless of quoting or comments; credentialed outbound HTTP routes through one gated transport and E2E overrides are compiled out of production bundles; the `/notes` redirect stays inside the Home wing.
 
 ### 0.5.1 — 2026-12-27
 
@@ -506,6 +518,24 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.5.2.** No user-facing defect is recorded. `npm run release` built at `2026-12-29T09:43Z`
+over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
+(installer `1d7fd60b…`, blockmap `47087002…`, zip `6119c32b…`, feed `c94fa2d0…`), each matching
+the digest and the byte count GitHub reports for the published asset, and
+`releases/latest/download/latest.yml` served `version: 0.5.2` after publishing. The gates behaved
+as follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.5.2-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.5.2, 16.1 MB) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge and rewrote the throwaway profile's recent entry, and the captured screen (`release-0.5.2-packaged-smoke-linux.png`) shows the rail's `v0.5.2` over the Dashboard, with the Life dashboard cards, wing tabs and companion dock. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.5.2 -> 0.5.2`, state `current`, with the 4,083-character release body and page decorated from the GitHub API, and `latest.yml` served `version: 0.5.2` from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.5.2.json`: it read `0.5.1` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Tests: `node --test apps/desktop/tests/whats-new.test.ts` green (11 tests, including the curated
+`0.5.2` entry).
+
+The `docs-check` and `docs` workflows for master `39196b19` (runs 52493968203 and 52493968139) and
+the `release: published` `docs` run on tag `v0.5.2` (run 52494051660) all concluded `success`.
 
 **0.5.1.** No user-facing defect is recorded. `npm run release` built at `2026-12-27T08:19Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256
