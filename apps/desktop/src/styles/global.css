@@ -19180,10 +19180,18 @@ button.chat-panel__activity-line:hover {
    theme picks a word, the stylesheet owns the drawing — so a frame can never
    become an arbitrary outline, and the operator's Reset takes it away.
 
-   The edge is `pointer-events: none` and floats over scrolled content rather
-   than shrinking the page: a frame must not cost a control its target. */
+   The edge is `pointer-events: none` and sits on the exact `0.55rem` inset
+   that `.shell__main` pads around its content, with `.shell__content` clipped
+   to the same rounded corners so scrolled pages never stick out past the
+   frame. */
 :root:not([data-scene-canvas-frame="none"]) .shell__main {
   position: relative;
+  box-sizing: border-box;
+  padding: 0.55rem;
+}
+
+:root:not([data-scene-canvas-frame="none"]) .shell__main > .shell__content {
+  border-radius: calc(var(--radius-md) - 2px);
 }
 
 :root:not([data-scene-canvas-frame="none"]) .shell__main::after {

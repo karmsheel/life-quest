@@ -1914,18 +1914,42 @@ async function main() {
       (s.cardProbe.shadow === "none" || s.cardProbe.shadow === ""),
     20_000,
   );
+  const frameClip = await evaluate(`(() => {
+    const main = document.querySelector(".shell__main");
+    const content = document.querySelector(".shell__content");
+    if (!main || !content) return null;
+    const m = main.getBoundingClientRect();
+    const c = content.getBoundingClientRect();
+    const afterStyle = getComputedStyle(main, "::after");
+    const contentStyle = getComputedStyle(content);
+    return {
+      topInset: Math.round(c.top - m.top),
+      leftInset: Math.round(c.left - m.left),
+      rightInset: Math.round(m.right - c.right),
+      bottomInset: Math.round(m.bottom - c.bottom),
+      afterRadius: afterStyle.borderTopLeftRadius,
+      contentRadius: contentStyle.borderTopLeftRadius,
+    };
+  })()`);
   check(
     "a-theme-can-frame-the-page-and-its-cards",
     framesLab?.sceneCanvasFrameAttr === "double" &&
       framesLab.sceneCardFrameAttr === "outline" &&
       (framesLab.canvasFrameBorder ?? 0) >= 1 &&
       framesLab.cardProbe !== null &&
-      (framesLab.cardProbe.shadow === "none" || framesLab.cardProbe.shadow === ""),
+      (framesLab.cardProbe.shadow === "none" || framesLab.cardProbe.shadow === "") &&
+      frameClip !== null &&
+      frameClip.topInset >= 7 &&
+      frameClip.leftInset >= 7 &&
+      frameClip.rightInset >= 7 &&
+      frameClip.bottomInset >= 7 &&
+      frameClip.contentRadius === frameClip.afterRadius,
     JSON.stringify({
       canvas: framesLab?.sceneCanvasFrameAttr,
       cards: framesLab?.sceneCardFrameAttr,
       edge: framesLab?.canvasFrameBorder,
       hash: framesLab?.hash,
+      frameClip,
       card: framesLab?.cardProbe
         ? { shadow: String(framesLab.cardProbe.shadow).slice(0, 40) }
         : null,
