@@ -17,6 +17,7 @@ import {
   Columns3,
   Layers,
   List,
+  MessageSquare,
   MoreVertical,
   PencilLine,
   Plus,
@@ -41,6 +42,8 @@ import type { Goal, Project, WeekStartDay } from "@lifequest/vault-core/pure";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { dueStateLabel, recurrenceLabel } from "@/lib/recurring-copy";
+import { resolveTaskChats } from "@/lib/task-chats";
+import type { HermesSession } from "@/vite-env";
 import { groupTasks } from "./groupTasks";
 import { useTaskDrag } from "./useTaskDrag";
 
@@ -57,6 +60,8 @@ type Props = {
   weekStartDay?: WeekStartDay;
   onCommand: (command: MapCommand) => void;
   onSendToAgent?: (task: Task) => Promise<SendToAgentResult>;
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   initialOpenId?: string | null;
 };
 
@@ -188,6 +193,8 @@ export function TaskBoard({
   weekStartDay = "monday",
   onCommand,
   onSendToAgent,
+  chatSessions = [],
+  onOpenChat,
   initialOpenId = null,
 }: Props) {
   const today = todayLocalIso();
@@ -456,6 +463,8 @@ export function TaskBoard({
                   onSendToAgent={
                     onSendToAgent ? () => requestSendToAgent(task) : undefined
                   }
+                  chatSessions={chatSessions}
+                  onOpenChat={onOpenChat}
                   sendBusy={sendingId === task.id}
                   sendBlocked={sendingId !== null}
                 />
@@ -867,6 +876,28 @@ export function TaskBoard({
                               </button>
 
                               <div className="task-lane__meta">
+                                {(() => {
+                                  const taskChats = resolveTaskChats(task, chatSessions);
+                                  if (!taskChats.primary || !onOpenChat) return null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      className="task-card__chat-pill task-card__chat-pill--ledger"
+                                      data-testid="task-resume-chat"
+                                      data-chat-id={taskChats.primary.id}
+                                      title={`Resume chat: ${taskChats.primary.title}`}
+                                      onClick={() => onOpenChat(taskChats.primary!.id)}
+                                    >
+                                      <MessageSquare size={10} aria-hidden />
+                                      <span>{taskChats.primary.title}</span>
+                                      {taskChats.active.length > 1 ? (
+                                        <span className="task-card__chat-count">
+                                          +{taskChats.active.length - 1}
+                                        </span>
+                                      ) : null}
+                                    </button>
+                                  );
+                                })()}
                                 {clockStart !== null ? (
                                   <Link
                                     to="/daily"
@@ -941,6 +972,8 @@ export function TaskBoard({
                     !weekHasLinkedItem(state, selectedLedgerTask.links.weekItem!)
                   }
                   state={state}
+                  chatSessions={chatSessions}
+                  onOpenChat={onOpenChat}
                   onCommand={onCommand}
                 />
                 <div className="task-ledger__inspector-actions">
@@ -1045,6 +1078,8 @@ function TaskCard({
   onToggle,
   onCommand,
   onSendToAgent,
+  chatSessions = [],
+  onOpenChat,
   sendBusy,
   sendBlocked,
 }: {
@@ -1062,10 +1097,13 @@ function TaskCard({
   onToggle: () => void;
   onCommand: (command: MapCommand) => void;
   onSendToAgent?: () => void;
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   sendBusy: boolean;
   sendBlocked: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const taskChats = resolveTaskChats(task, chatSessions);
   const goal = task.links.goalId
     ? goals.find((g) => g.id === task.links.goalId)
     : undefined;
@@ -1245,7 +1283,25 @@ function TaskCard({
           ) : null}
         </div>
 
-        {onSendToAgent ? (
+        {taskChats.primary && onOpenChat ? (
+          <button
+            type="button"
+            className="task-card__chat-pill"
+            data-testid="task-resume-chat"
+            data-chat-id={taskChats.primary.id}
+            title={`Resume chat: ${taskChats.primary.title}`}
+            aria-label={`Resume chat for ${task.title}: ${taskChats.primary.title}`}
+            onClick={() => onOpenChat(taskChats.primary!.id)}
+          >
+            <MessageSquare size={11} aria-hidden />
+            <span className="task-card__chat-label">{taskChats.primary.title}</span>
+            {taskChats.active.length > 1 ? (
+              <span className="task-card__chat-count">
+                +{taskChats.active.length - 1}
+              </span>
+            ) : null}
+          </button>
+        ) : onSendToAgent ? (
           <Button
             variant="ghost"
             className="task-card__send-compact"
@@ -1270,6 +1326,8 @@ function TaskCard({
           areas={areas}
           missingWeekItem={missingWeekItem}
           state={state}
+          chatSessions={chatSessions}
+          onOpenChat={onOpenChat}
           onCommand={onCommand}
         />
       ) : null}
@@ -1403,6 +1461,8 @@ export function TaskEditor({
   areas = [],
   missingWeekItem,
   state,
+  chatSessions = [],
+  onOpenChat,
   onCommand,
 }: {
   task: Task;
@@ -1411,8 +1471,14 @@ export function TaskEditor({
   areas?: TaskAreaOption[];
   missingWeekItem: boolean;
   state: StoreState;
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   onCommand: (command: MapCommand) => void;
 }) {
+  const linkedChats = useMemo(
+    () => resolveTaskChats(task, chatSessions),
+    [chatSessions, task],
+  );
   const [notes, setNotes] = useState(task.notes);
   const [date, setDate] = useState(task.links.date ?? "");
   const [weekYear, setWeekYear] = useState(
@@ -1496,6 +1562,38 @@ export function TaskEditor({
 
   return (
     <div className="task-editor">
+      {linkedChats.all.length > 0 ? (
+        <div
+          className="task-editor__chats task-editor__field--wide"
+          data-testid="task-linked-chats"
+        >
+          <span className="task-editor__chats-label">Linked chats</span>
+          <ul className="task-editor__chats-list">
+            {linkedChats.all.map((chat) => (
+              <li key={chat.id} className="task-editor__chat-row">
+                {chat.active && onOpenChat ? (
+                  <button
+                    type="button"
+                    className="task-editor__chat-link"
+                    data-testid="task-linked-chat-open"
+                    data-chat-id={chat.id}
+                    onClick={() => onOpenChat(chat.id)}
+                  >
+                    <MessageSquare size={11} aria-hidden />
+                    <span>{chat.title}</span>
+                  </button>
+                ) : (
+                  <span className="task-editor__chat-archived">
+                    <MessageSquare size={11} aria-hidden />
+                    <span>{chat.title}</span>
+                    <span className="task-editor__chat-state">Archived</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <label className="task-editor__field task-editor__field--wide">
         Notes
         <textarea

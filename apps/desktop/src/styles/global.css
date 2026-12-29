@@ -7699,6 +7699,49 @@ a.home-mini-list__link:hover {
   width: auto;
 }
 
+.home-task-in-progress {
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.home-task-col--in-progress > .home-task-cols__head {
+  color: var(--amber);
+}
+
+.home-task-row__chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  flex: 0 0 auto;
+  height: 1.3rem;
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.home-task-row__chat:hover {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.home-task-row__chat:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
 /* The row's two moves, right-aligned on the meta line: "Send to" with the bot
    on its right, then "Mark" with the tick on its right. */
 .home-task-row__done,
@@ -11012,6 +11055,233 @@ a.home-mini-list__link:hover {
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+/* Tasks linked to the active chat, pinned quietly beneath the dock tab bar. */
+.chat-panel__linked-tasks {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+  flex-wrap: wrap;
+}
+
+.chat-panel__linked-tasks-label {
+  flex: none;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.chat-panel__linked-tasks-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.chat-panel__linked-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  max-width: 100%;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.72rem;
+  font-weight: 550;
+  text-decoration: none;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__linked-task:hover {
+  border-color: var(--primary);
+  background: var(--accent-fill);
+}
+
+.chat-panel__linked-task:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__linked-task-dot {
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+}
+
+.chat-panel__linked-task--in-progress .chat-panel__linked-task-dot {
+  background: var(--amber);
+}
+
+.chat-panel__linked-task--done .chat-panel__linked-task-dot {
+  background: var(--green);
+}
+
+.chat-panel__linked-task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 14rem;
+}
+
+.chat-panel__linked-task-state {
+  flex: none;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.chat-panel__linked-task--in-progress .chat-panel__linked-task-state {
+  color: var(--amber);
+}
+
+.chat-panel__linked-task--done .chat-panel__linked-task-state {
+  color: var(--green);
+}
+
+/* Inline task-link proposal cards parsed from `lifequest-task-link` fences. */
+.chat-panel__task-proposals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+  white-space: normal;
+}
+
+.chat-panel__task-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 0.72rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--border));
+  border-radius: var(--radius-control);
+  background: var(--card);
+}
+
+.chat-panel__task-proposal--done {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.65rem;
+  border-color: color-mix(in srgb, var(--green) 35%, var(--border));
+  background: color-mix(in srgb, var(--green) 8%, var(--card));
+  color: var(--green);
+  font-size: 0.74rem;
+  font-weight: 550;
+}
+
+.chat-panel__task-proposal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-panel__task-proposal-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.64rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.chat-panel__task-proposal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.chat-panel__task-proposal-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.chat-panel__task-proposal-meta {
+  margin: 0;
+  font-size: 0.71rem;
+  color: var(--muted-foreground);
+}
+
+.chat-panel__task-proposal-error {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--destructive);
+}
+
+.chat-panel__task-proposal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.chat-panel__task-proposal-btn {
+  padding: 0.26rem 0.62rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.chat-panel__task-proposal-btn:hover:not(:disabled) {
+  background: var(--accent-fill);
+}
+
+.chat-panel__task-proposal-btn--primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.chat-panel__task-proposal-btn--primary:hover:not(:disabled) {
+  opacity: 0.92;
+  background: var(--primary);
+}
+
+.chat-panel__task-proposal-btn:focus-visible,
+.chat-panel__task-proposal-dismiss:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__task-proposal-dismiss {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.26rem 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.71rem;
+  cursor: pointer;
+}
+
+.chat-panel__task-proposal-dismiss:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--muted-surface);
 }
 
 /* A reply that proposes a change ends in a `lifequest-decision` fence, which is

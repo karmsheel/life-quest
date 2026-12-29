@@ -57,6 +57,9 @@ const isWeekItems: Check = (value) =>
       (item.priority === undefined || (typeof item.priority === "string" && PRIORITIES.has(item.priority))),
   );
 
+const isStringArray: Check = (value) =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
 /** The link fields a task can carry; dangling ids are allowed, wrong types are not. */
 const isTaskLinks: Check = (value) => {
   if (!isPlainObject(value)) return false;
@@ -70,6 +73,10 @@ const isTaskLinks: Check = (value) => {
     if (!isNumber(weekItem.year)) return false;
     if (typeof weekItem.monday !== "string") return false;
     if (typeof weekItem.itemId !== "string") return false;
+  }
+  const chatIds = value.chatIds;
+  if (chatIds !== undefined && chatIds !== null) {
+    if (!isStringArray(chatIds)) return false;
   }
   return true;
 };
@@ -165,6 +172,15 @@ const COMMAND_SPECS: Record<Command["type"], CommandSpec> = {
     optional: { beforeId: isStringOrNull },
   },
   deleteTask: { required: { id: isString } },
+  linkTaskChat: { required: { taskId: isString, chatId: isString } },
+  unlinkTaskChat: {
+    required: { chatId: isString },
+    optional: { taskId: isString },
+  },
+  completeTasksForArchivedChat: {
+    required: { chatId: isString },
+    optional: { activeChatIds: isStringArray },
+  },
   // `recurrence` is deliberately unchecked here: the recurring engine already
   // answers any non-cadence value with its own MALFORMED refusal.
   createRecurring: {

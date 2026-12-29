@@ -308,6 +308,20 @@ function applyMapCommand(state: StoreState, command: MapCommand): StoreState {
         ...state,
         tasks: state.tasks.filter((task) => task.id !== command.id),
       };
+    case "linkTaskChat":
+      return {
+        ...state,
+        tasks: state.tasks.map((task) => {
+          if (task.id !== command.taskId) return task;
+          const prev = task.links.chatIds ?? [];
+          const chatIds = [...prev.filter((id) => id !== command.chatId), command.chatId];
+          const column =
+            task.column === "in-progress" || task.column === "done"
+              ? task.column
+              : "in-progress";
+          return { ...task, column, links: { ...task.links, chatIds } };
+        }),
+      };
     case "updateTask":
       return {
         ...state,

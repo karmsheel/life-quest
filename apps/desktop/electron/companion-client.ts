@@ -74,6 +74,24 @@ export type CompanionInstructionsInput = {
   /** Session pref: may this turn file an implied Decision? Omitted means on. */
   fileUnsolicited?: boolean;
   /**
+   * The active companion chat's session id, set by main in
+   * `companionChatStreamWithPack` so the agent can link tasks to THIS chat
+   * without guessing or inventing an id.
+   */
+  chatSessionId?: string | null;
+  /** Tasks already linked to `chatSessionId`, read by main on each turn. */
+  linkedTasks?: Array<{ id: string; title: string; column: string }>;
+  /**
+   * Compact snapshot of open (non-done) tasks not yet linked to this chat, so
+   * the companion can match an existing card before proposing a new one.
+   */
+  openTasks?: Array<{
+    id: string;
+    title: string;
+    column: string;
+    domainSlug?: string;
+  }>;
+  /**
    * The receipt this turn carries, if any. Set by the chat call from the
    * pending slot rather than by the renderer, so the path the agent is told to
    * cite and the path main holds cannot come from two different places.
@@ -1340,6 +1358,50 @@ function onboardingInstructions(onboarding: {
   return lines.join("\n");
 }
 
+function taskLinkInstructions(input: CompanionInstructionsInput): string {
+  const chatId = input.chatSessionId?.trim();
+  if (!input.vaultOpen || !chatId) return "";
+  // Review interviews and automation runs are structured workflows, not ad-hoc
+  // task sessions — keep them off the Task Manager proposal path.
+  if (input.reviewContext?.trim() || input.automationContext?.trim()) return "";
+  const linked = input.linkedTasks ?? [];
+  const open = input.openTasks ?? [];
+  const safeTitle = (title: string) =>
+    JSON.stringify(defuseFenceMarkers(title.replace(/\s+/g, " ").trim()));
+  const lines = [
+    "## Task Manager link for this chat",
+    `Current chat id: ${chatId}`,
+    linked.length > 0
+      ? `Tasks already linked to this chat:\n${linked
+          .map((t) => `- id=${t.id} [${t.column}] ${safeTitle(t.title)}`)
+          .join("\n")}`
+      : "Tasks already linked to this chat: none.",
+  ];
+  if (open.length > 0) {
+    lines.push(
+      `Open unlinked tasks on the board (match an existing card before proposing a new one):\n${open
+        .slice(0, 25)
+        .map(
+          (t) =>
+            `- id=${t.id} [${t.column}${t.domainSlug ? `, area=${t.domainSlug}` : ""}] ${safeTitle(t.title)}`,
+        )
+        .join("\n")}`,
+    );
+  }
+  lines.push(
+    'Two modes for linking this chat to the Task Manager:',
+    `1. EXPLICIT REQUEST — when the operator explicitly asks to start, record, track or link a task (for example "start a task" or "record this task as well"), act immediately with NO confirmation block: call link_task_chat with {taskId, chatId: ${JSON.stringify(chatId)}} for an existing task, or call create_task with column: "in-progress" and links: { chatIds: [${JSON.stringify(chatId)}] } for a new task.`,
+    '2. IMPLICIT ACTIONABLE WORK — when this chat turns into concrete work worth tracking on the Task Manager (NOT quick questions, lookups, casual brainstorming, or work already listed under linked tasks above), end your reply with a fenced block whose info string is exactly lifequest-task-link and whose body is one JSON object:',
+    "```lifequest-task-link",
+    '{"mode":"link","taskId":"<existing-task-id>","title":"<existing task title>","newTitle":"<optional new task title if operator prefers a separate card>"}',
+    "```",
+    'Or when no existing task matches: {"mode":"create","title":"<concise task title>","domainSlug":"<optional live area slug>","notes":"<optional one-line context>"}. For multiple proposals in one turn, use {"proposals":[...]}.',
+    "Never emit a lifequest-task-link block for a task you already created or linked with a tool call in this turn, and never emit one for non-actionable Q&A.",
+    'When the operator confirms a linked task is complete, call move_task with its id and column: "done".',
+  );
+  return lines.join("\n");
+}
+
 export function buildInstructions(
   input: CompanionInstructionsInput,
   /**
@@ -1464,6 +1526,7 @@ export function buildInstructions(
             : []),
           "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one — it writes an unreconciled entry into Manual captures (source \"phone\"), never into finance:transactions, and files no Decision. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
         ].join("\n");
+  const taskLinkBlock = taskLinkInstructions(input);
   // The one part of this prompt that depends on how the companion is wired.
   // Absent from the shared block so a second harness cannot drift from the
   // governance rules by copying them.
@@ -1508,6 +1571,7 @@ export function buildInstructions(
     focusedCards,
     pageContext,
     phoneDraftsBlock,
+    taskLinkBlock,
     onboarding,
     ...fenceRule,
   ].filter(Boolean).join("\n");

@@ -2005,6 +2005,27 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
           ),
       );
       if (patch.archived === true) {
+        // Archiving a chat is the operator's sign that the work in this thread
+        // is done: move any task linked to this chat to Done unless another
+        // active (unarchived) chat is still linked to that task.
+        const activeChatIds = sessionsRef.current
+          .filter((s) => s.id !== id && !s.archived)
+          .map((s) => s.id);
+        const linkedOpen = (snapshot?.map?.tasks ?? []).some(
+          (t) => t.column !== "done" && t.links.chatIds?.includes(id),
+        );
+        if (linkedOpen && typeof api().mapApply === "function") {
+          void api()
+            .mapApply({
+              type: "completeTasksForArchivedChat",
+              chatId: id,
+              activeChatIds,
+            })
+            .then((res) => {
+              if (res.ok) void refresh();
+            })
+            .catch(() => undefined);
+        }
         const wasActive = activeIdRef.current === id;
         // Read the strip and the surface before the close: this callback's own
         // state updates are not visible until the next render.
@@ -2039,7 +2060,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       }
       return true;
     },
-    [closeTab, newChat, visibleTabsNow],
+    [closeTab, newChat, refresh, snapshot?.map?.tasks, visibleTabsNow],
   );
 
   /**
@@ -2079,6 +2100,19 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       if (!result.ok) {
         setListError(result.error);
         return;
+      }
+      // Deleting an abandoned chat removes its link from any task without
+      // marking that task Done: only archiving means completion.
+      const linkedAny = (snapshot?.map?.tasks ?? []).some((t) =>
+        t.links.chatIds?.includes(id),
+      );
+      if (linkedAny && typeof api().mapApply === "function") {
+        void api()
+          .mapApply({ type: "unlinkTaskChat", chatId: id })
+          .then((res) => {
+            if (res.ok) void refresh();
+          })
+          .catch(() => undefined);
       }
       closedTabs.current.add(id);
       setSessions((prev) => prev.filter((s) => s.id !== id));
@@ -2137,7 +2171,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
       }
       setReceiptFor(id, null);
     },
-    [loadMessages, runs, setReceiptFor, visibleTabsNow],
+    [loadMessages, refresh, runs, setReceiptFor, snapshot?.map?.tasks, visibleTabsNow],
   );
 
   const setAutomationContext = useCallback((id: string, context: string) => {

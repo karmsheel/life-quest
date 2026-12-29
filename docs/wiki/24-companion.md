@@ -208,11 +208,24 @@ vault, not to the app, so the next vault you open does not inherit it.
    switcher.
 8. Archiving the chat in front closes its tab and brings its neighbour forward. If
    it was the last open chat, the dock stays on the thread and opens a blank
-   **New chat**, so an archive never throws you out of the dock.
+   **New chat**, so an archive never throws you out of the dock. Archiving a chat
+   also marks any task linked to that chat **Done** when no other active
+   (unarchived) chat is still linked to it.
 9. **Delete** asks first: "Delete "<name>"? Its messages leave Hermes everywhere,
-   and this cannot be undone." Renaming, pinning and archiving are durable flags on
-   that companion, so its other surfaces see them too.
-10. **Give the chat the workspace.** Choose **Full screen chat** in the dock's
+   and this cannot be undone." Deleting an abandoned chat removes its link from
+   any tasks without marking them **Done**. Renaming, pinning and archiving are
+   durable flags on that companion, so its other surfaces see them too.
+10. **Linked tasks & inline task proposals.** When a chat is linked to one or
+    more Task Manager cards, a quiet **Tasks** strip appears beneath the tab bar
+    showing each linked task and its status — clicking a pill opens that card on
+    the Task Manager. When an ordinary conversation turns into concrete actionable
+    work (excluding review interviews, automations and quick Q&A), the companion
+    surfaces a lightweight inline proposal card under its reply (**Link & start**
+    / **Create new instead** / **Add & link** / **Dismiss**) without filing into
+    the global Decisions inbox or triggering **Needs you**. If you explicitly ask
+    the companion to start or record a task, it creates or links the card directly
+    in **In-progress** with no confirmation step.
+11. **Give the chat the workspace.** Choose **Full screen chat** in the dock's
    bottom action bar, immediately after the **Notebox**. The main page collapses,
    the chat takes the workspace right of the rail, and the rail with its chats
    list stays; the control now reads **Exit full screen chat**. **Mod+Shift+F** is
@@ -223,7 +236,7 @@ vault, not to the app, so the next vault you open does not inherit it.
    row of the page already in front leaves the mode on. A sheet (Settings, the
    Decisions inbox) sits over the page rather than replacing it, so it leaves the
    mode alone.
-11. **A chat lives in the vault, not only in the agent.** Every turn the chat
+12. **A chat lives in the vault, not only in the agent.** Every turn the chat
    finishes is written to `.lifequest/sessions/<chat id>.jsonl` as it settles, and
    opening a chat reads that file before it asks the agent, so closing Hermes,
    restarting the app or switching agents does not lose a conversation. A prompt

@@ -74,6 +74,24 @@ export function mapLogEvent(command: Command): {
         summary: "Deleted task",
         payload: { id: command.id },
       };
+    case "linkTaskChat":
+      return {
+        type: "map.task.chatLinked",
+        summary: "Linked chat to task",
+        payload: { taskId: command.taskId, chatId: command.chatId },
+      };
+    case "unlinkTaskChat":
+      return {
+        type: "map.task.chatUnlinked",
+        summary: "Removed chat link from task",
+        payload: { chatId: command.chatId, taskId: command.taskId ?? null },
+      };
+    case "completeTasksForArchivedChat":
+      return {
+        type: "map.task.completedFromChat",
+        summary: "Completed task(s) from archived chat",
+        payload: { chatId: command.chatId },
+      };
     case "createRecurring":
       return {
         type: "map.recurring.created",

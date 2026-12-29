@@ -132,6 +132,11 @@ export type TaskLinks = {
   date?: IsoDate;
   weekItem?: { year: number; monday: IsoDate; itemId: string };
   signalId?: string;
+  /**
+   * Companion chat session ids working this task, ordered oldest-to-latest so
+   * the trailing entry is the most recently linked conversation.
+   */
+  chatIds?: string[];
 };
 
 /**
@@ -360,6 +365,25 @@ export type Command =
       beforeId?: string | null;
     }
   | { type: "deleteTask"; id: string }
+  /**
+   * Attach a companion chat session to an existing task and move it to
+   * `in-progress` unless it is already `in-progress` or `done`.
+   */
+  | { type: "linkTaskChat"; taskId: string; chatId: string }
+  /**
+   * Remove a chat link from one task (`taskId`) or every task carrying it
+   * (when a chat is deleted). Leaves the task's column unchanged.
+   */
+  | { type: "unlinkTaskChat"; chatId: string; taskId?: string }
+  /**
+   * Move tasks linked to an archived chat to `done`, unless another active
+   * (unarchived) chat is still linked to that task.
+   */
+  | {
+      type: "completeTasksForArchivedChat";
+      chatId: string;
+      activeChatIds?: string[];
+    }
   /**
    * A recurring task is a standing record beside the board, not a card on it.
    *

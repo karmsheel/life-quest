@@ -1,8 +1,13 @@
 import { memo, useCallback, useState } from "react";
 import { Check, ChevronRight, Copy, ImagePlus } from "lucide-react";
+import type { Task } from "@lifequest/vault-core/map";
 import { formatMessageWhen } from "../../../../electron/companion-client.ts";
 import { parseChatImages } from "@/lib/chat-images";
 import { splitDecisionFences } from "@/lib/decision-fences";
+import {
+  splitTaskLinkFences,
+  taskLinkProposalKey,
+} from "@/lib/task-link-fences";
 import {
   hasWorkLog,
   type TurnImage,
@@ -11,6 +16,7 @@ import {
 } from "@/lib/turn-timeline";
 import type { HarnessTurnCapabilities } from "@/vite-env";
 import { ChatImage } from "../ChatImage";
+import { TaskLinkProposalCard } from "./TaskLinkProposalCard";
 import { TurnFooter } from "./TurnFooter";
 import { TurnProcess } from "./TurnProcess";
 import { TurnProposals } from "./TurnProposals";
@@ -43,6 +49,12 @@ export function TurnTimeline({
   onDecision,
   goalName,
   domainName,
+  sessionId,
+  tasks,
+  dismissedTaskProposals,
+  onLinkTaskProposal,
+  onCreateTaskProposal,
+  onDismissTaskProposal,
 }: {
   turns: readonly TurnRecord[];
   capabilities: HarnessTurnCapabilities;
@@ -63,6 +75,16 @@ export function TurnTimeline({
   /** The inbox's lookups, so a proposal names a goal/area instead of its id. */
   goalName?: (id: string) => string | null;
   domainName?: (slug: string) => string;
+  sessionId?: string | null;
+  tasks?: readonly Task[];
+  dismissedTaskProposals?: ReadonlySet<string>;
+  onLinkTaskProposal?: (taskId: string) => Promise<boolean>;
+  onCreateTaskProposal?: (input: {
+    title: string;
+    domainSlug?: string;
+    notes?: string;
+  }) => Promise<boolean>;
+  onDismissTaskProposal?: (key: string) => void;
 }) {
   return (
     <>
@@ -79,6 +101,12 @@ export function TurnTimeline({
           onDecision={onDecision}
           goalName={goalName}
           domainName={domainName}
+          sessionId={sessionId}
+          tasks={tasks}
+          dismissedTaskProposals={dismissedTaskProposals}
+          onLinkTaskProposal={onLinkTaskProposal}
+          onCreateTaskProposal={onCreateTaskProposal}
+          onDismissTaskProposal={onDismissTaskProposal}
         />
       ))}
     </>
@@ -109,6 +137,12 @@ const TurnRow = memo(function TurnRow({
   onDecision,
   goalName,
   domainName,
+  sessionId,
+  tasks,
+  dismissedTaskProposals,
+  onLinkTaskProposal,
+  onCreateTaskProposal,
+  onDismissTaskProposal,
 }: {
   turn: TurnRecord;
   latest: boolean;
@@ -120,6 +154,16 @@ const TurnRow = memo(function TurnRow({
   onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
   goalName?: (id: string) => string | null;
   domainName?: (slug: string) => string;
+  sessionId?: string | null;
+  tasks?: readonly Task[];
+  dismissedTaskProposals?: ReadonlySet<string>;
+  onLinkTaskProposal?: (taskId: string) => Promise<boolean>;
+  onCreateTaskProposal?: (input: {
+    title: string;
+    domainSlug?: string;
+    notes?: string;
+  }) => Promise<boolean>;
+  onDismissTaskProposal?: (key: string) => void;
 }) {
   const open =
     turn.foldOpen ??
@@ -181,6 +225,13 @@ const TurnRow = memo(function TurnRow({
           onCopy={onCopy}
           decisionIds={turn.decisionIds}
           onDecision={onDecision}
+          sessionId={sessionId}
+          tasks={tasks}
+          domainName={domainName}
+          dismissedTaskProposals={dismissedTaskProposals}
+          onLinkTaskProposal={onLinkTaskProposal}
+          onCreateTaskProposal={onCreateTaskProposal}
+          onDismissTaskProposal={onDismissTaskProposal}
         />
       ) : null}
       {turn.decisionIds && turn.decisionIds.length > 0 ? (
@@ -217,6 +268,13 @@ const TurnBubble = memo(function TurnBubble({
   onCopy,
   decisionIds,
   onDecision,
+  sessionId,
+  tasks,
+  domainName,
+  dismissedTaskProposals,
+  onLinkTaskProposal,
+  onCreateTaskProposal,
+  onDismissTaskProposal,
 }: {
   id: string;
   role: "user" | "assistant";
@@ -231,6 +289,17 @@ const TurnBubble = memo(function TurnBubble({
   /** The Decisions this turn filed, in the order the fences appear. */
   decisionIds?: string[];
   onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
+  sessionId?: string | null;
+  tasks?: readonly Task[];
+  domainName?: (slug: string) => string;
+  dismissedTaskProposals?: ReadonlySet<string>;
+  onLinkTaskProposal?: (taskId: string) => Promise<boolean>;
+  onCreateTaskProposal?: (input: {
+    title: string;
+    domainSlug?: string;
+    notes?: string;
+  }) => Promise<boolean>;
+  onDismissTaskProposal?: (key: string) => void;
 }) {
   const copyOk = copied?.id === id && copied.ok;
   const copyFailed = copied?.id === id && !copied.ok;
@@ -240,11 +309,14 @@ const TurnBubble = memo(function TurnBubble({
   const stampedAt = at !== undefined && at > 0 ? at : undefined;
   const when = formatMessageWhen(stampedAt);
   const copy = content || receipt?.name || "";
-  // A reply that proposes a change carries a `lifequest-decision` fence, which
-  // is a wire format main parses and files — not something to read. It is split
-  // off here, never stripped, so the copy control above still hands back the
-  // whole message and a reload still files the same Decision.
-  const { prose, fences } = splitDecisionFences(content);
+  // Wire-format fences (`lifequest-task-link` and `lifequest-decision`) are
+  // split off here, never stripped from the stored message, so the copy control
+  // still hands back the whole message and a reload keeps the same cards.
+  const { prose: withoutTaskFences, proposals: taskProposals } =
+    role === "assistant"
+      ? splitTaskLinkFences(content)
+      : { prose: content, proposals: [] };
+  const { prose, fences } = splitDecisionFences(withoutTaskFences);
   // A reply may name its pictures in the prose it streamed. Only the markdown
   // image syntax is taken out; every other character stays where the model put
   // it, so a message with no pictures reads exactly as it always did.
@@ -306,6 +378,32 @@ const TurnBubble = memo(function TurnBubble({
             />
           ),
         )}
+        {taskProposals.length > 0 &&
+        sessionId &&
+        onLinkTaskProposal &&
+        onCreateTaskProposal &&
+        onDismissTaskProposal ? (
+          <div className="chat-panel__task-proposals">
+            {taskProposals.map((proposal, index) => {
+              const key = taskLinkProposalKey(sessionId, proposal);
+              return (
+                <TaskLinkProposalCard
+                  key={`${key}:${index}`}
+                  proposal={proposal}
+                  sessionId={sessionId}
+                  tasks={tasks ?? []}
+                  domainName={domainName}
+                  dismissed={dismissedTaskProposals?.has(key) ?? false}
+                  actions={{
+                    onLinkExisting: onLinkTaskProposal,
+                    onCreateNew: onCreateTaskProposal,
+                    onDismiss: () => onDismissTaskProposal(key),
+                  }}
+                />
+              );
+            })}
+          </div>
+        ) : null}
         {fences.length > 0 ? (
           <div className="chat-panel__decisions">
             {fences.map((fence, index) => {

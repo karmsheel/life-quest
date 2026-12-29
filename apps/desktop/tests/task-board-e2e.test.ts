@@ -664,10 +664,15 @@ describe("Act task board e2e", () => {
     ]) {
       assert.ok(kickoff.includes(required), `the kickoff is missing ${JSON.stringify(required)}`);
     }
-    assert.deepEqual(
-      sendAgent.mapCommands,
-      [],
-      "sending a task wrote a map command; only the agent moves the card",
+    assert.equal(
+      sendAgent.mapCommands.length,
+      1,
+      `sending a task should link the chat via linkTaskChat, got ${JSON.stringify(sendAgent.mapCommands)}`,
+    );
+    assert.equal(
+      sendAgent.mapCommands[0]?.type,
+      "linkTaskChat",
+      "sending a task did not emit linkTaskChat",
     );
 
     // A failure is reported, and creates no chat and no card movement.
