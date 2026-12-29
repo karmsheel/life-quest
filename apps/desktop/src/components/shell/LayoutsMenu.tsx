@@ -8,7 +8,13 @@ import {
 import { createPortal } from "react-dom";
 import { LayoutTemplate, Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
 import { useChatDock, type LayoutId } from "@/state/ChatDockProvider";
+import { useOptionalChatDisplay } from "@/state/ChatDisplayProvider";
 import { useOptionalPageZoom } from "@/state/PageZoomProvider";
+import {
+  CHAT_ZOOM_MAX,
+  CHAT_ZOOM_MIN,
+  DEFAULT_CHAT_DISPLAY_SETTINGS,
+} from "@/lib/chat-display";
 import {
   DEFAULT_PAGE_ZOOM,
   PAGE_ZOOM_MAX,
@@ -162,19 +168,33 @@ function LayoutThumbnail({ id }: { id: LayoutId }) {
  * close delay so the pointer can cross the gap between the control and the
  * picker without it vanishing underneath.
  */
-export function LayoutsMenu({ className }: { className?: string }) {
+export function LayoutsMenu({
+  className,
+  iconSize = 18,
+  placement = "top-center",
+}: {
+  className?: string;
+  iconSize?: number;
+  placement?: "bottom-end" | "top-center";
+}) {
   const { layout, setLayout } = useChatDock();
   /*
-   * The page's size, beside the window's shape. Both are facts about the frame
-   * the operator is reading (how the panes sit, how large the page is drawn), so
-   * they share one popover instead of a second door in the strip. The reading is
-   * optional because a rig can mount this strip without the app's provider
-   * stack: there the stepper draws the shipped 100% and changes nothing.
+   * The page's size and the chat bar's size, beside the window's shape. Both
+   * are facts about the frame the operator is reading, so they share one
+   * popover instead of a second door. Both readings are optional because a rig
+   * can mount the shell without the full provider stack: there the steppers
+   * draw the shipped 100% and change nothing.
    */
   const pageZoom = useOptionalPageZoom();
   const pageZoomValue = pageZoom?.zoom ?? DEFAULT_PAGE_ZOOM;
   const canZoomIn = pageZoomValue < PAGE_ZOOM_MAX;
   const canZoomOut = pageZoomValue > PAGE_ZOOM_MIN;
+
+  const chatDisplay = useOptionalChatDisplay();
+  const chatZoomValue = chatDisplay?.zoom ?? DEFAULT_CHAT_DISPLAY_SETTINGS.zoom;
+  const canChatZoomIn = chatZoomValue < CHAT_ZOOM_MAX;
+  const canChatZoomOut = chatZoomValue > CHAT_ZOOM_MIN;
+
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -183,7 +203,7 @@ export function LayoutsMenu({ className }: { className?: string }) {
   const closeTimer = useRef<number | null>(null);
   const { menuStyle, updateMenuPosition } = useMenuPosition(
     triggerRef,
-    "bottom-end",
+    placement,
     { width: 18.5 * 16 },
   );
 
@@ -410,6 +430,65 @@ export function LayoutsMenu({ className }: { className?: string }) {
             </button>
           </div>
         </section>
+        {/* The chat bar's reading zoom, right beside the page zoom so the
+            operator can read and adjust either surface from the same popover.
+            Reset restores chat zoom to 100% without touching line spacing. */}
+        <section className="settings-menu__section layouts-menu__zoom-section">
+          <div className="settings-menu__section-title">
+            <ZoomIn size={14} aria-hidden />
+            <span>Chat zoom</span>
+          </div>
+          <div
+            className="layouts-menu__zoom"
+            role="group"
+            aria-label="Chat zoom"
+          >
+            <button
+              type="button"
+              className="layouts-menu__zoom-step"
+              data-testid="layouts-chat-zoom-out"
+              aria-label="Zoom the chat out"
+              title="Zoom the chat out"
+              disabled={!canChatZoomOut}
+              onClick={() => chatDisplay?.stepZoom(-1)}
+            >
+              <Minus size={13} aria-hidden />
+            </button>
+            <span
+              className="layouts-menu__zoom-value"
+              data-testid="layouts-chat-zoom-value"
+              data-zoom={chatZoomValue}
+              aria-live="polite"
+            >
+              {chatZoomValue}%
+            </span>
+            <button
+              type="button"
+              className="layouts-menu__zoom-step"
+              data-testid="layouts-chat-zoom-in"
+              aria-label="Zoom the chat in"
+              title="Zoom the chat in"
+              disabled={!canChatZoomIn}
+              onClick={() => chatDisplay?.stepZoom(1)}
+            >
+              <Plus size={13} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="layouts-menu__zoom-reset"
+              data-testid="layouts-chat-zoom-reset"
+              aria-label="Reset the chat zoom to 100%"
+              title="Reset the chat zoom to 100%"
+              disabled={chatZoomValue === DEFAULT_CHAT_DISPLAY_SETTINGS.zoom}
+              onClick={() =>
+                chatDisplay?.setZoom(DEFAULT_CHAT_DISPLAY_SETTINGS.zoom)
+              }
+            >
+              <RotateCcw size={12} aria-hidden />
+              <span>Reset</span>
+            </button>
+          </div>
+        </section>
       </div>
     ) : null;
 
@@ -418,7 +497,7 @@ export function LayoutsMenu({ className }: { className?: string }) {
       <button
         ref={triggerRef}
         type="button"
-        className={["layouts-menu__trigger", "window-titlebar__btn", className]
+        className={["layouts-menu__trigger", className]
           .filter(Boolean)
           .join(" ")}
         data-testid="layouts-trigger"
@@ -437,7 +516,7 @@ export function LayoutsMenu({ className }: { className?: string }) {
           setOpen((current) => !current);
         }}
       >
-        <LayoutTemplate size={14} aria-hidden />
+        <LayoutTemplate size={iconSize} aria-hidden />
       </button>
       {popover ? createPortal(popover, document.body) : null}
     </>

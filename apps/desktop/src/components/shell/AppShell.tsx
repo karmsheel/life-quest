@@ -230,14 +230,12 @@ export function AppShell() {
               })()}
             </div>
             <ChatPanel open={chatOpen} onOpenChange={setChatOpen} />
-            {/* The handle on the seam, drawn only while there is a column to drag:
-                a collapsed dock is one floating mark, not a pane, a full-screen
-                dock has no page on its leading side to share a seam with, and an
-                even split is a preset rather than a width — its halves are the
-                frame's, so there is no number for the handle to move. The
-                layouts picker is that arrangement's only door, and the studio
-                card brings the handle back. */}
-            {chatOpen && !chatFocus && !chatSplit ? (
+            {/* The handle on the seam, drawn whenever both panes are on screen:
+                a collapsed dock is one floating mark, and a full-screen dock
+                has no page beside it. Even splits keep the handle too so a
+                layout preset is a quick select rather than a lock — dragging
+                the seam takes over smoothly from the split's current width. */}
+            {chatOpen && !chatFocus ? (
               <ChatDivider side={chatSide} props={chatColumn.dividerProps} />
             ) : null}
             {/* What the gesture says out loud. A drag has no button to come back

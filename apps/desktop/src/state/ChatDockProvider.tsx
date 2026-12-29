@@ -292,6 +292,9 @@ type ChatDockContextValue = {
    * is. Session state like `side` and `width`, for the same reason.
    */
   split: boolean;
+  /** Toggle split mode directly (used when dragging the divider out of a split
+   *  preset, or restoring it if that drag is cancelled). */
+  setSplit: (split: boolean) => void;
   /** Which of the picker's four arrangements is on screen, derived from the
    *  flags above and never stored beside them. */
   layout: LayoutId;
@@ -313,7 +316,11 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   const [present, setPresent] = useState(false);
   const [side, setSide] = useState<ChatDockSide>("right");
   const [surface, setSurface] = useState<ChatSurface>("thread");
-  const [width, setWidth] = useState<number | null>(null);
+  const [width, setWidthState] = useState<number | null>(null);
+  const setWidth = useCallback((px: number) => {
+    setWidthState(px);
+    setSplitState(false);
+  }, []);
   const [requestedSessionId, setRequestedSessionId] = useState<string | null>(
     null,
   );
@@ -541,10 +548,12 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
     setFocusState(false);
     if (next === "studio") {
       setSplitState(false);
+      setWidthState(null);
       return;
     }
     operatorChoseSide.current = true;
     setSide(next === "agent-page" ? "left" : "right");
+    setWidthState(null);
     setSplitState(true);
   }, []);
 
@@ -591,6 +600,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
       setFocus,
       toggleFocus,
       split,
+      setSplit: setSplitState,
       layout,
       setLayout,
     }),
@@ -602,6 +612,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
       swapSide,
       setThemeSide,
       width,
+      setWidth,
       requestedSessionId,
       requestedKickoff,
       requestedDraft,

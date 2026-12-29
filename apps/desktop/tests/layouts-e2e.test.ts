@@ -92,6 +92,18 @@ type Arrangement = {
     testid?: string | null;
     box?: Box;
   }[];
+  dockActions?: {
+    present?: boolean;
+    box?: Box | null;
+    items?: {
+      label?: string | null;
+      testid?: string | null;
+      classes?: string;
+      box?: Box | null;
+      iconSize?: Box | null;
+    }[];
+    railIconSize?: Box | null;
+  };
   trailing?: { present?: boolean; childCount?: number; box?: Box | null };
   /** The sheet's zoom wrapper, and the pane it scrolls inside. */
   page?: {
@@ -121,6 +133,20 @@ type Arrangement = {
     resetDisabled?: boolean | null;
     section?: boolean;
     stored?: string | null;
+  };
+  /** The picker's chat-zoom stepper, as it stood when the sample was taken. */
+  chatZoom?: {
+    present?: boolean;
+    value?: string | null;
+    dataZoom?: string | null;
+    inPresent?: boolean;
+    outPresent?: boolean;
+    resetPresent?: boolean;
+    inDisabled?: boolean | null;
+    outDisabled?: boolean | null;
+    resetDisabled?: boolean | null;
+    stored?: string | null;
+    panelZoom?: string | null;
   };
 };
 
@@ -172,6 +198,9 @@ type Report = {
   zoomTop?: Arrangement;
   zoomReset?: Arrangement;
   zoomClosed?: Arrangement;
+  chatZoomStep?: Arrangement;
+  chatZoomReset?: Arrangement;
+  splitDragged?: Arrangement;
   [key: string]: unknown;
 };
 
@@ -285,9 +314,9 @@ describe("workspace layouts", () => {
     assert.equal(report.tokens?.collapsedTrack, 56);
     assert.equal(report.tokens?.rootFontSize, 16);
 
-    // —— The door, in the strip's trailing cluster. ——
+    // —— The door, in the dock action bar right of Notebox, and the titlebar cluster. ——
     const trigger = report.initial?.trigger;
-    assert.equal(trigger?.found, true, "the strip has no layouts trigger");
+    assert.equal(trigger?.found, true, "the dock has no layouts trigger");
     assert.equal(trigger?.testid, "layouts-trigger");
     assert.equal(trigger?.label, "Layouts");
     assert.equal(trigger?.title, "Layouts");
@@ -295,19 +324,33 @@ describe("workspace layouts", () => {
     assert.equal(trigger?.expanded, "false");
     assert.match(String(trigger?.icon ?? ""), /lucide-/);
     const cluster = report.initial?.cluster ?? [];
-    assert.equal(report.initial?.trailing?.childCount, 3);
-    assert.equal(cluster.length, 3);
-    assert.match(String(cluster[0]?.classes ?? ""), /layouts-menu__trigger/);
-    assert.equal(cluster[0]?.testid, "layouts-trigger");
-    assert.match(String(cluster[1]?.classes ?? ""), /theme-mode-toggle/);
-    assert.match(String(cluster[2]?.classes ?? ""), /settings-menu/);
+    assert.equal(report.initial?.trailing?.childCount, 2);
+    assert.equal(cluster.length, 2);
+    assert.match(String(cluster[0]?.classes ?? ""), /theme-mode-toggle/);
+    assert.match(String(cluster[1]?.classes ?? ""), /settings-menu/);
     assert.ok(
       (cluster[0]?.box?.right ?? Infinity) <= (cluster[1]?.box?.left ?? -Infinity),
     );
-    assert.ok(
-      (cluster[1]?.box?.right ?? Infinity) <= (cluster[2]?.box?.left ?? -Infinity),
+    const dockItems = report.initial?.dockActions?.items ?? [];
+    const noteboxIdx = dockItems.findIndex((item) => item.label === "Notebox");
+    const layoutsIdx = dockItems.findIndex(
+      (item) => item.testid === "layouts-trigger",
     );
-    assert.equal(cluster[0]?.box?.width, 44);
+    assert.ok(noteboxIdx >= 0, "Notebox icon missing from dock actions");
+    assert.equal(
+      layoutsIdx,
+      noteboxIdx + 1,
+      "Layouts trigger is not immediately to the right of Notebox",
+    );
+    const railIcon = report.initial?.dockActions?.railIconSize;
+    assert.ok(railIcon, "rail icon size missing");
+    for (const item of dockItems) {
+      assert.ok(
+        near(item.iconSize?.width, railIcon?.width, 0.5) &&
+          near(item.iconSize?.height, railIcon?.height, 0.5),
+        `dock action ${item.label} icon ${JSON.stringify(item.iconSize)} does not match rail icon ${JSON.stringify(railIcon)}`,
+      );
+    }
 
     // —— The pointer alone is a door, like the day/night control beside it. ——
     const hoverOpen = report.hoverOpen;
@@ -379,11 +422,18 @@ describe("workspace layouts", () => {
     assert.equal(pageAgent?.shell?.dataLayout, "page-agent");
     assert.match(classesOf(pageAgent), /shell--layout-split/);
     assert.match(classesOf(pageAgent), /shell--chat-right/);
-    assert.equal(pageAgent?.divider?.present, false);
+    assert.equal(pageAgent?.divider?.present, true);
     assert.equal(agentPage?.shell?.dataLayout, "agent-page");
     assert.match(classesOf(agentPage), /shell--layout-split/);
     assert.match(classesOf(agentPage), /shell--chat-left/);
-    assert.equal(agentPage?.divider?.present, false);
+    assert.equal(agentPage?.divider?.present, true);
+    assert.ok(
+      report.splitDragged &&
+        !hasClass(report.splitDragged, "shell--layout-split") &&
+        (report.splitDragged.chat?.box?.width ?? Infinity) <
+          (pageAgent?.chat?.box?.width ?? 0) - 40,
+      "dragging the divider from a split did not smoothly customize the dock width",
+    );
 
     const railRight = pageAgent?.rail?.box?.right ?? 0;
     assert.equal(pageAgent?.main?.box?.left, railRight);
@@ -615,6 +665,17 @@ describe("workspace layouts", () => {
     );
     assert.deepEqual(zoomReset?.main?.box, report.initial?.main?.box);
     assert.deepEqual(zoomReset?.chat?.box, report.initial?.chat?.box);
+    assert.equal(zoomBase?.chatZoom?.present, true, "the picker has no chat-zoom stepper");
+    assert.equal(zoomBase?.chatZoom?.value, "100%");
+    assert.equal(
+      zoomBase?.menu?.sectionTitles?.includes("Chat zoom"),
+      true,
+      `the picker's sections are ${JSON.stringify(zoomBase?.menu?.sectionTitles)}`,
+    );
+    assert.equal(report.chatZoomStep?.chatZoom?.value, "110%");
+    assert.equal(report.chatZoomStep?.menu?.present, true);
+    assert.equal(report.chatZoomReset?.chatZoom?.value, "100%");
+    assert.equal(report.chatZoomReset?.chatZoom?.resetDisabled, true);
     assert.equal(report.zoomClosed?.menu?.present, false, "the picker stayed open");
 
     // —— The artifact: report recent, pictures real and recent. ——

@@ -1302,6 +1302,14 @@ a {
   left: calc(var(--nav-column) + var(--chat-column));
 }
 
+/* Even split: the seam sits halfway between the rail and the window's trailing
+   glass regardless of which side the dock is on. */
+.shell.shell--layout-split > .chat-divider {
+  left: calc(
+    var(--nav-column) + (100% - var(--nav-column) + var(--shell-frame)) / 2
+  );
+}
+
 .chat-divider::after {
   content: "";
   position: absolute;
@@ -12142,7 +12150,7 @@ button.chat-panel__activity-line:hover {
     calc(100% - 2 * var(--composer-gutter))
   );
   margin: 0.3rem auto 0.6rem;
-  padding: 0.35rem 0.5rem;
+  padding: 0.25rem 0.45rem;
   border: 1px solid var(--border);
   border-radius: 0.55rem;
   /* Deliberately NOT the composer's accent. The composer's accent is its own
@@ -12150,25 +12158,24 @@ button.chat-panel__activity-line:hover {
   background: var(--titlebar-bg);
 }
 
-/* Larger than the thread header's utilities (1.75rem/16px): the bar is primary
-   navigation and carries one action per slot, the header holds per-chat trivia.
-   The slots may give up width down to an icon-sized target — the dock's floor
-   squeezes the bar's row, and a control that spilled out of the card would be
-   worse than one a few pixels narrower. */
+/* Matched to the left sidebar's 18px icon scale: compact targets that hold all
+   eight dock actions cleanly inside the card even at the 300px dock floor. */
 .chat-panel__action {
   flex: 0 1 auto;
-  min-width: 1.75rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.45rem;
+  min-width: 1.625rem;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  border-radius: 0.4rem;
 }
 
 /* The selected surface, which in this bar is the chain, the shortcuts reference
-   or the chat display page. The side switch is a move rather than a state and
-   carries no `aria-pressed` at all: the dock living on the leading edge is not a
-   mode the operator switched on, so a pressed fill there would read as "active"
-   for the rest of the session. */
-.chat-panel__action[aria-pressed="true"] {
+   or the chat display page, plus the open layouts popover. The side switch is a
+   move rather than a state and carries no `aria-pressed` at all: the dock living
+   on the leading edge is not a mode the operator switched on, so a pressed fill
+   there would read as "active" for the rest of the session. */
+.chat-panel__action[aria-pressed="true"],
+.chat-panel__action[aria-expanded="true"] {
   background: var(--selected-soft);
   color: var(--fg);
 }

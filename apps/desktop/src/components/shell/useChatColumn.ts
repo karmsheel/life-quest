@@ -62,6 +62,9 @@ type Drag = {
   base: number;
   /** What the gesture would leave it at: whole, and inside the frame's range. */
   width: number;
+  /** Whether the layout was in a split preset when the drag began, so Escape
+   *  can put the split back if the operator cancels mid-drag. */
+  startedSplit: boolean;
 };
 
 /** The handle's own props, spread onto the seam element by `ChatDivider`. */
@@ -103,7 +106,8 @@ export type ChatColumn = {
 export function useChatColumn(
   shellRef: RefObject<HTMLDivElement | null>,
 ): ChatColumn {
-  const { open, side, width: preferred, setWidth } = useChatDock();
+  const { open, side, split, setSplit, width: preferred, setWidth } =
+    useChatDock();
   const { collapsed: navCollapsed } = useNavDock();
 
   // Seeded from the window so the very first render has a ceiling that is already
@@ -196,6 +200,8 @@ export function useChatColumn(
   rangeRef.current = range;
   const renderedRef = useRef<number | null>(width);
   renderedRef.current = width;
+  const splitRef = useRef(split);
+  splitRef.current = split;
   /**
    * Which way the width moves for one pixel of pointer travel.
    *
@@ -238,14 +244,19 @@ export function useChatColumn(
     if (!drag) return;
     dragRef.current = null;
     setDragging(false);
-    const committed = renderedRef.current;
-    if (committed === null) {
+    if (drag.startedSplit) {
       shellRef.current?.style.removeProperty("--chatbar-width");
+      setSplit(true);
     } else {
-      preview(clampChatColumn(committed, rangeRef.current));
+      const committed = renderedRef.current;
+      if (committed === null) {
+        shellRef.current?.style.removeProperty("--chatbar-width");
+      } else {
+        preview(clampChatColumn(committed, rangeRef.current));
+      }
     }
     setAnnounce("Width change cancelled.");
-  }, [preview, shellRef]);
+  }, [preview, setSplit, shellRef]);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -263,6 +274,7 @@ export function useChatColumn(
         originX: event.clientX,
         base,
         width: base,
+        startedSplit: splitRef.current,
       };
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -296,6 +308,9 @@ export function useChatColumn(
       if (next === drag.width) return;
       dragRef.current = { ...drag, width: next };
       preview(next);
+      if (splitRef.current) {
+        setSplit(false);
+      }
     };
     const onUp = (event: PointerEvent) => {
       const drag = dragRef.current;
@@ -314,7 +329,7 @@ export function useChatColumn(
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
     };
-  }, [cancel, finish, preview]);
+  }, [cancel, finish, preview, setSplit]);
 
   /**
    * The keyboard's half: one step per press, committed as it is pressed.

@@ -177,16 +177,14 @@ describe("titlebar theme quick menu", () => {
     // the dock's top row, and the picker's Full agent card writes the same state.
     assert.deepEqual(
       landing.titlebar?.classes.map((className) =>
-        className.includes("layouts-menu__trigger")
-          ? "layouts"
-          : className.includes("theme-mode-toggle")
-            ? "theme"
-            : className.includes("settings-menu")
-              ? "settings"
-              : className,
+        className.includes("theme-mode-toggle")
+          ? "theme"
+          : className.includes("settings-menu")
+            ? "settings"
+            : className,
       ),
-      ["layouts", "theme", "settings"],
-      "the titlebar's trailing cluster is not layouts + theme + settings",
+      ["theme", "settings"],
+      "the titlebar's trailing cluster is not theme + settings",
     );
     assert.equal(
       landing.titlebar?.fullScreenInTrailing,

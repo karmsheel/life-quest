@@ -76,6 +76,7 @@ import { ChatShortcutsPage } from "@/components/hermes/ChatShortcutsPage";
 import { ChatDisplayPage } from "@/components/hermes/ChatDisplayPage";
 import { useActiveDomain } from "@/components/shell/useActiveDomain";
 import { ChatFocusToggle } from "@/components/shell/ChatFocusToggle";
+import { LayoutsMenu } from "@/components/shell/LayoutsMenu";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { useChatDock } from "@/state/ChatDockProvider";
 import { useOptionalChatDisplay } from "@/state/ChatDisplayProvider";
@@ -3829,7 +3830,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               title="New chat"
               onClick={() => void newSession()}
             >
-              <SquarePen size={20} aria-hidden />
+              <SquarePen size={18} aria-hidden />
             </button>
             <button
               type="button"
@@ -3839,12 +3840,23 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               aria-pressed={view === "chain"}
               onClick={() => setView(view === "chain" ? "thread" : "chain")}
             >
-              <Inbox size={20} aria-hidden />
+              <Inbox size={18} aria-hidden />
             </button>
             {/*
-              The full-screen door sits beside the chain, third in the row: both
-              are ways of changing what the dock shows, and the bar is shared by
-              every surface — so a thread with no tab, the chain and the shortcuts
+              The layouts picker sits right beside Notebox: quick-select for the
+              four workspace arrangements plus independent Page zoom and Chat
+              zoom controls. Hover opens the popover above the bar; picking a
+              layout still leaves the divider draggable and the side-switch free.
+            */}
+            <LayoutsMenu
+              className="chat-panel__icon-btn chat-panel__action"
+              iconSize={18}
+              placement="top-center"
+            />
+            {/*
+              The full-screen door sits beside the layouts picker: both are ways
+              of changing what the dock shows, and the bar is shared by every
+              surface — so a thread with no tab, the chain and the shortcuts
               reference all keep the same door in the same place. The component
               carries its own words and its own arrow-pair, and it is the window's
               one door to the mode (Mod+Shift+F is the shortcut).
@@ -3854,7 +3866,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               testId="chat-fullscreen"
               offLabel="Full screen chat"
               onLabel="Exit full screen chat"
-              iconSize={20}
+              iconSize={18}
             />
             {/*
               The keyboard-shortcuts reference follows the full-screen door in the
@@ -3875,7 +3887,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 setView(view === "shortcuts" ? "thread" : "shortcuts")
               }
             >
-              <Keyboard size={20} aria-hidden />
+              <Keyboard size={18} aria-hidden />
             </button>
             {/*
               The reading settings, beside the key reference they share a
@@ -3895,7 +3907,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               aria-pressed={view === "display"}
               onClick={() => setView(view === "display" ? "thread" : "display")}
             >
-              <Type size={20} aria-hidden />
+              <Type size={18} aria-hidden />
             </button>
             {/*
               The switch-position control, beside the collapse it belongs with:
@@ -3924,7 +3936,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               }
               onClick={swapSide}
             >
-              <ArrowLeftRight size={20} aria-hidden />
+              <ArrowLeftRight size={18} aria-hidden />
             </button>
             {/*
               The way out, at the trailing end of the bar: where the operator's
@@ -3940,9 +3952,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               onClick={() => onOpenChange(false)}
             >
               {dockSide === "left" ? (
-                <PanelLeftClose size={20} aria-hidden />
+                <PanelLeftClose size={18} aria-hidden />
               ) : (
-                <PanelRightClose size={20} aria-hidden />
+                <PanelRightClose size={18} aria-hidden />
               )}
             </button>
           </nav>

@@ -133,24 +133,23 @@ settings sheet instead of a smaller menu.
      card and the dock's own control are one state, so pressing either moves the
      tick in the picker.
 
-   Picking a card applies it and closes the picker. The split is real geometry,
-   not a remembered width: it stays a half each when the window is resized or the
-   rail collapsed, and the seam's drag handle is withdrawn while it is on (the
-   **Studio** card brings it back, with the width you had). While split, the
-   dock's own swap control trades the two split cards; collapsing the dock
-   returns the studio arrangement. **Full agent** is the dock's own full-screen
-   mode, not a lookalike: picked from a split it lies over the split, and leaving
-   the mode (the dock's control or **Mod+Shift+F**) returns you to the split on
-   the same boxes. The picker closes when the pointer leaves it, on a press
-   outside it, on **Escape**, and on a second press of the control.
+   Picking a card applies it and closes the picker. Each preset is a quick
+   select, never a lock: the split keeps the seam's drag handle so you can drag
+   the divider to customize the column width at any time, and the dock's own
+   swap control trades sides whenever you like. Collapsing the dock returns the
+   studio arrangement. **Full agent** is the dock's own full-screen mode, not a
+   lookalike: picked from a split it lies over the split, and leaving the mode
+   (the dock's control or **Mod+Shift+F**) returns you to the split on the same
+   boxes. The picker closes when the pointer leaves it, on a press outside it,
+   on **Escape**, and on a second press of the control.
 
-   The same picker carries **Page zoom** under the four cards: a `−` / `125%` /
-   `+` stepper with **Reset**, which sizes the page in the sheet without moving
-   the rail or the dock. It is the same setting **Ctrl** and the mouse wheel over
-   the page write, it runs from 80% to 150% in 10-percent steps, and it is window
-   storage (`lifequest-page-zoom`) rather than a fact about the vault. Pressing
-   `−` or `+` leaves the picker open, so you can watch the page behind it change;
-   `Ctrl+0` over the page, or **Reset**, puts it back to 100%.
+   The same picker carries **Page zoom** and **Chat zoom** under the four cards:
+   independent `−` / `%` / `+` steppers with **Reset**, so you can see and
+   adjust either surface's zoom level from one place. **Page zoom** runs from
+   80% to 150% in 10-percent steps (`lifequest-page-zoom`), and **Chat zoom**
+   runs from 80% to 200% in 10-percent steps (`lifequest-chat-display`, keeping
+   your line spacing intact when reset). Pressing `−` or `+` leaves the picker
+   open so you can watch the page or chat change live.
 10. **Open a sheet and leave it.** Press the gear in the title bar (a link to
    `/settings`), or open **Decisions** from the rail. Close with the cross
    (**Close settings** / **Close decisions**), a click on the dimmed background,
@@ -182,20 +181,18 @@ The window title bar:
   screens there is none. There the strip is the window's drag area, with its
   window controls when the overlay is unavailable, and with no vault the window
   title is `LifeQuest`.
-- The trailing controls, for a vault window: the **layouts** control
-  (*Layouts*), which opens the four-arrangement picker on hover (a press opens
-  it too, and a second press closes it) — **Studio**,
-  **Page · Agent**, **Agent · Page** and **Full agent** — with a thumbnail of
-  each and a tick on the one in force, and the **Page zoom** stepper under the
-  four cards; then the day/night control (*Switch to
+- The trailing controls, for a vault window: the day/night control (*Switch to
   day mode* / *Switch to night mode*), which switches the palette on a click and
   opens the starred-theme quick menu on hover or keyboard focus; then the
   **Settings** gear, which is a plain link to the settings sheet. The gear has no
   popover and no expanded state — one press opens the whole sheet over the page
-  you were on. The strip's layouts picker and the dock's **Full screen chat**
-  control are one state, not two: either door moves the picker's tick and the
-  other control's pressed state, and **Mod+Shift+F** toggles it from anywhere.
-  The full-screen door itself lives in the dock's bottom action bar.
+  you were on. The **layouts** control (*Layouts*) lives in the chat dock's
+  bottom action bar right beside **Notebox**: hovering or clicking it opens the
+  four-arrangement picker (**Studio**, **Page · Agent**, **Agent · Page** and
+  **Full agent**) with independent **Page zoom** and **Chat zoom** steppers
+  underneath. The dock's layouts picker and **Full screen chat** control are one
+  state, not two: either door moves the picker's tick and the other control's
+  pressed state, and **Mod+Shift+F** toggles it from anywhere.
 - When the platform overlay is unavailable, the same strip carries **Minimize**,
   **Maximize** / **Restore** and **Close** instead of drawing over the native
   frame.

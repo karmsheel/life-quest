@@ -258,6 +258,30 @@ const SAMPLE = `(() => {
   const zoomIn = document.querySelector('[data-testid="layouts-zoom-in"]');
   const zoomOut = document.querySelector('[data-testid="layouts-zoom-out"]');
   const zoomReset = document.querySelector('[data-testid="layouts-zoom-reset"]');
+  const chatZoomValue = document.querySelector('[data-testid="layouts-chat-zoom-value"]');
+  const chatZoomIn = document.querySelector('[data-testid="layouts-chat-zoom-in"]');
+  const chatZoomOut = document.querySelector('[data-testid="layouts-chat-zoom-out"]');
+  const chatZoomReset = document.querySelector('[data-testid="layouts-chat-zoom-reset"]');
+  const railIconSvg = document.querySelector(".nav-rail__link .nav-rail__icon-wrap svg");
+  const dockActionItems = actions
+    ? Array.from(actions.children).map((el) => {
+        const svg = el.querySelector("svg");
+        return {
+          tag: el.tagName.toLowerCase(),
+          label: el.getAttribute("aria-label"),
+          testid: el.getAttribute("data-testid"),
+          classes: String(el.className || ""),
+          box: box(el),
+          iconSize: svg ? box(svg) : null
+        };
+      })
+    : [];
+  const dockActionsInfo = {
+    present: Boolean(actions),
+    box: actions ? box(actions) : null,
+    items: dockActionItems,
+    railIconSize: railIconSvg ? box(railIconSvg) : null
+  };
   const pageInfo = {
     present: Boolean(pageWrap),
     zoom: pageWrap ? styleOf(pageWrap).zoom : null,
@@ -294,6 +318,27 @@ const SAMPLE = `(() => {
         return null;
       }
     })()
+  };
+  const chatZoomInfo = {
+    present: Boolean(chatZoomValue),
+    value: text(chatZoomValue),
+    dataZoom: chatZoomValue ? chatZoomValue.getAttribute("data-zoom") : null,
+    inPresent: Boolean(chatZoomIn),
+    outPresent: Boolean(chatZoomOut),
+    resetPresent: Boolean(chatZoomReset),
+    inDisabled: chatZoomIn ? Boolean(chatZoomIn.disabled) : null,
+    outDisabled: chatZoomOut ? Boolean(chatZoomOut.disabled) : null,
+    resetDisabled: chatZoomReset ? Boolean(chatZoomReset.disabled) : null,
+    stored: (() => {
+      try {
+        return window.localStorage.getItem("lifequest-chat-display");
+      } catch {
+        return null;
+      }
+    })(),
+    panelZoom: chat
+      ? styleOf(chat).getPropertyValue("--chat-zoom").trim() || null
+      : null
   };
 
   const viewportWidth = window.innerWidth;
@@ -381,10 +426,12 @@ const SAMPLE = `(() => {
       ? { present: true, box: box(trailing), childCount: trailing.children.length }
       : { present: false, box: null, childCount: 0 },
     cluster,
+    dockActions: dockActionsInfo,
     trigger: control(trigger),
     menu: menuInfo,
     page: pageInfo,
     zoom: zoomInfo,
+    chatZoom: chatZoomInfo,
     dock: {
       fullscreen: control(dockFullscreen),
       swap: control(dockSwap),
@@ -460,69 +507,63 @@ function checkCluster(label, state) {
   );
   const cluster = Array.isArray(state.cluster) ? state.cluster : [];
   check(
-    `${label}: the trailing cluster holds exactly the three controls`,
-    strip?.childCount === 3 && cluster.length === 3,
+    `${label}: the trailing cluster holds exactly the two controls (day/night and gear)`,
+    strip?.childCount === 2 && cluster.length === 2,
     `cluster ${JSON.stringify(cluster.map((entry) => entry.classes))}`,
   );
   check(
-    `${label}: the layouts control leads the cluster`,
-    String(cluster[0]?.classes ?? "").includes("layouts-menu__trigger") &&
-      cluster[0]?.testid === "layouts-trigger",
-    `first cluster item ${JSON.stringify(cluster[0])}`,
+    `${label}: the layouts control is no longer in the titlebar cluster`,
+    !cluster.some((entry) => entry.testid === "layouts-trigger"),
+    `cluster ${JSON.stringify(cluster.map((entry) => entry.testid))}`,
   );
   check(
-    `${label}: the day/night control follows the layouts control`,
-    String(cluster[1]?.classes ?? "").includes("theme-mode-toggle"),
+    `${label}: the day/night control leads the titlebar cluster`,
+    String(cluster[0]?.classes ?? "").includes("theme-mode-toggle"),
+    `first cluster item ${JSON.stringify(cluster[0]?.classes)}`,
+  );
+  check(
+    `${label}: the gear trails the titlebar cluster`,
+    String(cluster[1]?.classes ?? "").includes("settings-menu"),
     `second cluster item ${JSON.stringify(cluster[1]?.classes)}`,
-  );
-  check(
-    `${label}: the gear trails the cluster`,
-    String(cluster[2]?.classes ?? "").includes("settings-menu"),
-    `third cluster item ${JSON.stringify(cluster[2]?.classes)}`,
   );
   const boxes = cluster.map((entry) => entry.box);
   check(
-    `${label}: the three strip controls are drawn left to right`,
-    Boolean(boxes[0] && boxes[1] && boxes[2]) &&
-      boxes[0].right <= boxes[1].left &&
-      boxes[1].right <= boxes[2].left,
+    `${label}: the two strip controls are drawn left to right`,
+    Boolean(boxes[0] && boxes[1]) && boxes[0].right <= boxes[1].left,
     `boxes ${JSON.stringify(boxes)}`,
   );
   check(
-    `${label}: the three strip controls are the same 2.75rem button`,
-    Boolean(boxes[0] && boxes[1] && boxes[2]) &&
+    `${label}: the two strip controls are the same 2.75rem button`,
+    Boolean(boxes[0] && boxes[1]) &&
       near(boxes[0].width, TRIGGER_WIDTH, 1) &&
-      near(boxes[1].width, TRIGGER_WIDTH, 1) &&
-      near(boxes[2].width, TRIGGER_WIDTH, 1),
+      near(boxes[1].width, TRIGGER_WIDTH, 1),
     `widths ${JSON.stringify(boxes.map((entry) => entry?.width))} vs ${TRIGGER_WIDTH}px`,
   );
   check(
-    `${label}: the three strip controls are 100% tall and share the strip's band`,
-    Boolean(boxes[0] && boxes[1] && boxes[2]) &&
+    `${label}: the two strip controls are 100% tall and share the strip's band`,
+    Boolean(boxes[0] && boxes[1]) &&
       near(boxes[0].height, state.tokens?.titlebarHeight, 1) &&
       near(boxes[0].height, boxes[1].height, 1) &&
-      near(boxes[0].height, boxes[2].height, 1) &&
       near(boxes[0].top, boxes[1].top, 1) &&
-      near(boxes[0].bottom, boxes[1].bottom, 1) &&
-      near(boxes[1].top, boxes[2].top, 1) &&
-      near(boxes[1].bottom, boxes[2].bottom, 1),
+      near(boxes[0].bottom, boxes[1].bottom, 1),
     `heights ${JSON.stringify(boxes.map((entry) => entry?.height))}, tops ${JSON.stringify(boxes.map((entry) => entry?.top))} vs strip ${state.tokens?.titlebarHeight}px`,
   );
 }
 
-/** The layouts trigger itself, in the cluster, wearing the contract's marks. */
+/** The layouts trigger itself, in the dock action bar right of Notebox, wearing the contract's marks. */
 function checkTrigger(label, state, expanded) {
   const trigger = state.trigger;
   check(
-    `${label}: the strip carries the layouts control`,
+    `${label}: the dock carries the layouts control`,
     trigger?.found === true,
-    "no [data-testid=layouts-trigger] in the strip",
+    "no [data-testid=layouts-trigger] in the dock",
   );
   if (!trigger?.found) return;
   check(
-    `${label}: the control is marked as the layouts door`,
+    `${label}: the control is marked as a dock action layouts door`,
     String(trigger.classes ?? "").includes("layouts-menu__trigger") &&
-      String(trigger.classes ?? "").includes("window-titlebar__btn"),
+      String(trigger.classes ?? "").includes("chat-panel__action") &&
+      !String(trigger.classes ?? "").includes("window-titlebar__btn"),
     `classes ${JSON.stringify(trigger.classes)}`,
   );
   check(
@@ -554,11 +595,30 @@ function checkTrigger(label, state, expanded) {
       trigger.box.height > 0,
     `trigger ${JSON.stringify(trigger)}`,
   );
+  const items = state.dockActions?.items ?? [];
+  const noteboxIdx = items.findIndex((item) => item.label === "Notebox");
+  const layoutsIdx = items.findIndex((item) => item.testid === "layouts-trigger");
   check(
-    `${label}: the control is the leading item of the cluster`,
-    state.cluster?.[0]?.testid === "layouts-trigger",
-    `first cluster testid ${JSON.stringify(state.cluster?.[0]?.testid)}`,
+    `${label}: the layouts control sits immediately to the right of Notebox in the dock action bar`,
+    noteboxIdx >= 0 &&
+      layoutsIdx === noteboxIdx + 1 &&
+      Boolean(items[noteboxIdx]?.box && items[layoutsIdx]?.box) &&
+      items[noteboxIdx].box.right <= items[layoutsIdx].box.left + 1,
+    `noteboxIdx ${noteboxIdx}, layoutsIdx ${layoutsIdx}, items ${JSON.stringify(items.map((i) => i.testid || i.label))}`,
   );
+  const railIcon = state.dockActions?.railIconSize;
+  if (railIcon && items.length > 0) {
+    check(
+      `${label}: every dock action icon matches the left sidebar icon size (${railIcon.width}x${railIcon.height})`,
+      items.every(
+        (item) =>
+          item.iconSize &&
+          near(item.iconSize.width, railIcon.width, 0.5) &&
+          near(item.iconSize.height, railIcon.height, 0.5),
+      ),
+      `dock icons ${JSON.stringify(items.map((i) => ({ label: i.label, icon: i.iconSize })))} vs rail ${JSON.stringify(railIcon)}`,
+    );
+  }
 }
 
 /**
@@ -968,9 +1028,11 @@ function checkSplit(label, state, layout) {
     `page ${state.main?.box?.width}px, agent ${state.chat?.box?.width}px vs half ${half}px`,
   );
   check(
-    `${label}: the split draws no divider`,
-    state.divider.present === false,
-    `divider ${JSON.stringify(state.divider)}`,
+    `${label}: the split keeps the drag divider on the seam so the user can customize width`,
+    state.divider.present === true &&
+      Boolean(state.divider.box) &&
+      near(state.divider.box.left, midpoint, 4),
+    `divider ${JSON.stringify(state.divider)} vs midpoint ${midpoint}px`,
   );
   check(
     `${label}: no floating launcher is on screen`,
@@ -1388,7 +1450,7 @@ async function main() {
       shell.className.includes("shell--layout-split") &&
         Math.round(leadingLeft) === Math.round(railBox.right) &&
         Math.round(trailingRight) === window.innerWidth &&
-        !document.querySelector(".chat-divider")
+        document.querySelector(".chat-divider")
     );
   })()`;
   const studioExpression = `(() => {
@@ -1688,6 +1750,66 @@ async function main() {
       `${JSON.stringify(swappedBack.main?.box)} / ${JSON.stringify(swappedBack.chat?.box)} vs ${JSON.stringify(pageAgent.main?.box)} / ${JSON.stringify(pageAgent.chat?.box)}`,
     );
 
+    // 8b — dragging the divider while in a split layout smoothly takes over
+    // with a custom width instead of locking/freezing the layout.
+    at("split: drag divider customizes width");
+    beginScenario("split: drag divider customizes width");
+    const divBox = swappedBack.divider?.box;
+    check(
+      "split drag: divider has a measurable box on the seam",
+      Boolean(divBox && divBox.width > 0 && divBox.height > 0),
+      `divider box ${JSON.stringify(divBox)}`,
+    );
+    if (divBox) {
+      const startX = Math.round(divBox.left + divBox.width / 2);
+      const startY = Math.round(divBox.top + divBox.height / 2);
+      const targetX = startX + 80;
+      win.webContents.sendInputEvent({
+        type: "mouseMove",
+        x: startX,
+        y: startY,
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      win.webContents.sendInputEvent({
+        type: "mouseDown",
+        x: startX,
+        y: startY,
+        button: "left",
+        clickCount: 1,
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      for (const stepX of [startX + 20, startX + 50, targetX]) {
+        win.webContents.sendInputEvent({
+          type: "mouseMove",
+          x: stepX,
+          y: startY,
+          button: "left",
+        });
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      win.webContents.sendInputEvent({
+        type: "mouseUp",
+        x: targetX,
+        y: startY,
+        button: "left",
+        clickCount: 1,
+      });
+      const splitDragged = record("splitDragged", await settle());
+      check(
+        "split drag: dragging exits the split preset into custom width",
+        !hasClass(splitDragged, "shell--layout-split") &&
+          splitDragged.shell?.dataLayout === "studio",
+        `classes ${JSON.stringify(splitDragged.shell?.className)}, dataLayout ${JSON.stringify(splitDragged.shell?.dataLayout)}`,
+      );
+      check(
+        "split drag: dragging right narrows the right-docked chat and widens the page",
+        Boolean(splitDragged.chat?.box && swappedBack.chat?.box) &&
+          splitDragged.chat.box.width < swappedBack.chat.box.width - 40 &&
+          splitDragged.main.box.width > swappedBack.main.box.width + 40,
+        `chat ${swappedBack.chat?.box?.width}px → ${splitDragged.chat?.box?.width}px, page ${swappedBack.main?.box?.width}px → ${splitDragged.main?.box?.width}px`,
+      );
+    }
+
     // 9 — Studio from the picker: the exact pre-pick arrangement.
     at("studio: round trip");
     beginScenario("studio: round trip");
@@ -1799,38 +1921,17 @@ async function main() {
     );
     checkCollapsed("collapse while split", collapsedWhileSplit);
     await capture("layouts-collapsed.png");
-    const collapsedMenu = record(
-      "collapsedMenu",
-      await openMenu("collapse while split: active card"),
-    );
-    checkMenu("collapsed menu", collapsedMenu, "studio");
-    const collapsedMenuClosed = record(
-      "collapsedMenuClosed",
-      await closeMenu("collapse while split: active card"),
-    );
-    checkClosed("collapsed menu", collapsedMenuClosed);
-    checkCollapsed("collapsed menu closed", collapsedMenuClosed);
 
-    // 14 — every pick opens the dock: a card pressed from the collapsed state
-    // reopens the pane and applies its arrangement.
-    at("collapsed pick: reopens the dock");
-    beginScenario("collapsed pick: reopens the dock");
-    await openMenu("collapsed pick");
-    const collapsedPick = record(
-      "collapsedPick",
-      await pick("collapsed pick", "page-agent"),
-    );
-    check(
-      "collapsed pick: the dock is open again",
-      collapsedPick.chat !== null && hasClass(collapsedPick, "shell--chat-open"),
-      `dock ${JSON.stringify(collapsedPick.chat)}, shell ${JSON.stringify(collapsedPick.shell?.className)}`,
-    );
-    check(
-      "collapsed pick: the launcher is gone with the reopened dock",
-      collapsedPick.launcher === null,
-      `launcher ${JSON.stringify(collapsedPick.launcher)}`,
-    );
-    checkSplit("collapsed pick", collapsedPick, "page-agent");
+    // 14 — reopening via the launcher brings the dock and its layouts trigger
+    // back in Studio arrangement.
+    at("collapsed reopen: launcher brings dock back");
+    beginScenario("collapsed reopen: launcher brings dock back");
+    await click(".chat-launcher");
+    await waitFor(studioExpression, "the reopened dock in studio arrangement");
+    const reopened = record("reopened", await settle());
+    checkStudio("reopened dock", reopened, initial);
+    checkTrigger("reopened dock", reopened, false);
+    await checkActiveCard("reopened dock", "studio", "collapsedMenu");
 
     // 15 — the split with the rail at its icon column: the remaining frame is
     // split evenly, from the thin rail's trailing edge to the glass.
@@ -2008,7 +2109,38 @@ async function main() {
       zoomTwice.page.content !== null && zoomTwice.page.content.overflowX <= 1,
       `content ${JSON.stringify(zoomTwice.page.content)}`,
     );
+
+    // 17b — Chat zoom sits right under Page zoom in the same popover.
+    at("chat zoom: the stepper");
+    beginScenario("chat zoom: the stepper");
+    check(
+      "chat zoom: the popover carries the chat zoom stepper",
+      zoomBase.chatZoom.present &&
+        zoomBase.chatZoom.value === "100%" &&
+        zoomBase.chatZoom.resetDisabled === true &&
+        zoomBase.chatZoom.outDisabled === false &&
+        zoomBase.menu.sectionTitles.includes("Chat zoom"),
+      `chatZoom ${JSON.stringify(zoomBase.chatZoom)}, sections ${JSON.stringify(zoomBase.menu.sectionTitles)}`,
+    );
+    await click('[data-testid="layouts-chat-zoom-in"]');
+    const chatZoomStep = record("chatZoomStep", await settle());
+    check(
+      "chat zoom: one press is one 10% notch and keeps the popover open",
+      chatZoomStep.chatZoom.value === "110%" &&
+        chatZoomStep.menu.present === true &&
+        chatZoomStep.chatZoom.resetDisabled === false &&
+        String(chatZoomStep.chatZoom.stored ?? "").includes('"zoom":110'),
+      `chatZoom ${JSON.stringify(chatZoomStep.chatZoom)}, menu ${JSON.stringify(chatZoomStep.menu.present)}`,
+    );
     await capture("layouts-zoom.png");
+    await click('[data-testid="layouts-chat-zoom-reset"]');
+    const chatZoomReset = record("chatZoomReset", await settle());
+    check(
+      "chat zoom: Reset puts chat zoom back on 100%",
+      chatZoomReset.chatZoom.value === "100%" &&
+        chatZoomReset.chatZoom.resetDisabled === true,
+      `chatZoom ${JSON.stringify(chatZoomReset.chatZoom)}`,
+    );
 
     // The ends of the range stop rather than loop: six presses cannot walk past
     // 150%, and the + control says so by going disabled.
