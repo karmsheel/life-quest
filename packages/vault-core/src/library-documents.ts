@@ -171,6 +171,35 @@ async function readLiveLibrary(
   }
 }
 
+/**
+ * What sits at one note id on disk, regardless of whether a read would show it.
+ *
+ * `libraryGet` answers "Document not found" for a missing file, a deleted
+ * tombstone and a note hidden behind a locked area alike. Decision approval
+ * asks this before its create branch: only `missing` may be created, because
+ * calling create over a tombstoned or hidden note would resurrect it (dropping
+ * its lock and tags) instead of updating what the operator sees.
+ */
+export type LibraryNotePresence = "missing" | "deleted" | "hidden" | "visible";
+
+export async function libraryNotePresence(
+  rootPath: string,
+  id: string,
+): Promise<LibraryNotePresence> {
+  try {
+    const filePath = vaultPaths(rootPath).libraryDocumentMd(id);
+    await assertPhysicalContainment(rootPath, filePath, "read");
+    const raw = await fs.readFile(filePath, "utf8");
+    const record = parseLibraryFile(id, raw);
+    if (!record) return "hidden";
+    if (record.deletedAt) return "deleted";
+    if (!(await libraryVisible(rootPath, record.domainSlugs))) return "hidden";
+    return "visible";
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "hidden";
+  }
+}
+
 export async function libraryList(
   rootPath: string,
 ): Promise<Result<LibraryListResult>> {
@@ -254,6 +283,17 @@ export async function libraryCreate(
       deletedAt: null,
       locked: false,
     };
+    // Create means create: an id already on disk — live, a deleted tombstone,
+    // or a note hidden behind a locked area — is never overwritten through
+    // this path. `libraryUpdate` is the door for an existing note.
+    const existingPath = vaultPaths(rootPath).libraryDocumentMd(record.id);
+    await assertPhysicalContainment(rootPath, existingPath, "write");
+    try {
+      await fs.lstat(existingPath);
+      return fail("A note with that id already exists");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") return fail(asError(e));
+    }
     await writeLibraryFile(rootPath, record);
     const logged = await appendLog(rootPath, {
       domainSlug: record.domainSlugs[0] ?? null,

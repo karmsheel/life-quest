@@ -49,6 +49,7 @@ import {
   getAsset,
   isLiveAreaMeta,
   libraryGet,
+  liveAreaSlugs,
   listAboutRevisions,
   listDecisions,
   listDomains,
@@ -1116,7 +1117,15 @@ function buildToolSpecs(): ToolSpec[] {
             }
             const listed = await listDecisions(ctx.root);
             if (!listed.ok) return { error: { code: "FAILED", message: listed.error } };
-            let items = listed.value.filter((d) => connectedDecisionVisible(d, ctx.grant!));
+            // A Decision in an area the operator locked or archived after
+            // pairing is no longer the agent's to read, even though the grant
+            // still names the area; the same fence the read tools apply.
+            const liveSlugs = await liveAreaSlugs(ctx.root);
+            let items = listed.value.filter(
+              (d) =>
+                connectedDecisionVisible(d, ctx.grant!) &&
+                d.domainSlugs.every((slug) => liveSlugs.has(slug)),
+            );
             if (typeof ctx.args.status === "string") {
               items = items.filter((d) => d.status === ctx.args.status);
             }
