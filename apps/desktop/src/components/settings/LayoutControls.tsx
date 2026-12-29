@@ -77,7 +77,6 @@ const CHAT_DOCK_SIDE_LABELS: Record<ThemeChrome["chatDock"]["side"], string> = {
 };
 const NAV_RAIL_PLACE_LABELS: Record<ThemeChrome["navRail"]["place"], string> = {
   left: "Left",
-  right: "Right",
   floating: "Floating",
 };
 const TITLEBAR_SIZE_LABELS: Record<ThemeChrome["titlebar"]["size"], string> = {

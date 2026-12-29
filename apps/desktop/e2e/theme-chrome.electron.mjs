@@ -74,7 +74,6 @@ const SETTINGS_PNG = path.join(artifactsDir, "themes-v2-settings.png");
 const MATERIAL_PNG = path.join(artifactsDir, "themes-v2-material.png");
 const LAYOUT_PNG = path.join(artifactsDir, "themes-v2-layout.png");
 const VARIANTS_PNG = path.join(artifactsDir, "themes-v2-variants.png");
-const SIDEBAR_RIGHT_PNG = path.join(artifactsDir, "themes-v2-sidebar-right.png");
 const DOCK_LEFT_PNG = path.join(artifactsDir, "themes-v2-dock-left.png");
 const FLOATING_RAIL_PNG = path.join(artifactsDir, "themes-v2-floating-rail.png");
 const OUTSIDE_PNG = path.join(artifactsDir, "themes-v2-outside-theme.png");
@@ -1532,7 +1531,7 @@ async function main() {
     }),
   );
 
-  // ── 6c: the sidebar on the trailing edge ────────────────────────────────
+  // ── 6c: the sidebar stays on the left (right placement is refused) ───────
   writeThemeFile("nav-right.json", {
     name: "nav-right",
     label: "Sidebar Right",
@@ -1542,52 +1541,20 @@ async function main() {
       navRail: { place: "right", width: "wide" },
     },
   });
-  const rightRail = await waitFor(
-    (s) =>
-      s.navPlaceAttr === "right" &&
-      s.preview &&
-      s.railRect &&
-      s.mainRect &&
-      s.railRect.left > s.mainRect.right,
+  const refusedRight = await waitFor(
+    (s) => typeof s.error === "string" && s.error.includes("chrome.navRail.place"),
   );
   check(
-    "sidebar-can-sit-on-the-right",
-    rightRail?.navPlaceAttr === "right" &&
-      rightRail.railRect.left > rightRail.mainRect.right &&
-      rightRail.railRect.right >= rightRail.innerWidth - 20 &&
-      rightRail.mainRect.left <= 2 &&
-      rightRail.lensCenter !== null &&
-      rightRail.lensCenter > 0 &&
-      rightRail.lensCenter < rightRail.railRect.left,
+    "sidebar-right-placement-is-refused",
+    refusedRight !== null &&
+      refusedRight.error.includes("chrome.navRail.place") &&
+      refusedRight.navPlaceAttr === "left",
     JSON.stringify({
-      place: rightRail?.navPlaceAttr,
-      rail: rightRail?.railRect,
-      main: rightRail?.mainRect,
-      lens: rightRail?.lensCenter,
-      width: rightRail?.innerWidth,
+      error: refusedRight?.error,
+      place: refusedRight?.navPlaceAttr,
     }),
   );
-
-  const rightShot = await win.webContents.capturePage();
-  fs.writeFileSync(SIDEBAR_RIGHT_PNG, rightShot.toPNG());
-
-  await evaluate(
-    `(() => { const b = document.querySelector('[data-testid="theme-revert"]'); if (!b) return false; b.click(); return true; })()`,
-  );
-  const backFromRight = await waitFor(
-    (s) => !s.preview && s.wingTitlebar && s.domainBottom && s.navPlaceAttr === "left",
-  );
-  check(
-    "right-rail-reverts-to-the-kept-theme",
-    backFromRight?.kept === "solar-system.json" &&
-      backFromRight.navPlaceAttr === "left" &&
-      backFromRight.wingTitlebar === true,
-    JSON.stringify({
-      kept: backFromRight?.kept,
-      place: backFromRight?.navPlaceAttr,
-      wing: backFromRight?.wingTitlebar,
-    }),
-  );
+  fs.rmSync(path.join(themesDir, "nav-right.json"), { force: true });
 
   // ── 6d: the dock on the page's leading edge ──────────────────────────────
   writeThemeFile("dock-left.json", {
@@ -1653,18 +1620,18 @@ async function main() {
       s.railRect &&
       s.mainRect &&
       s.railRect.left <= 20 &&
-      s.mainRect.left <= 2 &&
+      s.mainRect.left >= s.railRect.right + 6 &&
       s.titlebarHeight === 40 &&
       s.titlebarSizeAttr === "tall",
   );
   check(
-    "sidebar-can-float-above-the-page",
+    "sidebar-can-float-without-occluding-the-page",
     floatRail?.navPlaceAttr === "floating" &&
       floatRail.railRect.left <= 20 &&
       floatRail.railRect.width >= 200 &&
       floatRail.railRect.width <= 320 &&
       floatRail.railRect.top >= 35 &&
-      floatRail.mainRect.left <= 2,
+      floatRail.mainRect.left >= floatRail.railRect.right + 6,
     JSON.stringify({
       place: floatRail?.navPlaceAttr,
       rail: floatRail?.railRect,
@@ -1817,58 +1784,6 @@ async function main() {
       baselineDock: floatBaseline?.dockBox,
     }),
   );
-
-  // The same seam with the rail on the trailing edge: a docked column, not a
-  // card, so the dock takes the leading track and meets the rail's edge.
-  writeThemeFile("right-focus.json", {
-    name: "right-focus",
-    label: "Right Focus",
-    chrome: { navRail: { place: "right", width: "default" } },
-  });
-  const rightFocusPreview = await waitFor(
-    (s) => s.preview && s.navPlaceAttr === "right" && s.railBox !== null,
-    20_000,
-  );
-  const enteredRightFocus = await evaluate(
-    `(() => { const b = document.querySelector('[data-testid="chat-fullscreen"]'); if (!b) return false; b.click(); return true; })()`,
-  );
-  const rightFocused = await waitFor(
-    (s) =>
-      s.chatFocus &&
-      s.pageVisible === false &&
-      s.railBox !== null &&
-      s.dockBox !== null &&
-      rightFocusPreview !== null,
-    20_000,
-  );
-  check(
-    "full-screen-chat-takes-the-workspace-with-a-right-rail",
-    enteredRightFocus === true &&
-      rightFocused?.chatFocus === true &&
-      rightFocused.pageVisible === false &&
-      rightFocused.dividerPainted === false &&
-      rightFocused.settingsEntry === true &&
-      // The rail keeps the window's trailing edge.
-      rightFocused.railBox.right >= 1280 - 12 &&
-      rightFocused.railBox.width >= 240 &&
-      // The dock takes the leading track and meets the rail.
-      rightFocused.dockBox.left <= 4 &&
-      rightFocused.dockBox.right <= rightFocused.railBox.left + 8 &&
-      rightFocused.dockBox.width >= 700 &&
-      rightFocused.dockBox.bottom >= 800 - 12,
-    JSON.stringify({
-      entered: enteredRightFocus,
-      focus: rightFocused?.chatFocus,
-      page: rightFocused?.pageVisible,
-      dock: rightFocused?.dockBox,
-      rail: rightFocused?.railBox,
-      divider: rightFocused?.dividerPainted,
-    }),
-  );
-  await evaluate(
-    `(() => { const b = document.querySelector('[data-testid="chat-fullscreen"]'); if (!b) return false; b.click(); return true; })()`,
-  );
-  await waitFor((s) => !s.chatFocus && s.pageVisible === true);
 
   await evaluate(
     `(() => { const b = document.querySelector('[data-testid="theme-revert"]'); if (!b) return false; b.click(); return true; })()`,
@@ -2359,7 +2274,7 @@ async function main() {
   const pressedWingVariant = await click("chrome-wing-variant-icons");
   const pressedDomain = await click("chrome-domain-place-bottom-center");
   const pressedDomainVariant = await click("settings-domain-picker-indicator-dots");
-  const pressedRight = await click("chrome-nav-place-right");
+  const pressedFloating = await click("chrome-nav-place-floating");
   const pressedDockLeft = await click("chrome-chat-side-left");
   const pressedTitlebarTall = await click("chrome-titlebar-size-tall");
   const pressedNarrow = await click("chrome-nav-width-narrow");
@@ -2370,12 +2285,12 @@ async function main() {
       s.domainBottom &&
       !s.domainBelow &&
       s.navWidthAttr === "narrow" &&
-      s.navPlaceAttr === "right" &&
+      s.navPlaceAttr === "floating" &&
       s.dockLeft &&
       s.titlebarHeight === 40 &&
       s.railRect &&
-      s.mainRect &&
-      s.railRect.left >= s.mainRect.right - 16 &&
+      s.chatRect &&
+      s.chatRect.left >= s.railRect.right + 6 &&
       s.wingIcons &&
       s.wingIconCount === 5 &&
       s.domainDots,
@@ -2386,7 +2301,7 @@ async function main() {
       pressedWingVariant === true &&
       pressedDomain === true &&
       pressedDomainVariant === true &&
-      pressedRight === true &&
+      pressedFloating === true &&
       pressedDockLeft === true &&
       pressedTitlebarTall === true &&
       pressedNarrow === true &&
@@ -2398,17 +2313,17 @@ async function main() {
       overriddenChrome.domainBelow === false &&
       overriddenChrome.domainDots === true &&
       overriddenChrome.navWidthAttr === "narrow" &&
-      overriddenChrome.navPlaceAttr === "right" &&
+      overriddenChrome.navPlaceAttr === "floating" &&
       overriddenChrome.dockLeft === true &&
       overriddenChrome.titlebarHeight === 40 &&
-      overriddenChrome.railRect.left >= overriddenChrome.mainRect.right - 16,
+      overriddenChrome.chatRect.left >= overriddenChrome.railRect.right + 6,
     JSON.stringify({
       pressed:
         pressedWing &&
         pressedWingVariant &&
         pressedDomain &&
         pressedDomainVariant &&
-        pressedRight &&
+        pressedFloating &&
         pressedDockLeft &&
         pressedTitlebarTall &&
         pressedNarrow,
@@ -2420,8 +2335,8 @@ async function main() {
       titlebarHeight: overriddenChrome?.titlebarHeight,
       titlebarVar: overriddenChrome?.titlebarVar,
       titlebarAttr: overriddenChrome?.titlebarSizeAttr,
-      railLeft: overriddenChrome?.railRect?.left,
-      mainRight: overriddenChrome?.mainRect?.right,
+      railRight: overriddenChrome?.railRect?.right,
+      chatLeft: overriddenChrome?.chatRect?.left,
       wingFloating: overriddenChrome?.wingFloating,
       domainBottom: overriddenChrome?.domainBottom,
       domainBelow: overriddenChrome?.domainBelow,
@@ -2441,7 +2356,7 @@ async function main() {
       s.wingTitlebar &&
       s.domainBottom &&
       s.navWidthAttr === "narrow" &&
-      s.navPlaceAttr === "right" &&
+      s.navPlaceAttr === "floating" &&
       s.dockLeft &&
       s.titlebarHeight === 40,
     20_000,
@@ -2451,7 +2366,7 @@ async function main() {
     afterChromeReload?.wingTitlebar === true &&
       afterChromeReload.domainBottom === true &&
       afterChromeReload.navWidthAttr === "narrow" &&
-      afterChromeReload.navPlaceAttr === "right" &&
+      afterChromeReload.navPlaceAttr === "floating" &&
       afterChromeReload.dockLeft === true &&
       afterChromeReload.titlebarHeight === 40,
     JSON.stringify({
@@ -2712,7 +2627,7 @@ async function main() {
       titlebarTelemetry?.count === 3 &&
       JSON.stringify(titlebarTelemetry?.types) === JSON.stringify(["clock", "badge", "meter"]) &&
       titlebarTelemetry?.orbitCount === 0 &&
-      titlebarTelemetry?.panelSidebar === "solid" &&
+      titlebarTelemetry?.panelSidebar === "medium" &&
       titlebarTelemetry?.panelChat === "medium",
     JSON.stringify({
       row: showcaseRow,
@@ -6769,7 +6684,6 @@ async function main() {
       material: path.relative(desktopRoot, MATERIAL_PNG),
       layout: path.relative(desktopRoot, LAYOUT_PNG),
       variants: path.relative(desktopRoot, VARIANTS_PNG),
-      sidebarRight: path.relative(desktopRoot, SIDEBAR_RIGHT_PNG),
       dockLeft: path.relative(desktopRoot, DOCK_LEFT_PNG),
       floatingRail: path.relative(desktopRoot, FLOATING_RAIL_PNG),
       outsideTheme: path.relative(desktopRoot, OUTSIDE_PNG),

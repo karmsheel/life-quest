@@ -310,7 +310,7 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
       background: {
         preset: "orbit",
         intensity: "default",
-        panels: { navRail: "solid", chat: "medium" },
+        panels: { navRail: "medium", chat: "medium" },
       },
       frames: { canvas: "halo", cards: "raised" },
     },
