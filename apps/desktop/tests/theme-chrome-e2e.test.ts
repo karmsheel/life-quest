@@ -34,7 +34,6 @@ type Report = {
     material: string;
     layout: string;
     variants: string;
-    sidebarRight: string;
     dockLeft: string;
     floatingRail: string;
     outsideTheme: string;
@@ -156,7 +155,6 @@ describe("theme files v2", () => {
         report.artifacts.material,
         report.artifacts.layout,
         report.artifacts.variants,
-        report.artifacts.sidebarRight,
         report.artifacts.dockLeft,
         report.artifacts.floatingRail,
         report.artifacts.outsideTheme,

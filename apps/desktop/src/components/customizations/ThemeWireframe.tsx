@@ -37,24 +37,19 @@ export function ThemeWireframe({
   const border = themePalette?.border ?? basePalette.border;
 
   const floatingRail = chrome.navRail.place === "floating";
-  const rightRail = chrome.navRail.place === "right";
   const dockLeft = chrome.chatDock.side === "left";
   const agentRail = chrome.agentPicker.mode === "side-rail";
   const layout = theme?.composition?.layout ?? null;
 
   const railW = chrome.navRail.width === "narrow" ? 18 : 24;
-  const railX = rightRail
-    ? 160 - railW - (floatingRail ? 5 : 0)
-    : floatingRail
-      ? 5
-      : 0;
+  const railX = floatingRail ? 5 : 0;
   const railY = floatingRail ? 15 : 0;
   const railH = floatingRail ? 55 : 76;
   const railR = floatingRail ? 4 : 0;
 
   const dockW = 36;
-  const leftEdge = rightRail ? 0 : railW + (floatingRail ? 8 : 0);
-  const rightEdge = rightRail ? 160 - railW - (floatingRail ? 8 : 0) : 160;
+  const leftEdge = railW + (floatingRail ? 8 : 0);
+  const rightEdge = 160;
   const dockX = dockLeft ? leftEdge : rightEdge - dockW;
   const pageX = dockLeft ? leftEdge + dockW : leftEdge;
   const pageW = Math.max(48, rightEdge - leftEdge - dockW);
