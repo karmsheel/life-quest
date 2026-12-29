@@ -93,6 +93,12 @@ import {
 import { normalizeCapabilities } from "@/lib/turn-timeline";
 import { DEFAULT_CHAT_DISPLAY_SETTINGS } from "@/lib/chat-display";
 import { TurnTimeline } from "@/components/hermes/turn/TurnTimeline";
+import { COLUMN_LABELS } from "@/components/tasks/TaskBoard";
+import { tasksLinkedToChat } from "@/lib/task-chats";
+import {
+  persistDismissedTaskProposal,
+  readDismissedTaskProposals,
+} from "@/lib/task-link-fences";
 import { useVault } from "@/state/VaultProvider";
 import { useLiveData } from "@/state/LiveDataProvider";
 import {
@@ -200,6 +206,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const activeDomain = useActiveDomain();
   const domainName = activeDomain?.meta.name ?? "Life";
   const { snapshot, reloadGeneration, lens, refresh } = useVault();
+  const [dismissedTaskProposals, setDismissedTaskProposals] = useState<Set<string>>(
+    () => readDismissedTaskProposals(),
+  );
   /**
    * The live-data revision: every write the partner surfaces can make the chip
    * offer appear (installing the Finance kit writes its store) arrives as one
@@ -525,6 +534,70 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
       snapshot?.domains.find((domain) => domain.slug === slug)?.meta.name ?? slug,
     [snapshot?.domains],
   );
+
+  const linkedTasks = useMemo(
+    () => tasksLinkedToChat(snapshot?.map?.tasks ?? [], sessionId),
+    [snapshot?.map?.tasks, sessionId],
+  );
+
+  const handleLinkTaskProposal = useCallback(
+    async (taskId: string): Promise<boolean> => {
+      if (!sessionId) return false;
+      try {
+        const res = await api().mapApply({
+          type: "linkTaskChat",
+          taskId,
+          chatId: sessionId,
+        });
+        if (!res.ok) return false;
+        chat.markSessionIcon(sessionId, "task");
+        await refresh();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [chat, refresh, sessionId],
+  );
+
+  const handleCreateTaskProposal = useCallback(
+    async (input: {
+      title: string;
+      domainSlug?: string;
+      notes?: string;
+    }): Promise<boolean> => {
+      if (!sessionId) return false;
+      try {
+        const res = await api().mapApply({
+          type: "createTask",
+          title: input.title,
+          ...(input.notes ? { notes: input.notes } : {}),
+          column: "in-progress",
+          links: {
+            chatIds: [sessionId],
+            ...(input.domainSlug ? { domainSlug: input.domainSlug } : {}),
+          },
+        });
+        if (!res.ok) return false;
+        chat.markSessionIcon(sessionId, "task");
+        await refresh();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [chat, refresh, sessionId],
+  );
+
+  const handleDismissTaskProposal = useCallback((key: string) => {
+    persistDismissedTaskProposal(key);
+    setDismissedTaskProposals((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
 
   const handleDecision = useCallback(
     (decisionId: string, resolution: "approved" | "rejected") => {
@@ -2827,6 +2900,36 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               )
             : null}
 
+          {view === "thread" && linkedTasks.length > 0 ? (
+            <div
+              className="chat-panel__linked-tasks"
+              data-testid="chat-linked-tasks"
+              aria-label="Tasks linked to this chat"
+            >
+              <span className="chat-panel__linked-tasks-label">Tasks</span>
+              <div className="chat-panel__linked-tasks-list">
+                {linkedTasks.map((task) => (
+                  <Link
+                    key={task.id}
+                    to={`/act?task=${encodeURIComponent(task.id)}`}
+                    className={`chat-panel__linked-task chat-panel__linked-task--${task.column}`}
+                    data-testid="chat-linked-task-pill"
+                    data-task-id={task.id}
+                    title={`Open "${task.title}" on Task Manager (${COLUMN_LABELS[task.column] ?? task.column})`}
+                  >
+                    <span className="chat-panel__linked-task-dot" aria-hidden />
+                    <span className="chat-panel__linked-task-title">
+                      {task.title}
+                    </span>
+                    <span className="chat-panel__linked-task-state">
+                      {COLUMN_LABELS[task.column] ?? task.column}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="chat-panel__body" ref={listRef} hidden={view !== "thread"}>
             {errorBanner}
 
@@ -2969,6 +3072,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   onDecision={handleDecision}
                   goalName={goalNameOf}
                   domainName={domainNameOf}
+                  sessionId={sessionId}
+                  tasks={snapshot?.map?.tasks ?? []}
+                  dismissedTaskProposals={dismissedTaskProposals}
+                  onLinkTaskProposal={handleLinkTaskProposal}
+                  onCreateTaskProposal={handleCreateTaskProposal}
+                  onDismissTaskProposal={handleDismissTaskProposal}
                 />
               </div>
             )}

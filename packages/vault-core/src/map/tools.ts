@@ -87,6 +87,11 @@ const TASK_LINKS = {
         itemId: STRING,
       },
     },
+    chatIds: {
+      type: "array",
+      items: STRING,
+      description: "Companion chat session ids working this task.",
+    },
   },
 };
 
@@ -329,7 +334,8 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "create_task",
-    description: "Create a task",
+    description:
+      "Create a task. When the operator explicitly asks to start or record a task in this chat, set column to 'in-progress' and include links.chatIds with the current chat id.",
     parameters: {
       type: "object",
       properties: {
@@ -339,6 +345,19 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
         links: TASK_LINKS,
       },
       required: ["title"],
+    },
+  },
+  {
+    name: "link_task_chat",
+    description:
+      "Link an existing task to a companion chat session and move it to 'in-progress' (unless already 'in-progress' or 'done'). Use when the operator explicitly asks to track or link an existing task in this chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        taskId: STRING,
+        chatId: STRING,
+      },
+      required: ["taskId", "chatId"],
     },
   },
   {
@@ -661,6 +680,13 @@ export function commandForTool(
         notes: args.notes as string | undefined,
         column: args.column as TaskColumn | undefined,
         links: args.links as TaskLinks | undefined,
+      };
+      break;
+    case "link_task_chat":
+      command = {
+        type: "linkTaskChat",
+        taskId: args.taskId as string,
+        chatId: args.chatId as string,
       };
       break;
     case "update_task":

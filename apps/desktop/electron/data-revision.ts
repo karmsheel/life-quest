@@ -544,6 +544,7 @@ const MAP_MUTATING_TOOLS = [
   "clear_grid_block",
   "reset_week",
   "create_task",
+  "link_task_chat",
   "update_task",
   "move_task",
   "delete_task",

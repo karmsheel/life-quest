@@ -14,7 +14,7 @@ import { USER_ACTOR, type Actor } from "../types.ts";
 import { applyCommand } from "./commands.ts";
 import { emptyState } from "./empty.ts";
 import { isRecurrence } from "./recurring.ts";
-import { isTaskColumn } from "./tasks.ts";
+import { isTaskColumn, normalizeChatIds } from "./tasks.ts";
 import { isMapEvent } from "./events.ts";
 import { mapLogEvent } from "./log-event.ts";
 import { isIsoDate, todayLocalIso } from "./dates.ts";
@@ -66,6 +66,12 @@ function normalizeLinks(links: Record<string, unknown> | undefined): Task["links
   }
   if (typeof links.signalId === "string") next.signalId = links.signalId;
   if (typeof links.domainSlug === "string") next.domainSlug = links.domainSlug;
+  if (Array.isArray(links.chatIds)) {
+    const chatIds = normalizeChatIds(
+      links.chatIds.filter((id): id is string => typeof id === "string"),
+    );
+    if (chatIds) next.chatIds = chatIds;
+  }
   return next;
 }
 
@@ -407,6 +413,12 @@ async function applyMapCommandLocked(
   });
   if (!result.ok) {
     return { ok: false, error: `${result.error.code}: ${result.error.message}` };
+  }
+  // A no-op command returns the original state reference unchanged: skip disk
+  // writes and life-log noise (for example archiving or deleting a chat that
+  // was not linked to any task).
+  if (result.value === ensured.value) {
+    return { ok: true, value: result.value };
   }
   const saved = await writeMapState(rootPath, result.value);
   if (!saved.ok) return saved;

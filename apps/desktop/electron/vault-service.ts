@@ -3314,17 +3314,23 @@ export async function companionChatStreamWithPack(
   }
 
   const fileUnsolicited = await getFileUnsolicited().catch(() => true);
-  const ctx: CompanionInstructionsInput = { ...instructionsContext, fileUnsolicited };
+  const ctx: CompanionInstructionsInput = {
+    ...instructionsContext,
+    fileUnsolicited,
+    chatSessionId: sessionId,
+  };
   if (turnRoot) {
     // Lightweight targeted reads instead of a full `openVault()` scan on every
-    // chat turn: only onboarding status and bound review/planning indexes are
-    // needed here.
-    const [onboardingRes, proposalRes, reviewsRes, planningRes] = await Promise.all([
-      readOnboardingRecord(turnRoot),
-      readOnboardingProposal(turnRoot),
-      listReviewIndex(turnRoot),
-      listPlanningIndex(turnRoot),
-    ]);
+    // chat turn: onboarding status, bound review/planning indexes, and the map
+    // task list so the companion knows which tasks this chat already owns.
+    const [onboardingRes, proposalRes, reviewsRes, planningRes, mapRes] =
+      await Promise.all([
+        readOnboardingRecord(turnRoot),
+        readOnboardingProposal(turnRoot),
+        listReviewIndex(turnRoot),
+        listPlanningIndex(turnRoot),
+        loadMapState(turnRoot),
+      ]);
     const reviewContext = await buildBoundReviewContext(
       turnRoot,
       {
@@ -3339,6 +3345,40 @@ export async function companionChatStreamWithPack(
         onboardingRes.value,
         proposalRes.ok && proposalRes.value !== null,
       );
+    }
+    if (mapRes.ok) {
+      const columnRank: Record<string, number> = {
+        "in-progress": 0,
+        today: 1,
+        "this-week": 2,
+        "next-30-days": 3,
+        backlog: 4,
+        done: 5,
+      };
+      const linkedTasks: NonNullable<CompanionInstructionsInput["linkedTasks"]> = [];
+      const openTasks: NonNullable<CompanionInstructionsInput["openTasks"]> = [];
+      for (const task of mapRes.value.tasks) {
+        const isLinked = task.links.chatIds?.includes(sessionId) ?? false;
+        if (isLinked) {
+          linkedTasks.push({
+            id: task.id,
+            title: task.title,
+            column: task.column,
+          });
+        } else if (task.column !== "done") {
+          openTasks.push({
+            id: task.id,
+            title: task.title,
+            column: task.column,
+            ...(task.links.domainSlug ? { domainSlug: task.links.domainSlug } : {}),
+          });
+        }
+      }
+      openTasks.sort(
+        (a, b) => (columnRank[a.column] ?? 9) - (columnRank[b.column] ?? 9),
+      );
+      ctx.linkedTasks = linkedTasks;
+      ctx.openTasks = openTasks.slice(0, 25);
     }
   }
 

@@ -1149,7 +1149,10 @@ async function main() {
       sentKickoff.includes("Week item: Weekly review") &&
       sentKickoff.includes("move_task") &&
       sentKickoff.includes('column: "done"') &&
-      sendCommands.length === 0,
+      sendCommands.length === 1 &&
+      sendCommands[0]?.type === "linkTaskChat" &&
+      sendCommands[0]?.taskId === "t-ship" &&
+      sendCommands[0]?.chatId === sent.sessions[0]?.id,
     `sessions ${JSON.stringify(sent.sessions)}; ` +
       `kickoff ${JSON.stringify(sentKickoff)}; ` +
       `commands ${JSON.stringify(sendCommands)}`,
@@ -1420,7 +1423,7 @@ async function main() {
     cancelCommands.length === 0 &&
       !cancelled.dragGhost &&
       JSON.stringify(columnOf(cancelled, "this-week")?.cards) ===
-        JSON.stringify(["t-ship", "t-landlord"]),
+        JSON.stringify(["t-landlord"]),
     `cancel commands ${JSON.stringify(cancelCommands)}; ` +
       `week ${JSON.stringify(columnOf(cancelled, "this-week")?.cards)}`,
   );

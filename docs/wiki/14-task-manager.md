@@ -213,7 +213,8 @@ app's own confirmation. The question names the three facts: a new session starts
 card's context is handed to the agent, and the task stays on the board until the agent moves
 it to **Done**. Only **Send to agent** in the question does anything.
 
-A confirmed send creates a chat titled `Task · <title>`, opens the dock on that chat, and
+A confirmed send creates a chat titled `Task · <title>`, links that chat to the task
+(`links.chatIds`), moves the card to **In-progress**, opens the dock on that chat, and
 sends a kickoff as its first message carrying the task's id, title, notes, column, area, and
 its goal, project and week-item names. When the card is filed under a project, the brief also
 carries that project's own paragraph: its status and priority, its summary, where it stands,
@@ -222,9 +223,18 @@ what the step is for. The agent is told to call `move_task` with `done` only on
 genuine completion, and otherwise to leave the card and say what blocked it. A failed send
 prints on the board and writes no map command; the card does not move by itself.
 
-The Dashboard's **Today & this week** card hands a task over through the same brief and the
-same chat title; the only difference is delivery — see
-[Dashboard](./06-dashboard.md#hand-a-task-to-the-agent).
+Once a task has one or more active linked chats (from **Send to agent**, from accepting an
+inline task proposal in chat, or from telling the companion to start/record a task), the card
+shows a **Resume chat** pill (with a `+N` count when more than one active chat is linked)
+that jumps straight back to the latest linked conversation in the dock. Expanding the card
+lists all linked chats in its detail editor. Archiving the last active chat linked to a task
+moves the task to **Done**; deleting an abandoned chat removes its link without marking the
+task **Done**.
+
+The Dashboard's **Today & this week** card hands a task over through the same brief, links
+the chat, moves the task to **In-progress**, and surfaces active **In-progress** tasks in a
+quiet band above **Today** and **This week** so linked work stays one click away from Home —
+see [Dashboard](./06-dashboard.md#hand-a-task-to-the-agent).
 
 ### Run an agent
 

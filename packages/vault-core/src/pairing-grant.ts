@@ -163,6 +163,7 @@ export const CONNECTED_SCHEDULE_TOOLS: ReadonlySet<string> = new Set([
   "clear_grid_block",
   "reset_week",
   "create_task",
+  "link_task_chat",
   "update_task",
   "move_task",
   "delete_task",

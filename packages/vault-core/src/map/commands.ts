@@ -27,7 +27,15 @@ import {
   unplaceLiveBlock,
   updateLiveBlock,
 } from "./live-days.ts";
-import { createTask, deleteTask, moveTask, updateTask } from "./tasks.ts";
+import {
+  completeTasksForArchivedChat,
+  createTask,
+  deleteTask,
+  linkTaskChat,
+  moveTask,
+  unlinkTaskChat,
+  updateTask,
+} from "./tasks.ts";
 import {
   completeRecurring,
   createRecurring,
@@ -178,6 +186,16 @@ export function applyCommand(
       return moveTask(state, command.id, command.column, command.beforeId);
     case "deleteTask":
       return deleteTask(state, command.id);
+    case "linkTaskChat":
+      return linkTaskChat(state, command.taskId, command.chatId);
+    case "unlinkTaskChat":
+      return unlinkTaskChat(state, command.chatId, command.taskId);
+    case "completeTasksForArchivedChat":
+      return completeTasksForArchivedChat(
+        state,
+        command.chatId,
+        command.activeChatIds,
+      );
     case "createRecurring":
       return createRecurring(
         state,

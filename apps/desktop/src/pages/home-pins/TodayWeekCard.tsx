@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Bot, Check, EyeOff, GripVertical, MoreVertical, Plus, Trash2 } from "lucide-react";
+import { Bot, Check, EyeOff, GripVertical, MessageSquare, MoreVertical, Plus, Trash2 } from "lucide-react";
 import {
   todayLocalIso,
   type MapCommand,
@@ -18,6 +18,7 @@ import {
 } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
 import { dueStateLabel } from "@/lib/recurring-copy";
+import { resolveTaskChats } from "@/lib/task-chats";
 import {
   sendToAgentContext,
   sendToAgentKickoff,
@@ -25,6 +26,8 @@ import {
 } from "@/lib/task-send";
 import { useVault } from "@/state/VaultProvider";
 import { useChatDock } from "@/state/ChatDockProvider";
+import { useChatSessionsOptional } from "@/state/ChatSessionsProvider";
+import type { HermesSession } from "@/vite-env";
 import { useDomainLens } from "@/components/shell/useActiveDomain";
 import { BuiltInBadge } from "@/components/home/BuiltInBadge";
 import {
@@ -67,6 +70,7 @@ function localDayOf(timestamp: string): string | undefined {
 export function TodayWeekCard() {
   const { snapshot, refresh, reloadGeneration } = useVault();
   const chatDock = useChatDock();
+  const chatSessions = useChatSessionsOptional();
   const lens = useDomainLens();
   const [doneBusyId, setDoneBusyId] = useState<string | null>(null);
   const [handoverBusyId, setHandoverBusyId] = useState<string | null>(null);
@@ -154,6 +158,10 @@ export function TodayWeekCard() {
     );
   }, [snapshot?.map?.tasks, lensSlug]);
 
+  const inProgressTasks = useMemo(
+    () => visibleTasks.filter((t) => t.column === "in-progress"),
+    [visibleTasks],
+  );
   const todayTasks = useMemo(
     () => visibleTasks.filter((t) => t.column === "today"),
     [visibleTasks],
@@ -268,6 +276,12 @@ export function TodayWeekCard() {
         setError(created.error);
         return;
       }
+      const linked = await api().mapApply({
+        type: "linkTaskChat",
+        taskId: task.id,
+        chatId: created.value.id,
+      });
+      if (linked.ok) await refresh();
       chatDock.requestSession({
         id: created.value.id,
         draft: sendToAgentKickoff(
@@ -292,6 +306,10 @@ export function TodayWeekCard() {
     } finally {
       setHandoverBusyId(null);
     }
+  }
+
+  function openLinkedChat(chatId: string) {
+    chatDock.requestSession({ id: chatId });
   }
 
   /**
@@ -515,16 +533,19 @@ export function TodayWeekCard() {
    * between two cards.
    */
   function taskList(
-    column: "today" | "this-week",
+    column: "in-progress" | "today" | "this-week",
     tasks: Task[],
     emptyText: string,
   ) {
     const drop = drag.drop;
     const isDropTarget = drop?.column === column;
     const dropsAtEnd = isDropTarget && drop?.beforeId === null;
+    const sessions = chatSessions?.sessions ?? [];
     return (
       <div
-        className={`home-task-col${isDropTarget ? " is-drop-target" : ""}`}
+        className={`home-task-col${
+          column === "in-progress" ? " home-task-col--in-progress" : ""
+        }${isDropTarget ? " is-drop-target" : ""}`}
         data-column={column}
         data-testid={`today-week-col-${column}`}
       >
@@ -605,20 +626,45 @@ export function TodayWeekCard() {
                       <span className="home-task-row__actions">
                         {/* Both of the row's moves, right-aligned on the meta
                             line: compact labels with their icons on the right
-                            so the row saves horizontal room. */}
-                        <button
-                          type="button"
-                          className="home-task-row__send"
-                          disabled={handoverBusyId !== null}
-                          aria-busy={handoverBusyId === task.id || undefined}
-                          aria-label={`Send to agent: ${task.title}`}
-                          title="Send to agent"
-                          data-testid={`task-handover-${task.id}`}
-                          onClick={() => void handOverToAgent(task)}
-                        >
-                          Send to
-                          <Bot size={11} aria-hidden />
-                        </button>
+                            so the row saves horizontal room. A task with an
+                            active linked chat offers Resume instead of spawning
+                            a duplicate conversation. */}
+                        {(() => {
+                          const taskChats = resolveTaskChats(task, sessions);
+                          if (taskChats.primary) {
+                            return (
+                              <button
+                                type="button"
+                                className="home-task-row__chat"
+                                aria-label={`Resume chat for ${task.title}: ${taskChats.primary.title}`}
+                                title={`Resume chat: ${taskChats.primary.title}`}
+                                data-testid={`task-resume-chat-${task.id}`}
+                                data-chat-id={taskChats.primary.id}
+                                onClick={() => openLinkedChat(taskChats.primary!.id)}
+                              >
+                                <MessageSquare size={11} aria-hidden />
+                                {taskChats.active.length > 1
+                                  ? `Chat · ${taskChats.active.length}`
+                                  : "Chat"}
+                              </button>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              className="home-task-row__send"
+                              disabled={handoverBusyId !== null}
+                              aria-busy={handoverBusyId === task.id || undefined}
+                              aria-label={`Send to agent: ${task.title}`}
+                              title="Send to agent"
+                              data-testid={`task-handover-${task.id}`}
+                              onClick={() => void handOverToAgent(task)}
+                            >
+                              Send to
+                              <Bot size={11} aria-hidden />
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           className="home-task-row__done"
@@ -816,6 +862,19 @@ export function TodayWeekCard() {
         )}
       </div>
 
+      {inProgressTasks.length > 0 ? (
+        <div
+          className="home-task-in-progress"
+          onPointerDown={(event) => {
+            const target = event.target as Element | null;
+            if (target?.closest("[data-task-id]")) event.stopPropagation();
+            drag.onPointerDown(event);
+          }}
+        >
+          {taskList("in-progress", inProgressTasks, "Nothing in progress.")}
+        </div>
+      ) : null}
+
       {/* Today and this week side by side, each a drop target for the other.
           The press handler is what keeps the Dashboard's whole-card arrange
           gesture from arming under a row: a press that starts on a task is the
@@ -868,6 +927,11 @@ export function TodayWeekCard() {
           goals={snapshot.goals}
           projects={projects}
           areas={areas}
+          chatSessions={chatSessions?.sessions ?? []}
+          onOpenChat={(chatId) => {
+            closeDetails();
+            openLinkedChat(chatId);
+          }}
           top={openTask.top}
           left={openTask.left}
           deleting={deleteBusyId === openTaskRecord.id}
@@ -980,6 +1044,8 @@ function TaskDetailPopover({
   goals,
   projects,
   areas,
+  chatSessions = [],
+  onOpenChat,
   top,
   left,
   deleting,
@@ -992,6 +1058,8 @@ function TaskDetailPopover({
   goals: Goal[];
   projects: Project[];
   areas: TaskAreaOption[];
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   top: number;
   left: number;
   /** The delete is in flight: the control says so and cannot be pressed again. */
@@ -1052,6 +1120,8 @@ function TaskDetailPopover({
         goals={goals}
         projects={projects}
         areas={areas}
+        chatSessions={chatSessions}
+        onOpenChat={onOpenChat}
         missingWeekItem={Boolean(
           task.links.weekItem &&
             !state.years.some((y) => y.year === task.links.weekItem?.year),
