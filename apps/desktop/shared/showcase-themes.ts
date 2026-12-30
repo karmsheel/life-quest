@@ -7,10 +7,18 @@ import type { ThemeFile } from "./theme-file.ts";
  * These are examples, not defaults: data-only theme files, exactly like an
  * operator- or companion-authored one (a complete palette, chrome placements,
  * material steps, scene layer, and composition). The app copies each into the
- * profile's `themes/` directory once, and from then on it is an ordinary theme
- * file the operator owns: wear it, modify it, save a copy, edit it, or remove
- * it — a deleted preset stays deleted because seeding remembers every name it
- * has handed over (`theme-state.json`'s `seededShowcase`).
+ * profile's `themes/` directory and, from then on, it is an ordinary theme file
+ * the operator owns: wear it, modify it, save a copy, edit it, or remove it.
+ *
+ * Bundled files refresh on upgrade: seeding records each preset's name and the
+ * hash of the bytes it last handed over (`theme-state.json`'s `seededShowcase`
+ * and `seededShowcaseHashes`), so a newer release replaces a bundled file that
+ * is still byte-for-byte what LifeQuest wrote. A file the operator edited —
+ * its bytes match neither the recorded hash nor a legacy hash below — is left
+ * untouched, and a preset the operator removed stays gone: a recorded name is
+ * never re-added. `LEGACY_SHOWCASE_HASHES` carries the revisions that shipped
+ * before hash tracking, so a profile that predates it still upgrades when its
+ * bundled files were never edited.
  *
  * Three non-overlapping presets ship beside Default so each one shows a
  * distinct corner of the contract:
@@ -343,3 +351,34 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
     },
   },
 ];
+
+/**
+ * SHA-256 hex digests of bundled revisions that shipped before
+ * `theme-state.json` tracked content hashes.
+ *
+ * A profile from one of those releases carries a preset name in
+ * `seededShowcase` but no recorded hash. If the file on disk still hashes to
+ * one of the values below, it was never edited, so seeding refreshes it to the
+ * current bundled bytes; any other content is the operator's and stays.
+ *
+ * Digests are over `${JSON.stringify(theme, null, 2)}\n` with `\n` endings.
+ */
+export const LEGACY_SHOWCASE_HASHES: Readonly<Record<string, readonly string[]>> = {
+  "showcase-paper-trail": [
+    "0573c511465cb2c4d941a17fe3c510cd1e9a5648292d3444b29cf66528e411d1",
+    "de9eaa3d32f9e2ffc6d3bb8d8258b9cbdecfb0cceda00461d7bb51c4548929a9",
+    "6769c6de19d286dcb46e0ad85fb17c2ca074090e65ef2fa7e872b94f8d3331ef",
+  ],
+  "showcase-control-room": [
+    "9091e642264d2f318100c1def1f02ceac8cafb63d8c5bb78b197972b443a9921",
+    "6bac9dd0bc3b1e8571fb11876e772c2108f7470f22046be7f1b867905a7f0a3e",
+    "53e7b818ec8683633899a2fce5a919fa18ec52fa2b18df6fdc893fe6b6bb34ba",
+    "68edf49dfdccb67a65a8303f110da523a387aa8a0d877e24f9e17287e0c97e69",
+    "bb06da7992ae0e4dd0b305f4f60ddaff236c96c23fdf7b8a605ae26da68087b2",
+  ],
+  "showcase-observatory": [
+    "0971c72d0c3377476d4c89d6d6cf3550fdd40aff2253c7e8036b3516e7cb1666",
+    "ca975e235d5df33f305e9c880cd3469c3d3350e8c73c2e5e9a26f868827da040",
+    "dfdf7b4c7acaba22fb3955ab98a7381e2b9a103ed267c9b7b6cf02efdfd171b3",
+  ],
+};
