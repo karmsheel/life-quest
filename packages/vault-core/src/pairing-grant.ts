@@ -415,6 +415,21 @@ export function connectedEventVisible(
 }
 
 /**
+ * KAR-70: a map task filed to an area is visible only from that area, inside
+ * the grant (the door has already narrowed the grant to live areas, so an area
+ * locked after pairing is out). A task with no area belongs to the board itself
+ * — the Schedule surface — and stays visible whenever Schedule is on, the same
+ * rule the palette and the period pack apply to an unscoped task.
+ */
+export function connectedTaskVisible(
+  task: Pick<Task, "links">,
+  grant: ConnectedGrant,
+): boolean {
+  const slug = task.links?.domainSlug;
+  return slug === undefined || slug === null || grant.domainSlugs.includes(slug);
+}
+
+/**
  * Fort-Knox AGENT-01: whether a dashboard (pin board) is inside the grant.
  *
  * A board is a domain: the domain's own board names its slug, and `null` is the
@@ -541,7 +556,9 @@ export function projectConnectedState(
   if (!grant.schedule) return { events };
   return {
     events,
-    tasks: state.tasks,
+    // A card filed to an area outside the grant stays with that area; an
+    // unscoped card is the board's own work and stays on the Schedule surface.
+    tasks: state.tasks.filter((task) => connectedTaskVisible(task, grant)),
     week: currentWeek(state),
   };
 }
@@ -574,6 +591,11 @@ export function projectConnectedProjectRead(
   }
   const out: Record<string, unknown> = { ...project };
   if (grant.schedule) {
+    // A collated card filed to another area is that area's record, not this
+    // project's: the same task fence `get_state` applies.
+    out.tasks = ((project.tasks ?? []) as Task[]).filter((task) =>
+      connectedTaskVisible(task, grant),
+    );
     out.signals = ((project.signals ?? []) as SignalRecord[]).filter((signal) =>
       connectedSignalVisible(signal, grant),
     );
@@ -626,7 +648,7 @@ function currentWeek(state: MapStoreState): ResolvedWeek | null {
 export function projectConnectedPack(pack: PeriodPack, grant: ConnectedGrant): PeriodPack {
   return {
     ...pack,
-    tasks: grant.schedule ? pack.tasks : [],
+    tasks: grant.schedule ? pack.tasks.filter((task) => connectedTaskVisible(task, grant)) : [],
     liveDays: grant.schedule ? pack.liveDays : [],
     dailyNotes: [],
     previousReview: null,

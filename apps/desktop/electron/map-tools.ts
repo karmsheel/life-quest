@@ -318,6 +318,74 @@ async function eventDomain(
   return undefined;
 }
 
+/**
+ * The area a task is filed to, or `undefined` when no task holds that id (the
+ * tool reports the miss itself). The task counterpart of `eventDomain`.
+ */
+async function taskDomain(
+  root: string,
+  rawId: unknown,
+): Promise<{ domainSlug: string | null } | undefined> {
+  if (typeof rawId !== "string" || !rawId) return undefined;
+  const snap = await openVault(root);
+  if (!snap.ok || !snap.value.map) return undefined;
+  const task = snap.value.map.tasks.find((t) => t.id === rawId);
+  if (!task) return undefined;
+  return { domainSlug: task.links?.domainSlug ?? null };
+}
+
+/** The `links` record a task write supplies, when it supplies one at all. */
+function taskLinksRecord(args: Record<string, unknown>): Record<string, unknown> | null {
+  const links = args.links;
+  return links !== null && typeof links === "object" && !Array.isArray(links)
+    ? (links as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * The area fence for a connected agent's task writes.
+ *
+ * A card filed to an area is that area's record: a Schedule+Write agent may
+ * only edit, move, delete or chat-link it when the area is inside its grant,
+ * and may not file a card into an area outside the grant — or strip a filed
+ * card's area, because `links` replaces the whole record and an unscoped card
+ * is visible to every Schedule agent. An unscoped card is the board's own work
+ * and stays writable. The same rule `update_event` applies to events.
+ */
+async function taskConnectedGate(
+  name: string,
+  { root, args, grant }: ConnectedGateContext,
+): Promise<unknown | null> {
+  if (name === "create_task") {
+    const rec = taskLinksRecord(args);
+    const slug = rec ? rec.domainSlug : undefined;
+    return typeof slug === "string" ? allowWriteDomains([slug], grant) : null;
+  }
+  const existing = await taskDomain(root, name === "link_task_chat" ? args.taskId : args.id);
+  if (existing === undefined) return null; // let the tool report the miss
+  if (existing.domainSlug !== null && !isGranted(existing.domainSlug, grant)) {
+    return grantRefusal("FORBIDDEN");
+  }
+  if (name === "update_task") {
+    const rec = taskLinksRecord(args);
+    if (rec) {
+      const slug = rec.domainSlug;
+      if (typeof slug === "string") return allowWriteDomains([slug], grant);
+      if (slug !== null && slug !== undefined) return null; // wrong type: shape check refuses
+      if (existing.domainSlug !== null) return grantRefusal("FORBIDDEN");
+    }
+  }
+  return null;
+}
+
+const TASK_AREA_TOOLS: ReadonlySet<string> = new Set([
+  "create_task",
+  "link_task_chat",
+  "update_task",
+  "move_task",
+  "delete_task",
+]);
+
 const DAY_TEMPLATE_TOOLS = new Set<string>([
   "create_day_type",
   "update_day_type",
@@ -630,6 +698,20 @@ function buildToolSpecs(): ToolSpec[] {
             if (name === "delete_event") return allowWriteDomains([existing.domainSlug], grant);
             return allowWriteDomains([existing.domainSlug, ...namedDomain(args)], grant);
           },
+          run: (ctx) => runMapMutation(ctx, name),
+          projectConnected: projectMapState,
+        }),
+      );
+      continue;
+    }
+
+    // Task writes: a card filed to an area is that area's record, so the
+    // connected gate judges the card's own area before the write runs.
+    if (TASK_AREA_TOOLS.has(name)) {
+      specs.push(
+        spec(name, {
+          access: "write",
+          connectedGate: (ctx) => taskConnectedGate(name, ctx),
           run: (ctx) => runMapMutation(ctx, name),
           projectConnected: projectMapState,
         }),
