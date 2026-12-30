@@ -110,7 +110,7 @@ const SAMPLE = `(() => {
     ? Array.from(menu.querySelectorAll(".layouts-menu__zoom-col")).map((col) => ({
         title: text(col.querySelector(".settings-menu__section-title")),
         box: box(col),
-        stepperBox: box(col.querySelector(".layouts-menu__zoom")),
+        plusBox: box(col.querySelectorAll(".layouts-menu__zoom-step")[1]),
         resetBox: box(col.querySelector(".layouts-menu__zoom-reset")),
       }))
     : [];
@@ -350,14 +350,16 @@ async function main() {
     );
     const zCols = menuOpen.menu.zoomCols;
     check(
-      "Page zoom and Chat zoom sit side by side with Reset underneath each",
+      "Page zoom and Chat zoom sit side by side with Reset inline next to each stepper",
       zCols.length === 2 &&
         zCols[0].title === "Page zoom" &&
         zCols[1].title === "Chat zoom" &&
         near(zCols[0].box.top, zCols[1].box.top, 2) &&
         zCols[0].box.right <= zCols[1].box.left &&
-        zCols[0].resetBox.top >= zCols[0].stepperBox.bottom &&
-        zCols[1].resetBox.top >= zCols[1].stepperBox.bottom,
+        near(zCols[0].resetBox.top, zCols[0].plusBox.top, 2) &&
+        zCols[0].resetBox.left >= zCols[0].plusBox.right &&
+        near(zCols[1].resetBox.top, zCols[1].plusBox.top, 2) &&
+        zCols[1].resetBox.left >= zCols[1].plusBox.right,
       JSON.stringify(zCols),
     );
     await capture("layouts.png");

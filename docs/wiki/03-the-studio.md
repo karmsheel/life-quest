@@ -190,7 +190,7 @@ The window title bar:
   bottom action bar right beside **Notebox**: hovering or clicking it opens the
   single-row four-arrangement picker (**Agent · Page**, **Max · Page**,
   **Page · Max** and **Page · Agent**) with side-by-side **Page zoom** and
-  **Chat zoom** steppers underneath (each with its own **Reset** below). The
+  **Chat zoom** steppers underneath (each with its own **Reset** beside it). The
   two **Max** presets widen the chat bar to the maximum readable text width
   before extra width would only add empty margin, leaving the main page all
   remaining space; every preset keeps the divider draggable and the side-switch

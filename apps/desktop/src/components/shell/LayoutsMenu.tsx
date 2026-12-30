@@ -368,8 +368,8 @@ export function LayoutsMenu({
           </div>
         </section>
         {/* Page zoom and Chat zoom sit side by side below the four layouts, each
-            with its Reset control tucked directly underneath its stepper. Both
-            stay open while adjusting so the operator can watch the panes scale. */}
+            with its Reset control inline next to its stepper. Both stay open
+            while adjusting so the operator can watch the panes scale. */}
         <div className="layouts-menu__zoom-row">
           <section className="settings-menu__section layouts-menu__zoom-col">
             <div className="settings-menu__section-title">
@@ -411,19 +411,19 @@ export function LayoutsMenu({
               >
                 <Plus size={13} aria-hidden />
               </button>
+              <button
+                type="button"
+                className="layouts-menu__zoom-reset"
+                data-testid="layouts-zoom-reset"
+                aria-label="Reset the page zoom to 100%"
+                title="Reset the page zoom to 100%"
+                disabled={pageZoomValue === DEFAULT_PAGE_ZOOM}
+                onClick={() => pageZoom?.reset()}
+              >
+                <RotateCcw size={12} aria-hidden />
+                <span>Reset</span>
+              </button>
             </div>
-            <button
-              type="button"
-              className="layouts-menu__zoom-reset"
-              data-testid="layouts-zoom-reset"
-              aria-label="Reset the page zoom to 100%"
-              title="Reset the page zoom to 100%"
-              disabled={pageZoomValue === DEFAULT_PAGE_ZOOM}
-              onClick={() => pageZoom?.reset()}
-            >
-              <RotateCcw size={12} aria-hidden />
-              <span>Reset</span>
-            </button>
           </section>
           <section className="settings-menu__section layouts-menu__zoom-col">
             <div className="settings-menu__section-title">
@@ -465,21 +465,21 @@ export function LayoutsMenu({
               >
                 <Plus size={13} aria-hidden />
               </button>
+              <button
+                type="button"
+                className="layouts-menu__zoom-reset"
+                data-testid="layouts-chat-zoom-reset"
+                aria-label="Reset the chat zoom to 100%"
+                title="Reset the chat zoom to 100%"
+                disabled={chatZoomValue === DEFAULT_CHAT_DISPLAY_SETTINGS.zoom}
+                onClick={() =>
+                  chatDisplay?.setZoom(DEFAULT_CHAT_DISPLAY_SETTINGS.zoom)
+                }
+              >
+                <RotateCcw size={12} aria-hidden />
+                <span>Reset</span>
+              </button>
             </div>
-            <button
-              type="button"
-              className="layouts-menu__zoom-reset"
-              data-testid="layouts-chat-zoom-reset"
-              aria-label="Reset the chat zoom to 100%"
-              title="Reset the chat zoom to 100%"
-              disabled={chatZoomValue === DEFAULT_CHAT_DISPLAY_SETTINGS.zoom}
-              onClick={() =>
-                chatDisplay?.setZoom(DEFAULT_CHAT_DISPLAY_SETTINGS.zoom)
-              }
-            >
-              <RotateCcw size={12} aria-hidden />
-              <span>Reset</span>
-            </button>
           </section>
         </div>
       </div>
