@@ -245,7 +245,16 @@ With **Schedule** on, additionally: `get_week`.
 With **Schedule** and **Write** on, the live week and the task board:
 `set_week_day_type`, `set_week_day_items`, `set_week_weekly_items`,
 `place_grid_block`, `clear_grid_block`, `reset_week`, `create_task`,
-`update_task`, `move_task`, `delete_task`.
+`update_task`, `move_task`, `delete_task`, `link_task_chat`.
+
+A task filed to an area (its area chip, `links.domainSlug`) follows that area:
+a Schedule agent reads and writes only cards inside its assigned areas, plus
+cards with no area, which belong to the board itself. A card filed to an area
+outside the grant — or to one locked or archived after pairing — is left out of
+`get_state`, `get_project` and `get_period_pack`, and `create_task`,
+`update_task`, `move_task`, `delete_task` and `link_task_chat` refuse it
+(`FORBIDDEN`). Filing a card into an ungranted area, or clearing a filed card's
+area, is refused the same way.
 
 With **Schedule** and **Write** on, the day templates — these file a Decision
 rather than landing on their own: `create_day_type`, `update_day_type`,

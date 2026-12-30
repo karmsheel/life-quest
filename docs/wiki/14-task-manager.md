@@ -182,8 +182,9 @@ so a drop above a card is a real write and a no-op drop is not a write at all.
 
 A task is `{ id, title, notes, column, links }`, plus a stored `origin`. The links are
 optional and single-valued: `goalId`, `projectId`, `date`, a `weekItem` of year + Monday +
-item id, and `signalId` (the Notebox capture a task was made from). Tasks have no area
-field, so the board itself is vault-global; the lens names the page title and filters the
+item id, and `signalId` (the Notebox capture a task was made from). A task's optional
+`domainSlug` is the **area** chip on the card: a card with no area belongs to the board
+itself, so the board is vault-global, and the lens names the page title and filters the
 recent-activity strip, not the columns.
 
 `origin` is written once, when the task is created, from the actor that created it. A card
