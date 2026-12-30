@@ -87,9 +87,11 @@ distinct corner of the contract without overlapping:
   narrow rail, floating-left icon wings, `side-rail` agent picker, `focused-ribbon` review layout,
   translucent panels over an orbit sky, haloed canvas, raised cards, and compact telemetry in the
   top-left of the title bar (time, decisions, and week meter).
-- **How they arrive** — seeding records every offered preset name in `theme-state.json`
-  (`seededShowcase`), writes only names it has not offered before, and never overwrites an
-  existing file. Removing a bundled preset is final: a recorded name is never re-added.
+- **How they arrive** — seeding records every offered preset name and the content hash of the
+  bytes it wrote in `theme-state.json` (`seededShowcase`, `seededShowcaseHashes`). When a newer
+  release changes a bundled preset, a file that is still exactly what LifeQuest seeded is
+  refreshed automatically; a file you have edited keeps your edit, and a preset you removed is
+  never re-added.
 
 ## Per-area themes
 

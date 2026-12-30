@@ -12,6 +12,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,10 @@ import {
 import { endpointMoved, endpointRefusal } from "../shared/pi-endpoint.ts";
 import { getFileUnsolicited, setFileUnsolicited } from "./companion-filing.js";
 import { parseThemeFile } from "../shared/theme-file.ts";
-import { SHOWCASE_THEMES } from "../shared/showcase-themes.ts";
+import {
+  LEGACY_SHOWCASE_HASHES,
+  SHOWCASE_THEMES,
+} from "../shared/showcase-themes.ts";
 import {
   importThemeFile,
   isThemeVersionId,
@@ -2635,6 +2639,12 @@ type ThemeLiveState = {
 type ThemeStateFile = {
   keptFile: string | null;
   seededShowcase: string[];
+  /**
+   * Theme name -> SHA-256 of the bundled bytes LifeQuest last seeded or
+   * upgraded for it. Comparing the file on disk with this tells an untouched
+   * bundled preset (safe to refresh on upgrade) from the operator's own edit.
+   */
+  seededShowcaseHashes: Record<string, string>;
   /** Per-vault, per-area theme file assignments: vaultId -> { areaSlug -> file } */
   areaThemes: Record<string, Record<string, string>>;
   /** Last live studio snapshot mirrored from the renderer for companion tools. */
@@ -2743,6 +2753,27 @@ const seededShowcaseNames = (value: unknown): string[] => {
   return [...new Set(names)];
 };
 
+/**
+ * The recorded bundled-content hashes, filtered to entries that could be ours:
+ * a theme name that passes the theme-file rule and a 64-char lowercase hex
+ * digest. Anything else in a hand-edited file is dropped, so a corrupt state
+ * file can never make the seeder treat an operator's file as bundled.
+ */
+const sanitizeSeededShowcaseHashes = (value: unknown): Record<string, string> => {
+  if (!isPlainObject(value)) return {};
+  const result: Record<string, string> = {};
+  for (const [name, hash] of Object.entries(value)) {
+    if (
+      THEME_FILE.test(`${name}.json`) &&
+      typeof hash === "string" &&
+      /^[0-9a-f]{64}$/.test(hash)
+    ) {
+      result[name] = hash;
+    }
+  }
+  return result;
+};
+
 const readThemeStateFile = async (): Promise<ThemeStateFile> => {
   try {
     const raw = JSON.parse(await fs.promises.readFile(themeStateFile(), "utf8"));
@@ -2754,16 +2785,18 @@ const readThemeStateFile = async (): Promise<ThemeStateFile> => {
       : raw?.showcaseSeeded === true
         ? [...LEGACY_SHOWCASE_NAMES]
         : [];
+    const seededShowcaseHashes = sanitizeSeededShowcaseHashes(raw?.seededShowcaseHashes);
     const areaThemes = sanitizeAreaThemes(raw?.areaThemes);
     const live = sanitizeThemeLiveState(raw?.live);
     return {
       keptFile: kept && THEME_FILE.test(kept) ? kept : null,
       seededShowcase,
+      seededShowcaseHashes,
       areaThemes,
       ...(live ? { live } : {}),
     };
   } catch {
-    return { keptFile: null, seededShowcase: [], areaThemes: {} };
+    return { keptFile: null, seededShowcase: [], seededShowcaseHashes: {}, areaThemes: {} };
   }
 };
 const readThemeState = async (): Promise<{
@@ -2781,6 +2814,9 @@ const writeThemeStateFile = async (state: ThemeStateFile): Promise<void> => {
     // small as the old `{ keptFile }` one.
     ...(state.seededShowcase.length > 0
       ? { seededShowcase: state.seededShowcase }
+      : {}),
+    ...(Object.keys(state.seededShowcaseHashes).length > 0
+      ? { seededShowcaseHashes: state.seededShowcaseHashes }
       : {}),
     ...(Object.keys(state.areaThemes).length > 0
       ? { areaThemes: state.areaThemes }
@@ -2829,44 +2865,122 @@ const writeThemeLiveState = async (live: ThemeLiveState): Promise<void> =>
     await writeThemeStateFile({ ...previous, live });
   });
 
+/** A bundled theme's exact on-disk bytes, the one spelling its hash is taken over. */
+const serializeShowcaseTheme = (theme: (typeof SHOWCASE_THEMES)[number]): string =>
+  `${JSON.stringify(theme, null, 2)}\n`;
+
+/** SHA-256 hex over a theme file's text, with Windows line endings normalised. */
+const hashShowcaseContent = (content: string): string =>
+  crypto.createHash("sha256").update(content.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+
 /**
- * Copy the bundled gallery into the profile's themes directory, one name at a
- * time, so the operator can try the whole surface without an agent.
+ * Seed the bundled gallery into the profile's themes directory and refresh an
+ * untouched preset when a newer release changes it.
  *
- * A name is written only when the state does not record it, and `wx` means an
- * existing file is never overwritten: if the operator has already authored or
- * edited a file of that name, it is theirs and stays. The name is recorded even
- * when the file already existed — the gallery copy was not handed over, and
- * because a recorded name is NEVER re-added, a later Remove stays final.
+ * A name the state does not record yet is written with `wx`, so an existing
+ * file is never overwritten: the operator's own file of that name is theirs and
+ * stays. The name is recorded either way, and because a recorded name is NEVER
+ * re-added, a later Remove stays final: a missing file for a seeded name is an
+ * operator removal and is left missing.
  *
- * The list is persisted once, at the end: a boot that seeds three new examples
- * costs one state write, and a failure half-way leaves the list unwritten so
- * the next launch retries the whole batch (EEXIST is fine for the files that
- * did land). A failure here is not fatal — a missing gallery is a lost example,
- * not the studio — but it is said out loud in the main log.
+ * A name already recorded is compared by content hash: `seededShowcaseHashes`
+ * remembers the bytes LifeQuest last wrote, and a file whose disk hash matches
+ * that (or a pre-hash legacy revision in `LEGACY_SHOWCASE_HASHES`) was never
+ * edited, so it is atomically replaced with the current bundled bytes. Any
+ * other content is the operator's edit and is left alone. A file whose hash
+ * already equals the bundled bytes is only recorded, never rewritten, so its
+ * mtime stays put and no watcher fires.
+ *
+ * The state is persisted once, at the end, and only when something changed: a
+ * steady-state boot that finds everything current reads nothing from disk and
+ * writes nothing. A failure here is not fatal — a missing gallery is a lost
+ * example, not the studio — but it is said out loud in the main log.
  */
 const seedShowcaseThemes = async (): Promise<void> => {
   const dir = path.join(app.getPath("userData"), "themes");
-  const state = await readThemeStateFile();
-  const seeded = [...state.seededShowcase];
-  const pending = SHOWCASE_THEMES.filter((theme) => !seeded.includes(theme.name));
-  if (pending.length === 0) return;
   try {
-    await fs.promises.mkdir(dir, { recursive: true });
-    for (const theme of pending) {
-      const file = `${theme.name}.json`;
-      try {
-        await fs.promises.writeFile(
-          path.join(dir, file),
-          `${JSON.stringify(theme, null, 2)}\n`,
-          { flag: "wx" },
-        );
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    await withThemeStateLock(async () => {
+      const state = await readThemeStateFile();
+      const seeded = [...state.seededShowcase];
+      const hashes: Record<string, string> = { ...state.seededShowcaseHashes };
+      let dirty = false;
+      let dirReady = false;
+      for (const theme of SHOWCASE_THEMES) {
+        const nextContent = serializeShowcaseTheme(theme);
+        const nextHash = hashShowcaseContent(nextContent);
+        const filePath = path.join(dir, `${theme.name}.json`);
+        if (!seeded.includes(theme.name)) {
+          if (!dirReady) {
+            await fs.promises.mkdir(dir, { recursive: true });
+            dirReady = true;
+          }
+          try {
+            await fs.promises.writeFile(filePath, nextContent, { flag: "wx" });
+            seeded.push(theme.name);
+            hashes[theme.name] = nextHash;
+            dirty = true;
+            continue;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          }
+          // The file predates seeding. Record the name — it is never re-added —
+          // and claim it only when its bytes are already the bundled ones.
+          seeded.push(theme.name);
+          dirty = true;
+          try {
+            const existing = await fs.promises.readFile(filePath, "utf8");
+            if (hashShowcaseContent(existing) === nextHash) {
+              hashes[theme.name] = nextHash;
+            }
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+          continue;
+        }
+        const recordedHash = hashes[theme.name];
+        if (recordedHash === nextHash) continue;
+        let diskContent: string;
+        try {
+          diskContent = await fs.promises.readFile(filePath, "utf8");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          // The operator removed this preset. A recorded name is never re-added.
+          if (recordedHash !== undefined) {
+            delete hashes[theme.name];
+            dirty = true;
+          }
+          continue;
+        }
+        const diskHash = hashShowcaseContent(diskContent);
+        if (diskHash === nextHash) {
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          continue;
+        }
+        const untouched =
+          recordedHash !== undefined
+            ? diskHash === recordedHash
+            : (LEGACY_SHOWCASE_HASHES[theme.name]?.includes(diskHash) ?? false);
+        if (untouched) {
+          await atomicWriteFile(filePath, nextContent);
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          continue;
+        }
+        // The operator customized this file; leave it exactly as it is.
+        if (recordedHash !== undefined) {
+          delete hashes[theme.name];
+          dirty = true;
+        }
       }
-      seeded.push(theme.name);
-    }
-    await writeThemeStateFile({ ...state, seededShowcase: seeded });
+      if (dirty) {
+        await writeThemeStateFile({
+          ...state,
+          seededShowcase: seeded,
+          seededShowcaseHashes: hashes,
+        });
+      }
+    });
   } catch (error) {
     console.error("showcase seed failed:", error);
   }
@@ -3212,12 +3326,14 @@ app.whenReady().then(() => {
     await Promise.all([
       harness.loadHarnessSelection(),
       phone.initPhoneMachineState(),
+      // Run alongside the other boot reads so any fresh seed or untouched
+      // showcase upgrade finishes before the window reads `themes/` or starts
+      // watching it (steady-state boots read only `theme-state.json`).
+      seedShowcaseThemes(),
     ]);
     // Speculatively pre-open the last vault in parallel with window creation so
     // the renderer's initial vaultGetSnapshot() has data on first mount.
     void vault.preopenLastVault();
-    // Seed showcase themes in the background; never block first paint on it.
-    void seedShowcaseThemes();
     return createWindow();
   })();
   void windowReady;
