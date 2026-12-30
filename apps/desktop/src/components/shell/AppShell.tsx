@@ -119,7 +119,7 @@ export function AppShell() {
               stylesheet, the rigs, the picker's own card — reads that one fact
               instead of reconstructing it from flags.
             */
-            data-layout={chatLayout}
+            data-layout={chatLayout ?? "focus"}
             className={[
               "shell",
               chatOpen ? "shell--chat-open" : "shell--chat-collapsed",
@@ -133,14 +133,11 @@ export function AppShell() {
               // window's chrome and holds the chats list — so the tray keeps its
               // leading track and the dock starts where the page used to.
               chatFocus ? "shell--chat-focus" : "",
-              // The even split: the page and the dock take a half each of the
-              // frame beside the rail, and `shell--chat-left` above says which
-              // of the two leads. It is a fixed preset, not a width, so the
-              // seam's handle is withdrawn while it is on (see below). Full
-              // screen holds the split underneath in the provider, but only the
-              // arrangement on screen is announced: the mode's own rules win,
-              // and leaving it puts the split back.
-              chatSplit && !chatFocus ? "shell--layout-split" : "",
+              // Max-readable agent layout: widens the chat column to the exact
+              // width where the readable text measure caps out (clamped so the
+              // page keeps its 400px floor), leaving the rest of the window to
+              // the main page.
+              chatSplit && !chatFocus ? "shell--layout-max" : "",
             ]
               .filter(Boolean)
               .join(" ")}

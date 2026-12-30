@@ -60,10 +60,13 @@ type Drag = {
   originX: number;
   /** The column the dock had when the gesture began. */
   base: number;
+  /** Upper bound for this drag (at least `base` so starting from a max-agent
+   *  layout never jumps inward on pointerdown). */
+  max: number;
   /** What the gesture would leave it at: whole, and inside the frame's range. */
   width: number;
-  /** Whether the layout was in a split preset when the drag began, so Escape
-   *  can put the split back if the operator cancels mid-drag. */
+  /** Whether the layout was in a max-agent preset when the drag began, so
+   *  Escape can put it back if the operator cancels mid-drag. */
   startedSplit: boolean;
 };
 
@@ -160,7 +163,13 @@ export function useChatColumn(
   }, [measureFrame, navCollapsed, shellRef]);
 
   const range = useMemo(() => chatColumnRange(frame), [frame]);
-  const width = preferred === null ? null : clampChatColumn(preferred, range);
+  const width =
+    preferred === null
+      ? null
+      : clampChatColumn(preferred, {
+          min: range.min,
+          max: Math.max(range.max, preferred),
+        });
 
   /**
    * The dock's column as it is actually drawn.
@@ -265,14 +274,18 @@ export function useChatColumn(
       // page or the dock standing behind the seam.
       event.preventDefault();
       const drawn = measureTrack();
+      const dragMax = splitRef.current
+        ? Math.max(rangeRef.current.max, drawn)
+        : rangeRef.current.max;
       const base = clampChatColumn(
         drawn > 0 ? drawn : (renderedRef.current ?? rangeRef.current.min),
-        rangeRef.current,
+        { min: rangeRef.current.min, max: dragMax },
       );
       dragRef.current = {
         pointerId: event.pointerId,
         originX: event.clientX,
         base,
+        max: dragMax,
         width: base,
         startedSplit: splitRef.current,
       };
@@ -299,7 +312,7 @@ export function useChatColumn(
     const widthAt = (event: PointerEvent, drag: Drag) =>
       clampChatColumn(
         drag.base + outwardRef.current * (event.clientX - drag.originX),
-        rangeRef.current,
+        { min: rangeRef.current.min, max: Math.max(rangeRef.current.max, drag.max) },
       );
     const onMove = (event: PointerEvent) => {
       const drag = dragRef.current;
@@ -386,12 +399,13 @@ export function useChatColumn(
   useEffect(() => () => cancel(), [cancel]);
 
   const shellStyle = useMemo((): CSSProperties => {
+    const effectiveMax = width !== null ? Math.max(range.max, width) : range.max;
     const style: Record<string, string> = {
       // The frame's answer to the request, and the bounds the stylesheet clamps
       // the token's own width against — so the dock respects the page's floor
       // even before anybody has dragged it.
       "--chat-min": `${range.min}px`,
-      "--chat-max": `${range.max}px`,
+      "--chat-max": `${effectiveMax}px`,
     };
     if (width !== null) style["--chatbar-width"] = `${width}px`;
     return style as CSSProperties;

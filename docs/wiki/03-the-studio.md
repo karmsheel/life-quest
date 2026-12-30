@@ -188,11 +188,14 @@ The window title bar:
   popover and no expanded state — one press opens the whole sheet over the page
   you were on. The **layouts** control (*Layouts*) lives in the chat dock's
   bottom action bar right beside **Notebox**: hovering or clicking it opens the
-  four-arrangement picker (**Studio**, **Page · Agent**, **Agent · Page** and
-  **Full agent**) with independent **Page zoom** and **Chat zoom** steppers
-  underneath. The dock's layouts picker and **Full screen chat** control are one
-  state, not two: either door moves the picker's tick and the other control's
-  pressed state, and **Mod+Shift+F** toggles it from anywhere.
+  single-row four-arrangement picker (**Agent · Page**, **Max · Page**,
+  **Page · Max** and **Page · Agent**) with side-by-side **Page zoom** and
+  **Chat zoom** steppers underneath (each with its own **Reset** below). The
+  two **Max** presets widen the chat bar to the maximum readable text width
+  before extra width would only add empty margin, leaving the main page all
+  remaining space; every preset keeps the divider draggable and the side-switch
+  free. Full-screen chat still has its own button beside **Layouts** and
+  **Mod+Shift+F**.
 - When the platform overlay is unavailable, the same strip carries **Minimize**,
   **Maximize** / **Restore** and **Close** instead of drawing over the native
   frame.
