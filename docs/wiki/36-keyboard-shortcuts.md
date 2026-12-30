@@ -237,8 +237,9 @@ steps — prose reflows at any size, a board does not, so the page stops sooner
 than the text — and it is window storage under `lifequest-page-zoom`. It sizes
 the page inside the sheet and nothing else: the rail, the strip and the dock keep
 their own sizes. The control is not in the keyboard table and is not a page's
-menu: it is the **Page zoom** stepper in the title bar's layouts picker (`−`,
-the percentage, `+`, **Reset**), which stays open while the page moves under it.
+menu: it is the **Page zoom** stepper in the chat dock's layouts picker (`−`,
+the percentage, `+`, **Reset**), right above the matching **Chat zoom** stepper,
+both staying open while the surface moves behind them.
 The same value is what the gestures above write, so the stepper and
 **Ctrl**-wheel can never disagree.
 

@@ -377,11 +377,10 @@ describe("chat dock side switch", () => {
     const rightTrailing = (right.trailing?.controls ?? []).map((row) => row.className);
     assert.deepEqual(
       rightTrailing.length,
-      3,
+      2,
       `the titlebar's trailing cluster kept a moved control: ${JSON.stringify(rightTrailing)}`,
     );
     for (const [index, needle] of [
-      "layouts-menu__trigger",
       "theme-mode-toggle",
       "settings-menu",
     ].entries()) {

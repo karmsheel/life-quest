@@ -96,25 +96,23 @@ export const MAX_CONTEXT_CARDS = 3;
 export type ChatDockSide = "left" | "right";
 
 /**
- * The arrangements the layouts picker offers.
+ * The four side-by-side workspace arrangements the layouts picker offers,
+ * ordered left-to-right from leading-agent to trailing-agent:
  *
- * These are not themes and not routes: they are four ways of dividing the same
- * window, chosen from one control in the title bar. The three beyond the shipped
- * arrangement are the ones an operator reaches for when a page needs the whole
- * desk, when the conversation does, or when both deserve half of it:
+ *  - `agent-page` — agent on the left at default width, page on the right.
+ *  - `max-agent-page` — max-readable-width agent on the left, page takes the rest.
+ *  - `page-max-agent` — page on the left, max-readable-width agent on the right.
+ *  - `page-agent` — the shipped default: page on the left, agent on the right.
  *
- *  - `studio` — the shipped studio: rail, page, dock at the dock's own width.
- *  - `page-agent` — an even split, the page leading and the agent trailing.
- *  - `agent-page` — the same split with the panes swapped.
- *  - `agent` — full-screen chat: the page leaves and the agent takes the
- *    workspace beside the rail. It is the *same* state as the dock's own
- *    full-screen control, not a second copy of it.
- *
- * The id is derived rather than stored: `focus`, `split` and `side` already say
- * exactly which of the four is on screen, and a fourth stored answer would be
- * one more thing that can disagree with the doors the operator actually pressed.
+ * Full-screen chat (`focus`) is an overlay mode with its own dock button and
+ * `Mod+Shift+F`; while active, `layout` is `null` and picking any card exits
+ * full-screen into that arrangement.
  */
-export type LayoutId = "studio" | "page-agent" | "agent-page" | "agent";
+export type LayoutId =
+  | "agent-page"
+  | "max-agent-page"
+  | "page-max-agent"
+  | "page-agent";
 
 /**
  * What the dock is showing: the open thread, the Life-Chain the dock can carry,
@@ -292,9 +290,12 @@ type ChatDockContextValue = {
    * is. Session state like `side` and `width`, for the same reason.
    */
   split: boolean;
-  /** Which of the picker's four arrangements is on screen, derived from the
-   *  flags above and never stored beside them. */
-  layout: LayoutId;
+  /** Toggle split mode directly (used when dragging the divider out of a split
+   *  preset, or restoring it if that drag is cancelled). */
+  setSplit: (split: boolean) => void;
+  /** Which of the picker's four side-by-side arrangements is on screen, or null
+   *  while full-screen chat (`focus`) is active. */
+  layout: LayoutId | null;
   /**
    * Wear one of the picker's four arrangements. This is the only entry point
    * that writes `split`, and it takes every card through the same door: a pick
@@ -313,7 +314,11 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
   const [present, setPresent] = useState(false);
   const [side, setSide] = useState<ChatDockSide>("right");
   const [surface, setSurface] = useState<ChatSurface>("thread");
-  const [width, setWidth] = useState<number | null>(null);
+  const [width, setWidthState] = useState<number | null>(null);
+  const setWidth = useCallback((px: number) => {
+    setWidthState(px);
+    setSplitState(false);
+  }, []);
   const [requestedSessionId, setRequestedSessionId] = useState<string | null>(
     null,
   );
@@ -534,27 +539,37 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
    */
   const setLayout = useCallback((next: LayoutId) => {
     setOpenState(true);
-    if (next === "agent") {
-      setFocusState(true);
-      return;
-    }
     setFocusState(false);
-    if (next === "studio") {
+    operatorChoseSide.current = true;
+    setWidthState(null);
+    if (next === "agent-page") {
+      setSide("left");
       setSplitState(false);
       return;
     }
-    operatorChoseSide.current = true;
-    setSide(next === "agent-page" ? "left" : "right");
-    setSplitState(true);
+    if (next === "max-agent-page") {
+      setSide("left");
+      setSplitState(true);
+      return;
+    }
+    if (next === "page-max-agent") {
+      setSide("right");
+      setSplitState(true);
+      return;
+    }
+    setSide("right");
+    setSplitState(false);
   }, []);
 
-  const layout: LayoutId = focus
-    ? "agent"
+  const layout: LayoutId | null = focus
+    ? null
     : split
       ? side === "left"
+        ? "max-agent-page"
+        : "page-max-agent"
+      : side === "left"
         ? "agent-page"
-        : "page-agent"
-      : "studio";
+        : "page-agent";
 
   const pageLabel = useMemo(() => pageLabelFor(pathname), [pathname]);
 
@@ -591,6 +606,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
       setFocus,
       toggleFocus,
       split,
+      setSplit: setSplitState,
       layout,
       setLayout,
     }),
@@ -602,6 +618,7 @@ export function ChatDockProvider({ children }: { children: ReactNode }) {
       swapSide,
       setThemeSide,
       width,
+      setWidth,
       requestedSessionId,
       requestedKickoff,
       requestedDraft,

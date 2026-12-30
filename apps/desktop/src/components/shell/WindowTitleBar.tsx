@@ -11,7 +11,6 @@ import {
 } from "@/lib/themes/theme-file";
 import { CompositionSlot } from "@/components/composition/CompositionSlot";
 import { DomainSwitcher } from "./DomainSwitcher";
-import { LayoutsMenu } from "./LayoutsMenu";
 import { ThemeQuickMenu } from "./ThemeQuickMenu";
 import { windowTitleLabel } from "./window-title";
 
@@ -115,24 +114,14 @@ export function WindowTitleBar() {
             <>
               {/*
                 The day/night control, and the settings it belongs with. The
-                keyboard-shortcuts reference moved into the dock's own bottom
-                bar, where the surfaces it switches between live: the strip no
-                longer carries a second way to change what the dock shows.
-
-                The layouts picker leads the cluster: the window's own shape
-                first, then how it looks (the palette), then where its settings
-                live (the gear). It changes the window's arrangement — the
-                studio, the even split either way round, or the agent alone.
-                Full-screen chat still has its own door in the dock's top row
-                and its Mod+Shift+F shortcut; the picker's "Full agent" card
-                writes that same state rather than opening a second mode, so the
-                two cannot disagree.
+                keyboard-shortcuts reference and the layouts picker both live in
+                the dock's bottom action bar alongside the surfaces and panes
+                they control.
 
                 The gear is a plain link to the settings sheet now: the palette
                 and theme quick menu that once opened under it hangs off the
                 day/night control instead, so the strip offers one way into each.
               */}
-              <LayoutsMenu className="window-titlebar__btn" />
               <ThemeQuickMenu className="window-titlebar__btn" />
               <SettingsMenu className="window-titlebar__settings" />
             </>

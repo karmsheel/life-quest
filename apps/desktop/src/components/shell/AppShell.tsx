@@ -119,7 +119,7 @@ export function AppShell() {
               stylesheet, the rigs, the picker's own card — reads that one fact
               instead of reconstructing it from flags.
             */
-            data-layout={chatLayout}
+            data-layout={chatLayout ?? "focus"}
             className={[
               "shell",
               chatOpen ? "shell--chat-open" : "shell--chat-collapsed",
@@ -133,14 +133,11 @@ export function AppShell() {
               // window's chrome and holds the chats list — so the tray keeps its
               // leading track and the dock starts where the page used to.
               chatFocus ? "shell--chat-focus" : "",
-              // The even split: the page and the dock take a half each of the
-              // frame beside the rail, and `shell--chat-left` above says which
-              // of the two leads. It is a fixed preset, not a width, so the
-              // seam's handle is withdrawn while it is on (see below). Full
-              // screen holds the split underneath in the provider, but only the
-              // arrangement on screen is announced: the mode's own rules win,
-              // and leaving it puts the split back.
-              chatSplit && !chatFocus ? "shell--layout-split" : "",
+              // Max-readable agent layout: widens the chat column to the exact
+              // width where the readable text measure caps out (clamped so the
+              // page keeps its 400px floor), leaving the rest of the window to
+              // the main page.
+              chatSplit && !chatFocus ? "shell--layout-max" : "",
             ]
               .filter(Boolean)
               .join(" ")}
@@ -230,14 +227,12 @@ export function AppShell() {
               })()}
             </div>
             <ChatPanel open={chatOpen} onOpenChange={setChatOpen} />
-            {/* The handle on the seam, drawn only while there is a column to drag:
-                a collapsed dock is one floating mark, not a pane, a full-screen
-                dock has no page on its leading side to share a seam with, and an
-                even split is a preset rather than a width — its halves are the
-                frame's, so there is no number for the handle to move. The
-                layouts picker is that arrangement's only door, and the studio
-                card brings the handle back. */}
-            {chatOpen && !chatFocus && !chatSplit ? (
+            {/* The handle on the seam, drawn whenever both panes are on screen:
+                a collapsed dock is one floating mark, and a full-screen dock
+                has no page beside it. Even splits keep the handle too so a
+                layout preset is a quick select rather than a lock — dragging
+                the seam takes over smoothly from the split's current width. */}
+            {chatOpen && !chatFocus ? (
               <ChatDivider side={chatSide} props={chatColumn.dividerProps} />
             ) : null}
             {/* What the gesture says out loud. A drag has no button to come back

@@ -352,6 +352,7 @@ describe("keyboard shortcuts settings and runner", () => {
       [
         "New chat",
         "Notebox",
+        "Layouts",
         "Full screen chat",
         "Keyboard shortcuts",
         "Chat display settings",
@@ -366,11 +367,9 @@ describe("keyboard shortcuts settings and runner", () => {
       "the bar's shortcuts action reports pressed on a thread",
     );
     const trailingClasses = dockThread.titlebar.trailing.map((child) => child.className);
-    // The strip's trailing cluster is the layouts control, the day/night control
-    // and the gear; the full-screen door rides the dock's bottom action bar, not
-    // this band.
+    // The strip's trailing cluster is the day/night control and the gear;
+    // the layouts picker and full-screen door ride the dock's bottom action bar.
     const expectedTrailing = [
-      "layouts-menu__trigger",
       "theme-mode-toggle",
       "settings-menu",
     ];

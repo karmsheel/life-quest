@@ -8,7 +8,13 @@ import {
 import { createPortal } from "react-dom";
 import { LayoutTemplate, Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
 import { useChatDock, type LayoutId } from "@/state/ChatDockProvider";
+import { useOptionalChatDisplay } from "@/state/ChatDisplayProvider";
 import { useOptionalPageZoom } from "@/state/PageZoomProvider";
+import {
+  CHAT_ZOOM_MAX,
+  CHAT_ZOOM_MIN,
+  DEFAULT_CHAT_DISPLAY_SETTINGS,
+} from "@/lib/chat-display";
 import {
   DEFAULT_PAGE_ZOOM,
   PAGE_ZOOM_MAX,
@@ -64,24 +70,24 @@ type LayoutOption = {
 
 const LAYOUT_OPTIONS: readonly LayoutOption[] = [
   {
-    id: "studio",
-    label: "Studio",
-    hint: "The studio: rail, page and agent at the dock's own width",
+    id: "agent-page",
+    label: "Agent · Page",
+    hint: "Agent on the left at default width, page on the right",
+  },
+  {
+    id: "max-agent-page",
+    label: "Max · Page",
+    hint: "Max-width agent on the left, page takes the rest of the space",
+  },
+  {
+    id: "page-max-agent",
+    label: "Page · Max",
+    hint: "Page on the left, max-width agent on the right",
   },
   {
     id: "page-agent",
     label: "Page · Agent",
-    hint: "Even split: the page on the left, the agent on the right",
-  },
-  {
-    id: "agent-page",
-    label: "Agent · Page",
-    hint: "Even split: the agent on the left, the page on the right",
-  },
-  {
-    id: "agent",
-    label: "Full agent",
-    hint: "Full-screen chat: the agent takes the workspace beside the rail",
+    hint: "Page on the left, agent on the right at default width",
   },
 ];
 
@@ -100,6 +106,7 @@ const CLOSE_DELAY_MS = 220;
  * (the agent wears the accent tint, so the eye finds it in every card).
  */
 function LayoutThumbnail({ id }: { id: LayoutId }) {
+  const agentLeads = id === "agent-page" || id === "max-agent-page";
   return (
     <span
       className={`layout-thumb layout-thumb--${id}`}
@@ -110,7 +117,7 @@ function LayoutThumbnail({ id }: { id: LayoutId }) {
         className="layout-thumb__pane layout-thumb__pane--rail"
         data-pane="rail"
       />
-      {id === "agent-page" ? (
+      {agentLeads ? (
         <>
           <span
             className="layout-thumb__pane layout-thumb__pane--agent"
@@ -121,11 +128,6 @@ function LayoutThumbnail({ id }: { id: LayoutId }) {
             data-pane="page"
           />
         </>
-      ) : id === "agent" ? (
-        <span
-          className="layout-thumb__pane layout-thumb__pane--agent"
-          data-pane="agent"
-        />
       ) : (
         <>
           <span
@@ -162,19 +164,33 @@ function LayoutThumbnail({ id }: { id: LayoutId }) {
  * close delay so the pointer can cross the gap between the control and the
  * picker without it vanishing underneath.
  */
-export function LayoutsMenu({ className }: { className?: string }) {
+export function LayoutsMenu({
+  className,
+  iconSize = 18,
+  placement = "top-center",
+}: {
+  className?: string;
+  iconSize?: number;
+  placement?: "bottom-end" | "top-center";
+}) {
   const { layout, setLayout } = useChatDock();
   /*
-   * The page's size, beside the window's shape. Both are facts about the frame
-   * the operator is reading (how the panes sit, how large the page is drawn), so
-   * they share one popover instead of a second door in the strip. The reading is
-   * optional because a rig can mount this strip without the app's provider
-   * stack: there the stepper draws the shipped 100% and changes nothing.
+   * The page's size and the chat bar's size, beside the window's shape. Both
+   * are facts about the frame the operator is reading, so they share one
+   * popover instead of a second door. Both readings are optional because a rig
+   * can mount the shell without the full provider stack: there the steppers
+   * draw the shipped 100% and change nothing.
    */
   const pageZoom = useOptionalPageZoom();
   const pageZoomValue = pageZoom?.zoom ?? DEFAULT_PAGE_ZOOM;
   const canZoomIn = pageZoomValue < PAGE_ZOOM_MAX;
   const canZoomOut = pageZoomValue > PAGE_ZOOM_MIN;
+
+  const chatDisplay = useOptionalChatDisplay();
+  const chatZoomValue = chatDisplay?.zoom ?? DEFAULT_CHAT_DISPLAY_SETTINGS.zoom;
+  const canChatZoomIn = chatZoomValue < CHAT_ZOOM_MAX;
+  const canChatZoomOut = chatZoomValue > CHAT_ZOOM_MIN;
+
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -183,8 +199,8 @@ export function LayoutsMenu({ className }: { className?: string }) {
   const closeTimer = useRef<number | null>(null);
   const { menuStyle, updateMenuPosition } = useMenuPosition(
     triggerRef,
-    "bottom-end",
-    { width: 18.5 * 16 },
+    placement,
+    { width: 28.5 * 16 },
   );
 
   const clearTimers = useCallback(() => {
@@ -351,65 +367,121 @@ export function LayoutsMenu({ className }: { className?: string }) {
             ))}
           </div>
         </section>
-        {/* The page's size. A stepper rather than a card: it is one number with
-            two directions and a way back, and the menu has to stay open while it
-            moves or the operator cannot watch the page under it change. The
-            ends of the range are disabled rather than looping, and the readout is
-            a polite live region so a keyboard user hears each notch. */}
-        <section className="settings-menu__section layouts-menu__zoom-section">
-          <div className="settings-menu__section-title">
-            <ZoomIn size={14} aria-hidden />
-            <span>Page zoom</span>
-          </div>
-          <div
-            className="layouts-menu__zoom"
-            role="group"
-            aria-label="Page zoom"
-          >
-            <button
-              type="button"
-              className="layouts-menu__zoom-step"
-              data-testid="layouts-zoom-out"
-              aria-label="Zoom the page out"
-              title="Zoom the page out"
-              disabled={!canZoomOut}
-              onClick={() => pageZoom?.stepZoom(-1)}
+        {/* Page zoom and Chat zoom sit side by side below the four layouts, each
+            with its Reset control inline next to its stepper. Both stay open
+            while adjusting so the operator can watch the panes scale. */}
+        <div className="layouts-menu__zoom-row">
+          <section className="settings-menu__section layouts-menu__zoom-col">
+            <div className="settings-menu__section-title">
+              <ZoomIn size={14} aria-hidden />
+              <span>Page zoom</span>
+            </div>
+            <div
+              className="layouts-menu__zoom"
+              role="group"
+              aria-label="Page zoom"
             >
-              <Minus size={13} aria-hidden />
-            </button>
-            <span
-              className="layouts-menu__zoom-value"
-              data-testid="layouts-zoom-value"
-              data-zoom={pageZoomValue}
-              aria-live="polite"
+              <button
+                type="button"
+                className="layouts-menu__zoom-step"
+                data-testid="layouts-zoom-out"
+                aria-label="Zoom the page out"
+                title="Zoom the page out"
+                disabled={!canZoomOut}
+                onClick={() => pageZoom?.stepZoom(-1)}
+              >
+                <Minus size={13} aria-hidden />
+              </button>
+              <span
+                className="layouts-menu__zoom-value"
+                data-testid="layouts-zoom-value"
+                data-zoom={pageZoomValue}
+                aria-live="polite"
+              >
+                {pageZoomValue}%
+              </span>
+              <button
+                type="button"
+                className="layouts-menu__zoom-step"
+                data-testid="layouts-zoom-in"
+                aria-label="Zoom the page in"
+                title="Zoom the page in"
+                disabled={!canZoomIn}
+                onClick={() => pageZoom?.stepZoom(1)}
+              >
+                <Plus size={13} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="layouts-menu__zoom-reset"
+                data-testid="layouts-zoom-reset"
+                aria-label="Reset the page zoom to 100%"
+                title="Reset the page zoom to 100%"
+                disabled={pageZoomValue === DEFAULT_PAGE_ZOOM}
+                onClick={() => pageZoom?.reset()}
+              >
+                <RotateCcw size={12} aria-hidden />
+                <span>Reset</span>
+              </button>
+            </div>
+          </section>
+          <section className="settings-menu__section layouts-menu__zoom-col">
+            <div className="settings-menu__section-title">
+              <ZoomIn size={14} aria-hidden />
+              <span>Chat zoom</span>
+            </div>
+            <div
+              className="layouts-menu__zoom"
+              role="group"
+              aria-label="Chat zoom"
             >
-              {pageZoomValue}%
-            </span>
-            <button
-              type="button"
-              className="layouts-menu__zoom-step"
-              data-testid="layouts-zoom-in"
-              aria-label="Zoom the page in"
-              title="Zoom the page in"
-              disabled={!canZoomIn}
-              onClick={() => pageZoom?.stepZoom(1)}
-            >
-              <Plus size={13} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="layouts-menu__zoom-reset"
-              data-testid="layouts-zoom-reset"
-              aria-label="Reset the page zoom to 100%"
-              title="Reset the page zoom to 100%"
-              disabled={pageZoomValue === DEFAULT_PAGE_ZOOM}
-              onClick={() => pageZoom?.reset()}
-            >
-              <RotateCcw size={12} aria-hidden />
-              <span>Reset</span>
-            </button>
-          </div>
-        </section>
+              <button
+                type="button"
+                className="layouts-menu__zoom-step"
+                data-testid="layouts-chat-zoom-out"
+                aria-label="Zoom the chat out"
+                title="Zoom the chat out"
+                disabled={!canChatZoomOut}
+                onClick={() => chatDisplay?.stepZoom(-1)}
+              >
+                <Minus size={13} aria-hidden />
+              </button>
+              <span
+                className="layouts-menu__zoom-value"
+                data-testid="layouts-chat-zoom-value"
+                data-zoom={chatZoomValue}
+                aria-live="polite"
+              >
+                {chatZoomValue}%
+              </span>
+              <button
+                type="button"
+                className="layouts-menu__zoom-step"
+                data-testid="layouts-chat-zoom-in"
+                aria-label="Zoom the chat in"
+                title="Zoom the chat in"
+                disabled={!canChatZoomIn}
+                onClick={() => chatDisplay?.stepZoom(1)}
+              >
+                <Plus size={13} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="layouts-menu__zoom-reset"
+                data-testid="layouts-chat-zoom-reset"
+                aria-label="Reset the chat zoom to 100%"
+                title="Reset the chat zoom to 100%"
+                disabled={chatZoomValue === DEFAULT_CHAT_DISPLAY_SETTINGS.zoom}
+                onClick={() =>
+                  chatDisplay?.setZoom(DEFAULT_CHAT_DISPLAY_SETTINGS.zoom)
+                }
+              >
+                <RotateCcw size={12} aria-hidden />
+                <span>Reset</span>
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
     ) : null;
 
@@ -418,7 +490,7 @@ export function LayoutsMenu({ className }: { className?: string }) {
       <button
         ref={triggerRef}
         type="button"
-        className={["layouts-menu__trigger", "window-titlebar__btn", className]
+        className={["layouts-menu__trigger", className]
           .filter(Boolean)
           .join(" ")}
         data-testid="layouts-trigger"
@@ -437,7 +509,7 @@ export function LayoutsMenu({ className }: { className?: string }) {
           setOpen((current) => !current);
         }}
       >
-        <LayoutTemplate size={14} aria-hidden />
+        <LayoutTemplate size={iconSize} aria-hidden />
       </button>
       {popover ? createPortal(popover, document.body) : null}
     </>

@@ -593,12 +593,11 @@ function checkControls(label, state, side) {
   // copy anywhere in the strip is the regression this guards, because a
   // "contained" control is not a correctly placed one.
   const expectedTrailing = [
-    "layouts-menu__trigger",
     "theme-mode-toggle",
     "settings-menu",
   ];
   check(
-    `${label}: the titlebar's trailing cluster is layouts, theme and settings`,
+    `${label}: the titlebar's trailing cluster is theme and settings`,
     controls.length === expectedTrailing.length &&
       expectedTrailing.every((needle, index) =>
         String(classes[index] ?? "").includes(needle),

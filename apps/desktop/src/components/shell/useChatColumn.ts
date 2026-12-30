@@ -60,8 +60,14 @@ type Drag = {
   originX: number;
   /** The column the dock had when the gesture began. */
   base: number;
+  /** Upper bound for this drag (at least `base` so starting from a max-agent
+   *  layout never jumps inward on pointerdown). */
+  max: number;
   /** What the gesture would leave it at: whole, and inside the frame's range. */
   width: number;
+  /** Whether the layout was in a max-agent preset when the drag began, so
+   *  Escape can put it back if the operator cancels mid-drag. */
+  startedSplit: boolean;
 };
 
 /** The handle's own props, spread onto the seam element by `ChatDivider`. */
@@ -103,7 +109,8 @@ export type ChatColumn = {
 export function useChatColumn(
   shellRef: RefObject<HTMLDivElement | null>,
 ): ChatColumn {
-  const { open, side, width: preferred, setWidth } = useChatDock();
+  const { open, side, split, setSplit, width: preferred, setWidth } =
+    useChatDock();
   const { collapsed: navCollapsed } = useNavDock();
 
   // Seeded from the window so the very first render has a ceiling that is already
@@ -156,7 +163,13 @@ export function useChatColumn(
   }, [measureFrame, navCollapsed, shellRef]);
 
   const range = useMemo(() => chatColumnRange(frame), [frame]);
-  const width = preferred === null ? null : clampChatColumn(preferred, range);
+  const width =
+    preferred === null
+      ? null
+      : clampChatColumn(preferred, {
+          min: range.min,
+          max: Math.max(range.max, preferred),
+        });
 
   /**
    * The dock's column as it is actually drawn.
@@ -196,6 +209,8 @@ export function useChatColumn(
   rangeRef.current = range;
   const renderedRef = useRef<number | null>(width);
   renderedRef.current = width;
+  const splitRef = useRef(split);
+  splitRef.current = split;
   /**
    * Which way the width moves for one pixel of pointer travel.
    *
@@ -238,14 +253,19 @@ export function useChatColumn(
     if (!drag) return;
     dragRef.current = null;
     setDragging(false);
-    const committed = renderedRef.current;
-    if (committed === null) {
+    if (drag.startedSplit) {
       shellRef.current?.style.removeProperty("--chatbar-width");
+      setSplit(true);
     } else {
-      preview(clampChatColumn(committed, rangeRef.current));
+      const committed = renderedRef.current;
+      if (committed === null) {
+        shellRef.current?.style.removeProperty("--chatbar-width");
+      } else {
+        preview(clampChatColumn(committed, rangeRef.current));
+      }
     }
     setAnnounce("Width change cancelled.");
-  }, [preview, shellRef]);
+  }, [preview, setSplit, shellRef]);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -254,15 +274,20 @@ export function useChatColumn(
       // page or the dock standing behind the seam.
       event.preventDefault();
       const drawn = measureTrack();
+      const dragMax = splitRef.current
+        ? Math.max(rangeRef.current.max, drawn)
+        : rangeRef.current.max;
       const base = clampChatColumn(
         drawn > 0 ? drawn : (renderedRef.current ?? rangeRef.current.min),
-        rangeRef.current,
+        { min: rangeRef.current.min, max: dragMax },
       );
       dragRef.current = {
         pointerId: event.pointerId,
         originX: event.clientX,
         base,
+        max: dragMax,
         width: base,
+        startedSplit: splitRef.current,
       };
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -287,7 +312,7 @@ export function useChatColumn(
     const widthAt = (event: PointerEvent, drag: Drag) =>
       clampChatColumn(
         drag.base + outwardRef.current * (event.clientX - drag.originX),
-        rangeRef.current,
+        { min: rangeRef.current.min, max: Math.max(rangeRef.current.max, drag.max) },
       );
     const onMove = (event: PointerEvent) => {
       const drag = dragRef.current;
@@ -296,6 +321,9 @@ export function useChatColumn(
       if (next === drag.width) return;
       dragRef.current = { ...drag, width: next };
       preview(next);
+      if (splitRef.current) {
+        setSplit(false);
+      }
     };
     const onUp = (event: PointerEvent) => {
       const drag = dragRef.current;
@@ -314,7 +342,7 @@ export function useChatColumn(
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
     };
-  }, [cancel, finish, preview]);
+  }, [cancel, finish, preview, setSplit]);
 
   /**
    * The keyboard's half: one step per press, committed as it is pressed.
@@ -371,12 +399,13 @@ export function useChatColumn(
   useEffect(() => () => cancel(), [cancel]);
 
   const shellStyle = useMemo((): CSSProperties => {
+    const effectiveMax = width !== null ? Math.max(range.max, width) : range.max;
     const style: Record<string, string> = {
       // The frame's answer to the request, and the bounds the stylesheet clamps
       // the token's own width against — so the dock respects the page's floor
       // even before anybody has dragged it.
       "--chat-min": `${range.min}px`,
-      "--chat-max": `${range.max}px`,
+      "--chat-max": `${effectiveMax}px`,
     };
     if (width !== null) style["--chatbar-width"] = `${width}px`;
     return style as CSSProperties;
