@@ -1354,16 +1354,26 @@ export async function provisionRemoteMcpServer(
           `Could not register LifeQuest MCP on ${state.conn.label} (${createRes.status}).`,
       };
     }
-    // Ask the remote profile to refresh its MCP connection best-effort.
-    void remoteRestFetch(
-      state,
-      withProfileQuery("/api/mcp/servers/lifequest/test?refresh=true", profile),
-      { profile, method: "POST", timeoutMs: 15_000 },
-    ).catch(() => null);
-
-    const ws = wsClients.get(wsKey(connectionId, profile));
-    if (ws) {
-      void ws.reloadMcp().catch(() => null);
+    // Synchronously reload MCP on the remote gateway over WS so the newly
+    // registered reverse-tunnel URL is mounted BEFORE the first chat turn runs.
+    // Waiting here avoids racing ahead of Hermes's background config watcher
+    // (which otherwise leaves the first turn with zero LifeQuest tools).
+    let reloaded = false;
+    try {
+      const ws = await getRemoteWs(hermesRootDir, connectionId, profile);
+      await ws.reloadMcp();
+      reloaded = true;
+    } catch {
+      reloaded = false;
+    }
+    if (!reloaded) {
+      // Fallback for older gateways that lack WS `reload.mcp`: nudge the HTTP
+      // probe endpoint best-effort.
+      await remoteRestFetch(
+        state,
+        withProfileQuery("/api/mcp/servers/lifequest/test?refresh=true", profile),
+        { profile, method: "POST", timeoutMs: 15_000 },
+      ).catch(() => null);
     }
     return { ok: true, url: mcpUrl };
   } catch (err) {
@@ -1626,7 +1636,7 @@ export async function remoteChatStream(
   ctx: CompanionInstructionsInput,
   onEvent: (evt: ChatStreamEvent) => void,
 ): Promise<ChatStreamOutcome> {
-  const instructions = buildInstructions(ctx).trim();
+  const instructions = buildInstructions(ctx, "hermes-remote").trim();
   const promptText = instructions ? `${instructions}\n\n${input}` : input;
   const runOnce = async (): Promise<void> => {
     const ws = await getRemoteWs(hermesRootDir, connectionId, profile);
@@ -1702,6 +1712,18 @@ export function remoteAnswerApproval(
     }
   }
   return false;
+}
+
+/**
+ * Ask every currently connected remote Hermes gateway WS client to reload its
+ * MCP tool manifest (best-effort). Called when a ConnectedAgent grant changes
+ * (e.g. toggling Write on or editing assigned areas) so the remote agent sees
+ * the updated tool list on its next turn instead of waiting for manifest TTL.
+ */
+export async function reloadActiveRemoteMcpConnections(): Promise<void> {
+  const clients = [...wsClients.values()];
+  if (clients.length === 0) return;
+  await Promise.all(clients.map((client) => client.reloadMcp().catch(() => null)));
 }
 
 /** Close every active remote tunnel, ticket channel and WS socket (on app quit). */

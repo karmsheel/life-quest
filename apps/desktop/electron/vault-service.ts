@@ -998,7 +998,13 @@ export async function connectedAgentsUpdate(
     if (!patch || typeof patch !== "object") {
       return { ok: false, error: "A grant patch is required" };
     }
-    return updateConnectedAgent(currentRoot, id, patch);
+    const updated = await updateConnectedAgent(currentRoot, id, patch);
+    if (updated.ok) {
+      // Refresh any live remote Hermes WS session's MCP manifest so toggling
+      // Write or changing assigned areas takes effect on the next turn.
+      void companion.companionReloadRemoteMcp().catch(() => undefined);
+    }
+    return updated;
   });
 }
 
@@ -3331,6 +3337,9 @@ export async function companionChatStreamWithPack(
         listPlanningIndex(turnRoot),
         loadMapState(turnRoot),
       ]);
+    const scopedRemote =
+      harness.activeHarnessId() === "hermes" &&
+      (await companion.companionIsRemoteActive().catch(() => false));
     const reviewContext = await buildBoundReviewContext(
       turnRoot,
       {
@@ -3338,6 +3347,7 @@ export async function companionChatStreamWithPack(
         planning: planningRes.ok ? planningRes.value : [],
       },
       sessionId,
+      { scopedRemote },
     );
     if (reviewContext) ctx.reviewContext = reviewContext;
     if (onboardingRes.ok) {

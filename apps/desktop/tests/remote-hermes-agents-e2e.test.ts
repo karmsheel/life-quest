@@ -11,10 +11,16 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
   createVault,
+  ensureReview,
+  getPeriodPack,
   listConnectedAgents,
   markConnectedAgent,
   registerScopedConnectedAgent,
+  shiftLocalIsoDate,
+  todayLocalIso,
   unlockDomain,
+  updateConnectedAgent,
+  weekStartOnOrBefore,
 } from "@lifequest/vault-core";
 import { asAgentChoice } from "../electron/harness/types.ts";
 import {
@@ -24,6 +30,7 @@ import {
 import {
   discoverRemoteHermesProfiles,
   provisionRemoteMcpServer,
+  reloadActiveRemoteMcpConnections,
   remoteChatStream,
   remoteEnsureProfile,
   remoteModelOptions,
@@ -32,6 +39,7 @@ import {
   remoteSessionsList,
   shutdownAllRemoteConnections,
 } from "../electron/hermes-remote-transport.ts";
+import { formatReviewContext } from "../electron/review-sessions.ts";
 import { startPairingDoors } from "../electron/pairing-door.ts";
 import {
   ensureCompanionToken,
@@ -156,6 +164,8 @@ type GatewayTwin = {
   port: number;
   url: string;
   mcpRegistrations: { name: string; url: string; bearer_token?: string; profile?: string }[];
+  mcpReloads: Record<string, unknown>[];
+  submittedPrompts: string[];
   headersSeen: Record<string, string | string[] | undefined>[];
   close: () => Promise<void>;
 };
@@ -169,6 +179,8 @@ async function startHermesGatewayTwin(opts: {
 }): Promise<GatewayTwin> {
   const sessions = new Map<string, { id: string; title: string; messages: { role: string; content: string }[] }>();
   const mcpRegistrations: GatewayTwin["mcpRegistrations"] = [];
+  const mcpReloads: Record<string, unknown>[] = [];
+  const submittedPrompts: string[] = [];
   const headersSeen: GatewayTwin["headersSeen"] = [];
 
   const server = http.createServer(async (req, res) => {
@@ -336,12 +348,34 @@ async function startHermesGatewayTwin(opts: {
         return;
       }
       if (frame.method === "reload.mcp") {
-        send({ jsonrpc: "2.0", id, result: { ok: true } });
+        // Mirror Hermes' real `ReloadMcpParams` wire contract (`extra="forbid"`):
+        // reject unknown keys such as `profile`, and require explicit consent
+        // (`confirm: true` / `always: true`) under default `approvals.mcp_reload_confirm`.
+        const allowedKeys = new Set(["session_id", "confirm", "always", "answer", "rev"]);
+        const extraKeys = Object.keys(params).filter((k) => !allowedKeys.has(k));
+        if (extraKeys.length > 0) {
+          send({
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32602,
+              message: `ReloadMcpParams extra_forbidden: ${extraKeys.join(", ")}`,
+            },
+          });
+          return;
+        }
+        if (params.confirm !== true && params.always !== true) {
+          send({ jsonrpc: "2.0", id, result: { status: "confirm_required" } });
+          return;
+        }
+        mcpReloads.push({ ...params });
+        send({ jsonrpc: "2.0", id, result: { status: "reloaded" } });
         return;
       }
       if (frame.method === "prompt.submit") {
         const sid = String(params.session_id ?? "");
         const text = String(params.text ?? "");
+        submittedPrompts.push(text);
         const replyText = `${opts.replyPrefix}: ${text.split("\n").pop()?.trim() ?? ""}`;
         const sess = sessions.get(sid);
         if (sess) {
@@ -376,6 +410,8 @@ async function startHermesGatewayTwin(opts: {
     port: addr.port,
     url: `http://127.0.0.1:${addr.port}`,
     mcpRegistrations,
+    mcpReloads,
+    submittedPrompts,
     headersSeen,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
@@ -805,6 +841,7 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       assert.equal(connectedJson.includes(bearerRecord.bearer), false);
 
       // 6. Provision `lifequest` MCP server on the remote SSH profile & verify the URL points to the reverse tunnel.
+      // Must also synchronously trigger `reload.mcp` with `{ confirm: true }` (no `profile` key) BEFORE returning.
       const prov = await provisionRemoteMcpServer(
         hermesHome,
         "homelab",
@@ -813,6 +850,13 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       );
       assert.equal(prov.ok, true);
       assert.equal(sshTwin.mcpRegistrations.length, 1);
+      assert.equal(
+        sshTwin.mcpReloads.length,
+        1,
+        "provisionRemoteMcpServer must synchronously reload MCP over WS before returning",
+      );
+      assert.equal(sshTwin.mcpReloads[0]?.confirm, true);
+      assert.equal("profile" in (sshTwin.mcpReloads[0] ?? {}), false);
       const registeredMcp = sshTwin.mcpRegistrations[0]!;
       assert.equal(registeredMcp.name, "lifequest");
       assert.equal(
@@ -821,6 +865,24 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       );
       assert.equal(registeredMcp.bearer_token, bearerRecord.bearer);
       assert.notEqual(registeredMcp.bearer_token, masterCompanionToken);
+
+      // Seed an open weekly review with `career` (granted) and `health` (ungranted) pages.
+      const weekPeriod = weekStartOnOrBefore(
+        shiftLocalIsoDate(todayLocalIso(), -7)!,
+        "monday",
+      );
+      const seededCareer = await ensureReview(vaultRoot, {
+        cadence: "weekly",
+        period: weekPeriod,
+        scope: "career",
+      });
+      assert.equal(seededCareer.ok, true);
+      const seededHealth = await ensureReview(vaultRoot, {
+        cadence: "weekly",
+        period: weekPeriod,
+        scope: "health",
+      });
+      assert.equal(seededHealth.ok, true);
 
       // 7. Act as the remote Hermes agent calling BACK through the REAL reverse TCP tunnel!
       const toolsRes = await callMcpRaw(
@@ -837,10 +899,26 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
         (t) => t.name,
       );
       assert.ok(toolsList.includes("list_documents"), "Expected read tool list_documents");
+      assert.ok(toolsList.includes("get_review"), "Expected read tool get_review");
       assert.equal(
         toolsList.includes("update_document"),
         false,
         "Read-only grant must not advertise write tool update_document",
+      );
+      assert.equal(
+        toolsList.includes("write_review"),
+        false,
+        "Read-only grant must not advertise write_review",
+      );
+      assert.equal(
+        toolsList.includes("get_companion_brief"),
+        false,
+        "Remote Invite door must never expose companion-only get_companion_brief",
+      );
+      assert.equal(
+        toolsList.includes("set_companion_brief"),
+        false,
+        "Remote Invite door must never expose companion-only set_companion_brief",
       );
 
       // Read inside granted area (`career`) succeeds.
@@ -865,6 +943,125 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       );
       assert.equal(writeBlocked.status, 200);
       assert.ok(writeBlocked.raw.includes("FORBIDDEN"), writeBlocked.raw);
+
+      // 7b. Enable Write on the remote agent's `career` grant -> `write_review` & `mark_review_done`
+      //     unlock strictly for `career`, while `overall`, ungranted `health`, and companion brief stay FORBIDDEN.
+      const upgraded = await updateConnectedAgent(vaultRoot, reg.value.id, { access: "write" });
+      assert.equal(upgraded.ok, true);
+      await reloadActiveRemoteMcpConnections();
+      assert.equal(
+        sshTwin.mcpReloads.length,
+        2,
+        "Grant updates must be able to trigger an immediate MCP reload on live remote WS sessions",
+      );
+
+      const writeToolsRes = await callMcpRaw(
+        registeredMcp.url,
+        registeredMcp.bearer_token!,
+        "tools/list",
+      );
+      const writeToolsList = (
+        (writeToolsRes.json as { result?: { tools?: { name: string }[] } })?.result?.tools ?? []
+      ).map((t) => t.name);
+      assert.ok(writeToolsList.includes("write_review"), "Write-enabled remote agent must see write_review");
+      assert.ok(writeToolsList.includes("mark_review_done"), "Write-enabled remote agent must see mark_review_done");
+      assert.equal(writeToolsList.includes("unlock_review"), false, "unlock_review must stay companion-only");
+      assert.equal(writeToolsList.includes("get_companion_brief"), false, "get_companion_brief must stay companion-only");
+      assert.equal(writeToolsList.includes("set_companion_brief"), false, "set_companion_brief must stay companion-only");
+
+      const careerPageRes = await callMcpRaw(
+        registeredMcp.url,
+        registeredMcp.bearer_token!,
+        "tools/call",
+        { name: "get_review", arguments: { cadence: "weekly", period: weekPeriod, scope: "career" } },
+      );
+      const careerPagePayload = JSON.parse(
+        ((careerPageRes.json as { result?: { content?: { text: string }[] } })?.result?.content?.[0]?.text) ?? "{}",
+      ) as { page?: { rev: number } };
+      assert.equal(typeof careerPagePayload.page?.rev, "number");
+
+      const writeCareerReview = await callMcpRaw(
+        registeredMcp.url,
+        registeredMcp.bearer_token!,
+        "tools/call",
+        {
+          name: "write_review",
+          arguments: {
+            cadence: "weekly",
+            period: weekPeriod,
+            scope: "career",
+            baseRev: careerPagePayload.page!.rev,
+            body: "# Career\n\n## Look-back\nShipped remote review.\n\n## Keep\nFocus.\n\n## Change\nLess churn.\n\n## Next-period intent\nClose Q4.\n",
+          },
+        },
+      );
+      const writeCareerPayload = JSON.parse(
+        ((writeCareerReview.json as { result?: { content?: { text: string }[] } })?.result?.content?.[0]?.text) ?? "{}",
+      ) as { scope?: string; page?: { bodyMarkdown: string }; review?: { scopes?: Record<string, unknown> } };
+      assert.equal(writeCareerPayload.scope, "career");
+      assert.match(writeCareerPayload.page?.bodyMarkdown ?? "", /Shipped remote review/);
+      assert.deepEqual(
+        Object.keys(writeCareerPayload.review?.scopes ?? {}),
+        ["career"],
+        "write_review response must project review scopes to the grant only (never leak health/overall)",
+      );
+
+      const writeOverallBlocked = await callMcpRaw(
+        registeredMcp.url,
+        registeredMcp.bearer_token!,
+        "tools/call",
+        {
+          name: "write_review",
+          arguments: { cadence: "weekly", period: weekPeriod, scope: "overall", baseRev: 1, body: "# Overall" },
+        },
+      );
+      assert.ok(writeOverallBlocked.raw.includes("FORBIDDEN"), writeOverallBlocked.raw);
+
+      const writeHealthBlocked = await callMcpRaw(
+        registeredMcp.url,
+        registeredMcp.bearer_token!,
+        "tools/call",
+        {
+          name: "write_review",
+          arguments: { cadence: "weekly", period: weekPeriod, scope: "health", baseRev: 1, body: "# Health" },
+        },
+      );
+      assert.ok(writeHealthBlocked.raw.includes("FORBIDDEN"), writeHealthBlocked.raw);
+
+      const briefBlocked = await callMcpRaw(
+        registeredMcp.url,
+        registeredMcp.bearer_token!,
+        "tools/call",
+        { name: "get_companion_brief", arguments: {} },
+      );
+      assert.ok(briefBlocked.raw.includes("FORBIDDEN"), briefBlocked.raw);
+
+      // Verify remote review context omits companion-brief instructions while local keeps them.
+      const careerPack = await getPeriodPack(vaultRoot, {
+        cadence: "weekly",
+        period: weekPeriod,
+        scope: "career",
+      });
+      const remoteReviewCtx = formatReviewContext({
+        kind: "review",
+        pack: careerPack,
+        scope: "career",
+        domainName: "Career",
+        cadence: "weekly",
+        scopedRemote: true,
+      });
+      assert.equal(remoteReviewCtx.includes("set_companion_brief"), false);
+      assert.equal(remoteReviewCtx.includes("get_companion_brief"), false);
+      assert.ok(remoteReviewCtx.includes("write_review"));
+      assert.ok(remoteReviewCtx.includes("mark_review_done"));
+      const localReviewCtx = formatReviewContext({
+        kind: "review",
+        pack: careerPack,
+        scope: "career",
+        domainName: "Career",
+        cadence: "weekly",
+      });
+      assert.ok(localReviewCtx.includes("set_companion_brief"));
 
       // 8. Revoking the ConnectedAgent immediately cuts off the remote agent over the reverse tunnel.
       const revoked = await markConnectedAgent(vaultRoot, reg.value.id, "revoked");
@@ -899,6 +1096,20 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
         `Ticket-authenticated chat turn failed: ${sshChat.ok ? "" : sshChat.error}`,
       );
       assert.ok(sshEvents.some((t) => t.includes("SSH-REPLY: ping over ssh")));
+      assert.ok(
+        sshTwin.submittedPrompts.length > 0,
+        "Expected prompt text recorded on SSH gateway twin",
+      );
+      const sshPrompt = sshTwin.submittedPrompts[0]!;
+      assert.ok(
+        sshPrompt.includes("scoped Invite door"),
+        "Remote SSH agent prompt must identify the scoped Invite door",
+      );
+      assert.equal(
+        sshPrompt.includes("At the START of every session, call get_companion_brief"),
+        false,
+        "Remote SSH agent prompt must not tell the agent to call companion-only get_companion_brief",
+      );
 
       const sshList = await remoteSessionsList(hermesHome, "homelab", "coder");
       assert.equal(sshList.ok, true);
@@ -947,6 +1158,12 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
             ),
             activatedAgentTunneled: ensureCalls.some((c) => c.reverseForward !== null),
             mcpToolsListed: toolsList.length,
+            mcpWriteToolsListed: writeToolsList.length,
+            mcpReloadsCount: sshTwin.mcpReloads.length,
+            scopedWriteReviewOk: writeCareerPayload.scope === "career",
+            overallWriteReviewBlocked: writeOverallBlocked.raw.includes("FORBIDDEN"),
+            ungrantedWriteReviewBlocked: writeHealthBlocked.raw.includes("FORBIDDEN"),
+            companionBriefBlocked: briefBlocked.raw.includes("FORBIDDEN"),
             sshReply: sshEvents[0] ?? null,
             urlReply: urlEvents[0] ?? null,
             revokedBlocked: afterRevoke.raw.includes("PAIRING_REVOKED"),
