@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/ipc";
 import { startMicCapture, type MicCaptureHandle } from "@/lib/voice-capture";
 import { voicePlayback } from "@/lib/voice-playback";
+import { voiceBridge } from "@/lib/voice-bridge";
 
 export type DictationNotice = {
   message: string;
@@ -45,7 +45,9 @@ export function useChatDictation(options: {
       await capture.stop().catch(() => undefined);
     }
     if (activeId) {
-      const finished = await api().voice.dictationStop(activeId).catch(() => null);
+      const finished = await voiceBridge()
+        ?.dictationStop(activeId)
+        .catch(() => null);
       if (finished && finished.ok && finished.value.text.trim()) {
         setDraftRef.current(mergeDraft(prefixRef.current, finished.value.text));
       }
@@ -54,7 +56,9 @@ export function useChatDictation(options: {
 
   // Listen for streaming dictation updates pushed from main's TinyASR worker.
   useEffect(() => {
-    return api().voice.onEvent((event) => {
+    const voice = voiceBridge();
+    if (!voice) return;
+    return voice.onEvent((event) => {
       if (event.type !== "dictation") return;
       if (!dictationIdRef.current || event.sessionId !== dictationIdRef.current) {
         return;
@@ -83,16 +87,23 @@ export function useChatDictation(options: {
     }
     if (!options.sessionId) return;
 
+    const voice = voiceBridge();
+    if (!voice) {
+      setNotice({
+        message: "Voice dictation is not available in this window.",
+        needsModel: false,
+      });
+      return;
+    }
+
     // Barge-in: never let the microphone record LifeQuest's own speaker.
     voicePlayback.stop();
-    await api()
-      .voice.ttsStop()
-      .catch(() => undefined);
+    await voice.ttsStop().catch(() => undefined);
 
     setNotice(null);
     prefixRef.current = draftRef.current;
 
-    const started = await api().voice.dictationStart({
+    const started = await voice.dictationStart({
       context: {
         title: options.contextTitle,
         description: options.contextDescription,
@@ -113,14 +124,14 @@ export function useChatDictation(options: {
       const capture = await startMicCapture({
         onChunk: (pcm16k) => {
           if (dictationIdRef.current !== sessionId) return;
-          void api().voice.dictationChunk(sessionId, pcm16k);
+          void voice.dictationChunk(sessionId, pcm16k);
         },
       });
       captureRef.current = capture;
       setListening(true);
     } catch (error) {
       dictationIdRef.current = null;
-      await api().voice.dictationStop(sessionId).catch(() => undefined);
+      await voice.dictationStop(sessionId).catch(() => undefined);
       setNotice({
         message:
           error instanceof Error

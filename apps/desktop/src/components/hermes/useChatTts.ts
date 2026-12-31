@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/ipc";
 import { voicePlayback } from "@/lib/voice-playback";
+import { voiceBridge } from "@/lib/voice-bridge";
 
 export type ChatTtsController = {
   /** The turn currently being read aloud, if any. */
@@ -30,14 +30,16 @@ export function useChatTts(): ChatTtsController {
     activeRef.current = null;
     setSpeakingTurnId(null);
     voicePlayback.stop();
-    await api()
-      .voice.ttsStop()
+    await voiceBridge()
+      ?.ttsStop()
       .catch(() => undefined);
     void active;
   }, []);
 
   useEffect(() => {
-    return api().voice.onEvent((event) => {
+    const voice = voiceBridge();
+    if (!voice) return;
+    return voice.onEvent((event) => {
       if (event.type === "tts-audio") {
         const active = activeRef.current;
         if (!active || active.requestId !== event.requestId) return;
@@ -91,8 +93,13 @@ export function useChatTts(): ChatTtsController {
         await stopLocal();
       }
       setError(null);
-      const result = await api()
-        .voice.ttsSpeak({ text: markdown, turnId })
+      const voice = voiceBridge();
+      if (!voice) {
+        setError("Read aloud is not available in this window.");
+        return;
+      }
+      const result = await voice
+        .ttsSpeak({ text: markdown, turnId })
         .catch((err: unknown) => ({
           ok: false as const,
           error: err instanceof Error ? err.message : "Could not start read aloud.",

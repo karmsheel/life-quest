@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Toggle } from "@/components/ui/Toggle";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { api } from "@/lib/ipc";
+import { voiceBridge } from "@/lib/voice-bridge";
 import type {
   NeuTtsCustomVoiceView,
   PhoneTranscriptionMode,
@@ -63,14 +64,18 @@ export function SettingsVoice() {
   const cloneFileRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(async () => {
-    const next = await api().voice.state();
+    const voice = voiceBridge();
+    if (!voice) return;
+    const next = await voice.state();
     setState(next);
     if (!next.tts.speakingId) setTtsActiveRequest(null);
   }, []);
 
   useEffect(() => {
+    const voice = voiceBridge();
+    if (!voice) return;
     void refresh();
-    return api().voice.onEvent((event) => {
+    return voice.onEvent((event) => {
       if (event.type === "state") {
         setState(event.state);
         if (!event.state.tts.speakingId) setTtsActiveRequest(null);
@@ -130,7 +135,13 @@ export function SettingsVoice() {
   );
 
   if (!state) {
-    return <p className="muted">Loading local voice settings…</p>;
+    return (
+      <p className="muted">
+        {voiceBridge()
+          ? "Loading local voice settings…"
+          : "Voice settings are not available in this window."}
+      </p>
+    );
   }
 
   const tts = state.tts;
