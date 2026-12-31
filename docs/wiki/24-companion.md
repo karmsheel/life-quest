@@ -441,7 +441,7 @@ The thread draws pictures in both directions.
 
 | Control | What it does |
 |---|---|
-| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Grows with the text up to a cap. |
+| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Clicking anywhere in the chat dock outside a control or a text selection focuses the field. Grows with the text up to a cap. |
 | Send / **Stop this run** | Sends the turn, or stops the live run cooperatively. |
 | **Steer** / **Queue** | Appear while a turn is running and the field has text. Pressing the send key at a live turn **queues** the message — it runs as soon as the answer lands — because most messages written against a running turn are the next question, and injecting one throws away the answer being written. **Steer** is the deliberate version: it puts the words into the turn that is running now, as immediately as the transport allows. **Queue** is the same act as the send key, named for the mouse. |
 | **Attach a file** | The plus at the bottom left. Attaches any media or file as a general attachment, several per pick; chips wait above the field, each removable with **Remove "<name>"**. With the Finance kit installed and the Financial area live, a JPEG or PNG chip also carries **Use as receipt**: the picture's original is stored for the ledger, the turn cites that stored file, and the picture moves into the receipt chip in the control row. |
