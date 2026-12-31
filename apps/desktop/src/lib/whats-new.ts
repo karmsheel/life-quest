@@ -85,6 +85,105 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.5.3": {
+    version: "0.5.3",
+    date: "2026-12-31T00:00:00Z",
+    deck: "Every project becomes a tabbed HQ with a scoped Kanban, Notebox pipeline, Roadmap Gantt, manager agent and ADE workshop connector; the voice stack runs on-device with TinyASR dictation and NeuTTS Mini 1 read aloud; and a vault-installed Catalog adds official themes and sandboxed dashboard cards.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.3",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "rows",
+            title: "Project HQ with a scoped Kanban, Notebox pipeline and Roadmap",
+            detail:
+              "A project page is now a tabbed HQ: the Action room switches between Pipeline (the project's own Notebox captures beside a project-scoped Kanban with one-click → Task promotion), Full Board (Task Manager locked to the project) and a Roadmap Gantt plotting the project window, milestones and dated tasks, while the Knowledge room holds the Context document, custom Markdown note, Checklist, Links & resources and Milestones track sections, Repositories, the Signals archive and tagged Library assets. Projects pin to the navigation rail across every wing.",
+          },
+          {
+            icon: "wand",
+            title: "A Manager / Triage agent and ADE workshop connector per project",
+            detail:
+              "The Agents room assigns a project's manager or triage agent, keeps a living Playbook corpus and ordered triage routing rules, and routes work to a Cloudroom ADE workshop or the built-in companion with a chosen workspace, machine, provider and model; workshop runs list in the room with Sync and Accept & Done, and the tab badge counts the active ones.",
+          },
+          {
+            icon: "sparkles",
+            title: "On-device voice: TinyASR dictation and NeuTTS Mini 1 read aloud",
+            detail:
+              "Settings → Voice installs TinyASR language packs (~32–39 MB, download on demand) and streams dictation from the composer's microphone button into the draft with the active area and page as hints; NeuTTS Mini 1 adds local streaming speech with 20 stock or cloned voices, Read aloud / Stop beside Copy on assistant messages, Auto-speak, and Phone voice-note transcription (Auto, Local only or Companion API). Models, runtimes and voices live in the app profile, never the vault, and the Hugging Face token stays sealed in OS secure storage.",
+          },
+          {
+            icon: "layers",
+            title: "Catalog of official themes and sandboxed dashboard cards",
+            detail:
+              "Customizations gains a Catalog that installs, updates and rolls back official themes and read-only dashboard cards without a new app release. Packages are verified against their SHA-256 checksum before writing into .lifequest/extensions/ inside the vault, cards render in an opaque-origin sandboxed iframe with no network or bridge access, auto-update is off by default with per-card or per-theme opt-in and one-click Rollback, and Install local folder loads a folder for authoring.",
+          },
+          {
+            icon: "smartphone",
+            title: "macOS desktop builds alongside Windows",
+            detail:
+              "Packaged builds now ship for macOS (Apple Silicon arm64 and Intel x64) with .dmg and .zip assets and latest-mac.yml, built and smoke-tested on macOS by a GitHub Actions workflow on every published release.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layout",
+            title: "Layouts picker moves into the chat dock with side-by-side zoom",
+            detail:
+              "The four arrangements become a single-row Agent · Page, Max · Page, Page · Max and Page · Agent picker in the dock's bottom action bar, with the Max presets widening the chat bar to the maximum readable text width; Page zoom and Chat zoom steppers sit side by side with their own Reset buttons, and the divider stays draggable and the side switch free.",
+          },
+          {
+            icon: "notebook",
+            title: "Click-to-focus chatbar and linked-task indicators",
+            detail:
+              "Clicking anywhere in the chat dock outside a control or text selection focuses the composer, and a chat linked to one or more Task Manager cards shows a compact task indicator, with a count and tinted by task state, beside its timestamp in the Chats sidebar.",
+          },
+          {
+            icon: "palette",
+            title: "Bundled themes refresh cleanly on upgrade",
+            detail:
+              "Seeding records a content hash of every bundled preset it writes, so a newer release refreshes a preset you never edited (Helios and Night Shift retire their floating rings) while your own edits stay put and a removed preset is never re-added; a local theme choice is no longer overwritten by a stale read.",
+          },
+          {
+            icon: "refresh",
+            title: "Remote Hermes agents reload MCP before the first turn",
+            detail:
+              "Remote Hermes agents reload their MCP door synchronously before the first turn, can write reviews for their granted area pages (locked reviews still file a Decision), and their session edits and deletes are fenced with a mutation snapshot.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Connected-agent tasks follow their area",
+            detail:
+              "A card filed to an area is readable and writable only by connected agents granted that area, with unfiled cards staying board-global; filing a card into an ungranted, locked or archived area, or clearing a filed card's area, is refused, unlocked reviews are written through the granted area only, and the remote Hermes SSH pool is keyed by connection and profile.",
+          },
+          {
+            icon: "wrench",
+            title: "Companion prompt and palette stay in step with writes",
+            detail:
+              "Task-link fields in the companion prompt are collapsed, capped at 200 characters and JSON-quoted, and the command palette's cached index now clears after any write on the shared lane, so pages, notes and cards written by an agent, a phone client or an approved Decision show up at once.",
+          },
+          {
+            icon: "shield",
+            title: "Locked-area citations still block asset deletion",
+            detail:
+              "An asset cited by a record in a locked area keeps refusing deletion, and an unreadable area no longer allows the asset to be removed.",
+          },
+        ],
+      },
+    ],
+  },
   "0.5.2": {
     version: "0.5.2",
     date: "2026-12-29T00:00:00Z",

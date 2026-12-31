@@ -1,6 +1,6 @@
 # Product requirements: LifeQuest
 
-Last verified: 2026-12-31 · LifeQuest 0.5.2
+Last verified: 2026-12-31 · LifeQuest 0.5.3
 
 LifeQuest is a local-first life-management studio for the desktop: one folder on your machine
 holds the life — doctrine, goals, projects, timeline, daily work, your own databases and pages —
