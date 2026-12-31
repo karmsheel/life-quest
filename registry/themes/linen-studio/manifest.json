@@ -1,0 +1,11 @@
+{
+  "id": "linen-studio",
+  "kind": "theme",
+  "name": "Linen Studio",
+  "version": "1.0.0",
+  "minAppVersion": "0.5.0",
+  "author": "LifeQuest",
+  "description": "Warm archival linen by day and quiet charcoal slate at night, with calm spacing.",
+  "changelog": "Initial release of the Linen Studio theme.",
+  "entry": "theme.json"
+}
