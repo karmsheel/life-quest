@@ -1,5 +1,5 @@
 import type { GoalStatus, GoalsCommand } from "../types.ts";
-import { TASK_COLUMNS } from "./tasks.ts";
+import { TASK_COLUMNS, TASK_TITLE_MAX } from "./tasks.ts";
 import type {
   ChecklistItem,
   ColorId,
@@ -33,6 +33,7 @@ const TASK_COLUMN_ENUM = {
   type: "string",
   enum: [...TASK_COLUMNS],
 };
+const TASK_TITLE = { type: "string", maxLength: TASK_TITLE_MAX };
 const RECURRENCE_UNIT_ENUM = {
   type: "string",
   enum: ["daily", "weekly", "monthly", "yearly"],
@@ -339,7 +340,7 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
     parameters: {
       type: "object",
       properties: {
-        title: STRING,
+        title: TASK_TITLE,
         notes: STRING,
         column: TASK_COLUMN_ENUM,
         links: TASK_LINKS,
@@ -367,7 +368,7 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
       type: "object",
       properties: {
         id: STRING,
-        title: STRING,
+        title: TASK_TITLE,
         notes: STRING,
         column: TASK_COLUMN_ENUM,
         links: TASK_LINKS,
