@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, Star, X } from "lucide-react";
 import {
   daysUntilDeadline,
   lensSlug,
@@ -659,6 +659,15 @@ export default function ProjectsPage() {
                           >
                             <span className="projects-row__main">
                               <span className="projects-row__head">
+                                {project.pinned ? (
+                                  <span
+                                    className="projects-row__pin-mark"
+                                    title="Pinned to rail"
+                                    aria-label="Pinned"
+                                  >
+                                    <Star size={12} aria-hidden />
+                                  </span>
+                                ) : null}
                                 <span className="projects-row__title">{project.title}</span>
                                 {project.projectType ? (
                                   <span

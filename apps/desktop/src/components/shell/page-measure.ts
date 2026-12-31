@@ -50,6 +50,9 @@ const BOARD_PATHS: RegExp[] = [
   /^\/home$/,
   // The Task Manager's kanban columns, and the board's own 90rem ceiling.
   /^\/act$/,
+  // An individual project HQ holds a scoped Kanban board, pipeline intake and
+  // Gantt roadmap, so it reads across the sheet while prose keeps its own measure.
+  /^\/projects\/.+/,
   // The Life Map's year grid.
   /^\/chart$/,
   // A data table and one database's records.

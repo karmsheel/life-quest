@@ -63,6 +63,12 @@ type Props = {
   chatSessions?: readonly HermesSession[];
   onOpenChat?: (chatId: string) => void;
   initialOpenId?: string | null;
+  /** Lock the board to a single project: filters tasks and auto-links newly created tasks. */
+  lockedProjectId?: string;
+  /** Default domain slug stamped onto tasks created on a locked project board. */
+  defaultDomainSlug?: string | null;
+  /** Hide the Recurring supply tab (recurring schedules are not project-linked). */
+  hideRecurring?: boolean;
 };
 
 const COLUMNS: { id: TaskColumn; label: string; hint: string }[] = [
@@ -196,6 +202,9 @@ export function TaskBoard({
   chatSessions = [],
   onOpenChat,
   initialOpenId = null,
+  lockedProjectId,
+  defaultDomainSlug = null,
+  hideRecurring = false,
 }: Props) {
   const today = todayLocalIso();
   const [view, setView] = useState<TaskBoardView>("triage");
@@ -203,6 +212,7 @@ export function TaskBoard({
   const [areaFilter, setAreaFilter] = useState<string>("");
   const [projectFilter, setProjectFilter] = useState<string>("");
   const [originFilter, setOriginFilter] = useState<"" | "operator" | "agent">("");
+  const activeProjectFilter = lockedProjectId ?? projectFilter;
   const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({
     done: true,
     backlog: false,
@@ -225,11 +235,11 @@ export function TaskBoard({
   const filteredTasks = useMemo(() => {
     return state.tasks.filter((t) => {
       if (areaFilter && t.links.domainSlug !== areaFilter) return false;
-      if (projectFilter && t.links.projectId !== projectFilter) return false;
+      if (activeProjectFilter && t.links.projectId !== activeProjectFilter) return false;
       if (originFilter && (t.origin ?? "operator") !== originFilter) return false;
       return true;
     });
-  }, [state.tasks, areaFilter, projectFilter, originFilter]);
+  }, [state.tasks, areaFilter, activeProjectFilter, originFilter]);
 
   const grouped = useMemo(() => groupTasks(filteredTasks), [filteredTasks]);
 
@@ -307,21 +317,25 @@ export function TaskBoard({
     );
   }, [openId, filteredTasks, grouped]);
 
+  function buildCreateLinks(): TaskLinks | undefined {
+    const domain = areaFilter || (lockedProjectId ? defaultDomainSlug ?? "" : "");
+    const project = activeProjectFilter;
+    if (!domain && !project) return undefined;
+    return {
+      ...(domain ? { domainSlug: domain } : {}),
+      ...(project ? { projectId: project } : {}),
+    };
+  }
+
   function create() {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const links = buildCreateLinks();
     onCommand({
       type: "createTask",
       title: trimmed,
       column: "backlog",
-      ...(areaFilter || projectFilter
-        ? {
-            links: {
-              ...(areaFilter ? { domainSlug: areaFilter } : {}),
-              ...(projectFilter ? { projectId: projectFilter } : {}),
-            },
-          }
-        : {}),
+      ...(links ? { links } : {}),
     });
     setSupplyTab("backlog");
     setTitle("");
@@ -331,18 +345,12 @@ export function TaskBoard({
     if (!composer) return;
     const trimmed = composer.title.trim();
     if (!trimmed) return;
+    const links = buildCreateLinks();
     onCommand({
       type: "createTask",
       title: trimmed,
       column,
-      ...(areaFilter || projectFilter
-        ? {
-            links: {
-              ...(areaFilter ? { domainSlug: areaFilter } : {}),
-              ...(projectFilter ? { projectId: projectFilter } : {}),
-            },
-          }
-        : {}),
+      ...(links ? { links } : {}),
     });
     setComposer({ column, title: "" });
   }
@@ -599,7 +607,7 @@ export function TaskBoard({
 
       {/* Filters bar */}
       <div className="task-board__filters" data-testid="task-board-filters">
-        {areas.length > 0 ? (
+        {!lockedProjectId && areas.length > 0 ? (
           <label className="task-filter">
             <span>Area</span>
             <select
@@ -617,7 +625,7 @@ export function TaskBoard({
             </select>
           </label>
         ) : null}
-        {projects.length > 0 ? (
+        {!lockedProjectId && projects.length > 0 ? (
           <label className="task-filter">
             <span>Project</span>
             <select
@@ -702,7 +710,9 @@ export function TaskBoard({
                   ["backlog", `Backlog (${grouped["backlog"].length})`],
                   ["next-30-days", `30d (${grouped["next-30-days"].length})`],
                   ["done", `Done (${grouped["done"].length})`],
-                  ["recurring", `Recurring (${(state.recurring ?? []).length})`],
+                  ...(!hideRecurring
+                    ? ([["recurring", `Recurring (${(state.recurring ?? []).length})`]] as const)
+                    : []),
                 ] as const
               ).map(([tabId, label]) => (
                 <button
@@ -761,7 +771,7 @@ export function TaskBoard({
               )}
             </div>
 
-            {dueRecurring.length > 0 ? (
+            {!hideRecurring && dueRecurring.length > 0 ? (
               <div className="task-supply__due" data-testid="task-supply-due-recurring">
                 <span className="task-supply__due-label">Due recurring today</span>
                 <ul className="task-supply__due-list">
