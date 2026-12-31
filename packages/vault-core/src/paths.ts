@@ -294,6 +294,53 @@ export function vaultPaths(root: string) {
     get connectedAgentsJson(): string {
       return build(".lifequest", "connected-agents.json");
     },
+    get extensionsDir(): string {
+      return build(".lifequest", "extensions");
+    },
+    get extensionsStateJson(): string {
+      return build(".lifequest", "extensions", "state.json");
+    },
+    get extensionsRegistriesJson(): string {
+      return build(".lifequest", "extensions", "registries.json");
+    },
+    extensionDir: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extensions",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+      ),
+    extensionManifestJson: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extensions",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+        "manifest.json",
+      ),
+    extensionEntryFile: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extensions",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+        kind === "card" ? "card.html" : "theme.json",
+      ),
+    extensionHistoryDir: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extension-history",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+      ),
+    extensionHistoryFile: (kind: "card" | "theme", id: string, historyId: string) =>
+      build(
+        ".lifequest",
+        "extension-history",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+        assertSafeSegment(historyId, "extension history id") + ".json",
+      ),
     get logJsonl(): string {
       return build(".lifequest", "log.jsonl");
     },

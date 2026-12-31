@@ -50,6 +50,7 @@ No Prisma, no Next.js, no hosted database at runtime. The Next.js + Prisma tree 
 | `packages/vault-core/src/` | Vault filesystem library: create/open, paths, documents, decisions, databases, books |
 | `docs/wiki/` | The operator's guide, 38 pages, gated by `npm run docs:check` |
 | `docs/superpowers/` | Decision history: design specs (62) and implementation plans (29), one record per feature or decision |
+| `registry/` | Official extension catalog (`cards/`, `themes/`, generated `registry.json`), published with GitHub Pages |
 | `LAWS/` | Observable product invariants (RFC 2119) |
 | `scripts/` | Repo-level gates: `docs-check.mjs`, `build-docs.mjs` |
 | `bin/` | `agent-cli` — repo facts and canonical commands for agents |
@@ -143,6 +144,7 @@ the period × metric matrix through the `analytics:matrix` door and logs or edit
 | Vault layout | `packages/vault-core/src/paths.ts` + `area-fence.ts` (`openLiveDomain` capability for domain paths); documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
 | Vault schema | `SCHEMA_VERSION = 1` in `packages/vault-core/src/types.ts`; a higher version is refused by `open-vault.ts`, never migrated |
 | Theme file (v2) | `apps/desktop/shared/theme-file.ts` + [`DESIGN.md`](DESIGN.md) appendix |
+| Vault extensions (v1) | `packages/vault-core/src/extension-types.ts`, `extensions.ts`, `electron/extension-registry.ts`, [`LAWS/EXTENSIONS.md`](LAWS/EXTENSIONS.md) |
 | MCP tools | `electron/*-tools.ts` (`map-tools`, `theme-tools`, `vault-agents`…) |
 | Routes and rail | `apps/desktop/src/App.tsx`, `components/shell/nav-items.ts`, `wing.ts` |
 | Product invariants | [`LAWS/`](LAWS/README.md) |

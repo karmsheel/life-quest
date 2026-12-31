@@ -3272,6 +3272,14 @@ function focusedCardOf(card: ChatCardContext): FocusedCardContext {
   if (pin.kind === "page") {
     return { ...shared, kind: "page", domainSlug: pin.domainSlug, pageId: pin.pageId };
   }
+  if (pin.kind === "extension-card") {
+    return {
+      ...shared,
+      kind: "extension-card",
+      domainSlug: null,
+      extensionId: pin.extensionId,
+    };
+  }
   return {
     ...shared,
     kind: "system",
