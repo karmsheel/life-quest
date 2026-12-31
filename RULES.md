@@ -1,6 +1,6 @@
 # Rules: how to work in this repo
 
-Last verified: 2026-12-31 · LifeQuest 0.5.2
+Last verified: 2026-12-31 · LifeQuest 0.5.3
 
 **MUST** / **MUST NOT** are RFC 2119 when capitalized. These rules bind humans and agents
 writing code, docs or tests here. Three other documents hold adjacent rules, and this one does

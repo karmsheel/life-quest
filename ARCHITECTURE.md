@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-12-31 · LifeQuest 0.5.2
+Last verified: 2026-12-31 · LifeQuest 0.5.3
 
 How the studio is put together: the stack, where code lives, how a click becomes a file on
 disk, and where each contract is defined. This is the agent-facing map. The operator-facing
