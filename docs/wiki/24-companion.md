@@ -216,7 +216,10 @@ vault, not to the app, so the next vault you open does not inherit it.
    any tasks without marking them **Done**. Renaming, pinning and archiving are
    durable flags on that companion, so its other surfaces see them too.
 10. **Linked tasks & inline task proposals.** When a chat is linked to one or
-    more Task Manager cards, a quiet **Tasks** strip appears beneath the tab bar
+    more Task Manager cards, its row in the left **Chats** sidebar shows a
+    compact task indicator beside the timestamp (with a count when multiple
+    tasks are linked, tinted by task state), while unlinked chats stay plain.
+    Inside the dock, a quiet **Tasks** strip appears beneath the tab bar
     showing each linked task and its status — clicking a pill opens that card on
     the Task Manager. When an ordinary conversation turns into concrete actionable
     work (excluding review interviews, automations and quick Q&A), the companion
