@@ -89,8 +89,58 @@ async function main() {
   // Wait for ActPage and ChatPanel + ChatsSidebar to mount.
   await waitFor(
     win,
-    `document.querySelector('[data-testid="act-page"]') && document.querySelectorAll('.chats-rail__row-main').length >= 3`,
+    `document.querySelector('[data-testid="act-page"]') && document.querySelectorAll('.chats-rail__row-main').length >= 4`,
     "ActPage and ChatsSidebar to mount",
+  );
+
+  // Verify initial sidebar linked-task indicator state:
+  // - "NVIDIA ML role" (unlinked initially) & "Weekend coffee spots" (unlinked) have NO indicator.
+  // - "NVIDIA interview prep" (linked to t-nvidia, today) & "Cover note draft" (linked to t-cover, in-progress)
+  //   show the indicator right next to the timestamp.
+  const initialSidebarSnap = await win.webContents.executeJavaScript(`(() => {
+    const readRow = (needle) => {
+      const row = Array.from(document.querySelectorAll('.chats-rail__row'))
+        .find((el) => el.textContent.includes(needle));
+      if (!row) return null;
+      const ind = row.querySelector('[data-testid="chat-task-indicator"]');
+      const when = row.querySelector('.chats-rail__when');
+      const label = row.querySelector('.chats-rail__label');
+      const indRect = ind ? ind.getBoundingClientRect() : null;
+      const whenRect = when ? when.getBoundingClientRect() : null;
+      const labelRect = label ? label.getBoundingClientRect() : null;
+      return {
+        linkedAttr: row.getAttribute('data-linked-task'),
+        hasIndicator: Boolean(ind),
+        count: ind ? ind.getAttribute('data-task-count') : null,
+        state: ind ? ind.getAttribute('data-task-state') : null,
+        nextToTimestamp: Boolean(
+          indRect && whenRect && labelRect &&
+          indRect.left >= labelRect.right - 1 &&
+          indRect.right <= whenRect.left + 1
+        ),
+      };
+    };
+    return {
+      nvidia: readRow('NVIDIA ML role'),
+      interview: readRow('NVIDIA interview prep'),
+      cover: readRow('Cover note draft'),
+      general: readRow('Weekend coffee spots'),
+    };
+  })()`);
+
+  record(
+    "sidebar-indicator-initial",
+    !initialSidebarSnap.nvidia?.hasIndicator &&
+      !initialSidebarSnap.general?.hasIndicator &&
+      initialSidebarSnap.interview?.hasIndicator &&
+      initialSidebarSnap.interview?.count === "1" &&
+      initialSidebarSnap.interview?.state === "active" &&
+      initialSidebarSnap.interview?.nextToTimestamp &&
+      initialSidebarSnap.cover?.hasIndicator &&
+      initialSidebarSnap.cover?.count === "1" &&
+      initialSidebarSnap.cover?.state === "in-progress" &&
+      initialSidebarSnap.cover?.nextToTimestamp,
+    JSON.stringify(initialSidebarSnap),
   );
 
   // Open Chat 1 ("NVIDIA ML role") from the rail so its reply with proposals renders.
@@ -187,6 +237,40 @@ async function main() {
       Boolean(afterProposals.nvidiaResumeText?.includes("NVIDIA ML role")) &&
       Boolean(afterProposals.nvidiaResumeText?.includes("+1")),
     JSON.stringify(afterProposals),
+  );
+
+  // Verify sidebar indicator updated live:
+  // - "NVIDIA ML role" now shows count=2 and state="in-progress" beside its timestamp.
+  // - "NVIDIA interview prep" upgraded to state="in-progress" because t-nvidia moved to In-progress.
+  // - "Weekend coffee spots" still has NO indicator.
+  const linkedSidebarSnap = await win.webContents.executeJavaScript(`(() => {
+    const readRow = (needle) => {
+      const row = Array.from(document.querySelectorAll('.chats-rail__row'))
+        .find((el) => el.textContent.includes(needle));
+      const ind = row?.querySelector('[data-testid="chat-task-indicator"]');
+      return {
+        hasIndicator: Boolean(ind),
+        count: ind?.getAttribute('data-task-count') ?? null,
+        state: ind?.getAttribute('data-task-state') ?? null,
+        title: ind?.getAttribute('title') ?? null,
+      };
+    };
+    return {
+      nvidia: readRow('NVIDIA ML role'),
+      interview: readRow('NVIDIA interview prep'),
+      general: readRow('Weekend coffee spots'),
+    };
+  })()`);
+
+  record(
+    "sidebar-indicator-after-link",
+    linkedSidebarSnap.nvidia.hasIndicator &&
+      linkedSidebarSnap.nvidia.count === "2" &&
+      linkedSidebarSnap.nvidia.state === "in-progress" &&
+      linkedSidebarSnap.interview.hasIndicator &&
+      linkedSidebarSnap.interview.state === "in-progress" &&
+      !linkedSidebarSnap.general.hasIndicator,
+    JSON.stringify(linkedSidebarSnap),
   );
 
   // Capture Screenshot 1: ActPage (Task Manager) + Chat Dock side by side!

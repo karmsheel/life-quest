@@ -216,7 +216,10 @@ vault, not to the app, so the next vault you open does not inherit it.
    any tasks without marking them **Done**. Renaming, pinning and archiving are
    durable flags on that companion, so its other surfaces see them too.
 10. **Linked tasks & inline task proposals.** When a chat is linked to one or
-    more Task Manager cards, a quiet **Tasks** strip appears beneath the tab bar
+    more Task Manager cards, its row in the left **Chats** sidebar shows a
+    compact task indicator beside the timestamp (with a count when multiple
+    tasks are linked, tinted by task state), while unlinked chats stay plain.
+    Inside the dock, a quiet **Tasks** strip appears beneath the tab bar
     showing each linked task and its status — clicking a pill opens that card on
     the Task Manager. When an ordinary conversation turns into concrete actionable
     work (excluding review interviews, automations and quick Q&A), the companion
@@ -441,7 +444,7 @@ The thread draws pictures in both directions.
 
 | Control | What it does |
 |---|---|
-| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Grows with the text up to a cap. |
+| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Clicking anywhere in the chat dock outside a control or a text selection focuses the field. Grows with the text up to a cap. |
 | Send / **Stop this run** | Sends the turn, or stops the live run cooperatively. |
 | **Steer** / **Queue** | Appear while a turn is running and the field has text. Pressing the send key at a live turn **queues** the message — it runs as soon as the answer lands — because most messages written against a running turn are the next question, and injecting one throws away the answer being written. **Steer** is the deliberate version: it puts the words into the turn that is running now, as immediately as the transport allows. **Queue** is the same act as the send key, named for the mouse. |
 | **Attach a file** | The plus at the bottom left. Attaches any media or file as a general attachment, several per pick; chips wait above the field, each removable with **Remove "<name>"**. With the Finance kit installed and the Financial area live, a JPEG or PNG chip also carries **Use as receipt**: the picture's original is stored for the ledger, the turn cites that stored file, and the picture moves into the receipt chip in the control row. |

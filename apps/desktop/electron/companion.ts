@@ -31,6 +31,7 @@ import {
 } from "./hermes-gateway-ws.ts";
 import {
   provisionRemoteMcpServer,
+  reloadActiveRemoteMcpConnections,
   remoteAnswerApproval,
   remoteChatStream,
   remoteEnsureProfile,
@@ -2504,6 +2505,14 @@ export async function companionRunSteer(
   }
 }
 
+export async function companionIsRemoteActive(): Promise<boolean> {
+  return isRemoteProfileRef(await activeProfileName());
+}
+
+export async function companionReloadRemoteMcp(): Promise<void> {
+  await reloadActiveRemoteMcpConnections();
+}
+
 export async function companionOpenProfileFolder(): Promise<void> {
   if (current.kind !== "ready") return;
   if (isRemoteProfileRef(current.profilePath)) return;
@@ -2516,9 +2525,10 @@ export async function companionPrompts(): Promise<
   try {
     const root = hermesRoot(process.env, os.homedir());
     const active = await activeProfileName();
-    const dir = isRemoteProfileRef(active) ? "" : profileDir(root, active);
+    const remote = isRemoteProfileRef(active);
+    const dir = remote ? "" : profileDir(root, active);
     const context = await currentInstructionsContext();
-    const instructions = buildInstructions(context);
+    const instructions = buildInstructions(context, remote ? "hermes-remote" : "hermes");
     const value = await readCompanionPrompts({ profilePath: dir, instructions, context });
     return { ok: true, value };
   } catch (e) {
