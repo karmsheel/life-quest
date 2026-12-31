@@ -91,6 +91,13 @@ type SecretsFile = {
    */
   hermesKeyEndpoints: Record<string, string>;
   adapterSecrets: Record<string, string>;
+  /**
+   * base64(encrypted) Hugging Face read-only token for gated NeuTTS Mini 1
+   * model downloads. Machine-scoped (never vault-scoped), bound to
+   * `https://huggingface.co`, and never returned to the renderer
+   * (`LAWS/SECRETS.md`, `LAWS/VOICE.md`).
+   */
+  hfToken?: string;
 };
 
 function secretsPath(): string {
@@ -118,6 +125,9 @@ async function loadSecrets(): Promise<SecretsFile> {
         parsed.adapterSecrets && typeof parsed.adapterSecrets === "object"
           ? parsed.adapterSecrets
           : {},
+      ...(typeof parsed.hfToken === "string" && parsed.hfToken.trim()
+        ? { hfToken: parsed.hfToken }
+        : {}),
     };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {
@@ -139,7 +149,7 @@ async function saveSecrets(data: SecretsFile): Promise<void> {
 function encryptString(plain: string): string {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error(
-      "OS secure storage is unavailable; cannot persist Hermes API key",
+      "OS secure storage is unavailable; cannot persist secret",
     );
   }
   warnIfSafeStorageIsPlaintext();
@@ -150,7 +160,7 @@ function encryptString(plain: string): string {
 function decryptString(b64: string): string {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error(
-      "OS secure storage is unavailable; cannot read Hermes API key",
+      "OS secure storage is unavailable; cannot read secret",
     );
   }
   warnIfSafeStorageIsPlaintext();
@@ -345,6 +355,65 @@ export async function getAdapterSecret(
   const enc =
     data.adapterSecrets[adapterSecretKey(vaultId, bindingId)] ??
     (legacy !== null ? data.adapterSecrets[legacy] : undefined);
+  if (!enc) return null;
+  return decryptString(enc);
+}
+
+// Hugging Face token (machine-scoped, for gated NeuTTS Mini 1 downloads)
+//
+// This token belongs to the installation, not to a vault: one operator accepts
+// NeuTTS Mini 1's terms once on huggingface.co and pastes a read-only token
+// into Settings → Voice. It is sealed with the same `safeStorage` path as the
+// other secrets, never written into `vault/`, never sent to the renderer, and
+// only ever attached to requests whose endpoint and origin are
+// `https://huggingface.co` (`secretFetch` in `neutts-model-manager.ts`).
+
+export async function hasHfToken(): Promise<boolean> {
+  try {
+    const data = await loadSecrets();
+    return Boolean(data.hfToken);
+  } catch {
+    return false;
+  }
+}
+
+export function setHfToken(token: string): Promise<Result<true>> {
+  return withSecretsLock(async () => {
+    try {
+      const trimmed = token.trim();
+      if (!trimmed) {
+        return { ok: false, error: "Hugging Face token must not be empty" };
+      }
+      const data = await loadSecrets();
+      data.hfToken = encryptString(trimmed);
+      await saveSecrets(data);
+      return { ok: true, value: true as const };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+}
+
+export function clearHfToken(): Promise<Result<true>> {
+  return withSecretsLock(async () => {
+    try {
+      const data = await loadSecrets();
+      delete data.hfToken;
+      await saveSecrets(data);
+      return { ok: true, value: true as const };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+}
+
+/**
+ * Decrypted Hugging Face token, or null when none is stored. Main-process only:
+ * never expose the return value over IPC.
+ */
+export async function getHfToken(): Promise<string | null> {
+  const data = await loadSecrets();
+  const enc = data.hfToken;
   if (!enc) return null;
   return decryptString(enc);
 }

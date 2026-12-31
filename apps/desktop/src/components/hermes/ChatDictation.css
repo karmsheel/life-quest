@@ -66,3 +66,68 @@
 .chat-panel__dictate-dismiss:hover {
   color: var(--fg);
 }
+
+/* Quiet read-aloud control in an assistant message's meta row, beside Copy. */
+.chat-panel__message-speak {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.05rem;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.625rem;
+  line-height: 1;
+  opacity: 0.65;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__message:hover .chat-panel__message-speak,
+.chat-panel__message-speak:focus-visible,
+.chat-panel__message-speak[data-speaking="true"] {
+  opacity: 1;
+}
+
+.chat-panel__message-speak:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.chat-panel__message-speak:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.chat-panel__message-speak[data-speaking="true"] {
+  color: var(--accent);
+}
+
+.chat-tts-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.65rem;
+  margin-bottom: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle, var(--panel));
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.chat-tts-notice button {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.1rem;
+}

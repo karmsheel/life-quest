@@ -21,6 +21,9 @@ const SCENARIOS = [
   "worker thread refuses invalid model bytes cleanly without crashing",
   "voice settings persist in userData across restarts",
   "removePack deletes model bytes and marks pack uninstalled",
+  "speech text strips markdown, code blocks, and URLs and chunks long prose under 1500 chars",
+  "loopback hugging face twin enforces bearer token, verifies sha256, rejects tampering, and installs neutts models",
+  "out-of-process worker twin streams 24 kHz PCM with telemetry off, cancels, clones a voice, and shuts down",
   "phone audio transcription preserves raw audio and keeps voice models out of vault",
 ];
 
@@ -47,8 +50,8 @@ function runDriver(): Promise<number> {
   });
 }
 
-describe("voice engine (TinyASR)", { concurrency: false }, () => {
-  it("runs real TinyASR WASM, downloads packs from twin, and keeps models out of vault", async () => {
+describe("voice engine (TinyASR + NeuTTS Mini 1)", { concurrency: false }, () => {
+  it("runs real TinyASR WASM, downloads packs from twin, verifies NeuTTS models, and keeps models out of vault", async () => {
     fs.rmSync(REPORT, { force: true });
     const exitCode = await runDriver();
     assert.equal(fs.existsSync(REPORT), true, "driver wrote no report artifact");

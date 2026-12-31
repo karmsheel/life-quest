@@ -78,6 +78,12 @@ export function getPhoneTranscriptionE2eOverride(): PhoneTranscriptionE2eOverrid
 export type VoiceE2eOverride = {
   modelBaseUrl?: string;
   wasmDir?: string;
+  /** Loopback NeuTTS model base (SHA256SUMS + GGUF files). */
+  ttsModelBaseUrl?: string;
+  /** Deterministic Hugging Face token for the loopback twin. */
+  ttsHfToken?: string | null;
+  /** Out-of-process worker twin command (`node fixture.mjs`). */
+  ttsWorkerCommand?: { exe: string; args?: string[] };
 };
 
 let voiceOverride: VoiceE2eOverride | null = null;

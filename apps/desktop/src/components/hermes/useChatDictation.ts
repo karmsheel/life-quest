@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/ipc";
 import { startMicCapture, type MicCaptureHandle } from "@/lib/voice-capture";
+import { voicePlayback } from "@/lib/voice-playback";
 
 export type DictationNotice = {
   message: string;
@@ -81,6 +82,12 @@ export function useChatDictation(options: {
       return;
     }
     if (!options.sessionId) return;
+
+    // Barge-in: never let the microphone record LifeQuest's own speaker.
+    voicePlayback.stop();
+    await api()
+      .voice.ttsStop()
+      .catch(() => undefined);
 
     setNotice(null);
     prefixRef.current = draftRef.current;

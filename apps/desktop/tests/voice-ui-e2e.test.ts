@@ -21,11 +21,15 @@ const REPORT = path.join(desktopRoot, "e2e/artifacts/voice-ui.json");
 const SHOT = path.join(desktopRoot, "e2e/artifacts/voice-settings.png");
 
 const SCENARIOS = [
-  "settings renders 15 tabs with Voice active and Phase 2 notice",
+  "settings renders 15 tabs with Voice active and both TinyASR and NeuTTS sections",
   "dictation without a model surfaces Settings → Voice prompt",
   "installing a TinyASR pack marks it active and enables language selection",
   "phone transcription mode selector updates voice settings",
-  "screenshot captures Settings → Voice panel",
+  "saving and clearing the Hugging Face token updates stored state without echoing it",
+  "downloading NeuTTS Mini 1 models installs stock voices and enables cloning",
+  "picking a voice, toggling auto-speak, and testing speech update the controls",
+  "read aloud button toggles state on an assistant turn and dictation stops speech",
+  "screenshot captures Settings → Voice panel with TinyASR and NeuTTS Mini 1 live",
   "settings search finds Voice via tinyasr keyword",
 ];
 

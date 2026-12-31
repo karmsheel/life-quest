@@ -1391,6 +1391,65 @@ function registerIpcHandlers() {
       return voice.getVoiceService().transcribeWavBytes(u8);
     },
   );
+  ipcMain.handle("voice:ttsSetHfToken", (_e, token: string) =>
+    voice.getVoiceService().ttsSetHfToken(typeof token === "string" ? token : ""),
+  );
+  ipcMain.handle("voice:ttsClearHfToken", () =>
+    voice.getVoiceService().ttsClearHfToken(),
+  );
+  ipcMain.handle(
+    "voice:ttsDownloadModels",
+    (_e, opts?: { includeCloning?: boolean }) =>
+      voice.getVoiceService().ttsDownloadModels(opts),
+  );
+  ipcMain.handle("voice:ttsRemoveModels", () =>
+    voice.getVoiceService().ttsRemoveModels(),
+  );
+  ipcMain.handle(
+    "voice:ttsSpeak",
+    (
+      _e,
+      opts: { text: string; voiceId?: string; language?: string; turnId?: string },
+    ) =>
+      voice.getVoiceService().ttsSpeak({
+        text: typeof opts?.text === "string" ? opts.text : "",
+        voiceId: typeof opts?.voiceId === "string" ? opts.voiceId : undefined,
+        language: typeof opts?.language === "string" ? opts.language : undefined,
+        turnId: typeof opts?.turnId === "string" ? opts.turnId : undefined,
+      }),
+  );
+  ipcMain.handle("voice:ttsStop", () => voice.getVoiceService().ttsStop());
+  ipcMain.handle(
+    "voice:ttsCloneVoice",
+    (
+      _e,
+      opts: {
+        name: string;
+        transcript: string;
+        language: string;
+        wavBytes: Uint8Array | ArrayBuffer | number[];
+      },
+    ) => {
+      const raw = opts?.wavBytes;
+      const wavBytes =
+        raw instanceof Uint8Array
+          ? raw
+          : raw instanceof ArrayBuffer
+            ? new Uint8Array(raw)
+            : Array.isArray(raw)
+              ? new Uint8Array(raw)
+              : new Uint8Array();
+      return voice.getVoiceService().ttsCloneVoice({
+        name: typeof opts?.name === "string" ? opts.name : "",
+        transcript: typeof opts?.transcript === "string" ? opts.transcript : "",
+        language: typeof opts?.language === "string" ? opts.language : "en",
+        wavBytes,
+      });
+    },
+  );
+  ipcMain.handle("voice:ttsDeleteCustomVoice", (_e, voiceId: string) =>
+    voice.getVoiceService().ttsDeleteCustomVoice(typeof voiceId === "string" ? voiceId : ""),
+  );
 
   ipcMain.handle("secrets:hasHermesKey", () => vault.secretsHasHermesKey());
   ipcMain.handle("secrets:setHermesKey", (_e, key: string) =>

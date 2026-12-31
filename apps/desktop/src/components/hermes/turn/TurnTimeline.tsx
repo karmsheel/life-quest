@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from "react";
-import { Check, ChevronRight, Copy, ImagePlus } from "lucide-react";
+import { Check, ChevronRight, Copy, ImagePlus, Volume2, VolumeX } from "lucide-react";
 import type { Task } from "@lifequest/vault-core/map";
 import { formatMessageWhen } from "../../../../electron/companion-client.ts";
 import { parseChatImages } from "@/lib/chat-images";
@@ -55,6 +55,8 @@ export function TurnTimeline({
   onLinkTaskProposal,
   onCreateTaskProposal,
   onDismissTaskProposal,
+  speakingTurnId,
+  onSpeakTurn,
 }: {
   turns: readonly TurnRecord[];
   capabilities: HarnessTurnCapabilities;
@@ -64,6 +66,10 @@ export function TurnTimeline({
   copied: TurnCopyState;
   onCopy: (bubbleId: string, content: string, label: string) => void;
   onToggleFold: (turnId: string, open: boolean) => void;
+  /** The assistant turn whose reply is currently being read aloud, if any. */
+  speakingTurnId?: string | null;
+  /** Toggle read-aloud for one assistant reply. */
+  onSpeakTurn?: (turnId: string, content: string) => void;
   /**
    * Answer a Decision from the card in the turn that filed it.
    *
@@ -107,6 +113,8 @@ export function TurnTimeline({
           onLinkTaskProposal={onLinkTaskProposal}
           onCreateTaskProposal={onCreateTaskProposal}
           onDismissTaskProposal={onDismissTaskProposal}
+          speakingTurnId={speakingTurnId}
+          onSpeakTurn={onSpeakTurn}
         />
       ))}
     </>
@@ -143,6 +151,8 @@ const TurnRow = memo(function TurnRow({
   onLinkTaskProposal,
   onCreateTaskProposal,
   onDismissTaskProposal,
+  speakingTurnId,
+  onSpeakTurn,
 }: {
   turn: TurnRecord;
   latest: boolean;
@@ -151,6 +161,8 @@ const TurnRow = memo(function TurnRow({
   copied: TurnCopyState;
   onCopy: (bubbleId: string, content: string, label: string) => void;
   onToggleFold: (turnId: string, open: boolean) => void;
+  speakingTurnId?: string | null;
+  onSpeakTurn?: (turnId: string, content: string) => void;
   onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
   goalName?: (id: string) => string | null;
   domainName?: (slug: string) => string;
@@ -173,6 +185,10 @@ const TurnRow = memo(function TurnRow({
   const toggleFold = useCallback(
     (next: boolean) => onToggleFold(turn.turnId, next),
     [onToggleFold, turn.turnId],
+  );
+  const speakThisTurn = useCallback(
+    () => onSpeakTurn?.(turn.turnId, turn.answer),
+    [onSpeakTurn, turn.answer, turn.turnId],
   );
   return (
     <div
@@ -232,6 +248,8 @@ const TurnRow = memo(function TurnRow({
           onLinkTaskProposal={onLinkTaskProposal}
           onCreateTaskProposal={onCreateTaskProposal}
           onDismissTaskProposal={onDismissTaskProposal}
+          speaking={speakingTurnId === turn.turnId}
+          onSpeak={onSpeakTurn ? speakThisTurn : undefined}
         />
       ) : null}
       {turn.decisionIds && turn.decisionIds.length > 0 ? (
@@ -275,6 +293,8 @@ const TurnBubble = memo(function TurnBubble({
   onLinkTaskProposal,
   onCreateTaskProposal,
   onDismissTaskProposal,
+  speaking = false,
+  onSpeak,
 }: {
   id: string;
   role: "user" | "assistant";
@@ -300,6 +320,8 @@ const TurnBubble = memo(function TurnBubble({
     notes?: string;
   }) => Promise<boolean>;
   onDismissTaskProposal?: (key: string) => void;
+  speaking?: boolean;
+  onSpeak?: () => void;
 }) {
   const copyOk = copied?.id === id && copied.ok;
   const copyFailed = copied?.id === id && !copied.ok;
@@ -504,6 +526,29 @@ const TurnBubble = memo(function TurnBubble({
           >
             {when}
           </time>
+        ) : null}
+        {role === "assistant" && onSpeak ? (
+          <button
+            type="button"
+            className="chat-panel__message-speak"
+            data-testid="chat-turn-speak"
+            data-speaking={speaking ? "true" : "false"}
+            aria-pressed={speaking}
+            aria-label={
+              speaking
+                ? `Stop reading aloud (${companionName})`
+                : `Read aloud (${companionName})`
+            }
+            title={speaking ? "Stop reading aloud" : "Read aloud"}
+            onClick={onSpeak}
+          >
+            {speaking ? (
+              <VolumeX size={11} aria-hidden />
+            ) : (
+              <Volume2 size={11} aria-hidden />
+            )}
+            <span>{speaking ? "Stop" : "Read aloud"}</span>
+          </button>
         ) : null}
         <button
           type="button"

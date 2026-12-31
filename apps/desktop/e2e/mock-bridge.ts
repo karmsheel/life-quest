@@ -121,7 +121,19 @@ const DEFAULT_VOICE_STATE: Awaited<ReturnType<LifequestApi["voice"]["state"]>> =
   activeDictationId: null,
   downloadingPackId: null,
   modelsDir: "C:\\harness\\userData\\voice-models\\tinyasr",
-  ttsStatus: "phase-2-planned",
+  tts: {
+    workerAvailable: true,
+    workerLoaded: false,
+    modelsInstalled: false,
+    cloningInstalled: false,
+    hasHfToken: false,
+    downloading: false,
+    speakingId: null,
+    stockVoices: [],
+    customVoices: [],
+    languages: [{ code: "en", label: "English" }],
+    modelsDir: "C:\\harness\\userData\\voice-models\\neutts-mini-1",
+  },
 };
 
 const DEFAULT_VOICE: LifequestApi["voice"] = {
@@ -140,6 +152,24 @@ const DEFAULT_VOICE: LifequestApi["voice"] = {
     Promise.resolve(
       fail("No local speech model is installed. Open Settings → Voice to install TinyASR."),
     ),
+  ttsSetHfToken: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  ttsClearHfToken: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  ttsDownloadModels: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  ttsRemoveModels: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  ttsSpeak: () =>
+    Promise.resolve(
+      fail(
+        "NeuTTS Mini 1 models are not installed. Open Settings → Voice to download them.",
+      ),
+    ),
+  ttsStop: () => Promise.resolve(ok(undefined)),
+  ttsCloneVoice: () =>
+    Promise.resolve(
+      fail(
+        "Voice cloning needs the optional encoder (~50 MB). Re-download NeuTTS Mini 1 with the cloning encoder enabled.",
+      ),
+    ),
+  ttsDeleteCustomVoice: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
   onEvent: () => () => {},
 };
 

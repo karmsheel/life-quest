@@ -1265,6 +1265,42 @@ const lifequest = {
           rtf: number;
         }>
       >,
+    ttsSetHfToken: (token: string) =>
+      ipcRenderer.invoke("voice:ttsSetHfToken", token) as Promise<
+        Result<unknown>
+      >,
+    ttsClearHfToken: () =>
+      ipcRenderer.invoke("voice:ttsClearHfToken") as Promise<Result<unknown>>,
+    ttsDownloadModels: (opts?: { includeCloning?: boolean }) =>
+      ipcRenderer.invoke("voice:ttsDownloadModels", opts) as Promise<
+        Result<unknown>
+      >,
+    ttsRemoveModels: () =>
+      ipcRenderer.invoke("voice:ttsRemoveModels") as Promise<Result<unknown>>,
+    ttsSpeak: (opts: {
+      text: string;
+      voiceId?: string;
+      language?: string;
+      turnId?: string;
+    }) =>
+      ipcRenderer.invoke("voice:ttsSpeak", opts) as Promise<
+        Result<{ requestId: string }>
+      >,
+    ttsStop: () =>
+      ipcRenderer.invoke("voice:ttsStop") as Promise<Result<void>>,
+    ttsCloneVoice: (opts: {
+      name: string;
+      transcript: string;
+      language: string;
+      wavBytes: Uint8Array;
+    }) =>
+      ipcRenderer.invoke("voice:ttsCloneVoice", opts) as Promise<
+        Result<{ voice: unknown; warnings: string[] }>
+      >,
+    ttsDeleteCustomVoice: (voiceId: string) =>
+      ipcRenderer.invoke("voice:ttsDeleteCustomVoice", voiceId) as Promise<
+        Result<unknown>
+      >,
     onEvent: (cb: (event: unknown) => void) => {
       const listener = (_event: unknown, payload: unknown) => {
         cb(payload);

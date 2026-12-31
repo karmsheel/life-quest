@@ -1,7 +1,7 @@
 # Design: Local Voice Stack (TinyASR + NeuTTS Mini 1)
 
 **Date:** 2026-12-31
-**Status:** Phase 1 in progress (TinyASR local STT); Phase 2 specified (NeuTTS Mini 1 local TTS)
+**Status:** Phase 1 (TinyASR local STT) and Phase 2 (NeuTTS Mini 1 local TTS) implemented
 **Product:** LifeQuest — local-first life-management studio
 **Answers:** *How does LifeQuest run fast, local, CPU-only speech-to-text and text-to-speech on Windows desktop without bloating the installer, loosening the renderer sandbox, leaking vault content, or breaking license boundaries?*
 
@@ -167,4 +167,4 @@ Following `AGENTS.md` and `RULES.md`:
 - **Phase 1 E2E rigs:**
   1. `e2e/voice-engine.electron.mjs` + `tests/voice-engine-e2e.test.ts` — Instantiates the real `tinyasr-relaxed.wasm` runtime, downloads pack + VAD from the loopback twin, verifies SHA-256 and atomic install, decodes a WAV fixture, exercises both `tinyasr_file_*` and `tinyasr_session_*` paths, verifies Phone Door local transcription (raw audio preserved + transcript appended), and verifies idle unload + clean shutdown.
   2. `e2e/voice-ui.electron.mjs` + `tests/voice-ui-e2e.test.ts` — Renders Settings → Voice (install/select/remove states) and the ChatPanel dictation control (idle, listening with live partial transcript, committed text, missing-model prompt), saving proof screenshots under `e2e/artifacts/`.
-- **Phase 2 E2E rigs (when implemented):** Loopback Hugging Face twin verifying `secretFetch` token binding + SHA-256 check, persistent `neutts-worker` streaming PCM + cancel latency proof, and read-aloud UI screenshot.
+- **Phase 2 E2E rigs:** Loopback Hugging Face twin verifying `secretFetch` token binding + SHA-256 check, persistent `neutts-worker` twin streaming PCM + cancel latency proof, and read-aloud UI screenshot.

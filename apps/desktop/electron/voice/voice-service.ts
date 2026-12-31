@@ -27,6 +27,24 @@ import {
   type TinyAsrSessionUpdate,
 } from "./tinyasr-wasm.ts";
 import {
+  NEUTTS_ENCODER_FILE,
+  NEUTTS_HF_ORIGIN,
+  NEUTTS_LANGUAGES,
+  NEUTTS_MODEL_BASE_URL,
+  NEUTTS_SAMPLE_RATE,
+  findNeuTtsStockVoice,
+} from "./neutts-catalog.ts";
+import {
+  NeuTtsModelManager,
+  type NeuTtsCustomVoiceView,
+  type NeuTtsStockVoiceView,
+} from "./neutts-model-manager.ts";
+import {
+  NeuTtsWorkerClient,
+  isNeuTtsWorkerAvailable,
+} from "./neutts-worker-client.ts";
+import { prepareSpeechChunks } from "./speech-text.ts";
+import {
   VoiceModelManager,
   type InstalledPackPaths,
   type TinyAsrPackView,
@@ -50,7 +68,34 @@ export type VoiceEvent =
       committedText: string;
       partialText: string;
       eou?: { at: number; p: number };
+    }
+  | {
+      type: "tts-audio";
+      requestId: string;
+      pcmBase64: string;
+      sampleRate: number;
+      chunkIndex: number;
+    }
+  | {
+      type: "tts-state";
+      requestId: string | null;
+      status: "idle" | "speaking" | "done" | "cancelled" | "error";
+      error?: string;
     };
+
+export type NeuTtsTtsStatusView = {
+  workerAvailable: boolean;
+  workerLoaded: boolean;
+  modelsInstalled: boolean;
+  cloningInstalled: boolean;
+  hasHfToken: boolean;
+  downloading: boolean;
+  speakingId: string | null;
+  stockVoices: readonly NeuTtsStockVoiceView[];
+  customVoices: readonly NeuTtsCustomVoiceView[];
+  languages: readonly { code: string; label: string }[];
+  modelsDir: string;
+};
 
 export type VoiceStateView = {
   settings: VoiceSettings;
@@ -61,13 +106,21 @@ export type VoiceStateView = {
   activeDictationId: string | null;
   downloadingPackId: string | null;
   modelsDir: string;
-  ttsStatus: "phase-2-planned";
+  tts: NeuTtsTtsStatusView;
+};
+
+export type VoiceSecretStore = {
+  hasHfToken: () => Promise<boolean>;
+  setHfToken: (token: string) => Promise<Result<true>>;
+  clearHfToken: () => Promise<Result<true>>;
+  getHfToken: () => Promise<string | null>;
 };
 
 export type VoiceServiceOptions = {
   userDataDir: string;
   wasmDir?: string;
   workerScriptPath?: string;
+  secrets?: VoiceSecretStore;
   onEvent?: (event: VoiceEvent) => void;
 };
 
@@ -134,8 +187,11 @@ function resolveDefaultWorkerScript(): string | null {
 export class VoiceService {
   private readonly settingsStore;
   private readonly models: VoiceModelManager;
+  private readonly ttsModels: NeuTtsModelManager;
+  private readonly ttsWorker: NeuTtsWorkerClient;
   private readonly wasmDir: string;
   private readonly workerScriptPath: string | null;
+  private readonly secrets: VoiceSecretStore | null;
   private readonly onEvent?: (event: VoiceEvent) => void;
 
   private worker: Worker | null = null;
@@ -149,14 +205,103 @@ export class VoiceService {
   private activeDictation: { id: string; packId: string; language: string } | null = null;
   private downloadingPackId: string | null = null;
   private fileQueue: Promise<unknown> = Promise.resolve();
+  private ttsDownloading = false;
+  private activeSpeak: {
+    requestId: string;
+    turnId: string | null;
+    cancelled: boolean;
+  } | null = null;
+  private nextTtsChunkIndex = 0;
 
   constructor(options: VoiceServiceOptions) {
     this.settingsStore = createVoiceSettingsStore(options.userDataDir);
     this.models = new VoiceModelManager(options.userDataDir);
+    this.ttsModels = new NeuTtsModelManager(options.userDataDir);
+    this.ttsWorker = new NeuTtsWorkerClient();
+    this.secrets = options.secrets ?? null;
     this.wasmDir = options.wasmDir ?? resolveDefaultTinyAsrWasmDir();
     this.workerScriptPath =
       options.workerScriptPath ?? resolveDefaultWorkerScript();
     this.onEvent = options.onEvent;
+    void this.settingsStore
+      .read()
+      .then((settings) => this.ttsWorker.setIdleTimeout(settings.idleUnloadMs))
+      .catch(() => undefined);
+  }
+
+  private resolveTtsModelBase(): {
+    baseUrl: string;
+    endpointBase: string;
+    boundEndpoint: string;
+    stockVoiceBaseUrl: string;
+  } {
+    const override = e2eOverride();
+    if (override?.ttsModelBaseUrl) {
+      const baseUrl = override.ttsModelBaseUrl.replace(/\/+$/, "");
+      let origin: string;
+      try {
+        origin = new URL(baseUrl).origin;
+      } catch {
+        origin = NEUTTS_HF_ORIGIN;
+      }
+      return {
+        baseUrl,
+        endpointBase: origin,
+        boundEndpoint: origin,
+        stockVoiceBaseUrl: `${origin}/voices`,
+      };
+    }
+    return {
+      baseUrl: NEUTTS_MODEL_BASE_URL,
+      endpointBase: NEUTTS_HF_ORIGIN,
+      boundEndpoint: NEUTTS_HF_ORIGIN,
+      stockVoiceBaseUrl: "https://raw.githubusercontent.com/neuphonic/neutts/main/neutts/voices",
+    };
+  }
+
+  private async resolveHfToken(): Promise<string | null> {
+    const override = e2eOverride();
+    if (override && "ttsHfToken" in override) {
+      return override.ttsHfToken ?? null;
+    }
+    if (!this.secrets) return null;
+    try {
+      return await this.secrets.getHfToken();
+    } catch {
+      return null;
+    }
+  }
+
+  private async resolveHasHfToken(): Promise<boolean> {
+    const override = e2eOverride();
+    if (override && "ttsHfToken" in override) {
+      const token = override.ttsHfToken;
+      return typeof token === "string" && token.trim().length > 0;
+    }
+    if (!this.secrets) return false;
+    try {
+      return await this.secrets.hasHfToken();
+    } catch {
+      return false;
+    }
+  }
+
+  private async initConfig(): Promise<{
+    backbone: string;
+    decoder: string;
+    dataDir: string;
+    threads: number;
+    encoder?: string;
+  }> {
+    const dir = this.ttsModels.getModelsDir();
+    const encoderPath = path.join(dir, NEUTTS_ENCODER_FILE);
+    return {
+      backbone: path.join(dir, "neutts-backbone-q8_0.gguf"),
+      decoder: path.join(dir, "neutts-decoder-q8_0.gguf"),
+      dataDir: dir,
+      threads: 0,
+      ...(await this.ttsModels.hasCloningEncoder() ? { encoder: encoderPath } : {}),
+    };
   }
 
   private emit(event: VoiceEvent): void {
@@ -337,10 +482,15 @@ export class VoiceService {
   }
 
   async getState(): Promise<VoiceStateView> {
-    const [settings, packs] = await Promise.all([
-      this.settingsStore.read(),
-      this.models.listPacks(),
-    ]);
+    const [settings, packs, ttsStatus, stockVoices, customVoices, hasHfToken] =
+      await Promise.all([
+        this.settingsStore.read(),
+        this.models.listPacks(),
+        this.ttsModels.getStatus(),
+        this.ttsModels.listStockVoices(),
+        this.ttsModels.listCustomVoices(),
+        this.resolveHasHfToken(),
+      ]);
     return {
       settings,
       packs,
@@ -350,7 +500,19 @@ export class VoiceService {
       activeDictationId: this.activeDictation?.id ?? null,
       downloadingPackId: this.downloadingPackId,
       modelsDir: this.models.getModelsDir(),
-      ttsStatus: "phase-2-planned",
+      tts: {
+        workerAvailable: isNeuTtsWorkerAvailable(),
+        workerLoaded: this.ttsWorker.isLoaded(),
+        modelsInstalled: ttsStatus.installed,
+        cloningInstalled: ttsStatus.cloningInstalled,
+        hasHfToken,
+        downloading: this.ttsDownloading,
+        speakingId: this.activeSpeak?.requestId ?? null,
+        stockVoices,
+        customVoices,
+        languages: NEUTTS_LANGUAGES,
+        modelsDir: this.ttsModels.getModelsDir(),
+      },
     };
   }
 
@@ -378,6 +540,9 @@ export class VoiceService {
         }
       }
       await this.settingsStore.update(nextPatch);
+      if (typeof nextPatch.idleUnloadMs === "number") {
+        this.ttsWorker.setIdleTimeout(nextPatch.idleUnloadMs);
+      }
       const state = await this.getState();
       this.emit({ type: "state", state });
       return { ok: true, value: state };
@@ -708,7 +873,363 @@ export class VoiceService {
     }
   }
 
+  async ttsSetHfToken(token: string): Promise<Result<VoiceStateView>> {
+    if (!this.secrets) {
+      return { ok: false, error: "OS secure storage is unavailable on this machine." };
+    }
+    const saved = await this.secrets.setHfToken(token);
+    if (!saved.ok) return { ok: false, error: saved.error };
+    const state = await this.getState();
+    this.emit({ type: "state", state });
+    return { ok: true, value: state };
+  }
+
+  async ttsClearHfToken(): Promise<Result<VoiceStateView>> {
+    if (!this.secrets) {
+      return { ok: false, error: "OS secure storage is unavailable on this machine." };
+    }
+    const cleared = await this.secrets.clearHfToken();
+    if (!cleared.ok) return { ok: false, error: cleared.error };
+    const state = await this.getState();
+    this.emit({ type: "state", state });
+    return { ok: true, value: state };
+  }
+
+  async ttsDownloadModels(opts?: {
+    includeCloning?: boolean;
+  }): Promise<Result<VoiceStateView>> {
+    if (this.ttsDownloading) {
+      return { ok: false, error: "NeuTTS Mini 1 is already downloading." };
+    }
+    this.ttsDownloading = true;
+    this.emit({ type: "state", state: await this.getState() });
+    try {
+      const base = this.resolveTtsModelBase();
+      const override = e2eOverride();
+      const token = override && "ttsHfToken" in override ? override.ttsHfToken : undefined;
+      await this.ttsModels.installModels({
+        includeCloning: opts?.includeCloning === true,
+        baseUrl: base.baseUrl,
+        endpointBase: base.endpointBase,
+        boundEndpoint: base.boundEndpoint,
+        stockVoiceBaseUrl: base.stockVoiceBaseUrl,
+        getHfToken:
+          token !== undefined ? async () => token : () => this.resolveHfToken(),
+        onProgress: (progress) => this.emit({ type: "download", progress }),
+      });
+      const state = await this.getState();
+      this.emit({ type: "state", state });
+      return { ok: true, value: state };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not download NeuTTS Mini 1 models.",
+      };
+    } finally {
+      this.ttsDownloading = false;
+      this.emit({ type: "state", state: await this.getState() });
+    }
+  }
+
+  async ttsRemoveModels(): Promise<Result<VoiceStateView>> {
+    try {
+      await this.ttsStop();
+      await this.ttsWorker.shutdown();
+      await this.ttsModels.removeModels();
+      const current = await this.settingsStore.read();
+      if (!findNeuTtsStockVoice(current.ttsVoiceId)) {
+        await this.settingsStore.update({ ttsVoiceId: "arthur" });
+      }
+      const state = await this.getState();
+      this.emit({ type: "state", state });
+      return { ok: true, value: state };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error ? error.message : "Could not remove NeuTTS models.",
+      };
+    }
+  }
+
+  async ttsSpeak(opts: {
+    text: string;
+    voiceId?: string;
+    language?: string;
+    turnId?: string;
+  }): Promise<Result<{ requestId: string }>> {
+    try {
+      if (!isNeuTtsWorkerAvailable()) {
+        return {
+          ok: false,
+          error:
+            "NeuTTS worker binary is missing. Rebuild LifeQuest or check resources/neutts.",
+        };
+      }
+      if (!(await this.ttsModels.isInstalled())) {
+        return {
+          ok: false,
+          error:
+            "NeuTTS Mini 1 models are not installed. Open Settings → Voice to download them.",
+        };
+      }
+      const settings = await this.settingsStore.read();
+      const voiceId = (opts.voiceId ?? settings.ttsVoiceId ?? "arthur").trim();
+      const voice = await this.ttsModels.resolveVoice(voiceId);
+      if (!voice) {
+        return {
+          ok: false,
+          error: `Voice "${voiceId}" is not available. Download NeuTTS Mini 1 models or pick another voice in Settings → Voice.`,
+        };
+      }
+      const chunks = prepareSpeechChunks(opts.text ?? "");
+      if (chunks.length === 0) {
+        return { ok: false, error: "There is nothing to read aloud in this message." };
+      }
+      const wantedLanguage = (opts.language ?? settings.ttsLanguage ?? "en").trim();
+      const language = NEUTTS_LANGUAGES.some((l) => l.code === wantedLanguage)
+        ? wantedLanguage
+        : NEUTTS_LANGUAGES.some((l) => l.code === settings.ttsLanguage)
+          ? settings.ttsLanguage
+          : "en";
+
+      if (this.activeSpeak) {
+        await this.ttsStop();
+      }
+      await this.ttsWorker.ensureStarted(await this.initConfig());
+
+      const active = {
+        requestId: crypto.randomUUID(),
+        turnId: opts.turnId ?? null,
+        cancelled: false,
+      };
+      this.activeSpeak = active;
+      this.nextTtsChunkIndex = 0;
+      this.emit({ type: "tts-state", requestId: active.requestId, status: "speaking" });
+      this.emit({ type: "state", state: await this.getState() });
+      void this.runSpeakJob(active, {
+        chunks,
+        voicePath: voice.path,
+        voiceText: voice.transcript,
+        voiceLang: voice.language,
+        lang: language,
+      });
+      return { ok: true, value: { requestId: active.requestId } };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error ? error.message : "Could not start local speech.",
+      };
+    }
+  }
+
+  private async runSpeakJob(
+    active: { requestId: string; turnId: string | null; cancelled: boolean },
+    input: {
+      chunks: string[];
+      voicePath: string;
+      voiceText: string;
+      voiceLang: string;
+      lang: string;
+    },
+  ): Promise<void> {
+    try {
+      for (const chunk of input.chunks) {
+        if (this.activeSpeak !== active || active.cancelled) return;
+        const result = await this.ttsWorker.speak(
+          {
+            text: chunk,
+            voicePath: input.voicePath,
+            voiceText: input.voiceText,
+            voiceLang: input.voiceLang,
+            lang: input.lang,
+            seed: 0,
+          },
+          {
+            onAudio: (audio) => {
+              if (this.activeSpeak !== active) return;
+              this.emit({
+                type: "tts-audio",
+                requestId: active.requestId,
+                pcmBase64: audio.pcmBase64,
+                sampleRate: audio.sampleRate || NEUTTS_SAMPLE_RATE,
+                chunkIndex: this.nextTtsChunkIndex++,
+              });
+            },
+          },
+        );
+        if (result === "cancelled" || this.activeSpeak !== active || active.cancelled) {
+          return;
+        }
+      }
+      if (this.activeSpeak !== active) return;
+      this.activeSpeak = null;
+      this.emit({ type: "tts-state", requestId: active.requestId, status: "done" });
+      this.emit({ type: "state", state: await this.getState() });
+    } catch (error) {
+      if (this.activeSpeak !== active) return;
+      this.activeSpeak = null;
+      const message =
+        error instanceof Error ? error.message : "Local speech synthesis failed.";
+      this.emit({
+        type: "tts-state",
+        requestId: active.requestId,
+        status: "error",
+        error: message,
+      });
+      this.emit({ type: "state", state: await this.getState() });
+    }
+  }
+
+  async ttsStop(): Promise<Result<void>> {
+    try {
+      const active = this.activeSpeak;
+      if (active) {
+        active.cancelled = true;
+        this.activeSpeak = null;
+        this.ttsWorker.cancel();
+        this.emit({
+          type: "tts-state",
+          requestId: active.requestId,
+          status: "cancelled",
+        });
+        this.emit({ type: "state", state: await this.getState() });
+      } else {
+        this.ttsWorker.cancel();
+      }
+      return { ok: true, value: undefined };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Could not stop speech.",
+      };
+    }
+  }
+
+  async ttsCloneVoice(opts: {
+    name: string;
+    transcript: string;
+    language: string;
+    wavBytes: Uint8Array;
+  }): Promise<Result<{ voice: NeuTtsCustomVoiceView; warnings: string[] }>> {
+    let wavPath: string | null = null;
+    try {
+      if (!isNeuTtsWorkerAvailable()) {
+        return {
+          ok: false,
+          error:
+            "NeuTTS worker binary is missing. Rebuild LifeQuest or check resources/neutts.",
+        };
+      }
+      if (!(await this.ttsModels.isInstalled())) {
+        return {
+          ok: false,
+          error:
+            "Download NeuTTS Mini 1 models before cloning a voice (Settings → Voice).",
+        };
+      }
+      if (!(await this.ttsModels.hasCloningEncoder())) {
+        return {
+          ok: false,
+          error:
+            "Voice cloning needs the optional encoder (~50 MB). Re-download NeuTTS Mini 1 with the cloning encoder enabled.",
+        };
+      }
+      const label = (opts.name ?? "").trim();
+      if (!label) return { ok: false, error: "Give the cloned voice a name." };
+      const transcript = (opts.transcript ?? "").trim();
+      if (!transcript) {
+        return {
+          ok: false,
+          error: "Paste the transcript of the reference recording.",
+        };
+      }
+      if (!(opts.wavBytes instanceof Uint8Array) || opts.wavBytes.byteLength === 0) {
+        return {
+          ok: false,
+          error: "Choose a 5–8 second WAV recording to clone.",
+        };
+      }
+      const language =
+        typeof opts.language === "string" && opts.language.trim()
+          ? opts.language.trim()
+          : "en";
+      const id = `custom-${crypto.randomUUID().slice(0, 8)}`;
+      const dir = this.ttsModels.getCustomVoicesDir();
+      fs.mkdirSync(dir, { recursive: true });
+      wavPath = path.join(dir, `.clone-${id}.wav`);
+      const outPath = path.join(dir, `${id}.mtv`);
+      fs.writeFileSync(wavPath, Buffer.from(opts.wavBytes));
+
+      await this.ttsWorker.ensureStarted(await this.initConfig());
+      const { warnings } = await this.ttsWorker.clone({
+        encoder: path.join(this.ttsModels.getModelsDir(), NEUTTS_ENCODER_FILE),
+        wavPath,
+        outMtvPath: outPath,
+        transcript,
+        voiceLang: language,
+      });
+      if (!fs.existsSync(outPath)) {
+        return {
+          ok: false,
+          error: "NeuTTS finished without writing a voice encoding.",
+        };
+      }
+      const voice = await this.ttsModels.saveCustomVoiceMeta({
+        id,
+        label,
+        language,
+        transcript,
+        file: `${id}.mtv`,
+        createdAt: new Date().toISOString(),
+      });
+      const state = await this.getState();
+      this.emit({ type: "state", state });
+      return { ok: true, value: { voice, warnings } };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error ? error.message : "Could not clone the voice.",
+      };
+    } finally {
+      if (wavPath) {
+        try {
+          fs.rmSync(wavPath, { force: true });
+        } catch {
+          // Best-effort temp cleanup.
+        }
+      }
+    }
+  }
+
+  async ttsDeleteCustomVoice(voiceId: string): Promise<Result<VoiceStateView>> {
+    try {
+      if (this.activeSpeak) await this.ttsStop();
+      await this.ttsModels.deleteCustomVoice(voiceId);
+      const current = await this.settingsStore.read();
+      if (current.ttsVoiceId === voiceId) {
+        await this.settingsStore.update({ ttsVoiceId: "arthur" });
+      }
+      const state = await this.getState();
+      this.emit({ type: "state", state });
+      return { ok: true, value: state };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error ? error.message : "Could not delete the cloned voice.",
+      };
+    }
+  }
+
   async shutdown(): Promise<void> {
+    await this.ttsStop();
+    await this.ttsWorker.shutdown();
     await this.unloadRuntime();
   }
 }

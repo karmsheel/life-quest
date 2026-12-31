@@ -66,6 +66,7 @@ import {
 import { onComposerKeyDown } from "@/components/signal-chain/SignalChainFeed";
 import { useSignalImageUrls } from "@/components/signal-chain/useSignalImageUrls";
 import { useChatDictation } from "./useChatDictation";
+import { useChatTts } from "./useChatTts";
 import "./ChatDictation.css";
 import {
   ComposerModelControls,
@@ -325,6 +326,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     contextTitle: activeDomain?.meta.name ?? undefined,
     contextDescription: pageContext.label,
   });
+  const tts = useChatTts();
   const receipt = chat.receiptOf(sessionId);
   /** The files waiting to ride this chat's next turn. */
   const attachments = sessionId ? chat.attachmentsOf(sessionId) : [];
@@ -525,6 +527,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const handleCopy = useCallback(
     (id: string, content: string) => void copyMessage(id, content),
     [copyMessage],
+  );
+  const handleSpeakTurn = useCallback(
+    (turnId: string, content: string) => {
+      void tts.toggle(turnId, content);
+    },
+    [tts.toggle],
   );
   const handleToggleFold = useCallback(
     (turnId: string, open: boolean) => {
@@ -3090,6 +3098,8 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   onLinkTaskProposal={handleLinkTaskProposal}
                   onCreateTaskProposal={handleCreateTaskProposal}
                   onDismissTaskProposal={handleDismissTaskProposal}
+                  speakingTurnId={tts.speakingTurnId}
+                  onSpeakTurn={handleSpeakTurn}
                 />
               </div>
             )}
@@ -3585,6 +3595,23 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       className="chat-panel__dictate-dismiss"
                       aria-label="Dismiss voice notice"
                       onClick={dictation.clearNotice}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
+                {tts.error ? (
+                  <div
+                    className="chat-tts-notice"
+                    role="status"
+                    data-testid="chat-tts-notice"
+                  >
+                    <span>{tts.error}</span>
+                    <Link to="/settings?tab=voice">Settings → Voice</Link>
+                    <button
+                      type="button"
+                      aria-label="Dismiss voice notice"
+                      onClick={tts.clearError}
                     >
                       <X size={12} aria-hidden />
                     </button>
