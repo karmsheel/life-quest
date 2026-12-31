@@ -205,6 +205,11 @@ function writeHermesStub(binDir) {
 }
 
 const SAMPLE = `(async () => {
+  // Await main's state first: the DOM reads below then all happen in one
+  // synchronous block after it, so a theme painted while the IPC round-trip
+  // was in flight cannot land half in this snapshot (radius before, material
+  // attributes after).
+  const state = await window.lifequest?.themeGetState?.();
   const previewBar = document.querySelector('[data-testid="theme-preview-bar"]');
   const errorBar = document.querySelector('[data-testid="theme-error"]');
   const radius = getComputedStyle(document.documentElement).getPropertyValue("--radius-lg").trim();
@@ -214,7 +219,6 @@ const SAMPLE = `(async () => {
   const wingText = wingHost
     ? (wingHost.querySelector('[role="radio"]')?.textContent ?? "").trim()
     : null;
-  const state = await window.lifequest?.themeGetState?.();
   return {
     hash: location.hash,
     errors: (window.__lqErrors ?? []).slice(-4),

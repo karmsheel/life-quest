@@ -353,13 +353,235 @@ export const SHOWCASE_THEMES: readonly ThemeFile[] = [
 ];
 
 /**
+ * Retired bundled presets that shipped before the three-preset gallery
+ * consolidation (`29e4292f`), carried here solely as upgrade targets for
+ * existing profiles that still keep an untouched copy on disk.
+ *
+ * Fresh profiles never seed these, and a profile that removed one never gets it
+ * back. When an existing profile still holds an untouched legacy copy of
+ * `showcase-helios.json` or `showcase-night-shift.json`, seeding upgrades it
+ * in place — replacing the legacy `polar` / `page.orbit` ring that floated over
+ * the main page with the same compact `titlebar.left` telemetry stack
+ * Observatory uses — while leaving any operator-edited file untouched.
+ */
+export const RETIRED_SHOWCASE_THEMES: readonly ThemeFile[] = [
+  /**
+   * Solar HUD: warm dust, orbit sky, haloed sheet, and compact titlebar-left
+   * telemetry (replacing the legacy six-widget polar ring on `page.orbit`).
+   */
+  {
+    name: "showcase-helios",
+    label: "Helios",
+    description:
+      "A solar HUD: warm dust, a haloed sheet, and compact titlebar telemetry.",
+    colors: {
+      background: "#120b06",
+      foreground: "#ffeeda",
+      card: "#1f1409",
+      cardForeground: "#ffeeda",
+      muted: "#171008",
+      mutedForeground: "#d9b98f",
+      popover: "#1b1109",
+      popoverForeground: "#ffeeda",
+      primary: "#ffb341",
+      primaryForeground: "#241201",
+      secondary: "#2c1c0d",
+      secondaryForeground: "#ffeeda",
+      accent: "#ff7d4d",
+      accentForeground: "#2a0d02",
+      border: "#3d2717",
+      input: "#241608",
+      ring: "#ffb341",
+      destructive: "#ff6b5a",
+      destructiveForeground: "#2a0603",
+    },
+    darkColors: {
+      background: "#0b0704",
+      foreground: "#ffeeda",
+      card: "#1a1008",
+      cardForeground: "#ffeeda",
+      muted: "#120c06",
+      mutedForeground: "#d9b98f",
+      popover: "#1b1109",
+      popoverForeground: "#ffeeda",
+      primary: "#ffb341",
+      primaryForeground: "#241201",
+      secondary: "#2c1c0d",
+      secondaryForeground: "#ffeeda",
+      accent: "#ff7d4d",
+      accentForeground: "#2a0d02",
+      border: "#3d2717",
+      input: "#120c06",
+      ring: "#ffb341",
+      destructive: "#ff6b5a",
+      destructiveForeground: "#2a0603",
+    },
+    chrome: {
+      wingSwitcher: { place: "floating-left", variant: "icons" },
+      domainSwitcher: {
+        place: "titlebar-center",
+        variant: "pill",
+        frame: "pill",
+      },
+      navRail: { place: "floating", width: "wide" },
+      chatDock: { side: "right" },
+      titlebar: { size: "tall" },
+    },
+    material: {
+      radius: "round",
+      shadow: "deep",
+      typeScale: "airy",
+      density: "airy",
+      motion: "calm",
+      backdrop: "wash",
+    },
+    scene: {
+      background: { preset: "orbit", intensity: "default" },
+      frames: { canvas: "halo", cards: "raised" },
+    },
+    composition: {
+      layout: "stack",
+      widgets: [
+        {
+          type: "clock",
+          region: "titlebar.left",
+          label: "Time",
+          format: "24h",
+          tone: "accent",
+        },
+        {
+          type: "badge",
+          region: "titlebar.left",
+          data: "decisions.count",
+          label: "Decisions",
+          tone: "muted",
+        },
+        {
+          type: "meter",
+          region: "titlebar.left",
+          data: "weekly.files",
+          label: "Week",
+          max: 7,
+          tone: "success",
+        },
+      ],
+    },
+  },
+  /**
+   * Night watch: starfield behind the page, floating narrow rail, named agent
+   * chip, and compact titlebar-left telemetry (replacing the legacy four-widget
+   * polar ring on `page.orbit`).
+   */
+  {
+    name: "showcase-night-shift",
+    label: "Night Shift",
+    description:
+      "A calm night watch: a starfield behind the page, a floating rail, and compact titlebar telemetry. Deep palette, round corners, quiet motion.",
+    colors: {
+      background: "#0e1424",
+      foreground: "#e6ebf7",
+      card: "#172036",
+      cardForeground: "#e6ebf7",
+      muted: "#121a2d",
+      mutedForeground: "#aab6cf",
+      popover: "#182137",
+      popoverForeground: "#e6ebf7",
+      primary: "#f0c674",
+      primaryForeground: "#241a05",
+      secondary: "#232e47",
+      secondaryForeground: "#e6ebf7",
+      accent: "#7fc8e8",
+      accentForeground: "#061a24",
+      border: "#2a3550",
+      input: "#111a2e",
+      ring: "#7fc8e8",
+      destructive: "#f4796b",
+      destructiveForeground: "#2a0906",
+    },
+    darkColors: {
+      background: "#080d18",
+      foreground: "#e6ebf7",
+      card: "#131b2e",
+      cardForeground: "#e6ebf7",
+      muted: "#0d1422",
+      mutedForeground: "#aab6cf",
+      popover: "#141d31",
+      popoverForeground: "#e6ebf7",
+      primary: "#f0c674",
+      primaryForeground: "#241a05",
+      secondary: "#1d2740",
+      secondaryForeground: "#e6ebf7",
+      accent: "#7fc8e8",
+      accentForeground: "#061a24",
+      border: "#243049",
+      input: "#0b1222",
+      ring: "#7fc8e8",
+      destructive: "#f4796b",
+      destructiveForeground: "#2a0906",
+    },
+    chrome: {
+      wingSwitcher: { place: "rail-top", variant: "icons" },
+      domainSwitcher: {
+        place: "below-titlebar",
+        variant: "pill",
+        frame: "pill",
+      },
+      navRail: { place: "floating", width: "narrow" },
+      chatDock: { side: "right" },
+      titlebar: { size: "compact" },
+      agentPicker: { mode: "named-chip" },
+    },
+    material: {
+      radius: "round",
+      shadow: "deep",
+      typeScale: "default",
+      density: "default",
+      motion: "calm",
+      backdrop: "plain",
+    },
+    scene: {
+      background: { preset: "starfield", intensity: "calm" },
+      frames: { canvas: "none", cards: "theme" },
+    },
+    composition: {
+      layout: "stack",
+      widgets: [
+        {
+          type: "clock",
+          region: "titlebar.left",
+          label: "Time",
+          format: "24h",
+          tone: "accent",
+        },
+        {
+          type: "badge",
+          region: "titlebar.left",
+          data: "decisions.count",
+          label: "Decisions",
+          tone: "muted",
+        },
+        {
+          type: "meter",
+          region: "titlebar.left",
+          data: "weekly.files",
+          label: "Week",
+          max: 7,
+          tone: "success",
+        },
+      ],
+    },
+  },
+];
+
+/**
  * SHA-256 hex digests of bundled revisions that shipped before
  * `theme-state.json` tracked content hashes.
  *
  * A profile from one of those releases carries a preset name in
- * `seededShowcase` but no recorded hash. If the file on disk still hashes to
- * one of the values below, it was never edited, so seeding refreshes it to the
- * current bundled bytes; any other content is the operator's and stays.
+ * `seededShowcase` (or an untouched retired preset file on disk) with no
+ * recorded hash. If the file on disk still hashes to one of the values below,
+ * it was never edited, so seeding refreshes it to the current bundled bytes;
+ * any other content is the operator's and stays.
  *
  * Digests are over `${JSON.stringify(theme, null, 2)}\n` with `\n` endings.
  */
@@ -380,5 +602,14 @@ export const LEGACY_SHOWCASE_HASHES: Readonly<Record<string, readonly string[]>>
     "0971c72d0c3377476d4c89d6d6cf3550fdd40aff2253c7e8036b3516e7cb1666",
     "ca975e235d5df33f305e9c880cd3469c3d3350e8c73c2e5e9a26f868827da040",
     "dfdf7b4c7acaba22fb3955ab98a7381e2b9a103ed267c9b7b6cf02efdfd171b3",
+  ],
+  "showcase-helios": [
+    "cb0af00267eab03b2f89d2d58ac873c5c9282f93bf1779188fd7974692461c24",
+    "3a7e7ad766c4d1b7bfc4f6c2986c74a47e4962ba64f5f74f22cdf47b7e3e869d",
+  ],
+  "showcase-night-shift": [
+    "92c849546a2aa75c8837e1c35ad9e2a4d85554293a78725eb5ac6b0185c69c8f",
+    "a50e5781a292e20cfad1e06d54ab4b2400b602c3be5f4eed500827d50b4ad7fe",
+    "b1a4d482374fab4b55efb0ed00a555613cda933805e596cdad8d2abcac41f227",
   ],
 };
