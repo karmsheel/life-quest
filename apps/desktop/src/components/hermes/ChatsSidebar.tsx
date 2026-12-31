@@ -11,6 +11,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  ListTodo,
   MoreVertical,
   Pencil,
   Pin,
@@ -20,10 +21,13 @@ import {
   SquarePlus,
   X,
 } from "lucide-react";
+import type { Task } from "@lifequest/vault-core/map";
 import { useChatSessions } from "@/state/ChatSessionsProvider";
 import { useChatDock } from "@/state/ChatDockProvider";
 import { useOptionalCompanion } from "@/state/CompanionProvider";
+import { useVault } from "@/state/VaultProvider";
 import { useActiveDomain } from "@/components/shell/useActiveDomain";
+import { tasksLinkedToChat } from "@/lib/task-chats";
 import { companionStatusSummary } from "@/lib/companion-status-copy";
 import {
   showChatJobSuggestion,
@@ -125,8 +129,25 @@ function writePinnedOrder(ids: string[]): void {
  */
 export function ChatsSidebar() {
   const chat = useChatSessions();
+  const { snapshot } = useVault();
   const { open: dockOpen, setOpen: setDockOpen, pageContext } = useChatDock();
   const activeDomain = useActiveDomain();
+  const linkedTasksByChat = useMemo(() => {
+    const tasks = snapshot?.map?.tasks ?? [];
+    const byChat = new Map<string, Task[]>();
+    const seenIds = new Set<string>();
+    for (const task of tasks) {
+      const chatIds = task.links.chatIds;
+      if (!chatIds || chatIds.length === 0) continue;
+      for (const chatId of chatIds) {
+        if (!seenIds.has(chatId)) {
+          seenIds.add(chatId);
+          byChat.set(chatId, tasksLinkedToChat(tasks, chatId));
+        }
+      }
+    }
+    return byChat;
+  }, [snapshot?.map?.tasks]);
   const jobSuggestion = suggestChatJobName({
     route: pageContext.route,
     pageLabel: pageContext.label,
@@ -449,6 +470,20 @@ export function ChatsSidebar() {
     // Telegram's plane, Discord's controller — instead of the plain dot, so the
     // rail says where the conversation began without adding a word to its title.
     const PlatformMark = platformMarkFor(s.source);
+    const linkedTasks = linkedTasksByChat.get(s.id) ?? [];
+    const hasLinkedTask = linkedTasks.length > 0;
+    const linkedTaskState = !hasLinkedTask
+      ? undefined
+      : linkedTasks.some((t) => t.column === "in-progress")
+        ? "in-progress"
+        : linkedTasks.some((t) => t.column !== "done")
+          ? "active"
+          : "done";
+    const linkedTaskLabel = hasLinkedTask
+      ? linkedTasks.length === 1
+        ? `Linked task: ${linkedTasks[0].title}`
+        : `${linkedTasks.length} linked tasks: ${linkedTasks.map((t) => t.title).join(", ")}`
+      : undefined;
     return (
       <li
         key={s.id}
@@ -468,6 +503,8 @@ export function ChatsSidebar() {
         data-journal={journalState === "unavailable" ? "unavailable" : undefined}
         data-approval={run.approval !== null || undefined}
         data-icon={iconKind ?? undefined}
+        data-linked-task={hasLinkedTask ? "true" : undefined}
+        data-linked-task-count={hasLinkedTask ? linkedTasks.length : undefined}
       >
         {renaming ? (
           <form
@@ -586,6 +623,23 @@ export function ChatsSidebar() {
               ) : queuedCount > 0 ? (
                 <span className="chats-rail__state" data-state="queued">
                   {queuedCount} queued
+                </span>
+              ) : null}
+              {hasLinkedTask ? (
+                <span
+                  className="chats-rail__task-indicator"
+                  data-testid="chat-task-indicator"
+                  data-task-count={linkedTasks.length}
+                  data-task-state={linkedTaskState}
+                  title={linkedTaskLabel}
+                  aria-label={linkedTaskLabel}
+                >
+                  <ListTodo size={11} aria-hidden />
+                  {linkedTasks.length > 1 ? (
+                    <span className="chats-rail__task-indicator-count">
+                      {linkedTasks.length}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
               {archived ? (
