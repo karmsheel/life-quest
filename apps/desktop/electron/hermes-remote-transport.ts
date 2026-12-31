@@ -1547,6 +1547,95 @@ export async function remoteSessionMessages(
   }
 }
 
+type RemoteSessionMutationSnapshot = {
+  exists: boolean;
+  runtimeRevision: number;
+  runtimeGeneration: number | null;
+};
+
+/**
+ * Fetch the authoritative revision/generation fence for a remote session before
+ * sending a fenced `PATCH` or `DELETE`. Hermes `>= 0.22.3` rejects unfenced
+ * session mutations with HTTP 409 (`CLIENT_UPGRADE_REQUIRED`), while older
+ * backends have no `/mutation-snapshot` route (404/405) and accept unfenced
+ * requests directly.
+ */
+async function readRemoteSessionMutationSnapshot(
+  state: LiveConnectionState,
+  profile: string,
+  sessionId: string,
+): Promise<
+  | { supported: true; snapshot: RemoteSessionMutationSnapshot }
+  | { supported: false }
+> {
+  const res = await remoteRestFetch(
+    state,
+    withProfileQuery(
+      `/api/sessions/${encodeURIComponent(sessionId)}/mutation-snapshot`,
+      profile,
+    ),
+    { profile },
+  );
+  if (res.status === 404 || res.status === 405) {
+    return { supported: false };
+  }
+  if (!res.ok) {
+    const detail = await readRemoteErrorDetail(res);
+    throw new Error(
+      detail
+        ? `Remote session snapshot failed (${res.status}: ${detail}).`
+        : `Remote session snapshot failed (${res.status}).`,
+    );
+  }
+  const data = (await res.json()) as Record<string, unknown>;
+  const runtimeRevision =
+    typeof data.runtime_revision === "number" &&
+    Number.isFinite(data.runtime_revision)
+      ? data.runtime_revision
+      : 0;
+  const runtimeGeneration =
+    typeof data.runtime_generation === "number" &&
+    Number.isFinite(data.runtime_generation)
+      ? data.runtime_generation
+      : null;
+  return {
+    supported: true,
+    snapshot: {
+      exists: data.exists !== false,
+      runtimeRevision,
+      runtimeGeneration,
+    },
+  };
+}
+
+async function readRemoteErrorDetail(res: Response): Promise<string> {
+  try {
+    const text = (await res.text()).trim();
+    if (!text) return "";
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown; error?: unknown };
+      if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+        return parsed.detail.trim();
+      }
+      if (typeof parsed.error === "string" && parsed.error.trim()) {
+        return parsed.error.trim();
+      }
+    } catch {
+      /* plain text body */
+    }
+    return text.slice(0, 160);
+  } catch {
+    return "";
+  }
+}
+
+function isRetryableFenceConflict(status: number, detail: string): boolean {
+  return (
+    status === 409 &&
+    (detail === "revision_conflict" || detail === "stale_generation")
+  );
+}
+
 export async function remoteSessionPatch(
   hermesRootDir: string,
   connectionId: string,
@@ -1556,23 +1645,50 @@ export async function remoteSessionPatch(
 ): Promise<{ ok: true; value: HermesSession } | { ok: false; error: string }> {
   try {
     const state = await ensureLiveConnection(hermesRootDir, connectionId, profile);
-    const body: Record<string, unknown> = { profile };
-    if (patch.title !== undefined) body.title = patch.title;
-    if (patch.pinned !== undefined) body.pinned = patch.pinned;
-    if (patch.archived !== undefined) body.archived = patch.archived;
-    const res = await remoteRestFetch(
-      state,
-      withProfileQuery(`/api/sessions/${encodeURIComponent(sessionId)}`, profile),
-      { profile, method: "PATCH", body },
-    );
-    if (!res.ok) {
-      return { ok: false, error: `Remote session update failed (${res.status}).` };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const fence = await readRemoteSessionMutationSnapshot(
+        state,
+        profile,
+        sessionId,
+      );
+      const body: Record<string, unknown> = { profile };
+      if (patch.title !== undefined) body.title = patch.title;
+      if (patch.pinned !== undefined) body.pinned = patch.pinned;
+      if (patch.archived !== undefined) body.archived = patch.archived;
+      if (fence.supported) {
+        body.request_id = crypto.randomUUID();
+        body.expected_revision = fence.snapshot.runtimeRevision;
+        if (fence.snapshot.runtimeGeneration !== null) {
+          body.expected_generation = fence.snapshot.runtimeGeneration;
+        }
+      }
+      const res = await remoteRestFetch(
+        state,
+        withProfileQuery(`/api/sessions/${encodeURIComponent(sessionId)}`, profile),
+        { profile, method: "PATCH", body },
+      );
+      if (res.ok) {
+        const updated = sessionFromPayload(await res.json());
+        if (!updated) {
+          return {
+            ok: false,
+            error: "Remote session update returned an unusable row.",
+          };
+        }
+        return { ok: true, value: updated };
+      }
+      const detail = await readRemoteErrorDetail(res);
+      if (attempt === 0 && isRetryableFenceConflict(res.status, detail)) {
+        continue;
+      }
+      return {
+        ok: false,
+        error: detail
+          ? `Remote session update failed (${res.status}: ${detail}).`
+          : `Remote session update failed (${res.status}).`,
+      };
     }
-    const updated = sessionFromPayload(await res.json());
-    if (!updated) {
-      return { ok: false, error: "Remote session update returned an unusable row." };
-    }
-    return { ok: true, value: updated };
+    return { ok: false, error: "Remote session update failed (409)." };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -1586,15 +1702,48 @@ export async function remoteSessionDelete(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const state = await ensureLiveConnection(hermesRootDir, connectionId, profile);
-    const res = await remoteRestFetch(
-      state,
-      withProfileQuery(`/api/sessions/${encodeURIComponent(sessionId)}`, profile),
-      { profile, method: "DELETE" },
-    );
-    if (!res.ok && res.status !== 404) {
-      return { ok: false, error: `Remote session delete failed (${res.status}).` };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const fence = await readRemoteSessionMutationSnapshot(
+        state,
+        profile,
+        sessionId,
+      );
+      if (fence.supported && !fence.snapshot.exists) {
+        return { ok: true };
+      }
+      const params = new URLSearchParams();
+      if (profile && profile !== "default") params.set("profile", profile);
+      if (fence.supported) {
+        params.set("request_id", crypto.randomUUID());
+        params.set("expected_revision", String(fence.snapshot.runtimeRevision));
+        if (fence.snapshot.runtimeGeneration !== null) {
+          params.set(
+            "expected_generation",
+            String(fence.snapshot.runtimeGeneration),
+          );
+        }
+      }
+      const query = params.toString();
+      const target = `/api/sessions/${encodeURIComponent(sessionId)}${query ? `?${query}` : ""}`;
+      const res = await remoteRestFetch(state, target, {
+        profile,
+        method: "DELETE",
+      });
+      if (res.ok || res.status === 404) {
+        return { ok: true };
+      }
+      const detail = await readRemoteErrorDetail(res);
+      if (attempt === 0 && isRetryableFenceConflict(res.status, detail)) {
+        continue;
+      }
+      return {
+        ok: false,
+        error: detail
+          ? `Remote session delete failed (${res.status}: ${detail}).`
+          : `Remote session delete failed (${res.status}).`,
+      };
     }
-    return { ok: true };
+    return { ok: false, error: "Remote session delete failed (409)." };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

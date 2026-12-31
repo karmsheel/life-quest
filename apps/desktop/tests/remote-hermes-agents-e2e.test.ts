@@ -35,7 +35,9 @@ import {
   remoteEnsureProfile,
   remoteModelOptions,
   remoteSessionCreate,
+  remoteSessionDelete,
   remoteSessionMessages,
+  remoteSessionPatch,
   remoteSessionsList,
   shutdownAllRemoteConnections,
 } from "../electron/hermes-remote-transport.ts";
@@ -177,7 +179,18 @@ async function startHermesGatewayTwin(opts: {
   profiles: { name: string; display_name: string }[];
   replyPrefix: string;
 }): Promise<GatewayTwin> {
-  const sessions = new Map<string, { id: string; title: string; messages: { role: string; content: string }[] }>();
+  const sessions = new Map<
+    string,
+    {
+      id: string;
+      title: string;
+      pinned?: boolean;
+      archived?: boolean;
+      revision: number;
+      generation: number;
+      messages: { role: string; content: string }[];
+    }
+  >();
   const mcpRegistrations: GatewayTwin["mcpRegistrations"] = [];
   const mcpReloads: Record<string, unknown>[] = [];
   const submittedPrompts: string[] = [];
@@ -261,6 +274,94 @@ async function startHermesGatewayTwin(opts: {
       });
       return;
     }
+    const snapMatch = /^\/api\/sessions\/([^/]+)\/mutation-snapshot$/.exec(parsed.pathname);
+    if (req.method === "GET" && snapMatch) {
+      const sid = decodeURIComponent(snapMatch[1]!);
+      const sess = sessions.get(sid);
+      reply(200, {
+        session_id: sid,
+        exists: Boolean(sess),
+        runtime_revision: sess?.revision ?? 0,
+        runtime_generation: sess?.generation ?? null,
+        project_id: null,
+      });
+      return;
+    }
+    const sessionMatch = /^\/api\/sessions\/([^/]+)$/.exec(parsed.pathname);
+    if (req.method === "PATCH" && sessionMatch) {
+      const sid = decodeURIComponent(sessionMatch[1]!);
+      const sess = sessions.get(sid);
+      if (!sess) {
+        reply(404, { detail: "not_found" });
+        return;
+      }
+      // Enforce Hermes' real fenced mutation contract (HTTP 409 without identity).
+      if (
+        jsonBody.request_id === undefined &&
+        jsonBody.expected_revision === undefined &&
+        jsonBody.expected_generation === undefined
+      ) {
+        reply(409, { detail: "client_upgrade_required" });
+        return;
+      }
+      if (
+        typeof jsonBody.request_id !== "string" ||
+        !jsonBody.request_id ||
+        typeof jsonBody.expected_revision !== "number"
+      ) {
+        reply(409, { detail: "mutation_identity_required" });
+        return;
+      }
+      if (jsonBody.expected_revision !== sess.revision) {
+        reply(409, { detail: "revision_conflict" });
+        return;
+      }
+      if (typeof jsonBody.title === "string") sess.title = jsonBody.title;
+      if (typeof jsonBody.pinned === "boolean") sess.pinned = jsonBody.pinned;
+      if (typeof jsonBody.archived === "boolean") sess.archived = jsonBody.archived;
+      sess.revision += 1;
+      reply(200, {
+        ok: true,
+        session_id: sess.id,
+        revision: sess.revision,
+        execution_generation: sess.generation,
+        operation: "sidebar",
+        title: sess.title,
+        pinned: Boolean(sess.pinned),
+        archived: Boolean(sess.archived),
+      });
+      return;
+    }
+    if (req.method === "DELETE" && sessionMatch) {
+      const sid = decodeURIComponent(sessionMatch[1]!);
+      const sess = sessions.get(sid);
+      if (!sess) {
+        reply(404, { detail: "not_found" });
+        return;
+      }
+      const reqId = parsed.searchParams.get("request_id");
+      const expRev = parsed.searchParams.get("expected_revision");
+      const expGen = parsed.searchParams.get("expected_generation");
+      if (reqId === null && expRev === null && expGen === null) {
+        reply(409, { detail: "client_upgrade_required" });
+        return;
+      }
+      if (!reqId || expRev === null || expGen === null) {
+        reply(409, { detail: "mutation_identity_required" });
+        return;
+      }
+      if (Number(expRev) !== sess.revision) {
+        reply(409, { detail: "revision_conflict" });
+        return;
+      }
+      if (Number(expGen) !== sess.generation) {
+        reply(409, { detail: "stale_generation" });
+        return;
+      }
+      sessions.delete(sid);
+      reply(200, { ok: true, deleted_ids: [sid], revision: sess.revision + 1 });
+      return;
+    }
     const msgMatch = /^\/api\/sessions\/([^/]+)\/messages$/.exec(parsed.pathname);
     if (req.method === "GET" && msgMatch) {
       const sid = decodeURIComponent(msgMatch[1]!);
@@ -339,7 +440,7 @@ async function startHermesGatewayTwin(opts: {
       if (frame.method === "session.create") {
         const sid = `sess_${crypto.randomUUID().slice(0, 8)}`;
         const title = typeof params.title === "string" && params.title ? params.title : "New chat";
-        sessions.set(sid, { id: sid, title, messages: [] });
+        sessions.set(sid, { id: sid, title, revision: 1, generation: 1, messages: [] });
         send({ jsonrpc: "2.0", id, result: { id: sid, session_id: sid, title } });
         return;
       }
@@ -1118,6 +1219,45 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
       const sshModels = await remoteModelOptions(hermesHome, "homelab", "coder");
       assert.equal(sshModels.ok, true);
 
+      // Fenced PATCH (rename + pin) and fenced DELETE over SSH must send
+      // `request_id` + `expected_revision` + `expected_generation` (never 409).
+      const sshPatched = await remoteSessionPatch(
+        hermesHome,
+        "homelab",
+        "coder",
+        sshSession.value.id,
+        { title: "Renamed SSH Chat", pinned: true },
+      );
+      assert.equal(
+        sshPatched.ok,
+        true,
+        `Fenced remote session patch failed: ${sshPatched.ok ? "" : sshPatched.error}`,
+      );
+      if (sshPatched.ok) {
+        assert.equal(sshPatched.value.title, "Renamed SSH Chat");
+        assert.equal(sshPatched.value.pinned, true);
+      }
+      const sshDeleted = await remoteSessionDelete(
+        hermesHome,
+        "homelab",
+        "coder",
+        sshSession.value.id,
+      );
+      assert.equal(
+        sshDeleted.ok,
+        true,
+        `Fenced remote session delete failed: ${sshDeleted.ok ? "" : sshDeleted.error}`,
+      );
+      const sshListAfterDelete = await remoteSessionsList(hermesHome, "homelab", "coder");
+      assert.equal(sshListAfterDelete.ok, true);
+      if (sshListAfterDelete.ok) {
+        assert.equal(
+          sshListAfterDelete.value.some((s) => s.id === sshSession.value.id),
+          false,
+          "Deleted remote session still appeared in remoteSessionsList",
+        );
+      }
+
       const urlReady = await remoteEnsureProfile(hermesHome, "vps-url", "planner");
       assert.equal(urlReady.connectionKind, "remote");
       assert.equal(urlReady.mcpReversePort, null);
@@ -1165,6 +1305,8 @@ describe("remote Hermes Desktop agents E2E (SSH + direct remote URL + scoped rev
             ungrantedWriteReviewBlocked: writeHealthBlocked.raw.includes("FORBIDDEN"),
             companionBriefBlocked: briefBlocked.raw.includes("FORBIDDEN"),
             sshReply: sshEvents[0] ?? null,
+            sshFencedPatchOk: sshPatched.ok,
+            sshFencedDeleteOk: sshDeleted.ok,
             urlReply: urlEvents[0] ?? null,
             revokedBlocked: afterRevoke.raw.includes("PAIRING_REVOKED"),
           },
