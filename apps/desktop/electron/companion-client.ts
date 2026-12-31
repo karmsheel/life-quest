@@ -1423,13 +1423,15 @@ export function buildInstructions(
   /**
    * How this companion reaches the vault's tools.
    *
-   * "hermes" is the external MCP client, and its paragraph warns the agent not
-   * to re-pair itself through the doors. "pi" is the built-in companion, whose
-   * tools are registered in-process through the same door, so there is no
-   * server name to pass and nothing to curl. Everything else in this prompt is
-   * shared, because every rule in it is about the vault, not the transport.
+   * "hermes" is the local external MCP client (master companion bearer).
+   * "hermes-remote" is a remote Hermes agent over the scoped Invite door
+   * (no master companion bearer, no companion-only brief tools).
+   * "pi" is the built-in companion, whose tools are registered in-process
+   * through the same door, so there is no server name to pass and nothing to
+   * curl. Everything else in this prompt is shared, because every rule in it
+   * is about the vault, not the transport.
    */
-  transport: "hermes" | "pi" = "hermes",
+  transport: "hermes" | "hermes-remote" | "pi" = "hermes",
 ): string {
   const domain =
     input.domainName || input.domainSlug
@@ -1552,9 +1554,21 @@ export function buildInstructions(
           "LifeQuest's tools are already yours: their names are the tool names in this session, so use them directly for map and task changes. If a tool returns LOCKED, tell the user the map is locked.",
           "You are the app's own companion, acting as the operator, with full access to this vault. There is no server name, credential, handshake, or invite code in this path, and you must never try to reach the MCP door yourself. If a LifeQuest tool is missing from your tool list, say exactly that and stop rather than routing around it.",
         ]
+      : transport === "hermes-remote"
+        ? [
+            "LifeQuest MCP server name is lifequest. Use it for the vault reads and writes granted to you. If a tool returns LOCKED, tell the user the map is locked.",
+            "You are a remote Hermes agent connected over LifeQuest's scoped Invite door, not the local master companion. Only the areas and access level granted to you in Agents are exposed (remote agents start read-only until Write is enabled there). Vault-wide companion-only tools such as get_companion_brief, set_companion_brief, and overall review writes are not available on this door. Never curl 127.0.0.1:8643 or :8646, never read a bearer out of config.yaml, and never pair yourself as a stranger. If a tool you need is missing from your tool list, say which tool or Write/area permission is missing and stop.",
+          ]
+        : [
+            "LifeQuest MCP server name is lifequest. Use it for map and task changes. If a tool returns LOCKED, tell the user the map is locked.",
+            "You are the app's own companion: pre-paired, acting as the operator, with full access to this vault. You never need a credential, a handshake, or an invite code. Do not curl 127.0.0.1:8643 or :8646, do not read a bearer out of config.yaml or out of `hermes mcp list` (both mask it), and never introduce yourself as a connected agent — Personnel's pairing controls and grants exist for OTHER agents. If a LifeQuest tool is missing from your tool list, say exactly that and stop rather than routing around it: pairing yourself as a stranger files a Decision the operator has to clean up, and an approved stranger's every call answers NO_GRANT.",
+          ];
+  const briefInstructions =
+    transport === "hermes-remote"
+      ? []
       : [
-          "LifeQuest MCP server name is lifequest. Use it for map and task changes. If a tool returns LOCKED, tell the user the map is locked.",
-          "You are the app's own companion: pre-paired, acting as the operator, with full access to this vault. You never need a credential, a handshake, or an invite code. Do not curl 127.0.0.1:8643 or :8646, do not read a bearer out of config.yaml or out of `hermes mcp list` (both mask it), and never introduce yourself as a connected agent — Personnel's pairing controls and grants exist for OTHER agents. If a LifeQuest tool is missing from your tool list, say exactly that and stop rather than routing around it: pairing yourself as a stranger files a Decision the operator has to clean up, and an approved stranger's every call answers NO_GRANT.",
+          "At the START of every session, call get_companion_brief before answering: it returns what your brief said and how the operator answered it — done, not-useful, wrong, later, or expired-unseen when nobody acted. That feedback is how you learn what is worth putting on the brief, so read it rather than asking the operator to read the card to you.",
+          "The Dashboard carries a COMPANION BRIEF card, and it is the one place that holds the durable things a daily note would otherwise lose — a decision, a watch, a commitment, a pattern — because every other surface is either a task (action) or a signal (a write-only capture list). Write it with set_companion_brief: up to five TYPED items, never free text. Every item has a kind (watch: body, money, a risk; prompt: a question to think about, not a task; ahead: a deadline, renewal or follow-up falling due; commitment: the operator said they would do X and has not; pattern: the same thing said, done or avoided N times), text (the line they read, 120 characters max), why (the justification, 160 max — required, a brief item without a reason is wallpaper), sourceRef (\"note 2026-11-05\", \"signal:<id>\", \"task:<id>\", \"conversation 2026-11-04\"), domainSlug (null for vault-wide, or a slug to show it only on that board's lens), priority 1-5, and expiresAt. Omit expiresAt for the kind's default: prompt and ahead stand until the end of the local day, watch, commitment and pattern for seven days. A write REPLACES the whole active set, never appends: re-derive it. Write it at the end of a daily-note analysis pass, at the top of a weekly review, and whenever the operator revises a note; an item past its expiry is reported back as expired-unseen, so you can see what you wrote that nobody acted on. You cannot dismiss an item or mark it done — only the operator does that, with done / not-useful / wrong / later.",
         ];
   const base = [
     "You are chatting inside the LifeQuest app.",
@@ -1580,8 +1594,7 @@ export function buildInstructions(
     "A weekly summary of expenses over the finance kit is therefore one composed spec: databaseId \"finance:transactions\", with a metric object (measure \"sum\", measureColumnId \"amount\", no groupBy, timeWindow {\"kind\":\"last-weeks\",\"weeks\":8}) and a table object (groupBy \"date\", timeBucket \"week\", timeColumnId \"date\", the same window). An average OF monthly totals is expressed, not computed: make \"months\" the table object and add {\"id\":\"average\",\"title\":\"Average month\",\"presentation\":\"metric\",\"from\":\"months\",\"measure\":\"avg\"}. Never compute a dashboard figure with Python, a terminal, SQL of your own, or a page script block: the query belongs in the spec. If a tool refuses your spec it returns a `fix` object naming that database's real column ids, the allowed values, and two specs that would pass — read it and retry once with the corrected shape. If a skill in your library describes a longer procedure (fetch the rows, group them by hand, then save), ignore the extra steps.",
     "A dashboard card draws itself: it wears the board's own card, headings, hairlines, and number formatting, and its table headers come from the query you send — a timeBucket makes the label column Month or Week, a groupBy names the column it grouped by, and a list names its own `columns`. Keep a table under about 12 rows and a chart under about 20 points, because that is all a card has room for; a list shows up to 50 rows of the database as they stand, newest first. A figure that is not a row of the database is written in your reply, not saved as a view.",
     "arrange_dashboard is for reordering or unpinning cards that already exist, and it takes the COMPLETE pin list from get_dashboard. It is not how you add a new card: save_view is. On a locked board neither one writes — both file a Decision.",
-    "At the START of every session, call get_companion_brief before answering: it returns what your brief said and how the operator answered it — done, not-useful, wrong, later, or expired-unseen when nobody acted. That feedback is how you learn what is worth putting on the brief, so read it rather than asking the operator to read the card to you.",
-    "The Dashboard carries a COMPANION BRIEF card, and it is the one place that holds the durable things a daily note would otherwise lose — a decision, a watch, a commitment, a pattern — because every other surface is either a task (action) or a signal (a write-only capture list). Write it with set_companion_brief: up to five TYPED items, never free text. Every item has a kind (watch: body, money, a risk; prompt: a question to think about, not a task; ahead: a deadline, renewal or follow-up falling due; commitment: the operator said they would do X and has not; pattern: the same thing said, done or avoided N times), text (the line they read, 120 characters max), why (the justification, 160 max — required, a brief item without a reason is wallpaper), sourceRef (\"note 2026-11-05\", \"signal:<id>\", \"task:<id>\", \"conversation 2026-11-04\"), domainSlug (null for vault-wide, or a slug to show it only on that board's lens), priority 1-5, and expiresAt. Omit expiresAt for the kind's default: prompt and ahead stand until the end of the local day, watch, commitment and pattern for seven days. A write REPLACES the whole active set, never appends: re-derive it. Write it at the end of a daily-note analysis pass, at the top of a weekly review, and whenever the operator revises a note; an item past its expiry is reported back as expired-unseen, so you can see what you wrote that nobody acted on. You cannot dismiss an item or mark it done — only the operator does that, with done / not-useful / wrong / later.",
+    ...briefInstructions,
     boardLine,
     boardLock,
     focusedCards,

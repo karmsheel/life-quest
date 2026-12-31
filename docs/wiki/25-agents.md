@@ -218,8 +218,9 @@ invite code are never stored in the vault, the Log, or an error message.
   agent that calls one is refused.
 - **An unclassified tool is refused.** Anything not on the lists below is
   `FORBIDDEN` by name; a tool added in a later build does not become writable by
-  falling through. `write_review` and `unlock_review` are not offered to connected
-  agents at all.
+  falling through. `unlock_review` is not offered to connected agents at all;
+  `write_review` is available with **Write** on for the agent's assigned area
+  pages only (never `overall` or daily reviews).
 - **Pairing secrets stay outside the vault.** The register is
   `.lifequest/connected-agents.json` and carries no secrets. The companion token,
   the agents' bearer hashes and the invite-code hashes live in the app's own
@@ -268,7 +269,7 @@ With **Write** on, the writes that file a Decision: `update_document`,
 
 With **Write** on, the writes that apply immediately: `create_database`,
 `insert_rows`, `upsert_row` (without an id), `create_event`, `update_event`,
-`delete_event`, `apply_script_block`, `create_page`, `update_page`, `create_signal`, `mark_review_done`,
+`delete_event`, `apply_script_block`, `create_page`, `update_page`, `create_signal`, `write_review` (unlocked assigned area pages; locked reviews file a Decision), `mark_review_done`,
 `create_asset`, `update_asset`, `link_area`, and —
 with Financial assigned — `capture_transaction`, `undo_capture`,
 `correct_capture`.
