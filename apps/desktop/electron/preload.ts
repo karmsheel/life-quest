@@ -1217,6 +1217,64 @@ const lifequest = {
       };
     },
   },
+
+  voice: {
+    state: () => ipcRenderer.invoke("voice:state") as Promise<unknown>,
+    updateSettings: (patch: Record<string, unknown>) =>
+      ipcRenderer.invoke("voice:updateSettings", patch) as Promise<
+        Result<unknown>
+      >,
+    downloadPack: (packId: string) =>
+      ipcRenderer.invoke("voice:downloadPack", packId) as Promise<
+        Result<unknown>
+      >,
+    removePack: (packId: string) =>
+      ipcRenderer.invoke("voice:removePack", packId) as Promise<
+        Result<unknown>
+      >,
+    dictationStart: (opts?: {
+      language?: string;
+      context?: {
+        title?: string;
+        description?: string;
+        caption?: string;
+        score?: number;
+      };
+    }) =>
+      ipcRenderer.invoke("voice:dictationStart", opts) as Promise<
+        Result<{ sessionId: string; language: string }>
+      >,
+    dictationChunk: (sessionId: string, pcm16k: Float32Array) =>
+      ipcRenderer.invoke("voice:dictationChunk", sessionId, pcm16k) as Promise<
+        Result<{
+          committedText: string;
+          partialText: string;
+          eou?: { at: number; p: number };
+        }>
+      >,
+    dictationStop: (sessionId: string) =>
+      ipcRenderer.invoke("voice:dictationStop", sessionId) as Promise<
+        Result<{ text: string }>
+      >,
+    transcribeWav: (bytes: Uint8Array) =>
+      ipcRenderer.invoke("voice:transcribeWav", bytes) as Promise<
+        Result<{
+          text: string;
+          language: string;
+          durationMs: number;
+          rtf: number;
+        }>
+      >,
+    onEvent: (cb: (event: unknown) => void) => {
+      const listener = (_event: unknown, payload: unknown) => {
+        cb(payload);
+      };
+      ipcRenderer.on("voice:event", listener);
+      return () => {
+        ipcRenderer.removeListener("voice:event", listener);
+      };
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld("lifequest", lifequest);

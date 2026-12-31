@@ -120,6 +120,21 @@ async function bundleElectron() {
     sourcemap: true,
     target: "node20",
   });
+
+  // TinyASR WASM worker: standalone ESM module spawned by Electron main via
+  // Node `worker_threads`.
+  await build({
+    entryPoints: [path.join(root, "electron/voice/tinyasr-worker.ts")],
+    outdir: path.join(root, "dist-electron"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    splitting: false,
+    external: ["electron"],
+    sourcemap: true,
+    target: "node20",
+    define: DEV_DEFINE,
+  });
 }
 
 function startVite() {

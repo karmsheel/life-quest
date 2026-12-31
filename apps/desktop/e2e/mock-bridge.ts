@@ -103,6 +103,46 @@ const DEFAULT_WINDOW_CHROME: LifequestApi["windowChrome"] = {
   onMaximizeChange: () => () => {},
 };
 
+const DEFAULT_VOICE_STATE: Awaited<ReturnType<LifequestApi["voice"]["state"]>> = {
+  settings: {
+    schemaVersion: 1,
+    sttPackId: "en-ru-uk",
+    sttLanguage: "en",
+    phoneTranscriptionMode: "auto",
+    idleUnloadMs: 300_000,
+    ttsVoiceId: "arthur",
+    ttsLanguage: "en",
+    ttsAutoSpeak: false,
+  },
+  packs: [],
+  runtimeAvailable: true,
+  runtimeLoaded: false,
+  runtimeVariant: null,
+  activeDictationId: null,
+  downloadingPackId: null,
+  modelsDir: "C:\\harness\\userData\\voice-models\\tinyasr",
+  ttsStatus: "phase-2-planned",
+};
+
+const DEFAULT_VOICE: LifequestApi["voice"] = {
+  state: () => Promise.resolve(DEFAULT_VOICE_STATE),
+  updateSettings: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  downloadPack: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  removePack: () => Promise.resolve(ok(DEFAULT_VOICE_STATE)),
+  dictationStart: () =>
+    Promise.resolve(
+      fail("No local speech model is installed. Open Settings → Voice to install TinyASR."),
+    ),
+  dictationChunk: () =>
+    Promise.resolve(ok({ committedText: "", partialText: "" })),
+  dictationStop: () => Promise.resolve(ok({ text: "" })),
+  transcribeWav: () =>
+    Promise.resolve(
+      fail("No local speech model is installed. Open Settings → Voice to install TinyASR."),
+    ),
+  onEvent: () => () => {},
+};
+
 const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
   vaultGetSnapshot: () => Promise.resolve(ok(null)),
   vaultListRecent: () => Promise.resolve([]),
@@ -146,6 +186,7 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
   visionGenerateImage: () =>
     Promise.resolve(fail("Image generation is not configured in this harness.")),
   windowChrome: DEFAULT_WINDOW_CHROME,
+  voice: DEFAULT_VOICE,
 };
 
 /** Every key provided by the default shell bridge — checked against preload.ts in tests. */
@@ -238,7 +279,7 @@ export function createMockBridge(
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) continue;
     if (
-      (key === "windowChrome" || key === "phone") &&
+      (key === "windowChrome" || key === "phone" || key === "voice") &&
       value !== null &&
       typeof value === "object"
     ) {
@@ -258,11 +299,21 @@ export function createMockBridge(
     resolved[key] = value;
   }
 
-  // Wrap default windowChrome if it was not overridden so its calls are recorded too.
+  // Wrap default windowChrome & voice if not overridden so calls are recorded.
   if (useDefaults && !("windowChrome" in overrides)) {
     resolved.windowChrome = mergeNestedObject(
       "windowChrome",
       DEFAULT_WINDOW_CHROME as unknown as Record<string, unknown>,
+      {},
+      calls,
+      unexpectedCalls,
+      options,
+    );
+  }
+  if (useDefaults && !("voice" in overrides)) {
+    resolved.voice = mergeNestedObject(
+      "voice",
+      DEFAULT_VOICE as unknown as Record<string, unknown>,
       {},
       calls,
       unexpectedCalls,

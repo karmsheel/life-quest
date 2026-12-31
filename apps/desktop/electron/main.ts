@@ -74,6 +74,7 @@ import * as vault from "./vault-service.js";
 import * as journal from "./session-journal.js";
 import * as vaultAgents from "./vault-agents.js";
 import * as phone from "./phone-service.js";
+import * as voice from "./voice/index.ts";
 import {
   checkForUpdate,
   installUpdate,
@@ -1349,6 +1350,47 @@ function registerIpcHandlers() {
     phone.revokePhoneDevice(id),
   );
   ipcMain.handle("phone:queue", () => phone.phoneQueue());
+
+  // Local voice stack (Phase 1: TinyASR WASM STT in main worker_threads).
+  ipcMain.handle("voice:state", () => voice.getVoiceService().getState());
+  ipcMain.handle(
+    "voice:updateSettings",
+    (_e, patch: voice.VoiceSettingsPatch) =>
+      voice.getVoiceService().updateSettings(patch),
+  );
+  ipcMain.handle("voice:downloadPack", (_e, packId: string) =>
+    voice.getVoiceService().downloadPack(packId),
+  );
+  ipcMain.handle("voice:removePack", (_e, packId: string) =>
+    voice.getVoiceService().removePack(packId),
+  );
+  ipcMain.handle(
+    "voice:dictationStart",
+    (_e, opts?: { language?: string; context?: voice.TinyAsrContextBias }) =>
+      voice.getVoiceService().dictationStart(opts),
+  );
+  ipcMain.handle(
+    "voice:dictationChunk",
+    (_e, sessionId: string, pcm16k: Float32Array | ArrayBuffer | number[]) => {
+      const samples =
+        pcm16k instanceof Float32Array
+          ? pcm16k
+          : pcm16k instanceof ArrayBuffer
+            ? new Float32Array(pcm16k)
+            : new Float32Array(pcm16k);
+      return voice.getVoiceService().dictationChunk(sessionId, samples);
+    },
+  );
+  ipcMain.handle("voice:dictationStop", (_e, sessionId: string) =>
+    voice.getVoiceService().dictationStop(sessionId),
+  );
+  ipcMain.handle(
+    "voice:transcribeWav",
+    (_e, bytes: Uint8Array | ArrayBuffer) => {
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      return voice.getVoiceService().transcribeWavBytes(u8);
+    },
+  );
 
   ipcMain.handle("secrets:hasHermesKey", () => vault.secretsHasHermesKey());
   ipcMain.handle("secrets:setHermesKey", (_e, key: string) =>
@@ -3287,21 +3329,51 @@ app.whenReady().then(() => {
     syncTray();
   });
   // Permissions are denied by default, for every session that might load a
-  // document. The app asks the renderer for nothing — no camera, microphone,
-  // geolocation, notifications, USB, serial, screen capture or clipboard read:
-  // the only notification is constructed in main, and file access goes through
-  // the bridge. Electron's default is to grant whatever a page asks for, which
-  // means an attacker page in a child window (or any future navigated document)
-  // would silently get a camera. One exception is deliberate: the Copy buttons
-  // use `navigator.clipboard.writeText`, so *sanitized clipboard write* stays
-  // allowed; it can overwrite the clipboard, but never read it.
+  // document. Two deliberate, tightly scoped exceptions exist:
+  //  1. `clipboard-sanitized-write` for the Copy buttons (write-only, never read).
+  //  2. `media` strictly for audio-only microphone capture on the primary studio
+  //     window (`productWindow.webContents`), never camera/video, never child
+  //     windows or sandboxed page frames (`LAWS/VOICE.md`).
   const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, permission, callback) =>
-      callback(ALLOWED_PERMISSIONS.has(permission)),
+    (contents, permission, callback, details) => {
+      if (ALLOWED_PERMISSIONS.has(permission)) {
+        callback(true);
+        return;
+      }
+      if (
+        permission === "media" &&
+        productWindow &&
+        !productWindow.isDestroyed() &&
+        contents === productWindow.webContents
+      ) {
+        const rawMediaTypes =
+          details && "mediaTypes" in details ? details.mediaTypes : undefined;
+        const mediaTypes: string[] = Array.isArray(rawMediaTypes)
+          ? rawMediaTypes
+          : [];
+        const audioOnly =
+          mediaTypes.length > 0 &&
+          mediaTypes.every((kind) => kind === "audio");
+        callback(audioOnly);
+        return;
+      }
+      callback(false);
+    },
   );
   session.defaultSession.setPermissionCheckHandler(
-    (_contents, permission) => ALLOWED_PERMISSIONS.has(permission),
+    (contents, permission, _requestingOrigin, details) => {
+      if (ALLOWED_PERMISSIONS.has(permission)) return true;
+      if (
+        permission === "media" &&
+        productWindow &&
+        !productWindow.isDestroyed() &&
+        contents === productWindow.webContents
+      ) {
+        return details?.mediaType === "audio";
+      }
+      return false;
+    },
   );
   // Before any window exists, so the first write of the session already has
   // somewhere to go. Subscribing once is enough: the broadcast walks whatever
@@ -3404,6 +3476,7 @@ app.on("before-quit", (event) => {
     .shutdownHarnesses()
     .finally(() => stopMcp())
     .finally(() => phone.stopPhone())
+    .finally(() => voice.shutdownVoiceService())
     .finally(() => {
       // Every open domain book is released before the process goes: a WAL file
       // left behind by a connection nobody closed is one SQLite has to recover
