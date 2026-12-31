@@ -807,6 +807,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   /** The theme currently painted, read from callbacks that must not go stale. */
   const paintedTheme = useRef<ThemeFile | null>(null);
   const previewRef = useRef<{ file: string; label: string } | null>(null);
+  /**
+   * Counts local worn-theme actions (preview, keep, clear, revert, remove,
+   * save, area assignment). A directory read that started before one of them
+   * is older than the operator's choice: it must not reset `keptFile` or
+   * repaint the stale theme over the new one. Without this, a slow read (for
+   * example the Customizations page's mount refresh, widened by the vault
+   * extension list) finishing after a tile click used to undo the click.
+   */
+  const themeActionSeq = useRef(0);
 
   /**
    * Paint one theme: resolve its defaults, write the material layer, and layer
@@ -889,6 +898,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   /** Stop the countdown and give the window back the theme it had kept. */
   const revertThemePreview = useCallback(() => {
+    themeActionSeq.current += 1;
     if (themePreviewTimer.current !== null) {
       window.clearTimeout(themePreviewTimer.current);
       themePreviewTimer.current = null;
@@ -1172,6 +1182,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   /** Wear one file as a preview; after ten seconds it reverts by itself. */
   const showPreview = useCallback(
     (next: { file: string; theme: ThemeFile }) => {
+      themeActionSeq.current += 1;
       if (themePreviewTimer.current !== null) {
         window.clearTimeout(themePreviewTimer.current);
       }
@@ -1196,6 +1207,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const keepThemePreview = useCallback(() => {
     const preview = previewRef.current;
     if (!preview) return;
+    themeActionSeq.current += 1;
     if (themePreviewTimer.current !== null) {
       window.clearTimeout(themePreviewTimer.current);
       themePreviewTimer.current = null;
@@ -1233,6 +1245,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     async (options?: { preview?: boolean }) => {
       const bridge = window.lifequest;
       if (!bridge?.themesList) return;
+      const actionSeqAtStart = themeActionSeq.current;
       let answer: Awaited<ReturnType<typeof bridge.themesList>>;
       try {
         answer = await bridge.themesList();
@@ -1257,6 +1270,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         /* main state unreadable: fall through to the legacy key */
+      }
+      if (themeActionSeq.current !== actionSeqAtStart) {
+        // A local action landed while the read was in flight: keep what the
+        // window already chose instead of the older state this read returned.
+        keptName = keptFileRef.current;
+        loadedAreaThemes = areaThemesRef.current;
       }
       areaThemesRef.current = loadedAreaThemes;
       setAreaThemes(loadedAreaThemes);
@@ -1405,6 +1424,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     (file: string) => {
       const entry = themeFiles.find((candidate) => candidate.file === file);
       if (!entry) return;
+      themeActionSeq.current += 1;
       if (themePreviewTimer.current !== null) {
         window.clearTimeout(themePreviewTimer.current);
         themePreviewTimer.current = null;
@@ -1438,6 +1458,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setThemeError(answer?.error ?? "could not remove the theme");
         return;
       }
+      themeActionSeq.current += 1;
       if (keptFileRef.current === file) {
         keptFileRef.current = null;
         setKeptFile(null);
@@ -1583,6 +1604,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   /** Hand the window back its default look — the Customizations page's Default pick / off switch. */
   const clearKeptTheme = useCallback(async () => {
     await window.lifequest?.themeSetKept?.(null);
+    themeActionSeq.current += 1;
     if (paletteOverrideRef.current !== null) {
       paletteOverrideRef.current = null;
       setPaletteOverrideState(null);
@@ -1710,6 +1732,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       previewRef.current = null;
       setThemePreview(null);
       setThemeError(null);
+      themeActionSeq.current += 1;
       keptFileRef.current = file;
       keptTheme.current = snapshotTheme;
       setKeptFile(file);
@@ -1745,6 +1768,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setThemeError(answer?.error ?? "Could not update area theme.");
         return;
       }
+      themeActionSeq.current += 1;
       areaThemesRef.current = answer.value.areaThemes;
       setAreaThemes(answer.value.areaThemes);
     },
