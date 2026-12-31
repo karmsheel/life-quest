@@ -80,6 +80,24 @@ await build({
   target: "node20",
 });
 
+// TinyASR WASM worker: standalone ESM entry executed via Node `worker_threads`
+// from Electron main, keeping inference off the main event loop and keeping
+// renderer CSP locked down.
+await build({
+  entryPoints: [path.join(root, "electron/voice/tinyasr-worker.ts")],
+  outdir,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  splitting: false,
+  external: ["electron"],
+  sourcemap: false,
+  minifySyntax: true,
+  keepNames: true,
+  target: "node20",
+  define: LIFEQUEST_DEFINE,
+});
+
 /**
  * A leftover `.map` from an earlier dev build would still be packed into
  * `app.asar` beside the production bundles — and hand every reader the full

@@ -1,9 +1,10 @@
 # Settings
 
-Settings is one sheet over the app, not a page in the rail. It holds fourteen tabs
+Settings is one sheet over the app, not a page in the rail. It holds fifteen tabs
 in a fixed order: from the theme you wear, the keys you move with, the chat's own
 text size and the way the chat message box sends, through the areas and the vault,
-to the companion, the phone client that talks to the studio, the prompt the agent
+to the companion, the phone client that talks to the studio, local voice
+recognition, the prompt the agent
 is given, the review windows, the Decisions inbox, updates, and the Developer
 bench. The note about you is not a setting any more — it is a page inside
 **Documents** (see [About Me](./22-documents.md#about-me)).
@@ -55,7 +56,7 @@ panel. Its only floating chrome is the search pill (*Search settings*), a short
 field sitting on the panel's top border, half in and half out, with the section
 column starting at the panel's top edge and no title band above it; the close
 cross (**Close settings**) floats over the panel's top-right padding. The left
-column carries the kicker **App** and the title **Settings**, then the fourteen
+column carries the kicker **App** and the title **Settings**, then the fifteen
 tabs with their icons, and the panel shows the selected tab, titled by its own
 heading and subtitle, in a card of rows: name and description on the leading
 edge, control on the trailing edge, a hairline ruling one row off the next.
@@ -363,6 +364,59 @@ message box, and the companion posts it only after you confirm it in chat. Phone
 access and the address belong to this machine; the phones and the metric pin
 belong to the vault, so another vault starts unpaired.
 
+## Voice
+
+**Voice** — *On-device speech recognition (TinyASR) and local streaming speech
+synthesis (NeuTTS Mini 1)*. Models, runtimes, cloned voices and preferences live
+in the app profile (`userData/voice-models/` and `userData/voice-settings.json`),
+never in the vault ([LAWS/VOICE.md](../../LAWS/VOICE.md)).
+
+- **Speech to text (TinyASR)** — status banner, dictation language, phone
+  voice-note mode, language packs and WAV test. Apache-2.0 packs (~32–39 MB)
+  download on demand from Telegram's public Hugging Face repository (~1.9 MB
+  Silero VAD once); the WebAssembly runtime lazy-loads in a background worker
+  thread on first dictation and unloads after 5 minutes idle so studio startup
+  is unaffected.
+- **Dictation language** — picks the active language inside the installed pack;
+  the chat composer's microphone button streams live speech into the draft with
+  the active area and page passed as context hints.
+- **Phone voice-note transcription** — chooses between **Auto** (local TinyASR
+  first for WAV recordings, falling back to the companion API), **Local only**,
+  or **Companion API**. Raw audio is always preserved alongside its transcript
+  ([LAWS/PHONE.md](../../LAWS/PHONE.md)).
+- **Test local transcription** — transcribes a local `.wav` file directly from
+  Settings and reports speed and duration.
+- **Text to speech · NeuTTS Mini 1** — a status banner shows **Not installed**,
+  **Ready · NeuTTS Mini 1**, or **Worker binary missing**. The native
+  out-of-process `neutts-worker` is built with telemetry compiled off and spawned
+  with `NEUTTS_TELEMETRY=0` / `DO_NOT_TRACK=1`; it lazy-loads on first read and
+  unloads after 5 minutes idle.
+- **Hugging Face token** — NeuTTS Mini 1 is a gated model: accept its terms at
+  `huggingface.co/neuphonic/neutts-mini-1` and paste a read-only token. It is
+  stored encrypted in OS secure storage (`secrets.json`, never the vault), bound
+  to `https://huggingface.co`, only sent through the sealed `secretFetch`
+  transport, never shown back in the window, and **Clear token** removes it.
+- **Models** — **Download NeuTTS Mini 1 (~80 MB)** fetches the Q8 backbone,
+  decoder and `SHA256SUMS`, verifies every SHA-256 digest before installing into
+  `userData/voice-models/neutts-mini-1/`, and refuses tampered files. The
+  optional **Voice cloning encoder (+50 MB)** adds the encoder; **Remove models**
+  deletes the installed weights and stock voice encodings.
+- **Voices and speech** — pick one of the 20 stock voices or a cloned voice,
+  choose the spoken language (`en`, `en-GB`, `fr`, `de`, `es`, `pt`, `it`, `ko`,
+  `zh`, `ja`), flip **Auto-speak companion replies**, and press **Test voice** /
+  **Stop**. Playback runs in Web Audio at 24 kHz (gapless streaming, compatible
+  with `media-src 'none'`), and **Stop** or starting dictation cuts it off
+  immediately so the microphone never records the speaker.
+- **Clone a voice** — once the cloning encoder is installed, enter a voice name,
+  the exact transcript and a clean 5–8 second WAV, then **Create voice**. NeuTTS
+  quality warnings are shown verbatim, and cloned voices are listed with
+  **Delete**. Encodings and metadata live under
+  `userData/voice-models/neutts-mini-1/custom-voices/`.
+- **Read aloud in chat** — assistant messages carry a quiet **Read aloud / Stop**
+  control beside Copy in the message actions; the reply is stripped of markdown,
+  code blocks and URLs and streamed sentence by sentence. See
+  [Companion](./24-companion.md).
+
 ## Agent
 
 **Agent** — *The system prompts and skills your companion is given*. This tab is a
@@ -487,8 +541,8 @@ palette, and a theme file may override them (`colors.logoLife`, `colors.logoIcon
 
 ## Rules and behaviour
 
-- The tab order is fixed (14): **Appearance**, **Keyboard**, **Chat display**,
-  **Composer**, **Areas**, **Vault**, **Hermes**, **Phone**, **Agent**,
+- The tab order is fixed (15): **Appearance**, **Keyboard**, **Chat display**,
+  **Composer**, **Areas**, **Vault**, **Hermes**, **Phone**, **Voice**, **Agent**,
   **Review**, **Questions**, **Decisions**, **Updates**, **Developer**. An
   unknown or missing `tab` value falls back to Appearance.
 - The tab lives in the URL, so a tab is linkable. A tab change rewrites the query

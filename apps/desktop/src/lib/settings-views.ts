@@ -8,6 +8,7 @@ import {
   Layers,
   MessageCircleQuestion,
   MessageSquareText,
+  Mic,
   Palette,
   RefreshCw,
   ScrollText,
@@ -25,6 +26,7 @@ export type SettingsViewId =
   | "vault"
   | "hermes"
   | "phone"
+  | "voice"
   | "agent"
   | "review"
   | "questions"
@@ -181,6 +183,26 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       "metric",
       "tailscale",
       "door",
+    ],
+  },
+  {
+    id: "voice",
+    label: "Voice",
+    icon: Mic,
+    keywords: [
+      "voice",
+      "speech",
+      "dictate",
+      "dictation",
+      "microphone",
+      "mic",
+      "transcribe",
+      "transcription",
+      "tinyasr",
+      "asr",
+      "tts",
+      "neutts",
+      "audio",
     ],
   },
   {
