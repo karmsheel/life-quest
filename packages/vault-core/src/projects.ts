@@ -14,6 +14,9 @@ import {
   PROJECT_MILESTONE_STATUSES,
   PROJECT_PRIORITIES,
   PROJECT_STATUSES,
+  PROJECT_WORKSHOP_CONNECTORS,
+  PROJECT_WORKSHOP_MACHINES,
+  PROJECT_WORKSHOP_RUN_STATUSES,
   USER_ACTOR,
   type Actor,
   type DecisionRecord,
@@ -22,21 +25,28 @@ import {
   type ProjectChecklistItem,
   type ProjectCommand,
   type ProjectCreateInput,
+  type ProjectDelegationConfig,
   type ProjectLinkItem,
   type ProjectListEntry,
   type ProjectListResult,
   type ProjectMilestoneItem,
   type ProjectMilestoneStatus,
   type ProjectPriority,
+  type ProjectRoutingRule,
   type ProjectSection,
   type ProjectSectionPlacement,
   type ProjectStatus,
   type ProjectUpdate,
   type ProjectUpdatePatch,
+  type ProjectWorkshopConnectorKind,
+  type ProjectWorkshopMachine,
+  type ProjectWorkshopRun,
+  type ProjectWorkshopRunStatus,
   type Result,
   type SignalRecord,
   type Task,
 } from "./types.ts";
+import { defaultProjectDelegation } from "./project-triage.ts";
 
 function fail<T>(error: string): Result<T> {
   return { ok: false, error };
@@ -207,6 +217,176 @@ function parseMilestoneStatus(value: unknown): value is ProjectMilestoneStatus {
     typeof value === "string" &&
     (PROJECT_MILESTONE_STATUSES as readonly string[]).includes(value)
   );
+}
+
+function isWorkshopConnector(value: unknown): value is ProjectWorkshopConnectorKind {
+  return (
+    typeof value === "string" &&
+    (PROJECT_WORKSHOP_CONNECTORS as readonly string[]).includes(value)
+  );
+}
+
+function isWorkshopMachine(value: unknown): value is ProjectWorkshopMachine {
+  return (
+    typeof value === "string" &&
+    (PROJECT_WORKSHOP_MACHINES as readonly string[]).includes(value)
+  );
+}
+
+function isWorkshopRunStatus(value: unknown): value is ProjectWorkshopRunStatus {
+  return (
+    typeof value === "string" &&
+    (PROJECT_WORKSHOP_RUN_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function parseProjectDelegation(value: unknown): Result<ProjectDelegationConfig> {
+  if (value === undefined || value === null) return ok(defaultProjectDelegation());
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return fail("delegation must be an object");
+  }
+  const raw = value as Record<string, unknown>;
+  const base = defaultProjectDelegation();
+
+  const managerAgentId = parseOptionalLine(raw.managerAgentId, "delegation.managerAgentId");
+  if (!managerAgentId.ok) return managerAgentId;
+  const managerAgentName = parseOptionalLine(raw.managerAgentName, "delegation.managerAgentName");
+  if (!managerAgentName.ok) return managerAgentName;
+  const workspaceRef = parseOptionalLine(raw.workspaceRef, "delegation.workspaceRef");
+  if (!workspaceRef.ok) return workspaceRef;
+  const defaultProvider = parseOptionalLine(raw.defaultProvider, "delegation.defaultProvider");
+  if (!defaultProvider.ok) return defaultProvider;
+  const defaultModel = parseOptionalLine(raw.defaultModel, "delegation.defaultModel");
+  if (!defaultModel.ok) return defaultModel;
+
+  const connector =
+    raw.connector === undefined || raw.connector === null ? base.connector : raw.connector;
+  if (!isWorkshopConnector(connector)) {
+    return fail(`Invalid delegation.connector: ${String(connector)}`);
+  }
+
+  const defaultMachine =
+    raw.defaultMachine === undefined || raw.defaultMachine === null
+      ? base.defaultMachine
+      : raw.defaultMachine;
+  if (!isWorkshopMachine(defaultMachine)) {
+    return fail(`Invalid delegation.defaultMachine: ${String(defaultMachine)}`);
+  }
+
+  if (
+    raw.playbookMarkdown !== undefined &&
+    raw.playbookMarkdown !== null &&
+    typeof raw.playbookMarkdown !== "string"
+  ) {
+    return fail("delegation.playbookMarkdown must be a string");
+  }
+
+  const rules: ProjectRoutingRule[] = [];
+  if (raw.rules !== undefined && raw.rules !== null) {
+    if (!Array.isArray(raw.rules)) return fail("delegation.rules must be an array");
+    for (let i = 0; i < raw.rules.length; i += 1) {
+      const r = raw.rules[i] as Record<string, unknown> | null;
+      if (!r || typeof r !== "object" || Array.isArray(r)) {
+        return fail(`delegation.rules[${i}] must be an object`);
+      }
+      if (typeof r.id !== "string" || !r.id.trim()) {
+        return fail(`delegation.rules[${i}].id is required`);
+      }
+      if (typeof r.match !== "string" || !r.match.trim()) {
+        return fail(`delegation.rules[${i}].match is required`);
+      }
+      const rConnector = r.connector === undefined ? connector : r.connector;
+      if (!isWorkshopConnector(rConnector)) {
+        return fail(`delegation.rules[${i}].connector is invalid`);
+      }
+      const rMachine = r.machine === undefined ? defaultMachine : r.machine;
+      if (!isWorkshopMachine(rMachine)) {
+        return fail(`delegation.rules[${i}].machine is invalid`);
+      }
+      const rProvider = parseOptionalLine(r.provider, `delegation.rules[${i}].provider`);
+      if (!rProvider.ok) return rProvider;
+      const rModel = parseOptionalLine(r.model, `delegation.rules[${i}].model`);
+      if (!rModel.ok) return rModel;
+      const rInstruction = parseOptionalLine(r.instruction, `delegation.rules[${i}].instruction`);
+      if (!rInstruction.ok) return rInstruction;
+      rules.push({
+        id: r.id.trim(),
+        match: r.match.trim(),
+        connector: rConnector,
+        provider: rProvider.value,
+        model: rModel.value,
+        machine: rMachine,
+        instruction: rInstruction.value,
+      });
+    }
+  }
+
+  const runs: ProjectWorkshopRun[] = [];
+  if (raw.runs !== undefined && raw.runs !== null) {
+    if (!Array.isArray(raw.runs)) return fail("delegation.runs must be an array");
+    for (let i = 0; i < raw.runs.length; i += 1) {
+      const run = raw.runs[i] as Record<string, unknown> | null;
+      if (!run || typeof run !== "object" || Array.isArray(run)) {
+        return fail(`delegation.runs[${i}] must be an object`);
+      }
+      if (
+        typeof run.id !== "string" ||
+        !run.id.trim() ||
+        typeof run.taskId !== "string" ||
+        !run.taskId.trim() ||
+        typeof run.taskTitle !== "string" ||
+        typeof run.externalId !== "string" ||
+        !run.externalId.trim() ||
+        !isWorkshopConnector(run.connector) ||
+        !isWorkshopRunStatus(run.status) ||
+        !isIso(run.startedAt) ||
+        !isIso(run.updatedAt)
+      ) {
+        return fail(`delegation.runs[${i}] is invalid`);
+      }
+      const runMachine =
+        run.machine === undefined || run.machine === null
+          ? null
+          : isWorkshopMachine(run.machine)
+            ? run.machine
+            : undefined;
+      if (runMachine === undefined) {
+        return fail(`delegation.runs[${i}].machine is invalid`);
+      }
+      runs.push({
+        id: run.id.trim(),
+        taskId: run.taskId.trim(),
+        taskTitle: run.taskTitle,
+        connector: run.connector,
+        externalId: run.externalId.trim(),
+        provider: typeof run.provider === "string" && run.provider.trim() ? run.provider.trim() : null,
+        model: typeof run.model === "string" && run.model.trim() ? run.model.trim() : null,
+        machine: runMachine,
+        ruleId: typeof run.ruleId === "string" && run.ruleId.trim() ? run.ruleId.trim() : null,
+        ruleSummary:
+          typeof run.ruleSummary === "string" && run.ruleSummary.trim()
+            ? run.ruleSummary.trim()
+            : null,
+        status: run.status,
+        report: typeof run.report === "string" ? run.report : null,
+        startedAt: run.startedAt,
+        updatedAt: run.updatedAt,
+      });
+    }
+  }
+
+  return ok({
+    managerAgentId: managerAgentId.value,
+    managerAgentName: managerAgentName.value,
+    connector,
+    workspaceRef: workspaceRef.value,
+    defaultMachine,
+    defaultProvider: defaultProvider.value,
+    defaultModel: defaultModel.value,
+    playbookMarkdown: typeof raw.playbookMarkdown === "string" ? raw.playbookMarkdown : "",
+    rules,
+    runs,
+  });
 }
 
 function parseProjectSections(value: unknown): Result<ProjectSection[]> {
@@ -470,6 +650,9 @@ function parseProjectFile(id: string, raw: string): Project | null {
   const sectionsResult = parseProjectSections(data.sections);
   if (!sectionsResult.ok) return null;
 
+  const delegationResult = parseProjectDelegation(data.delegation);
+  if (!delegationResult.ok) return null;
+
   let updates: ProjectUpdate[] = [];
   if (data.updates !== undefined && data.updates !== null) {
     if (!Array.isArray(data.updates)) return null;
@@ -501,6 +684,7 @@ function parseProjectFile(id: string, raw: string): Project | null {
     nextAction,
     pinned,
     sections: sectionsResult.value,
+    delegation: delegationResult.value,
     updates,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -555,6 +739,7 @@ async function writeProjectFile(rootPath: string, record: Project): Promise<void
       nextAction: record.nextAction,
       pinned: record.pinned ?? false,
       sections: record.sections ?? [],
+      ...(record.delegation ? { delegation: record.delegation } : {}),
       updates: record.updates,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -700,6 +885,8 @@ export async function projectCreate(
     if (!pinned.ok) return pinned;
     const sections = parseProjectSections(raw.sections);
     if (!sections.ok) return sections;
+    const delegation = parseProjectDelegation(raw.delegation);
+    if (!delegation.ok) return delegation;
 
     // An id may be supplied by the approve path, so the Decision's minted id is
     // the filename the operator finally sees. It must be one path segment: the
@@ -747,6 +934,7 @@ export async function projectCreate(
       nextAction: nextAction.value,
       pinned: pinned.value,
       sections: sections.value,
+      delegation: delegation.value,
       updates: [],
       createdAt: now,
       updatedAt: now,
@@ -905,6 +1093,12 @@ export async function projectUpdate(
         const sections = parseProjectSections(raw.sections);
         if (!sections.ok) return sections;
         next.sections = sections.value;
+        changed = true;
+      }
+      if (raw.delegation !== undefined) {
+        const delegation = parseProjectDelegation(raw.delegation);
+        if (!delegation.ok) return delegation;
+        next.delegation = delegation.value;
         changed = true;
       }
       return null;
@@ -1502,6 +1696,11 @@ function createProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     if (!sections.ok) return null;
     command.sections = sections.value;
   }
+  if (raw.delegation !== undefined) {
+    const delegation = parseProjectDelegation(raw.delegation);
+    if (!delegation.ok) return null;
+    command.delegation = delegation.value;
+  }
   return command;
 }
 
@@ -1599,6 +1798,11 @@ function updateProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     const sections = parseProjectSections(raw.sections);
     if (!sections.ok) return null;
     patch.sections = sections.value;
+  }
+  if (raw.delegation !== undefined) {
+    const delegation = parseProjectDelegation(raw.delegation);
+    if (!delegation.ok) return null;
+    patch.delegation = delegation.value;
   }
   if (raw.addUpdate !== undefined) {
     if (!raw.addUpdate || typeof raw.addUpdate !== "object" || Array.isArray(raw.addUpdate)) {

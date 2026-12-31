@@ -38,7 +38,12 @@ import {
   resolveWeek,
   todayLocalIso,
 } from "@lifequest/vault-core/map";
-import type { Goal, Project, WeekStartDay } from "@lifequest/vault-core/pure";
+import type {
+  Goal,
+  Project,
+  ProjectWorkshopRun,
+  WeekStartDay,
+} from "@lifequest/vault-core/pure";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { dueStateLabel, recurrenceLabel } from "@/lib/recurring-copy";
@@ -69,6 +74,12 @@ type Props = {
   defaultDomainSlug?: string | null;
   /** Hide the Recurring supply tab (recurring schedules are not project-linked). */
   hideRecurring?: boolean;
+  /** Optional ADE Workshop delegation handler (used on Project HQ). */
+  onDelegateTask?: (task: Task) => void;
+  /** Latest workshop run per task id, rendered as a live status badge on cards. */
+  workshopRunsByTaskId?: ReadonlyMap<string, ProjectWorkshopRun>;
+  /** Click handler when the operator clicks a card's live workshop run badge. */
+  onOpenWorkshopRun?: (run: ProjectWorkshopRun) => void;
 };
 
 const COLUMNS: { id: TaskColumn; label: string; hint: string }[] = [
@@ -205,6 +216,9 @@ export function TaskBoard({
   lockedProjectId,
   defaultDomainSlug = null,
   hideRecurring = false,
+  onDelegateTask,
+  workshopRunsByTaskId,
+  onOpenWorkshopRun,
 }: Props) {
   const today = todayLocalIso();
   const [view, setView] = useState<TaskBoardView>("triage");
@@ -471,6 +485,11 @@ export function TaskBoard({
                   onSendToAgent={
                     onSendToAgent ? () => requestSendToAgent(task) : undefined
                   }
+                  onDelegateTask={
+                    onDelegateTask ? () => onDelegateTask(task) : undefined
+                  }
+                  workshopRun={workshopRunsByTaskId?.get(task.id) ?? null}
+                  onOpenWorkshopRun={onOpenWorkshopRun}
                   chatSessions={chatSessions}
                   onOpenChat={onOpenChat}
                   sendBusy={sendingId === task.id}
@@ -1088,6 +1107,9 @@ function TaskCard({
   onToggle,
   onCommand,
   onSendToAgent,
+  onDelegateTask,
+  workshopRun = null,
+  onOpenWorkshopRun,
   chatSessions = [],
   onOpenChat,
   sendBusy,
@@ -1107,6 +1129,9 @@ function TaskCard({
   onToggle: () => void;
   onCommand: (command: MapCommand) => void;
   onSendToAgent?: () => void;
+  onDelegateTask?: () => void;
+  workshopRun?: ProjectWorkshopRun | null;
+  onOpenWorkshopRun?: (run: ProjectWorkshopRun) => void;
   chatSessions?: readonly HermesSession[];
   onOpenChat?: (chatId: string) => void;
   sendBusy: boolean;
@@ -1293,7 +1318,33 @@ function TaskCard({
           ) : null}
         </div>
 
-        {taskChats.primary && onOpenChat ? (
+        {workshopRun ? (
+          <button
+            type="button"
+            className="task-card__chat-pill"
+            data-testid="task-workshop-badge"
+            title={`${workshopRun.connector} · ${workshopRun.externalId} (${workshopRun.status})`}
+            onClick={() => onOpenWorkshopRun?.(workshopRun)}
+          >
+            <Bot size={11} aria-hidden />
+            <span className="task-card__chat-label">
+              {workshopRun.model ?? workshopRun.connector} ·{" "}
+              {workshopRun.status === "idle" ? "Report ready" : workshopRun.status}
+            </span>
+          </button>
+        ) : onDelegateTask ? (
+          <Button
+            variant="ghost"
+            className="task-card__send-compact"
+            data-testid="task-delegate-btn"
+            title="Delegate task to Workshop / Agent"
+            aria-label={`Delegate ${task.title}`}
+            onClick={onDelegateTask}
+          >
+            <Bot size={11} aria-hidden />
+            <span className="task-card__send-agent-label">Delegate</span>
+          </Button>
+        ) : taskChats.primary && onOpenChat ? (
           <button
             type="button"
             className="task-card__chat-pill"

@@ -221,6 +221,9 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "signalChain:delete",
   "projects:create",
   "projects:update",
+  "workshop:delegate",
+  "workshop:syncRun",
+  "workshop:applyReport",
   "agents:hire",
   "agents:update",
   "agents:dismiss",
@@ -446,6 +449,9 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
 
   "projects:create": NOTES_LOG,
   "projects:update": NOTES_LOG,
+  "workshop:delegate": ["log", "map"],
+  "workshop:syncRun": ["log"],
+  "workshop:applyReport": ["log", "map"],
 
   "agents:hire": AGENTS_LOG,
   "agents:update": AGENTS_LOG,

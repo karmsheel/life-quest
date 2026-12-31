@@ -28,7 +28,22 @@ import {
   setAdapterBaseUrls,
   setAdapterEgressAllowPrivateNetwork,
 } from "./adapter-endpoints.ts";
-import { setExtensionRegistryE2eOverride } from "./e2e-overrides.ts";
+import {
+  setCloudroomCliE2eOverride,
+  setExtensionRegistryE2eOverride,
+} from "./e2e-overrides.ts";
+import {
+  applyWorkshopReport,
+  delegateTaskToWorkshop,
+  listWorkshopConnectors,
+  listWorkshopWorkspaces,
+  syncWorkshopRun,
+  type WorkshopVaultBridge,
+} from "./workshops/registry.ts";
+import type {
+  WorkshopApplyReportInput,
+  WorkshopDelegateInput,
+} from "./workshops/types.ts";
 import {
   channelChangeTopics,
   channelInvalidatesDecisionList,
@@ -248,6 +263,7 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         themeBackgroundSources?: unknown;
         extensionRegistry?: { officialUrl?: unknown; allowHttp?: unknown };
         extensionLocalSources?: unknown;
+        cloudroomCli?: { exe?: unknown; args?: unknown };
         adapters?: { googleSheet?: unknown; notion?: unknown; googleCalendar?: unknown };
       };
       if (typeof parsed.userData === "string" && parsed.userData.trim()) {
@@ -364,6 +380,24 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
           E2E.extensionRegistry = { ...(officialUrl ? { officialUrl } : {}), allowHttp };
           setExtensionRegistryE2eOverride(E2E.extensionRegistry);
         }
+      }
+      // The workshop rig's stand-in for `room-cli`: an executable the rig owns
+      // that answers `status`, `project list`, `thread spawn`, `thread show`,
+      // and `thread output`, so the Cloudroom ADE connector is proven without a
+      // live Cloudroom session.
+      if (
+        parsed.cloudroomCli &&
+        typeof parsed.cloudroomCli.exe === "string" &&
+        parsed.cloudroomCli.exe.trim()
+      ) {
+        setCloudroomCliE2eOverride({
+          exe: parsed.cloudroomCli.exe.trim(),
+          args: Array.isArray(parsed.cloudroomCli.args)
+            ? parsed.cloudroomCli.args.filter(
+                (arg): arg is string => typeof arg === "string",
+              )
+            : [],
+        });
       }
       if (Array.isArray(parsed.extensionLocalSources)) {
         const absolute = parsed.extensionLocalSources.filter(
@@ -1340,6 +1374,37 @@ function registerIpcHandlers() {
       id: string,
       patch: Parameters<typeof vault.projectsUpdate>[1],
     ) => vault.projectsUpdate(id, patch),
+  );
+
+  // Pluggable ADE Workshop connectors (Cloudroom first) + Playbook triage delegation.
+  const workshopBridge: WorkshopVaultBridge = {
+    getProject: (id) => vault.projectsGet(id),
+    updateProject: (id, patch) => vault.projectsUpdate(id, patch),
+    getTasks: async () => {
+      const snap = await vault.vaultGetSnapshot();
+      if (!snap.ok) return snap;
+      return { ok: true, value: snap.value?.map?.tasks ?? [] };
+    },
+    applyMapCommand: (command) => vault.mapApply(command, "user"),
+  };
+  ipcMain.handle("workshop:connectors", async () => {
+    try {
+      return { ok: true, value: await listWorkshopConnectors() };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+  ipcMain.handle("workshop:workspaces", (_e, connector: string) =>
+    listWorkshopWorkspaces(connector as "cloudroom" | "companion"),
+  );
+  ipcMain.handle("workshop:delegate", (_e, input: WorkshopDelegateInput) =>
+    delegateTaskToWorkshop(workshopBridge, input),
+  );
+  ipcMain.handle("workshop:syncRun", (_e, projectId: string, runId: string) =>
+    syncWorkshopRun(workshopBridge, projectId, runId),
+  );
+  ipcMain.handle("workshop:applyReport", (_e, input: WorkshopApplyReportInput) =>
+    applyWorkshopReport(workshopBridge, input),
   );
 
   ipcMain.handle("agents:list", () => vault.agentsList());

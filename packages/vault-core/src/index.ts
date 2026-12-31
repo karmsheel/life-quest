@@ -676,6 +676,13 @@ export {
 export type { NoteboxMetricDefinition, NoteboxMetricsInstall } from "./notebox-metrics.ts";
 export type { ProjectToolResult } from "./projects.ts";
 export {
+  defaultProjectDelegation,
+  projectDelegationOf,
+  resolveTaskRoute,
+  buildWorkshopPrompt,
+} from "./project-triage.ts";
+export type { ResolvedTaskRoute } from "./project-triage.ts";
+export {
   EGRESS_MAX_BODY_BYTES,
   EGRESS_MAX_REDIRECTS,
   EGRESS_TIMEOUT_MS,

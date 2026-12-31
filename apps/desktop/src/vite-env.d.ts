@@ -39,6 +39,9 @@ import type {
   ProjectListResult,
   ProjectStatus,
   ProjectUpdatePatch,
+  ProjectWorkshopConnectorKind,
+  ProjectWorkshopMachine,
+  ProjectWorkshopRun,
   LifeEvent,
   MapCommand,
   MapStoreState,
@@ -741,6 +744,43 @@ type LifequestApi = {
     id: string,
     patch: ProjectUpdatePatch,
   ) => Promise<Result<Project>>;
+  /** Pluggable ADE Workshop connectors (Cloudroom first) + triage delegation. */
+  workshopConnectors?: () => Promise<
+    Result<
+      Array<{
+        id: ProjectWorkshopConnectorKind;
+        label: string;
+        available: boolean;
+        detail: string;
+        serverUrl?: string | null;
+      }>
+    >
+  >;
+  workshopWorkspaces?: (connector: ProjectWorkshopConnectorKind) => Promise<
+    Result<Array<{ id: string; name: string; path?: string | null }>>
+  >;
+  workshopDelegate?: (input: {
+    projectId: string;
+    taskId: string;
+    connector?: ProjectWorkshopConnectorKind;
+    workspaceRef?: string | null;
+    machine?: ProjectWorkshopMachine;
+    provider?: string | null;
+    model?: string | null;
+    extraNote?: string;
+    saveAsRule?: { match: string; instruction?: string | null } | null;
+  }) => Promise<Result<{ project: Project; run: ProjectWorkshopRun }>>;
+  workshopSyncRun?: (
+    projectId: string,
+    runId: string,
+  ) => Promise<Result<{ project: Project; run: ProjectWorkshopRun }>>;
+  workshopApplyReport?: (input: {
+    projectId: string;
+    runId: string;
+    markTaskDone?: boolean;
+    progress?: number | null;
+    note?: string;
+  }) => Promise<Result<{ project: Project; run: ProjectWorkshopRun }>>;
   agentsList: () => Promise<Result<AgentHire[]>>;
   agentsHire: (input: {
     hermesAgentId: string;
