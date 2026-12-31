@@ -909,6 +909,26 @@ function wsKey(connectionId: string, profile: string): string {
   return `${connectionId}\0${profile}`;
 }
 
+/**
+ * Pool key for a live connection. SSH state is pinned to one profile — the
+ * attached gateway serves that profile's API origin and the ticket channel runs
+ * `gateway tickets --serve` under that profile — so the pool keeps one state per
+ * connection AND profile. Two profiles on the same saved machine must never
+ * share the first profile's gateway or ticket server.
+ */
+function liveKey(connectionId: string, profile?: string): string {
+  return wsKey(connectionId, profile ?? "");
+}
+
+/** Any healthy live state for a connection (a read-only scan can reuse one). */
+function findLiveConnection(connectionId: string): LiveConnectionState | null {
+  const prefix = `${connectionId}\0`;
+  for (const [key, state] of liveConnections) {
+    if (key.startsWith(prefix) && isLiveStateHealthy(state)) return state;
+  }
+  return null;
+}
+
 function isLiveStateHealthy(state: LiveConnectionState): boolean {
   if (state.kind === "remote") return true;
   return (
@@ -917,19 +937,23 @@ function isLiveStateHealthy(state: LiveConnectionState): boolean {
   );
 }
 
-function teardownConnection(connectionId: string): void {
+function teardownConnection(connectionId: string, profile?: string): void {
+  const prefix = `${connectionId}\0`;
+  const onlyKey = profile === undefined ? null : wsKey(connectionId, profile);
   for (const [key, client] of wsClients) {
-    if (key.startsWith(`${connectionId}\0`)) {
-      client.close();
-      wsClients.delete(key);
-    }
+    if (!key.startsWith(prefix)) continue;
+    if (onlyKey !== null && key !== onlyKey) continue;
+    client.close();
+    wsClients.delete(key);
   }
-  const existing = liveConnections.get(connectionId);
-  if (!existing) return;
-  liveConnections.delete(connectionId);
-  if (existing.kind === "ssh") {
-    existing.tickets.close();
-    existing.tunnel.close();
+  for (const [key, existing] of liveConnections) {
+    if (!key.startsWith(prefix)) continue;
+    if (onlyKey !== null && key !== onlyKey) continue;
+    liveConnections.delete(key);
+    if (existing.kind === "ssh") {
+      existing.tickets.close();
+      existing.tunnel.close();
+    }
   }
 }
 
@@ -1015,26 +1039,27 @@ async function ensureLiveConnection(
   connectionId: string,
   profileHint?: string,
 ): Promise<LiveConnectionState> {
-  const cached = liveConnections.get(connectionId);
+  const key = liveKey(connectionId, profileHint);
+  const cached = liveConnections.get(key);
   if (cached && isLiveStateHealthy(cached)) {
     return cached;
   }
   if (cached) {
-    teardownConnection(connectionId);
+    teardownConnection(connectionId, profileHint);
   }
-  const inFlight = connectingPromises.get(connectionId);
+  const inFlight = connectingPromises.get(key);
   if (inFlight) return inFlight;
 
   const task = (async () => {
     const conn = await resolveDesktopConnection(hermesRootDir, connectionId);
     const state = await buildConnectionState(conn, profileHint);
-    liveConnections.set(connectionId, state);
+    liveConnections.set(key, state);
     return state;
   })().finally(() => {
-    connectingPromises.delete(connectionId);
+    connectingPromises.delete(key);
   });
 
-  connectingPromises.set(connectionId, task);
+  connectingPromises.set(key, task);
   return task;
 }
 
@@ -1106,8 +1131,8 @@ async function probeConnectionProfiles(
   // `--start` and without the Invite-door reverse tunnel, and is torn down
   // before returning — so a saved machine the operator never added gets no
   // started gateway and no persistent tunnel into the local MCP door.
-  const cached = liveConnections.get(conn.id);
-  const reuse = Boolean(cached && isLiveStateHealthy(cached));
+  const cached = findLiveConnection(conn.id);
+  const reuse = cached !== null;
   let own: LiveConnectionState | null = null;
   try {
     let state: LiveConnectionState;
@@ -1376,8 +1401,10 @@ async function getRemoteWs(
   profile: string,
 ): Promise<GatewayContinuation> {
   const key = wsKey(connectionId, profile);
-  const existing = wsClients.get(key);
   const state = await ensureLiveConnection(hermesRootDir, connectionId, profile);
+  // Read the client after ensure: a stale tunnel is torn down (and its sockets
+  // closed) inside ensure, so a socket fetched before it would be dead.
+  const existing = wsClients.get(key);
   if (existing) return existing;
 
   const endpoint: GatewayEndpoint =
@@ -1456,7 +1483,7 @@ export async function remoteSessionsList(
     });
     return { ok: true, value: rows };
   } catch (err) {
-    teardownConnection(connectionId);
+    teardownConnection(connectionId, profile);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -1476,7 +1503,7 @@ export async function remoteSessionCreate(
     }
     return { ok: true, value: created };
   } catch (err) {
-    teardownConnection(connectionId);
+    teardownConnection(connectionId, profile);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -1505,7 +1532,7 @@ export async function remoteSessionMessages(
     }
     return { ok: true, value: messagesFromPayload(await res.json()) };
   } catch (err) {
-    teardownConnection(connectionId);
+    teardownConnection(connectionId, profile);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -1619,13 +1646,13 @@ export async function remoteChatStream(
     const retryable = /ticket|closed|did not answer|refused the connection|instance/i.test(
       detail,
     );
-    teardownConnection(connectionId);
+    teardownConnection(connectionId, profile);
     if (retryable) {
       try {
         await runOnce();
         return { ok: true, settlesOnStream: true };
       } catch (again) {
-        teardownConnection(connectionId);
+        teardownConnection(connectionId, profile);
         return {
           ok: false,
           error: again instanceof Error ? again.message : String(again),
@@ -1679,11 +1706,15 @@ export function remoteAnswerApproval(
 
 /** Close every active remote tunnel, ticket channel and WS socket (on app quit). */
 export function shutdownAllRemoteConnections(): void {
-  for (const id of [...liveConnections.keys()]) {
-    teardownConnection(id);
-  }
   for (const client of wsClients.values()) {
     client.close();
   }
   wsClients.clear();
+  for (const [key, state] of liveConnections) {
+    liveConnections.delete(key);
+    if (state.kind === "ssh") {
+      state.tickets.close();
+      state.tunnel.close();
+    }
+  }
 }
