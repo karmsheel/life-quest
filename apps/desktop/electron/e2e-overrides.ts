@@ -91,10 +91,16 @@ export type ExtensionRegistryE2eOverride = {
   allowHttp?: boolean;
 };
 
+export type CloudroomCliE2eOverride = {
+  exe: string;
+  args?: string[];
+};
+
 let updaterFeedUrlOverride: string | null = null;
 let updaterLauncherOverride: UpdaterLauncherE2eOverride | null = null;
 let updaterTrustOverride: UpdaterTrustE2eOverride | null = null;
 let extensionRegistryOverride: ExtensionRegistryE2eOverride | null = null;
+let cloudroomCliOverride: CloudroomCliE2eOverride | null = null;
 
 export function setUpdaterFeedUrlOverride(url: string | null): void {
   if (!E2E_SEAM_COMPILED_IN) return;
@@ -149,6 +155,17 @@ export function getExtensionRegistryE2eOverride(): ExtensionRegistryE2eOverride 
   return E2E_SEAM_COMPILED_IN ? extensionRegistryOverride : null;
 }
 
+export function setCloudroomCliE2eOverride(
+  override: CloudroomCliE2eOverride | null,
+): void {
+  if (!E2E_SEAM_COMPILED_IN) return;
+  cloudroomCliOverride = override;
+}
+
+export function getCloudroomCliE2eOverride(): CloudroomCliE2eOverride | null {
+  return E2E_SEAM_COMPILED_IN ? cloudroomCliOverride : null;
+}
+
 /** Clear every registered E2E override (between test phases). */
 export function resetAllE2eOverrides(): void {
   if (!E2E_SEAM_COMPILED_IN) return;
@@ -158,4 +175,5 @@ export function resetAllE2eOverrides(): void {
   updaterLauncherOverride = null;
   updaterTrustOverride = null;
   extensionRegistryOverride = null;
+  cloudroomCliOverride = null;
 }

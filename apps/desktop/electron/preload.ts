@@ -444,6 +444,16 @@ const lifequest = {
   projectsUpdate: (id: string, patch: Record<string, unknown>) =>
     ipcRenderer.invoke("projects:update", id, patch),
 
+  workshopConnectors: () => ipcRenderer.invoke("workshop:connectors"),
+  workshopWorkspaces: (connector: string) =>
+    ipcRenderer.invoke("workshop:workspaces", connector),
+  workshopDelegate: (input: Record<string, unknown>) =>
+    ipcRenderer.invoke("workshop:delegate", input),
+  workshopSyncRun: (projectId: string, runId: string) =>
+    ipcRenderer.invoke("workshop:syncRun", projectId, runId),
+  workshopApplyReport: (input: Record<string, unknown>) =>
+    ipcRenderer.invoke("workshop:applyReport", input),
+
   agentsList: () =>
     ipcRenderer.invoke("agents:list") as Promise<Result<unknown>>,
   agentsHire: (input: Record<string, unknown>) =>

@@ -72,11 +72,19 @@ directly, so it can answer "where are my projects?" and propose changes without 
    - **Knowledge** — the project's **Context** markdown document (`LiveMarkdownEditor`),
      your user-added sections, editable **Repositories** (`repoUrls`), the project's
      **Signals & Notebox** archive, and tagged **Library assets** (when present).
+   - **Agents** — the project's delegation control room: assigned **Manager / Triage
+     agent**, **ADE Workshop Connector** (Cloudroom first, or the built-in Companion),
+     workspace target, default machine / provider / model, the living **Playbook**
+     corpus, ordered **Triage Routing Rules**, and **Workshop Runs** with **Sync** and
+     **Accept & Done**. A badge on the tab counts active runs.
    - **History** — the newest-first **Progress timeline**, **Decisions** filed against this
      project (with a pending badge on the tab), and **Activity** life-log lines.
 7. You can create and manage project tasks directly inside the project's **Action** board
    (every task created there automatically links to the project and its area), or link an
-   existing task from the [Task Manager](./14-task-manager.md).
+   existing task from the [Task Manager](./14-task-manager.md). On any Action card press
+   **Delegate** to open the workshop modal: it shows the routing decision, lets you pick
+   the connector, workspace, machine, provider and model, add an instruction for this run,
+   and optionally tick **Save this routing choice as a Playbook rule** so the corpus learns.
 
 With no projects yet, the register shows: "No projects yet. Use New project above — it
 becomes a markdown file in the vault the moment you create it."
@@ -95,6 +103,7 @@ becomes a markdown file in the vault the moment you create it."
 | Standing & Next action strip | Compact two-column callout showing **Next action** and **Where it stands**, with inline **Edit** and **Save standing**. |
 | **Action** room | **Pipeline** (Project Notebox intake with quick capture + one-click **→ Task** beside the project-scoped Kanban board), **Full Board** (scoped **TaskBoard** with Triage Split / Horizon Ledger and Send to agent), and **Roadmap** (interactive Gantt chart of project dates, milestones, and dated tasks). |
 | **Knowledge** room | **Context** live markdown editor, user-added reorderable sections (**Markdown note**, **Checklist**, **Links & resources**, **Milestones track**), editable **Repositories**, **Signals & Notebox**, and tagged **Library assets**. |
+| **Agents** room | **Manager Agent & ADE Workshop** config (Cloudroom connector status, manager/triage select, default connector, Cloudroom workspace, machine, provider, model), **Workshop Runs** (task, connector, external thread id, model, status chip, **Sync**, **Accept & Done**, worker report), and **Triage Playbook & Routing Rules** (ordered IF-match rules with connector/provider/model/machine/instruction, plus the **Playbook Corpus** live markdown editor). |
 | **History** room | **Progress timeline**, **Decisions** (with pending count badge on the tab), and **Activity** life-log lines. |
 | **Details** drawer | Collapsible metadata panel for title, summary, type, source, source link, status, priority, goal, area, start date, and target date, with **Save details**. |
 
@@ -119,12 +128,49 @@ The project page does not collate Daily Journal entries or standalone library do
 A project is a vault file at `projects/<id>.md`. The id is the filename and is not written
 into the frontmatter. The frontmatter carries the fixed schema (title, summary,
 projectType, source, sourceUrl, repoUrls, stateNote, goalId, domain, status, priority,
-startDate, targetDate, progress, nextAction, pinned, sections, updates, createdAt,
-updatedAt); the markdown body is the context document. The `repoUrls` list is a YAML block
-sequence, one `- https://…` line per repository; `sections` and `updates` are stored as
-one-line JSON arrays in the frontmatter. Older project files without the newer fields read
-with safe defaults (`pinned: false`, `sections: []`), so opening an old vault migrates
-nothing.
+startDate, targetDate, progress, nextAction, pinned, sections, delegation, updates,
+createdAt, updatedAt); the markdown body is the context document. The `repoUrls` list is a
+YAML block sequence, one `- https://…` line per repository; `sections`, `delegation` and
+`updates` are stored as one-line JSON arrays. Older project files without the newer fields
+read with safe defaults (`pinned: false`, `sections: []`, an empty `delegation`), so
+opening an old vault migrates nothing.
+
+### Delegating work to an ADE workshop (the Playbook)
+
+A project can also drive delegated work through an ADE workshop:
+
+- **Assigned manager / triage agent** — any active connected agent (Hermes over MCP) or
+  hired agent can be named the project's manager; it is shown in the command header and
+  passed to the worker prompt. Left on **Auto triage (Playbook rules)**, routing is fully
+  deterministic.
+- **Triage routing rules** — an ordered list of `IF matches <keywords> → connector ·
+  provider · model · machine — instruction` rules. Keywords are comma-separated and
+  matched case-insensitively against the task's title and notes, first match wins; when
+  nothing matches, the project's default connector / machine / provider / model is used.
+- **Playbook corpus** — free markdown (`playbookMarkdown`) recording how you want agents
+  to run this project. It is embedded in every delegated worker prompt, so the corpus
+  grows as you instruct and override the manager.
+- **Delegate** — on any project Kanban card in the **Action** room. The modal shows the
+  triage decision, the connector, workspace, machine, provider and model (pre-filled from
+  the rule or defaults and editable), an optional instruction for this run, and a **Save
+  this routing choice as a Playbook rule** checkbox that prepends the chosen route as a new
+  rule.
+- **Cloudroom ADE connector (Connector #1)** — drives the installed `room-cli` binary (no
+  shell interpolation; the multiline brief is written to a temporary prompt file):
+  `thread spawn --project <id> --machine <local|cloud> [--provider …] [--model …]
+  --prompt-file … --json`. The spawned thread id (e.g. `thr_…`) is recorded on the project
+  as a run and the card moves to **In-progress** with a live badge.
+- **Reports come back** — **Sync** reads the thread's status (`thread show --json`) and
+  output (`thread output`) and stores the report on the run; the run chip flips to
+  **Report ready**. **Accept & Done** marks the run **Done**, logs a summary entry to the
+  project's progress timeline (with optional percent), and moves the task to **Done**.
+- **Built-in Companion connector** — choosing Companion in the modal sends the task to the
+  task-linked Companion chat through the existing **Send to agent** path instead of
+  spawning a Cloudroom thread.
+- **Pluggable seam** — connectors implement a four-method contract in the Electron main
+  process (`electron/workshops/registry.ts`), so other ADEs can be registered without
+  touching the project page. Runs are kept on the project file (newest first, capped at 50)
+  and nothing secret is stored: the connector uses the machine's own `room-cli` session.
 
 ### Operator writes are direct; agent writes wait for approval
 

@@ -75,6 +75,7 @@ const SHOTS = {
   knowledge: path.join(artifactsDir, "projects-knowledge.png"),
   roadmap: path.join(artifactsDir, "projects-roadmap.png"),
   modal: path.join(artifactsDir, "projects-new-modal.png"),
+  agents: path.join(artifactsDir, "projects-agents.png"),
 };
 
 const errors = [];
@@ -308,11 +309,58 @@ const SAMPLE = `(() => {
             document.querySelectorAll('[data-testid="project-gantt-milestone"]'),
           ).map((el) => text(el.querySelector(".project-gantt__name"))),
           pinPressed: attr(byTestId("project-pin"), "aria-pressed"),
+          workshopBadges: Array.from(
+            document.querySelectorAll('[data-testid="task-workshop-badge"]'),
+          ).map(text),
           signals: collated("project-signals"),
           decisions: collated("project-decisions"),
           log: collated("project-log"),
         }
       : null,
+    agents: (() => {
+      const room = byTestId("project-room-agents");
+      if (!room) return null;
+      const sel = (id) => room.querySelector('[data-testid="' + id + '"]');
+      return {
+        connectorStatus: text(sel("workshop-cloudroom-status")),
+        manager: value(sel("project-manager-select")),
+        connector: value(sel("project-connector-select")),
+        workspace: value(sel("project-workspace-input")),
+        machine: value(sel("project-machine-select")),
+        provider: value(sel("project-default-provider")),
+        model: value(sel("project-default-model")),
+        rules: Array.from(room.querySelectorAll('[data-testid="project-routing-rule"]')).map(
+          (li) => text(li),
+        ),
+        runs: Array.from(room.querySelectorAll('[data-testid="project-workshop-run"]')).map(
+          (li) => ({
+            status: attr(li, "data-run-status"),
+            title: text(li.querySelector(".project-workshop__run-title strong")),
+            meta: text(li.querySelector(".project-workshop__run-id")),
+            chip: text(li.querySelector(".projects-chip")),
+            rule: text(li.querySelector(".project-workshop__run-rule")),
+            report: text(li.querySelector('[data-testid="project-run-report"]')),
+          }),
+        ),
+        playbookText: text(sel("project-playbook-editor-input")) ?? text(sel("project-playbook-editor")),
+        tabText: text(byTestId("project-tab-agents")),
+      };
+    })(),
+    delegateModal: (() => {
+      const dialog = byTestId("project-delegate-modal");
+      if (!dialog) return null;
+      const sel = (id) => dialog.querySelector('[data-testid="' + id + '"]');
+      return {
+        triage: text(sel("delegate-triage-reason")),
+        connector: value(sel("delegate-connector")),
+        workspace: value(sel("delegate-workspace")),
+        machine: value(sel("delegate-machine")),
+        provider: value(sel("delegate-provider")),
+        model: value(sel("delegate-model")),
+        submitLabel: text(sel("project-delegate-submit")),
+        submitDisabled: Boolean(sel("project-delegate-submit")?.disabled),
+      };
+    })(),
     overflow: {
       document: {
         scrollWidth: document.documentElement.scrollWidth,
@@ -958,6 +1006,227 @@ async function main() {
       `overflow ${JSON.stringify(logged.overflow)}`,
     );
 
+    // ── Phase 2: Agent delegation, triage playbook, and Cloudroom workshop ──
+    // The Action room was left on Roadmap; switch back to the Pipeline board.
+    await clickTestId("project-tab-action");
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="project-room-action"]'))`,
+      "the action room",
+    );
+    await clickTestId("project-mode-pipeline");
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="project-tasks"] [data-task-id="t-door"] [data-testid="task-delegate-btn"]'))`,
+      "the Delegate button on the MCP door task",
+    );
+    await clickIn(
+      '[data-testid="project-tasks"] [data-task-id="t-door"] [data-testid="task-delegate-btn"]',
+    );
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="project-delegate-modal"]'))`,
+      "the delegate modal",
+    );
+    const delegateOpen = await sample();
+    const dm = delegateOpen.delegateModal;
+    check(
+      "delegate-triage",
+      Boolean(dm) &&
+        (dm.triage ?? "").includes('Matched rule "door, mcp" (door)') &&
+        (dm.triage ?? "").includes("Manager: Hermes") &&
+        dm.connector === "cloudroom" &&
+        dm.workspace === "proj_lifequest" &&
+        dm.machine === "cloud" &&
+        dm.provider === "google" &&
+        dm.model === "Gemini Neon" &&
+        dm.submitDisabled === false &&
+        dm.submitLabel === "Spin up Cloudroom thread",
+      `delegate modal ${JSON.stringify(dm)}`,
+    );
+
+    const RUN_NOTE = "Prove the MCP door over real HTTP.";
+    await typeInto('[data-testid="delegate-note"]', RUN_NOTE);
+    await run(`document.querySelector('[data-testid="delegate-remember-rule"]').click()`);
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="delegate-remember-match"]'))`,
+      "the remember-rule keyword field",
+    );
+    await typeInto('[data-testid="delegate-remember-match"]', "mcp, door");
+
+    const callsBeforeDelegate = (await sample()).calls.length;
+    await clickTestId("project-delegate-submit");
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="task-workshop-badge"]'))`,
+      "the delegated card to carry its live workshop badge",
+    );
+    await sleep(220);
+    const afterDelegate = await sample();
+    const delegateCalls = bridgeCall(
+      afterDelegate.calls.slice(callsBeforeDelegate),
+      "workshopDelegate",
+    );
+    const delegateArg = delegateCalls[delegateCalls.length - 1]?.args?.[0];
+    check(
+      "delegate-submit",
+      delegateCalls.length === 1 &&
+        delegateArg?.projectId === "p-exec" &&
+        delegateArg?.taskId === "t-door" &&
+        delegateArg?.connector === "cloudroom" &&
+        delegateArg?.workspaceRef === "proj_lifequest" &&
+        delegateArg?.machine === "cloud" &&
+        delegateArg?.provider === "google" &&
+        delegateArg?.model === "Gemini Neon" &&
+        delegateArg?.extraNote === RUN_NOTE &&
+        delegateArg?.saveAsRule?.match === "mcp, door" &&
+        delegateArg?.saveAsRule?.instruction === RUN_NOTE &&
+        afterDelegate.delegateModal === null &&
+        (afterDelegate.detail?.workshopBadges ?? []).some(
+          (line) => (line ?? "").includes("Gemini Neon") && (line ?? "").includes("running"),
+        ),
+      `call ${JSON.stringify(delegateArg)}, badges ${JSON.stringify(afterDelegate.detail?.workshopBadges)}`,
+    );
+
+    // Agents room: manager, connector, playbook, rules, and the live run.
+    await clickTestId("project-tab-agents");
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="project-room-agents"]'))`,
+      "the agents room",
+    );
+    const agentsAfterDelegate = await sample();
+    const ag = agentsAfterDelegate.agents;
+    check(
+      "agents-room",
+      ag?.connectorStatus === "Cloudroom ready" &&
+        ag?.manager === "connected:ca-hermes" &&
+        ag?.connector === "cloudroom" &&
+        ag?.workspace === "proj_lifequest" &&
+        ag?.machine === "local" &&
+        ag?.model === "opencode-go:deepseek-v4.1-flash" &&
+        (ag?.playbookText ?? "").includes("Always run the E2E rig") &&
+        (ag?.rules ?? []).length === 2 &&
+        (ag?.rules ?? []).some((r) => (r ?? "").includes("mcp, door")) &&
+        (ag?.runs ?? []).length === 1 &&
+        ag?.runs[0]?.status === "running" &&
+        ag?.runs[0]?.title === "Write the MCP door test" &&
+        (ag?.runs[0]?.meta ?? "").includes("thr_workshop_1") &&
+        (ag?.runs[0]?.meta ?? "").includes("Gemini Neon"),
+      `agents ${JSON.stringify(ag)}`,
+    );
+
+    // Sync the run: status flips to Report ready with the worker's report.
+    const callsBeforeSync = (await sample()).calls.length;
+    await clickTestId("project-run-sync");
+    await waitFor(
+      `document.querySelector('[data-testid="project-workshop-run"]')?.getAttribute('data-run-status') === "idle"`,
+      "the run to report Report ready",
+    );
+    const afterSync = await sample();
+    const syncCalls = bridgeCall(afterSync.calls.slice(callsBeforeSync), "workshopSyncRun");
+    check(
+      "workshop-sync",
+      syncCalls.length === 1 &&
+        syncCalls[0]?.args?.[0] === "p-exec" &&
+        syncCalls[0]?.args?.[1] === "run-1" &&
+        afterSync.agents?.runs[0]?.status === "idle" &&
+        afterSync.agents?.runs[0]?.chip === "Report ready" &&
+        (afterSync.agents?.runs[0]?.report ?? "").includes("Workshop report"),
+      `sync calls ${JSON.stringify(syncCalls)}, runs ${JSON.stringify(afterSync.agents?.runs)}`,
+    );
+
+    // Add a routing rule from the Playbook panel.
+    const callsBeforeRule = (await sample()).calls.length;
+    await typeInto('[data-testid="project-rule-match"]', "architecture, ui");
+    await typeInto('[data-testid="project-rule-model"]', "Gemini Neon");
+    await typeInto('[data-testid="project-rule-instruction"]', "Show a render before merging.");
+    await clickTestId("project-rule-add");
+    await waitFor(
+      `document.querySelectorAll('[data-testid="project-routing-rule"]').length === 3`,
+      "the new playbook routing rule",
+    );
+    const afterRule = await sample();
+    const ruleCalls = bridgeCall(afterRule.calls.slice(callsBeforeRule), "projectsUpdate");
+    const ruleDelegation = ruleCalls[ruleCalls.length - 1]?.args?.[1]?.delegation;
+    check(
+      "playbook-rule-add",
+      ruleCalls.length === 1 &&
+        Array.isArray(ruleDelegation?.rules) &&
+        ruleDelegation.rules.length === 3 &&
+        ruleDelegation.rules.some(
+          (rule) => rule.match === "architecture, ui" && rule.model === "Gemini Neon",
+        ) &&
+        (afterRule.agents?.rules ?? []).some((r) => (r ?? "").includes("architecture, ui")),
+      `calls ${JSON.stringify(ruleCalls)}, rules ${JSON.stringify(afterRule.agents?.rules)}`,
+    );
+    const agentsShot = await shoot(SHOTS.agents);
+
+    // Save the Playbook corpus markdown through the live editor.
+    await run(`(() => {
+      const box = document.querySelector('[data-testid="project-playbook-editor"]');
+      if (!box) return false;
+      box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, view: window }));
+      return true;
+    })()`);
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="project-playbook-editor-input"]'))`,
+      "the playbook markdown editor to open",
+    );
+    const PLAYBOOK_LINE = "Run npm run typecheck before every handover.";
+    const PLAYBOOK_TEXT = `Always run the E2E rig before merging.\n${PLAYBOOK_LINE}`;
+    const callsBeforePlaybook = (await sample()).calls.length;
+    await typeInto('[data-testid="project-playbook-editor-input"]', PLAYBOOK_TEXT);
+    await waitFor(
+      `document.querySelector('[data-testid="project-playbook-save"]')?.disabled === false`,
+      "Save playbook to become enabled",
+    );
+    await clickTestId("project-playbook-save");
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="project-playbook-save"]')?.disabled)`,
+      "Save playbook to become disabled after saving",
+    );
+    const afterPlaybook = await sample();
+    const playbookCalls = bridgeCall(
+      afterPlaybook.calls.slice(callsBeforePlaybook),
+      "projectsUpdate",
+    );
+    const playbookDelegation = playbookCalls[playbookCalls.length - 1]?.args?.[1]?.delegation;
+    check(
+      "playbook-save",
+      playbookCalls.length === 1 &&
+        (playbookDelegation?.playbookMarkdown ?? "").includes(PLAYBOOK_LINE),
+      `calls ${JSON.stringify(playbookCalls)}`,
+    );
+
+    // Accept the workshop report: run Done, task marked done, timeline logged.
+    const callsBeforeApply = (await sample()).calls.length;
+    await clickTestId("project-run-apply");
+    await waitFor(
+      `document.querySelector('[data-testid="project-workshop-run"]')?.getAttribute('data-run-status') === "done"`,
+      "the run to be accepted as Done",
+    );
+    const afterApply = await sample();
+    const applyCalls = bridgeCall(afterApply.calls.slice(callsBeforeApply), "workshopApplyReport");
+    check(
+      "workshop-apply",
+      applyCalls.length === 1 &&
+        applyCalls[0]?.args?.[0]?.projectId === "p-exec" &&
+        applyCalls[0]?.args?.[0]?.runId === "run-1" &&
+        applyCalls[0]?.args?.[0]?.markTaskDone === true &&
+        afterApply.agents?.runs[0]?.status === "done" &&
+        afterApply.agents?.runs[0]?.chip === "Done",
+      `apply calls ${JSON.stringify(applyCalls)}, runs ${JSON.stringify(afterApply.agents?.runs)}`,
+    );
+    await clickTestId("project-tab-history");
+    await waitFor(
+      `document.querySelectorAll('[data-testid="project-update-row"]').length === 4`,
+      "the workshop summary to land on the progress timeline",
+    );
+    const afterApplyHistory = await sample();
+    check(
+      "workshop-apply-timeline",
+      (afterApplyHistory.detail?.timeline ?? []).some((row) =>
+        (row.note ?? "").includes('Workshop completed "Write the MCP door test"'),
+      ),
+      `timeline ${JSON.stringify(afterApplyHistory.detail?.timeline)}`,
+    );
+
     // ── the New-project button and its modal, on the register ──────────────
     // Back from the project page first: the heading's button belongs to the
     // register, and the modal is the register's one create path now.
@@ -1184,8 +1453,30 @@ async function main() {
           timeline: logged.detail?.timeline,
           call: lastUpdate ?? null,
         },
+        workshop: {
+          delegateModal: dm ?? null,
+          delegateCall: delegateArg ?? null,
+          agents: ag ?? null,
+          delegateBadges: afterDelegate.detail?.workshopBadges ?? [],
+          syncCall: syncCalls[syncCalls.length - 1] ?? null,
+          afterSync: afterSync.agents ?? null,
+          ruleCall: ruleCalls[ruleCalls.length - 1] ?? null,
+          afterRule: afterRule.agents ?? null,
+          playbookCall: playbookCalls[playbookCalls.length - 1] ?? null,
+          applyCall: applyCalls[applyCalls.length - 1] ?? null,
+          afterApply: afterApply.agents ?? null,
+          timelineAfterApply: afterApplyHistory.detail?.timeline ?? [],
+        },
         overflow: { detail: detail.overflow, afterWrite: logged.overflow },
-        screenshots: [listShot, wingShot, detailShot, knowledgeShot, roadmapShot, modalShot],
+        screenshots: [
+          listShot,
+          wingShot,
+          detailShot,
+          knowledgeShot,
+          roadmapShot,
+          modalShot,
+          agentsShot,
+        ],
         unmodelled: logged.unmodelled,
         consoleErrors,
       },

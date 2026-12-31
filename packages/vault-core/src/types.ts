@@ -1550,6 +1550,70 @@ export type ProjectLinkItem = {
 export const PROJECT_MILESTONE_STATUSES = ["planned", "active", "done"] as const;
 export type ProjectMilestoneStatus = (typeof PROJECT_MILESTONE_STATUSES)[number];
 
+export const PROJECT_WORKSHOP_CONNECTORS = ["cloudroom", "companion"] as const;
+export type ProjectWorkshopConnectorKind = (typeof PROJECT_WORKSHOP_CONNECTORS)[number];
+
+export const PROJECT_WORKSHOP_MACHINES = ["local", "cloud"] as const;
+export type ProjectWorkshopMachine = (typeof PROJECT_WORKSHOP_MACHINES)[number];
+
+export const PROJECT_WORKSHOP_RUN_STATUSES = [
+  "spawning",
+  "running",
+  "idle",
+  "done",
+  "failed",
+] as const;
+export type ProjectWorkshopRunStatus = (typeof PROJECT_WORKSHOP_RUN_STATUSES)[number];
+
+/** One IF -> THEN routing rule in a project's living triage playbook. */
+export type ProjectRoutingRule = {
+  id: string;
+  /** Comma-separated keywords or natural phrase matched against task title + notes. */
+  match: string;
+  connector: ProjectWorkshopConnectorKind;
+  provider: string | null;
+  model: string | null;
+  machine: ProjectWorkshopMachine;
+  instruction: string | null;
+};
+
+/** One delegated run spawned in an ADE workshop (e.g. a Cloudroom thread) or companion chat. */
+export type ProjectWorkshopRun = {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  connector: ProjectWorkshopConnectorKind;
+  /** External thread or session identifier (e.g. Cloudroom `thr_...`). */
+  externalId: string;
+  provider: string | null;
+  model: string | null;
+  machine: ProjectWorkshopMachine | null;
+  ruleId: string | null;
+  ruleSummary: string | null;
+  status: ProjectWorkshopRunStatus;
+  report: string | null;
+  startedAt: string;
+  updatedAt: string;
+};
+
+/** Per-project delegation, triage playbook, and ADE workshop connector settings. */
+export type ProjectDelegationConfig = {
+  /** Assigned project manager / triage agent id (connected agent or hired agent). */
+  managerAgentId: string | null;
+  managerAgentName: string | null;
+  /** Default workshop connector when delegating tasks. */
+  connector: ProjectWorkshopConnectorKind;
+  /** Connector-specific workspace target (e.g. Cloudroom project id). */
+  workspaceRef: string | null;
+  defaultMachine: ProjectWorkshopMachine;
+  defaultProvider: string | null;
+  defaultModel: string | null;
+  /** Living corpus of operator instructions and project-management conventions. */
+  playbookMarkdown: string;
+  rules: ProjectRoutingRule[];
+  runs: ProjectWorkshopRun[];
+};
+
 export type ProjectMilestoneItem = {
   id: string;
   title: string;
@@ -1631,6 +1695,8 @@ export type Project = {
   pinned?: boolean;
   /** Operator-added modular sections persisted in frontmatter; defaults to []. */
   sections?: ProjectSection[];
+  /** Project manager assignment, living playbook rules, and ADE workshop runs. */
+  delegation?: ProjectDelegationConfig;
   updates: ProjectUpdate[];
   createdAt: string;
   updatedAt: string;
@@ -1656,6 +1722,7 @@ export type ProjectFields = {
   nextAction?: string | null;
   pinned?: boolean;
   sections?: ProjectSection[];
+  delegation?: ProjectDelegationConfig;
 };
 
 export type ProjectCreateInput = ProjectFields & {
@@ -1719,6 +1786,7 @@ export type ProjectCommand =
       nextAction?: string | null;
       pinned?: boolean;
       sections?: ProjectSection[];
+      delegation?: ProjectDelegationConfig;
     }
   | { type: "updateProject"; id: string; patch: ProjectUpdatePatch }
   | { type: "closeProject"; id: string };

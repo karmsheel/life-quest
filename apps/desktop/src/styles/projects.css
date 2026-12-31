@@ -1940,3 +1940,170 @@
     justify-self: start;
   }
 }
+
+/* —— Phase 2: Agents, Playbook & ADE Workshop —— */
+
+.project-workshop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-board-gap);
+  min-width: 0;
+}
+
+.project-workshop__conn-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.project-workshop__conn-detail {
+  font-size: 0.76rem;
+  align-self: center;
+}
+
+.project-workshop__run-list,
+.project-workshop__rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.project-workshop__run {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--primary);
+  border-radius: var(--studio-radius, 2px);
+  background: var(--card);
+}
+
+.project-workshop__run-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.project-workshop__run-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.project-workshop__run-id,
+.project-workshop__run-rule {
+  font-size: 0.75rem;
+}
+
+.project-workshop__run-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.project-workshop__run-report {
+  margin: 0.2rem 0 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.project-workshop__rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--blue);
+  border-radius: var(--studio-radius, 2px);
+  background: var(--card);
+  font-size: 0.82rem;
+}
+
+.project-workshop__rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.project-workshop__rule-then {
+  font-size: 0.76rem;
+}
+
+.project-workshop__rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.project-workshop__rule-form input,
+.project-workshop__rule-form select {
+  padding: 0.38rem 0.55rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.project-workshop__rule-form input {
+  flex: 1 1 10.5rem;
+  min-width: 0;
+}
+
+.project-workshop__corpus {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.project-workshop__triage-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--primary);
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+}
+
+.project-workshop__learn-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.project-workshop__learn-box input[type="text"] {
+  padding: 0.38rem 0.55rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.82rem;
+}

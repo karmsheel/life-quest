@@ -61,4 +61,6 @@ export type {
 export * from "./search-types.ts";
 export * from "./calendar-types.ts";
 export * from "./calendar-parse.ts";
+export type { ConnectedAgent, ConnectedAgentStatus } from "./connected-agents.ts";
+export * from "./project-triage.ts";
 export * from "./extension-types.ts";

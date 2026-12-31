@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import {
   ArrowRight,
   BookOpen,
+  Bot,
   CalendarRange,
   Clock,
   Columns3,
@@ -22,16 +23,22 @@ import {
   liveAreas,
   PROJECT_PRIORITIES,
   PROJECT_STATUSES,
+  projectDelegationOf,
   todayLocalIso,
   unlockedAreas,
   type Asset,
+  type ConnectedAgent,
   type Project,
+  type ProjectDelegationConfig,
   type ProjectPriority,
   type ProjectSection,
   type ProjectSectionKind,
   type ProjectSectionPlacement,
   type ProjectStatus,
   type ProjectUpdatePatch,
+  type ProjectWorkshopConnectorKind,
+  type ProjectWorkshopMachine,
+  type ProjectWorkshopRun,
   type SignalRecord,
 } from "@lifequest/vault-core/pure";
 import type { MapCommand, Task } from "@lifequest/vault-core/map";
@@ -42,6 +49,12 @@ import {
   ProjectSectionPicker,
 } from "@/components/projects/ProjectCustomSections";
 import { ProjectGantt } from "@/components/projects/ProjectGantt";
+import {
+  ProjectDelegateModal,
+  ProjectWorkshopPanel,
+  type ConnectorInfo,
+  type WorkspaceOption,
+} from "@/components/projects/ProjectWorkshopPanel";
 import { TaskBoard } from "@/components/tasks/TaskBoard";
 import { Button } from "@/components/ui/Button";
 import { api, hasBridgeMethod } from "@/lib/ipc";
@@ -73,7 +86,7 @@ import { useVault } from "@/state/VaultProvider";
  * the audit trail (`History`: Progress timeline, Decisions, Activity).
  */
 
-type ProjectRoom = "action" | "knowledge" | "history";
+type ProjectRoom = "action" | "knowledge" | "agents" | "history";
 type ActionView = "pipeline" | "board" | "roadmap";
 
 const DECISION_STATUS_LABELS: Record<string, string> = {
@@ -200,6 +213,12 @@ export default function ProjectPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [signals, setSignals] = useState<SignalRecord[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [connectedAgents, setConnectedAgents] = useState<ConnectedAgent[]>([]);
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
+  const [delegatingTask, setDelegatingTask] = useState<Task | null>(null);
+  const [delegateError, setDelegateError] = useState<string | null>(null);
+  const [syncingRunId, setSyncingRunId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Room & view state
@@ -259,6 +278,40 @@ export default function ProjectPage() {
     setProgressDraft(project.progress ?? 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
+
+  const loadWorkshopMeta = useCallback(() => {
+    void (async () => {
+      try {
+        if (!hasBridgeMethod("connectedAgentsList")) return;
+        const result = await api().connectedAgentsList();
+        if (result.ok) setConnectedAgents(result.value);
+      } catch {
+        setConnectedAgents([]);
+      }
+    })();
+    void (async () => {
+      try {
+        if (!hasBridgeMethod("workshopConnectors")) return;
+        const result = await api().workshopConnectors!();
+        if (result.ok) setConnectors(result.value);
+      } catch {
+        setConnectors([]);
+      }
+    })();
+    void (async () => {
+      try {
+        if (!hasBridgeMethod("workshopWorkspaces")) return;
+        const result = await api().workshopWorkspaces!("cloudroom");
+        if (result.ok) setWorkspaces(result.value);
+      } catch {
+        setWorkspaces([]);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    loadWorkshopMeta();
+  }, [loadWorkshopMeta, reloadGeneration]);
 
   useEffect(() => {
     void (async () => {
@@ -383,6 +436,22 @@ export default function ProjectPage() {
     [project],
   );
 
+  const delegation = useMemo(() => projectDelegationOf(project), [project]);
+  const workshopRunsByTaskId = useMemo(() => {
+    const map = new Map<string, ProjectWorkshopRun>();
+    for (const run of delegation.runs) {
+      if (!map.has(run.taskId)) map.set(run.taskId, run);
+    }
+    return map;
+  }, [delegation.runs]);
+  const activeRunCount = useMemo(
+    () =>
+      delegation.runs.filter(
+        (r) => r.status === "running" || r.status === "spawning" || r.status === "idle",
+      ).length,
+    [delegation.runs],
+  );
+
   const sections = project?.sections ?? [];
   const knowledgeSectionCount = sections.filter(
     (s) => (s.placement ?? "knowledge") === "knowledge",
@@ -497,6 +566,130 @@ export default function ProjectPage() {
 
   async function onSaveSections(nextSections: ProjectSection[]) {
     await save({ sections: nextSections });
+  }
+
+  async function onSaveDelegation(nextDelegation: ProjectDelegationConfig) {
+    await save({ delegation: nextDelegation });
+  }
+
+  async function onSyncWorkshopRun(runId: string) {
+    if (!project || !hasBridgeMethod("workshopSyncRun")) return;
+    setSyncingRunId(runId);
+    setActionError(null);
+    try {
+      const res = await api().workshopSyncRun!(project.id, runId);
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+      setProject(res.value.project);
+      await refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Failed to sync workshop run");
+    } finally {
+      setSyncingRunId(null);
+    }
+  }
+
+  async function onApplyWorkshopReport(runId: string, markTaskDone: boolean) {
+    if (!project || !hasBridgeMethod("workshopApplyReport")) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const res = await api().workshopApplyReport!({
+        projectId: project.id,
+        runId,
+        markTaskDone,
+      });
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+      setProject(res.value.project);
+      await refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Failed to apply workshop report");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onConfirmDelegate(payload: {
+    connector: ProjectWorkshopConnectorKind;
+    workspaceRef: string;
+    machine: ProjectWorkshopMachine;
+    provider: string | null;
+    model: string | null;
+    extraNote: string;
+    saveAsRule: { match: string; instruction: string | null } | null;
+  }) {
+    if (!project || !delegatingTask) return;
+    if (payload.connector === "companion") {
+      setBusy(true);
+      setDelegateError(null);
+      try {
+        if (payload.saveAsRule) {
+          const cur = projectDelegationOf(project);
+          await save({
+            delegation: {
+              ...cur,
+              rules: [
+                {
+                  id: `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  match: payload.saveAsRule.match,
+                  connector: "companion",
+                  provider: null,
+                  model: null,
+                  machine: cur.defaultMachine,
+                  instruction: payload.saveAsRule.instruction,
+                },
+                ...cur.rules,
+              ],
+            },
+          });
+        }
+        const res = await onSendToAgent(delegatingTask);
+        if (!res.ok) {
+          setDelegateError(res.error);
+          return;
+        }
+        setDelegatingTask(null);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (!hasBridgeMethod("workshopDelegate")) {
+      setDelegateError("Workshop connector bridge is unavailable in this environment.");
+      return;
+    }
+    setBusy(true);
+    setDelegateError(null);
+    try {
+      const res = await api().workshopDelegate!({
+        projectId: project.id,
+        taskId: delegatingTask.id,
+        connector: payload.connector,
+        workspaceRef: payload.workspaceRef,
+        machine: payload.machine,
+        provider: payload.provider,
+        model: payload.model,
+        extraNote: payload.extraNote,
+        saveAsRule: payload.saveAsRule,
+      });
+      if (!res.ok) {
+        setDelegateError(res.error);
+        return;
+      }
+      setProject(res.value.project);
+      setDelegatingTask(null);
+      await refresh();
+    } catch (e) {
+      setDelegateError(e instanceof Error ? e.message : "Failed to delegate task");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onAddSection(
@@ -760,6 +953,16 @@ export default function ProjectPage() {
           ) : null}
           {project.priority ? (
             <span>{PROJECT_PRIORITY_LABELS[project.priority]}</span>
+          ) : null}
+          {delegation.managerAgentName ? (
+            <span data-testid="project-manager-pill">
+              Manager: {delegation.managerAgentName}
+            </span>
+          ) : null}
+          {delegation.workspaceRef ? (
+            <span data-testid="project-workspace-pill">
+              Workshop: {delegation.workspaceRef}
+            </span>
           ) : null}
           {project.startDate ? (
             <span>Started {formatProjectDay(project.startDate)}</span>
@@ -1205,6 +1408,22 @@ export default function ProjectPage() {
           <button
             type="button"
             role="tab"
+            aria-selected={room === "agents"}
+            className={`ui-segmented__option${room === "agents" ? " is-active" : ""}`}
+            onClick={() => setRoom("agents")}
+            data-testid="project-tab-agents"
+          >
+            <Bot size={13} aria-hidden />
+            Agents
+            {activeRunCount > 0 ? (
+              <span className="project-hq__tab-count project-hq__tab-count--warn">
+                {activeRunCount}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={room === "history"}
             className={`ui-segmented__option${room === "history" ? " is-active" : ""}`}
             onClick={() => setRoom("history")}
@@ -1369,6 +1588,12 @@ export default function ProjectPage() {
                     weekStartDay={snapshot.settings.weekStartDay}
                     onCommand={(c) => void onMapCommand(c)}
                     onSendToAgent={onSendToAgent}
+                    onDelegateTask={(task) => {
+                      setDelegateError(null);
+                      setDelegatingTask(task);
+                    }}
+                    workshopRunsByTaskId={workshopRunsByTaskId}
+                    onOpenWorkshopRun={() => setRoom("agents")}
                     chatSessions={chatSessions?.sessions ?? []}
                     onOpenChat={onOpenChat}
                     lockedProjectId={project.id}
@@ -1393,6 +1618,12 @@ export default function ProjectPage() {
                   weekStartDay={snapshot.settings.weekStartDay}
                   onCommand={(c) => void onMapCommand(c)}
                   onSendToAgent={onSendToAgent}
+                  onDelegateTask={(task) => {
+                    setDelegateError(null);
+                    setDelegatingTask(task);
+                  }}
+                  workshopRunsByTaskId={workshopRunsByTaskId}
+                  onOpenWorkshopRun={() => setRoom("agents")}
                   chatSessions={chatSessions?.sessions ?? []}
                   onOpenChat={onOpenChat}
                   lockedProjectId={project.id}
@@ -1618,7 +1849,28 @@ export default function ProjectPage() {
       ) : null}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* ROOM 3: HISTORY (Progress Timeline, Decisions, Life Log)           */}
+      {/* ROOM 3: AGENTS & WORKSHOP (Manager, ADE Connector, Playbook)       */}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {room === "agents" ? (
+        <div className="project-hq__room project-hq__knowledge">
+          <ProjectWorkshopPanel
+            project={project}
+            connectedAgents={connectedAgents}
+            hiredAgents={snapshot?.agents ?? []}
+            connectors={connectors}
+            workspaces={workspaces}
+            busy={busy}
+            syncingRunId={syncingRunId}
+            onSaveDelegation={onSaveDelegation}
+            onSyncRun={onSyncWorkshopRun}
+            onApplyReport={onApplyWorkshopReport}
+            onRefreshConnectors={loadWorkshopMeta}
+          />
+        </div>
+      ) : null}
+
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* ROOM 4: HISTORY (Progress Timeline, Decisions, Life Log)           */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {room === "history" ? (
         <div className="project-hq__room project-hq__history" data-testid="project-room-history">
@@ -1731,6 +1983,21 @@ export default function ProjectPage() {
             )}
           </section>
         </div>
+      ) : null}
+
+      {delegatingTask ? (
+        <ProjectDelegateModal
+          project={project}
+          task={delegatingTask}
+          workspaces={workspaces}
+          busy={busy}
+          error={delegateError}
+          onCancel={() => {
+            setDelegatingTask(null);
+            setDelegateError(null);
+          }}
+          onConfirm={onConfirmDelegate}
+        />
       ) : null}
     </div>
   );
