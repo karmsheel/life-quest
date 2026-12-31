@@ -54,6 +54,7 @@ export type DataChangeTopic =
   | "agents"
   | "onboarding"
   | "assets"
+  | "extensions"
   | "all";
 
 export type DataChangeNotice = {
@@ -251,6 +252,13 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "planning:ensure",
   // settings carry the currency and the FX rate
   "settings:update",
+  // vault-installed extensions (cards and themes)
+  "extensions:install",
+  "extensions:installLocal",
+  "extensions:setSettings",
+  "extensions:rollback",
+  "extensions:remove",
+  "extensions:checkUpdates",
 ]);
 
 /** Whether a successful call on this channel could have changed the data. */
@@ -471,6 +479,13 @@ const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
   "planning:ensure": ["reviews"],
 
   "settings:update": SETTINGS_VIEW_METRICS,
+
+  "extensions:install": ["extensions", "pins", "log"],
+  "extensions:installLocal": ["extensions", "pins", "log"],
+  "extensions:setSettings": ["extensions", "pins", "log"],
+  "extensions:rollback": ["extensions", "pins", "log"],
+  "extensions:remove": ["extensions", "pins", "log"],
+  "extensions:checkUpdates": ["extensions", "pins", "log"],
 };
 
 /** Minimal topics a mutating IPC channel can change; unknown -> all. */

@@ -245,6 +245,20 @@ const PROJECTS: Project[] = [
 
 const SIGNALS: SignalRecord[] = [
   {
+    id: "s-direct",
+    createdAt: nowOffset(0),
+    updatedAt: nowOffset(0),
+    deletedAt: null,
+    type: "idea",
+    source: "manual",
+    sourceRef: null,
+    title: "Direct project note",
+    body: "Tag raw captures directly to a project and promote them onto the board.",
+    domainSlug: "health",
+    projectId: "p-exec",
+    attachment: null,
+  },
+  {
     id: "s-collate",
     createdAt: nowOffset(-2),
     updatedAt: nowOffset(-2),
@@ -255,6 +269,7 @@ const SIGNALS: SignalRecord[] = [
     title: "Projects should collate",
     body: "A project page is where the work around it is read from.",
     domainSlug: "health",
+    attachment: null,
   },
   {
     id: "s-rail",
@@ -267,6 +282,7 @@ const SIGNALS: SignalRecord[] = [
     title: null,
     body: "The rail reads Execute now.",
     domainSlug: null,
+    attachment: null,
   },
 ];
 
@@ -392,7 +408,18 @@ const LOG: LifeEvent[] = [
 
 /** Live state the bridge mutates, so a page write is observable on the next read. */
 let projectsState: Project[] = structuredClone(PROJECTS);
+let signalsState: SignalRecord[] = structuredClone(SIGNALS);
+let tasksState: MapStoreState["tasks"] = structuredClone(TASKS);
 let updateNumber = 100;
+let taskNumber = 100;
+let signalNumber = 100;
+
+function currentSnapshot(): VaultSnapshot {
+  return {
+    ...SNAPSHOT,
+    map: initialState(clone(tasksState)),
+  };
+}
 
 const SNAPSHOT: VaultSnapshot = {
   rootPath: "C:/projects-harness-vault",
@@ -476,6 +503,8 @@ function applyPatch(id: string, patch: Record<string, unknown>): Project | null 
     "targetDate",
     "progress",
     "nextAction",
+    "pinned",
+    "sections",
   ] as const;
   for (const field of fields) {
     if (patch[field] !== undefined) {
@@ -497,7 +526,7 @@ function applyPatch(id: string, patch: Record<string, unknown>): Project | null 
 }
 
 const bridge: Record<string, unknown> = {
-  vaultGetSnapshot: () => ok(clone(SNAPSHOT)),
+  vaultGetSnapshot: () => ok(clone(currentSnapshot())),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => undefined,
   onVaultDataChanged: () => () => undefined,
@@ -532,6 +561,8 @@ const bridge: Record<string, unknown> = {
       targetDate: (typed.targetDate as string | null) ?? null,
       progress: 0,
       nextAction: (typed.nextAction as string | null) ?? null,
+      pinned: Boolean(typed.pinned ?? false),
+      sections: Array.isArray(typed.sections) ? typed.sections : [],
       updates: [],
       createdAt: LATER,
       updatedAt: LATER,
@@ -546,7 +577,49 @@ const bridge: Record<string, unknown> = {
       ? ok(clone(updated))
       : Promise.resolve({ ok: false as const, error: `Project not found: ${String(id)}` });
   },
-  signalChainList: () => ok({ records: clone(SIGNALS), skipped: 0 }),
+  mapApply: (command: unknown) => {
+    const cmd = (command ?? {}) as Record<string, unknown>;
+    if (cmd.type === "createTask" && typeof cmd.title === "string") {
+      tasksState = [
+        ...tasksState,
+        {
+          id: `t-new-${taskNumber++}`,
+          title: cmd.title,
+          notes: typeof cmd.notes === "string" ? cmd.notes : "",
+          column: (cmd.column as MapStoreState["tasks"][number]["column"]) ?? "backlog",
+          links: (cmd.links as MapStoreState["tasks"][number]["links"]) ?? {},
+        },
+      ];
+    } else if (cmd.type === "moveTask" && typeof cmd.id === "string") {
+      tasksState = tasksState.map((t) =>
+        t.id === cmd.id
+          ? { ...t, column: cmd.column as MapStoreState["tasks"][number]["column"] }
+          : t,
+      );
+    }
+    return ok(clone(currentSnapshot()));
+  },
+  signalChainList: () => ok({ records: clone(signalsState), skipped: 0 }),
+  signalChainCreate: (input: unknown) => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    const created: SignalRecord = {
+      id: `s-new-${signalNumber++}`,
+      createdAt: LATER,
+      updatedAt: LATER,
+      deletedAt: null,
+      type: (raw.type as SignalRecord["type"]) ?? "idea",
+      source: "manual",
+      sourceRef: null,
+      title: typeof raw.title === "string" ? raw.title : null,
+      body: typeof raw.body === "string" ? raw.body : "",
+      domainSlug: typeof raw.domainSlug === "string" ? raw.domainSlug : null,
+      projectId: typeof raw.projectId === "string" ? raw.projectId : null,
+      attachment: null,
+    };
+    signalsState = [created, ...signalsState];
+    return ok(clone(created));
+  },
+  assetsList: () => ok([]),
   // The shell's own reads: the rail's Decisions badge, the chat dock's
   // page-context board lock, and the model inventory its control row would show.
   // All are unrelated to Projects; they are modelled so a clean run really means
@@ -566,7 +639,11 @@ const bridge: Record<string, unknown> = {
   // unsubscribe the effect calls on cleanup.
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
+  themeSyncLive: () => ok(null),
   onThemesChanged: () => () => undefined,
+  receiptReady: () => ok(null),
+  sessionPendingDecisions: () => ok([]),
+  sessionJournalRead: () => ok({ events: [] }),
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),
     setTitleBarOverlay: () => Promise.resolve(),

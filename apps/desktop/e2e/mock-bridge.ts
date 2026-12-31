@@ -109,6 +109,19 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
   onVaultFileChanged: () => () => {},
   onVaultDataChanged: () => () => {},
   onThemesChanged: () => () => {},
+  onExtensionsUpdated: () => () => {},
+  extensionsList: () => Promise.resolve(ok([])),
+  extensionsCatalog: () =>
+    Promise.resolve(ok({ packages: [], checkedAt: "2026-01-01T00:00:00.000Z", errors: [] })),
+  extensionsCheckUpdates: () =>
+    Promise.resolve(
+      ok({
+        checkedAt: "2026-01-01T00:00:00.000Z",
+        updated: [],
+        availableUpdates: [],
+        errors: [],
+      }),
+    ),
   onCompanionStream: () => () => {},
   onCompanionStatusChanged: () => () => {},
   onCompanionHarnessChanged: () => () => {},

@@ -836,6 +836,15 @@ async function describePin(root: string, pin: Pin): Promise<Record<string, unkno
       ...pinSizeFields(pin),
     };
   }
+  if (pin.kind === "extension-card") {
+    return {
+      kind: "extension-card",
+      id: pin.id,
+      extensionId: pin.extensionId,
+      label: pin.extensionId,
+      ...pinSizeFields(pin),
+    };
+  }
   const view = await getView(root, pin.domainSlug, pin.viewId);
   return {
     kind: "view",

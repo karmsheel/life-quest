@@ -1651,6 +1651,20 @@ a {
   padding-top: 0.25rem;
 }
 
+.nav-rail__section--pinned-projects {
+  padding-top: 0.35rem;
+}
+
+.nav-rail__pinned-head {
+  display: block;
+  padding: 0.15rem 0.55rem 0.2rem;
+  color: var(--muted-foreground);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .nav-rail__section--bottom {
   margin-top: auto;
 }

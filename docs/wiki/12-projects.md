@@ -14,9 +14,10 @@ has the schema, and a new project becomes a file the moment you create it.
 - Rail: first row of the Act wing, icon **FolderKanban**, label **Projects**.
 - Header: the grey **Projects** page eyebrow above the **Projects** title.
 - Routes: the register is `/projects`; one project is `/projects/:id`.
-- Surface: both are full pages in the centre pane. The register now wears the shared
-  studio sheet — grey eyebrow, 1.5rem title, one-line lead and a **Register** panel
-  with a count — while a project's own page keeps its document layout. The chat dock
+- Surface: both are full pages in the centre pane. Both the register and each project's
+  own HQ wear the shared studio sheet — grey eyebrow, 1.5rem title, and 2px panels. The
+  register keeps page measure while an individual project HQ uses board measure so its
+  scoped Kanban board, Notebox pipeline, and Roadmap Gantt can read across. The chat dock
   stays beside them.
 
 This page is part of the [Wiki home](./index.md).
@@ -47,24 +48,35 @@ directly, so it can answer "where are my projects?" and propose changes without 
 4. Choose **Create project**. The modal closes and the file is written to the vault. While
    the write is in flight the button reads **Creating…** and the modal cannot be dismissed
    with Escape.
-5. Choose a row to open the project's page. The header shows the **Project** eyebrow, the
-   title, the status chip and the project's **Type**, a **From {source}** line, and the
-   **Source link** as a link that opens in a new tab. From the page:
-   - **Where it stands** — type a **State note** and a **Next action**, then choose
-     **Save standing**.
-   - **Progress** — set **New percent** (0 to 100), write a **Note** in the box whose
-     placeholder is "What moved since last time?", and choose **Log progress**. The note
-     is appended to the project's timeline and the percent is set in the same write.
-   - **Context** — edit the markdown body, then **Save context**, or **Discard** the draft.
-   - **Details** — change **Title**, **Summary**, **Type**, **Source**, **Source link**,
-     **Status**, **Priority**, **Goal**, **Area**, **Start date**, and **Target date**, then
-     choose **Save details**.
-   - **Repositories** — when the project carries repository URLs (the companion's
-     **create_project** and **update_project** tools write them), the section appears with
-     each address as a link opening in a new tab.
-6. To put a task against the project, open the [Task Manager](./14-task-manager.md), expand
-   a card, and set its **Project** field. The task then appears in the project page's
-   **Tasks** section, and choosing its title opens the board with that card expanded.
+5. Choose a row to open the project's HQ (`/projects/:id`). The command header shows the
+   **Project** eyebrow, the title, the status chip, a **Pin** button (pinning adds the
+   project to **Pinned projects** in the navigation rail across every wing), the project's
+   **Type**, a **From {source}** line, the **Source link**, the progress bar with linked
+   task completion, and an inline-editable **Next action / Where it stands** strip. From
+   the header bar:
+   - **+ Add section** — add custom **Markdown note**, **Checklist** (with one-click
+     promote to Kanban task), **Links & resources**, or **Milestones track** sections,
+     placed in either **Knowledge** or **Action** and persisted in the project file.
+   - **+ Log progress** — opens the inline progress logger (percent 0–100 + note) that
+     appends to the project's timeline and updates the percent in the same write.
+   - **Details** — opens the collapsible metadata drawer (**Title**, **Summary**, **Type**,
+     **Source**, **Source link**, **Status**, **Priority**, **Goal**, **Area**, **Start
+     date**, **Target date**) with **Save details**.
+6. Below the header, three workspace rooms separate action from context:
+   - **Action** — switch between **Pipeline** (raw **Project Notebox** captures tagged to
+     this project on the left with inline capture and one-click **→ Task** promotion beside
+     the live project-scoped Kanban board), **Full Board** (the full-width **Task Manager**
+     Kanban locked to this project, with Triage Split, Horizon Ledger, drag-and-drop,
+     auto-linked task creation, and **Send to agent**), and **Roadmap** (an interactive
+     Gantt timeline plotting the project window, milestones, and dated tasks).
+   - **Knowledge** — the project's **Context** markdown document (`LiveMarkdownEditor`),
+     your user-added sections, editable **Repositories** (`repoUrls`), the project's
+     **Signals & Notebox** archive, and tagged **Library assets** (when present).
+   - **History** — the newest-first **Progress timeline**, **Decisions** filed against this
+     project (with a pending badge on the tab), and **Activity** life-log lines.
+7. You can create and manage project tasks directly inside the project's **Action** board
+   (every task created there automatically links to the project and its area), or link an
+   existing task from the [Task Manager](./14-task-manager.md).
 
 With no projects yet, the register shows: "No projects yet. Use New project above — it
 becomes a markdown file in the vault the moment you create it."
@@ -79,27 +91,26 @@ becomes a markdown file in the vault the moment you create it."
 | Scope line | "Life — every area" or `Scoped to <area>` — the lens, not a second filter. |
 | **Register** portfolio ledger | Grouped rows showing title, status, priority, state note/summary, goal, area, linked task completion (`done / total`), target countdown chip, progress bar, and an inline **+ Log** control that logs progress without leaving the register. |
 | Status chip / priority | Readable labels: **Open**, **Active**, **Paused**, **Blocked**, **Done**, **Closed**; **Low priority**, **Normal priority**, **High priority**. |
-| Project header | Back link **← Projects**, eyebrow **Project**, title, status chip, summary, and the meta line (goal, area, type, "From …", the source link, priority, "Started …", "Target …", "Updated …"). |
-| Next action strip | The current next action, or "Nothing chosen yet." |
-| **Where it stands** | State note and next action fields with **Save standing**. |
-| **Progress** | Percent control, note box, **Log progress**, and the timeline of updates (each with its time, note, percent and actor). |
-| **Context** | The project's markdown body in a live markdown editor, with **Save context** and **Discard**. |
-| **Details** | Title, summary, type, source, source link, status, priority, goal, area, start date, target date, with **Save details**. |
-| **Repositories** | The project's repository links, one per line, each opening in a new tab. The section appears only when the project carries repository URLs. |
-| **Around this project** | The collated sections: **Tasks**, **Signals**, **Decisions**, **Activity**. |
+| Project command header | Back link **← Projects**, eyebrow **Project**, title, status chip, **Pin** toggle (pins the project to the rail), **+ Add section**, **+ Log progress**, **Details** drawer toggle, summary, meta line, and progress bar with task completion (`done/total`). |
+| Standing & Next action strip | Compact two-column callout showing **Next action** and **Where it stands**, with inline **Edit** and **Save standing**. |
+| **Action** room | **Pipeline** (Project Notebox intake with quick capture + one-click **→ Task** beside the project-scoped Kanban board), **Full Board** (scoped **TaskBoard** with Triage Split / Horizon Ledger and Send to agent), and **Roadmap** (interactive Gantt chart of project dates, milestones, and dated tasks). |
+| **Knowledge** room | **Context** live markdown editor, user-added reorderable sections (**Markdown note**, **Checklist**, **Links & resources**, **Milestones track**), editable **Repositories**, **Signals & Notebox**, and tagged **Library assets**. |
+| **History** room | **Progress timeline**, **Decisions** (with pending count badge on the tab), and **Activity** life-log lines. |
+| **Details** drawer | Collapsible metadata panel for title, summary, type, source, source link, status, priority, goal, area, start date, and target date, with **Save details**. |
 
-The collated sections show exactly four kinds of material:
+The collated sections gather everything linked to the project:
 
-- **Tasks** — board tasks whose `links.projectId` is this project, with their column label.
-  Empty text: "No tasks on the board point at this project yet. Link one from Act."
-- **Signals** — the Notebox captures reached through those tasks' `links.signalId`.
-  Empty text: "No signals are linked through this project's tasks yet."
+- **Tasks** — live project-scoped Kanban board showing board tasks whose `links.projectId`
+  is this project; creating a task there auto-links `projectId` and the project's area.
+- **Signals & Notebox** — Notebox captures tagged directly to `signal.projectId` as well
+  as captures reached through this project's tasks (`links.signalId`), with one-click
+  promotion to a board task.
 - **Decisions** — Decisions whose target is this project, newest first, each linking to the
   Decisions sheet. Empty text: "No Decisions have been filed for this project."
 - **Activity** — life-log entries whose payload names this project. Empty text: "No
   life-log lines for this project yet."
 
-The project page does not collate Daily Journal entries or library documents.
+The project page does not collate Daily Journal entries or standalone library documents.
 
 ## Rules and behaviour
 
@@ -107,12 +118,13 @@ The project page does not collate Daily Journal entries or library documents.
 
 A project is a vault file at `projects/<id>.md`. The id is the filename and is not written
 into the frontmatter. The frontmatter carries the fixed schema (title, summary,
-projectType, source, sourceUrl, stateNote, goalId, domain, status, priority, startDate,
-targetDate, progress, nextAction, repoUrls, updates, createdAt, updatedAt); the markdown
-body is the context document. The `repoUrls` list is a YAML block sequence, one
-`- https://…` line per repository; the `updates` timeline is stored as a one-line JSON
-array in the frontmatter. Older project files with only the first fields read with every
-new field defaulted, so opening an old vault migrates nothing.
+projectType, source, sourceUrl, repoUrls, stateNote, goalId, domain, status, priority,
+startDate, targetDate, progress, nextAction, pinned, sections, updates, createdAt,
+updatedAt); the markdown body is the context document. The `repoUrls` list is a YAML block
+sequence, one `- https://…` line per repository; `sections` and `updates` are stored as
+one-line JSON arrays in the frontmatter. Older project files without the newer fields read
+with safe defaults (`pinned: false`, `sections: []`), so opening an old vault migrates
+nothing.
 
 ### Operator writes are direct; agent writes wait for approval
 
@@ -144,8 +156,8 @@ new field defaulted, so opening an old vault migrates nothing.
   same way the source link is, and a **create_project** or **update_project** call with a
   bad entry is refused by name (`repoUrls[1] must be an absolute http or https URL`);
   nothing is filed or written. Sending `null` or `[]` replaces the whole list with none.
-  The operator UI shows repositories but does not edit them; they are written through the
-  companion tools.
+  The operator UI shows repositories in **Knowledge → Repositories** and lets you add or
+  remove repository URLs directly.
 - A goal or area is checked for liveness only when you set it. If the goal or area is
   later deleted or archived, the project keeps the id and the page shows it as "(missing)"
   or "(archived)" rather than clearing it.
@@ -178,8 +190,8 @@ tabs only switch the rail and never filter page data
   clear the query, so a reload lands on the same card.
 - The project's context body is what the companion receives from **get_project**; keep the
   background you want an agent to reason from there rather than in a summary field.
-- Repository URLs are not editable from the project page; ask the companion to set them, or
-  edit the frontmatter's `repoUrls` block list directly.
+- Repository URLs can be added or removed directly under **Knowledge → Repositories**, or
+  proposed by the companion via **create_project** / **update_project**.
 
 ## Related
 
