@@ -65,13 +65,15 @@ const DETAIL_SIZE = { width: 1280, height: 1180 };
 
 const WING_TABS = ["Home", "Define", "Plan", "Act", "Review"];
 const EXECUTE_RAIL = ["Projects", "Daily Schedule", "Task Manager"];
-const PLAN_RAIL = ["Goals", "Skills", "Life Map", "Blueprints"];
+const PLAN_RAIL = ["Goals", "Life Map", "Blueprints"];
 const LIST_ORDER = ["p-exec", "p-paused", "p-closed", "p-trip"];
 
 const SHOTS = {
   list: path.join(artifactsDir, "projects.png"),
   wing: path.join(artifactsDir, "projects-execute-wing.png"),
   detail: path.join(artifactsDir, "projects-detail.png"),
+  knowledge: path.join(artifactsDir, "projects-knowledge.png"),
+  roadmap: path.join(artifactsDir, "projects-roadmap.png"),
   modal: path.join(artifactsDir, "projects-new-modal.png"),
 };
 
@@ -127,7 +129,10 @@ const SAMPLE = `(() => {
     document.querySelectorAll(".nav-rail__wings .ui-segmented__option"),
   ).map((b) => ({
     label: text(b),
-    selected: b.getAttribute("aria-selected") === "true",
+    selected:
+      b.getAttribute("aria-selected") === "true" ||
+      b.getAttribute("aria-checked") === "true" ||
+      b.getAttribute("data-state") === "on",
   }));
 
   const rows = Array.from(document.querySelectorAll('[data-testid="project-row"]')).map((row) => {
@@ -196,6 +201,7 @@ const SAMPLE = `(() => {
     tabs,
     activeTab: (tabs.find((t) => t.selected) ?? {}).label ?? null,
     rail: links("wing"),
+    pinnedProjects: links("pinned-projects"),
     pinned: links("governance"),
     footer: links("footer"),
     pageHeading: text(page && page.querySelector("h1")),
@@ -283,7 +289,25 @@ const SAMPLE = `(() => {
           contextPresent: Boolean(byTestId("project-context")),
           contextText: text(byTestId("project-context")),
           details,
-          tasks: collated("project-tasks"),
+          tasks: Array.from(
+            document.querySelectorAll('[data-testid="project-tasks"] [data-task-id]'),
+          ).map((card) => ({
+            id: card.getAttribute("data-task-id"),
+            summary: text(card.querySelector(".task-card__title")),
+          })),
+          intakeNotes: Array.from(
+            document.querySelectorAll('[data-testid="project-intake-note"]'),
+          ).map((el) => text(el)),
+          customSections: Array.from(
+            document.querySelectorAll('[data-testid="project-custom-section"]'),
+          ).map((el) => ({
+            kind: attr(el, "data-section-kind"),
+            title: text(el.querySelector(".project-custom-section__title")),
+          })),
+          ganttMilestones: Array.from(
+            document.querySelectorAll('[data-testid="project-gantt-milestone"]'),
+          ).map((el) => text(el.querySelector(".project-gantt__name"))),
+          pinPressed: attr(byTestId("project-pin"), "aria-pressed"),
           signals: collated("project-signals"),
           decisions: collated("project-decisions"),
           log: collated("project-log"),
@@ -404,6 +428,8 @@ async function main() {
     })()`);
 
   const shoot = async (file) => {
+    await run(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+    await sleep(160);
     fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
     return file;
   };
@@ -650,125 +676,232 @@ async function main() {
     );
     const wingShot = await shoot(SHOTS.wing);
 
-    // ── the project's own page ─────────────────────────────────────────────
+    // ── the project's own HQ page (Action room default: Pipeline + Kanban) ──
     await clickIn('[data-testid="project-row"][data-project-id="p-exec"]');
     await waitFor(`window.projectsHarnessRoute === "/projects/p-exec"`, "the project page");
     await waitFor(`Boolean(document.querySelector('[data-testid="project-detail"]'))`, "the project detail to render");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-pipeline"]'))`, "the action pipeline to render");
     win.setContentSize(DETAIL_SIZE.width, DETAIL_SIZE.height);
     await new Promise((resolve) => setTimeout(resolve, 250));
-    // The page is taller than the viewport: grow the capture until the whole
-    // detail page — the header through the Repositories section — fits in one
-    // shot, so the artifact itself proves the section reached the screen.
-    const pageHeight = await run(`(() => {
-      const content = document.querySelector(".shell__content");
-      if (!content) return 0;
-      return Math.ceil(content.getBoundingClientRect().top + content.scrollHeight);
-    })()`);
-    if (typeof pageHeight === "number" && pageHeight > DETAIL_SIZE.height) {
-      win.setContentSize(DETAIL_SIZE.width, Math.min(pageHeight + 16, 4000));
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    const detail = await sample();
-    const view = detail.detail;
-    check("detail-route", detail.route === "/projects/p-exec", `route ${detail.route}`);
+
+    const detailAction = await sample();
+    const viewAction = detailAction.detail;
+    check("detail-route", detailAction.route === "/projects/p-exec", `route ${detailAction.route}`);
     check(
       "detail-header",
-      view?.title === "Ship the Execute wing" &&
-        view?.status === "Active" &&
-        view?.statusData === "active" &&
-        (view?.summary ?? "").includes("Move Projects to Execute") &&
-        (view?.meta ?? []).some((line) => (line ?? "").includes("Ship a calmer operating system")) &&
-        (view?.meta ?? []).some((line) => line === "Health") &&
-        (view?.meta ?? []).some((line) => line === "High priority") &&
-        (view?.meta ?? []).some((line) => (line ?? "").includes("2026")) &&
-        (view?.stateNote ?? "").includes("Tools landed") &&
-        view?.nextAction === "Wire the rail and ship the rig" &&
-        view?.progress === "60%" &&
-        view?.progressData === "60",
-      `header ${JSON.stringify(view)}`,
+      viewAction?.title === "Ship the Execute wing" &&
+        viewAction?.status === "Active" &&
+        viewAction?.statusData === "active" &&
+        (viewAction?.summary ?? "").includes("Move Projects to Execute") &&
+        (viewAction?.meta ?? []).some((line) => (line ?? "").includes("Ship a calmer operating system")) &&
+        (viewAction?.meta ?? []).some((line) => line === "Health") &&
+        (viewAction?.meta ?? []).some((line) => line === "High priority") &&
+        (viewAction?.meta ?? []).some((line) => (line ?? "").includes("2026")) &&
+        (viewAction?.stateNote ?? "").includes("Tools landed") &&
+        viewAction?.nextAction === "Wire the rail and ship the rig" &&
+        viewAction?.progress === "60%" &&
+        viewAction?.progressData === "60",
+      `header ${JSON.stringify(viewAction)}`,
     );
     check(
       "detail-source",
-      view?.type === "Desktop/web" &&
-        view?.source === "From Hermes" &&
-        view?.sourceLink?.href === "https://example.com/execute-wing" &&
-        view?.sourceLink?.text === "https://example.com/execute-wing" &&
-        view?.sourceLink?.target === "_blank",
+      viewAction?.type === "Desktop/web" &&
+        viewAction?.source === "From Hermes" &&
+        viewAction?.sourceLink?.href === "https://example.com/execute-wing" &&
+        viewAction?.sourceLink?.text === "https://example.com/execute-wing" &&
+        viewAction?.sourceLink?.target === "_blank",
       `provenance ${JSON.stringify({
-        type: view?.type,
-        source: view?.source,
-        sourceLink: view?.sourceLink,
+        type: viewAction?.type,
+        source: viewAction?.source,
+        sourceLink: viewAction?.sourceLink,
       })}`,
     );
     check(
+      "detail-kanban",
+      (viewAction?.tasks ?? []).some((row) => row.summary === "Write the MCP door test") &&
+        (viewAction?.tasks ?? []).some((row) => row.summary === "Move Projects into the Execute rail") &&
+        !(viewAction?.tasks ?? []).some((row) => row.summary === "Chase the lease counter-offer") &&
+        !(viewAction?.tasks ?? []).some((row) => row.summary === "Book the dentist"),
+      `scoped kanban tasks ${JSON.stringify(viewAction?.tasks)}`,
+    );
+    check(
+      "no-overflow",
+      (detailAction.overflow.document.scrollWidth ?? 0) <= (detailAction.overflow.document.clientWidth ?? 0) + 1 &&
+        (detailAction.overflow.content?.scrollWidth ?? 0) <= (detailAction.overflow.content?.clientWidth ?? 0) + 1,
+      `detail overflow ${JSON.stringify(detailAction.overflow)}`,
+    );
+    const detailShot = await shoot(SHOTS.detail);
+
+    // ── promote a direct Notebox note into a Kanban task ────────────────────
+    check(
+      "detail-notebox-direct",
+      (viewAction?.intakeNotes ?? []).some((line) => (line ?? "").includes("Direct project note")),
+      `intake notes ${JSON.stringify(viewAction?.intakeNotes)}`,
+    );
+    await clickTestId("project-signal-promote");
+    await waitFor(
+      `Array.from(document.querySelectorAll('[data-testid="project-tasks"] .task-card__title')).some((el) => el.textContent?.includes("Direct project note"))`,
+      "promoted note to appear as a Kanban card",
+    );
+    const afterPromote = await sample();
+    check(
+      "detail-notebox-promote",
+      (afterPromote.detail?.tasks ?? []).some((row) => (row.summary ?? "").includes("Direct project note")),
+      `tasks after promote ${JSON.stringify(afterPromote.detail?.tasks)}`,
+    );
+
+    // ── pin project to the navigation rail ──────────────────────────────────
+    await clickTestId("project-pin");
+    await waitFor(
+      `document.querySelectorAll('[data-testid="rail-pinned-project"]').length === 1`,
+      "pinned project to appear in the navigation rail",
+    );
+    const afterPin = await sample();
+    check(
+      "detail-pin-rail",
+      afterPin.detail?.pinPressed === "true" &&
+        afterPin.pinnedProjects.some((row) => row.label === "Ship the Execute wing"),
+      `pinPressed ${JSON.stringify(afterPin.detail?.pinPressed)}, rail pinned ${JSON.stringify(afterPin.pinnedProjects)}`,
+    );
+    // Unpin so subsequent rail checks stay clean.
+    await clickTestId("project-pin");
+    await waitFor(
+      `document.querySelectorAll('[data-testid="rail-pinned-project"]').length === 0`,
+      "unpinned project to leave the rail",
+    );
+
+    // ── Roadmap Gantt tab + adding a milestone ──────────────────────────────
+    await clickTestId("project-mode-roadmap");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-gantt"]'))`, "roadmap gantt");
+    await clickTestId("project-gantt-add-toggle");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-gantt-form"]'))`, "gantt add form");
+    await typeInto('[data-testid="project-gantt-title"]', "Ship Phase 1 HQ");
+    await clickTestId("project-gantt-submit");
+    await waitFor(
+      `document.querySelectorAll('[data-testid="project-gantt-milestone"]').length === 1`,
+      "milestone bar to render on the Gantt chart",
+    );
+    const afterGantt = await sample();
+    check(
+      "detail-roadmap",
+      same(afterGantt.detail?.ganttMilestones, ["Ship Phase 1 HQ"]),
+      `gantt milestones ${JSON.stringify(afterGantt.detail?.ganttMilestones)}`,
+    );
+    const roadmapShot = await shoot(SHOTS.roadmap);
+
+    // ── Knowledge room: Context, Repositories, Signals, + Add section ───────
+    await clickTestId("project-tab-knowledge");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-room-knowledge"]'))`, "knowledge room");
+    const knowledgeSample = await sample();
+    const viewKnowledge = knowledgeSample.detail;
+    check(
       "detail-repositories",
-      view?.repositories?.heading === "Repositories" &&
+      viewKnowledge?.repositories?.heading === "Repositories" &&
         same(
-          view?.repositories?.links.map((link) => link.text),
+          viewKnowledge?.repositories?.links.map((link) => link.text),
           [
             "https://github.com/karmsheel/life-quest",
             "https://gitlab.com/karmsheel/vault-core",
           ],
         ) &&
-        (view?.repositories?.links ?? []).every(
+        (viewKnowledge?.repositories?.links ?? []).every(
           (link) => link.href === link.text && link.target === "_blank",
         ),
-      `repositories ${JSON.stringify(view?.repositories)}`,
-    );
-    check(
-      "detail-progress",
-      same(view?.timeline.map((row) => row.note), [
-        "Companion tools landed",
-        "Kickoff and the schema landed",
-      ]) &&
-        same(view?.timeline.map((row) => row.progress), ["60%", "25%"]) &&
-        view?.timeline.every((row) => row.actor === "Hermes" && Boolean(row.dateTime)),
-      `timeline ${JSON.stringify(view?.timeline)}`,
+      `repositories ${JSON.stringify(viewKnowledge?.repositories)}`,
     );
     check(
       "detail-context",
-      view?.contextPresent === true &&
-        (view?.contextText ?? "").includes("Context") &&
-        (view?.contextText ?? "").includes("get_project"),
-      `context ${JSON.stringify(view?.contextText)}`,
+      viewKnowledge?.contextPresent === true &&
+        (viewKnowledge?.contextText ?? "").includes("Context") &&
+        (viewKnowledge?.contextText ?? "").includes("get_project"),
+      `context ${JSON.stringify(viewKnowledge?.contextText)}`,
     );
+
+    // Add a custom Checklist section and verify it renders in Knowledge.
+    await clickTestId("project-add-section");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-section-picker"]'))`, "section picker");
+    await clickTestId("project-section-kind-checklist");
+    await typeInto('[data-testid="project-section-title-input"]', "Launch checklist");
+    await clickTestId("project-section-create");
+    await waitFor(
+      `document.querySelectorAll('[data-testid="project-custom-section"][data-section-kind="checklist"]').length === 1`,
+      "custom checklist section to render",
+    );
+    const afterSection = await sample();
+    check(
+      "detail-add-section",
+      (afterSection.detail?.customSections ?? []).some(
+        (sec) => sec.kind === "checklist" && sec.title === "Launch checklist",
+      ),
+      `custom sections ${JSON.stringify(afterSection.detail?.customSections)}`,
+    );
+    const knowledgeShot = await shoot(SHOTS.knowledge);
+
+    // ── Details drawer ──────────────────────────────────────────────────────
+    await clickTestId("project-toggle-details");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-details"]'))`, "details drawer");
+    const detailsSample = await sample();
+    const viewDetails = detailsSample.detail;
     check(
       "detail-attributes",
-      view?.details?.title === "Ship the Execute wing" &&
-        view?.details?.status === "active" &&
-        view?.details?.priority === "high" &&
-        view?.details?.goal === "g-exec" &&
-        view?.details?.domain === "health" &&
-        view?.details?.start === "2026-10-01" &&
-        view?.details?.target === "2026-12-31",
-      `details ${JSON.stringify(view?.details)}`,
+      viewDetails?.details?.title === "Ship the Execute wing" &&
+        viewDetails?.details?.status === "active" &&
+        viewDetails?.details?.priority === "high" &&
+        viewDetails?.details?.goal === "g-exec" &&
+        viewDetails?.details?.domain === "health" &&
+        viewDetails?.details?.start === "2026-10-01" &&
+        viewDetails?.details?.target === "2026-12-31",
+      `details ${JSON.stringify(viewDetails?.details)}`,
+    );
+    await clickTestId("project-toggle-details");
+
+    // ── History room: Progress timeline, Decisions, Activity ────────────────
+    await clickTestId("project-tab-history");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-room-history"]'))`, "history room");
+    const historySample = await sample();
+    const viewHistory = historySample.detail;
+    check(
+      "detail-progress",
+      same(viewHistory?.timeline.map((row) => row.note), [
+        "Companion tools landed",
+        "Kickoff and the schema landed",
+      ]) &&
+        same(viewHistory?.timeline.map((row) => row.progress), ["60%", "25%"]) &&
+        viewHistory?.timeline.every((row) => row.actor === "Hermes" && Boolean(row.dateTime)),
+      `timeline ${JSON.stringify(viewHistory?.timeline)}`,
     );
     check(
       "detail-collated",
-      same(view?.tasks.map((row) => row.summary), [
-        "Write the MCP door test",
-        "Move Projects into the Execute rail",
-      ]) &&
-        (view?.signals ?? []).some((row) => (row.summary ?? "").includes("Projects should collate")) &&
-        (view?.signals ?? []).some((row) => (row.summary ?? "").includes("The rail reads Execute now")) &&
-        (view?.decisions ?? []).length === 2 &&
-        (view?.decisions ?? []).some((row) => (row.summary ?? "").includes("Create project: Ship the Execute wing")) &&
-        !(view?.decisions ?? []).some((row) => (row.summary ?? "").includes("Pause Renew the studio lease")) &&
-        same(view?.log.map((row) => row.type), ["project.updated", "project.created"]),
-      `tasks ${JSON.stringify(view?.tasks)}, signals ${JSON.stringify(view?.signals)}, ` +
-        `decisions ${JSON.stringify(view?.decisions)}, log ${JSON.stringify(view?.log)}`,
+      (viewKnowledge?.signals ?? []).some((row) => (row.summary ?? "").includes("Direct project note")) &&
+        (viewKnowledge?.signals ?? []).some((row) => (row.summary ?? "").includes("Projects should collate")) &&
+        (viewKnowledge?.signals ?? []).some((row) => (row.summary ?? "").includes("The rail reads Execute now")) &&
+        (viewHistory?.decisions ?? []).length === 2 &&
+        (viewHistory?.decisions ?? []).some((row) => (row.summary ?? "").includes("Create project: Ship the Execute wing")) &&
+        !(viewHistory?.decisions ?? []).some((row) => (row.summary ?? "").includes("Pause Renew the studio lease")) &&
+        same(viewHistory?.log.map((row) => row.type), ["project.updated", "project.created"]),
+      `signals ${JSON.stringify(viewKnowledge?.signals)}, decisions ${JSON.stringify(viewHistory?.decisions)}, log ${JSON.stringify(viewHistory?.log)}`,
     );
-    check(
-      "no-overflow",
-      (detail.overflow.document.scrollWidth ?? 0) <= (detail.overflow.document.clientWidth ?? 0) + 1 &&
-        (detail.overflow.content?.scrollWidth ?? 0) <= (detail.overflow.content?.clientWidth ?? 0) + 1,
-      `detail overflow ${JSON.stringify(detail.overflow)}`,
-    );
-    const detailShot = await shoot(SHOTS.detail);
 
-    // ── log progress: the page's own write, and what it changes ────────────
+    const view = {
+      ...viewAction,
+      repositories: viewKnowledge?.repositories ?? null,
+      contextPresent: viewKnowledge?.contextPresent ?? false,
+      contextText: viewKnowledge?.contextText ?? null,
+      customSections: afterSection.detail?.customSections ?? [],
+      ganttMilestones: afterGantt.detail?.ganttMilestones ?? [],
+      details: viewDetails?.details ?? null,
+      timeline: viewHistory?.timeline ?? [],
+      signals: viewKnowledge?.signals ?? [],
+      decisions: viewHistory?.decisions ?? [],
+      log: viewHistory?.log ?? [],
+    };
+    const detail = detailAction;
+
+    // ── log progress: open header logger, write addUpdate, verify timeline ─
     const NOTE = "Shipped the rig and proved the wing";
     const callsBefore = (await sample()).calls.length;
+    await clickTestId("project-toggle-log");
+    await waitFor(`Boolean(document.querySelector('[data-testid="project-progress-input"]'))`, "progress logger to open");
     check(
       "log-progress-range",
       await (async () => {
@@ -1052,7 +1185,7 @@ async function main() {
           call: lastUpdate ?? null,
         },
         overflow: { detail: detail.overflow, afterWrite: logged.overflow },
-        screenshots: [listShot, wingShot, detailShot, modalShot],
+        screenshots: [listShot, wingShot, detailShot, knowledgeShot, roadmapShot, modalShot],
         unmodelled: logged.unmodelled,
         consoleErrors,
       },
