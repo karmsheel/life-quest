@@ -462,12 +462,20 @@ export class GatewayContinuation {
     return true;
   }
 
-  /** Ask the gateway to reload MCP servers on this profile/session. */
+  /**
+   * Ask the gateway to reload MCP servers on this profile/session.
+   *
+   * Hermes's `ReloadMcpParams` wire contract rejects unknown keys (including
+   * `profile` — the connection/ticket is already bound to its profile home)
+   * and returns `confirm_required` under the default `approvals.mcp_reload_confirm`
+   * gate unless `confirm: true` is passed. Passing `confirm: true` (never
+   * `always`) authorizes this programmatic reload without altering the
+   * operator's Hermes config.
+   */
   async reloadMcp(sessionId?: string): Promise<void> {
     await this.connect();
-    const params: Record<string, unknown> = {};
+    const params: Record<string, unknown> = { confirm: true };
     if (sessionId) params.session_id = sessionId;
-    if (this.endpoint.profileName) params.profile = this.endpoint.profileName;
     await this.socket!.request("reload.mcp", params);
   }
 
