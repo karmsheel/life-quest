@@ -1,6 +1,6 @@
 # Product requirements: LifeQuest
 
-Last verified: 2026-11-28 · LifeQuest 0.3.4
+Last verified: 2026-12-31 · LifeQuest 0.5.2
 
 LifeQuest is a local-first life-management studio for the desktop: one folder on your machine
 holds the life — doctrine, goals, projects, timeline, daily work, your own databases and pages —
@@ -22,10 +22,10 @@ required for the studio and is not the product.
 
 ## Who it is for
 
-- **The operator** — one person per vault, working on a Windows desktop, who wants their
-  vision, goals, projects, days and private numbers in files they own.
-- **Other operators** — anyone who downloads a published Windows build and runs their own
-  local vault. The repo may be public; vaults stay on each operator's disk.
+- **The operator** — one person per vault, working on a desktop (Windows or macOS), who wants
+  their vision, goals, projects, days and private numbers in files they own.
+- **Other operators** — anyone who downloads a published desktop build (Windows or macOS) and
+  runs their own local vault. The repo may be public; vaults stay on each operator's disk.
 - **Not** — a team, a household, a SaaS tenant, or a second "work" persona. There is no
   multi-user tenancy and no shared domain.
 

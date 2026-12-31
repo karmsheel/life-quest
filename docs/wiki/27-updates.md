@@ -255,23 +255,28 @@ makes when a release carries no Windows installer.
 
 ### The release build
 
-The update path downloads the installer a release carries. That build is cut from
-the repository, not from the app:
+The update path reads the release feed published alongside each build. Releases
+ship for both Windows (x64) and macOS (Apple Silicon `arm64` and Intel `x64`):
 
 | Asset | What it is |
 |---|---|
-| `LifeQuest-<version>-setup.exe` | NSIS installer; assisted and per-user on a first install, so you choose where it goes. The updater runs the same file with `/S --updated --force-run`, which skips the pages and reopens the app. |
-| `LifeQuest-<version>-setup.exe.blockmap` | The changed-ranges map that makes an update a few megabytes instead of the whole installer. |
-| `latest.yml` | The update feed: version, file name, sha512 and size. Without it the updater has nothing to read and the release is not an update. |
-| `LifeQuest-<version>-win-x64.zip` | Portable build — extract and run `LifeQuest.exe`. Not used by the updater. |
-| `release/release-manifest.json` | Written by the build: the assets, their sizes and SHA-256 hashes. |
+| `LifeQuest-<version>-setup.exe` | Windows NSIS installer; assisted and per-user on a first install, so you choose where it goes. The updater runs the same file with `/S --updated --force-run`, which skips the pages and reopens the app. |
+| `LifeQuest-<version>-setup.exe.blockmap` | The changed-ranges map that makes a Windows update a few megabytes instead of the whole installer. |
+| `latest.yml` | The Windows update feed: version, file name, sha512 and size. Without it the Windows updater has nothing to read and the release is not an update. |
+| `LifeQuest-<version>-win-x64.zip` | Windows portable build — extract and run `LifeQuest.exe`. Not used by the updater. |
+| `LifeQuest-<version>-mac-{arm64,x64}.dmg` | macOS disk images for Apple Silicon (`arm64`) and Intel (`x64`), each with a `.dmg.blockmap`. |
+| `LifeQuest-<version>-mac-{arm64,x64}.zip` | macOS zip archives for Apple Silicon and Intel, each with a `.zip.blockmap`. |
+| `latest-mac.yml` | The macOS update feed. Unsigned macOS builds read it to show the update badge and release notes, and offer **Release page** to download the new `.dmg` (in-place Squirrel.Mac installs require Apple Developer ID signing). |
+| `release/release-manifest.json` / `release-manifest-mac.json` | Written by the Windows and macOS builds respectively: the assets, their sizes and SHA-256 hashes. |
 
-`npm run release` first runs the wiki's docs check (a release whose docs describe
-the previous version is refused), then writes the installer, the portable zip and
-the manifest, and exits non-zero rather than reporting success when an asset is
-missing. It does not upload: `gh release create` attaches the files to a GitHub
-release, and nothing half-publishes on its own. `npm run package` is the developer
-build (an unpacked folder) and is not part of the update path.
+`npm run release` (Windows) and `npm run release:mac` (macOS) both run the
+wiki's docs check first (a release whose docs describe the previous version is
+refused), then write the installers, archives, feeds and manifest, and exit
+non-zero rather than reporting success when an asset is missing. Neither uploads
+on its own: `gh release create` publishes the release with the Windows assets,
+and `.github/workflows/release-mac.yml` builds, smoke-tests and attaches the
+macOS assets on `macos-latest`. `npm run package` / `npm run package:mac` are
+developer builds (unpacked folders) and are not part of the update path.
 
 ## Tips and edge cases
 
