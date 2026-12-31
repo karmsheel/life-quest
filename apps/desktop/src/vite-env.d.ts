@@ -428,13 +428,14 @@ type FocusedCardContext = {
   /** What the board calls the card, read off its own heading. */
   label: string;
   pinId: string;
-  kind: "system" | "view" | "page";
+  kind: "system" | "view" | "page" | "extension-card";
   /** The board it sits on: null is the Overview board. */
   boardSlug: string | null;
   domainSlug: string | null;
   viewId?: string;
   pageId?: string;
   system?: string;
+  extensionId?: string;
 };
 
 /** Exact token accounting for one turn, when the harness reports it. */
@@ -1546,6 +1547,68 @@ type LifequestApi = {
   ) => Promise<Result<{ file: string; mime: string; bytes: Uint8Array }>>;
   /** Main saw the directory move; the renderer reads it again. */
   onThemesChanged: (cb: () => void) => () => void;
+
+  /** Vault-installed extensions (sandboxed cards & catalog themes). */
+  extensionsList: () => Promise<Result<import("@lifequest/vault-core/pure").InstalledExtension[]>>;
+  extensionsCatalog: () => Promise<
+    Result<{
+      packages: import("@lifequest/vault-core/pure").CatalogPackageView[];
+      checkedAt: string;
+      errors: string[];
+    }>
+  >;
+  extensionsInstall: (input: {
+    registryId?: string;
+    kind: import("@lifequest/vault-core/pure").ExtensionKind;
+    id: string;
+  }) => Promise<
+    Result<{
+      extension: import("@lifequest/vault-core/pure").InstalledExtension;
+      notice: import("@lifequest/vault-core/pure").ExtensionUpdateNotice | null;
+    }>
+  >;
+  extensionsInstallLocal: () => Promise<
+    Result<import("@lifequest/vault-core/pure").InstalledExtension | null>
+  >;
+  extensionsSetSettings: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+    patch: { enabled?: boolean; autoUpdate?: boolean },
+  ) => Promise<Result<import("@lifequest/vault-core/pure").InstalledExtension>>;
+  extensionsHistory: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+  ) => Promise<Result<import("@lifequest/vault-core/pure").ExtensionHistoryEntry[]>>;
+  extensionsRollback: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+    historyId?: string | null,
+  ) => Promise<Result<import("@lifequest/vault-core/pure").InstalledExtension>>;
+  extensionsRemove: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+  ) => Promise<Result<{ removed: true }>>;
+  extensionsCheckUpdates: () => Promise<
+    Result<{
+      checkedAt: string;
+      updated: import("@lifequest/vault-core/pure").ExtensionUpdateNotice[];
+      availableUpdates: import("@lifequest/vault-core/pure").CatalogPackageView[];
+      errors: string[];
+    }>
+  >;
+  extensionsCardData: (
+    id: string,
+    domainSlug: string | null,
+  ) => Promise<
+    Result<{
+      extension: import("@lifequest/vault-core/pure").InstalledExtension;
+      html: string;
+      data: Record<string, unknown>;
+    }>
+  >;
+  onExtensionsUpdated: (
+    cb: (notices: import("@lifequest/vault-core/pure").ExtensionUpdateNotice[]) => void,
+  ) => () => void;
   /**
    * The vault changed: re-read whatever the page draws. `revision` only ever
    * moves forward, so a listener can ignore a value it has already seen.
