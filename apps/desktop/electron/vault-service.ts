@@ -304,7 +304,26 @@ import {
   type AssumptionDelta,
   type SyncResult,
   type SyncConflict,
+  listInstalledExtensions,
+  getInstalledExtensionPayload,
+  listExtensionHistory,
+  setExtensionSettings,
+  rollbackExtension,
+  removeExtension,
+  type ExtensionHistoryEntry,
+  type ExtensionKind,
+  type ExtensionUpdateNotice,
+  type InstalledExtension,
 } from "@lifequest/vault-core";
+import {
+  checkExtensionUpdates,
+  fetchExtensionCatalog,
+  installExtensionFromCatalog,
+  installLocalExtensionFolder,
+  type CatalogFetchResult,
+  type ExtensionUpdateCheckResult,
+} from "./extension-registry.ts";
+import { buildExtensionCardData } from "./extension-data.ts";
 import { getFileUnsolicited } from "./companion-filing.js";
 import { readChatImage } from "./chat-image.js";
 import { prepareReceipt } from "./receipt-image.js";
@@ -3785,5 +3804,100 @@ export async function calendarSync(
       if (recorded.ok) latest = recorded.value;
     }
     return { ok: true, value: latest };
+  });
+}
+
+// ── Vault-installed Extensions (Cards & Themes) ─────────────────────────────
+
+export async function extensionsList(): Promise<Result<InstalledExtension[]>> {
+  return withVaultRead((root) => listInstalledExtensions(root));
+}
+
+export async function extensionsGetPayload(
+  kind: ExtensionKind,
+  id: string,
+): Promise<Result<{ extension: InstalledExtension; payload: string }>> {
+  return withVaultRead((root) => getInstalledExtensionPayload(root, kind, id));
+}
+
+export async function extensionsCatalog(): Promise<Result<CatalogFetchResult>> {
+  return withVaultRead((root) => fetchExtensionCatalog(root));
+}
+
+export async function extensionsInstall(input: {
+  registryId?: string;
+  kind: ExtensionKind;
+  id: string;
+}): Promise<Result<{ extension: InstalledExtension; notice: ExtensionUpdateNotice | null }>> {
+  return withVault((root) =>
+    installExtensionFromCatalog(root, {
+      registryId: input.registryId,
+      kind: input.kind,
+      id: input.id,
+      actor: USER_ACTOR,
+      automatic: false,
+    }),
+  );
+}
+
+export async function extensionsInstallLocal(
+  folderPath: string,
+): Promise<Result<InstalledExtension>> {
+  return withVault((root) => installLocalExtensionFolder(root, folderPath, USER_ACTOR));
+}
+
+export async function extensionsSetSettings(
+  kind: ExtensionKind,
+  id: string,
+  patch: { enabled?: boolean; autoUpdate?: boolean },
+): Promise<Result<InstalledExtension>> {
+  return withVault((root) => setExtensionSettings(root, kind, id, patch, USER_ACTOR));
+}
+
+export async function extensionsHistory(
+  kind: ExtensionKind,
+  id: string,
+): Promise<Result<ExtensionHistoryEntry[]>> {
+  return withVaultRead((root) => listExtensionHistory(root, kind, id));
+}
+
+export async function extensionsRollback(
+  kind: ExtensionKind,
+  id: string,
+  historyId?: string | null,
+): Promise<Result<InstalledExtension>> {
+  return withVault((root) => rollbackExtension(root, kind, id, historyId ?? null, USER_ACTOR));
+}
+
+export async function extensionsRemove(
+  kind: ExtensionKind,
+  id: string,
+): Promise<Result<{ removed: true }>> {
+  return withVault((root) => removeExtension(root, kind, id, USER_ACTOR));
+}
+
+export async function extensionsCheckUpdates(): Promise<Result<ExtensionUpdateCheckResult>> {
+  return withVault((root) => checkExtensionUpdates(root, USER_ACTOR));
+}
+
+export async function extensionsCardData(
+  id: string,
+  domainSlug: string | null,
+): Promise<Result<{ extension: InstalledExtension; html: string; data: Record<string, unknown> }>> {
+  return withVaultRead(async (root) => {
+    const payloadRes = await getInstalledExtensionPayload(root, "card", id);
+    if (!payloadRes.ok) return payloadRes;
+    const { extension, payload } = payloadRes.value;
+    const reads = extension.manifest.reads ?? [];
+    const dataRes = await buildExtensionCardData(root, reads, domainSlug);
+    if (!dataRes.ok) return dataRes;
+    return {
+      ok: true,
+      value: {
+        extension,
+        html: payload,
+        data: dataRes.value,
+      },
+    };
   });
 }

@@ -40,6 +40,7 @@ import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
 import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "./paths.ts";
 import { BASE_AREA_SLUG, DOCUMENT_KINDS, IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
@@ -1266,89 +1267,201 @@ function databaseRowLabel(
 }
 
 /**
+ * Every area directory slug under `domains/`, locked or live, sorted.
+ *
+ * Reference-integrity checks must see a locked or archived area's records:
+ * locking an area must not let its attachments be deleted from under it. A
+ * user-facing read never uses this list — it goes through `liveAreaSlugs`.
+ */
+async function allAreaSlugs(rootPath: string): Promise<string[]> {
+  try {
+    const entries = await fs.readdir(vaultPaths(rootPath).domainsDir, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** An area's own paths, or null for a directory name that is not a valid slug. */
+function areaPathsFor(rootPath: string, slug: string): ReturnType<typeof unsafeAdminDomainPaths> | null {
+  try {
+    return unsafeAdminDomainPaths(rootPath, slug);
+  } catch {
+    return null;
+  }
+}
+
+/** Database `file` cells citing the asset, across the given areas (locked or live). */
+async function databaseCitations(
+  rootPath: string,
+  id: string,
+  slugs: readonly string[],
+): Promise<string | null> {
+  const { openDomainSqliteReadOnlyForReference, readRegistry } = await import(
+    "./domain-databases.ts"
+  );
+  for (const slug of slugs) {
+    const dp = areaPathsFor(rootPath, slug);
+    if (!dp) continue;
+    let registry;
+    try {
+      await assertPhysicalContainment(rootPath, dp.registry, "read");
+      await assertNoSymlinkLeaf(dp.registry);
+      registry = await readRegistry(dp.registry);
+    } catch {
+      continue;
+    }
+    const sqlite = await openDomainSqliteReadOnlyForReference(rootPath, slug).catch(() => null);
+    if (!sqlite) continue;
+    try {
+      for (const database of registry.databases) {
+        const fileColumns = database.columns.filter((column) => column.type === "file");
+        if (fileColumns.length === 0) continue;
+        let rows: Array<{ cells: string }>;
+        try {
+          rows = sqlite
+            .prepare("SELECT cells FROM rows WHERE database_id = ?")
+            .all(database.id) as Array<{ cells: string }>;
+        } catch {
+          continue;
+        }
+        for (const row of rows) {
+          let cells: Record<string, unknown>;
+          try {
+            cells = JSON.parse(row.cells) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+          for (const column of fileColumns) {
+            // Cells are keyed by column id; the name is only a fallback for a
+            // legacy row, never the key for a user- or agent-created column.
+            const value = cells[column.id] ?? cells[column.name];
+            if (parseAssetRef(value) === id) {
+              const label = databaseRowLabel(database, cells);
+              const where = await liveAreaLabel({ slug, paths: dp });
+              return label
+                ? `the "${label}" row of the ${database.name} database in ${where} (${column.name})`
+                : `the ${database.name} database row in ${where} (${column.name})`;
+            }
+          }
+        }
+      }
+    } finally {
+      try {
+        sqlite.close();
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+  return null;
+}
+
+/** Vision board picture blocks citing the asset, across the given areas. */
+async function boardCitations(
+  rootPath: string,
+  id: string,
+  slugs: readonly string[],
+): Promise<string | null> {
+  const normalizedId = id.toLowerCase();
+  for (const slug of slugs) {
+    if (slug === BASE_AREA_SLUG) continue;
+    const dp = areaPathsFor(rootPath, slug);
+    if (!dp) continue;
+    let raw: string;
+    try {
+      await assertPhysicalContainment(rootPath, dp.visionBoardJson, "read");
+      await assertNoSymlinkLeaf(dp.visionBoardJson);
+      raw = await fs.readFile(dp.visionBoardJson, "utf8");
+    } catch {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object") continue;
+    const blocks = (parsed as { blocks?: unknown }).blocks;
+    if (!Array.isArray(blocks)) continue;
+    const hit = blocks.some((candidate) => {
+      if (!candidate || typeof candidate !== "object") return false;
+      const block = candidate as { kind?: unknown; imageId?: unknown };
+      return (
+        block.kind === "image" &&
+        typeof block.imageId === "string" &&
+        block.imageId.toLowerCase() === normalizedId
+      );
+    });
+    if (hit) return `the ${slug} vision board`;
+  }
+  return null;
+}
+
+/** Doctrine documents citing the asset's ref, across the given areas. */
+async function documentCitations(
+  rootPath: string,
+  ref: string,
+  slugs: readonly string[],
+): Promise<string | null> {
+  for (const slug of slugs) {
+    const dp = areaPathsFor(rootPath, slug);
+    if (!dp) continue;
+    for (const kind of DOCUMENT_KINDS) {
+      try {
+        const filePath = dp.documentMd(kind);
+        await assertPhysicalContainment(rootPath, filePath, "read");
+        await assertNoSymlinkLeaf(filePath);
+        const raw = await fs.readFile(filePath, "utf8");
+        if (raw.includes(ref)) return `the ${slug} ${kind} document`;
+      } catch {
+        // No such document.
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * What still points at an asset, in the operator's words, or null.
  *
  * Deletion is refused while anything cites the asset, because a reference that
  * silently starts drawing "missing" is worse than a refusal: the operator is
  * told which record holds it and can go and change it. Four records can cite
  * one: a database `file` cell, a vision board block, a signal-chain record, and
- * a doctrine document's markdown.
+ * a doctrine document's markdown. A locked or archived area still counts — its
+ * records are scanned here even though every user-facing read hides them.
  */
 async function assetReference(rootPath: string, id: string): Promise<string | null> {
   const ref = assetRef(id);
+  const slugs = await allAreaSlugs(rootPath);
 
   // 1. A database `file` cell — in ANY area, locked or live, because locking an
   //    area must not let its attachments be deleted out from under it.
-  const { openDomainSqliteReadOnly, readRegistry } = await import("./domain-databases.ts");
-  const slugs = [...(await liveAreaSlugs(rootPath))].sort();
-  for (const slug of slugs) {
-    const area = await openLiveDomain(rootPath, slug);
-    if (!area.ok) continue;
-    let registry;
-    try {
-      registry = await readRegistry(area.value.paths.registry);
-    } catch {
-      continue;
-    }
-    const sqlite = await openDomainSqliteReadOnly(rootPath, slug).catch(() => null);
-    if (!sqlite) continue;
-    for (const database of registry.databases) {
-      const fileColumns = database.columns.filter((column) => column.type === "file");
-      if (fileColumns.length === 0) continue;
-      let rows: Array<{ cells: string }>;
-      try {
-        rows = sqlite
-          .prepare("SELECT cells FROM rows WHERE database_id = ?")
-          .all(database.id) as Array<{ cells: string }>;
-      } catch {
-        continue;
-      }
-      for (const row of rows) {
-        let cells: Record<string, unknown>;
-        try {
-          cells = JSON.parse(row.cells) as Record<string, unknown>;
-        } catch {
-          continue;
-        }
-        for (const column of fileColumns) {
-          // Cells are keyed by column id; the name is only a fallback for a
-          // legacy row, never the key for a user- or agent-created column.
-          const value = cells[column.id] ?? cells[column.name];
-          if (parseAssetRef(value) === id) {
-            const label = databaseRowLabel(database, cells);
-            const where = await liveAreaLabel(area.value);
-            return label
-              ? `the "${label}" row of the ${database.name} database in ${where} (${column.name})`
-              : `the ${database.name} database row in ${where} (${column.name})`;
-          }
-        }
-      }
-    }
-  }
+  const inDatabase = await databaseCitations(rootPath, id, slugs);
+  if (inDatabase) return inDatabase;
 
-  // 2. The vision boards: the Life board and every live area's own board.
-  const boards: Array<{ label: string; slug: string | null }> = [
-    { label: "the vision board", slug: null },
-  ];
-  for (const slug of [...(await liveAreaSlugs(rootPath))].sort()) {
-    if (slug === BASE_AREA_SLUG) continue;
-    boards.push({ label: `the ${slug} vision board`, slug });
-  }
-  for (const entry of boards) {
-    const board = await getAssetBoard(rootPath, entry.slug);
-    if (!board.ok) continue;
-    const block = board.value.blocks.find(
+  // 2. The vision boards: the Life board and every area's own board.
+  const lifeBoard = await getAssetBoard(rootPath, null);
+  if (lifeBoard.ok) {
+    const block = lifeBoard.value.blocks.find(
       (candidate) => candidate.kind === "image" && candidate.imageId === id.toLowerCase(),
     );
-    if (block) return entry.label;
+    if (block) return "the vision board";
   }
+  const inBoard = await boardCitations(rootPath, id, slugs);
+  if (inBoard) return inBoard;
 
   // 3. A signal-chain record.
   const signals = await signalReference(rootPath, id);
   if (signals) return signals;
 
   // 4. A doctrine document.
-  const documents = await documentReference(rootPath, ref);
+  const documents = await documentCitations(rootPath, ref, slugs);
   if (documents) return documents;
 
   return null;
@@ -1371,25 +1484,6 @@ async function signalReference(rootPath: string, id: string): Promise<string | n
       if (raw.includes(needle)) return `a signal capture (${entry.replace(/\.json$/, "")})`;
     } catch {
       // A torn record cannot cite anything; skip it.
-    }
-  }
-  return null;
-}
-
-/** Whether any doctrine document's markdown names `asset:<id>`. */
-async function documentReference(rootPath: string, ref: string): Promise<string | null> {
-  const slugs = [...(await liveAreaSlugs(rootPath))].sort();
-  for (const slug of slugs) {
-    const area = await openLiveDomain(rootPath, slug);
-    if (!area.ok) continue;
-    for (const kind of DOCUMENT_KINDS) {
-      try {
-        const filePath = area.value.paths.documentMd(kind);
-        const raw = await fs.readFile(filePath, "utf8");
-        if (raw.includes(ref)) return `the ${slug} ${kind} document`;
-      } catch {
-        // No such document.
-      }
     }
   }
   return null;
@@ -1430,11 +1524,31 @@ async function unlinkAssetReferences(
 ): Promise<Result<number>> {
   const ref = assetRef(id);
   const now = new Date().toISOString();
-  const slugs = [...(await liveAreaSlugs(rootPath))].sort();
+  const liveSlugs = await liveAreaSlugs(rootPath);
+  const slugs = [...liveSlugs].sort();
   const { parseFrontmatter, serializeFrontmatter } = await import("./frontmatter.ts");
   const { lockedFromFrontmatter } = await import("./documents.ts");
 
-  // 0. Pre-flight: never edit a locked doctrine document in place.
+  // 0. Pre-flight: a locked or archived area is never edited or silently left
+  //    with a dangling citation. Check its records before any live reference is
+  //    cleared, so a refusal never leaves partial unlinks behind.
+  const lockedSlugs = (await allAreaSlugs(rootPath)).filter((slug) => !liveSlugs.has(slug));
+  if (lockedSlugs.length > 0) {
+    const lockedCitation =
+      (await databaseCitations(rootPath, id, lockedSlugs)) ??
+      (await boardCitations(rootPath, id, lockedSlugs)) ??
+      (await documentCitations(rootPath, ref, lockedSlugs));
+    if (lockedCitation) {
+      return {
+        ok: false,
+        error:
+          `That asset is still used by ${lockedCitation} in a locked or archived area. ` +
+          "Unlock that area first.",
+      };
+    }
+  }
+
+  // 0b. Pre-flight: never edit a locked doctrine document in place.
   const doctrineTargets: Array<{ filePath: string; raw: string; slug: string; kind: string }> = [];
   for (const slug of slugs) {
     const area = await openLiveDomain(rootPath, slug);

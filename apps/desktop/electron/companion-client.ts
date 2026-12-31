@@ -146,7 +146,7 @@ export type FocusedCardContext = {
   /** What the board calls the card, off its own heading. */
   label: string;
   pinId: string;
-  kind: "system" | "view" | "page";
+  kind: "system" | "view" | "page" | "extension-card";
   /** The board it sits on: null is the Overview board. */
   boardSlug: string | null;
   /** A view or page card's own domain, which is not always the board's. */
@@ -157,6 +157,8 @@ export type FocusedCardContext = {
   pageId?: string;
   /** A built-in card: which one, e.g. "goal-progress". */
   system?: string;
+  /** A sandboxed extension card: its manifest id. */
+  extensionId?: string;
 };
 
 /**

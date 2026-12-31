@@ -1525,6 +1525,71 @@ export type ProjectUpdate = {
   actorName: string | null;
 };
 
+export const PROJECT_SECTION_KINDS = [
+  "markdown",
+  "checklist",
+  "links",
+  "milestones",
+] as const;
+export type ProjectSectionKind = (typeof PROJECT_SECTION_KINDS)[number];
+
+export type ProjectSectionPlacement = "knowledge" | "action";
+
+export type ProjectChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+};
+
+export type ProjectLinkItem = {
+  id: string;
+  label: string;
+  url: string;
+};
+
+export const PROJECT_MILESTONE_STATUSES = ["planned", "active", "done"] as const;
+export type ProjectMilestoneStatus = (typeof PROJECT_MILESTONE_STATUSES)[number];
+
+export type ProjectMilestoneItem = {
+  id: string;
+  title: string;
+  /** `YYYY-MM-DD`. */
+  startDate: string;
+  /** `YYYY-MM-DD`. */
+  endDate: string;
+  status: ProjectMilestoneStatus;
+};
+
+export type ProjectSection =
+  | {
+      id: string;
+      kind: "markdown";
+      title: string;
+      markdown: string;
+      placement?: ProjectSectionPlacement;
+    }
+  | {
+      id: string;
+      kind: "checklist";
+      title: string;
+      items: ProjectChecklistItem[];
+      placement?: ProjectSectionPlacement;
+    }
+  | {
+      id: string;
+      kind: "links";
+      title: string;
+      items: ProjectLinkItem[];
+      placement?: ProjectSectionPlacement;
+    }
+  | {
+      id: string;
+      kind: "milestones";
+      title: string;
+      items: ProjectMilestoneItem[];
+      placement?: ProjectSectionPlacement;
+    };
+
 export type Project = {
   id: string;
   title: string;
@@ -1562,6 +1627,10 @@ export type Project = {
   /** 0–100, integer. */
   progress: number;
   nextAction: string | null;
+  /** Favorite/pinned shortcut in the navigation rail; defaults to false. */
+  pinned?: boolean;
+  /** Operator-added modular sections persisted in frontmatter; defaults to []. */
+  sections?: ProjectSection[];
   updates: ProjectUpdate[];
   createdAt: string;
   updatedAt: string;
@@ -1585,6 +1654,8 @@ export type ProjectFields = {
   targetDate?: string | null;
   progress?: number;
   nextAction?: string | null;
+  pinned?: boolean;
+  sections?: ProjectSection[];
 };
 
 export type ProjectCreateInput = ProjectFields & {
@@ -1621,6 +1692,7 @@ export type ProjectListEntry = {
   targetDate: string | null;
   progress: number;
   nextAction: string | null;
+  pinned?: boolean;
   updatedAt: string;
 };
 
@@ -1645,6 +1717,8 @@ export type ProjectCommand =
       targetDate?: string | null;
       progress?: number;
       nextAction?: string | null;
+      pinned?: boolean;
+      sections?: ProjectSection[];
     }
   | { type: "updateProject"; id: string; patch: ProjectUpdatePatch }
   | { type: "closeProject"; id: string };
@@ -2415,6 +2489,7 @@ export type PinSize = {
 export type Pin =
   | ({ id: string; kind: "system"; system: SystemPinKind } & PinSize)
   | ({ id: string; kind: "page"; domainSlug: string; pageId: string } & PinSize)
+  | ({ id: string; kind: "extension-card"; extensionId: string } & PinSize)
   // Agent-built dashboard views (plan.md design, 2026-09-30): a saved view
   // pinned on a board. span 2 is the full row; span 1 is the board's own choice
   // — it measures the card and gives it as many units as its content needs —

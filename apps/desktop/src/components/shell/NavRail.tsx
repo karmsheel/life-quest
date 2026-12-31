@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { ChevronDown } from "lucide-react";
-import type { DecisionRecord } from "@lifequest/vault-core";
+import { ChevronDown, Star } from "lucide-react";
+import type { DecisionRecord, Project } from "@lifequest/vault-core";
 import { api, hasBridgeMethod } from "@/lib/ipc";
 import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import { useVault } from "@/state/VaultProvider";
@@ -63,7 +63,7 @@ export function NavRail() {
   const { active } = useWing();
   const { collapsed } = useNavDock();
   const { chrome } = useTheme();
-  const { snapshot } = useVault();
+  const { snapshot, reloadGeneration } = useVault();
   /**
    * The vault's own change signal, which is how a Decision filed by the agent
    * reaches this rail while it sits at the edge of every page.
@@ -84,6 +84,24 @@ export function NavRail() {
    * must not turn every write into a full snapshot refresh.
    */
   const live = useLiveDataTopics(["decisions"]);
+  const projectsLive = useLiveDataTopics(["log"]);
+  const [pinnedProjects, setPinnedProjects] = useState<Project[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!hasBridgeMethod("projectsList")) return;
+        const result = await api().projectsList();
+        if (!result.ok || cancelled) return;
+        setPinnedProjects(result.value.records.filter((p) => p.pinned === true));
+      } catch {
+        // Keep last pinned list on transient read error.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectsLive, reloadGeneration]);
   const [pendingCount, setPendingCount] = useState(() =>
     countPending(snapshot?.decisions ?? []),
   );
@@ -400,6 +418,38 @@ export function NavRail() {
       <div className="nav-rail__section nav-rail__section--wing" data-nav-group="wing">
         {wingItems.map(renderItem)}
       </div>
+      {pinnedProjects.length > 0 && !collapsed ? (
+        <div
+          className="nav-rail__section nav-rail__section--pinned-projects"
+          data-nav-group="pinned-projects"
+        >
+          <span className="nav-rail__pinned-head">Pinned projects</span>
+          {pinnedProjects.map((project) => (
+            <NavLink
+              key={project.id}
+              to={`/projects/${project.id}`}
+              className={({ isActive }) =>
+                [
+                  "nav-rail__link",
+                  "nav-rail__link--sub",
+                  isActive ? "nav-rail__link--active" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              }
+              title={project.title}
+              aria-label={`Pinned project: ${project.title}`}
+              data-testid="rail-pinned-project"
+              data-project-id={project.id}
+            >
+              <span className="nav-rail__icon-wrap">
+                <Star size={14} aria-hidden />
+              </span>
+              <span className="nav-rail__label">{project.title}</span>
+            </NavLink>
+          ))}
+        </div>
+      ) : null}
       {/*
         The chats are the sidebar's middle: under the pages of the wing the
         operator is in, above the governed shelf and the Log. The section takes

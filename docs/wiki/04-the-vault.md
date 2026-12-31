@@ -85,6 +85,8 @@ vault `name` (a new vault is named `Personal`), and `createdAt`. A vault whose
 | `.lifequest/onboarding.json` | The first-run interview's record. A new vault writes it as `not_started`; a vault with no file reads as `completed`, so an existing vault is never shown a first-run card |
 | `.lifequest/onboarding-proposal.json` | The interview's proposal and then its receipt: what the companion opened, kept until you press **Continue** on the announcement card |
 | `.lifequest/reviews/<cadence>.md` | A cadence's standing review rules, read before a review session |
+| `.lifequest/extensions/` | Vault-installed extensions (sandboxed dashboard cards and catalog themes), registry config, and per-extension settings (including per-item auto-update toggles, off by default) |
+| `.lifequest/extension-history/` | Previous snapshots of updated extensions (up to 5 per extension) for one-click rollback |
 | `.lifequest/cache/` | App cache |
 
 The two onboarding files are the interview's whole memory. Reading never creates either
