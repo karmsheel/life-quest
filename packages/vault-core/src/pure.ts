@@ -61,3 +61,4 @@ export type {
 export * from "./search-types.ts";
 export * from "./calendar-types.ts";
 export * from "./calendar-parse.ts";
+export * from "./extension-types.ts";

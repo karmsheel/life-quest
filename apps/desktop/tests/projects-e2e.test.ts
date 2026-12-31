@@ -41,6 +41,8 @@ const SHOTS = [
   path.join(desktopRoot, "e2e/artifacts/projects.png"),
   path.join(desktopRoot, "e2e/artifacts/projects-execute-wing.png"),
   path.join(desktopRoot, "e2e/artifacts/projects-detail.png"),
+  path.join(desktopRoot, "e2e/artifacts/projects-knowledge.png"),
+  path.join(desktopRoot, "e2e/artifacts/projects-roadmap.png"),
   path.join(desktopRoot, "e2e/artifacts/projects-new-modal.png"),
 ];
 
@@ -64,12 +66,18 @@ const SCENARIOS = [
   "detail-route",
   "detail-header",
   "detail-source",
-  "detail-repositories",
-  "detail-progress",
-  "detail-context",
-  "detail-attributes",
-  "detail-collated",
+  "detail-kanban",
   "no-overflow",
+  "detail-notebox-direct",
+  "detail-notebox-promote",
+  "detail-pin-rail",
+  "detail-roadmap",
+  "detail-repositories",
+  "detail-context",
+  "detail-add-section",
+  "detail-attributes",
+  "detail-progress",
+  "detail-collated",
   "log-progress-range",
   "log-progress-note",
   "log-progress",
@@ -90,7 +98,7 @@ const SCENARIOS = [
 ];
 
 const EXECUTE_RAIL = ["Projects", "Daily Schedule", "Task Manager"];
-const PLAN_RAIL = ["Goals", "Skills", "Life Map", "Blueprints"];
+const PLAN_RAIL = ["Goals", "Life Map", "Blueprints"];
 
 type RailRow = { label: string | null; href: string | null; active: boolean };
 type Rect = {
@@ -446,10 +454,14 @@ describe("Projects on the Execute wing e2e", () => {
     });
 
     // ── The collated context ────────────────────────────────────────────────
-    assert.deepEqual(
-      detail?.tasks.map((row) => row.summary),
-      ["Write the MCP door test", "Move Projects into the Execute rail"],
-      "the tasks linked by links.projectId are not collated",
+    assert.ok(
+      detail?.tasks.some((row) => row.summary === "Write the MCP door test") &&
+        detail?.tasks.some((row) => row.summary === "Move Projects into the Execute rail"),
+      "the tasks linked by links.projectId are not on the project Kanban board",
+    );
+    assert.ok(
+      detail?.signals.some((row) => String(row.summary).includes("Direct project note")),
+      "a direct project-tagged Notebox signal is not collated",
     );
     assert.ok(
       detail?.signals.some((row) => String(row.summary).includes("Projects should collate")),

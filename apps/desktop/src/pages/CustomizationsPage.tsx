@@ -28,6 +28,7 @@ import { DomainPickerCard } from "@/components/customizations/DomainPickerCard";
 import { ReviewLayoutCard } from "@/components/customizations/ReviewLayoutCard";
 import { WingSwitcherCard } from "@/components/customizations/WingSwitcherCard";
 import { AreaThemesCard } from "@/components/customizations/AreaThemesCard";
+import { ExtensionsCatalogSection } from "@/components/customizations/ExtensionsCatalogSection";
 import { CustomizePartsAccordion } from "@/components/customizations/CustomizePartsAccordion";
 import { CompanionStylingCard } from "@/components/customizations/CompanionStylingCard";
 import { ThemeWireframe } from "@/components/customizations/ThemeWireframe";
@@ -1185,6 +1186,9 @@ export default function CustomizationsPage() {
               <ReviewLayoutCard />
             </div>
           </section>
+
+          {/* Vault-installed themes & sandboxed dashboard cards catalog */}
+          <ExtensionsCatalogSection />
 
           {/* Design A expandable parts */}
           <CustomizePartsAccordion />

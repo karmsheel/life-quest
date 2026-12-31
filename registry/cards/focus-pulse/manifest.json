@@ -1,0 +1,13 @@
+{
+  "id": "focus-pulse",
+  "kind": "card",
+  "name": "Focus Pulse",
+  "version": "1.0.0",
+  "minAppVersion": "0.5.0",
+  "author": "LifeQuest",
+  "description": "Live snapshot of active goals, upcoming deadlines, and recent vault momentum.",
+  "changelog": "Initial release with active goal count, next deadline callout, and domain pulse bars.",
+  "entry": "card.html",
+  "reads": ["goals", "events", "domains", "log"],
+  "defaultHeight": 260
+}

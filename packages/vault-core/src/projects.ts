@@ -11,6 +11,7 @@ import { listSignals } from "./signal-chain.ts";
 import { assertPhysicalContainment, assertSafeSegment, vaultPaths } from "./paths.ts";
 import type { MapToolDef } from "./map/tools.ts";
 import {
+  PROJECT_MILESTONE_STATUSES,
   PROJECT_PRIORITIES,
   PROJECT_STATUSES,
   USER_ACTOR,
@@ -18,11 +19,17 @@ import {
   type DecisionRecord,
   type LifeEvent,
   type Project,
+  type ProjectChecklistItem,
   type ProjectCommand,
   type ProjectCreateInput,
+  type ProjectLinkItem,
   type ProjectListEntry,
   type ProjectListResult,
+  type ProjectMilestoneItem,
+  type ProjectMilestoneStatus,
   type ProjectPriority,
+  type ProjectSection,
+  type ProjectSectionPlacement,
   type ProjectStatus,
   type ProjectUpdate,
   type ProjectUpdatePatch,
@@ -183,6 +190,138 @@ function parseProgressField(value: unknown): Result<number> {
   return ok(value);
 }
 
+function parsePinnedField(value: unknown): Result<boolean> {
+  if (value === undefined || value === null) return ok(false);
+  if (typeof value !== "boolean") return fail("pinned must be a boolean");
+  return ok(value);
+}
+
+function parsePlacementField(value: unknown): Result<ProjectSectionPlacement | undefined> {
+  if (value === undefined || value === null) return ok(undefined);
+  if (value === "knowledge" || value === "action") return ok(value);
+  return fail("section placement must be 'knowledge' or 'action'");
+}
+
+function parseMilestoneStatus(value: unknown): value is ProjectMilestoneStatus {
+  return (
+    typeof value === "string" &&
+    (PROJECT_MILESTONE_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function parseProjectSections(value: unknown): Result<ProjectSection[]> {
+  if (value === undefined || value === null) return ok([]);
+  if (!Array.isArray(value)) return fail("sections must be an array");
+  const parsed: ProjectSection[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const raw = value[i];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return fail(`sections[${i}] must be an object`);
+    }
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.id !== "string" || !entry.id.trim()) {
+      return fail(`sections[${i}].id is required`);
+    }
+    if (typeof entry.title !== "string" || !entry.title.trim()) {
+      return fail(`sections[${i}].title is required`);
+    }
+    const placement = parsePlacementField(entry.placement);
+    if (!placement.ok) return placement;
+    const base = {
+      id: entry.id.trim(),
+      title: entry.title.trim(),
+      ...(placement.value ? { placement: placement.value } : {}),
+    };
+    if (entry.kind === "markdown") {
+      if (typeof entry.markdown !== "string") {
+        return fail(`sections[${i}].markdown must be a string`);
+      }
+      parsed.push({ ...base, kind: "markdown", markdown: entry.markdown });
+    } else if (entry.kind === "checklist") {
+      if (!Array.isArray(entry.items)) {
+        return fail(`sections[${i}].items must be an array`);
+      }
+      const items: ProjectChecklistItem[] = [];
+      for (let j = 0; j < entry.items.length; j += 1) {
+        const item = entry.items[j] as Record<string, unknown> | null;
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !item.id.trim() ||
+          typeof item.text !== "string" ||
+          typeof item.done !== "boolean"
+        ) {
+          return fail(`sections[${i}].items[${j}] is invalid`);
+        }
+        items.push({ id: item.id.trim(), text: item.text, done: item.done });
+      }
+      parsed.push({ ...base, kind: "checklist", items });
+    } else if (entry.kind === "links") {
+      if (!Array.isArray(entry.items)) {
+        return fail(`sections[${i}].items must be an array`);
+      }
+      const items: ProjectLinkItem[] = [];
+      for (let j = 0; j < entry.items.length; j += 1) {
+        const item = entry.items[j] as Record<string, unknown> | null;
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !item.id.trim() ||
+          typeof item.label !== "string"
+        ) {
+          return fail(`sections[${i}].items[${j}] is invalid`);
+        }
+        const url = parseSourceUrl(item.url, `sections[${i}].items[${j}].url`);
+        if (!url.ok || url.value === null) {
+          return fail(`sections[${i}].items[${j}].url must be an absolute http or https URL`);
+        }
+        items.push({
+          id: item.id.trim(),
+          label: item.label.trim() || url.value,
+          url: url.value,
+        });
+      }
+      parsed.push({ ...base, kind: "links", items });
+    } else if (entry.kind === "milestones") {
+      if (!Array.isArray(entry.items)) {
+        return fail(`sections[${i}].items must be an array`);
+      }
+      const items: ProjectMilestoneItem[] = [];
+      for (let j = 0; j < entry.items.length; j += 1) {
+        const item = entry.items[j] as Record<string, unknown> | null;
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !item.id.trim() ||
+          typeof item.title !== "string" ||
+          !item.title.trim() ||
+          typeof item.startDate !== "string" ||
+          !isCalendarDate(item.startDate.trim()) ||
+          typeof item.endDate !== "string" ||
+          !isCalendarDate(item.endDate.trim()) ||
+          !parseMilestoneStatus(item.status)
+        ) {
+          return fail(`sections[${i}].items[${j}] is invalid`);
+        }
+        items.push({
+          id: item.id.trim(),
+          title: item.title.trim(),
+          startDate: item.startDate.trim(),
+          endDate: item.endDate.trim(),
+          status: item.status,
+        });
+      }
+      parsed.push({ ...base, kind: "milestones", items });
+    } else {
+      return fail(`sections[${i}].kind is invalid: ${String(entry.kind)}`);
+    }
+  }
+  return ok(parsed);
+}
+
 // ---------------------------------------------------------------------------
 // Live references. A project names at most one goal and one domain; a stored id
 // is never cascaded away when the goal/domain is later deleted, so these checks
@@ -322,6 +461,15 @@ function parseProjectFile(id: string, raw: string): Project | null {
     nextAction = data.nextAction.trim() || null;
   }
 
+  let pinned = false;
+  if (data.pinned !== undefined && data.pinned !== null) {
+    if (typeof data.pinned !== "boolean") return null;
+    pinned = data.pinned;
+  }
+
+  const sectionsResult = parseProjectSections(data.sections);
+  if (!sectionsResult.ok) return null;
+
   let updates: ProjectUpdate[] = [];
   if (data.updates !== undefined && data.updates !== null) {
     if (!Array.isArray(data.updates)) return null;
@@ -351,6 +499,8 @@ function parseProjectFile(id: string, raw: string): Project | null {
     targetDate,
     progress,
     nextAction,
+    pinned,
+    sections: sectionsResult.value,
     updates,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -403,6 +553,8 @@ async function writeProjectFile(rootPath: string, record: Project): Promise<void
       targetDate: record.targetDate,
       progress: record.progress,
       nextAction: record.nextAction,
+      pinned: record.pinned ?? false,
+      sections: record.sections ?? [],
       updates: record.updates,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -544,6 +696,10 @@ export async function projectCreate(
     if (!progress.ok) return progress;
     const nextAction = parseOptionalLine(raw.nextAction, "nextAction");
     if (!nextAction.ok) return nextAction;
+    const pinned = parsePinnedField(raw.pinned);
+    if (!pinned.ok) return pinned;
+    const sections = parseProjectSections(raw.sections);
+    if (!sections.ok) return sections;
 
     // An id may be supplied by the approve path, so the Decision's minted id is
     // the filename the operator finally sees. It must be one path segment: the
@@ -589,6 +745,8 @@ export async function projectCreate(
       targetDate: targetDate.value,
       progress: progress.value,
       nextAction: nextAction.value,
+      pinned: pinned.value,
+      sections: sections.value,
       updates: [],
       createdAt: now,
       updatedAt: now,
@@ -737,6 +895,18 @@ export async function projectUpdate(
         next.nextAction = nextAction.value;
         changed = true;
       }
+      if (raw.pinned !== undefined) {
+        const pinned = parsePinnedField(raw.pinned);
+        if (!pinned.ok) return pinned;
+        next.pinned = pinned.value;
+        changed = true;
+      }
+      if (raw.sections !== undefined) {
+        const sections = parseProjectSections(raw.sections);
+        if (!sections.ok) return sections;
+        next.sections = sections.value;
+        changed = true;
+      }
       return null;
     };
     const fieldError = await applyFields();
@@ -860,11 +1030,11 @@ export const PROJECT_TOOL_DEFS: MapToolDef[] = [
   {
     name: "get_project",
     description:
-      "Read one Project in full by id: every attribute, its context document (bodyMarkdown) " +
-      "and its progress timeline (updates), plus the work collated around it — tasks linked " +
-      "by links.projectId, the signals reached through those tasks, the Decisions filed " +
-      "against this project, and its recent project log lines. A project is not a document: " +
-      "call this, not get_document.",
+      "Read one Project in full by id: every attribute (including pinned and user-added sections), " +
+      "its context document (bodyMarkdown) and its progress timeline (updates), plus the work " +
+      "collated around it — tasks linked by links.projectId, signals tagged to this project or " +
+      "reached through those tasks, the Decisions filed against this project, and its recent " +
+      "project log lines. A project is not a document: call this, not get_document.",
     parameters: {
       type: "object",
       properties: {
@@ -912,6 +1082,7 @@ export const PROJECT_TOOL_DEFS: MapToolDef[] = [
         progress: { type: "number", description: "Whole percent, 0-100." },
         nextAction: { type: ["string", "null"] },
         stateNote: { type: "string", description: "Where it stands right now." },
+        pinned: { type: "boolean", description: "Pin this project as a favorite in the rail." },
       },
       required: ["title"],
     },
@@ -957,6 +1128,7 @@ export const PROJECT_TOOL_DEFS: MapToolDef[] = [
         progress: { type: "number", description: "Whole percent, 0-100." },
         nextAction: { type: ["string", "null"] },
         stateNote: { type: "string" },
+        pinned: { type: "boolean", description: "Pin or unpin this project in the rail." },
         addUpdate: {
           type: "object",
           properties: {
@@ -1014,6 +1186,7 @@ function toListEntry(project: Project): ProjectListEntry {
     targetDate: project.targetDate,
     progress: project.progress,
     nextAction: project.nextAction,
+    pinned: project.pinned ?? false,
     updatedAt: project.updatedAt,
   };
 }
@@ -1127,8 +1300,10 @@ async function executeGetProject(
       linkedSignalIds.add(task.links.signalId);
     }
   }
-  const linkedSignals: SignalRecord[] = signals.value.records.filter((signal) =>
-    linkedSignalIds.has(signal.id),
+  const linkedSignals: SignalRecord[] = signals.value.records.filter(
+    (signal) =>
+      !signal.deletedAt &&
+      (signal.projectId === id || linkedSignalIds.has(signal.id)),
   );
   const decisions = snapshot.value.decisions
     .filter((decision) => decisionNamesProject(decision, id))
@@ -1317,6 +1492,16 @@ function createProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     if (!nextAction.ok) return null;
     command.nextAction = nextAction.value;
   }
+  if (raw.pinned !== undefined) {
+    const pinned = parsePinnedField(raw.pinned);
+    if (!pinned.ok) return null;
+    command.pinned = pinned.value;
+  }
+  if (raw.sections !== undefined) {
+    const sections = parseProjectSections(raw.sections);
+    if (!sections.ok) return null;
+    command.sections = sections.value;
+  }
   return command;
 }
 
@@ -1404,6 +1589,16 @@ function updateProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     const nextAction = parseOptionalLine(raw.nextAction, "nextAction");
     if (!nextAction.ok) return null;
     patch.nextAction = nextAction.value;
+  }
+  if (raw.pinned !== undefined) {
+    const pinned = parsePinnedField(raw.pinned);
+    if (!pinned.ok) return null;
+    patch.pinned = pinned.value;
+  }
+  if (raw.sections !== undefined) {
+    const sections = parseProjectSections(raw.sections);
+    if (!sections.ok) return null;
+    patch.sections = sections.value;
   }
   if (raw.addUpdate !== undefined) {
     if (!raw.addUpdate || typeof raw.addUpdate !== "object" || Array.isArray(raw.addUpdate)) {

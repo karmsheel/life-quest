@@ -12,7 +12,7 @@ LifeQuest is not a clone of any of these. Each one contributes a behavior. The l
 
 | Source | Take | Leave |
 |---|---|---|
-| **Obsidian** | The vault is a folder of files the operator owns. Markdown, wiki links, and a way to jump to a record by name. | A plugin marketplace, the graph as the home, and a freeform layout with no prescribed files. |
+| **Obsidian** | The vault is a folder of files the operator owns. Markdown, wiki links, and a way to jump to a record by name. | Unsandboxed JS plugins with filesystem access, the graph as the home, and a freeform layout with no prescribed files. |
 | **Notion** | Pages and databases live beside the prose. A page is blocks. The operator's own tables are part of the same space. | A hosted workspace, multiplayer, and Notion's chrome. |
 | **DeepSeek** | The chat is quiet. Reasoning is a disclosure. The answer is what the page shows. | A chatbot as the product, and a second column of chain-of-thought. |
 | **Harness** | The agent runtime stays a harness. Pi and Hermes keep the loop, the tools, and the login. LifeQuest is the host: the vault, the doors, and the studio. | A coding-agent IDE, and any agent that writes the vault without the Decision rules. |
