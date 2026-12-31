@@ -110,9 +110,15 @@ export type UpdaterTrustE2eOverride = {
   strictAssetPath: boolean;
 };
 
+export type ExtensionRegistryE2eOverride = {
+  officialUrl?: string;
+  allowHttp?: boolean;
+};
+
 let updaterFeedUrlOverride: string | null = null;
 let updaterLauncherOverride: UpdaterLauncherE2eOverride | null = null;
 let updaterTrustOverride: UpdaterTrustE2eOverride | null = null;
+let extensionRegistryOverride: ExtensionRegistryE2eOverride | null = null;
 
 export function setUpdaterFeedUrlOverride(url: string | null): void {
   if (!E2E_SEAM_COMPILED_IN) return;
@@ -156,6 +162,17 @@ export function getUpdaterTrustOverride(): UpdaterTrustE2eOverride | null {
   return E2E_SEAM_COMPILED_IN ? updaterTrustOverride : null;
 }
 
+export function setExtensionRegistryE2eOverride(
+  override: ExtensionRegistryE2eOverride | null,
+): void {
+  if (!E2E_SEAM_COMPILED_IN) return;
+  extensionRegistryOverride = override;
+}
+
+export function getExtensionRegistryE2eOverride(): ExtensionRegistryE2eOverride | null {
+  return E2E_SEAM_COMPILED_IN ? extensionRegistryOverride : null;
+}
+
 /** Clear every registered E2E override (between test phases). */
 export function resetAllE2eOverrides(): void {
   if (!E2E_SEAM_COMPILED_IN) return;
@@ -165,4 +182,5 @@ export function resetAllE2eOverrides(): void {
   updaterFeedUrlOverride = null;
   updaterLauncherOverride = null;
   updaterTrustOverride = null;
+  extensionRegistryOverride = null;
 }

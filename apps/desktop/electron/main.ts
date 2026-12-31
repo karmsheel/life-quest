@@ -28,6 +28,7 @@ import {
   setAdapterBaseUrls,
   setAdapterEgressAllowPrivateNetwork,
 } from "./adapter-endpoints.ts";
+import { setExtensionRegistryE2eOverride } from "./e2e-overrides.ts";
 import {
   channelChangeTopics,
   channelInvalidatesDecisionList,
@@ -196,13 +197,9 @@ const E2E: {
    * the shipped bundle has neither the branch nor the string.
    */
   themeImportSources?: string[];
-  /**
-   * Where `theme:pickBackground` takes its next picture from, for the background
-   * rig. Same shape and same reason as the import queue above: the product's
-   * native dialog cannot be driven by a rig, so a queued absolute path stands in
-   * for it. Present only inside the seam gate.
-   */
   themeBackgroundSources?: string[];
+  extensionRegistry?: { officialUrl?: string; allowHttp?: boolean };
+  extensionLocalSources?: string[];
 } = { showWindow: true };
 /**
  * Whether the rig seam is live in this process.
@@ -248,6 +245,8 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         };
         themeImportSources?: unknown;
         themeBackgroundSources?: unknown;
+        extensionRegistry?: { officialUrl?: unknown; allowHttp?: unknown };
+        extensionLocalSources?: unknown;
         adapters?: { googleSheet?: unknown; notion?: unknown; googleCalendar?: unknown };
       };
       if (typeof parsed.userData === "string" && parsed.userData.trim()) {
@@ -352,6 +351,25 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
             typeof source === "string" && path.isAbsolute(source),
         );
         if (absolute.length > 0) E2E.themeBackgroundSources = absolute;
+      }
+      if (parsed.extensionRegistry && typeof parsed.extensionRegistry === "object") {
+        const rawExt = parsed.extensionRegistry;
+        const officialUrl =
+          typeof rawExt.officialUrl === "string" && rawExt.officialUrl.trim()
+            ? rawExt.officialUrl.trim()
+            : undefined;
+        const allowHttp = rawExt.allowHttp === true;
+        if (officialUrl || allowHttp) {
+          E2E.extensionRegistry = { ...(officialUrl ? { officialUrl } : {}), allowHttp };
+          setExtensionRegistryE2eOverride(E2E.extensionRegistry);
+        }
+      }
+      if (Array.isArray(parsed.extensionLocalSources)) {
+        const absolute = parsed.extensionLocalSources.filter(
+          (source): source is string =>
+            typeof source === "string" && path.isAbsolute(source),
+        );
+        if (absolute.length > 0) E2E.extensionLocalSources = absolute;
       }
       // The adapters' hosting twin. Only strings are read; `setAdapterBaseUrls`
       // refuses anything that is not an http(s) base, so a malformed value
@@ -956,7 +974,25 @@ function registerIpcHandlers() {
     // and a card drawn before the timer's first tick would show the old number
     // without saying so. A read on open is cheap and makes the first draw
     // correct; it is a refresh of a stored setting, not a Decision.
-    if (res.ok) void refreshFxNow();
+    if (res.ok) {
+      void refreshFxNow();
+      // Vault-installed themes become visible as soon as the vault opens.
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send("theme:changed");
+      }
+      // Background update check for opted-in extensions only (autoUpdate defaults to false).
+      void vault.extensionsCheckUpdates().then((check) => {
+        if (!check.ok || check.value.updated.length === 0) return;
+        noteDataChanged(["extensions", "pins", "log"]);
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win.isDestroyed()) continue;
+          win.webContents.send("extensions:updated", check.value.updated);
+          if (check.value.updated.some((n) => n.kind === "theme")) {
+            win.webContents.send("theme:changed");
+          }
+        }
+      });
+    }
     return res;
   });
   ipcMain.handle("vault:getSnapshot", () => vault.vaultGetSnapshot());
@@ -2250,6 +2286,22 @@ function registerIpcHandlers() {
           });
         }
       }
+      // Merge enabled vault-installed theme extensions (live inside the vault,
+      // never copied into userData/themes).
+      const installedRes = await vault.extensionsList();
+      if (installedRes.ok) {
+        const seen = new Set(files.map((f) => f.file));
+        for (const ext of installedRes.value) {
+          if (ext.kind !== "theme" || !ext.enabled) continue;
+          const file = `ext-${ext.id}.json`;
+          if (!THEME_FILE.test(file) || seen.has(file)) continue;
+          const payloadRes = await vault.extensionsGetPayload("theme", ext.id);
+          if (!payloadRes.ok) continue;
+          const mtime = Date.parse(ext.updatedAt) || Date.now();
+          files.push({ file, raw: payloadRes.value.payload, mtime });
+          seen.add(file);
+        }
+      }
       return { ok: true as const, value: files };
     } catch (error) {
       return {
@@ -2388,6 +2440,11 @@ function registerIpcHandlers() {
     const safe = safeThemeFile(file);
     if (!safe) {
       return { ok: false as const, error: "theme file must be a lowercase .json name" };
+    }
+    if (safe.startsWith("ext-")) {
+      const extId = safe.slice(4, -".json".length);
+      const payloadRes = await vault.extensionsGetPayload("theme", extId);
+      if (payloadRes.ok) return { ok: true as const, value: payloadRes.value.payload };
     }
     try {
       const full = path.join(app.getPath("userData"), "themes", safe);
@@ -2601,6 +2658,98 @@ function registerIpcHandlers() {
       return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
     }
   });
+
+  // ── Vault-installed Extensions (Catalog: Cards & Themes) ──────────────────
+  const notifyThemesChanged = () => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send("theme:changed");
+    }
+  };
+  const notifyExtensionsUpdated = (notices: unknown[]) => {
+    if (notices.length === 0) return;
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send("extensions:updated", notices);
+    }
+  };
+
+  ipcMain.handle("extensions:list", () => vault.extensionsList());
+  ipcMain.handle("extensions:catalog", () => vault.extensionsCatalog());
+  ipcMain.handle(
+    "extensions:install",
+    async (_event, input: { registryId?: string; kind: "card" | "theme"; id: string }) => {
+      const res = await vault.extensionsInstall(input);
+      if (res.ok) {
+        if (input.kind === "theme") notifyThemesChanged();
+        if (res.value.notice) notifyExtensionsUpdated([res.value.notice]);
+      }
+      return res;
+    },
+  );
+  ipcMain.handle("extensions:installLocal", async (event) => {
+    let folderPath: string | null = null;
+    if (E2E_ACTIVE && E2E.extensionLocalSources && E2E.extensionLocalSources.length > 0) {
+      folderPath = E2E.extensionLocalSources.shift() ?? null;
+    } else {
+      const win = windowFromEvent(event);
+      const options: Electron.OpenDialogOptions = {
+        title: "Choose an extension folder",
+        properties: ["openDirectory"],
+      };
+      const result = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options);
+      if (result.canceled || result.filePaths.length === 0) {
+        return { ok: true as const, value: null };
+      }
+      folderPath = result.filePaths[0] ?? null;
+    }
+    if (!folderPath) return { ok: true as const, value: null };
+    const res = await vault.extensionsInstallLocal(folderPath);
+    if (res.ok && res.value.kind === "theme") notifyThemesChanged();
+    return res;
+  });
+  ipcMain.handle(
+    "extensions:setSettings",
+    async (
+      _event,
+      kind: "card" | "theme",
+      id: string,
+      patch: { enabled?: boolean; autoUpdate?: boolean },
+    ) => {
+      const res = await vault.extensionsSetSettings(kind, id, patch);
+      if (res.ok && kind === "theme") notifyThemesChanged();
+      return res;
+    },
+  );
+  ipcMain.handle("extensions:history", (_event, kind: "card" | "theme", id: string) =>
+    vault.extensionsHistory(kind, id),
+  );
+  ipcMain.handle(
+    "extensions:rollback",
+    async (_event, kind: "card" | "theme", id: string, historyId: string | null) => {
+      const res = await vault.extensionsRollback(kind, id, historyId);
+      if (res.ok && kind === "theme") notifyThemesChanged();
+      return res;
+    },
+  );
+  ipcMain.handle("extensions:remove", async (_event, kind: "card" | "theme", id: string) => {
+    const res = await vault.extensionsRemove(kind, id);
+    if (res.ok && kind === "theme") notifyThemesChanged();
+    return res;
+  });
+  ipcMain.handle("extensions:checkUpdates", async () => {
+    const res = await vault.extensionsCheckUpdates();
+    if (res.ok && res.value.updated.length > 0) {
+      notifyExtensionsUpdated(res.value.updated);
+      if (res.value.updated.some((n) => n.kind === "theme")) {
+        notifyThemesChanged();
+      }
+    }
+    return res;
+  });
+  ipcMain.handle("extensions:cardData", (_event, id: string, domainSlug: string | null) =>
+    vault.extensionsCardData(id, domainSlug),
+  );
 
   ipcMain.handle("theme:export", async (_event, theme: unknown) => {
     const parsed = parseThemeFile(theme);

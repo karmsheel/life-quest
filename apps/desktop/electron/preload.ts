@@ -1188,6 +1188,42 @@ const lifequest = {
     };
   },
 
+  extensionsList: () =>
+    ipcRenderer.invoke("extensions:list") as Promise<Result<unknown>>,
+  extensionsCatalog: () =>
+    ipcRenderer.invoke("extensions:catalog") as Promise<Result<unknown>>,
+  extensionsInstall: (input: { registryId?: string; kind: "card" | "theme"; id: string }) =>
+    ipcRenderer.invoke("extensions:install", input) as Promise<Result<unknown>>,
+  extensionsInstallLocal: () =>
+    ipcRenderer.invoke("extensions:installLocal") as Promise<Result<unknown>>,
+  extensionsSetSettings: (
+    kind: "card" | "theme",
+    id: string,
+    patch: { enabled?: boolean; autoUpdate?: boolean },
+  ) =>
+    ipcRenderer.invoke("extensions:setSettings", kind, id, patch) as Promise<Result<unknown>>,
+  extensionsHistory: (kind: "card" | "theme", id: string) =>
+    ipcRenderer.invoke("extensions:history", kind, id) as Promise<Result<unknown>>,
+  extensionsRollback: (kind: "card" | "theme", id: string, historyId?: string | null) =>
+    ipcRenderer.invoke("extensions:rollback", kind, id, historyId ?? null) as Promise<
+      Result<unknown>
+    >,
+  extensionsRemove: (kind: "card" | "theme", id: string) =>
+    ipcRenderer.invoke("extensions:remove", kind, id) as Promise<Result<unknown>>,
+  extensionsCheckUpdates: () =>
+    ipcRenderer.invoke("extensions:checkUpdates") as Promise<Result<unknown>>,
+  extensionsCardData: (id: string, domainSlug: string | null) =>
+    ipcRenderer.invoke("extensions:cardData", id, domainSlug) as Promise<Result<unknown>>,
+  onExtensionsUpdated: (cb: (notices: unknown[]) => void) => {
+    const listener = (_event: unknown, notices: unknown[]) => {
+      cb(notices);
+    };
+    ipcRenderer.on("extensions:updated", listener);
+    return () => {
+      ipcRenderer.removeListener("extensions:updated", listener);
+    };
+  },
+
   windowChrome: {
     get: () =>
       ipcRenderer.invoke("window:getChrome") as Promise<{

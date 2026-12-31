@@ -337,11 +337,29 @@ export function invalidateVaultCache(root: string, table?: VaultCacheTable): voi
 }
 
 /**
+ * True when a vault already has a derived cache file on disk. Invalidation must
+ * never create the cache: a vault whose palette was never opened should pay
+ * nothing for a write, and an empty `.lifequest/cache/index.sqlite` would be a
+ * new file in a vault that did not have one.
+ */
+function cacheFileExists(root: string): boolean {
+  try {
+    return fsSync.existsSync(cachePaths(root).dbPath);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Force the palette's search tables to rebuild on the next
  * `searchVaultCached`: clears the indexed rows and the reconciliation stamp.
  */
 export async function invalidateVaultCacheSearch(root: string): Promise<void> {
   try {
+    if (!cacheHandles.has(rootKey(root)) && !cacheFileExists(root)) {
+      invalidateVaultCache(root, "search");
+      return;
+    }
     const db = await openVaultCache(root);
     if (db) {
       db.exec("BEGIN; DELETE FROM search_entries; DELETE FROM search_fts; COMMIT;");

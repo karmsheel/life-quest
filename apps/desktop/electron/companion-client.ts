@@ -146,7 +146,7 @@ export type FocusedCardContext = {
   /** What the board calls the card, off its own heading. */
   label: string;
   pinId: string;
-  kind: "system" | "view" | "page";
+  kind: "system" | "view" | "page" | "extension-card";
   /** The board it sits on: null is the Overview board. */
   boardSlug: string | null;
   /** A view or page card's own domain, which is not always the board's. */
@@ -157,6 +157,8 @@ export type FocusedCardContext = {
   pageId?: string;
   /** A built-in card: which one, e.g. "goal-progress". */
   system?: string;
+  /** A sandboxed extension card: its manifest id. */
+  extensionId?: string;
 };
 
 /**
@@ -1358,22 +1360,36 @@ function onboardingInstructions(onboarding: {
   return lines.join("\n");
 }
 
+/** How much of a task field (id, area slug, title) may reach the prompt. */
+const TASK_PROMPT_VALUE_MAX = 200;
+
 function taskLinkInstructions(input: CompanionInstructionsInput): string {
   const chatId = input.chatSessionId?.trim();
   if (!input.vaultOpen || !chatId) return "";
   // Review interviews and automation runs are structured workflows, not ad-hoc
   // task sessions — keep them off the Task Manager proposal path.
   if (input.reviewContext?.trim() || input.automationContext?.trim()) return "";
-  const linked = input.linkedTasks ?? [];
+  const linked = (input.linkedTasks ?? []).slice(0, 25);
   const open = input.openTasks ?? [];
-  const safeTitle = (title: string) =>
-    JSON.stringify(defuseFenceMarkers(title.replace(/\s+/g, " ").trim()));
+  // Every field on a task line is data: `id` and `domainSlug` arrive from
+  // `map.json` (which a synced vault can edit) and `title` is agent-writable.
+  // Collapse each to one line, cap it, and JSON-quote it so none of them can
+  // start an instruction line — the same shape `cardNameValue` uses.
+  const safeTaskValue = (value: string) => {
+    const oneLine = value.replace(/\s+/g, " ").trim();
+    const bounded =
+      oneLine.length > TASK_PROMPT_VALUE_MAX
+        ? `${oneLine.slice(0, TASK_PROMPT_VALUE_MAX - 1)}…`
+        : oneLine;
+    return JSON.stringify(defuseFenceMarkers(bounded));
+  };
+  const safeTitle = (title: string) => safeTaskValue(title);
   const lines = [
     "## Task Manager link for this chat",
     `Current chat id: ${chatId}`,
     linked.length > 0
       ? `Tasks already linked to this chat:\n${linked
-          .map((t) => `- id=${t.id} [${t.column}] ${safeTitle(t.title)}`)
+          .map((t) => `- id=${safeTaskValue(t.id)} [${t.column}] ${safeTitle(t.title)}`)
           .join("\n")}`
       : "Tasks already linked to this chat: none.",
   ];
@@ -1383,7 +1399,7 @@ function taskLinkInstructions(input: CompanionInstructionsInput): string {
         .slice(0, 25)
         .map(
           (t) =>
-            `- id=${t.id} [${t.column}${t.domainSlug ? `, area=${t.domainSlug}` : ""}] ${safeTitle(t.title)}`,
+            `- id=${safeTaskValue(t.id)} [${t.column}${t.domainSlug ? `, area=${safeTaskValue(t.domainSlug)}` : ""}] ${safeTitle(t.title)}`,
         )
         .join("\n")}`,
     );

@@ -3,6 +3,8 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
 import { VIEW_ID_PATTERN } from "./views.ts";
+import { extensionCardExists } from "./extensions.ts";
+import { isExtensionId } from "./extension-types.ts";
 import {
   SYSTEM_PIN_KINDS,
   type Actor,
@@ -301,6 +303,10 @@ export async function listPinBoard(
         if (slug !== null && pin.domainSlug !== slug) continue;
         if (!(await viewExists(root, pin.domainSlug, pin.viewId))) continue;
         validPins.push(pin);
+      } else if (pin.kind === "extension-card") {
+        if (!isExtensionId(pin.extensionId)) continue;
+        if (!(await extensionCardExists(root, pin.extensionId))) continue;
+        validPins.push(pin);
       } else {
         // Page pin: domain must be live and page must exist
         if (!liveSlugs.has(pin.domainSlug)) continue;
@@ -409,6 +415,13 @@ async function setPinsUnlocked(
         // create.
         if (domainSlug !== null && pin.domainSlug !== domainSlug) {
           return { ok: false, error: `View pin belongs to different domain: ${pin.domainSlug}` };
+        }
+      } else if (pin.kind === "extension-card") {
+        if (!isExtensionId(pin.extensionId)) {
+          return { ok: false, error: `Invalid extension card id: ${String(pin.extensionId)}` };
+        }
+        if (!(await extensionCardExists(root, pin.extensionId))) {
+          return { ok: false, error: `Extension card not installed: ${pin.extensionId}` };
         }
       } else {
         return { ok: false, error: `Invalid pin kind: ${String((pin as { kind?: unknown }).kind)}` };

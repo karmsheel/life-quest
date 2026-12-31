@@ -8,10 +8,16 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { Pin as PinIcon } from "lucide-react";
-import type { LifeEvent, PageListEntry, Pin } from "@lifequest/vault-core";
+import type {
+  InstalledExtension,
+  LifeEvent,
+  PageListEntry,
+  Pin,
+} from "@lifequest/vault-core";
 import {
   isAreaLive,
   liveAreas,
+  OFFICIAL_REGISTRY_ID,
   SYSTEM_PIN_KINDS,
   type SystemPinKind,
 } from "@lifequest/vault-core/pure";
@@ -46,6 +52,7 @@ import { useTileSpans } from "@/components/home/useTileSpans";
 import { useCardResize, type CardSizePatch } from "@/components/home/useCardResize";
 import { ViewCard } from "@/components/ui/ViewCard";
 import { HtmlArtifactFrame } from "@/components/pages/HtmlArtifactFrame";
+import { ExtensionCardHost } from "@/components/home/ExtensionCardHost";
 import type { SavedView } from "@lifequest/vault-core";
 
 /**
@@ -87,6 +94,7 @@ export default function HomePage() {
     "db",
     "settings",
     "onboarding",
+    "extensions",
   ]);
   const {
     contextCards,
@@ -158,6 +166,7 @@ export default function HomePage() {
   const [editingPinId, setEditingPinId] = useState<string | null>(null);
   const [pages, setPages] = useState<PageListEntry[]>([]);
   const [views, setViews] = useState<BoardView[]>([]);
+  const [installedExtensions, setInstalledExtensions] = useState<InstalledExtension[]>([]);
   /**
    * A board write in flight — a pin write, an arrange, or a delete.
    *
@@ -209,6 +218,12 @@ export default function HomePage() {
   const cardLabelOf = (pin: Pin): string => {
     if (pin.kind === "view") return viewTitleOf(pin);
     if (pin.kind === "page") return pageTitleOf(pin);
+    if (pin.kind === "extension-card") {
+      return (
+        installedExtensions.find((ext) => ext.kind === "card" && ext.id === pin.extensionId)
+          ?.manifest.name ?? pin.extensionId
+      );
+    }
     switch (pin.system) {
       case "goal-progress":
         return "Goals";
@@ -368,7 +383,7 @@ export default function HomePage() {
   const load = useCallback(async () => {
     const boardSlug = lens.kind === "domain" ? lens.slug : null;
     try {
-      const [logResult, pinsRes, pagesRes, viewsRes, kitRes] = await Promise.all([
+      const [logResult, pinsRes, pagesRes, viewsRes, kitRes, extRes] = await Promise.all([
         hasBridgeMethod("logTail") ? api().logTail!(25) : api().logList(),
         api().pinsList(boardSlug),
         api().pageList(boardSlug),
@@ -400,6 +415,9 @@ export default function HomePage() {
         // The installed-kit read rides the same burst: it was awaited on its own
         // after the five above had already resolved.
         api().kitList("financial"),
+        hasBridgeMethod("extensionsList")
+          ? api().extensionsList()
+          : Promise.resolve({ ok: true as const, value: [] as InstalledExtension[] }),
       ]);
       const allEvents = logResult.ok ? logResult.value : [];
 
@@ -409,6 +427,7 @@ export default function HomePage() {
       setPages(pagesRes.ok ? (pagesRes.value as PageListEntry[]) : []);
       setViews(viewsRes);
       setInstalledKits(kitRes.ok ? (kitRes.value as string[]) : []);
+      setInstalledExtensions(extRes.ok ? extRes.value : []);
     } catch {
       setEvents([]);
       setPins([]);
@@ -416,6 +435,7 @@ export default function HomePage() {
       setPages([]);
       setViews([]);
       setInstalledKits([]);
+      setInstalledExtensions([]);
     }
   }, [lens]);
 
@@ -541,6 +561,30 @@ export default function HomePage() {
     return views.filter((v) => !onBoard.has(`${v.domainSlug}:${v.id}`));
   }
 
+  function availableExtensionCards(): InstalledExtension[] {
+    const onBoard = new Set(
+      pins
+        .filter((p) => p.kind === "extension-card")
+        .map((p) => (p.kind === "extension-card" ? p.extensionId : "")),
+    );
+    return installedExtensions.filter(
+      (ext) =>
+        ext.kind === "card" &&
+        ext.enabled &&
+        !ext.manifest.overrides &&
+        !onBoard.has(ext.id),
+    );
+  }
+
+  async function onAddExtensionCardPin(ext: InstalledExtension) {
+    const newPin: Pin = {
+      id: `ext:${ext.id}`,
+      kind: "extension-card",
+      extensionId: ext.id,
+    };
+    await persistPins([...pins, newPin]);
+  }
+
   async function onAddViewPin(view: BoardView) {
     const newPin: Pin = {
       id: `view:${view.domainSlug}:${view.id}`,
@@ -640,7 +684,7 @@ export default function HomePage() {
   }
 
   async function runDelete(pin: Pin) {
-    if (pin.kind === "system" || boardBusy) return;
+    if (pin.kind === "system" || pin.kind === "extension-card" || boardBusy) return;
     setBoardBusy(true);
     try {
       const res =
@@ -800,37 +844,60 @@ export default function HomePage() {
   }
 
   const renderPin = (pin: Pin) => {
+    if (pin.kind === "extension-card") {
+      return (
+        <ExtensionCardHost
+          key={pin.id}
+          extensionId={pin.extensionId}
+          domainSlug={boardSlug}
+        />
+      );
+    }
     if (pin.kind === "system") {
-      switch (pin.system) {
-        case "goal-progress":
-          return <GoalProgressCard key={pin.id} />;
-        case "deadline":
-          return <DeadlineBanner key={pin.id} />;
-        case "today-week":
-          return <TodayWeekCard key={pin.id} />;
-        case "today-practices":
-          // The card's tables are resolved from the board's own area, and the
-          // page lock reaches it exactly as it reaches `ViewCard`: a locked
-          // board draws the list with no tick, because a tick is a write.
-          return (
-            <TodayPracticesCard
-              key={pin.id}
-              areaSlug={boardSlug}
-              editable={!locked}
-            />
-          );
-        case "recent-log":
-          return <RecentLogCard key={pin.id} events={events} />;
-        case "library-store":
-          // The card reads the asset index itself and re-reads on the board's
-          // own liveness, so it needs neither the page's data nor the page lock:
-          // it draws no control that writes.
-          return <LibraryStoreCard key={pin.id} />;
-        case "companion-brief":
-          return <CompanionBriefCard key={pin.id} />;
-        default:
-          return null;
+      const builtIn = (() => {
+        switch (pin.system) {
+          case "goal-progress":
+            return <GoalProgressCard key={pin.id} />;
+          case "deadline":
+            return <DeadlineBanner key={pin.id} />;
+          case "today-week":
+            return <TodayWeekCard key={pin.id} />;
+          case "today-practices":
+            return (
+              <TodayPracticesCard
+                key={pin.id}
+                areaSlug={boardSlug}
+                editable={!locked}
+              />
+            );
+          case "recent-log":
+            return <RecentLogCard key={pin.id} events={events} />;
+          case "library-store":
+            return <LibraryStoreCard key={pin.id} />;
+          case "companion-brief":
+            return <CompanionBriefCard key={pin.id} />;
+          default:
+            return null;
+        }
+      })();
+      const officialOverride = installedExtensions.find(
+        (ext) =>
+          ext.kind === "card" &&
+          ext.enabled &&
+          ext.sourceRegistryId === OFFICIAL_REGISTRY_ID &&
+          ext.manifest.overrides === pin.system,
+      );
+      if (officialOverride) {
+        return (
+          <ExtensionCardHost
+            key={`${pin.id}:override:${officialOverride.id}:${officialOverride.manifest.version}`}
+            extensionId={officialOverride.id}
+            domainSlug={boardSlug}
+            fallback={builtIn}
+          />
+        );
       }
+      return builtIn;
     }
     // A view pin renders ViewCard, the design's single drawing path. A locked
     // board hands the card `editable: false`: the board's page lock governs the
@@ -880,6 +947,7 @@ export default function HomePage() {
   const availableKinds = availableSystemKinds();
   const addablePages = availablePagePins();
   const addableViews = availableViewPins();
+  const addableExtensionCards = availableExtensionCards();
 
   /**
    * Whether the chat is holding this card.
@@ -903,7 +971,10 @@ export default function HomePage() {
    */
   const canAdd =
     !locked &&
-    (availableKinds.length > 0 || addablePages.length > 0 || addableViews.length > 0);
+    (availableKinds.length > 0 ||
+      addablePages.length > 0 ||
+      addableViews.length > 0 ||
+      addableExtensionCards.length > 0);
 
   return (
     <div className="home-dashboard" onClick={onDashboardClick}>
@@ -1016,6 +1087,18 @@ export default function HomePage() {
               title="Pin this saved view to the dashboard"
             >
               {view.title}
+            </button>
+          ))}
+          {addableExtensionCards.map((ext) => (
+            <button
+              key={`ext:${ext.id}`}
+              className="home-pin-add__btn"
+              data-testid={`add-extension-card-${ext.id}`}
+              onClick={() => void onAddExtensionCardPin(ext)}
+              disabled={boardBusy}
+              title={`Pin ${ext.manifest.name} card to this dashboard`}
+            >
+              {ext.manifest.name}
             </button>
           ))}
           </div>
@@ -1132,7 +1215,7 @@ export default function HomePage() {
                   onDelete={
                     // A built-in card is app furniture, not a record: there is
                     // nothing behind it to delete, so the menu does not offer it.
-                    pin.kind === "system"
+                    pin.kind === "system" || pin.kind === "extension-card"
                       ? undefined
                       : (control) => onDeleteRequest(pin, control)
                   }

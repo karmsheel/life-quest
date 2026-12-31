@@ -13,8 +13,11 @@
     "test": "npm run test -w @lifequest/desktop",
     "build": "npm run build -w @lifequest/desktop",
     "package": "npm run package -w @lifequest/desktop",
+    "package:mac": "npm run package:mac -w @lifequest/desktop",
     "release": "npm run release -w @lifequest/desktop",
+    "release:mac": "npm run release:mac -w @lifequest/desktop",
     "typecheck": "npm run typecheck -w @lifequest/desktop",
+    "registry:build": "node scripts/build-registry.mjs",
     "docs:check": "node scripts/docs-check.mjs",
     "docs:build": "node scripts/build-docs.mjs && mkdocs build --strict",
     "docs:serve": "node scripts/build-docs.mjs && mkdocs serve"

@@ -53,6 +53,10 @@ electronFuses:
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
+  # Flipping fuses on macOS invalidates Electron's built-in ad-hoc signature.
+  # Apple Silicon refuses to launch an arm64 binary with an invalid signature,
+  # so re-sign ad-hoc on darwin after flipping fuses (no-op on Windows/Linux).
+  resetAdHocDarwinSignature: true
 win:
   # `npm run package` passes `--dir` and so builds only the first target, fast.
   # `npm run release` builds all three: the folder, the installer and the zip.
@@ -68,6 +72,26 @@ win:
     - target: zip
       arch:
         - x64
+mac:
+  # `npm run package:mac` passes `--dir`; `npm run release:mac` builds DMG + ZIP
+  # for Apple Silicon (arm64) and Intel (x64), plus `latest-mac.yml`.
+  # Must run on macOS (`macos-latest` in CI or a local Mac) so `hdiutil` can
+  # create the `.dmg` and `codesign` can reset the ad-hoc signature after fuses.
+  icon: build/icon.png
+  category: public.app-category.productivity
+  darkModeSupport: true
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+dmg:
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
 nsis:
   # An assisted installer for the *first* install, because the operator is
   # choosing where a studio that owns files on disk gets installed. Updates are
@@ -86,11 +110,12 @@ nsis:
   # theirs.
   deleteAppDataOnUninstall: false
   artifactName: ${productName}-${version}-setup.${ext}
-# The release feed. `electron-builder` writes `latest.yml` beside the installer
-# (version, sha512, size and the blockmap), and `electron-updater` reads it from
-# the newest release's own download page — the same URL Cloudroom's feed uses.
-# The file is uploaded with the release; nothing is published by the build
-# itself, because `npm run release` passes `--publish never`.
+# The release feed. `electron-builder` writes `latest.yml` (Windows) and
+# `latest-mac.yml` (macOS) beside the installers (version, sha512, size and the
+# blockmap), and `electron-updater` reads them from the newest release's own
+# download page — the same URL Cloudroom's feed uses. The files are uploaded
+# with the release; nothing is published by the build itself, because
+# `npm run release` / `npm run release:mac` pass `--publish never`.
 publish:
   - provider: generic
     url: https://github.com/karmsheel/life-quest/releases/latest/download/

@@ -294,6 +294,53 @@ export function vaultPaths(root: string) {
     get connectedAgentsJson(): string {
       return build(".lifequest", "connected-agents.json");
     },
+    get extensionsDir(): string {
+      return build(".lifequest", "extensions");
+    },
+    get extensionsStateJson(): string {
+      return build(".lifequest", "extensions", "state.json");
+    },
+    get extensionsRegistriesJson(): string {
+      return build(".lifequest", "extensions", "registries.json");
+    },
+    extensionDir: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extensions",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+      ),
+    extensionManifestJson: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extensions",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+        "manifest.json",
+      ),
+    extensionEntryFile: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extensions",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+        kind === "card" ? "card.html" : "theme.json",
+      ),
+    extensionHistoryDir: (kind: "card" | "theme", id: string) =>
+      build(
+        ".lifequest",
+        "extension-history",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+      ),
+    extensionHistoryFile: (kind: "card" | "theme", id: string, historyId: string) =>
+      build(
+        ".lifequest",
+        "extension-history",
+        kind === "card" ? "cards" : "themes",
+        assertSafeSegment(id, "extension id"),
+        assertSafeSegment(historyId, "extension history id") + ".json",
+      ),
     get logJsonl(): string {
       return build(".lifequest", "log.jsonl");
     },
@@ -603,10 +650,11 @@ export type DomainPaths = {
 };
 
 /**
- * Unchecked domain path builder — reserved strictly for area-lifecycle and
- * migration modules (`area-fence.ts`, `domains.ts`, `open-vault.ts`,
- * `onboarding.ts`, `career-kit.ts`, `library-consolidation.ts`) and test
- * fixtures inspecting raw files on disk.
+ * Unchecked domain path builder — reserved strictly for area-lifecycle,
+ * migration and reference-integrity modules (`area-fence.ts`, `domains.ts`,
+ * `open-vault.ts`, `onboarding.ts`, `career-kit.ts`, `library-consolidation.ts`,
+ * `assets.ts` for locked-area citation scans) and test fixtures inspecting raw
+ * files on disk.
  *
  * All other runtime code MUST call `openLiveDomain(root, slug)` instead.
  */

@@ -498,6 +498,36 @@ move between profiles without anyone finding a folder.
   outside every theme.
 - It cannot change the vault. Customizations live in the app profile; the folder is untouched.
 
+## Catalog & extensions
+
+Inside **Customizations**, the **Catalog** section lets you browse, install, update, and roll
+back official themes and read-only dashboard cards without installing a new LifeQuest app
+release. See [LAWS/EXTENSIONS.md](../../LAWS/EXTENSIONS.md) for the security invariants.
+
+- **Vault-first storage** — installed catalog themes and cards live inside the open vault under
+  `.lifequest/extensions/` (with up to five prior versions under
+  `.lifequest/extension-history/`), so copying or encrypting your vault carries your installed
+  extensions and pins with it. Built-in and local profile themes still live in `userData/themes/`.
+- **Zero-leak registry checks** — checking for updates fetches the shared static
+  `registry.json` catalog published with this repository and never sends your list of installed
+  extension ids. Every downloaded package is verified against its declared SHA-256 checksum
+  before writing anything to disk.
+- **Security-first updates** — **Auto-update** defaults to **off** for every installed
+  extension. You can enable auto-update individually per card or theme; when an opted-in item
+  updates automatically, LifeQuest notifies you of the new version and its changelog and keeps
+  the previous version one click away via **Rollback**.
+- **Sandboxed read-only cards** — installed dashboard cards render inside LifeQuest's native
+  pin chrome (`PinChrome`) using an opaque-origin sandboxed iframe (`default-src 'none'`, no
+  network access, no bridge access). Cards receive only the read-only vault data slices declared
+  in their manifest, filtered by the active area lens, and automatically inherit the studio's
+  theme tokens.
+- **Built-in card overrides** — an official catalog card may declare an override for a built-in
+  Home card (such as Goals); disabling or removing it immediately falls back to the compiled
+  built-in card. Non-official registries cannot override built-in cards.
+- **Local folder install** — **Install local folder…** lets you load a card or theme folder
+  (`manifest.json` + `card.html` or `theme.json`) directly into your vault for authoring and
+  testing.
+
 ## Related
 
 - [Settings](./28-settings.md) — Appearance, the theme layers a file may set, and the same

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "registryId": "official",
+  "name": "LifeQuest Official Catalog",
+  "packages": [
+    {
+      "id": "focus-pulse",
+      "kind": "card",
+      "name": "Focus Pulse",
+      "version": "1.0.0",
+      "minAppVersion": "0.5.0",
+      "author": "LifeQuest",
+      "description": "Live snapshot of active goals, upcoming deadlines, and recent vault momentum.",
+      "changelog": "Initial release with active goal count, next deadline callout, and domain pulse bars.",
+      "entry": "card.html",
+      "reads": [
+        "goals",
+        "events",
+        "domains",
+        "log"
+      ],
+      "defaultHeight": 260,
+      "sha256": "5d0cc7375e0a4b25807948d036ff4805df02f2d1617ff690738aedaaec5196d5",
+      "bytes": 2353,
+      "url": "cards/focus-pulse/card.html",
+      "manifestUrl": "cards/focus-pulse/manifest.json"
+    },
+    {
+      "id": "goal-progress",
+      "kind": "card",
+      "name": "Goal Progress (Studio)",
+      "version": "1.0.0",
+      "minAppVersion": "0.5.0",
+      "author": "LifeQuest",
+      "description": "Compact, high-signal replacement for the built-in Goals card with area tags and deadline countdowns.",
+      "changelog": "Initial official override for the built-in Goals card.",
+      "entry": "card.html",
+      "reads": [
+        "goals",
+        "domains"
+      ],
+      "overrides": "goal-progress",
+      "defaultHeight": 240,
+      "sha256": "5ca1179f15326b1105df5407291967f3c69082cf461b76981e77ceea0a4f7771",
+      "bytes": 1415,
+      "url": "cards/goal-progress/card.html",
+      "manifestUrl": "cards/goal-progress/manifest.json"
+    },
+    {
+      "id": "linen-studio",
+      "kind": "theme",
+      "name": "Linen Studio",
+      "version": "1.0.0",
+      "minAppVersion": "0.5.0",
+      "author": "LifeQuest",
+      "description": "Warm archival linen by day and quiet charcoal slate at night, with calm spacing.",
+      "changelog": "Initial release of the Linen Studio theme.",
+      "entry": "theme.json",
+      "sha256": "cef2e597e6413814d8d6254b0b6f44dfbb7b288daf62d39c580f5771eb1f5767",
+      "bytes": 1465,
+      "url": "themes/linen-studio/theme.json",
+      "manifestUrl": "themes/linen-studio/manifest.json"
+    }
+  ]
+}

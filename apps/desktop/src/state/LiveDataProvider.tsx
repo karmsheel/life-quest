@@ -58,6 +58,7 @@ export type LiveDataTopic =
   | "settings"
   | "agents"
   | "onboarding"
+  | "extensions"
   | "assets"
   | "all";
 

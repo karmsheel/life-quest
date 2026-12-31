@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-29 · master `39196b19`
+Last updated: 2026-12-31 · master `d137544d`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -66,6 +66,8 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-31 | Security sweep, command palette cache: the cached palette index rebuilt only on open/refresh or a live-area change, so a page or note an agent tool call, phone edit or approved Decision created or deleted — written straight on the engine inside the shared write lane — stayed missing or stale in the palette until the window next gained focus. `withVaultWrite` now clears the search tables after the write resolves (never creating a cache for a vault that has none, and a failed clear cannot fail a landed write) | merge `d137544d` · branch `room/security-sweep-9sqd` · `apps/desktop/tests/search-engine-e2e.test.ts` · `apps/desktop/e2e/artifacts/search-lane.json` |
+| 2026-12-31 | Security sweep, task-chat links: the companion prompt's task-link block now collapses, caps (200) and JSON-quotes `id`, `domainSlug` and title so a synced or edited `map.json` cannot inject instruction lines, and task titles are capped at 200 characters in `create_task` / `update_task` (advertised as `maxLength`) | merge `80c0711d` · branch `room/security-sweep-788y` · `.scratch/sweep-taskchat/probe.mjs` · `apps/desktop/tests/task-chat-link-e2e.test.ts` |
 | 2026-12-29 | v0.5.2: Task Manager cards and companion chats link both ways with inline task proposals; Library assets gain **Unlink & delete**; the theme studio adds a `titlebar.left` widget region and a rebuilt **Observatory** preset with the right sidebar placement retired; the Decisions inbox updates live with **Auto-open** in its header; remote Hermes agents switch and chat; finance receipts move into the asset store; locked areas are fenced out of calendars, the overall review pack, decisions and picture paths; read-only scripts run under a SQLite SELECT-only authorizer; `/notes` stays in the Home wing | tag `v0.5.2` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-28 | An Observatory orbit click on **Notes** no longer traps the **Act** wing (or any non-Home wing) on Library: `/notes` is a legacy redirect to `/documents/daily-journal`, and it was pinned and saved as the active wing's remembered route, so every later click on Act replayed `/notes` → `/documents/daily-journal` and snapped back to Home. `/notes` now maps to the Home wing like `/images`, so the redirect cannot overwrite another wing's `lastPath` | merge `ef44d949` · branch `room/an-error-popped-up-where-i-was-navigatin-qqxj` · `.scratch/observatory-act-wing/{report.json,act-wing-after-notes.png}` |
 | 2026-12-27 | Library deletion dead-end: a database `file` cell now exposes **Remove file** (`×`) so a citing row can be un-cited while keeping its other cells, and the refusal names the row, database, area and column (`"Kitchen" row of the Photos database in Health (File)`) | merge `20397956` · branch `room/i-tried-deleting-an-image-in-the-library-ffk8` · `apps/desktop/e2e/artifacts/{data-file-cell.json,data-file-cell-cleared.png,data-file-cell-engine.json}` |

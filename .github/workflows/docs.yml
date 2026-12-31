@@ -13,7 +13,9 @@ on:
       - "VISION.md"
       - "mkdocs.yml"
       - "requirements-docs.txt"
+      - "registry/**"
       - "scripts/build-docs.mjs"
+      - "scripts/build-registry.mjs"
       - "scripts/docs-check.mjs"
       - "apps/desktop/package.json"
       - ".github/workflows/docs.yml"
@@ -59,8 +61,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Build the official extension registry
+        run: node scripts/build-registry.mjs
+
       - name: Build the site
         run: mkdocs build --strict
+
+      - name: Publish official registry into site
+        run: cp -R registry site/registry
 
       - uses: actions/upload-pages-artifact@v3
         with:

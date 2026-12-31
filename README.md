@@ -84,23 +84,30 @@ On launch:
 2. **Open vault** — pick an existing LifeQuest vault directory (or a recent path).
 3. Work offline against files on disk. API keys never enter the vault (OS secure storage via Electron `safeStorage`).
 
-### Build and ship (Windows)
+### Build and ship (Windows + macOS)
 
 ```bash
-npm run package   # dev build: a folder you can run
-npm run release   # shippable build: the installer and the portable zip
+npm run package      # Windows dev build: apps/desktop/release/win-unpacked/
+npm run release      # Windows shippable build: installer, blockmap, zip, latest.yml
+npm run package:mac  # macOS dev build (run on macOS): apps/desktop/release/mac-{arm64,}/LifeQuest.app
+npm run release:mac  # macOS shippable build (run on macOS): arm64 + x64 DMG/zip, blockmaps, latest-mac.yml
 ```
 
-`npm run package` writes `apps/desktop/release/win-unpacked/` — double-click `LifeQuest.exe`. No Node or `npm run dev` is required to *use* that build.
+`npm run package` writes `apps/desktop/release/win-unpacked/` — double-click `LifeQuest.exe`. On macOS, `npm run package:mac` writes `LifeQuest.app` under `apps/desktop/release/mac-arm64/` (Apple Silicon) and `apps/desktop/release/mac/` (Intel). No Node or `npm run dev` is required to *use* those builds.
 
-`npm run release` writes the two files a release uploads, both named from `version` in `apps/desktop/package.json`:
+`npm run release` (Windows) and `npm run release:mac` (macOS) write the release assets, all named from `version` in `apps/desktop/package.json`:
 
 | Asset | What it is |
 |-------|------------|
-| `LifeQuest-<version>-setup.exe` | NSIS installer; assisted, per-user, asks where to install |
-| `LifeQuest-<version>-win-x64.zip` | Portable build — extract and run `LifeQuest.exe` |
+| `LifeQuest-<version>-setup.exe` | Windows NSIS installer; assisted, per-user, asks where to install |
+| `LifeQuest-<version>-setup.exe.blockmap` | Differential update blockmap for the Windows installer |
+| `LifeQuest-<version>-win-x64.zip` | Windows portable build — extract and run `LifeQuest.exe` |
+| `latest.yml` | Windows auto-update feed |
+| `LifeQuest-<version>-mac-{arm64,x64}.dmg` | macOS disk images for Apple Silicon (`arm64`) and Intel (`x64`) |
+| `LifeQuest-<version>-mac-{arm64,x64}.zip` | macOS zip archives (plus `.blockmap` files beside each `.dmg` and `.zip`) |
+| `latest-mac.yml` | macOS update feed |
 
-It prints the size and SHA-256 of each, and writes `release/release-manifest.json`. It exits non-zero rather than reporting success when an asset is missing. Uploading is deliberately not part of the build: `gh release create` attaches the files, and nothing half-publishes on its own.
+Each script prints sizes and SHA-256 digests, writes `release/release-manifest.json` (Windows) or `release/release-manifest-mac.json` (macOS), and exits non-zero if any asset is missing. macOS builds must run on macOS (`.dmg` creation needs `hdiutil`, and `electronFuses` needs macOS `codesign` to reset the Apple Silicon ad-hoc signature). When a GitHub Release is published, `.github/workflows/release-mac.yml` automatically builds, smoke-tests, and attaches the macOS assets on `macos-latest`. Uploading Windows assets is `gh release create`'s job so nothing half-publishes on its own.
 
 ### Who hears about a release
 
@@ -124,7 +131,9 @@ Windows SmartScreen may warn on first launch (unsigned private build). Choose **
 |--------|---------|
 | `npm run dev` / `npm run dev:desktop` | Electron + Vite desktop app (develop) |
 | `npm run package` | Windows portable folder at `apps/desktop/release/win-unpacked/LifeQuest.exe` (dev build) |
-| `npm run release` | Windows installer `.exe` + portable `.zip` under `apps/desktop/release/` (ship) |
+| `npm run package:mac` | macOS `.app` bundles under `apps/desktop/release/mac-arm64/` and `mac/` (dev build, macOS only) |
+| `npm run release` | Windows installer `.exe`, `.blockmap`, portable `.zip` and `latest.yml` under `apps/desktop/release/` (ship) |
+| `npm run release:mac` | macOS arm64 + x64 `.dmg`, `.zip`, `.blockmap`s and `latest-mac.yml` under `apps/desktop/release/` (ship, macOS only) |
 | `npm test` | The desktop E2E rigs — each skips unless `npm run dev` is listening on 5173, except the cold-start rig, which serves the built `dist/` itself and skips unless `npm run build` has run |
 | `npm run build` | Production Vite build + Electron main bundle (produces no artifact by itself) |
 | `npm run typecheck` | Typecheck desktop renderer + main |

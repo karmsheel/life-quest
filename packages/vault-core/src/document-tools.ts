@@ -19,7 +19,7 @@ import { getDocument, saveDocument } from "./domain-documents.ts";
 import { listDoctrineRevisions } from "./doctrine-history.ts";
 import { listDomains } from "./domains.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import { createDecision } from "./decisions.ts";
 import { projectGet } from "./projects.ts";
 
@@ -87,13 +87,17 @@ type DocumentToolResult =
   | Record<string, unknown>
   | { error: { code: string; message: string } };
 
-function asLibraryRecord(doc: LibraryDocument): Record<string, unknown> {
+async function asLibraryRecord(root: string, doc: LibraryDocument): Promise<Record<string, unknown>> {
+  const live = await liveAreaSlugs(root);
   return {
     type: "library",
     id: doc.id,
     title: doc.title,
     bodyMarkdown: doc.bodyMarkdown,
-    domainSlugs: doc.domainSlugs,
+    // A locked or archived area is invisible to every read, so its tag is not
+    // named on the record the companion reads either. The stored note keeps the
+    // tag (libraryUpdate must not strip it); only this view drops it.
+    domainSlugs: doc.domainSlugs.filter((slug) => live.has(slug)),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
     locked: doc.locked,
@@ -128,7 +132,7 @@ export async function executeDocumentTool(
       const records: Record<string, unknown>[] = [];
       if (libResult.ok) {
         for (const rec of libResult.value.records) {
-          records.push(asLibraryRecord(rec));
+          records.push(await asLibraryRecord(root, rec));
         }
       }
       for (const domain of domainsResult.value) {
@@ -167,7 +171,7 @@ export async function executeDocumentTool(
           }
           return { error: { code: "MALFORMED", message: libResult.error } };
         }
-        return asLibraryRecord(libResult.value);
+        return await asLibraryRecord(root, libResult.value);
       }
       const domainSlug = args.domainSlug;
       const kind = args.kind;
@@ -216,7 +220,7 @@ export async function executeDocumentTool(
       if (!created.ok) {
         return { error: { code: "MALFORMED", message: created.error } };
       }
-      return { record: asLibraryRecord(created.value) };
+      return { record: await asLibraryRecord(root, created.value) };
     }
 
     case "update_document": {
@@ -283,7 +287,7 @@ export async function executeDocumentTool(
         if (!updated.ok) {
           return { error: { code: "MALFORMED", message: updated.error } };
         }
-        return { record: asLibraryRecord(updated.value) };
+        return { record: await asLibraryRecord(root, updated.value) };
       }
 
       const domainSlug = args.domainSlug;

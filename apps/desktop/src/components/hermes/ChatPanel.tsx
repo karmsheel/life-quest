@@ -177,6 +177,32 @@ const COMPOSER_MIN_VISIBLE_PX = 72;
 const TRANSCRIPT_END_SLACK_PX = 8;
 
 /**
+ * Controls inside the chatbar that own their own click or focus behaviour, so
+ * clicking them does not pull the caret back to the composer.
+ */
+const PANEL_INTERACTIVE_SELECTOR = [
+  "a",
+  "button",
+  "input",
+  "textarea",
+  "select",
+  "summary",
+  "label",
+  "[role='button']",
+  "[role='link']",
+  "[role='tab']",
+  "[role='menuitem']",
+  "[role='option']",
+  "[role='checkbox']",
+  "[role='radio']",
+  "[role='switch']",
+  "[role='dialog']",
+  "[role='menu']",
+  "[contenteditable='true']",
+  "[contenteditable='']",
+].join(", ");
+
+/**
  * Whether the caret sits in a field somebody is typing in — ours or another
  * surface's. The dock's composer only ever takes the caret from a control (a
  * button, a row, the window itself), never from under a keystroke.
@@ -916,6 +942,28 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     if (isTypingTarget(document.activeElement)) return;
     field.focus();
   }, []);
+
+  /**
+   * Clicking anywhere in the chatbar that is not a control of its own or a
+   * text selection puts the caret in the composer so the operator can type
+   * right away without aiming for the field.
+   */
+  const onPanelClick = useCallback(
+    (e: MouseEvent<HTMLElement>) => {
+      if (asking) return;
+      const field = inputRef.current;
+      if (!field || field.disabled) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || !e.currentTarget.contains(target)) return;
+      if (target.closest(PANEL_INTERACTIVE_SELECTOR)) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString().length > 0) {
+        return;
+      }
+      field.focus({ preventScroll: true });
+    },
+    [asking],
+  );
 
   /**
    * The chat in front. It is read from the store's list rather than held here:
@@ -2433,6 +2481,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
       data-chat-surface={view}
       data-agent-rail={railAgentPicker ? "true" : undefined}
       style={readingVariables}
+      onClick={onPanelClick}
     >
         <div className="chat-panel__open">
           {/*
