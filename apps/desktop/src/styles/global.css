@@ -16657,6 +16657,42 @@ button.chat-panel__activity-line:hover {
   font-size: 0.65rem;
 }
 
+/* Compact visual indicator on the right of a chat row beside the timestamp
+   whenever one or more Task Manager cards are linked to that chat. Unlinked
+   chats omit it so task-backed conversations stand out at a glance. */
+.chats-rail__task-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.18rem;
+  flex: 0 0 auto;
+  height: 1.05rem;
+  padding: 0 0.28rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.58rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.chats-rail__task-indicator[data-task-state="in-progress"] {
+  border-color: color-mix(in srgb, var(--amber) 38%, var(--border));
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.chats-rail__task-indicator[data-task-state="done"] {
+  border-color: var(--green-border);
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.chats-rail__task-indicator-count {
+  font-variant-numeric: tabular-nums;
+}
+
 /*
  * The row's verbs are paint-only at rest: the list reads as names and times
  * until the pointer (or the keyboard) arrives, which is the reference client's
@@ -16727,6 +16763,9 @@ button.chat-panel__activity-line:hover {
 .chats-rail__row:hover .chats-rail__when,
 .chats-rail__row:focus-within .chats-rail__when,
 .chats-rail__row[data-menu-open] .chats-rail__when,
+.chats-rail__row:hover .chats-rail__task-indicator,
+.chats-rail__row:focus-within .chats-rail__task-indicator,
+.chats-rail__row[data-menu-open] .chats-rail__task-indicator,
 .chats-rail__row:hover .chats-rail__pin-state,
 .chats-rail__row:focus-within .chats-rail__pin-state,
 .chats-rail__row[data-menu-open] .chats-rail__pin-state {

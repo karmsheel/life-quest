@@ -200,12 +200,12 @@ export const CONNECTED_DAY_TEMPLATE_TOOLS: ReadonlySet<string> = new Set([
  * `domainSlug` argument every database write names.
  *
  * Fort-Knox AGENT-10: this list is the *advertised* surface, so it may only
- * carry tools that really do file a Decision. `write_review` and `unlock_review`
- * were here and were then refused unconditionally by the per-call gate, which
- * advertised two tools an agent could never call. They are gone; an agent gets
- * `FORBIDDEN` by name (unclassified = denied) instead of a tool-list entry that
- * lies. `mark_review_done` moved to the immediate set: `executeReviewTool`
- * applies it directly, so claiming it files a Decision was wrong.
+ * carry tools that really do file a Decision. `unlock_review` stays refused by
+ * name (unclassified = denied) so a connected agent cannot unlock a locked
+ * review. `write_review` and `mark_review_done` live in the immediate set
+ * below: both apply directly on unlocked area pages (and `write_review` files
+ * a Decision when locked), gated per call to granted live area slugs only
+ * (never `overall` or daily reviews).
  */
 export const CONNECTED_DECISION_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "update_document",
@@ -249,11 +249,12 @@ export const CONNECTED_DECISION_WRITE_TOOLS: ReadonlySet<string> = new Set([
  * assignment — which is why a connected agent may not file an unassigned
  * signal: there is no domain to check.
  *
- * Fort-Knox AGENT-10: `mark_review_done` belongs here — it applies the scope's
- * `done` status at once, with no Decision (`review-tools.ts`), so classifying it
- * as a Decision write described behaviour the vault does not have. (Marking the
- * `overall` scope also locks the review, but a connected agent can never be
- * granted `overall`: the per-call gate refuses it.)
+ * Fort-Knox AGENT-10: `write_review` and `mark_review_done` belong here —
+ * both apply directly to an unlocked area review page (on a locked review
+ * `write_review` files a Decision), and the per-call domain gate enforces
+ * that `scope` is one of the grant's live area slugs (never `overall` or
+ * daily reviews, so a connected agent can never write or lock the overall
+ * review).
  */
 export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "create_event",
@@ -266,6 +267,7 @@ export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "undo_capture",
   "correct_capture",
   "reconcile_captures",
+  "write_review",
   "mark_review_done",
   "create_database",
   "insert_rows",

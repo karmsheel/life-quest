@@ -970,12 +970,41 @@ function buildToolSpecs(): ToolSpec[] {
       continue;
     }
 
-    // Companion-only review tools: write_review, unlock_review, get/write review skill/template
+    if (name === "write_review") {
+      specs.push(
+        spec(name, {
+          access: "write",
+          connectedGate: ({ args, grant }) =>
+            allowWriteDomains([args.scope as string | null | undefined], grant),
+          run: (ctx) => executeReviewTool(ctx.root, ctx.actor, name, ctx.args),
+          projectConnected: async (result, { root, grant }) => {
+            if (isToolError(result)) return result;
+            const out = result as {
+              review?: ReviewRecord | null;
+              page?: unknown;
+              scope?: unknown;
+            };
+            if (!out.review) return result;
+            if (!connectedReviewVisible(out.review.scopes, grant)) {
+              return grantRefusal("NOT_FOUND");
+            }
+            const headings = await reviewHeadingMap(root);
+            return {
+              ...out,
+              review: projectConnectedReview(out.review, grant, headings),
+            };
+          },
+        }),
+      );
+      continue;
+    }
+
+    // Companion-only review tools: unlock_review, get/write review skill/template
     const isRead = name === "get_review_skill" || name === "get_review_template";
     specs.push(
       spec(name, {
         access: isRead ? "read" : "write",
-        ...(name === "write_review" || name === "unlock_review"
+        ...(name === "unlock_review"
           ? { connectedGate: () => grantRefusal("FORBIDDEN") }
           : {}),
         run: (ctx) => executeReviewTool(ctx.root, ctx.actor, name, ctx.args),

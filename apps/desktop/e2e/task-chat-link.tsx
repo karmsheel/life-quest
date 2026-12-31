@@ -37,6 +37,7 @@ applyAppSkin("light");
 const CHAT_NVIDIA = "chat-nvidia-1";
 const CHAT_INTERVIEW = "chat-nvidia-2";
 const CHAT_COVER = "chat-cover-3";
+const CHAT_GENERAL = "chat-general-4";
 
 const SEED_TASKS: Task[] = [
   {
@@ -88,6 +89,12 @@ let sessions: HermesSession[] = [
     title: "Cover note draft",
     preview: "Draft a concise cover note",
     lastActive: 1_700_000_100,
+  }),
+  mockHermesSession({
+    id: CHAT_GENERAL,
+    title: "Weekend coffee spots",
+    preview: "Where should I grab coffee on Saturday?",
+    lastActive: 1_700_000_050,
   }),
 ];
 
