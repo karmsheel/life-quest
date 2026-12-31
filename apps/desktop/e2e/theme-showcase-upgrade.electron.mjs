@@ -948,10 +948,13 @@ async function main() {
     }
     // Navigate back to Home so the screenshot shows the main page with Helios.
     await evaluate(`(() => {
-      const link = document.querySelector('a[href="#/"]');
+      const link = document.querySelector('a[href="#/home"]');
       if (link) link.click();
     })()`);
-    await sleep(300);
+    for (let i = 0; i < 50; i += 1) {
+      if (await evaluate(`Boolean(document.querySelector(".home-dashboard"))`)) break;
+      await sleep(100);
+    }
     heliosSample = await evaluate(SAMPLE);
     check(
       "the-live-window-wears-the-upgraded-helios",
