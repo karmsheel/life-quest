@@ -8,6 +8,7 @@ import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
   assertSafeSegment,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "./paths.ts";
 import { MIME_BY_EXT } from "./images.ts";
@@ -603,6 +604,34 @@ export async function openDomainSqliteReadOnly(
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   db.exec("PRAGMA busy_timeout=5000;");
   domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), readOnly: db });
+  return db;
+}
+
+/**
+ * A one-shot read-only handle for reference-integrity scans ONLY.
+ *
+ * An asset deletion must see the rows of a LOCKED or ARCHIVED area too — locking
+ * an area must not let its attachments be deleted out from under it — so this
+ * door opens the book without the live-area check. It never creates the file,
+ * runs the same containment and symlink guards as the live reader, and is not
+ * pooled: the caller owns the handle and must close it. Never use it for a
+ * user-facing read (use `openDomainSqliteReadOnly`).
+ */
+export async function openDomainSqliteReadOnlyForReference(
+  root: string,
+  slug: string,
+): Promise<DatabaseSync | null> {
+  let sqlitePath: string;
+  try {
+    sqlitePath = unsafeAdminDomainPaths(root, slug).sqlite;
+    await assertPhysicalContainment(root, sqlitePath, "read");
+    await assertNoSymlinkLeaf(sqlitePath);
+    await fs.access(sqlitePath);
+  } catch {
+    return null;
+  }
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  db.exec("PRAGMA busy_timeout=5000;");
   return db;
 }
 

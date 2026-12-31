@@ -603,10 +603,11 @@ export type DomainPaths = {
 };
 
 /**
- * Unchecked domain path builder — reserved strictly for area-lifecycle and
- * migration modules (`area-fence.ts`, `domains.ts`, `open-vault.ts`,
- * `onboarding.ts`, `career-kit.ts`, `library-consolidation.ts`) and test
- * fixtures inspecting raw files on disk.
+ * Unchecked domain path builder — reserved strictly for area-lifecycle,
+ * migration and reference-integrity modules (`area-fence.ts`, `domains.ts`,
+ * `open-vault.ts`, `onboarding.ts`, `career-kit.ts`, `library-consolidation.ts`,
+ * `assets.ts` for locked-area citation scans) and test fixtures inspecting raw
+ * files on disk.
  *
  * All other runtime code MUST call `openLiveDomain(root, slug)` instead.
  */
