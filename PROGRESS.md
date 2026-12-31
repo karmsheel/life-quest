@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-29 · master `39196b19`
+Last updated: 2026-12-31 · master `e7077c44`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,31 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.5.2**, tagged 2026-12-29 |
-| Released since | 0.5.1 (12-27), 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
-| Master | `39196b19` (the 0.5.2 release merge); the next queue is [`TASKS.md`](TASKS.md) |
+| Current release | **0.5.3**, tagged 2026-12-31 |
+| Released since | 0.5.2 (12-29), 0.5.1 (12-27), 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
+| Master | `e7077c44` (the 0.5.3 release merge); the next queue is [`TASKS.md`](TASKS.md) |
 | Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch and at the 0.5.2 tag; the packaged smoke and live update feed are green for 0.5.2 |
+| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch and at the 0.5.3 tag; the packaged smoke and live update feed are green for 0.5.3; the macOS build and packaged smoke run on `macos-latest` (`.github/workflows/release-mac.yml`) |
 
 ## Release history
+
+### 0.5.3 — 2026-12-31
+
+**Each project page is a tabbed HQ.** Opening a project lands on a workspace of rooms. **Action** switches between **Pipeline** — the project's own **Project Notebox** captures beside a project-scoped Kanban with inline capture and one-click **→ Task** promotion — **Full Board** (the Task Manager Kanban locked to the project, with Triage Split, Horizon Ledger, drag-and-drop and **Send to agent**) and **Roadmap**, an interactive Gantt plotting the project window, milestones and dated tasks. **Knowledge** holds the **Context** document, custom sections added with **+ Add section** (**Markdown note**, **Checklist** with promote-to-task, **Links & resources**, **Milestones track**), editable **Repositories** (`repoUrls`), the project's **Signals & Notebox** archive and its tagged **Library** assets. **History** lists the progress timeline and filed **Decisions** newest first. A project can be pinned to the navigation rail across every wing, and records **Type**, **Source** and **Source link** beside its existing attributes.
+
+**A Manager / Triage agent, a living Playbook and an ADE workshop connector live on the project.** The **Agents** room assigns the project's manager or triage agent, keeps its **Playbook** corpus and ordered **Triage Routing Rules** (in `packages/vault-core/src/project-triage.ts`), and routes delegation to a **Cloudroom ADE workshop** (the first choice) or the built-in companion, with a workspace target and default machine / provider / model. **Workshop runs** list in the room with **Sync** and **Accept & Done**, the connector lives in `apps/desktop/electron/workshops/`, and the Agents tab badge counts the active runs.
+
+**On-device voice: TinyASR dictation and NeuTTS Mini 1 read aloud.** **Settings → Voice** (the fifteenth tab) installs TinyASR language packs on demand (~32–39 MB, plus a ~1.9 MB Silero VAD) and the composer's microphone button streams dictation into the draft with the active area and page as context hints; the WebAssembly runtime lazy-loads in a worker on first dictation and unloads after five idle minutes. **NeuTTS Mini 1** streams local speech through a native out-of-process worker with telemetry compiled off: the ~80 MB Q8 models are SHA-256 verified before install, 20 stock voices or a cloned voice from a 5–8 second WAV are selectable, **Auto-speak companion replies** and **Read aloud / Stop** beside **Copy** play replies sentence by sentence, and phone voice-note transcription chooses **Auto**, **Local only** or **Companion API** while always keeping the raw audio. Models, runtimes and voices live in the app profile, never the vault ([`LAWS/VOICE.md`](LAWS/VOICE.md)); the gated model's Hugging Face token is sealed in OS secure storage bound to `huggingface.co` and sent only through the sealed transport.
+
+**The Catalog installs official themes and sandboxed dashboard cards into the vault.** **Customizations → Catalog** browses, installs, updates and rolls back official themes and read-only dashboard cards without a new app release. A package is verified against its declared SHA-256 before anything is written, installed items live under `.lifequest/extensions/` with the last five versions under `.lifequest/extension-history/`, and cards render in an opaque-origin sandboxed iframe (`default-src 'none'`, no network, no bridge) that receives only the read-only data slices its manifest declares, filtered by the active area lens. Update checks fetch one shared static `registry.json` and never send the installed id list; auto-update is off by default with per-card or per-theme opt-in; an official card may override a built-in card and falls back the moment it is disabled ([`LAWS/EXTENSIONS.md`](LAWS/EXTENSIONS.md)).
+
+**macOS desktop builds ship alongside Windows.** Every published release now also builds for macOS — Apple Silicon `arm64` and Intel `x64` `.dmg` and `.zip` assets, their `.blockmap`s and `latest-mac.yml` — on `macos-latest` through `.github/workflows/release-mac.yml`, which runs `npm run typecheck`, `npm run docs:check`, `npm run release:mac` and the macOS packaged smoke test and attaches all nine assets to the GitHub Release.
+
+**The chat dock owns the layouts picker, click-to-focus and linked-task marks.** The four arrangements become a single-row **Agent · Page**, **Max · Page**, **Page · Max** and **Page · Agent** picker in the dock's bottom action bar — the two **Max** presets widening the chat bar to the maximum readable text width — with side-by-side **Page zoom** and **Chat zoom** steppers each carrying its own **Reset**, while the divider stays draggable and the side switch free. Clicking anywhere in the dock outside a control or a text selection focuses the composer, and a chat linked to tasks shows a compact task indicator (counted, tinted by task state) beside its timestamp in the **Chats** rail. Bundled showcase themes refresh on upgrade only when their content hash still matches what LifeQuest seeded — **Helios** and **Night Shift** retire their floating rings, an edited preset keeps your edits, a removed one is never re-added, and a local theme choice is no longer overwritten by a stale read.
+
+**Remote Hermes agents reload their MCP door before the first turn**, can write reviews for their granted unlocked area pages (locked reviews still file a Decision), and have session edits and deletes fenced with a mutation snapshot.
+
+Fixed: a task filed to an area (`links.domainSlug`) is readable and writable only by connected agents granted that area — unfiled cards stay board-global, and filing, clearing or moving a card outside the grant is refused (`FORBIDDEN`); task-link fields in the companion prompt are collapsed, capped at 200 characters and JSON-quoted, and task titles are capped at 200 characters in `create_task`/`update_task`; the command palette's cached search index clears after any write on the shared lane so agent, phone and Decision writes appear at once; the remote Hermes SSH connection pool is keyed by connection and profile; and locked-area citations keep blocking asset deletion.
 
 ### 0.5.2 — 2026-12-29
 
@@ -518,6 +536,28 @@ lists, previews, edits and creates them. The shell is rebuilt around the convers
 (full-screen chat, name chip, composer measure).
 
 ## Broke
+
+**0.5.3.** No user-facing defect is recorded. `npm run release` built at `2026-12-31T20:59Z`
+over green `typecheck` and `docs:check`; all four Windows assets uploaded with the manifest's
+SHA-256 (installer `866b0b03…`, blockmap `dc8d6f81…`, zip `b738b6d6…`, feed `906860c3…`), each
+matching the digest and the byte count GitHub reports for the published asset, and
+`releases/latest/download/latest.yml` served `version: 0.5.3` after publishing. The gates behaved
+as follows, recorded here because the reports are gitignored:
+
+| Report | State at tag | Reading |
+|---|---|---|
+| `release-0.5.3-packaged-smoke-linux.json` | `pass: true`, 16 checks | The shipped Windows build's own `app.asar` (version 0.5.3) loaded in a packaged Linux layout with the local Electron binary renamed `LifeQuest`, on the `.scratch/release-packaged-smoke-linux.mjs` rig. The renderer came from `file://…/app.asar/dist/index.html`, `title=LifeQuest`, the `:8643` door bound, a vault opened over the bridge and rewrote the throwaway profile's recent entry, and the captured screen (`release-0.5.3-packaged-smoke-linux.png`) shows the rail's `v0.5.3` over the Dashboard, with the Life dashboard cards, wing tabs and companion dock. |
+| `update-live-feed.json` | `pass: false` before publishing, `pass: true` after | After publishing, the real feed answered `0.5.3 -> 0.5.3`, state `current`, with the 5,675-character release body and page decorated from the GitHub API, and `latest.yml` served `version: 0.5.3` from `releases/latest/download/`. The pre-publish report is `update-live-feed-pre-0.5.3.json`: it read `0.5.2` as the newest release and failed closed, the expected state before `gh release create`. |
+
+Tests: `node --test apps/desktop/tests/whats-new.test.ts` green (11 tests, including the curated
+`0.5.3` entry).
+
+The `docs-check` (run 53037790553) and `docs` (run 53037790561) workflows for master `e7077c44`
+and the `release: published` `docs` run on tag `v0.5.3` (run 53037856083) all concluded `success`.
+The `release-mac` workflow on tag `v0.5.3` (run 53037856133) concluded `success` — `typecheck`,
+`docs:check`, `npm run release:mac` and the macOS packaged smoke on `macos-latest` — and attached
+its nine assets, so the published release carries thirteen: the four Windows files plus
+`LifeQuest-0.5.3-mac-{arm64,x64}.{dmg,zip}` with their `.blockmap`s and `latest-mac.yml`.
 
 **0.5.2.** No user-facing defect is recorded. `npm run release` built at `2026-12-29T09:43Z`
 over green `typecheck` and `docs:check`; all four assets uploaded with the manifest's SHA-256

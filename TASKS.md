@@ -1,6 +1,6 @@
 # Tasks
 
-Last updated: 2026-12-31 · master `d137544d`
+Last updated: 2026-12-31 · master `e7077c44`
 
 The live queue. One **Now** per person or agent; **Next** is ordered but may be worked in
 parallel when each has its own worktree; **Blocked** says why and who can unblock it. Close an
@@ -66,6 +66,7 @@ since it was written and **one** `Now`-tier item moved: the Decision card now re
 
 | When | What | Where |
 |---|---|---|
+| 2026-12-31 | v0.5.3: project pages become a tabbed HQ with a scoped Kanban, Notebox pipeline, Roadmap Gantt, custom sections and rail pins plus a Manager / Triage agent, living Playbook and Cloudroom ADE workshop connector; local voice lands (TinyASR dictation from the composer, NeuTTS Mini 1 read aloud with stock and cloned voices); the Catalog installs official themes and sandboxed dashboard cards into the vault; macOS desktop builds ship on `release: published`; the layouts picker moves to the chat dock with Page and Chat zoom side by side; connected-agent tasks are fenced by area and the palette index clears after any shared-lane write | tag `v0.5.3` · merge `e7077c44` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
 | 2026-12-31 | Security sweep, command palette cache: the cached palette index rebuilt only on open/refresh or a live-area change, so a page or note an agent tool call, phone edit or approved Decision created or deleted — written straight on the engine inside the shared write lane — stayed missing or stale in the palette until the window next gained focus. `withVaultWrite` now clears the search tables after the write resolves (never creating a cache for a vault that has none, and a failed clear cannot fail a landed write) | merge `d137544d` · branch `room/security-sweep-9sqd` · `apps/desktop/tests/search-engine-e2e.test.ts` · `apps/desktop/e2e/artifacts/search-lane.json` |
 | 2026-12-31 | Security sweep, task-chat links: the companion prompt's task-link block now collapses, caps (200) and JSON-quotes `id`, `domainSlug` and title so a synced or edited `map.json` cannot inject instruction lines, and task titles are capped at 200 characters in `create_task` / `update_task` (advertised as `maxLength`) | merge `80c0711d` · branch `room/security-sweep-788y` · `.scratch/sweep-taskchat/probe.mjs` · `apps/desktop/tests/task-chat-link-e2e.test.ts` |
 | 2026-12-29 | v0.5.2: Task Manager cards and companion chats link both ways with inline task proposals; Library assets gain **Unlink & delete**; the theme studio adds a `titlebar.left` widget region and a rebuilt **Observatory** preset with the right sidebar placement retired; the Decisions inbox updates live with **Auto-open** in its header; remote Hermes agents switch and chat; finance receipts move into the asset store; locked areas are fenced out of calendars, the overall review pack, decisions and picture paths; read-only scripts run under a SQLite SELECT-only authorizer; `/notes` stays in the Home wing | tag `v0.5.2` · evidence recorded in [`PROGRESS.md`](PROGRESS.md) |
