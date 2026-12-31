@@ -2489,6 +2489,7 @@ export type PinSize = {
 export type Pin =
   | ({ id: string; kind: "system"; system: SystemPinKind } & PinSize)
   | ({ id: string; kind: "page"; domainSlug: string; pageId: string } & PinSize)
+  | ({ id: string; kind: "extension-card"; extensionId: string } & PinSize)
   // Agent-built dashboard views (plan.md design, 2026-09-30): a saved view
   // pinned on a board. span 2 is the full row; span 1 is the board's own choice
   // — it measures the card and gives it as many units as its content needs —
