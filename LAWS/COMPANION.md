@@ -44,7 +44,9 @@ bearer over its reverse tunnel (starting read-only with Schedule off) that the o
 or revoke in Agents.
 
 A task handed to an agent or linked from a chat MUST store its linked chat ids in the vault's map
-state (`links.chatIds`) and move to **In-progress** (unless already **In-progress** or **Done**).
+state (`links.chatIds`), move to **In-progress** (unless already **In-progress** or **Done**), and
+show a linked-task indicator beside the timestamp on that chat's row in the left **Chats** sidebar
+(omitted on chats with no linked tasks).
 
 Implicit actionable work detected in a companion chat MUST surface an inline task-link proposal
 inside the turn rather than filing into the global Decisions inbox, so ignoring it never leaves the
