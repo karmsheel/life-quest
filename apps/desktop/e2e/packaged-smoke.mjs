@@ -51,16 +51,50 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createVault } from "@lifequest/vault-core";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.join(here, "..");
-const unpacked = path.join(desktopRoot, "release", "win-unpacked");
-const exePath = path.join(unpacked, "LifeQuest.exe");
-const asarPath = path.join(unpacked, "resources", "app.asar");
+const releaseDir = path.join(desktopRoot, "release");
+const isMac = process.argv.includes("--mac") || process.platform === "darwin";
+
+function resolveMacUnpacked() {
+  const candidates =
+    process.arch === "arm64" ? ["mac-arm64", "mac"] : ["mac", "mac-arm64"];
+  for (const dir of candidates) {
+    const appPath = path.join(releaseDir, dir, "LifeQuest.app");
+    if (fs.existsSync(appPath)) {
+      return {
+        unpacked: path.join(releaseDir, dir),
+        appBundlePath: appPath,
+        exePath: path.join(appPath, "Contents", "MacOS", "LifeQuest"),
+        asarPath: path.join(appPath, "Contents", "Resources", "app.asar"),
+      };
+    }
+  }
+  const primaryDir = candidates[0];
+  const appPath = path.join(releaseDir, primaryDir, "LifeQuest.app");
+  return {
+    unpacked: path.join(releaseDir, primaryDir),
+    appBundlePath: appPath,
+    exePath: path.join(appPath, "Contents", "MacOS", "LifeQuest"),
+    asarPath: path.join(appPath, "Contents", "Resources", "app.asar"),
+  };
+}
+
+const targetPaths = isMac
+  ? resolveMacUnpacked()
+  : {
+      unpacked: path.join(releaseDir, "win-unpacked"),
+      appBundlePath: null,
+      exePath: path.join(releaseDir, "win-unpacked", "LifeQuest.exe"),
+      asarPath: path.join(releaseDir, "win-unpacked", "resources", "app.asar"),
+    };
+
+const { unpacked, appBundlePath, exePath, asarPath } = targetPaths;
 const artifactsDir = path.join(here, "artifacts");
 const reportPath = path.join(artifactsDir, "packaged-smoke.json");
 const transcriptPath = path.join(artifactsDir, "packaged-smoke.log");
@@ -170,11 +204,26 @@ async function main() {
   fs.rmSync(transcriptPath, { force: true });
 
   if (!fs.existsSync(exePath)) {
-    throw new Error(`no packaged app at ${exePath} — run \`npm run release\` first`);
+    const buildCmd = isMac ? "npm run release:mac" : "npm run release";
+    throw new Error(`no packaged app at ${exePath} — run \`${buildCmd}\` first`);
   }
 
   // --- Checks 1-3: what the asar actually holds ----------------------------
   check("the packaged executable exists", true, path.relative(unpacked, exePath));
+  if (isMac && appBundlePath && process.platform === "darwin") {
+    let codesignOk = false;
+    let codesignDetail = null;
+    try {
+      execFileSync("codesign", ["--verify", "--deep", "--strict", appBundlePath], {
+        stdio: "pipe",
+      });
+      codesignOk = true;
+    } catch (err) {
+      codesignDetail =
+        err instanceof Error ? err.message : "codesign --verify failed";
+    }
+    check("the macOS app bundle passes codesign --verify", codesignOk, codesignDetail);
+  }
   const hasAsar = check("resources/app.asar exists", fs.existsSync(asarPath));
 
   if (hasAsar) {
@@ -258,6 +307,7 @@ async function main() {
       cwd: unpacked,
       stdio: ["ignore", logFd, logFd],
       env,
+      detached: process.platform !== "win32",
     },
   );
   fs.closeSync(logFd);
@@ -350,11 +400,36 @@ function killTree() {
       resolve();
     };
     child.on("exit", done);
-    const killer = spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-      stdio: "ignore",
-    });
-    killer.on("exit", done);
-    killer.on("error", done);
+    if (process.platform === "win32") {
+      const killer = spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+        stdio: "ignore",
+      });
+      killer.on("exit", done);
+      killer.on("error", done);
+    } else {
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch {
+        try {
+          child.kill("SIGTERM");
+        } catch {
+          done();
+          return;
+        }
+      }
+      setTimeout(() => {
+        if (settled || !child?.pid || child.exitCode !== null) return;
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // already gone
+          }
+        }
+      }, 3_000);
+    }
     setTimeout(done, 10_000);
   });
 }
@@ -402,6 +477,9 @@ await shutdown();
 
 const report = {
   pass: failures.length === 0 && !crashed,
+  platform: isMac ? "darwin" : "win32",
+  hostPlatform: process.platform,
+  hostArch: process.arch,
   crashed,
   failures,
   checks,

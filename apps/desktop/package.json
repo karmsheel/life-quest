@@ -12,7 +12,9 @@
     "build:phone": "vite build --config phone/vite.config.ts",
     "build": "npm run build:phone && vite build && node ./scripts/bundle-electron.mjs",
     "package": "npm run build && node ./scripts/package.mjs",
+    "package:mac": "npm run build && node ./scripts/package.mjs --mac",
     "release": "npm run build && node ./scripts/release.mjs",
+    "release:mac": "npm run build && node ./scripts/release.mjs --mac",
     "test": "node ./scripts/test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && tsc -p phone/tsconfig.json --noEmit"
   },

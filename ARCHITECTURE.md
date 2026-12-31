@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-11-28 · LifeQuest 0.3.4 · master `5c6ee13`
+Last verified: 2026-12-31 · LifeQuest 0.5.2
 
 How the studio is put together: the stack, where code lives, how a click becomes a file on
 disk, and where each contract is defined. This is the agent-facing map. The operator-facing
@@ -25,7 +25,7 @@ the vault folder; both the UI and the companion reach it through the same serial
 | UI | React `^19.2.4`, react-router-dom `^7.6.0` (`HashRouter`) | `apps/desktop/src/App.tsx` |
 | Renderer build | Vite `^6.3.0`, esbuild `^0.25.0` (main + preload bundles) | `apps/desktop/vite.config.ts`, `scripts/bundle-electron.mjs` |
 | Language | TypeScript `^5.8.0`, `strict: true` in all three tsconfigs | `apps/desktop/tsconfig*.json`, `packages/vault-core/tsconfig.json` |
-| Packaging | electron-builder `^26.15.7` — NSIS installer + portable zip, Windows x64 | `apps/desktop/electron-builder.yml` |
+| Packaging | electron-builder `^26.15.7` — Windows x64 (NSIS installer + portable zip) and macOS arm64 + x64 (DMG + zip, built on macOS) | `apps/desktop/electron-builder.yml` |
 | Tests | `node:test` wrappers over Electron rigs (`*.electron.mjs`) | `apps/desktop/tests/`, `apps/desktop/e2e/` |
 | Vault books | `node:sqlite` **DatabaseSync** (Node built-in), one file per domain | `packages/vault-core/src/domain-databases.ts` |
 | Companion | `@earendil-works/pi-agent-core` `1.3.0` (built-in Pi); optional external Hermes gateway | `apps/desktop/package.json`, `electron/harness/` |
@@ -54,7 +54,7 @@ No Prisma, no Next.js, no hosted database at runtime. The Next.js + Prisma tree 
 | `scripts/` | Repo-level gates: `docs-check.mjs`, `build-docs.mjs` |
 | `bin/` | `agent-cli` — repo facts and canonical commands for agents |
 | `archive/` | Frozen web skeleton, not a runtime |
-| `.github/workflows/` | `docs.yml` (publish), `docs-check.yml` (drift gate) |
+| `.github/workflows/` | `docs.yml` (publish), `docs-check.yml` (drift gate), `release-mac.yml` (macOS release build + smoke test) |
 
 ## Four flows
 
@@ -158,8 +158,10 @@ Counts drift. The only reliable numbers are the commands that produce them — f
 |---|---|
 | `npm run dev` | Vite server on 5173 (strict port) + esbuild main/preload bundle + Electron relaunch on change |
 | `npm run build` | `dist/` (renderer) + `dist-electron/` (main + preload); no installer |
-| `npm run package` | `apps/desktop/release/win-unpacked/` — a runnable folder |
-| `npm run release` | `LifeQuest-<version>-setup.exe`, `LifeQuest-<version>-win-x64.zip`, `release-manifest.json` |
+| `npm run package` | `apps/desktop/release/win-unpacked/` — a runnable Windows folder |
+| `npm run package:mac` | `apps/desktop/release/mac-arm64/` + `mac/` — runnable macOS `.app` bundles (macOS only) |
+| `npm run release` | `LifeQuest-<version>-setup.exe`, `.blockmap`, `LifeQuest-<version>-win-x64.zip`, `latest.yml`, `release-manifest.json` |
+| `npm run release:mac` | `LifeQuest-<version>-mac-{arm64,x64}.{dmg,zip}`, `.blockmap`s, `latest-mac.yml`, `release-manifest-mac.json` (macOS only; also run by `.github/workflows/release-mac.yml`) |
 | `npm run typecheck` | Renderer + main typecheck, no emit |
 | `npm test` | E2E wrappers; each rig skips unless a dev server is listening (cold-start rig builds its own `dist/`) |
 | `npm run docs:check` | Wiki vs app drift gate; runs in CI and before `release` |

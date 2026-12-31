@@ -25,8 +25,8 @@ home](./index.md) has the full page index.
   into the app; **Hermes** is an optional external companion with its own profile
   and gateway.
 - Settings and Decisions are **sheets** over the window, not pages in the rail.
-- The packaged product is Windows. The source build runs on Windows, macOS and
-  Linux through Node.
+- The packaged product ships for Windows (x64) and macOS (Apple Silicon and
+  Intel). The source build runs on Windows, macOS and Linux through Node.
 
 ## What it is for
 

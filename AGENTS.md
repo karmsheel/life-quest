@@ -43,8 +43,9 @@ Where these disagree with the code, the code is right — then fix the doc.
   Settings tab, every internal link, the MkDocs nav, each page's shape, and (since the plan
   pack landed) the six root planning docs. CI runs it on every PR, on master, and weekly
   (`docs-check.yml`); a weekly failure opens an issue.
-- `npm run release` runs the same check before electron-builder starts and refuses to build a
-  stale wiki. `npm run docs:serve` previews the site; `npm run docs:build` builds it.
+- `npm run release` (Windows) and `npm run release:mac` (macOS) run the same check before
+  electron-builder starts and refuse to build a stale wiki. `npm run docs:serve` previews the
+  site; `npm run docs:build` builds it.
 - The **Releases** page is generated from the GitHub Releases feed at build time
   (`scripts/build-docs.mjs`), and the docs workflow rebuilds on `release: published`, so every
   published release appears on the site without a wiki edit.
@@ -141,6 +142,33 @@ For the human test the bench opens the operator's real profile and vault, so a b
 migrates storage changes real data when it is put there. Say so before the handover and test
 that branch against a copy.
 
+## Desktop releases (Windows + macOS)
+
+Every desktop release ships both **Windows (x64)** and **macOS (Apple Silicon `arm64` + Intel `x64`)**:
+
+- **Windows** builds from this checkout with `npm run release`, producing
+  `LifeQuest-<version>-setup.exe`, `LifeQuest-<version>-setup.exe.blockmap`,
+  `LifeQuest-<version>-win-x64.zip`, `latest.yml`, and `release/release-manifest.json`.
+  Verify with the packaged smoke test (`node apps/desktop/e2e/packaged-smoke.mjs`, or the Linux
+  `app.asar` smoke harness when cutting from the Linux VPS).
+- **macOS** MUST be built on macOS — never cross-built from the Linux VPS. `.dmg` packaging
+  requires Apple's `hdiutil`, and `electronFuses` flips fuses inside the Electron binary, which
+  invalidates its Mach-O signature and requires macOS `codesign` (`resetAdHocDarwinSignature: true`)
+  so Apple Silicon will launch it.
+  - On GitHub Actions, `.github/workflows/release-mac.yml` runs on `macos-latest` automatically
+    on `release: published` (or manually via `workflow_dispatch` with `ref` and optional
+    `upload_tag`). It runs `npm run typecheck`, `npm run docs:check`, `npm run release:mac`,
+    and `node --experimental-strip-types apps/desktop/e2e/packaged-smoke.mjs --mac`, uploads
+    the smoke report and `release-manifest-mac.json` as workflow artifacts, and attaches all
+    nine macOS assets (`LifeQuest-<version>-mac-{arm64,x64}.{dmg,zip}`, their `.blockmap`s,
+    and `latest-mac.yml`) to the GitHub Release via `gh release upload --clobber`.
+  - On a local Mac, run `npm run release:mac` followed by
+    `node apps/desktop/e2e/packaged-smoke.mjs --mac` and upload the nine assets alongside the
+    Windows assets.
+- A release is not complete until **both** the Windows and macOS assets are on the GitHub
+  Release, both packaged smoke runs are green with artifacts recorded in [`PROGRESS.md`](PROGRESS.md),
+  and the live update feed (`node apps/desktop/e2e/update-live-feed.mjs`) has passed.
+
 ## Delegating to subagents
 
 - Default implementation subagent: **Hermes Agent** (`--provider acp-hermes-agent`) on **OpenCode Go · DeepSeek 4.1 Flash** (`--model opencode-go:deepseek-v4.1-flash`). Do not use the `nous:` prefix unless explicitly requested.
@@ -149,7 +177,8 @@ that branch against a copy.
 ## When in doubt
 
 - A user-visible change updates its wiki page, and its law if behavior changed.
-- A release is not a release until `npm run release`, the packaged smoke test, and the live
-  update feed have passed ([`RULES.md`](RULES.md) §4).
+- A release is not a release until both the Windows (`npm run release`) and macOS
+  (`npm run release:mac` / `.github/workflows/release-mac.yml`) builds, their packaged smoke
+  tests, and the live update feed have passed ([`RULES.md`](RULES.md) §4).
 - If the queue and `git worktree list` disagree, the worktrees are right — fix
   [`TASKS.md`](TASKS.md).
