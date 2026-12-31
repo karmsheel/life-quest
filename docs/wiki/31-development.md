@@ -4,7 +4,7 @@ LifeQuest is a two-workspace npm monorepo: the Electron + Vite + React studio in
 `apps/desktop`, and the vault file engine in `packages/vault-core`. This page is the
 maintainer's path — how to run it, how the dev loop reloads main-process changes,
 what `npm test` actually runs, how the wiki is checked, and how a build becomes a
-Windows release. If you only want to *use* the app, read
+desktop release (Windows and macOS). If you only want to *use* the app, read
 [Getting started](./02-getting-started.md) instead. Start from
 [Wiki home](./index.md).
 
@@ -28,7 +28,7 @@ Everything is driven from the repository root. The app's scripts live in
 | `scripts/docs-check.mjs` | The wiki gate CI and `npm run release` use |
 | `scripts/build-docs.mjs` | Stages the wiki for MkDocs and generates the Releases page |
 | `bin/agent-cli` | The read-only lookup CLI for sessions (see below) |
-| `.github/workflows/docs-check.yml`, `docs.yml` | The docs gate and the Pages deploy |
+| `.github/workflows/docs-check.yml`, `docs.yml`, `release-mac.yml` | The docs gate, the Pages deploy, and the macOS release build + smoke test |
 
 ## Prerequisites
 
@@ -39,7 +39,8 @@ Everything is driven from the repository root. The app's scripts live in
 | Pi endpoint | Optional. The built-in companion needs an OpenAI-compatible endpoint and a model at runtime, not at build time |
 | Hermes | Optional external sidecar. Needed only if you run the studio on the Hermes harness |
 | Python 3.12 + `requirements-docs.txt` | Only to build or serve the MkDocs site locally |
-| Windows x64 | Needed for `npm run package` / `npm run release`; the product is Windows |
+| Windows x64 (or Wine on Linux) | Builds `npm run package` / `npm run release` (Windows x64) |
+| macOS (local Mac or GitHub Actions `macos-latest`) | Required for `npm run package:mac` / `npm run release:mac` (`.dmg` needs `hdiutil` and Apple Silicon `electronFuses` needs `codesign`) |
 
 Install with `npm install` at the repo root. In a worktree of your own, run
 `npm ci` **in that worktree**: symlinking the primary checkout's `node_modules`
@@ -285,63 +286,81 @@ Pages on a push to `master`, on `release: published`, and on demand.
 
 ## Packaging and release
 
-Both go through electron-builder on Windows x64, configured by
-`apps/desktop/electron-builder.yml`. The version both read is `version` in
-`apps/desktop/package.json` (currently `0.4.4`).
+Releases ship both **Windows x64** and **macOS (`arm64` + `x64`)** through
+electron-builder, configured by `apps/desktop/electron-builder.yml`. Both read
+`version` from `apps/desktop/package.json`.
 
 ```bash
-npm run package   # a dev build you can run: apps/desktop/release/win-unpacked/LifeQuest.exe
-npm run release   # the shippable build: installer + portable zip + manifest
+npm run package      # Windows dev build: apps/desktop/release/win-unpacked/LifeQuest.exe
+npm run release      # Windows shippable build: installer, blockmap, zip, latest.yml, manifest
+npm run package:mac  # macOS dev build (macOS only): apps/desktop/release/mac-{arm64,}/LifeQuest.app
+npm run release:mac  # macOS shippable build (macOS only): arm64 + x64 DMG/zip, blockmaps, latest-mac.yml
 ```
 
-**`package`** runs `npm run build` and then electron-builder with `--dir`, which
-pins the output to the unpacked folder and builds nothing else. It is the fast way
-to run the app without Node, npm or Vite.
+**`package` / `package:mac`** run `npm run build` and then electron-builder with
+`--dir`, which pins the output to the unpacked folder/bundle and builds no
+installers. It is the fast way to run the app without Node, npm or Vite.
 
-**`release`** runs the docs check first — a release whose wiki describes the
-previous version is refused before electron-builder starts — then `npm run build`
-and electron-builder on all three Windows targets: the unpacked folder, an NSIS
-installer, and a portable zip. It is invoked with `--publish never`, so a build can
-never half-publish. The two uploadable files, named from the version, are:
+**`release` / `release:mac`** run the docs check first — a release whose wiki
+describes the previous version is refused before electron-builder starts — then
+`npm run build` and electron-builder with `--publish never`, so a build can never
+half-publish.
 
-| Asset | What it is |
+| Platform | Uploadable assets |
 |---|---|
-| `LifeQuest-<version>-setup.exe` | Assisted, per-user NSIS installer; asks where to install |
-| `LifeQuest-<version>-win-x64.zip` | Portable build; extract and run `LifeQuest.exe` |
+| Windows x64 | `LifeQuest-<version>-setup.exe`, `.blockmap`, `LifeQuest-<version>-win-x64.zip`, `latest.yml` |
+| macOS arm64 + x64 | `LifeQuest-<version>-mac-{arm64,x64}.dmg`, `LifeQuest-<version>-mac-{arm64,x64}.zip`, `.blockmap`s, `latest-mac.yml` |
 
-The script prints each file's size and SHA-256, writes
-`apps/desktop/release/release-manifest.json` with the same numbers, and exits
-non-zero if either asset is missing instead of reporting success. Uploading is not
-part of the build: `gh release create` attaches the files.
+Each script prints sizes and SHA-256 hashes, writes
+`apps/desktop/release/release-manifest.json` (Windows) or
+`release-manifest-mac.json` (macOS), and exits non-zero if any asset is missing.
+Uploading is not part of the build script: `gh release create` publishes the
+release with the Windows assets, and `.github/workflows/release-mac.yml` runs on
+`macos-latest` on `release: published` (or `workflow_dispatch`) to build,
+smoke-test, and attach the macOS assets with `gh release upload --clobber`.
+
+macOS releases are never cross-built on Linux: creating a `.dmg` requires
+macOS's `hdiutil`, and flipping `electronFuses` invalidates Electron's pre-built
+ad-hoc Mach-O signature, so `@electron/fuses` must run macOS `codesign`
+(`resetAdHocDarwinSignature: true`) or Apple Silicon kills the app on launch.
 
 The packaging config is part of the security posture: `asar: true`, only `dist/`,
-`dist-electron/` and the desktop `package.json` are packed (no `node_modules`),
-`extraMetadata.main` points at `dist-electron/main.js`, `publish: null`,
-`forceCodeSigning: false` with identity discovery disabled, and the Electron fuses
-block turns off `runAsNode`, `NODE_OPTIONS` and inspector flags, turns on cookie
-encryption, and requires asar integrity plus `onlyLoadAppFromAsar`. Uninstalling
-does not delete app data, so the recent-vault list survives.
+`dist-electron/`, `dist-phone/` and the desktop `package.json` are packed (no
+`node_modules`), `extraMetadata.main` points at `dist-electron/main.js`,
+`forceCodeSigning: false` with identity discovery disabled by default, and the
+Electron fuses block turns off `runAsNode`, `NODE_OPTIONS` and inspector flags,
+turns on cookie encryption, requires asar integrity plus `onlyLoadAppFromAsar`,
+and resets the ad-hoc Darwin signature after flipping fuses. Uninstalling does
+not delete app data, so the recent-vault list survives.
 
 ### The packaged smoke test
 
 `npm test` proves the app works when Electron loads it from disk, and
-`npm run release` proves files were written. Neither proves the packed `.exe` runs.
-A release is not a release until this passes against the built app:
+`npm run release` / `npm run release:mac` prove files were written. Neither
+proves the packed app runs. A release is not a release until this passes against
+both built apps:
 
 ```bash
+# Windows
 npm run release
 node apps/desktop/e2e/packaged-smoke.mjs
+
+# macOS (run locally on a Mac, or automatically in .github/workflows/release-mac.yml)
+npm run release:mac
+node apps/desktop/e2e/packaged-smoke.mjs --mac
 ```
 
-It checks that the asar really holds main, preload and renderer, then launches
-`release/win-unpacked/LifeQuest.exe` with a throwaway profile and a vault it creates
-in the temp directory. It requires the window to reach the title `dist/index.html`
-declares, the app's own MCP door to bind, and the vault to come back in that
-throwaway `recent.json`. It writes `e2e/artifacts/packaged-smoke.json`, exits
-non-zero with the app's transcript on failure, and never opens your vault or
-`%APPDATA%\LifeQuest`. It is not in `npm test` because it needs a packaged build
-first, and it isolates itself with `--user-data-dir` rather than the E2E seam (which
-is compiled out of a packaged build).
+It checks that the asar really holds main, preload and renderer (and on macOS
+that `codesign --verify --deep --strict` passes), then launches
+`release/win-unpacked/LifeQuest.exe` or `release/mac-arm64/LifeQuest.app` with a
+throwaway profile and a vault it creates in the temp directory. It requires the
+window to reach the title `dist/index.html` declares, the app's own MCP door to
+bind, and the vault to come back in that throwaway `recent.json`. It writes
+`e2e/artifacts/packaged-smoke.json`, exits non-zero with the app's transcript on
+failure, and never opens your vault or user data folder. It is not in `npm test`
+because it needs a packaged build first, and it isolates itself with
+`--user-data-dir` rather than the E2E seam (which is compiled out of a packaged
+build).
 
 ## The test bench on this machine
 

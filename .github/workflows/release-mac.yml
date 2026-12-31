@@ -1,0 +1,96 @@
+name: release-mac
+
+# Builds and smoke-tests the macOS release (Apple Silicon arm64 + Intel x64) on
+# a real macOS runner.
+#
+# Why macOS in CI rather than cross-building from the Linux VPS:
+#   1. `.dmg` creation requires Apple's `hdiutil`, which only exists on macOS.
+#   2. `electronFuses` flips fuses inside the Electron binary and invalidates
+#      its pre-existing ad-hoc Mach-O signature; Apple Silicon kills any arm64
+#      app with a broken signature on launch, so `@electron/fuses` must run
+#      macOS `codesign` (`resetAdHocDarwinSignature: true`) after flipping fuses.
+#   3. Running `packaged-smoke.mjs` on `macos-latest` proves the real `.app`
+#      passes `codesign --verify`, boots, loads `app.asar`, binds the MCP door
+#      and opens a vault before any file is attached to the GitHub Release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref (branch, tag, or SHA) to build. Defaults to the current ref."
+        required: false
+        type: string
+      upload_tag:
+        description: "Optional existing GitHub Release tag (e.g. v0.5.3) to attach the built macOS assets to."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-mac-${{ github.event.release.tag_name || inputs.upload_tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.ref || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Check wiki and plan pack
+        run: npm run docs:check
+
+      - name: Build macOS release (arm64 + x64)
+        run: npm run release:mac
+
+      - name: Packaged smoke test (macOS)
+        run: node --experimental-strip-types apps/desktop/e2e/packaged-smoke.mjs --mac
+
+      - name: Upload macOS verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-release-evidence-${{ github.event.release.tag_name || inputs.upload_tag || github.run_id }}
+          path: |
+            apps/desktop/release/release-manifest-mac.json
+            apps/desktop/e2e/artifacts/packaged-smoke.json
+            apps/desktop/e2e/artifacts/packaged-smoke.log
+          if-no-files-found: warn
+
+      - name: Attach macOS assets to GitHub Release
+        if: github.event_name == 'release' || inputs.upload_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ github.event.release.tag_name || inputs.upload_tag }}
+        run: |
+          VERSION="$(node -p "require('./apps/desktop/package.json').version")"
+          RELEASE_DIR="apps/desktop/release"
+          gh release upload "$TARGET_TAG" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-arm64.dmg" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-arm64.dmg.blockmap" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-arm64.zip" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-arm64.zip.blockmap" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-x64.dmg" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-x64.dmg.blockmap" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-x64.zip" \
+            "$RELEASE_DIR/LifeQuest-${VERSION}-mac-x64.zip.blockmap" \
+            "$RELEASE_DIR/latest-mac.yml" \
+            --clobber

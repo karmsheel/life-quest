@@ -1,6 +1,6 @@
 # Rules: how to work in this repo
 
-Last verified: 2026-11-27 · LifeQuest 0.3.5
+Last verified: 2026-12-31 · LifeQuest 0.5.2
 
 **MUST** / **MUST NOT** are RFC 2119 when capitalized. These rules bind humans and agents
 writing code, docs or tests here. Three other documents hold adjacent rules, and this one does
@@ -126,7 +126,8 @@ Working-level:
 | Types | `npm run typecheck` | Before handover and before release |
 | Docs drift | `npm run docs:check` | Same branch as the change; CI on every PR and weekly |
 | Feature proof | `lifequest-e2e <worktree>` — report + picture | Before handover |
-| Packaged build | `node apps/desktop/e2e/packaged-smoke.mjs` after `npm run release` | Before any release |
+| Packaged build (Windows) | `node apps/desktop/e2e/packaged-smoke.mjs` after `npm run release` | Before any release |
+| Packaged build (macOS) | `.github/workflows/release-mac.yml` on `macos-latest` (`npm run release:mac` + `node apps/desktop/e2e/packaged-smoke.mjs --mac`) | On every release (`release: published` or `workflow_dispatch`) |
 | Live update feed | `node apps/desktop/e2e/update-live-feed.mjs` | Before cutting a release, and after publishing |
 
 A red gate is a stop, not a warning. If a gate cannot run on this machine, say which and why in
