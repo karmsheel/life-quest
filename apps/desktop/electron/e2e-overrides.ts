@@ -73,6 +73,30 @@ export function getPhoneTranscriptionE2eOverride(): PhoneTranscriptionE2eOverrid
   return E2E_SEAM_COMPILED_IN ? phoneTranscriptionOverride : null;
 }
 
+// ── Local voice models (TinyASR / NeuTTS) ───────────────────────────────────
+
+export type VoiceE2eOverride = {
+  modelBaseUrl?: string;
+  wasmDir?: string;
+  /** Loopback NeuTTS model base (SHA256SUMS + GGUF files). */
+  ttsModelBaseUrl?: string;
+  /** Deterministic Hugging Face token for the loopback twin. */
+  ttsHfToken?: string | null;
+  /** Out-of-process worker twin command (`node fixture.mjs`). */
+  ttsWorkerCommand?: { exe: string; args?: string[] };
+};
+
+let voiceOverride: VoiceE2eOverride | null = null;
+
+export function setVoiceE2eOverride(override: VoiceE2eOverride | null): void {
+  if (!E2E_SEAM_COMPILED_IN) return;
+  voiceOverride = override;
+}
+
+export function getVoiceE2eOverride(): VoiceE2eOverride | null {
+  return E2E_SEAM_COMPILED_IN ? voiceOverride : null;
+}
+
 // ── Auto-updater ────────────────────────────────────────────────────────────
 
 export type UpdaterLauncherE2eOverride = {
@@ -171,6 +195,7 @@ export function resetAllE2eOverrides(): void {
   if (!E2E_SEAM_COMPILED_IN) return;
   visionImageOverride = null;
   phoneTranscriptionOverride = null;
+  voiceOverride = null;
   updaterFeedUrlOverride = null;
   updaterLauncherOverride = null;
   updaterTrustOverride = null;

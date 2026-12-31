@@ -1676,7 +1676,186 @@ type LifequestApi = {
     isMaximized: () => Promise<boolean>;
     onMaximizeChange: (cb: (maximized: boolean) => void) => () => void;
   };
+  voice: {
+    state: () => Promise<VoiceStateView>;
+    updateSettings: (
+      patch: VoiceSettingsPatch,
+    ) => Promise<Result<VoiceStateView>>;
+    downloadPack: (packId: string) => Promise<Result<VoiceStateView>>;
+    removePack: (packId: string) => Promise<Result<VoiceStateView>>;
+    dictationStart: (opts?: {
+      language?: string;
+      context?: VoiceContextBias;
+    }) => Promise<Result<{ sessionId: string; language: string }>>;
+    dictationChunk: (
+      sessionId: string,
+      pcm16k: Float32Array,
+    ) => Promise<Result<VoiceSessionUpdate>>;
+    dictationStop: (sessionId: string) => Promise<Result<{ text: string }>>;
+    transcribeWav: (
+      bytes: Uint8Array,
+    ) => Promise<
+      Result<{
+        text: string;
+        language: string;
+        durationMs: number;
+        rtf: number;
+      }>
+    >;
+    ttsSetHfToken: (token: string) => Promise<Result<VoiceStateView>>;
+    ttsClearHfToken: () => Promise<Result<VoiceStateView>>;
+    ttsDownloadModels: (opts?: {
+      includeCloning?: boolean;
+    }) => Promise<Result<VoiceStateView>>;
+    ttsRemoveModels: () => Promise<Result<VoiceStateView>>;
+    ttsSpeak: (opts: {
+      text: string;
+      voiceId?: string;
+      language?: string;
+      turnId?: string;
+    }) => Promise<Result<{ requestId: string }>>;
+    ttsStop: () => Promise<Result<void>>;
+    ttsCloneVoice: (opts: {
+      name: string;
+      transcript: string;
+      language: string;
+      wavBytes: Uint8Array;
+    }) => Promise<
+      Result<{ voice: NeuTtsCustomVoiceView; warnings: string[] }>
+    >;
+    ttsDeleteCustomVoice: (voiceId: string) => Promise<Result<VoiceStateView>>;
+    onEvent: (cb: (event: VoiceEvent) => void) => () => void;
+  };
 };
+
+type PhoneTranscriptionMode = "auto" | "local" | "api";
+
+type VoiceSettings = {
+  schemaVersion: 1;
+  sttPackId: string;
+  sttLanguage: string;
+  phoneTranscriptionMode: PhoneTranscriptionMode;
+  idleUnloadMs: number;
+  ttsVoiceId: string;
+  ttsLanguage: string;
+  ttsAutoSpeak: boolean;
+};
+
+type VoiceSettingsPatch = Partial<
+  Pick<
+    VoiceSettings,
+    | "sttPackId"
+    | "sttLanguage"
+    | "phoneTranscriptionMode"
+    | "idleUnloadMs"
+    | "ttsVoiceId"
+    | "ttsLanguage"
+    | "ttsAutoSpeak"
+  >
+>;
+
+type VoicePackView = {
+  id: string;
+  name: string;
+  file: string;
+  languages: readonly { code: string; label: string }[];
+  gzBytes: number;
+  recommended: boolean;
+  installed: boolean;
+  installedBytes: number | null;
+  installedAt: string | null;
+};
+
+type VoiceDownloadProgress = {
+  packId: string;
+  file: string;
+  phase: "downloading" | "extracting" | "verifying" | "done" | "error";
+  receivedBytes: number;
+  totalBytes: number;
+  percent: number;
+  error?: string;
+};
+
+type VoiceContextBias = {
+  title?: string;
+  description?: string;
+  caption?: string;
+  score?: number;
+};
+
+type VoiceSessionUpdate = {
+  committedText: string;
+  partialText: string;
+  eou?: { at: number; p: number };
+};
+
+type NeuTtsStockVoiceView = {
+  id: string;
+  label: string;
+  language: string;
+  transcript: string;
+  file: string;
+  installed: boolean;
+};
+
+type NeuTtsCustomVoiceView = {
+  id: string;
+  label: string;
+  language: string;
+  transcript: string;
+  file: string;
+  createdAt: string;
+};
+
+type NeuTtsTtsStatusView = {
+  workerAvailable: boolean;
+  workerLoaded: boolean;
+  modelsInstalled: boolean;
+  cloningInstalled: boolean;
+  hasHfToken: boolean;
+  downloading: boolean;
+  speakingId: string | null;
+  stockVoices: readonly NeuTtsStockVoiceView[];
+  customVoices: readonly NeuTtsCustomVoiceView[];
+  languages: readonly { code: string; label: string }[];
+  modelsDir: string;
+};
+
+type VoiceStateView = {
+  settings: VoiceSettings;
+  packs: VoicePackView[];
+  runtimeAvailable: boolean;
+  runtimeLoaded: boolean;
+  runtimeVariant: "relaxed" | "baseline" | null;
+  activeDictationId: string | null;
+  downloadingPackId: string | null;
+  modelsDir: string;
+  tts: NeuTtsTtsStatusView;
+};
+
+type VoiceEvent =
+  | { type: "state"; state: VoiceStateView }
+  | { type: "download"; progress: VoiceDownloadProgress }
+  | {
+      type: "dictation";
+      sessionId: string;
+      committedText: string;
+      partialText: string;
+      eou?: { at: number; p: number };
+    }
+  | {
+      type: "tts-audio";
+      requestId: string;
+      pcmBase64: string;
+      sampleRate: number;
+      chunkIndex: number;
+    }
+  | {
+      type: "tts-state";
+      requestId: string | null;
+      status: "idle" | "speaking" | "done" | "cancelled" | "error";
+      error?: string;
+    };
 
 declare global {
   interface Window {
@@ -1724,4 +1903,16 @@ export type {
   VaultAgentBinding,
   VaultAgentProfile,
   VaultAgentsState,
+  PhoneTranscriptionMode,
+  NeuTtsCustomVoiceView,
+  NeuTtsStockVoiceView,
+  NeuTtsTtsStatusView,
+  VoiceContextBias,
+  VoiceDownloadProgress,
+  VoiceEvent,
+  VoicePackView,
+  VoiceSessionUpdate,
+  VoiceSettings,
+  VoiceSettingsPatch,
+  VoiceStateView,
 };

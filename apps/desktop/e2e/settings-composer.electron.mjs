@@ -57,6 +57,7 @@ const NAV_ORDER = [
   "Vault",
   "Hermes",
   "Phone",
+  "Voice",
   "Agent",
   "Review",
   "Questions",

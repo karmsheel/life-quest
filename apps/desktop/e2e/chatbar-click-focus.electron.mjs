@@ -217,12 +217,17 @@ async function main() {
       if (!el) return null;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return null;
-      for (const xf of [0.5, 0.6, 0.7, 0.4, 0.8]) {
-        const x = r.left + r.width * xf;
-        const y = r.top + r.height * 0.5;
-        const hit = document.elementFromPoint(x, y);
-        if (hit && el.contains(hit) && !hit.closest("button, a, input, textarea, select, [role='button']")) {
-          return { x, y, hitClass: hit instanceof HTMLElement ? hit.className : null };
+      // The row carries the model pills and the add/mic/send controls, so its
+      // free space moves with the controls present. Scan the row (centre first,
+      // then its padding) for a point that hits nothing interactive.
+      for (const yf of [0.5, 0.25, 0.75]) {
+        for (let i = 5; i <= 95; i += 1) {
+          const x = r.left + r.width * (i / 100);
+          const y = r.top + r.height * yf;
+          const hit = document.elementFromPoint(x, y);
+          if (hit && el.contains(hit) && !hit.closest("button, a, input, textarea, select, [role='button']")) {
+            return { x, y, hitClass: hit instanceof HTMLElement ? hit.className : null };
+          }
         }
       }
       return null;

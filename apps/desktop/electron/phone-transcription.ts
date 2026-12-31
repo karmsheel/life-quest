@@ -10,6 +10,8 @@ import type { Result } from "@lifequest/vault-core";
 import { setPhoneTranscriptionState } from "@lifequest/vault-core";
 import { getPhoneTranscriptionE2eOverride } from "./e2e-overrides.ts";
 import { secretFetch } from "./secret-transport.ts";
+import { isWavBytes } from "./voice/wav-decode.ts";
+import type { VoiceService } from "./voice/voice-service.ts";
 
 declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
 
@@ -117,6 +119,75 @@ export async function transcribeAudioViaApi(
 }
 
 /**
+ * Transcribe a WAV recording locally using the TinyASR `VoiceService`.
+ */
+export async function transcribeAudioLocal(
+  input: TranscribeAudioInput,
+  voiceService: VoiceService,
+): Promise<Result<{ text: string }>> {
+  if (!isWavBytes(input.bytes)) {
+    return {
+      ok: false,
+      error:
+        "Local transcription currently decodes WAV recordings directly; compressed formats fall back to the companion API.",
+    };
+  }
+  const result = await voiceService.transcribeWavBytes(input.bytes);
+  if (!result.ok) return result;
+  const text = result.value.text.trim();
+  if (!text) {
+    return { ok: false, error: "Local transcription returned empty text." };
+  }
+  return { ok: true, value: { text } };
+}
+
+/**
+ * Resolve the operator's preferred transcription backend (local TinyASR first
+ * in `auto`/`local` mode, API fallback when configured or when an E2E API twin
+ * override is active).
+ */
+export async function transcribeAudioPreferred(
+  input: TranscribeAudioInput,
+): Promise<Result<{ text: string }>> {
+  const e2eOverride =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getPhoneTranscriptionE2eOverride()
+      : null;
+  if (e2eOverride) {
+    return transcribeAudioViaApi(input);
+  }
+
+  try {
+    const { getVoiceService } = await import("./voice/index.ts");
+    const voice = getVoiceService();
+    const settings = await voice.getSettings();
+
+    if (settings.phoneTranscriptionMode === "api") {
+      return transcribeAudioViaApi(input);
+    }
+
+    const ready = await voice.isLocalSttReady();
+    if (ready && isWavBytes(input.bytes)) {
+      const local = await transcribeAudioLocal(input, voice);
+      if (local.ok || settings.phoneTranscriptionMode === "local") {
+        return local;
+      }
+    } else if (settings.phoneTranscriptionMode === "local") {
+      return {
+        ok: false,
+        error: ready
+          ? "Local transcription requires WAV audio in Local-only mode."
+          : "No local speech model is installed. Open Settings → Voice to install TinyASR.",
+      };
+    }
+  } catch {
+    // Plain Node contexts without Electron app fall back cleanly to API.
+  }
+
+  return transcribeAudioViaApi(input);
+}
+
+/**
  * Run transcription in the background after an audio Notebox capture lands.
  *
  * Raw audio is already safely persisted before this runs; on success the
@@ -134,7 +205,7 @@ export function schedulePhoneAudioTranscription(options: {
   updateSignalBody: (signalId: string, nextBody: string) => Promise<Result<unknown>>;
   onUpdated?: () => void;
 }): Promise<void> {
-  const transcribe = options.transcribe ?? transcribeAudioViaApi;
+  const transcribe = options.transcribe ?? transcribeAudioPreferred;
   return (async () => {
     await setPhoneTranscriptionState(options.root, options.signalId, "pending", null);
     const result = await transcribe({

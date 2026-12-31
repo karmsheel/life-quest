@@ -1102,11 +1102,11 @@ async function main() {
     await clickSelector(".settings-overlay__search-clear");
     const searchCleared = await record(
       "searchCleared",
-      'document.querySelectorAll(".settings-nav-item").length === 14',
+      'document.querySelectorAll(".settings-nav-item").length === 15',
     );
     check(
       "clearing the search restores the whole section list",
-      searchCleared.nav.length === 14 && searchCleared.searchValue === "",
+      searchCleared.nav.length === 15 && searchCleared.searchValue === "",
       `${searchCleared.nav.length} rows, search ${JSON.stringify(searchCleared.searchValue)}`,
     );
     check(

@@ -23,6 +23,10 @@ extraResources:
     to: icon.ico
   - from: build/icon.png
     to: icon.png
+  - from: resources/tinyasr
+    to: tinyasr
+  - from: resources/neutts
+    to: neutts
 asar: true
 npmRebuild: false
 forceCodeSigning: false

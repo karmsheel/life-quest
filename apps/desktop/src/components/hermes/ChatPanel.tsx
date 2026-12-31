@@ -26,6 +26,8 @@ import {
   MessageCircleQuestion,
   MessageSquare,
   MessageSquareShare,
+  Mic,
+  MicOff,
   MoreVertical,
   PanelLeftClose,
   PanelRightClose,
@@ -63,6 +65,9 @@ import {
 } from "@/lib/signal-chain";
 import { onComposerKeyDown } from "@/components/signal-chain/SignalChainFeed";
 import { useSignalImageUrls } from "@/components/signal-chain/useSignalImageUrls";
+import { useChatDictation } from "./useChatDictation";
+import { useChatTts } from "./useChatTts";
+import "./ChatDictation.css";
 import {
   ComposerModelControls,
   shortModelLabel,
@@ -340,6 +345,14 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    */
   const { draft, setDraft } = useChatDraft(sessionId);
   const drafts = useChatDrafts();
+  const dictation = useChatDictation({
+    sessionId,
+    draft,
+    setDraft,
+    contextTitle: activeDomain?.meta.name ?? undefined,
+    contextDescription: pageContext.label,
+  });
+  const tts = useChatTts();
   const receipt = chat.receiptOf(sessionId);
   /** The files waiting to ride this chat's next turn. */
   const attachments = sessionId ? chat.attachmentsOf(sessionId) : [];
@@ -540,6 +553,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const handleCopy = useCallback(
     (id: string, content: string) => void copyMessage(id, content),
     [copyMessage],
+  );
+  const handleSpeakTurn = useCallback(
+    (turnId: string, content: string) => {
+      void tts.toggle(turnId, content);
+    },
+    [tts.toggle],
   );
   const handleToggleFold = useCallback(
     (turnId: string, open: boolean) => {
@@ -3128,6 +3147,8 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   onLinkTaskProposal={handleLinkTaskProposal}
                   onCreateTaskProposal={handleCreateTaskProposal}
                   onDismissTaskProposal={handleDismissTaskProposal}
+                  speakingTurnId={tts.speakingTurnId}
+                  onSpeakTurn={handleSpeakTurn}
                 />
               </div>
             )}
@@ -3608,6 +3629,43 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   </p>
                 ) : null}
                 <PhoneDraftStrip drafts={phoneDrafts} onPrefill={askPhoneDraft} />
+                {dictation.notice ? (
+                  <div
+                    className="chat-panel__dictate-notice"
+                    role="status"
+                    data-testid="chat-dictate-notice"
+                  >
+                    <span>{dictation.notice.message}</span>
+                    {dictation.notice.needsModel ? (
+                      <Link to="/settings?tab=voice">Settings → Voice</Link>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="chat-panel__dictate-dismiss"
+                      aria-label="Dismiss voice notice"
+                      onClick={dictation.clearNotice}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
+                {tts.error ? (
+                  <div
+                    className="chat-tts-notice"
+                    role="status"
+                    data-testid="chat-tts-notice"
+                  >
+                    <span>{tts.error}</span>
+                    <Link to="/settings?tab=voice">Settings → Voice</Link>
+                    <button
+                      type="button"
+                      aria-label="Dismiss voice notice"
+                      onClick={tts.clearError}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
                 <div className="chat-panel__composer-box">
                   <textarea
                     ref={inputRef}
@@ -3742,6 +3800,31 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       to send — an empty composer is a writing surface first.
                     */}
                     <div className="chat-panel__composer-trail">
+                      <button
+                        type="button"
+                        className="chat-panel__dictate"
+                        data-testid="chat-dictate-btn"
+                        data-state={dictation.listening ? "listening" : "idle"}
+                        disabled={!sessionId || cannotResume}
+                        aria-pressed={dictation.listening}
+                        aria-label={
+                          dictation.listening
+                            ? "Stop voice dictation"
+                            : "Dictate with TinyASR"
+                        }
+                        title={
+                          dictation.listening
+                            ? "Stop voice dictation"
+                            : "Dictate locally with TinyASR"
+                        }
+                        onClick={() => void dictation.toggle()}
+                      >
+                        {dictation.listening ? (
+                          <MicOff size={15} aria-hidden />
+                        ) : (
+                          <Mic size={15} aria-hidden />
+                        )}
+                      </button>
                       {controlVisible ? (
                         <button
                           type={sending ? "button" : "submit"}

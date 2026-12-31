@@ -66,9 +66,10 @@ import {
 } from "./harness/pi-settings.js";
 import { endpointMoved, endpointRefusal } from "../shared/pi-endpoint.ts";
 import { getFileUnsolicited, setFileUnsolicited } from "./companion-filing.js";
-import { parseThemeFile } from "../shared/theme-file.ts";
+import { parseThemeFile, type ThemeFile } from "../shared/theme-file.ts";
 import {
   LEGACY_SHOWCASE_HASHES,
+  RETIRED_SHOWCASE_THEMES,
   SHOWCASE_THEMES,
 } from "../shared/showcase-themes.ts";
 import {
@@ -90,6 +91,7 @@ import * as vault from "./vault-service.js";
 import * as journal from "./session-journal.js";
 import * as vaultAgents from "./vault-agents.js";
 import * as phone from "./phone-service.js";
+import * as voice from "./voice/index.ts";
 import {
   checkForUpdate,
   installUpdate,
@@ -1450,6 +1452,106 @@ function registerIpcHandlers() {
     phone.revokePhoneDevice(id),
   );
   ipcMain.handle("phone:queue", () => phone.phoneQueue());
+
+  // Local voice stack (Phase 1: TinyASR WASM STT in main worker_threads).
+  ipcMain.handle("voice:state", () => voice.getVoiceService().getState());
+  ipcMain.handle(
+    "voice:updateSettings",
+    (_e, patch: voice.VoiceSettingsPatch) =>
+      voice.getVoiceService().updateSettings(patch),
+  );
+  ipcMain.handle("voice:downloadPack", (_e, packId: string) =>
+    voice.getVoiceService().downloadPack(packId),
+  );
+  ipcMain.handle("voice:removePack", (_e, packId: string) =>
+    voice.getVoiceService().removePack(packId),
+  );
+  ipcMain.handle(
+    "voice:dictationStart",
+    (_e, opts?: { language?: string; context?: voice.TinyAsrContextBias }) =>
+      voice.getVoiceService().dictationStart(opts),
+  );
+  ipcMain.handle(
+    "voice:dictationChunk",
+    (_e, sessionId: string, pcm16k: Float32Array | ArrayBuffer | number[]) => {
+      const samples =
+        pcm16k instanceof Float32Array
+          ? pcm16k
+          : pcm16k instanceof ArrayBuffer
+            ? new Float32Array(pcm16k)
+            : new Float32Array(pcm16k);
+      return voice.getVoiceService().dictationChunk(sessionId, samples);
+    },
+  );
+  ipcMain.handle("voice:dictationStop", (_e, sessionId: string) =>
+    voice.getVoiceService().dictationStop(sessionId),
+  );
+  ipcMain.handle(
+    "voice:transcribeWav",
+    (_e, bytes: Uint8Array | ArrayBuffer) => {
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      return voice.getVoiceService().transcribeWavBytes(u8);
+    },
+  );
+  ipcMain.handle("voice:ttsSetHfToken", (_e, token: string) =>
+    voice.getVoiceService().ttsSetHfToken(typeof token === "string" ? token : ""),
+  );
+  ipcMain.handle("voice:ttsClearHfToken", () =>
+    voice.getVoiceService().ttsClearHfToken(),
+  );
+  ipcMain.handle(
+    "voice:ttsDownloadModels",
+    (_e, opts?: { includeCloning?: boolean }) =>
+      voice.getVoiceService().ttsDownloadModels(opts),
+  );
+  ipcMain.handle("voice:ttsRemoveModels", () =>
+    voice.getVoiceService().ttsRemoveModels(),
+  );
+  ipcMain.handle(
+    "voice:ttsSpeak",
+    (
+      _e,
+      opts: { text: string; voiceId?: string; language?: string; turnId?: string },
+    ) =>
+      voice.getVoiceService().ttsSpeak({
+        text: typeof opts?.text === "string" ? opts.text : "",
+        voiceId: typeof opts?.voiceId === "string" ? opts.voiceId : undefined,
+        language: typeof opts?.language === "string" ? opts.language : undefined,
+        turnId: typeof opts?.turnId === "string" ? opts.turnId : undefined,
+      }),
+  );
+  ipcMain.handle("voice:ttsStop", () => voice.getVoiceService().ttsStop());
+  ipcMain.handle(
+    "voice:ttsCloneVoice",
+    (
+      _e,
+      opts: {
+        name: string;
+        transcript: string;
+        language: string;
+        wavBytes: Uint8Array | ArrayBuffer | number[];
+      },
+    ) => {
+      const raw = opts?.wavBytes;
+      const wavBytes =
+        raw instanceof Uint8Array
+          ? raw
+          : raw instanceof ArrayBuffer
+            ? new Uint8Array(raw)
+            : Array.isArray(raw)
+              ? new Uint8Array(raw)
+              : new Uint8Array();
+      return voice.getVoiceService().ttsCloneVoice({
+        name: typeof opts?.name === "string" ? opts.name : "",
+        transcript: typeof opts?.transcript === "string" ? opts.transcript : "",
+        language: typeof opts?.language === "string" ? opts.language : "en",
+        wavBytes,
+      });
+    },
+  );
+  ipcMain.handle("voice:ttsDeleteCustomVoice", (_e, voiceId: string) =>
+    voice.getVoiceService().ttsDeleteCustomVoice(typeof voiceId === "string" ? voiceId : ""),
+  );
 
   ipcMain.handle("secrets:hasHermesKey", () => vault.secretsHasHermesKey());
   ipcMain.handle("secrets:setHermesKey", (_e, key: string) =>
@@ -3080,7 +3182,7 @@ const writeThemeLiveState = async (live: ThemeLiveState): Promise<void> =>
   });
 
 /** A bundled theme's exact on-disk bytes, the one spelling its hash is taken over. */
-const serializeShowcaseTheme = (theme: (typeof SHOWCASE_THEMES)[number]): string =>
+const serializeShowcaseTheme = (theme: ThemeFile): string =>
   `${JSON.stringify(theme, null, 2)}\n`;
 
 /** SHA-256 hex over a theme file's text, with Windows line endings normalised. */
@@ -3097,13 +3199,15 @@ const hashShowcaseContent = (content: string): string =>
  * re-added, a later Remove stays final: a missing file for a seeded name is an
  * operator removal and is left missing.
  *
- * A name already recorded is compared by content hash: `seededShowcaseHashes`
- * remembers the bytes LifeQuest last wrote, and a file whose disk hash matches
- * that (or a pre-hash legacy revision in `LEGACY_SHOWCASE_HASHES`) was never
- * edited, so it is atomically replaced with the current bundled bytes. Any
- * other content is the operator's edit and is left alone. A file whose hash
- * already equals the bundled bytes is only recorded, never rewritten, so its
- * mtime stays put and no watcher fires.
+ * A name already recorded — or a retired preset still present on an upgraded
+ * profile (`RETIRED_SHOWCASE_THEMES`) — is compared by content hash:
+ * `seededShowcaseHashes` remembers the bytes LifeQuest last wrote, and a file
+ * whose disk hash matches that (or a pre-hash legacy revision in
+ * `LEGACY_SHOWCASE_HASHES`) was never edited, so it is atomically replaced with
+ * the current bundled bytes. Any other content is the operator's edit and is
+ * left alone. A file whose hash already equals the bundled bytes is only
+ * recorded, never rewritten, so its mtime stays put and no watcher fires.
+ * Retired presets are never seeded into fresh profiles or recreated if removed.
  *
  * The state is persisted once, at the end, and only when something changed: a
  * steady-state boot that finds everything current reads nothing from disk and
@@ -3119,11 +3223,54 @@ const seedShowcaseThemes = async (): Promise<void> => {
       const hashes: Record<string, string> = { ...state.seededShowcaseHashes };
       let dirty = false;
       let dirReady = false;
-      for (const theme of SHOWCASE_THEMES) {
+
+      const refreshExistingTheme = async (theme: ThemeFile): Promise<void> => {
         const nextContent = serializeShowcaseTheme(theme);
         const nextHash = hashShowcaseContent(nextContent);
+        const recordedHash = hashes[theme.name];
+        if (recordedHash === nextHash) return;
         const filePath = path.join(dir, `${theme.name}.json`);
+        let diskContent: string;
+        try {
+          diskContent = await fs.promises.readFile(filePath, "utf8");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          // Absent on disk (removed by the operator, or never seeded for a
+          // retired preset). Never recreate it.
+          if (recordedHash !== undefined) {
+            delete hashes[theme.name];
+            dirty = true;
+          }
+          return;
+        }
+        const diskHash = hashShowcaseContent(diskContent);
+        if (diskHash === nextHash) {
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          return;
+        }
+        const untouched =
+          recordedHash !== undefined
+            ? diskHash === recordedHash
+            : (LEGACY_SHOWCASE_HASHES[theme.name]?.includes(diskHash) ?? false);
+        if (untouched) {
+          await atomicWriteFile(filePath, nextContent);
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          return;
+        }
+        // The operator customized this file; leave it exactly as it is.
+        if (recordedHash !== undefined) {
+          delete hashes[theme.name];
+          dirty = true;
+        }
+      };
+
+      for (const theme of SHOWCASE_THEMES) {
         if (!seeded.includes(theme.name)) {
+          const nextContent = serializeShowcaseTheme(theme);
+          const nextHash = hashShowcaseContent(nextContent);
+          const filePath = path.join(dir, `${theme.name}.json`);
           if (!dirReady) {
             await fs.promises.mkdir(dir, { recursive: true });
             dirReady = true;
@@ -3151,42 +3298,13 @@ const seedShowcaseThemes = async (): Promise<void> => {
           }
           continue;
         }
-        const recordedHash = hashes[theme.name];
-        if (recordedHash === nextHash) continue;
-        let diskContent: string;
-        try {
-          diskContent = await fs.promises.readFile(filePath, "utf8");
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-          // The operator removed this preset. A recorded name is never re-added.
-          if (recordedHash !== undefined) {
-            delete hashes[theme.name];
-            dirty = true;
-          }
-          continue;
-        }
-        const diskHash = hashShowcaseContent(diskContent);
-        if (diskHash === nextHash) {
-          hashes[theme.name] = nextHash;
-          dirty = true;
-          continue;
-        }
-        const untouched =
-          recordedHash !== undefined
-            ? diskHash === recordedHash
-            : (LEGACY_SHOWCASE_HASHES[theme.name]?.includes(diskHash) ?? false);
-        if (untouched) {
-          await atomicWriteFile(filePath, nextContent);
-          hashes[theme.name] = nextHash;
-          dirty = true;
-          continue;
-        }
-        // The operator customized this file; leave it exactly as it is.
-        if (recordedHash !== undefined) {
-          delete hashes[theme.name];
-          dirty = true;
-        }
+        await refreshExistingTheme(theme);
       }
+
+      for (const theme of RETIRED_SHOWCASE_THEMES) {
+        await refreshExistingTheme(theme);
+      }
+
       if (dirty) {
         await writeThemeStateFile({
           ...state,
@@ -3501,21 +3619,51 @@ app.whenReady().then(() => {
     syncTray();
   });
   // Permissions are denied by default, for every session that might load a
-  // document. The app asks the renderer for nothing — no camera, microphone,
-  // geolocation, notifications, USB, serial, screen capture or clipboard read:
-  // the only notification is constructed in main, and file access goes through
-  // the bridge. Electron's default is to grant whatever a page asks for, which
-  // means an attacker page in a child window (or any future navigated document)
-  // would silently get a camera. One exception is deliberate: the Copy buttons
-  // use `navigator.clipboard.writeText`, so *sanitized clipboard write* stays
-  // allowed; it can overwrite the clipboard, but never read it.
+  // document. Two deliberate, tightly scoped exceptions exist:
+  //  1. `clipboard-sanitized-write` for the Copy buttons (write-only, never read).
+  //  2. `media` strictly for audio-only microphone capture on the primary studio
+  //     window (`productWindow.webContents`), never camera/video, never child
+  //     windows or sandboxed page frames (`LAWS/VOICE.md`).
   const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, permission, callback) =>
-      callback(ALLOWED_PERMISSIONS.has(permission)),
+    (contents, permission, callback, details) => {
+      if (ALLOWED_PERMISSIONS.has(permission)) {
+        callback(true);
+        return;
+      }
+      if (
+        permission === "media" &&
+        productWindow &&
+        !productWindow.isDestroyed() &&
+        contents === productWindow.webContents
+      ) {
+        const rawMediaTypes =
+          details && "mediaTypes" in details ? details.mediaTypes : undefined;
+        const mediaTypes: string[] = Array.isArray(rawMediaTypes)
+          ? rawMediaTypes
+          : [];
+        const audioOnly =
+          mediaTypes.length > 0 &&
+          mediaTypes.every((kind) => kind === "audio");
+        callback(audioOnly);
+        return;
+      }
+      callback(false);
+    },
   );
   session.defaultSession.setPermissionCheckHandler(
-    (_contents, permission) => ALLOWED_PERMISSIONS.has(permission),
+    (contents, permission, _requestingOrigin, details) => {
+      if (ALLOWED_PERMISSIONS.has(permission)) return true;
+      if (
+        permission === "media" &&
+        productWindow &&
+        !productWindow.isDestroyed() &&
+        contents === productWindow.webContents
+      ) {
+        return details?.mediaType === "audio";
+      }
+      return false;
+    },
   );
   // Before any window exists, so the first write of the session already has
   // somewhere to go. Subscribing once is enough: the broadcast walks whatever
@@ -3618,6 +3766,7 @@ app.on("before-quit", (event) => {
     .shutdownHarnesses()
     .finally(() => stopMcp())
     .finally(() => phone.stopPhone())
+    .finally(() => voice.shutdownVoiceService())
     .finally(() => {
       // Every open domain book is released before the process goes: a WAL file
       // left behind by a connection nobody closed is one SQLite has to recover
