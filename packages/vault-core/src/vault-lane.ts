@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
+import { invalidateVaultCacheSearch } from "./vault-cache.ts";
 
 /**
  * The vault's shared fair read/write coordinator.
@@ -138,7 +139,27 @@ export function withVaultRead<T>(root: string, fn: () => Promise<T>): Promise<T>
   return laneForVault(root).read(fn);
 }
 
-/** Run a mutating vault operation on the vault's shared exclusive write lane. */
+/**
+ * Run a mutating vault operation on the vault's shared exclusive write lane.
+ *
+ * After the write resolves, the palette's derived search index is cleared so
+ * the next query rebuilds from disk. The renderer's own writes set a dirty flag
+ * in `vault-service.ts`, but an agent tool call, a phone edit or an approved
+ * Decision lands straight on the engine — without this, a page or note an agent
+ * created, renamed or deleted stayed absent (or stale) in the palette until the
+ * window next gained focus. A vault whose palette was never opened has no cache
+ * file and pays nothing (invalidation never creates one). A write that throws
+ * leaves the index as it was.
+ */
 export function withVaultWrite<T>(root: string, fn: () => Promise<T>): Promise<T> {
-  return laneForVault(root).write(fn);
+  return laneForVault(root).write(async () => {
+    const result = await fn();
+    try {
+      await invalidateVaultCacheSearch(root);
+    } catch {
+      // The derived index is not a source of truth; a failed clear must never
+      // turn a write that already landed into a reported failure.
+    }
+    return result;
+  });
 }

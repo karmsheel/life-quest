@@ -26,6 +26,10 @@
  *     with, or counts it in the detail line.
  *  9. The cached palette index keeps serving a locked area's rows after the
  *     area is locked on disk, or after a rebuild that indexes nothing.
+ * 10. An agent tool call, a phone edit or an approved Decision creates or
+ *     deletes a record straight on the engine (inside the shared write lane),
+ *     the renderer's dirty flag never runs, and the cached palette index keeps
+ *     missing the new record / serving the deleted one until window focus.
  *
  * The artifact is `e2e/artifacts/search-index.json`: the hits and the routes
  * the index returned, plus the before/after tree fingerprint. A run that skips
@@ -47,15 +51,18 @@ import {
   createIdealState,
   createPage,
   createVault,
+  deletePage,
   ensureReview,
   invalidateAreaFence,
   libraryCreate,
   projectCreate,
+  resetVaultCache,
   searchEntries,
   searchVaultCached,
   unlockDomain,
   unsafeAdminDomainPaths,
   vaultPaths,
+  withVaultWrite,
   writeDailyNote,
   insertRows,
   type SearchHit,
@@ -493,6 +500,93 @@ describe("vault search index", () => {
         fs.rmSync(root, { recursive: true, force: true });
       } catch {
         // Windows can hold a SQLite handle past the close; never mask a failure.
+      }
+    }
+  });
+
+  it("an engine write through the shared write lane refreshes the cached palette index", async () => {
+    // An agent tool call, a phone edit or an approved Decision writes straight
+    // to the engine inside `withVaultWrite`; the renderer's dirty flag in
+    // `vault-service.ts` never runs. The palette's derived SQLite index must
+    // still see the write on the next query, and a vault whose palette was
+    // never opened must not gain a cache file from an ordinary write.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lq-search-lane-"));
+    const quietRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lq-search-quiet-"));
+    const REPORT_LANE = path.join(desktopRoot, "e2e/artifacts/search-lane.json");
+    try {
+      const vault = await createVault(root, "Search Lane Rig");
+      assert.equal(vault.ok, true, vault.ok ? "" : vault.error);
+
+      const primed = await createPage(root, "life", { title: "Quill primed page" });
+      assert.equal(primed.ok, true, primed.ok ? "" : primed.error);
+      const warm = await searchVaultCached(root, "quill primed", { refresh: true });
+      assert.deepEqual(
+        warm.map((hit) => hit.title),
+        ["Quill primed page"],
+        "the fixture page was not in the primed cache",
+      );
+
+      // An agent/phone/Decision-style write: inside the shared write lane only.
+      const created = await withVaultWrite(root, () =>
+        createPage(root, "life", { title: "Lanefresh created page" }),
+      );
+      assert.equal(created.ok, true, created.ok ? "" : created.error);
+      const foundNew = await searchVaultCached(root, "lanefresh");
+      assert.deepEqual(
+        foundNew.map((hit) => hit.title),
+        ["Lanefresh created page"],
+        "a page created through the write lane was missing from the cached palette index",
+      );
+
+      const removed = await withVaultWrite(root, () => deletePage(root, "life", primed.value.id));
+      assert.equal(removed.ok, true, removed.ok ? "" : removed.error);
+      const afterDelete = await searchVaultCached(root, "quill primed");
+      assert.deepEqual(
+        afterDelete,
+        [],
+        "the cached palette index still served a page deleted through the write lane",
+      );
+
+      // A write on a vault whose cache was cleared must not create the cache
+      // database on disk (an ordinary write pays nothing until something reads
+      // search). createVault itself opens the vault, which builds the cache, so
+      // the fixture clears it the way a hand-removed or never-opened cache is.
+      const quietVault = await createVault(quietRoot, "Search Quiet Rig");
+      assert.equal(quietVault.ok, true, quietVault.ok ? "" : quietVault.error);
+      const cacheDbPath = path.join(vaultPaths(quietRoot).cacheDir, "index.sqlite");
+      await resetVaultCache(quietRoot);
+      assert.equal(fs.existsSync(cacheDbPath), false, "the fixture cache was not cleared");
+      await withVaultWrite(quietRoot, async () => "noop");
+      assert.equal(
+        fs.existsSync(cacheDbPath),
+        false,
+        "a write created the derived cache for a vault that never searched",
+      );
+
+      fs.mkdirSync(path.dirname(REPORT_LANE), { recursive: true });
+      fs.writeFileSync(
+        REPORT_LANE,
+        `${JSON.stringify(
+          {
+            pass: true,
+            primed: warm.map((hit) => hit.title),
+            afterLaneCreate: foundNew.map((hit) => hit.title),
+            afterLaneDelete: afterDelete.length,
+            quietVaultCacheCreated: fs.existsSync(cacheDbPath),
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } finally {
+      closeVaultCache(root);
+      closeVaultCache(quietRoot);
+      for (const dir of [root, quietRoot]) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch {
+          // Windows can hold a SQLite handle past the close; never mask a failure.
+        }
       }
     }
   });
