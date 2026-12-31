@@ -26,6 +26,24 @@ export function isTaskColumn(value: unknown): value is TaskColumn {
 }
 
 /**
+ * The longest title a task may carry.
+ *
+ * A card is a line, not a document. The title is agent-writable through
+ * `create_task`/`update_task` and is forwarded into the companion's system
+ * prompt, so one unbounded title would crowd the prompt out on every later
+ * turn. The limit matches the generic tool label cap.
+ */
+export const TASK_TITLE_MAX = 200;
+
+/** Why a title is refused, or null when it fits. */
+function titleLengthError(title: string): string | null {
+  const length = title.trim().length;
+  return length > TASK_TITLE_MAX
+    ? `Task title is ${length} characters; the limit is ${TASK_TITLE_MAX}`
+    : null;
+}
+
+/**
  * A task's area must name a live area. An absent area is fine — most tasks are
  * unscoped — and a hand-edited task that points at a now-archived area is left
  * alone: the loader keeps the slug, and the picker offers "(missing)" for it.
@@ -75,6 +93,8 @@ export function createTask(
 ): Result<StoreState> {
   const trimmed = title.trim();
   if (!trimmed) return fail("MALFORMED", "Task title is required");
+  const longTitle = titleLengthError(trimmed);
+  if (longTitle) return fail("MALFORMED", longTitle);
   if (!isTaskColumn(column)) return fail("MALFORMED", "Invalid column");
   const cleanLinks = sanitizeTaskLinks(links);
   const area = assertAreaSlug(cleanLinks.domainSlug, ctx);
@@ -103,6 +123,10 @@ export function updateTask(
   if (idx < 0) return fail("NOT_FOUND", "Task not found");
   if (patch.title !== undefined && !patch.title.trim()) {
     return fail("MALFORMED", "Task title is required");
+  }
+  if (patch.title !== undefined) {
+    const longTitle = titleLengthError(patch.title);
+    if (longTitle) return fail("MALFORMED", longTitle);
   }
   if (patch.column && !isTaskColumn(patch.column)) {
     return fail("MALFORMED", "Invalid column");
