@@ -1,9 +1,9 @@
 /**
  * The one place electron-builder is invoked from.
  *
- * `package.mjs` (a dev build: `release/win-unpacked/`) and `release.mjs` (a
- * shippable build: the NSIS installer and the portable zip) differ only in the
- * flags they pass, so they share this.
+ * `package.mjs` (a dev build: `release/win-unpacked/` or `release/mac-arm64/`)
+ * and `release.mjs` (a shippable build: Windows NSIS/zip or macOS DMG/zip)
+ * differ only in the platform and flags they pass, so they share this.
  */
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -15,13 +15,20 @@ const root = path.join(__dirname, "..");
 const require = createRequire(import.meta.url);
 
 /**
- * @param {string[]} extraArgs flags for electron-builder, after `--win`
+ * @param {string[]} extraArgs flags for electron-builder, after `--win` / `--mac`
+ * @param {{ platform?: "win" | "mac" }} [options]
  * @returns {Promise<void>} rejects when the build fails
  */
-export function runElectronBuilder(extraArgs = []) {
-  // An unsigned private build: never let electron-builder go looking for a
-  // signing identity on this machine.
-  process.env.CSC_IDENTITY_AUTO_DISCOVERY = "false";
+export function runElectronBuilder(extraArgs = [], { platform = "win" } = {}) {
+  if (platform !== "win" && platform !== "mac") {
+    throw new Error(`unsupported electron-builder platform: ${platform}`);
+  }
+
+  // An unsigned private build by default: never let electron-builder go looking
+  // for a signing identity on this machine unless the caller explicitly enables it.
+  if (process.env.CSC_IDENTITY_AUTO_DISCOVERY === undefined) {
+    process.env.CSC_IDENTITY_AUTO_DISCOVERY = "false";
+  }
 
   const builderPkgPath = require.resolve("electron-builder/package.json");
   const builderPkg = require(builderPkgPath);
@@ -41,12 +48,14 @@ export function runElectronBuilder(extraArgs = []) {
     throw new Error("electron package.json is missing version");
   }
 
+  const platformFlag = platform === "mac" ? "--mac" : "--win";
+
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
       [
         builderBin,
-        "--win",
+        platformFlag,
         `--config.electronVersion=${electronPkg.version}`,
         ...extraArgs,
       ],
