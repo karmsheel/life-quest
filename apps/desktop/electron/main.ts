@@ -50,9 +50,10 @@ import {
 } from "./harness/pi-settings.js";
 import { endpointMoved, endpointRefusal } from "../shared/pi-endpoint.ts";
 import { getFileUnsolicited, setFileUnsolicited } from "./companion-filing.js";
-import { parseThemeFile } from "../shared/theme-file.ts";
+import { parseThemeFile, type ThemeFile } from "../shared/theme-file.ts";
 import {
   LEGACY_SHOWCASE_HASHES,
+  RETIRED_SHOWCASE_THEMES,
   SHOWCASE_THEMES,
 } from "../shared/showcase-themes.ts";
 import {
@@ -2866,7 +2867,7 @@ const writeThemeLiveState = async (live: ThemeLiveState): Promise<void> =>
   });
 
 /** A bundled theme's exact on-disk bytes, the one spelling its hash is taken over. */
-const serializeShowcaseTheme = (theme: (typeof SHOWCASE_THEMES)[number]): string =>
+const serializeShowcaseTheme = (theme: ThemeFile): string =>
   `${JSON.stringify(theme, null, 2)}\n`;
 
 /** SHA-256 hex over a theme file's text, with Windows line endings normalised. */
@@ -2883,13 +2884,15 @@ const hashShowcaseContent = (content: string): string =>
  * re-added, a later Remove stays final: a missing file for a seeded name is an
  * operator removal and is left missing.
  *
- * A name already recorded is compared by content hash: `seededShowcaseHashes`
- * remembers the bytes LifeQuest last wrote, and a file whose disk hash matches
- * that (or a pre-hash legacy revision in `LEGACY_SHOWCASE_HASHES`) was never
- * edited, so it is atomically replaced with the current bundled bytes. Any
- * other content is the operator's edit and is left alone. A file whose hash
- * already equals the bundled bytes is only recorded, never rewritten, so its
- * mtime stays put and no watcher fires.
+ * A name already recorded — or a retired preset still present on an upgraded
+ * profile (`RETIRED_SHOWCASE_THEMES`) — is compared by content hash:
+ * `seededShowcaseHashes` remembers the bytes LifeQuest last wrote, and a file
+ * whose disk hash matches that (or a pre-hash legacy revision in
+ * `LEGACY_SHOWCASE_HASHES`) was never edited, so it is atomically replaced with
+ * the current bundled bytes. Any other content is the operator's edit and is
+ * left alone. A file whose hash already equals the bundled bytes is only
+ * recorded, never rewritten, so its mtime stays put and no watcher fires.
+ * Retired presets are never seeded into fresh profiles or recreated if removed.
  *
  * The state is persisted once, at the end, and only when something changed: a
  * steady-state boot that finds everything current reads nothing from disk and
@@ -2905,11 +2908,54 @@ const seedShowcaseThemes = async (): Promise<void> => {
       const hashes: Record<string, string> = { ...state.seededShowcaseHashes };
       let dirty = false;
       let dirReady = false;
-      for (const theme of SHOWCASE_THEMES) {
+
+      const refreshExistingTheme = async (theme: ThemeFile): Promise<void> => {
         const nextContent = serializeShowcaseTheme(theme);
         const nextHash = hashShowcaseContent(nextContent);
+        const recordedHash = hashes[theme.name];
+        if (recordedHash === nextHash) return;
         const filePath = path.join(dir, `${theme.name}.json`);
+        let diskContent: string;
+        try {
+          diskContent = await fs.promises.readFile(filePath, "utf8");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          // Absent on disk (removed by the operator, or never seeded for a
+          // retired preset). Never recreate it.
+          if (recordedHash !== undefined) {
+            delete hashes[theme.name];
+            dirty = true;
+          }
+          return;
+        }
+        const diskHash = hashShowcaseContent(diskContent);
+        if (diskHash === nextHash) {
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          return;
+        }
+        const untouched =
+          recordedHash !== undefined
+            ? diskHash === recordedHash
+            : (LEGACY_SHOWCASE_HASHES[theme.name]?.includes(diskHash) ?? false);
+        if (untouched) {
+          await atomicWriteFile(filePath, nextContent);
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          return;
+        }
+        // The operator customized this file; leave it exactly as it is.
+        if (recordedHash !== undefined) {
+          delete hashes[theme.name];
+          dirty = true;
+        }
+      };
+
+      for (const theme of SHOWCASE_THEMES) {
         if (!seeded.includes(theme.name)) {
+          const nextContent = serializeShowcaseTheme(theme);
+          const nextHash = hashShowcaseContent(nextContent);
+          const filePath = path.join(dir, `${theme.name}.json`);
           if (!dirReady) {
             await fs.promises.mkdir(dir, { recursive: true });
             dirReady = true;
@@ -2937,42 +2983,13 @@ const seedShowcaseThemes = async (): Promise<void> => {
           }
           continue;
         }
-        const recordedHash = hashes[theme.name];
-        if (recordedHash === nextHash) continue;
-        let diskContent: string;
-        try {
-          diskContent = await fs.promises.readFile(filePath, "utf8");
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-          // The operator removed this preset. A recorded name is never re-added.
-          if (recordedHash !== undefined) {
-            delete hashes[theme.name];
-            dirty = true;
-          }
-          continue;
-        }
-        const diskHash = hashShowcaseContent(diskContent);
-        if (diskHash === nextHash) {
-          hashes[theme.name] = nextHash;
-          dirty = true;
-          continue;
-        }
-        const untouched =
-          recordedHash !== undefined
-            ? diskHash === recordedHash
-            : (LEGACY_SHOWCASE_HASHES[theme.name]?.includes(diskHash) ?? false);
-        if (untouched) {
-          await atomicWriteFile(filePath, nextContent);
-          hashes[theme.name] = nextHash;
-          dirty = true;
-          continue;
-        }
-        // The operator customized this file; leave it exactly as it is.
-        if (recordedHash !== undefined) {
-          delete hashes[theme.name];
-          dirty = true;
-        }
+        await refreshExistingTheme(theme);
       }
+
+      for (const theme of RETIRED_SHOWCASE_THEMES) {
+        await refreshExistingTheme(theme);
+      }
+
       if (dirty) {
         await writeThemeStateFile({
           ...state,

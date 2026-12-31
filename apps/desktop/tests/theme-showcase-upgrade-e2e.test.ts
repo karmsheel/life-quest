@@ -26,6 +26,10 @@ const OBSERVATORY_PNG = path.join(
   desktopRoot,
   "e2e/artifacts/theme-showcase-upgrade-observatory.png",
 );
+const HELIOS_PNG = path.join(
+  desktopRoot,
+  "e2e/artifacts/theme-showcase-upgrade-helios.png",
+);
 
 type Check = { label: string; pass: boolean; detail: string | null };
 type PhaseReport = {
@@ -34,19 +38,28 @@ type PhaseReport = {
   checks: Check[];
   failures: string[];
   pass: boolean;
-  artifacts?: { observatory?: string | null };
+  artifacts?: { observatory?: string | null; helios?: string | null };
 };
 
-/** The checks that carry the four behaviours, so a skipped rig cannot pass. */
+/** The checks that carry the upgrade behaviours, so a skipped rig cannot pass. */
 const REQUIRED_LABELS = [
+  "all-bundled-and-retired-themes-avoid-polar-orbit-and-parse-cleanly",
   "the-legacy-observatory-fixture-is-the-shipped-legacy-revision",
+  "the-legacy-helios-fixture-is-the-shipped-legacy-revision",
+  "the-legacy-night-shift-fixture-is-the-shipped-legacy-revision",
   "the-untouched-legacy-observatory-was-upgraded",
   "the-upgraded-observatory-hash-is-recorded",
+  "the-untouched-legacy-helios-was-upgraded",
+  "the-untouched-legacy-night-shift-was-upgraded",
   "the-live-window-wears-the-upgraded-observatory",
   "the-upgraded-observatory-picture-was-captured",
+  "the-live-window-wears-the-upgraded-helios",
+  "the-upgraded-helios-picture-was-captured",
   "a-hash-tracked-preset-upgrades-when-its-recorded-hash-matches",
   "a-preset-the-operator-edited-is-left-alone",
   "a-removed-preset-is-not-resurrected",
+  "a-removed-retired-preset-is-not-resurrected",
+  "an-edited-retired-preset-is-left-alone",
   "a-current-preset-on-disk-is-recorded-without-being-rewritten",
   "a-current-preset-with-a-matching-hash-is-not-rewritten",
 ];
@@ -171,6 +184,10 @@ describe("theme showcase upgrade", () => {
         fs.existsSync(OBSERVATORY_PNG) && fs.statSync(OBSERVATORY_PNG).size > 0,
         "missing the Observatory picture",
       );
+      assert.ok(
+        fs.existsSync(HELIOS_PNG) && fs.statSync(HELIOS_PNG).size > 0,
+        "missing the Helios picture",
+      );
 
       const removal = await runRig(removalWorld, "removal", REMOVAL_REPORT);
       assert.ok(removal.report, "the removal rig wrote no report");
@@ -191,6 +208,7 @@ describe("theme showcase upgrade", () => {
         ],
         artifacts: {
           observatory: path.relative(desktopRoot, OBSERVATORY_PNG),
+          helios: path.relative(desktopRoot, HELIOS_PNG),
           removalReport: path.relative(desktopRoot, REMOVAL_REPORT),
         },
         phases: { upgrade: upgrade.report, removal: removal.report },

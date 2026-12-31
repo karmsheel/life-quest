@@ -91,7 +91,9 @@ distinct corner of the contract without overlapping:
   bytes it wrote in `theme-state.json` (`seededShowcase`, `seededShowcaseHashes`). When a newer
   release changes a bundled preset, a file that is still exactly what LifeQuest seeded is
   refreshed automatically; a file you have edited keeps your edit, and a preset you removed is
-  never re-added.
+  never re-added. Earlier bundled presets still sitting untouched on an upgraded profile (such
+  as *Helios* and *Night Shift*) refresh the same way without being added to fresh profiles or
+  recreated once removed.
 
 ## Per-area themes
 
