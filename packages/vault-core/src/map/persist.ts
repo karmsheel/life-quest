@@ -389,6 +389,43 @@ export function applyMapCommand(
   );
 }
 
+/**
+ * The area a map log entry belongs to: the command's own `domainSlug` when it
+ * carries one, otherwise the area of the task or event it names. Task
+ * commands keep their area on `links.domainSlug` (or only the id), so without
+ * this a task created in an area that is later locked logged under `null` —
+ * the base area — leaving its title visible in the Log after the lock.
+ */
+function commandDomainSlug(command: Command, before: StoreState): string | null {
+  if ("domainSlug" in command) {
+    const slug = (command as { domainSlug?: string | null }).domainSlug;
+    if (slug !== undefined) return slug;
+  }
+  if (command.type === "createTask") return command.links?.domainSlug ?? null;
+  if (command.type === "updateTask" && typeof command.links?.domainSlug === "string") {
+    return command.links.domainSlug;
+  }
+  const taskId =
+    command.type === "linkTaskChat" || command.type === "unlinkTaskChat"
+      ? command.taskId
+      : command.type === "updateTask" ||
+          command.type === "moveTask" ||
+          command.type === "deleteTask"
+        ? command.id
+        : null;
+  if (taskId) {
+    const task = before.tasks.find((t) => t.id === taskId);
+    if (task?.links.domainSlug) return task.links.domainSlug;
+  }
+  if (command.type === "updateEvent" || command.type === "deleteEvent") {
+    for (const year of before.years) {
+      const ev = year.events.find((e) => e.id === command.id);
+      if (ev?.domainSlug) return ev.domainSlug;
+    }
+  }
+  return null;
+}
+
 async function applyMapCommandLocked(
   rootPath: string,
   command: Command,
@@ -438,8 +475,7 @@ async function applyMapCommandLocked(
   // Map + about are already persisted. Do not roll them back if the life-log
   // append fails; the map command itself succeeded.
   await appendLog(rootPath, {
-    domainSlug:
-      "domainSlug" in command ? ((command.domainSlug as string | null | undefined) ?? null) : null,
+    domainSlug: commandDomainSlug(command, ensured.value),
     type: ev.type,
     summary: ev.summary,
     payload: ev.payload,
