@@ -23,6 +23,7 @@ import {
   Inbox,
   Keyboard,
   Link2,
+  ListTodo,
   MessageCircleQuestion,
   MessageSquare,
   MessageSquareShare,
@@ -100,7 +101,11 @@ import { normalizeCapabilities } from "@/lib/turn-timeline";
 import { DEFAULT_CHAT_DISPLAY_SETTINGS } from "@/lib/chat-display";
 import { TurnTimeline } from "@/components/hermes/turn/TurnTimeline";
 import { COLUMN_LABELS } from "@/components/tasks/TaskBoard";
-import { tasksLinkedToChat } from "@/lib/task-chats";
+import {
+  buildLinkedTasksByChat,
+  describeLinkedTasks,
+  tasksLinkedToChat,
+} from "@/lib/task-chats";
 import {
   persistDismissedTaskProposal,
   readDismissedTaskProposals,
@@ -581,6 +586,10 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     [snapshot?.domains],
   );
 
+  const linkedTasksByChat = useMemo(
+    () => buildLinkedTasksByChat(snapshot?.map?.tasks ?? []),
+    [snapshot?.map?.tasks],
+  );
   const linkedTasks = useMemo(
     () => tasksLinkedToChat(snapshot?.map?.tasks ?? [], sessionId),
     [snapshot?.map?.tasks, sessionId],
@@ -2532,12 +2541,29 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 // A chat from another surface leads with that platform's mark,
                 // the same one the Chats row wears (see lib/platform-mark.tsx).
                 const PlatformMark = row ? platformMarkFor(row.source) : null;
+                const linkedTaskBadge = describeLinkedTasks(
+                  linkedTasksByChat.get(id) ?? [],
+                );
+                const hasLinkedTask = linkedTaskBadge !== null;
+                const LeadingExtraIcon = pinned
+                  ? null
+                  : iconKind && iconKind !== "task"
+                    ? Icon
+                    : iconKind === "task"
+                      ? null
+                      : PlatformMark;
+                const taskIndicatorInMark =
+                  !pinned && hasLinkedTask && !LeadingExtraIcon;
                 return (
                   <div
                     key={id}
                     role="presentation"
                     data-tab-id={id}
                     data-icon={iconKind ?? undefined}
+                    data-linked-task={hasLinkedTask ? "true" : undefined}
+                    data-linked-task-count={
+                      hasLinkedTask ? linkedTaskBadge.count : undefined
+                    }
                     data-source={
                       row && isContinuableSession(row) ? row.source : undefined
                     }
@@ -2602,26 +2628,73 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                         </span>
                       ) : (
                         /*
-                          The tab's leading mark: the status dot at rest, the
-                          kickoff chat's own icon, or the platform's mark for a
-                          chat continued from another surface. The state (a live
-                          pulse, an approval ring) paints this one slot whichever
-                          mark it holds, so a chat with an icon loses nothing a
-                          plain tab shows.
+                          The tab's leading mark: mirrors the sidebar row. A
+                          linked-task chat without another leading icon places
+                          its task indicator right in this slot; a chat with
+                          another origin/platform icon leads with that icon and
+                          places the task indicator immediately after it.
                         */
-                        <span className="chat-panel__tab-mark" aria-hidden>
-                          {Icon ? (
-                            <Icon className="chat-panel__tab-icon" size={11} />
-                          ) : PlatformMark ? (
-                            <PlatformMark
+                        <span
+                          className={
+                            taskIndicatorInMark
+                              ? "chat-panel__tab-mark chat-panel__tab-mark--task"
+                              : "chat-panel__tab-mark"
+                          }
+                          aria-hidden={taskIndicatorInMark ? undefined : true}
+                        >
+                          {LeadingExtraIcon ? (
+                            <LeadingExtraIcon
                               className="chat-panel__tab-icon"
                               size={11}
                             />
+                          ) : taskIndicatorInMark && linkedTaskBadge ? (
+                            <span
+                              className="chat-panel__tab-task-indicator"
+                              data-testid="chat-tab-task-indicator"
+                              data-task-count={linkedTaskBadge.count}
+                              data-task-state={linkedTaskBadge.state}
+                              title={linkedTaskBadge.label}
+                              aria-label={linkedTaskBadge.label}
+                            >
+                              <ListTodo
+                                className="chat-panel__tab-icon chat-panel__tab-task-icon"
+                                size={11}
+                                aria-hidden
+                              />
+                              {linkedTaskBadge.count > 1 ? (
+                                <span className="chat-panel__tab-task-indicator-count">
+                                  {linkedTaskBadge.count}
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : Icon ? (
+                            <Icon className="chat-panel__tab-icon" size={11} />
                           ) : (
                             <span className="chat-panel__tab-dot" />
                           )}
                         </span>
                       )}
+                      {hasLinkedTask && !taskIndicatorInMark && linkedTaskBadge ? (
+                        <span
+                          className="chat-panel__tab-task-indicator chat-panel__tab-task-indicator--paired"
+                          data-testid="chat-tab-task-indicator"
+                          data-task-count={linkedTaskBadge.count}
+                          data-task-state={linkedTaskBadge.state}
+                          title={linkedTaskBadge.label}
+                          aria-label={linkedTaskBadge.label}
+                        >
+                          <ListTodo
+                            className="chat-panel__tab-task-icon"
+                            size={11}
+                            aria-hidden
+                          />
+                          {linkedTaskBadge.count > 1 ? (
+                            <span className="chat-panel__tab-task-indicator-count">
+                              {linkedTaskBadge.count}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
                       <span className="chat-panel__tab-label">{label}</span>
                     </button>
                     {pinned ? null : (

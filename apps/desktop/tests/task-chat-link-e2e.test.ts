@@ -346,8 +346,10 @@ describe("Task ↔ Chat links — shipped UI rig (ActPage, TodayWeekCard, ChatPa
     assert.equal(report.ok, true);
 
     for (const key of [
+      "sidebar-indicator-initial",
       "inline-proposal-render",
       "proposals-link-create-dismiss",
+      "sidebar-and-tab-indicator-after-link",
       "kanban-resume-chat",
       "dashboard-in-progress-and-resume",
       "archive-respects-many-to-many",

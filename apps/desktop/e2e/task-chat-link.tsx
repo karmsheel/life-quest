@@ -88,6 +88,7 @@ let sessions: HermesSession[] = [
     id: CHAT_COVER,
     title: "Cover note draft",
     preview: "Draft a concise cover note",
+    source: "telegram",
     lastActive: 1_700_000_100,
   }),
   mockHermesSession({
