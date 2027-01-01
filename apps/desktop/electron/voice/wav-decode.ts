@@ -9,6 +9,19 @@
 
 export const TINYASR_SAMPLE_RATE = 16_000;
 
+/**
+ * Header bounds for a recording the decoder will accept.
+ *
+ * The header's `sampleRate` divides the resample ratio, so a tiny declared rate
+ * turns a few hundred bytes of PCM into gigabytes of Float32Array. A phone or
+ * renderer can hand this decoder any bytes it likes (`transcribeWavBytes`), so
+ * the rate must be a real recording rate and the decoded length bounded before
+ * anything is allocated.
+ */
+export const TINYASR_MIN_SAMPLE_RATE = 8_000;
+export const TINYASR_MAX_SAMPLE_RATE = 192_000;
+export const TINYASR_MAX_DECODE_SECONDS = 600;
+
 export type DecodedPcm = {
   pcm16k: Float32Array;
   sourceSampleRate: number;
@@ -123,9 +136,21 @@ export function decodeWavToPcm16k(bytes: Uint8Array): DecodedPcm {
     );
   }
 
+  if (sampleRate < TINYASR_MIN_SAMPLE_RATE || sampleRate > TINYASR_MAX_SAMPLE_RATE) {
+    throw new Error(
+      `Unsupported WAV sample rate (${sampleRate} Hz; expected ${TINYASR_MIN_SAMPLE_RATE}-${TINYASR_MAX_SAMPLE_RATE} Hz).`,
+    );
+  }
+
   const bytesPerSample = bitsPerSample / 8;
   const frameStride = bytesPerSample * channels;
   const frameCount = Math.floor(dataSize / frameStride);
+  const durationSec = frameCount / sampleRate;
+  if (durationSec > TINYASR_MAX_DECODE_SECONDS) {
+    throw new Error(
+      `WAV recording is too long (${Math.round(durationSec)}s; maximum is ${TINYASR_MAX_DECODE_SECONDS}s).`,
+    );
+  }
   const mono = new Float32Array(frameCount);
 
   for (let frame = 0; frame < frameCount; frame += 1) {
@@ -160,6 +185,6 @@ export function decodeWavToPcm16k(bytes: Uint8Array): DecodedPcm {
     pcm16k,
     sourceSampleRate: sampleRate,
     sourceChannels: channels,
-    durationSec: frameCount / sampleRate,
+    durationSec,
   };
 }

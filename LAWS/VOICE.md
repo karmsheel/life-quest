@@ -9,3 +9,5 @@ Local voice engines MUST NOT send usage telemetry, audio, or transcripts to any 
 When a phone voice capture is transcribed locally, the raw audio recording MUST be preserved beside its transcript (`LAWS/PHONE.md`).
 
 Out-of-process TTS runtimes whose license carries commercial-use restrictions MUST remain isolated behind a process boundary and MUST NOT be statically linked into the application bundle.
+
+Local WAV decoding MUST refuse a recording whose declared sample rate or decoded length is outside the voice stack's bounds, so no uploaded or IPC-supplied audio can allocate unbounded memory.

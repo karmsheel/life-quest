@@ -270,7 +270,8 @@ app.whenReady().then(async () => {
       `version=${version}, variant=${variant}`,
     );
 
-    // 2. WAV decoder decodes 48 kHz stereo -> 16 kHz mono Float32 PCM and refuses non-WAV.
+    // 2. WAV decoder decodes 48 kHz stereo -> 16 kHz mono Float32 PCM and refuses non-WAV,
+    // an implausible declared sample rate, and an over-long recording.
     const wav48 = makePcmWav({ sampleRate: 48000, channels: 2, durationSec: 0.5 });
     const decoded = mod.decodeWavToPcm16k(wav48);
     let nonWavRejected = false;
@@ -279,13 +280,28 @@ app.whenReady().then(async () => {
     } catch {
       nonWavRejected = true;
     }
+    let absurdRateRejected = false;
+    try {
+      // 800 frames claiming 1 Hz: used to decode into a 51 MB Float32Array.
+      mod.decodeWavToPcm16k(makePcmWav({ sampleRate: 1, channels: 1, durationSec: 800 }));
+    } catch {
+      absurdRateRejected = true;
+    }
+    let overlongRejected = false;
+    try {
+      mod.decodeWavToPcm16k(makePcmWav({ sampleRate: 8000, channels: 1, durationSec: 601 }));
+    } catch {
+      overlongRejected = true;
+    }
     record(
       "wav decoder resamples stereo 48k to 16k mono and refuses corrupt input",
       decoded.sourceSampleRate === 48000 &&
         decoded.sourceChannels === 2 &&
         Math.abs(decoded.pcm16k.length - 8000) <= 2 &&
-        nonWavRejected,
-      `samples=${decoded.pcm16k.length}, rejected=${nonWavRejected}`,
+        nonWavRejected &&
+        absurdRateRejected &&
+        overlongRejected,
+      `samples=${decoded.pcm16k.length}, rejected=${nonWavRejected}, absurdRate=${absurdRateRejected}, overlong=${overlongRejected}`,
     );
 
     // 3. Loopback twin downloads, gunzips, SHA-256 hashes, and installs atomically into userData.
