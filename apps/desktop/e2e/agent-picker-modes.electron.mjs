@@ -817,6 +817,7 @@ const READ_RAIL = `(() => {
     };
   };
   const rail = document.querySelector(".agent-switcher--rail");
+  const railList = document.querySelector(".agent-switcher--rail .agent-switcher__rail-list");
   const panel = document.querySelector(".chat-panel");
   const options = [...document.querySelectorAll(".agent-switcher--rail .agent-switcher__option")].map(
     (el) => ({
@@ -827,6 +828,21 @@ const READ_RAIL = `(() => {
     }),
   );
   const manage = document.querySelector('[data-testid="agent-rail-manage"]');
+  const railRect = box(rail);
+  const railListRect = box(railList);
+  const manageRect = box(manage);
+  const listScrollWidth = railList ? railList.scrollWidth : null;
+  const listClientWidth = railList ? railList.clientWidth : null;
+  const hasHorizontalOverflow =
+    railList != null && railList.scrollWidth > railList.clientWidth;
+  // The icons sit at the bottom of the rail directly above the manage button,
+  // leaving empty space above them when the rail is taller than the list.
+  const iconsAtBottom =
+    railRect != null &&
+    railListRect != null &&
+    manageRect != null &&
+    manageRect.top - railListRect.bottom <= 24 &&
+    railListRect.top - railRect.top > manageRect.top - railListRect.bottom;
   return {
     present: Boolean(rail),
     railContainer: Boolean(panel && panel.getAttribute("data-agent-rail") === "true"),
@@ -841,7 +857,13 @@ const READ_RAIL = `(() => {
     options,
     optionCount: options.length,
     checkedCount: options.filter((row) => row.checked).length,
-    railRect: box(rail),
+    listScrollWidth,
+    listClientWidth,
+    hasHorizontalOverflow,
+    iconsAtBottom,
+    railRect,
+    railListRect,
+    manageRect,
     panelRect: box(panel),
     composerBoxRect: box(document.querySelector(".chat-panel__composer-box")),
     viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -3005,6 +3027,8 @@ async function main() {
       sideRailRead.rootRoster === "rail" &&
       sideRailRead.optionCount === 2 &&
       sideRailRead.checkedCount === 1 &&
+      sideRailRead.hasHorizontalOverflow === false &&
+      sideRailRead.iconsAtBottom === true &&
       railSwitch.clicked === true &&
       railSwitch.timedOut === false &&
       railSwitch.openedRoster === false &&

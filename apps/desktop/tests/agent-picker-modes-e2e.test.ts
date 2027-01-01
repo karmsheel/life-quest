@@ -445,6 +445,16 @@ describe("agent picker modes", () => {
     assert.equal(report.sideRail.read.addLabel, "Manage agents", "the manage door is not labelled");
     assert.equal(report.sideRail.read.rootRole, "radiogroup", "the rail is not a radiogroup");
     assert.equal(report.sideRail.read.optionCount, 2, "the rail does not offer one option per agent");
+    assert.equal(
+      report.sideRail.read.hasHorizontalOverflow,
+      false,
+      `the rail list overflows horizontally (${report.sideRail.read.listScrollWidth} > ${report.sideRail.read.listClientWidth})`,
+    );
+    assert.equal(
+      report.sideRail.read.iconsAtBottom,
+      true,
+      "the rail icons are not anchored at the bottom beside the composer",
+    );
     assert.equal(report.sideRail.switch.invokes.length, 1, "one rail choice did not make exactly one invoke");
     assert.equal(report.sideRail.switch.invokes[0].target, report.sideRail.target, "the rail switch did not target the other agent");
     assert.equal(report.sideRail.switch.result.clicked, true, "the rail switch never clicked");
