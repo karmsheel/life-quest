@@ -38,7 +38,14 @@ export function ThemeWireframe({
 
   const floatingRail = chrome.navRail.place === "floating";
   const dockLeft = chrome.chatDock.side === "left";
-  const agentRail = chrome.agentPicker.mode === "side-rail";
+  const agentRail =
+    chrome.agentPicker.mode === "side-rail" ||
+    chrome.agentPicker.mode === "floating-rail" ||
+    chrome.agentPicker.recipe?.roster === "rail" ||
+    chrome.agentPicker.recipe?.roster === "floating-rail";
+  const floatingAgentRail =
+    chrome.agentPicker.mode === "floating-rail" ||
+    chrome.agentPicker.recipe?.roster === "floating-rail";
   const layout = theme?.composition?.layout ?? null;
 
   const railW = chrome.navRail.width === "narrow" ? 18 : 24;
@@ -150,9 +157,9 @@ export function ThemeWireframe({
       {agentRail ? (
         <rect
           x={dockX + dockW - 7.5}
-          y="16"
+          y={floatingAgentRail ? "40" : "16"}
           width="4.5"
-          height="52"
+          height={floatingAgentRail ? "28" : "52"}
           rx="2.2"
           fill={card}
           stroke={accent}

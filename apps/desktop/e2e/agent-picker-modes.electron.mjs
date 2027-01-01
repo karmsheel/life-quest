@@ -150,6 +150,7 @@ const SHOT = {
   namedChipGutter: "agent-picker-named-chip-gutter.png",
   focus: "agent-picker-full-screen.png",
   sideRail: "agent-picker-side-rail.png",
+  floatingRail: "agent-picker-floating-rail.png",
 };
 
 /**
@@ -831,6 +832,8 @@ const READ_RAIL = `(() => {
   const railRect = box(rail);
   const railListRect = box(railList);
   const manageRect = box(manage);
+  const panelRect = box(panel);
+  const floating = Boolean(rail && rail.classList.contains("agent-switcher--floating"));
   const listScrollWidth = railList ? railList.scrollWidth : null;
   const listClientWidth = railList ? railList.clientWidth : null;
   const hasHorizontalOverflow =
@@ -842,9 +845,19 @@ const READ_RAIL = `(() => {
     railListRect != null &&
     manageRect != null &&
     manageRect.top - railListRect.bottom <= 24 &&
-    railListRect.top - railRect.top > manageRect.top - railListRect.bottom;
+    (floating || railListRect.top - railRect.top > manageRect.top - railListRect.bottom);
+  // In floating-rail mode the card sizes strictly to its agents (no empty
+  // vertical stretch) and floats above the bottom edge beside the composer.
+  const floatingHugged =
+    floating &&
+    railRect != null &&
+    panelRect != null &&
+    railRect.height < panelRect.height * 0.5 &&
+    railRect.bottom < panelRect.bottom &&
+    railRect.top > panelRect.top + 100;
   return {
     present: Boolean(rail),
+    floating,
     railContainer: Boolean(panel && panel.getAttribute("data-agent-rail") === "true"),
     railClass: rail ? rail.className : null,
     railInsidePanel: Boolean(rail && rail.closest(".chat-panel")),
@@ -861,10 +874,11 @@ const READ_RAIL = `(() => {
     listClientWidth,
     hasHorizontalOverflow,
     iconsAtBottom,
+    floatingHugged,
     railRect,
     railListRect,
     manageRect,
-    panelRect: box(panel),
+    panelRect,
     composerBoxRect: box(document.querySelector(".chat-panel__composer-box")),
     viewport: { width: window.innerWidth, height: window.innerHeight },
   };
@@ -3059,9 +3073,99 @@ async function main() {
     },
   );
 
+  // ── 18. floating-rail-hugs-its-agents ────────────────────────────────────
+  // The fifth shipped mode: the same outer-edge rail rendered as a rounded
+  // floating card anchored beside the composer, sized strictly to its agents
+  // with no empty stretch and no horizontal scrollbar.
+  const floatingRailFile = "rig-modes-floating-rail.json";
+  writeTheme(floatingRailFile, {
+    name: "rig-modes-floating-rail",
+    label: "Rig Modes Floating Rail",
+    description: "The picker as a compact floating card on the dock's outer edge.",
+    chrome: { agentPicker: { mode: "floating-rail" } },
+  });
+  const floatingRailKeep = await keepThemeThroughTheApp(floatingRailFile);
+  measured.themeKeeps.push(floatingRailKeep);
+  await reloadDocument();
+  const floatingRailPicker = await waitForDockPicker(
+    "the floating-rail picker after a reload",
+    "floating-rail",
+  );
+  const floatingRailRead = await js(READ_RAIL);
+  const floatingActiveBefore =
+    floatingRailRead.options.find((row) => row.checked)?.agent ?? null;
+  const floatingTarget = floatingActiveBefore === HERMES_CHOICE ? "pi" : HERMES_CHOICE;
+  const floatingTargetTitles =
+    floatingTarget === HERMES_CHOICE ? HERMES_TITLES : PI_TITLES;
+  const floatingInvokesBefore = switchInvokes.length;
+  const floatingSwitch = await js(chooseAgentScript(floatingTarget, floatingTargetTitles));
+  const floatingInvokes = switchInvokes.slice(floatingInvokesBefore);
+  measured.switches.push({
+    roster: "floating-rail",
+    invokes: floatingInvokes,
+    result: floatingSwitch,
+  });
+  const floatingRailAfter = await js(READ_RAIL);
+  captures.floatingRail = await shot(
+    SHOT.floatingRail,
+    cropAround(
+      [floatingRailAfter.railRect, floatingRailAfter.composerBoxRect],
+      floatingRailAfter.viewport,
+      24,
+    ),
+  );
+  check(
+    "floating-rail-hugs-its-agents",
+    floatingRailKeep.kept === floatingRailFile &&
+      floatingRailPicker.mode === "floating-rail" &&
+      floatingRailPicker.roster === "floating-rail" &&
+      floatingRailPicker.triggerCount === 0 &&
+      floatingRailPicker.markCount === 2 &&
+      floatingRailRead.present === true &&
+      floatingRailRead.floating === true &&
+      floatingRailRead.railContainer === true &&
+      floatingRailRead.railInsidePanel === true &&
+      floatingRailRead.railInsideComposer === false &&
+      floatingRailRead.composerHasSwitcher === false &&
+      floatingRailRead.addPresent === true &&
+      floatingRailRead.rootRole === "radiogroup" &&
+      floatingRailRead.rootRoster === "floating-rail" &&
+      floatingRailRead.optionCount === 2 &&
+      floatingRailRead.checkedCount === 1 &&
+      floatingRailRead.hasHorizontalOverflow === false &&
+      floatingRailRead.floatingHugged === true &&
+      floatingSwitch.clicked === true &&
+      floatingSwitch.timedOut === false &&
+      floatingSwitch.openedRoster === false &&
+      floatingInvokes.length === 1 &&
+      floatingInvokes[0].target === floatingTarget &&
+      floatingRailAfter.options.some((row) => row.agent === floatingTarget && row.checked === true),
+    {
+      keep: floatingRailKeep,
+      picker: {
+        mode: floatingRailPicker.mode,
+        roster: floatingRailPicker.roster,
+        triggerCount: floatingRailPicker.triggerCount,
+        markCount: floatingRailPicker.markCount,
+      },
+      read: floatingRailRead,
+      target: floatingTarget,
+      switch: {
+        invokes: floatingInvokes,
+        switchMs: floatingSwitch.switchMs,
+        pendingSeen: floatingSwitch.pendingSeen,
+      },
+      after: {
+        options: floatingRailAfter.options,
+        checkedCount: floatingRailAfter.checkedCount,
+        composerHasSwitcher: floatingRailAfter.composerHasSwitcher,
+      },
+    },
+  );
+
   // ── The report ───────────────────────────────────────────────────────────
   const consoleErrorsFiltered = consoleErrors.filter((row) => !KNOWN_NOISE.test(row.message));
-  const ok = failures.length === 0 && checks.length === 17;
+  const ok = failures.length === 0 && checks.length === 18;
   const report = {
     ranAt: new Date().toISOString(),
     pass: ok,
@@ -3078,6 +3182,7 @@ async function main() {
       namedChipGutter: path.relative(desktopRoot, path.join(artifactsDir, SHOT.namedChipGutter)),
       focus: path.relative(desktopRoot, path.join(artifactsDir, SHOT.focus)),
       sideRail: path.relative(desktopRoot, path.join(artifactsDir, SHOT.sideRail)),
+      floatingRail: path.relative(desktopRoot, path.join(artifactsDir, SHOT.floatingRail)),
     },
     wideDock,
     focusMode,
@@ -3096,6 +3201,21 @@ async function main() {
       read: sideRailRead,
       after: sideRailAfter,
       switch: { invokes: sideRailInvokes, result: railSwitch },
+    },
+    floatingRail: {
+      keep: floatingRailKeep,
+      target: floatingTarget,
+      picker: {
+        mode: floatingRailPicker.mode,
+        roster: floatingRailPicker.roster,
+        labels: floatingRailPicker.labels,
+        ring: floatingRailPicker.ring,
+        triggerCount: floatingRailPicker.triggerCount,
+        markCount: floatingRailPicker.markCount,
+      },
+      read: floatingRailRead,
+      after: floatingRailAfter,
+      switch: { invokes: floatingInvokes, result: floatingSwitch },
     },
     captures,
     world: {

@@ -256,11 +256,16 @@ export function AgentSwitcher() {
     );
   }
 
-  if (recipe.roster === "rail") {
+  if (recipe.roster === "rail" || recipe.roster === "floating-rail") {
+    const floating = recipe.roster === "floating-rail";
     return (
       <div
         ref={rootRef}
-        className="agent-switcher agent-switcher--rail"
+        className={
+          floating
+            ? "agent-switcher agent-switcher--rail agent-switcher--floating"
+            : "agent-switcher agent-switcher--rail"
+        }
         role="radiogroup"
         aria-label="Agent"
         {...attributes}

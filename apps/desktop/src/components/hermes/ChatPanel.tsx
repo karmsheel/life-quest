@@ -303,7 +303,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   */
   const agentPicker = useAgentPicker();
   const inlineAgentPicker = agentPicker.recipe.roster === "inline";
-  const railAgentPicker = agentPicker.recipe.roster === "rail";
+  const railAgentPicker =
+    agentPicker.recipe.roster === "rail" ||
+    agentPicker.recipe.roster === "floating-rail";
   /** The picker as it mounts inside the composer: the inline roster is a row
       under the box, the menu roster's trigger floats in the gutter. A rail
       roster does not mount here at all — ChatPanel places it on the dock's

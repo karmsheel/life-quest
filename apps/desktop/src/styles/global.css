@@ -17951,6 +17951,33 @@ button.chat-panel__activity-line:hover {
   border-right: 1px solid var(--border);
 }
 
+/* Floating variant (`floating-rail`): a rounded floating card matching the
+   floating left nav-rail's chrome (`--radius-md`, `--shadow-md`, 1px border,
+   0.75rem outer/bottom breathing room), anchored at the bottom beside the
+   composer and sized strictly to its agents — no empty vertical stretch.
+   As agents are added it grows upward, capping at `calc(100% - 1.5rem)`
+   where `.agent-switcher__rail-list` scrolls vertically. */
+.agent-switcher.agent-switcher--rail.agent-switcher--floating {
+  align-self: flex-end;
+  height: auto;
+  max-height: calc(100% - 1.5rem);
+  margin: 0.75rem 0.75rem 0.75rem 0.35rem;
+  padding: 0.45rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+}
+
+.shell--chat-left .agent-switcher.agent-switcher--rail.agent-switcher--floating {
+  margin: 0.75rem 0.35rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+}
+
 .agent-switcher.agent-switcher--rail .agent-switcher__rail-list {
   width: 100%;
   display: flex;
@@ -17998,7 +18025,7 @@ button.chat-panel__activity-line:hover {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: -0.35rem;
+  left: -0.32rem;
   width: 3px;
   height: 16px;
   border-radius: 2px;
@@ -18009,7 +18036,7 @@ button.chat-panel__activity-line:hover {
   .agent-switcher.agent-switcher--rail
   .agent-switcher__option[aria-checked="true"]::before {
   left: auto;
-  right: -0.35rem;
+  right: -0.32rem;
 }
 
 /* The ring axis dresses the rail's active mark the same way it dresses the
