@@ -624,6 +624,12 @@ the arrangement you left; leaving full-screen chat gives back the split.
   the page; see [Notebox](./15-quick-notes.md).
 - **A pinned chat leaves the strip only through Unpin.** The pinned tab has no
   close control and the row hides archive and delete while pinned.
+- **You can ask the companion to archive a chat.** Tell the companion to archive
+  the current chat (for example, "we're done, archive this chat") and it calls
+  `archive_chat` to archive the thread, remove it from the working list, close
+  its tab, and move any linked tasks to **Done** when no other active chat is
+  linked. Pinned chats are refused until you unpin them, and paired external
+  agents do not have access to this tool.
 - **A tab is as wide as its name, until the strip fills.** With room, a tab
   shows the chat's name — up to a few words — and the slack falls after the **+**;
   more tabs compress the row until every tab keeps about three characters of its

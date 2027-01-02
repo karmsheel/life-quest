@@ -88,6 +88,7 @@ import {
 } from "./data-revision.ts";
 import { invalidateDecisionList } from "./decision-list-cache.ts";
 import { hermesChatWithTools } from "./hermes-proxy.ts";
+import { CHAT_TOOL_DEFS, executeChatTool } from "./chat-tools.ts";
 import { THEME_TOOL_DEFS, executeThemeTool } from "./theme-tools.ts";
 import {
   grantRefusal,
@@ -116,7 +117,7 @@ export async function runPlannerLoop(opts: {
   const actor = opts.actor ?? AGENT_ACTOR;
   // The same composed constant the MCP server registers, so the planner's tool
   // list can never disagree with the server about what exists.
-  const openaiTools = [...ALL_TOOL_DEFS, ...THEME_TOOL_DEFS].map((t) => ({
+  const openaiTools = [...ALL_TOOL_DEFS, ...THEME_TOOL_DEFS, ...CHAT_TOOL_DEFS].map((t) => ({
     type: "function",
     function: { name: t.name, description: t.description, parameters: t.parameters },
   }));
@@ -525,7 +526,7 @@ async function proposeDayTemplateDecision(
 // ── Single declarative tool registry ─────────────────────────────────────────
 
 const DEF_BY_NAME = new Map<string, MapToolDef>();
-for (const def of [...ALL_TOOL_DEFS, ...THEME_TOOL_DEFS]) {
+for (const def of [...ALL_TOOL_DEFS, ...THEME_TOOL_DEFS, ...CHAT_TOOL_DEFS]) {
   if (DEF_BY_NAME.has(def.name)) {
     throw new Error(`Duplicate MCP tool definition: ${def.name}`);
   }
@@ -574,6 +575,17 @@ function buildToolSpecs(): ToolSpec[] {
         access,
         needsVault: false,
         run: (ctx) => executeThemeTool(def.name, ctx.args, ctx.root),
+      }),
+    );
+  }
+
+  // ── Chat-management tools (companion-only, works with or without a vault) ─
+  for (const def of CHAT_TOOL_DEFS) {
+    specs.push(
+      spec(def.name, {
+        access: "write",
+        needsVault: false,
+        run: (ctx) => executeChatTool(def.name, ctx.args, ctx.root, ctx.actor),
       }),
     );
   }

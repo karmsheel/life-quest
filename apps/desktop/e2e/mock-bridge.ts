@@ -195,6 +195,7 @@ const DEFAULT_BRIDGE_HANDLERS: Partial<LifequestApi> = {
   onCompanionStream: () => () => {},
   onCompanionStatusChanged: () => () => {},
   onCompanionHarnessChanged: () => () => {},
+  onCompanionSessionChanged: () => () => {},
   onUpdateProgress: () => () => {},
   onUpdateDecision: () => () => {},
   themesList: () => Promise.resolve(ok([])),

@@ -643,6 +643,7 @@ registerToolTopics(["propose_onboarding_unlock"], CHANNEL_TOPICS["onboarding:con
 registerToolTopics(["set_companion_brief"], ["notes"]);
 registerToolTopics(["post_phone_draft", "dismiss_phone_draft"], NOTES_LOG);
 registerToolTopics(["delete_signal"], ["signals"]);
+registerToolTopics(["archive_chat"], MAP_LOG);
 
 /**
  * Minimal topics an MCP tool can change. Read-only tools change nothing;
