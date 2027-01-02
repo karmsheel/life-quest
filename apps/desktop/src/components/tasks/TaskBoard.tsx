@@ -32,10 +32,19 @@ import type {
   Task,
   TaskColumn,
   TaskLinks,
+  TaskPriority,
+  TaskSignals,
+  TaskSortMode,
 } from "@lifequest/vault-core/map";
 import {
+  evaluateTaskSignals,
+  formatInheritedDeadlineLabel,
+  formatTaskDueLabel,
+  formatTaskMentionTooltip,
+  mentionSourceLabel,
   recurringState,
   resolveWeek,
+  sortTasksByMode,
   todayLocalIso,
 } from "@lifequest/vault-core/map";
 import type {
@@ -104,6 +113,77 @@ const COLUMN_BY_ID = Object.fromEntries(
 export const COLUMN_LABELS = Object.fromEntries(
   COLUMNS.map((column) => [column.id, column.label]),
 ) as Record<TaskColumn, string>;
+
+const PRIORITY_LABELS: Record<TaskPriority, string> = {
+  low: "Low",
+  normal: "Normal",
+  high: "High",
+};
+
+const SUPPLY_SORT_OPTIONS: readonly { id: TaskSortMode; label: string }[] = [
+  { id: "manual", label: "Manual" },
+  { id: "priority", label: "Priority" },
+  { id: "due", label: "Due" },
+  { id: "mentions", label: "Mindshare" },
+];
+
+/**
+ * Quiet 3-bar signal glyph for explicit task priority.
+ * Normal renders nothing so the board stays calm.
+ */
+export function TaskPriorityMark({
+  priority,
+  size = 11,
+}: {
+  priority: TaskPriority;
+  size?: number;
+}) {
+  if (priority === "normal") return null;
+  const isHigh = priority === "high";
+  const label = isHigh ? "High priority" : "Low priority";
+  return (
+    <span
+      className={`task-prio-mark task-prio-mark--${priority}`}
+      role="img"
+      aria-label={label}
+      title={label}
+      data-testid={`task-priority-${priority}`}
+    >
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        fill="none"
+        aria-hidden
+      >
+        <rect
+          x="1"
+          y="7"
+          width="2.2"
+          height="4"
+          rx="0.6"
+          fill={isHigh ? "var(--primary)" : "var(--muted-foreground)"}
+        />
+        <rect
+          x="4.9"
+          y="4.5"
+          width="2.2"
+          height="6.5"
+          rx="0.6"
+          fill={isHigh ? "var(--primary)" : "var(--border)"}
+        />
+        <rect
+          x="8.8"
+          y="1.5"
+          width="2.2"
+          height="9.5"
+          rx="0.6"
+          fill={isHigh ? "var(--primary)" : "var(--border)"}
+        />
+      </svg>
+    </span>
+  );
+}
 
 function openGoals(goals: Goal[]): Goal[] {
   return goals.filter((g) => g.status === "open");
@@ -226,6 +306,8 @@ export function TaskBoard({
   const [areaFilter, setAreaFilter] = useState<string>("");
   const [projectFilter, setProjectFilter] = useState<string>("");
   const [originFilter, setOriginFilter] = useState<"" | "operator" | "agent">("");
+  const [priorityFilter, setPriorityFilter] = useState<"" | TaskPriority>("");
+  const [supplySort, setSupplySort] = useState<TaskSortMode>("manual");
   const activeProjectFilter = lockedProjectId ?? projectFilter;
   const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({
     done: true,
@@ -246,14 +328,51 @@ export function TaskBoard({
   const composerOpen = composer !== null;
   const confirm = useConfirm();
 
+  const goalsById = useMemo(
+    () => new Map(goals.map((g) => [g.id, g])),
+    [goals],
+  );
+  const projectsById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p])),
+    [projects],
+  );
+
+  const signalsById = useMemo(() => {
+    const map = new Map<string, TaskSignals>();
+    for (const task of state.tasks) {
+      map.set(
+        task.id,
+        evaluateTaskSignals(task, {
+          today,
+          project: task.links.projectId
+            ? projectsById.get(task.links.projectId) ?? null
+            : null,
+          goal: task.links.goalId ? goalsById.get(task.links.goalId) ?? null : null,
+        }),
+      );
+    }
+    return map;
+  }, [state.tasks, today, projectsById, goalsById]);
+
   const filteredTasks = useMemo(() => {
     return state.tasks.filter((t) => {
       if (areaFilter && t.links.domainSlug !== areaFilter) return false;
       if (activeProjectFilter && t.links.projectId !== activeProjectFilter) return false;
       if (originFilter && (t.origin ?? "operator") !== originFilter) return false;
+      if (priorityFilter) {
+        const own = signalsById.get(t.id)?.ownPriority ?? "normal";
+        if (own !== priorityFilter) return false;
+      }
       return true;
     });
-  }, [state.tasks, areaFilter, activeProjectFilter, originFilter]);
+  }, [
+    state.tasks,
+    areaFilter,
+    activeProjectFilter,
+    originFilter,
+    priorityFilter,
+    signalsById,
+  ]);
 
   const grouped = useMemo(() => groupTasks(filteredTasks), [filteredTasks]);
 
@@ -421,11 +540,16 @@ export function TaskBoard({
 
   function renderColumn(colId: TaskColumn, options?: { isSupply?: boolean }) {
     const col = COLUMN_BY_ID[colId];
-    const tasks = grouped[colId];
+    const isSupply = options?.isSupply === true;
+    const sortableSupply =
+      isSupply && (colId === "backlog" || colId === "next-30-days");
+    const tasks =
+      sortableSupply && supplySort !== "manual"
+        ? sortTasksByMode(grouped[colId], supplySort, signalsById)
+        : grouped[colId];
     const isDropTarget = drop?.column === colId;
     const isOrigin = drag.drag?.from === colId;
     const dropsAtEnd = isDropTarget && drop?.beforeId === null;
-    const isSupply = options?.isSupply === true;
 
     return (
       <section
@@ -462,6 +586,10 @@ export function TaskBoard({
               >
                 <TaskCard
                   task={task}
+                  signals={
+                    signalsById.get(task.id) ??
+                    evaluateTaskSignals(task, { today })
+                  }
                   open={openId === task.id}
                   dragging={draggingId === task.id}
                   goals={goals}
@@ -663,6 +791,22 @@ export function TaskBoard({
           </label>
         ) : null}
         <label className="task-filter">
+          <span>Priority</span>
+          <select
+            value={priorityFilter}
+            onChange={(e) =>
+              setPriorityFilter(e.target.value as "" | TaskPriority)
+            }
+            aria-label="Filter tasks by priority"
+            data-testid="task-filter-priority"
+          >
+            <option value="">All</option>
+            <option value="high">High</option>
+            <option value="normal">Normal</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label className="task-filter">
           <span>Origin</span>
           <select
             value={originFilter}
@@ -677,7 +821,7 @@ export function TaskBoard({
             <option value="agent">Agent</option>
           </select>
         </label>
-        {areaFilter || projectFilter || originFilter ? (
+        {areaFilter || projectFilter || originFilter || priorityFilter ? (
           <Button
             type="button"
             variant="ghost"
@@ -685,6 +829,7 @@ export function TaskBoard({
               setAreaFilter("");
               setProjectFilter("");
               setOriginFilter("");
+              setPriorityFilter("");
             }}
           >
             Clear filters
@@ -747,6 +892,34 @@ export function TaskBoard({
                 </button>
               ))}
             </div>
+
+            {supplyTab === "backlog" || supplyTab === "next-30-days" ? (
+              <div
+                className="task-supply__sort"
+                role="radiogroup"
+                aria-label="Sort supply tasks"
+                data-testid="task-supply-sort"
+              >
+                <span className="task-supply__sort-label">Sort</span>
+                <div className="task-supply__sort-opts">
+                  {SUPPLY_SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={supplySort === opt.id}
+                      className={`task-supply__sort-btn${
+                        supplySort === opt.id ? " is-active" : ""
+                      }`}
+                      data-testid={`task-supply-sort-${opt.id}`}
+                      onClick={() => setSupplySort(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             <div className="task-supply__body">
               {supplyTab === "recurring" ? (
@@ -856,6 +1029,10 @@ export function TaskBoard({
                       <ul className="task-lane__list">
                         {laneTasks.map((task) => {
                           const isSelected = selectedLedgerTask?.id === task.id;
+                          const signals =
+                            signalsById.get(task.id) ??
+                            evaluateTaskSignals(task, { today });
+                          const dueLabel = formatTaskDueLabel(signals);
                           const clockStart = clockStartByTaskId.get(task.id) ?? null;
                           const project = task.links.projectId
                             ? projects.find((p) => p.id === task.links.projectId)
@@ -866,9 +1043,18 @@ export function TaskBoard({
                           return (
                             <li
                               key={task.id}
-                              className={`task-lane__row${isSelected ? " is-selected" : ""}`}
+                              className={`task-lane__row${isSelected ? " is-selected" : ""}${
+                                signals.ownPriority === "high"
+                                  ? " task-lane__row--high"
+                                  : signals.inheritedHigh
+                                    ? " task-lane__row--inherited-high"
+                                    : signals.ownPriority === "low"
+                                      ? " task-lane__row--low"
+                                      : ""
+                              }`}
                               data-testid="task-ledger-row"
                               data-task-id={task.id}
+                              data-priority={signals.ownPriority}
                             >
                               <button
                                 type="button"
@@ -896,6 +1082,7 @@ export function TaskBoard({
                                 className="task-lane__select"
                                 onClick={() => setOpenId(task.id)}
                               >
+                                <TaskPriorityMark priority={signals.ownPriority} size={11} />
                                 <span className="task-lane__name">{task.title}</span>
                                 {task.origin === "agent" ? (
                                   <span className="task-chip" title="Added by agent">
@@ -905,6 +1092,41 @@ export function TaskBoard({
                               </button>
 
                               <div className="task-lane__meta">
+                                {dueLabel ? (
+                                  <span
+                                    className={`task-chip${
+                                      signals.urgency === "overdue"
+                                        ? " task-chip--danger"
+                                        : signals.urgency === "today" ||
+                                            signals.urgency === "soon"
+                                          ? " task-chip--amber"
+                                          : ""
+                                    }`}
+                                    title={`Due ${signals.dueDate}`}
+                                  >
+                                    {dueLabel}
+                                  </span>
+                                ) : signals.inheritedDeadline ? (
+                                  <span
+                                    className="task-chip task-chip--soft-deadline"
+                                    title={`Approaching ${signals.inheritedDeadline.source} deadline: ${signals.inheritedDeadline.label} (${signals.inheritedDeadline.date})`}
+                                  >
+                                    {formatInheritedDeadlineLabel(
+                                      signals.inheritedDeadline,
+                                    )}
+                                  </span>
+                                ) : null}
+                                {signals.recentMentionCount >= 2 ? (
+                                  <span
+                                    className="task-chip task-chip--mention"
+                                    title={formatTaskMentionTooltip(
+                                      signals.recentMentions,
+                                    )}
+                                  >
+                                    <span className="task-chip__mention-dot" aria-hidden />
+                                    {signals.recentMentionCount}×
+                                  </span>
+                                ) : null}
                                 {(() => {
                                   const taskChats = resolveTaskChats(task, chatSessions);
                                   if (!taskChats.primary || !onOpenChat) return null;
@@ -1094,6 +1316,7 @@ export function TaskBoard({
 
 function TaskCard({
   task,
+  signals,
   open,
   dragging,
   goals,
@@ -1116,6 +1339,7 @@ function TaskCard({
   sendBlocked,
 }: {
   task: Task;
+  signals: TaskSignals;
   open: boolean;
   dragging: boolean;
   goals: Goal[];
@@ -1153,18 +1377,39 @@ function TaskCard({
     ? weekItemText(state, task.links.weekItem)
     : null;
   const notes = task.notes.trim();
+  const dueLabel = formatTaskDueLabel(signals);
+  const showMeta = Boolean(
+    task.links.goalId ||
+      task.links.projectId ||
+      task.links.domainSlug ||
+      task.links.date ||
+      task.links.weekItem ||
+      signals.inheritedDeadline ||
+      signals.recentMentionCount >= 2,
+  );
 
   return (
     <article
       className={`task-card${open ? " is-open" : ""}${
         menuOpen ? " is-menu-open" : ""
-      }${dragging ? " is-dragging" : ""}`}
+      }${dragging ? " is-dragging" : ""}${
+        signals.ownPriority === "high"
+          ? " task-card--high"
+          : signals.inheritedHigh
+            ? " task-card--inherited-high"
+            : signals.ownPriority === "low"
+              ? " task-card--low"
+              : ""
+      }`}
       data-task-id={task.id}
+      data-priority={signals.ownPriority}
+      data-urgency={signals.urgency}
     >
       <div className="task-card__head">
         <span className="task-card__grip" aria-hidden title="Drag to move">
           <GripVertical size={13} />
         </span>
+        <TaskPriorityMark priority={signals.ownPriority} />
         <button
           type="button"
           className="task-card__title"
@@ -1186,21 +1431,60 @@ function TaskCard({
         ) : null}
         <TaskCardMenu
           task={task}
+          priority={signals.ownPriority}
           open={menuOpen}
           detailsOpen={open}
           onToggle={() => setMenuOpen((value) => !value)}
           onClose={() => setMenuOpen(false)}
           onEdit={onToggle}
+          onPriority={(priority) =>
+            onCommand({ type: "updateTask", id: task.id, priority })
+          }
           onDelete={() => onCommand({ type: "deleteTask", id: task.id })}
         />
       </div>
 
-      {task.links.goalId ||
-      task.links.projectId ||
-      task.links.domainSlug ||
-      task.links.date ||
-      task.links.weekItem ? (
+      {showMeta ? (
         <div className="task-card__meta">
+          {task.links.date ? (
+            <TaskChip
+              icon={<CalendarDays size={11} aria-hidden />}
+              label={dueLabel ?? formatTaskDate(task.links.date)}
+              tone={
+                signals.urgency === "overdue"
+                  ? "danger"
+                  : signals.urgency === "today" || signals.urgency === "soon"
+                    ? "amber"
+                    : "default"
+              }
+              testId="task-due-chip"
+              title={
+                signals.urgency === "overdue"
+                  ? `Overdue · due ${task.links.date}`
+                  : `Due ${task.links.date}`
+              }
+            />
+          ) : signals.inheritedDeadline ? (
+            <TaskChip
+              icon={<CalendarDays size={11} aria-hidden />}
+              label={formatInheritedDeadlineLabel(signals.inheritedDeadline)}
+              tone="soft-deadline"
+              testId="task-inherited-deadline-chip"
+              title={`Approaching ${signals.inheritedDeadline.source} deadline: ${signals.inheritedDeadline.label} (${signals.inheritedDeadline.date})`}
+            />
+          ) : null}
+          {signals.recentMentionCount >= 2 ? (
+            <span
+              className="task-chip task-chip--mention"
+              data-testid="task-mention-chip"
+              title={formatTaskMentionTooltip(signals.recentMentions)}
+            >
+              <span className="task-chip__mention-dot" aria-hidden />
+              <span className="task-chip__label">
+                {signals.recentMentionCount}×
+              </span>
+            </span>
+          ) : null}
           {task.links.goalId ? (
             <TaskChip
               icon={<Target size={11} aria-hidden />}
@@ -1216,12 +1500,21 @@ function TaskCard({
           {task.links.projectId ? (
             <TaskChip
               icon={<FolderKanban size={11} aria-hidden />}
-              label={project?.title ?? "Missing project"}
+              label={
+                project
+                  ? signals.inheritedHigh
+                    ? `${project.title} · High`
+                    : project.title
+                  : "Missing project"
+              }
               danger={missingProject}
+              tone={signals.inheritedHigh ? "proj-high" : "default"}
               title={
                 missingProject
                   ? "This task points at a project that no longer exists"
-                  : "Linked project"
+                  : signals.inheritedHigh
+                    ? `Linked high-priority project: ${project?.title ?? ""}`
+                    : "Linked project"
               }
             />
           ) : null}
@@ -1235,13 +1528,6 @@ function TaskCard({
                   ? "Task area"
                   : "This task points at an area that is no longer live"
               }
-            />
-          ) : null}
-          {task.links.date ? (
-            <TaskChip
-              icon={<CalendarDays size={11} aria-hidden />}
-              label={formatTaskDate(task.links.date)}
-              title="Scheduled date"
             />
           ) : null}
           {task.links.weekItem ? (
@@ -1400,16 +1686,24 @@ function TaskChip({
   icon,
   label,
   danger = false,
+  tone = "default",
+  testId,
   title,
 }: {
   icon: ReactNode;
   label: string;
   danger?: boolean;
+  tone?: "default" | "danger" | "amber" | "soft-deadline" | "proj-high";
+  testId?: string;
   title: string;
 }) {
+  const effectiveTone = danger ? "danger" : tone;
   return (
     <span
-      className={`task-chip${danger ? " task-chip--danger" : ""}`}
+      className={`task-chip${
+        effectiveTone !== "default" ? ` task-chip--${effectiveTone}` : ""
+      }`}
+      data-testid={testId}
       title={title}
     >
       {danger ? <AlertTriangle size={11} aria-hidden /> : icon}
@@ -1420,19 +1714,23 @@ function TaskChip({
 
 function TaskCardMenu({
   task,
+  priority,
   open,
   detailsOpen,
   onToggle,
   onClose,
   onEdit,
+  onPriority,
   onDelete,
 }: {
   task: Task;
+  priority: TaskPriority;
   open: boolean;
   detailsOpen: boolean;
   onToggle: () => void;
   onClose: () => void;
   onEdit: () => void;
+  onPriority: (priority: TaskPriority) => void;
   onDelete: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -1499,6 +1797,31 @@ function TaskCardMenu({
             <PencilLine size={13} aria-hidden />
             {detailsOpen ? "Hide details" : "Edit details"}
           </button>
+          <div
+            className="task-card__menu-priority"
+            role="group"
+            aria-label="Priority"
+            data-testid="task-menu-priority"
+          >
+            <span className="task-card__menu-priority-label">Priority</span>
+            <div className="task-card__menu-priority-opts" role="radiogroup" aria-label="Set priority">
+              {(["low", "normal", "high"] as const).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={priority === level}
+                  className={`task-card__menu-priority-btn${
+                    priority === level ? " is-active" : ""
+                  }`}
+                  data-testid={`task-menu-priority-${level}`}
+                  onClick={() => run(() => onPriority(level))}
+                >
+                  {PRIORITY_LABELS[level]}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             role="menuitem"
@@ -1684,6 +2007,24 @@ export function TaskEditor({
         </select>
       </label>
       <label className="task-editor__field">
+        Priority
+        <select
+          value={task.priority ?? "normal"}
+          aria-label={`${task.title} priority`}
+          data-testid="task-priority-select"
+          onChange={(e) => {
+            const priority = e.target.value as TaskPriority;
+            if (priority !== (task.priority ?? "normal")) {
+              onCommand({ type: "updateTask", id: task.id, priority });
+            }
+          }}
+        >
+          <option value="low">Low</option>
+          <option value="normal">Normal</option>
+          <option value="high">High</option>
+        </select>
+      </label>
+      <label className="task-editor__field">
         Goal
         <select
           value={selectedGoal}
@@ -1754,15 +2095,46 @@ export function TaskEditor({
         </select>
       </label>
       <label className="task-editor__field">
-        Date
+        Due date
         <input
           type="date"
           value={date}
-          aria-label={`${task.title} date`}
+          aria-label={`${task.title} due date`}
           onChange={(e) => setDate(e.target.value)}
           onBlur={commitDate}
         />
       </label>
+      {task.mentions && task.mentions.length > 0 ? (
+        <div
+          className="task-editor__mentions task-editor__field--wide"
+          data-testid="task-mentions-list"
+        >
+          <span className="task-editor__mentions-label">
+            Mentions ({task.mentions.length})
+          </span>
+          <ul className="task-editor__mentions-items">
+            {task.mentions
+              .slice()
+              .reverse()
+              .map((mention) => (
+                <li
+                  key={`${mention.date}-${mention.source}`}
+                  className="task-editor__mention-row"
+                >
+                  <span className="task-editor__mention-meta">
+                    {mentionSourceLabel(mention.source)} ·{" "}
+                    {formatTaskDate(mention.date)}
+                  </span>
+                  {mention.note ? (
+                    <span className="task-editor__mention-note">
+                      {mention.note}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : null}
       <fieldset className="task-week-item">
         <legend>Week item</legend>
         <label className="task-editor__field">

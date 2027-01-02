@@ -1,11 +1,16 @@
+import { isIsoDate } from "./dates.ts";
 import { fail, ok } from "./errors.ts";
 import type {
   ApplyContext,
+  IsoDate,
   Result,
   StoreState,
   Task,
   TaskColumn,
   TaskLinks,
+  TaskMention,
+  TaskMentionSource,
+  TaskPriority,
 } from "./types.ts";
 
 /** Every task column, in board order. The one list validation reads. */
@@ -18,11 +23,84 @@ export const TASK_COLUMNS = [
   "backlog",
 ] as const satisfies readonly TaskColumn[];
 
+export const TASK_PRIORITIES = [
+  "low",
+  "normal",
+  "high",
+] as const satisfies readonly TaskPriority[];
+
+export const TASK_MENTION_SOURCES = [
+  "journal",
+  "chat",
+  "notebox",
+  "review",
+] as const satisfies readonly TaskMentionSource[];
+
+export const TASK_MENTIONS_MAX = 20;
+export const TASK_MENTION_NOTE_MAX = 140;
+
 export function isTaskColumn(value: unknown): value is TaskColumn {
   return (
     typeof value === "string" &&
     (TASK_COLUMNS as readonly string[]).includes(value)
   );
+}
+
+export function isTaskPriority(value: unknown): value is TaskPriority {
+  return (
+    typeof value === "string" &&
+    (TASK_PRIORITIES as readonly string[]).includes(value)
+  );
+}
+
+export function isTaskMentionSource(value: unknown): value is TaskMentionSource {
+  return (
+    typeof value === "string" &&
+    (TASK_MENTION_SOURCES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Normalize a persisted or incoming priority. `"normal"` is the silent default,
+ * so storing `undefined` keeps `map.json` clean and backwards-compatible.
+ */
+export function normalizeTaskPriority(value: unknown): TaskPriority | undefined {
+  if (value === "high" || value === "low") return value;
+  return undefined;
+}
+
+function sanitizeMentionNote(note: unknown): string | undefined {
+  if (typeof note !== "string") return undefined;
+  const single = note.replace(/\s+/g, " ").trim();
+  if (!single) return undefined;
+  return single.length > TASK_MENTION_NOTE_MAX
+    ? single.slice(0, TASK_MENTION_NOTE_MAX).trimEnd()
+    : single;
+}
+
+/**
+ * Normalize persisted mention entries: validate date & source, deduplicate per
+ * `(date, source)`, sort chronologically, and cap at `TASK_MENTIONS_MAX`.
+ */
+export function normalizeTaskMentions(raw: unknown): TaskMention[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const byKey = new Map<string, TaskMention>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.date !== "string" || !isIsoDate(rec.date)) continue;
+    if (!isTaskMentionSource(rec.source)) continue;
+    const note = sanitizeMentionNote(rec.note);
+    const entry: TaskMention = note
+      ? { date: rec.date, source: rec.source, note }
+      : { date: rec.date, source: rec.source };
+    byKey.set(`${entry.date}\u0000${entry.source}`, entry);
+  }
+  if (byKey.size === 0) return undefined;
+  const sorted = Array.from(byKey.values()).sort((a, b) =>
+    a.date === b.date ? a.source.localeCompare(b.source) : a.date < b.date ? -1 : 1,
+  );
+  return sorted.slice(-TASK_MENTIONS_MAX);
 }
 
 /**
@@ -90,15 +168,20 @@ export function createTask(
   notes = "",
   column: TaskColumn = "backlog",
   links: TaskLinks = {},
+  priority?: TaskPriority,
 ): Result<StoreState> {
   const trimmed = title.trim();
   if (!trimmed) return fail("MALFORMED", "Task title is required");
   const longTitle = titleLengthError(trimmed);
   if (longTitle) return fail("MALFORMED", longTitle);
   if (!isTaskColumn(column)) return fail("MALFORMED", "Invalid column");
+  if (priority !== undefined && !isTaskPriority(priority)) {
+    return fail("MALFORMED", "Invalid priority (expected low, normal, or high)");
+  }
   const cleanLinks = sanitizeTaskLinks(links);
   const area = assertAreaSlug(cleanLinks.domainSlug, ctx);
   if (!area.ok) return area;
+  const normalizedPriority = normalizeTaskPriority(priority);
   const task: Task = {
     id: ctx.id(),
     title: trimmed,
@@ -109,6 +192,7 @@ export function createTask(
     // later updates and moves must carry it untouched, so the board can keep
     // showing who added the card after it has been renamed or dragged.
     origin: ctx.actor === "agent" ? "agent" : "operator",
+    ...(normalizedPriority ? { priority: normalizedPriority } : {}),
   };
   return ok({ ...state, tasks: [...state.tasks, task] });
 }
@@ -116,7 +200,7 @@ export function createTask(
 export function updateTask(
   state: StoreState,
   id: string,
-  patch: Partial<Pick<Task, "title" | "notes" | "column" | "links">>,
+  patch: Partial<Pick<Task, "title" | "notes" | "column" | "links" | "priority">>,
   ctx?: ApplyContext,
 ): Result<StoreState> {
   const idx = state.tasks.findIndex((t) => t.id === id);
@@ -131,6 +215,9 @@ export function updateTask(
   if (patch.column && !isTaskColumn(patch.column)) {
     return fail("MALFORMED", "Invalid column");
   }
+  if (patch.priority !== undefined && !isTaskPriority(patch.priority)) {
+    return fail("MALFORMED", "Invalid priority (expected low, normal, or high)");
+  }
   const area = assertAreaSlug(
     patch.links?.domainSlug === state.tasks[idx].links.domainSlug
       ? undefined
@@ -142,7 +229,55 @@ export function updateTask(
   const next = { ...tasks[idx], ...patch };
   if (patch.links !== undefined) next.links = sanitizeTaskLinks(patch.links);
   if (patch.title !== undefined) next.title = patch.title.trim();
+  if (patch.priority !== undefined) {
+    const normalizedPriority = normalizeTaskPriority(patch.priority);
+    if (normalizedPriority) {
+      next.priority = normalizedPriority;
+    } else {
+      delete next.priority;
+    }
+  }
   tasks[idx] = next;
+  return ok({ ...state, tasks });
+}
+
+export function recordTaskMention(
+  state: StoreState,
+  id: string,
+  source: TaskMentionSource,
+  ctx: ApplyContext,
+  date?: IsoDate,
+  note?: string,
+): Result<StoreState> {
+  const idx = state.tasks.findIndex((t) => t.id === id);
+  if (idx < 0) return fail("NOT_FOUND", "Task not found");
+  if (!isTaskMentionSource(source)) {
+    return fail("MALFORMED", "Invalid mention source (expected journal, chat, notebox, or review)");
+  }
+  const mentionDate = date ?? ctx.today;
+  if (!isIsoDate(mentionDate)) {
+    return fail("MALFORMED", "Mention date must be YYYY-MM-DD");
+  }
+  const cleanNote = sanitizeMentionNote(note);
+  const task = state.tasks[idx];
+  const existing = task.mentions ?? [];
+  const nextEntry: TaskMention = cleanNote
+    ? { date: mentionDate, source, note: cleanNote }
+    : { date: mentionDate, source };
+
+  // Check if an identical (date, source) entry already exists with the same note.
+  const sameEntry = existing.find(
+    (m) => m.date === nextEntry.date && m.source === nextEntry.source,
+  );
+  if (sameEntry && sameEntry.note === nextEntry.note) {
+    return ok(state);
+  }
+
+  const normalized = normalizeTaskMentions([...existing, nextEntry]);
+  const tasks = state.tasks.slice();
+  tasks[idx] = normalized
+    ? { ...task, mentions: normalized }
+    : { ...task };
   return ok({ ...state, tasks });
 }
 

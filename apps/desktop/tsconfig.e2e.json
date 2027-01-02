@@ -14,6 +14,7 @@
     "e2e/mentors-kit.tsx",
     "e2e/plan-wing.tsx",
     "e2e/task-chat-link.tsx",
+    "e2e/task-priority.tsx",
     "e2e/view-card.tsx",
     "e2e/voice-ui.tsx",
     "e2e/wing-eyebrow.tsx"

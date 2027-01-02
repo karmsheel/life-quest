@@ -101,7 +101,7 @@ export const DEFAULT_ANALYZE_PROMPT = [
   "Analyze the Daily Journal for {{dateLabel}}.",
   "",
   "Break it down into the elements of my life it contains:",
-  "- Tasks to add to the Kanban board on Act. Make each one action, and keep any column, due date, project, domain or link the note names.",
+  "- Tasks to add to the Kanban board on Act. First check existing open tasks: if the note refers to a task that is already on the board, propose recording a journal mention (`record_task_mention` with source 'journal') instead of creating a duplicate, and call out any Backlog task that keeps resurfacing. For genuinely new tasks, make each one action and keep any column, due date (`links.date`), priority (`low` / `normal` / `high` only when clear), project, domain or link the note names.",
   "- Goals at different timeframes — today, this week, this month, this quarter, this year. Give each a measure and a deadline where the note gives one.",
   "- Personal, contextual and project details that can update documents in LifeQuest: people, places, routines, constraints, decisions, open questions, and the state of my projects.",
   "- Things worth tracking that LifeQuest has no place for yet. For each one, propose the document, page or database that should exist — with the columns or sections it needs — and say why the existing places do not fit. If an existing document, page, project, goal or database is the right home, name that instead of proposing a duplicate.",

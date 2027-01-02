@@ -64,6 +64,12 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   return toIso(dt);
 }
 
+/** Whole calendar days from `from` to `to` (`to > from` is positive). */
+export function diffDays(from: IsoDate, to: IsoDate): number {
+  const msPerDay = 86_400_000;
+  return Math.round((utc(to).getTime() - utc(from).getTime()) / msPerDay);
+}
+
 export function todayLocalIso(now = new Date()): IsoDate {
   return localToday(now);
 }

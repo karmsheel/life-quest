@@ -175,12 +175,26 @@ export function StudioScreen({ onUnpaired }: { onUnpaired: () => void }) {
         {snapshot && snapshot.tasks.length === 0 ? (
           <p className="hint">No open tasks.</p>
         ) : (
-          snapshot?.tasks.map((task) => (
-            <article className="row" key={task.id}>
-              <p className="row__title">{task.title}</p>
-              <p className="hint">{COLUMN_LABEL[task.column] ?? task.column}</p>
-            </article>
-          ))
+          snapshot?.tasks.map((task) => {
+            const cues = [
+              COLUMN_LABEL[task.column] ?? task.column,
+              task.priority === "high"
+                ? "High"
+                : task.priority === "low"
+                  ? "Low"
+                  : null,
+              task.dueLabel ?? null,
+              task.recentMentions && task.recentMentions >= 2
+                ? `${task.recentMentions}×`
+                : null,
+            ].filter(Boolean);
+            return (
+              <article className="row" key={task.id}>
+                <p className="row__title">{task.title}</p>
+                <p className="hint">{cues.join(" · ")}</p>
+              </article>
+            );
+          })
         )}
       </section>
 

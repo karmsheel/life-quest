@@ -161,11 +161,26 @@ const COMMAND_SPECS: Record<Command["type"], CommandSpec> = {
   resetWeek: { required: { year: isNumber, monday: isString } },
   createTask: {
     required: { title: isString },
-    optional: { notes: isString, column: isString, links: isTaskLinks },
+    optional: {
+      notes: isString,
+      column: isString,
+      links: isTaskLinks,
+      priority: isString,
+    },
   },
   updateTask: {
     required: { id: isString },
-    optional: { title: isString, notes: isString, column: isString, links: isTaskLinks },
+    optional: {
+      title: isString,
+      notes: isString,
+      column: isString,
+      links: isTaskLinks,
+      priority: isString,
+    },
+  },
+  recordTaskMention: {
+    required: { id: isString, source: isString },
+    optional: { date: isString, note: isString },
   },
   moveTask: {
     required: { id: isString, column: isString },

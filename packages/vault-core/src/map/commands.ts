@@ -33,6 +33,7 @@ import {
   deleteTask,
   linkTaskChat,
   moveTask,
+  recordTaskMention,
   unlinkTaskChat,
   updateTask,
 } from "./tasks.ts";
@@ -172,16 +173,28 @@ export function applyCommand(
         command.notes,
         command.column,
         command.links,
+        command.priority,
       );
     case "updateTask": {
-      const patch: Partial<Pick<Task, "title" | "notes" | "column" | "links">> =
-        {};
+      const patch: Partial<
+        Pick<Task, "title" | "notes" | "column" | "links" | "priority">
+      > = {};
       if (command.title !== undefined) patch.title = command.title;
       if (command.notes !== undefined) patch.notes = command.notes;
       if (command.column !== undefined) patch.column = command.column;
       if (command.links !== undefined) patch.links = command.links;
+      if (command.priority !== undefined) patch.priority = command.priority;
       return updateTask(state, command.id, patch, ctx);
     }
+    case "recordTaskMention":
+      return recordTaskMention(
+        state,
+        command.id,
+        command.source,
+        ctx,
+        command.date,
+        command.note,
+      );
     case "moveTask":
       return moveTask(state, command.id, command.column, command.beforeId);
     case "deleteTask":
