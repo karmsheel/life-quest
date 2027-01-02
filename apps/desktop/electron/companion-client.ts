@@ -1545,6 +1545,11 @@ export function buildInstructions(
           "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one — it writes an unreconciled entry into Manual captures (source \"phone\"), never into finance:transactions, and files no Decision. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
         ].join("\n");
   const taskLinkBlock = taskLinkInstructions(input);
+  const currentChatId = input.chatSessionId?.trim();
+  const chatArchiveLine =
+    transport !== "hermes-remote" && currentChatId
+      ? `Current chat id: ${currentChatId}. When the operator explicitly asks to archive this chat (for example "archive this chat" or "we're done, archive it"), call archive_chat with { chatId: ${JSON.stringify(currentChatId)} }. Never archive a chat unprompted; pinned chats cannot be archived until the operator unpins them.`
+      : "";
   // The one part of this prompt that depends on how the companion is wired.
   // Absent from the shared block so a second harness cannot drift from the
   // governance rules by copying them.
@@ -1601,6 +1606,7 @@ export function buildInstructions(
     pageContext,
     phoneDraftsBlock,
     taskLinkBlock,
+    chatArchiveLine,
     onboarding,
     ...fenceRule,
   ].filter(Boolean).join("\n");

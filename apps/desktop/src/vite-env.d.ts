@@ -904,6 +904,13 @@ type LifequestApi = {
   onCompanionHarnessChanged: (
     cb: (payload: CompanionHarnessChanged) => void,
   ) => () => void;
+  /**
+   * A companion chat's durable flags changed in main (e.g. `archive_chat` tool
+   * call), pushed so the sidebar and tab strip update immediately.
+   */
+  onCompanionSessionChanged?: (
+    cb: (payload: { id: string; patch: CompanionSessionPatch }) => void,
+  ) => () => void;
   companionPiSettings: () => Promise<PiSettings>;
   companionPiSettingsSave: (input: {
     baseUrl?: string;

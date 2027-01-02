@@ -1919,16 +1919,22 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
    * that same blank slate rather than being thrown out of the dock.
    */
   const closeTab = useCallback(
-    (id: string, emptySurface: ChatSurface = "thread") => {
+    (
+      id: string,
+      emptySurface: ChatSurface = "thread",
+      options?: { stopRunning?: boolean },
+    ) => {
       // A pinned chat's tab is the operator's chosen permanent one: closing
       // it is what Unpin is for, and nothing may drop it behind their back.
       if (sessionsRef.current.find((s) => s.id === id)?.pinned) return;
       // A run left behind a closed tab would keep streaming into a chat nobody
-      // can see, so closing one stops it. The frame stream continues until the
-      // gateway acknowledges, which is why `closedTabs` also suppresses the
-      // tab being re-made by those last frames.
+      // can see, so closing one stops it — unless the agent itself archived
+      // the chat mid-turn, in which case we let its closing reply finish
+      // settling into the archived transcript.
       const run = runs[id] ?? EMPTY_RUN;
-      if (run.sending && run.runId) void api().companionRunStop(run.runId);
+      if (options?.stopRunning !== false && run.sending && run.runId) {
+        void api().companionRunStop(run.runId);
+      }
       closedTabs.current.add(id);
       const current = openTabsRef.current;
       // The neighbour is read from the drawn order, not from `openTabs`: pinned
@@ -1965,18 +1971,16 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * Rename, pin or archive one chat. All three are durable Hermes-side flags, so
-   * the write goes back to the gateway and Hermes Desktop sees the same state.
-   * The row is patched from the patch itself, never from the reply: the reply
-   * carries no `preview` and no `last_active` (the list query computes those).
+   * Apply a durable session patch to local sidebar and tab-strip state.
+   * Shared between operator clicks (`patchSession`) and main-initiated changes
+   * (`onCompanionSessionChanged`, e.g. when the companion calls `archive_chat`).
    */
-  const patchSession = useCallback(
-    async (id: string, patch: CompanionSessionPatch): Promise<boolean> => {
-      const result = await api().companionSessionPatch(id, patch);
-      if (!result.ok) {
-        setListError(result.error);
-        return false;
-      }
+  const applySessionPatchLocally = useCallback(
+    (
+      id: string,
+      patch: CompanionSessionPatch,
+      options?: { stopRunning?: boolean },
+    ) => {
       setSessions((prev) =>
         prev
           .map((s) =>
@@ -2005,6 +2009,59 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
           ),
       );
       if (patch.archived === true) {
+        const wasActive = activeIdRef.current === id;
+        // Read the strip and the surface before the close: this callback's own
+        // state updates are not visible until the next render.
+        const remaining = visibleTabsNow().filter((tab) => tab !== id);
+        const landingSurface = surfaceRef.current;
+        // The archived chat leaves the working set, and its tab goes with it.
+        // When it was the tab in front, the strip hands the screen to the tab
+        // that takes its place; a background row's archive leaves the open
+        // thread exactly where it was. Either way the dock stays on the thread:
+        // the history is the sidebar's, and the operator did not ask to be sent
+        // there.
+        closeTab(id, landingSurface, options);
+        if (wasActive && remaining.length === 0 && landingSurface === "thread") {
+          // The last chat in the strip was the one archived. The thread stays
+          // up and opens a blank conversation: the blank slate the New chat
+          // slot lands on. The archived chat is excluded from the blank search;
+          // a gateway that refuses to make one leaves the thread empty, which is
+          // the honest state — the New chat slot is right there in the bar.
+          void newChat(id);
+        }
+        if (archivedViewRef.current === "only") {
+          void loadSessions();
+        }
+      }
+      if (typeof patch.pinned === "boolean") {
+        // An unpin keeps the chat on screen: the pin it wore as a pinned tab
+        // becomes an ordinary tab, so the operator can still see the
+        // conversation they just un-pinned (and reach Rename/Archive/Delete on
+        // it). A pin clears the same suppression, so a chat closed in an earlier
+        // frame can still be drawn again by its pin.
+        closedTabs.current.delete(id);
+        if (!patch.pinned) {
+          setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        }
+      }
+    },
+    [closeTab, loadSessions, newChat, visibleTabsNow],
+  );
+
+  /**
+   * Rename, pin or archive one chat. All three are durable Hermes-side flags, so
+   * the write goes back to the gateway and Hermes Desktop sees the same state.
+   * The row is patched from the patch itself, never from the reply: the reply
+   * carries no `preview` and no `last_active` (the list query computes those).
+   */
+  const patchSession = useCallback(
+    async (id: string, patch: CompanionSessionPatch): Promise<boolean> => {
+      const result = await api().companionSessionPatch(id, patch);
+      if (!result.ok) {
+        setListError(result.error);
+        return false;
+      }
+      if (patch.archived === true) {
         // Archiving a chat is the operator's sign that the work in this thread
         // is done: move any task linked to this chat to Done unless another
         // active (unarchived) chat is still linked to that task.
@@ -2026,41 +2083,11 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
             })
             .catch(() => undefined);
         }
-        const wasActive = activeIdRef.current === id;
-        // Read the strip and the surface before the close: this callback's own
-        // state updates are not visible until the next render.
-        const remaining = visibleTabsNow().filter((tab) => tab !== id);
-        const landingSurface = surfaceRef.current;
-        // The archived chat leaves the working set, and its tab goes with it.
-        // When it was the tab in front, the strip hands the screen to the tab
-        // that takes its place; a background row's archive leaves the open
-        // thread exactly where it was. Either way the dock stays on the thread:
-        // the history is the sidebar's, and the operator did not ask to be sent
-        // there.
-        closeTab(id, landingSurface);
-        if (wasActive && remaining.length === 0 && landingSurface === "thread") {
-          // The last chat in the strip was the one archived. The thread stays
-          // up and opens a blank conversation: the blank slate the New chat
-          // slot lands on. The archived chat is excluded from the blank search;
-          // a gateway that refuses to make one leaves the thread empty, which is
-          // the honest state — the New chat slot is right there in the bar.
-          void newChat(id);
-        }
       }
-      if (typeof patch.pinned === "boolean") {
-        // An unpin keeps the chat on screen: the pin it wore as a pinned tab
-        // becomes an ordinary tab, so the operator can still see the
-        // conversation they just un-pinned (and reach Rename/Archive/Delete on
-        // it). A pin clears the same suppression, so a chat closed in an earlier
-        // frame can still be drawn again by its pin.
-        closedTabs.current.delete(id);
-        if (!patch.pinned) {
-          setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
-        }
-      }
+      applySessionPatchLocally(id, patch);
       return true;
     },
-    [closeTab, newChat, refresh, snapshot?.map?.tasks, visibleTabsNow],
+    [applySessionPatchLocally, refresh, snapshot?.map?.tasks],
   );
 
   /**
@@ -3076,6 +3103,15 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     window.addEventListener(AUTOMATIONS_CHANGED_EVENT, reload);
     return () => window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload);
   }, [loadSessions]);
+
+  useEffect(() => {
+    const bridge = api();
+    if (typeof bridge.onCompanionSessionChanged !== "function") return undefined;
+    return bridge.onCompanionSessionChanged(({ id, patch }) => {
+      applySessionPatchLocally(id, patch, { stopRunning: false });
+      if (patch.archived === true) void refresh();
+    });
+  }, [applySessionPatchLocally, refresh]);
 
   useEffect(() => {
     return () => {

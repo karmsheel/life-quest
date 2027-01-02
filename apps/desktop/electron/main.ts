@@ -54,6 +54,7 @@ import {
 } from "./data-revision.js";
 import { invalidateDecisionList } from "./decision-list-cache.js";
 import * as companion from "./companion.js";
+import { onCompanionSessionChanged } from "./chat-tools.ts";
 import * as harness from "./harness/facade.js";
 import { asAgentChoice } from "./harness/types.js";
 import {
@@ -994,6 +995,21 @@ function startCompanionHarnessBroadcast(): void {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) {
         win.webContents.send("companion:harnessChanged", payload);
+      }
+    }
+  });
+}
+
+/**
+ * Companion session flags changed from main (for example, the companion called
+ * `archive_chat`), pushed to every open window so the sidebar and tab strip
+ * reflect the change immediately without waiting for a manual refresh.
+ */
+function startCompanionSessionBroadcast(): void {
+  onCompanionSessionChanged((payload) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send("companion:sessionChanged", payload);
       }
     }
   });
@@ -3678,6 +3694,7 @@ app.whenReady().then(() => {
   // binding without the renderer asking, and a studio already on screen must
   // hear that the agent changed.
   startCompanionHarnessBroadcast();
+  startCompanionSessionBroadcast();
   // Published before it is awaited, so a rig that calls `bootForE2e` while the
   // product's own boot is still loading joins that window instead of opening a
   // second one.

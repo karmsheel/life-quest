@@ -56,3 +56,8 @@ the task directly.
 Archiving a chat MUST move its linked tasks to **Done** when no other active (unarchived) chat is
 still linked to that task; deleting a chat MUST only unlink that chat id without marking tasks
 **Done**.
+
+The companion MUST be able to archive a chat via `archive_chat` when explicitly asked by the
+operator, removing the chat from the working list, closing its tab, completing its linked tasks
+when no other active chat is linked, and refusing pinned chats until the operator unpins them;
+connected agents MUST NOT have access to `archive_chat`.

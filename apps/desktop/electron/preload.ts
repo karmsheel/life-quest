@@ -614,6 +614,30 @@ const lifequest = {
       ipcRenderer.removeListener("companion:harnessChanged", listener);
     };
   },
+  /**
+   * A companion chat's durable flags changed in main (e.g. `archive_chat` tool
+   * call). The sidebar and tab strip apply the patch immediately.
+   */
+  onCompanionSessionChanged: (
+    cb: (payload: {
+      id: string;
+      patch: { title?: string; pinned?: boolean; archived?: boolean };
+    }) => void,
+  ) => {
+    const listener = (
+      _event: unknown,
+      payload: {
+        id: string;
+        patch: { title?: string; pinned?: boolean; archived?: boolean };
+      },
+    ) => {
+      cb(payload);
+    };
+    ipcRenderer.on("companion:sessionChanged", listener);
+    return () => {
+      ipcRenderer.removeListener("companion:sessionChanged", listener);
+    };
+  },
   /** The built-in companion's endpoint. The key is write-only in this direction. */
   companionPiSettings: () => ipcRenderer.invoke("companion:piSettings"),
   companionPiSettingsSave: (input: {
