@@ -97,3 +97,43 @@ export function tasksLinkedToChat(
     .slice()
     .sort((a, b) => (rank[a.column] ?? 9) - (rank[b.column] ?? 9));
 }
+
+export type LinkedTaskState = "in-progress" | "active" | "done";
+
+export type LinkedTaskBadge = {
+  count: number;
+  state: LinkedTaskState;
+  label: string;
+};
+
+/** Build a lookup map from chat session id to its linked tasks (ordered active-first). */
+export function buildLinkedTasksByChat(tasks: readonly Task[]): Map<string, Task[]> {
+  const byChat = new Map<string, Task[]>();
+  const seenIds = new Set<string>();
+  for (const task of tasks) {
+    const chatIds = task.links.chatIds;
+    if (!chatIds || chatIds.length === 0) continue;
+    for (const chatId of chatIds) {
+      if (!seenIds.has(chatId)) {
+        seenIds.add(chatId);
+        byChat.set(chatId, tasksLinkedToChat(tasks, chatId));
+      }
+    }
+  }
+  return byChat;
+}
+
+/** Summarise a chat's linked tasks for the compact sidebar and tab-strip indicator. */
+export function describeLinkedTasks(linkedTasks: readonly Task[]): LinkedTaskBadge | null {
+  if (linkedTasks.length === 0) return null;
+  const state: LinkedTaskState = linkedTasks.some((t) => t.column === "in-progress")
+    ? "in-progress"
+    : linkedTasks.some((t) => t.column !== "done")
+      ? "active"
+      : "done";
+  const label =
+    linkedTasks.length === 1
+      ? `Linked task: ${linkedTasks[0].title}`
+      : `${linkedTasks.length} linked tasks: ${linkedTasks.map((t) => t.title).join(", ")}`;
+  return { count: linkedTasks.length, state, label };
+}

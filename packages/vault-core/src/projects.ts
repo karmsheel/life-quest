@@ -1592,6 +1592,16 @@ export function projectToolArgumentError(
 ): string | null {
   if (name !== "create_project" && name !== "update_project") return null;
   const rec = args && typeof args === "object" ? args : {};
+  // Delegation (playbook, routing rules, workspace/provider/model) and custom
+  // sections are operator-only project surfaces. They are not in
+  // PROJECT_TOOL_DEFS, so an agent sending them is either confused or probing
+  // for a hidden write; refuse by name instead of filing a partial Decision.
+  if (rec.delegation !== undefined) {
+    return "delegation is operator-only and cannot be set through project tools";
+  }
+  if (rec.sections !== undefined) {
+    return "sections are operator-only and cannot be set through project tools";
+  }
   const checks = [
     parseOptionalLine(rec.projectType, "projectType"),
     parseOptionalLine(rec.source, "source"),
@@ -1691,16 +1701,8 @@ function createProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     if (!pinned.ok) return null;
     command.pinned = pinned.value;
   }
-  if (raw.sections !== undefined) {
-    const sections = parseProjectSections(raw.sections);
-    if (!sections.ok) return null;
-    command.sections = sections.value;
-  }
-  if (raw.delegation !== undefined) {
-    const delegation = parseProjectDelegation(raw.delegation);
-    if (!delegation.ok) return null;
-    command.delegation = delegation.value;
-  }
+  // delegation and sections are operator-only; projectToolArgumentError refuses
+  // them by name before this builder runs.
   return command;
 }
 
@@ -1794,16 +1796,8 @@ function updateProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     if (!pinned.ok) return null;
     patch.pinned = pinned.value;
   }
-  if (raw.sections !== undefined) {
-    const sections = parseProjectSections(raw.sections);
-    if (!sections.ok) return null;
-    patch.sections = sections.value;
-  }
-  if (raw.delegation !== undefined) {
-    const delegation = parseProjectDelegation(raw.delegation);
-    if (!delegation.ok) return null;
-    patch.delegation = delegation.value;
-  }
+  // delegation and sections are operator-only; projectToolArgumentError refuses
+  // them by name before this builder runs.
   if (raw.addUpdate !== undefined) {
     if (!raw.addUpdate || typeof raw.addUpdate !== "object" || Array.isArray(raw.addUpdate)) {
       return null;
