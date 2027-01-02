@@ -20,7 +20,7 @@ export const WING_LABELS: Record<WingId, string> = {
 
 export const WING_DEFAULTS: Record<WingId, string> = {
   home: "/home",
-  define: "/dream",
+  define: "/beliefs",
   plan: "/goals",
   execute: "/daily",
   review: "/review/daily",
@@ -63,8 +63,12 @@ const PATH_WING: Record<string, WingId> = {
   "/images": "home",
   // Skills moved from Plan to Home; its path keeps its address.
   "/skills": "home",
-  "/dream": "define",
+  "/beliefs": "define",
+  "/principles": "define",
+  "/purpose": "define",
   "/vision": "define",
+  "/strategy": "define",
+  "/dream": "define",
   "/ideal-state": "define",
   "/goals": "plan",
   "/projects": "execute",
@@ -101,8 +105,12 @@ export function isPinnedPath(pathname: string): boolean {
 
 export function wingForPath(pathname: string): WingId | null {
   if (PATH_WING[pathname]) return PATH_WING[pathname];
-  if (pathname.startsWith("/dream/")) return "define";
+  if (pathname.startsWith("/beliefs/")) return "define";
+  if (pathname.startsWith("/principles/")) return "define";
+  if (pathname.startsWith("/purpose/")) return "define";
   if (pathname.startsWith("/vision/")) return "define";
+  if (pathname.startsWith("/strategy/")) return "define";
+  if (pathname.startsWith("/dream/")) return "define";
   if (pathname.startsWith("/ideal-state/")) return "define";
   if (pathname.startsWith("/blueprints/")) return "plan";
   if (pathname.startsWith("/projects/")) return "execute";

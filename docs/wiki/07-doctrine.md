@@ -1,31 +1,37 @@
 # Doctrine
 
 Doctrine is the five-part definition of every area: its **Beliefs & Premise**,
-its **Principles**, its **Vision & Desire**, its **Purpose**, and its **Strategy
-(How)**. The Dream page carries four of the five as cards, the Vision page
-carries the vision on its own, and the Blueprints page keeps a second door into
-the same Strategy (How) document. Each document is plain markdown in the vault,
-edited in one live-preview box, and locked when you are done with it. Agents
-never write doctrine directly; their changes wait in Decisions.
+its **Principles**, its **Purpose**, its **Vision & Desire**, and its **Strategy**.
+Under the **Define** wing, each of the five has its own dedicated page in the rail
+— **Beliefs & Premise**, **Principles**, **Purpose**, **Vision** (which unifies
+Core Vision, Ideal State scenes, and Visual Boards), and **Strategy** — opening
+directly onto a living manuscript paired with a persistent **Evolution Ledger**,
+toggleable paragraph-level **Blame margin**, and inline prose diff inspection.
+Each document is plain markdown in the vault, edited in one live-preview box,
+and locked when you are done with it. Agents never write doctrine directly;
+their changes wait in Decisions.
 
-This page covers the documents and their editor. For the pages that host them,
-see [Blueprints](./08-blueprints.md) (Strategy (How) and the week),
-[Goals](./10-goals.md) (outcomes), and [Ideal State](./09-ideal-state.md) (your
-own future documents, which are not doctrine).
+This page covers the five doctrine pages, their editor, and evolution history.
+For adjacent surfaces, see [Blueprints](./08-blueprints.md) (weekly rhythm and
+day templates), [Goals](./10-goals.md) (outcomes), and
+[Ideal State](./09-ideal-state.md) (freeform future scenes hosted inside the
+unified Vision outline).
 
 ## Where it lives
 
-- Define wing, rail label **Dream**, icon Sparkles, route `/dream`.
-- Define wing, rail label **Vision**, icon Telescope, route `/vision`.
-- The Strategy (How) document also opens from the Plan wing, rail label
-  **Blueprints**, icon Target, route `/blueprints`.
-- The editor for one document is a page at `/dream/:slug/:kind`,
-  `/vision/:slug/:kind`, or `/blueprints/:slug/:kind`. The index and editor are
-  pages, not sheets.
-- The **area lens** in the window title bar chooses which areas the indexes
-  list. It is a quiet **LIFE** label while zero or one area is unlocked and
-  becomes the segmented control, with **LIFE** in the centre, after a second one
-  opens.
+- Define wing, five dedicated rail pages:
+  - **Beliefs & Premise**, icon Lightbulb, route `/beliefs` (`premise.md`)
+  - **Principles**, icon ShieldCheck, route `/principles` (`principles.md`)
+  - **Purpose**, icon Compass, route `/purpose` (`why.md`)
+  - **Vision**, icon Telescope, route `/vision` (`what.md` + Ideal State scenes + Visual Boards)
+  - **Strategy**, icon Route, route `/strategy` (`how.md`)
+- Legacy routes `/dream`, `/dream/:slug/:kind`, `/vision/:slug/:kind`, and
+  `/ideal-state` redirect cleanly to the corresponding dedicated page so saved
+  pins and bookmarks keep working. `/blueprints/:slug/:kind` remains active for
+  Plan-side deep links.
+- The **area lens** in the window title bar scopes which areas are available.
+  Under **Life**, an inline **Area ribbon** lets you switch between live areas
+  in place or toggle **Compare all areas** to scan every area side by side.
 
 Return to [Wiki home](./index.md).
 
@@ -262,8 +268,9 @@ own evolution record rather than only the latest text.
   `domains/<slug>/history/<kind>.jsonl` (for example
   `domains/health/history/premise.jsonl`). Each line is one revision with its
   id, timestamp (`savedAt`), the new and previous title and body, the optional
-  note, the source, and the actor. Nothing rewrites the file; each change is
-  appended.
+  reasoning note (`note`), optional journal/review provenance link (`sourceRef`),
+  the source (`save` or `decision`), and the actor. Nothing rewrites the file;
+  each change is appended.
 - **When a revision is recorded.** Saving a document in the editor appends a
   `source: "save"` revision only when the title or the body actually changed; a
   save that changes neither records nothing. Approving a doctrine
@@ -271,20 +278,24 @@ own evolution record rather than only the latest text.
   the Decision's rationale as the note and the Decision's actor. A locked
   document cannot be saved in place, so nothing is recorded until it is unlocked
   or a Decision is approved.
-- **The change note.** While the document is unlocked and has unsaved changes,
-  the **Why did this evolve? (optional)** field appears beside **Save**. Its text
-  is trimmed, capped at 500 characters, and stored as the revision's note; leaving
-  it blank stores no note. It clears after a successful save.
-- **The Evolution panel.** Below the editor's action row sits a quiet,
-  collapsed **Evolution** section (`Evolution · N` once revisions exist). It is
-  visible both while the document is unlocked and while it is locked, so you can
-  review how a locked Premise or Principles document evolved. Expanding it lists
-  the revisions newest first with the date and time, who made the change (**You**
-  or the agent's name), whether it was **Saved** or an **Approved decision**, the
-  note when there is one, and a compact line diff of the previous body against
-  the new body: removed lines are marked `-`, added lines `+`, and long unchanged
-  stretches are folded into a count so the changes stand out. When no revisions
-  exist it reads `No revisions yet — each save records how your thinking evolved.`
+- **Reasoning & provenance link.** While the document is unlocked and has
+  unsaved changes, the save bar offers **Why did this evolve?** (capped at 500
+  characters, stored as the revision's verbatim note) alongside **Link journal /
+  review**, which lets you attach a recent Daily Journal entry or Review period
+  as the revision's clickable origin (`sourceRef`).
+- **The Evolution Ledger & inline prose diff.** Beside the square manuscript
+  paper sits the persistent **Evolution Ledger** (collapsible, filterable by
+  **All**, **You**, and **Decisions**). Each commit node shows its version
+  (`v1`, `v2`, …), date, author, clickable Journal/Review origin pill, verbatim
+  reasoning quote, and compact diff. Clicking any revision opens that snapshot
+  in the manuscript with a fused **Provenance Banner** and inline word-level
+  tracked-changes prose diff.
+- **Paragraph-level Blame margin.** Toggling **Blame margin** annotates each
+  paragraph with a left-margin provenance stamp (`vN · Date`, author, and source
+  label) computed from the document's append-only revision history. Clicking any
+  paragraph expands an inline **Origin Card** directly underneath it showing the
+  reasoning quote, clickable source link, and before/after diff for that
+  paragraph without covering prose.
 - **The companion.** Agents read the timeline with the `get_doctrine_history`
   tool, passing a `domainSlug` and a `kind`, which returns
   `{ domainSlug, kind, revisions }` newest first. A locked or archived area

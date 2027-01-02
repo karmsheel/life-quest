@@ -34,6 +34,24 @@ export const DOCTRINE_ORDER: readonly DocumentKind[] = [
   "how",
 ];
 
+/** The five Define wing pages in rail order: Beliefs -> Principles -> Purpose -> Vision -> Strategy. */
+export const DEFINE_ORDER: readonly DocumentKind[] = [
+  "premise",
+  "principles",
+  "why",
+  "what",
+  "how",
+];
+
+/** Canonical Define wing route for each doctrine document kind. */
+export const DEFINE_KIND_ROUTES: Record<DocumentKind, string> = {
+  premise: "/beliefs",
+  principles: "/principles",
+  why: "/purpose",
+  what: "/vision",
+  how: "/strategy",
+};
+
 /** The Dream page: everything a domain is defined by except its Vision. */
 export const DREAM_DOCUMENT_KINDS: readonly DocumentKind[] = [
   "premise",
@@ -342,12 +360,38 @@ export type DoctrineDocument = {
 };
 
 /**
+ * Optional provenance link pointing a doctrine revision back to the Daily
+ * Journal entry or Review where the operator articulated why their thinking
+ * evolved.
+ */
+export type DoctrineSourceRef =
+  | {
+      type: "daily-note";
+      /** Local ISO calendar date (`YYYY-MM-DD`). */
+      date: string;
+      /** Human-readable display label (e.g. `Daily Journal · Dec 18`). */
+      label?: string;
+    }
+  | {
+      type: "review";
+      cadence: ReviewCadence;
+      /** Period identifier (e.g. `2026-W52`, `2026-11`). */
+      period: string;
+      /** Optional scope (`overall` or live area slug). */
+      scope?: string;
+      /** Human-readable display label (e.g. `Weekly Review · 2026-W52`). */
+      label?: string;
+    };
+
+/**
  * One append-only snapshot of a doctrine document's evolution.
  *
  * Recorded whenever a save or an approved Decision actually changes the title
  * or the body; it keeps both sides so the editor can show a line diff without
  * needing the earlier revision on disk. `note` is the operator's optional
  * reflection on why the document changed, or the Decision's rationale.
+ * `sourceRef` optionally links the revision to the journal or review that
+ * sparked the change.
  */
 export type DoctrineRevision = {
   id: string;
@@ -360,6 +404,7 @@ export type DoctrineRevision = {
   note: string | null;
   source: "save" | "decision";
   actor: Actor;
+  sourceRef?: DoctrineSourceRef | null;
 };
 
 /**

@@ -1,49 +1,28 @@
 /**
- * E2E harness for the Define wing — driven by `define-wing.electron.mjs`.
+ * E2E harness for the redesigned Define wing — driven by `define-wing.electron.mjs`.
  *
- * The claim under test is a *shape of the app*, so the rig mounts the shipping
- * shell and the shipping pages rather than a description of them: the real
- * `AppShell` (real nav rail with its wing switcher, real `wingForPath`), the real
- * `DreamPage`, `VisionPage`, `DocumentsPage` and `DoctrineEditorPage`.
- *
- * This is a system-in-isolation rig, so the ways it can lie are written down
- * before the assertions:
- *
- *  1. The IPC stub answers a shape the real main process never returns, so a
- *     page throws, React 19 unmounts the tree, and every read comes back `null`.
- *     A driver that only compares lists would then read two absences as equal.
- *     So every stub is a real shape, and the driver asserts each surface's own
- *     marker (a heading, a card title) before it compares anything.
- *  2. React Router navigates inside a transition, so a route read at render time
- *     runs ahead of the DOM: `window.defineWingRoute` is written from an effect,
- *     and still every wait here names the route it is waiting for and polls for
- *     a *change*, never a fixed settle.
- *  3. A click on the already-active wing tab navigates nowhere, so no step
- *     depends on clicking the tab a step already left.
- *  4. The rail has three groups (top-pinned, this wing, bottom-pinned). Reading
- *     "the rail" without scoping to the wing's own section would pass with
- *     Documents sitting in the pinned list, which is not the same claim.
- *  5. Two `h1`s can be on screen (page title and, on the editor route, the
- *     editor's own). Every read is scoped to `[data-page-context-root]` — the
- *     one column the shell declares to be the page.
- *  6. The lens is read from `domainGetActive`, which the stub answers `null`:
- *     Overview lists every live domain, so a page that accidentally showed only
- *     one domain would still look right. The fixture is two live domains and the
- *     driver counts the groups.
- *  7. The bridge has no Electron preload, so anything the shell or the pages
- *     reach for that is not named here must not throw.
- *  8. `MemoryRouter` never touches the window URL, so a deep link cannot be
- *     exercised by typing a hash. The harness takes its entry from `?route=`, and
- *     the driver reloads the page to run the cold-load cases.
+ * Mounts the real `AppShell` (real nav rail, wing switcher, `wingForPath`) and
+ * the five dedicated Define pages (`BeliefsPage`, `PrinciplesPage`, `PurposePage`,
+ * `VisionPage`, `StrategyPage`) plus legacy redirects (`/dream`, `/ideal-state`).
  */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   MemoryRouter,
+  Navigate,
   Route,
   Routes,
   useLocation,
+  useParams,
 } from "react-router-dom";
+import {
+  DEFINE_KIND_ROUTES,
+  DOCUMENT_KINDS,
+  type DocumentKind,
+  type DoctrineRevision,
+  type DoctrineSourceRef,
+  type IdealStateDocument,
+} from "@lifequest/vault-core/pure";
 import { version } from "../package.json";
 import {
   LAST_VERSION_KEY,
@@ -52,13 +31,15 @@ import {
 } from "@/lib/whats-new";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
-import { DoctrineEditorPage } from "@/components/doctrine/DoctrineEditorPage";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { VaultProvider } from "@/state/VaultProvider";
-import DreamPage from "@/pages/DreamPage";
+import BeliefsPage from "@/pages/BeliefsPage";
+import PrinciplesPage from "@/pages/PrinciplesPage";
+import PurposePage from "@/pages/PurposePage";
 import VisionPage from "@/pages/VisionPage";
+import StrategyPage from "@/pages/StrategyPage";
 import DocumentsPage from "@/pages/DocumentsPage";
 import "@/styles/global.css";
 
@@ -67,15 +48,6 @@ const ok = <T,>(value: T) => Promise.resolve({ ok: true as const, value });
 const KINDS = ["premise", "principles", "what", "why", "how"] as const;
 type Kind = (typeof KINDS)[number];
 
-/**
- * A doctrine image saved through the unified asset store.
- *
- * `saveDocumentMedia` returns `asset:<uuid>` for a pasted/dropped picture, and
- * the health `what` document below carries one so the rig can prove the card
- * and the editor both draw it — the markdown renderer used to strip every
- * `asset:` destination. The bytes are a real 1×1 PNG, so the renderer's `<img>`
- * decodes rather than only holding a blob URL.
- */
 const ASSET_IMAGE_ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a1b";
 const ASSET_IMAGE_REF = `asset:${ASSET_IMAGE_ID}`;
 const ASSET_IMAGE_PNG_BASE64 =
@@ -83,13 +55,6 @@ const ASSET_IMAGE_PNG_BASE64 =
 const assetImagePng = () =>
   Uint8Array.from(atob(ASSET_IMAGE_PNG_BASE64), (char) => char.charCodeAt(0));
 
-/**
- * The asset the stubbed `visionGenerateImage` answers with.
- *
- * A real 1×1 PNG bytes-wise and a complete `Asset` record, so the Vision
- * board's new image block can resolve it through `assetsRead` into a `blob:`
- * URL and the rig can prove the picture decodes (`naturalWidth === 1`).
- */
 const GENERATED_ASSET_ID = "b7c1e2d3-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
 const GENERATED_CAPTION = "A calm morning by the sea.";
 const generatedAsset = () => ({
@@ -111,72 +76,127 @@ const generatedAsset = () => ({
   createdAt: "2026-01-01T00:00:00.000Z",
 });
 
-/** The bodies the fixture hangs on each document, one per kind and domain. */
 const BODIES: Record<Kind, string> = {
-  premise: "I believe health compounds.",
-  principles: "Never trade sleep for a workout; show up on the bad days.",
-  what: "A calm, strong body at 60.",
-  why: "So the work I do outlives me.",
-  how: "Three sessions a week, no exceptions.",
+  premise:
+    "Physical energy compounds faster than willpower.\n\nSleep under 6.5 hours always costs more the next day than the extra hour saved at night.",
+  principles:
+    "1. Protect the first 90 minutes before checking messages.\n\n2. Never miss twice — return on the very next session without guilt.\n\n3. Sleep is the non-negotiable multiplier.",
+  what: "A calm, strong body at 60.\n\nSwim twice a week in the ocean.",
+  why: "So the energy I bring to my family and craft outlives every busy season.",
+  how: "Three strength sessions and two Zone 2 mornings every week.",
 };
 
 function documentFor(slug: string, kind: Kind, index: number) {
-  // Health's Vision & Desire carries a saved-image reference: the fixture that
-  // proves a doctrine document with `![](asset:<uuid>)` renders the picture on
-  // the Vision card and in the editor, with the surrounding text unchanged.
   const assetImage =
-    slug === "health" && kind === "what" ? `\n\n![Doctrine asset](${ASSET_IMAGE_REF})` : "";
+    slug === "health" && kind === "what"
+      ? `\n\n![Doctrine asset](${ASSET_IMAGE_REF})`
+      : "";
   return {
     kind,
-    title: `${slug} — ${kind}`,
+    title:
+      kind === "premise"
+        ? `${slug === "health" ? "Health" : "Financial"} Beliefs & Premise`
+        : kind === "principles"
+          ? `${slug === "health" ? "Health" : "Financial"} Operating Principles`
+          : `${slug} — ${kind}`,
     locked: false,
-    updatedAt: `2026-01-0${index + 1}T00:00:00.000Z`,
-    bodyMarkdown: `${BODIES[kind]} (${slug})${assetImage}`,
+    updatedAt: `2026-12-2${index + 1}T09:00:00.000Z`,
+    bodyMarkdown: `${BODIES[kind]}${assetImage}`,
     mtimeMs: 1_700_000_000_000 + index,
   };
 }
 
-type Docs = Record<string, ReturnType<typeof documentFor>>;
+type DocRecord = ReturnType<typeof documentFor>;
+type Docs = Record<string, DocRecord>;
 
-/**
- * The evolution timeline for `health/what`, newest first: one Decision approval
- * by the companion and one earlier save by the operator, each with a changed
- * line so the collapsible panel's diff has something real to draw.
- */
-const DOCTRINE_REVISIONS = [
-  {
-    id: "rev-what-2",
-    kind: "what" as const,
-    savedAt: "2026-02-14T09:30:00.000Z",
-    title: "health — what",
-    previousTitle: "health — what",
-    bodyMarkdown: "A calm, strong body at 60.\n\nSwim twice a week.",
-    previousBodyMarkdown: "A calm, strong body at 60.",
-    note: "Added swimming after it kept me consistent.",
-    source: "decision" as const,
-    actor: { type: "agent" as const, id: "companion", name: "Hermes" },
-  },
-  {
-    id: "rev-what-1",
-    kind: "what" as const,
-    savedAt: "2026-01-20T18:05:00.000Z",
-    title: "health — what",
-    previousTitle: "Vision & Desire",
-    bodyMarkdown: "A calm, strong body at 60.",
-    previousBodyMarkdown: "Be fit.",
-    note: "First principles draft.",
-    source: "save" as const,
-    actor: { type: "user" as const },
-  },
-];
+const historyStore: Record<string, DoctrineRevision[]> = {
+  "health:premise": [
+    {
+      id: "rev-premise-2",
+      kind: "premise",
+      savedAt: "2026-12-28T09:30:00.000Z",
+      title: "Health Beliefs & Premise",
+      previousTitle: "Health Beliefs & Premise",
+      bodyMarkdown: BODIES.premise,
+      previousBodyMarkdown:
+        "Physical energy compounds faster than willpower.\n\nPush through tired days to stay disciplined.",
+      note: "Two Thursdays in a row I trained hard on 5h sleep and wrecked Friday. Sleep beats grit.",
+      source: "decision",
+      actor: { type: "agent", id: "companion", name: "Hermes" },
+      sourceRef: {
+        type: "review",
+        cadence: "weekly",
+        period: "2026-W52",
+        label: "Weekly Review · 2026-W52",
+      },
+    },
+    {
+      id: "rev-premise-1",
+      kind: "premise",
+      savedAt: "2026-11-14T18:05:00.000Z",
+      title: "Health Beliefs & Premise",
+      previousTitle: "Beliefs & Premise",
+      bodyMarkdown:
+        "Physical energy compounds faster than willpower.\n\nPush through tired days to stay disciplined.",
+      previousBodyMarkdown: "Be fit.",
+      note: "Post-travel reflection on energy as the base asset.",
+      source: "save",
+      actor: { type: "user" },
+      sourceRef: {
+        type: "daily-note",
+        date: "2026-11-14",
+        label: "Daily Journal · Nov 14",
+      },
+    },
+  ],
+  "health:what": [
+    {
+      id: "rev-what-2",
+      kind: "what",
+      savedAt: "2026-12-19T09:30:00.000Z",
+      title: "health — what",
+      previousTitle: "health — what",
+      bodyMarkdown: `${BODIES.what}\n\n![Doctrine asset](${ASSET_IMAGE_REF})`,
+      previousBodyMarkdown: `A calm, strong body at 60.\n\n![Doctrine asset](${ASSET_IMAGE_REF})`,
+      note: "Added ocean swimming after my Dec 18 morning walk.",
+      source: "decision",
+      actor: { type: "agent", id: "companion", name: "Hermes" },
+      sourceRef: {
+        type: "daily-note",
+        date: "2026-12-18",
+        label: "Daily Journal · Dec 18",
+      },
+    },
+    {
+      id: "rev-what-1",
+      kind: "what",
+      savedAt: "2026-01-20T18:05:00.000Z",
+      title: "health — what",
+      previousTitle: "Vision & Desire",
+      bodyMarkdown: `A calm, strong body at 60.\n\n![Doctrine asset](${ASSET_IMAGE_REF})`,
+      previousBodyMarkdown: "Be fit.",
+      note: "First principles draft.",
+      source: "save",
+      actor: { type: "user" },
+    },
+  ],
+};
 
 const healthDocs: Docs = Object.fromEntries(
   KINDS.map((kind, index) => [kind, documentFor("health", kind, index)]),
 );
-/** Financial carries no doctrine at all: the pages' own empty state. */
 const financialDocs: Docs = {};
 
-/** Two live domains, so a page that dropped one from its list would fail. */
+const idealStateStore: IdealStateDocument[] = [
+  {
+    id: "scene-tuesday-2029",
+    title: "A Tuesday in 2029",
+    bodyMarkdown: "Wake at 6:30 without an alarm, walk along the coast, and spend four quiet hours building.",
+    createdAt: "2026-12-01T08:00:00.000Z",
+    updatedAt: "2026-12-19T08:00:00.000Z",
+  },
+];
+
 const DOMAINS = [
   {
     slug: "health",
@@ -229,7 +249,16 @@ const SNAPSHOT = {
   mapError: null,
   goals: [],
   goalsError: null,
-  reviews: [],
+  reviews: [
+    {
+      cadence: "weekly" as const,
+      period: "2026-W52",
+      completed: true,
+      locked: true,
+      updatedAt: "2026-12-28T09:00:00.000Z",
+      scopes: {},
+    },
+  ],
   planning: [],
   weeklyFileCount: 0,
 };
@@ -241,15 +270,10 @@ const SESSION = {
   lastActive: 1_700_000_000,
 };
 
-/** Every `documentGet` the pages ask for, in order — the editor's own read. */
 const calls: string[] = [];
-/** Every `documentMediaRead` the pages ask for — the Vision card and the editor. */
 const mediaReads: string[] = [];
-/** Anything the page logged as an error: a stub that lied, or a thrown render. */
 const errors: string[] = [];
 
-// A harness that throws before its ready promise settles would otherwise fail
-// as "harness never became ready" with no call site on stderr.
 window.addEventListener("error", (event) => {
   console.error("define-wing harness error", (event.error && event.error.stack) || event.message);
 });
@@ -267,24 +291,87 @@ const bridge: Record<string, unknown> = {
   companionSessionMessages: () =>
     ok([{ role: "user" as const, content: "Define wing harness" }]),
   onCompanionStream: () => () => {},
-  // The theme provider subscribes to the theme folder and reads it on mount; a
-  // missing subscription stub makes the cleanup "unsubscribe is not a function".
   onThemesChanged: () => () => {},
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
-  // The dock reads the vault's session journal before the gateway. This page has
-  // no journal, so it answers `missing` and the 40-message gateway fallback above
-  // is what a transcript would draw — only `ok(null)` must never reach the store.
   sessionJournalRead: () =>
     ok({ status: "missing" as const, header: null, turns: [], queue: [], droppedTail: 0 }),
   sessionJournalStatus: () => ok({ status: "missing" as const }),
+  dailyNoteList: () =>
+    ok([
+      {
+        date: "2026-12-29",
+        updatedAt: "2026-12-29T08:00:00.000Z",
+        excerpt: "Morning reflection on sustainable pace.",
+      },
+    ]),
   documentGet: (slug: string, kind: Kind) => {
     calls.push(`${slug}:${kind}`);
     const domain = DOMAINS.find((d) => d.slug === slug);
     const doc = domain?.documents[kind];
-    return doc
-      ? ok(doc)
-      : Promise.resolve({ ok: false as const, error: "NOT_FOUND" });
+    if (doc) return ok(doc);
+    const blank = {
+      kind,
+      title: `${slug} — ${kind}`,
+      locked: false,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      bodyMarkdown: "",
+      mtimeMs: 1_700_000_000_000,
+    };
+    if (domain) domain.documents[kind] = blank;
+    return ok(blank);
+  },
+  documentSave: (
+    slug: string,
+    kind: Kind,
+    bodyMarkdown: string,
+    title?: string,
+    changeNote?: string,
+    sourceRef?: DoctrineSourceRef | null,
+  ) => {
+    calls.push(`documentSave:${slug}:${kind}`);
+    const domain = DOMAINS.find((d) => d.slug === slug);
+    const existing = domain?.documents[kind];
+    const now = "2026-12-30T10:00:00.000Z";
+    const nextTitle = title ?? existing?.title ?? kind;
+    const prevBody = existing?.bodyMarkdown ?? "";
+    const prevTitle = existing?.title ?? kind;
+    const updated = {
+      kind,
+      title: nextTitle,
+      locked: existing?.locked ?? false,
+      updatedAt: now,
+      bodyMarkdown,
+      mtimeMs: Date.now(),
+    };
+    if (domain) domain.documents[kind] = updated;
+    const key = `${slug}:${kind}`;
+    const list = historyStore[key] ?? [];
+    historyStore[key] = [
+      {
+        id: `rev-${Date.now()}`,
+        kind,
+        savedAt: now,
+        title: nextTitle,
+        previousTitle: prevTitle,
+        bodyMarkdown,
+        previousBodyMarkdown: prevBody,
+        note: changeNote ?? null,
+        source: "save",
+        actor: { type: "user" },
+        ...(sourceRef ? { sourceRef } : {}),
+      },
+      ...list,
+    ];
+    return ok(updated);
+  },
+  documentSetLocked: (slug: string, kind: Kind, locked: boolean) => {
+    const domain = DOMAINS.find((d) => d.slug === slug);
+    const existing = domain?.documents[kind];
+    if (!existing) return Promise.resolve({ ok: false as const, error: "NOT_FOUND" });
+    const next = { ...existing, locked };
+    domain.documents[kind] = next;
+    return ok(next);
   },
   documentMediaRead: (slug: string, rel: string) => {
     mediaReads.push(`documentMediaRead:${slug}:${rel}`);
@@ -294,8 +381,45 @@ const bridge: Record<string, unknown> = {
     return Promise.resolve({ ok: false as const, error: `Media not found: ${rel}` });
   },
   documentHistory: (slug: string, kind: Kind) => {
-    if (slug === "health" && kind === "what") return ok(DOCTRINE_REVISIONS);
-    return ok([]);
+    return ok(historyStore[`${slug}:${kind}`] ?? []);
+  },
+  idealStateList: () =>
+    ok(
+      idealStateStore.map((d) => ({
+        id: d.id,
+        title: d.title,
+        updatedAt: d.updatedAt,
+      })),
+    ),
+  idealStateGet: (id: string) => {
+    const found = idealStateStore.find((d) => d.id === id);
+    return found
+      ? ok(found)
+      : Promise.resolve({ ok: false as const, error: "NOT_FOUND" });
+  },
+  idealStateCreate: (input: { title: string; bodyMarkdown: string }) => {
+    const created: IdealStateDocument = {
+      id: `scene-${idealStateStore.length + 1}`,
+      title: input.title,
+      bodyMarkdown: input.bodyMarkdown,
+      createdAt: "2026-12-30T10:00:00.000Z",
+      updatedAt: "2026-12-30T10:00:00.000Z",
+    };
+    idealStateStore.unshift(created);
+    return ok(created);
+  },
+  idealStateUpdate: (id: string, patch: { title?: string; bodyMarkdown?: string }) => {
+    const found = idealStateStore.find((d) => d.id === id);
+    if (!found) return Promise.resolve({ ok: false as const, error: "NOT_FOUND" });
+    if (patch.title !== undefined) found.title = patch.title;
+    if (patch.bodyMarkdown !== undefined) found.bodyMarkdown = patch.bodyMarkdown;
+    found.updatedAt = "2026-12-30T10:01:00.000Z";
+    return ok(found);
+  },
+  idealStateDelete: (id: string) => {
+    const idx = idealStateStore.findIndex((d) => d.id === id);
+    if (idx >= 0) idealStateStore.splice(idx, 1);
+    return ok({ deleted: true });
   },
   libraryList: () => ok({ records: [], skipped: 0 }),
   assetsList: () => ok([]),
@@ -352,6 +476,7 @@ const stubbed = new Proxy(bridge, {
 const harness = window as unknown as {
   lifequest: unknown;
   defineWingRoute?: string;
+  defineWingSearch?: string;
   defineWingCalls?: string[];
   defineWingMediaReads?: string[];
   defineWingErrors?: string[];
@@ -368,37 +493,45 @@ window.addEventListener("unhandledrejection", (event) => {
   errors.push(`unhandled rejection: ${String(event.reason)}`);
 });
 
-/**
- * The page the router is on, published for the driver.
- *
- * Written from an effect, not from render: `navigate` runs inside a React
- * transition, so a render-phase write publishes the new pathname *before* the
- * commit that draws it — and a driver that waits on the route would then sample
- * the page it just left.
- */
 function RouteProbe() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   useEffect(() => {
     harness.defineWingRoute = pathname;
-  }, [pathname]);
+    harness.defineWingSearch = search;
+  }, [pathname, search]);
   return null;
+}
+
+function LegacyDoctrineRedirect() {
+  const { slug, kind } = useParams();
+  const validKind = DOCUMENT_KINDS.includes(kind as DocumentKind)
+    ? (kind as DocumentKind)
+    : "premise";
+  const base = DEFINE_KIND_ROUTES[validKind];
+  const target = slug ? `${base}?area=${encodeURIComponent(slug)}` : base;
+  return <Navigate to={target} replace />;
+}
+
+function LegacyIdealStateRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const doc = params.get("doc");
+  const next = new URLSearchParams({ tab: "scenes" });
+  if (doc) next.set("doc", doc);
+  return <Navigate to={`/vision?${next.toString()}`} replace />;
 }
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from define-wing.html");
 
-// Keep the post-update What's New sheet closed so the rig's screenshots show
-// the Define and Home pages rather than a version-bump modal over them.
 try {
   const currentVersion = normalizeVersion(version);
   window.localStorage.setItem(LAST_VERSION_KEY, currentVersion);
   window.localStorage.setItem(WHATS_NEW_SEEN_KEY, currentVersion);
 } catch {
-  // Storage may be unavailable in a locked-down context.
+  // Storage may be unavailable
 }
 
-// A cold-load case (a deep link) is how the driver exercises `wingForPath`: the
-// entry rides the query string because `MemoryRouter` owns the URL in here.
 const entry =
   new URLSearchParams(window.location.search).get("route") ?? "/home";
 
@@ -423,16 +556,15 @@ createRoot(root).render(
                           </div>
                         }
                       />
-                      <Route path="/dream" element={<DreamPage />} />
-                      <Route
-                        path="/dream/:slug/:kind"
-                        element={<DoctrineEditorPage backTo="/dream" />}
-                      />
+                      <Route path="/beliefs" element={<BeliefsPage />} />
+                      <Route path="/principles" element={<PrinciplesPage />} />
+                      <Route path="/purpose" element={<PurposePage />} />
                       <Route path="/vision" element={<VisionPage />} />
-                      <Route
-                        path="/vision/:slug/:kind"
-                        element={<DoctrineEditorPage backTo="/vision" />}
-                      />
+                      <Route path="/strategy" element={<StrategyPage />} />
+                      <Route path="/dream" element={<Navigate to="/beliefs" replace />} />
+                      <Route path="/dream/:slug/:kind" element={<LegacyDoctrineRedirect />} />
+                      <Route path="/vision/:slug/:kind" element={<LegacyDoctrineRedirect />} />
+                      <Route path="/ideal-state" element={<LegacyIdealStateRedirect />} />
                       <Route path="/documents" element={<DocumentsPage />} />
                     </Route>
                   </Routes>
@@ -446,17 +578,11 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// The runner waits on this rather than on a timer, so a slow first Vite
-// transform cannot be mistaken for "the shell never rendered".
 let settle: () => void = () => {};
 const ready = new Promise<void>((resolve) => {
   settle = resolve;
 });
 
-/**
- * Ready means the shell AND the entry page committed: a rail that rendered
- * before the router had a page would let the first sample read an empty sheet.
- */
 const waitForShell = () => {
   const rail = document.querySelector(".nav-rail");
   const tabs = document.querySelector(".nav-rail__wings");
