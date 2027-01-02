@@ -22,6 +22,7 @@ import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { atomicWriteFile, fileLockKey, withFileLock as withSharedFileLock } from "@lifequest/vault-core";
 import { parseThemeFile } from "../shared/theme-file.ts";
 
 /** The file-name rule the theme list, the tools and the rigs all share. */
@@ -91,46 +92,12 @@ function savedAtFromId(id: string): string {
 }
 
 /**
- * Write through a per-write temp file and rename.
- *
- * `rename` within one directory is atomic, so the watcher either sees the old
- * file or the new one — never the bytes of a write still in progress. A unique
- * temp name per write means two overlapping writes never share a file even if
- * a caller bypasses `saveThemeFile`'s per-file queue. Every write in this
- * module goes through here for that reason.
- */
-let atomicCounter = 0;
-async function writeAtomic(target: string, contents: string): Promise<void> {
-  await fs.promises.mkdir(path.dirname(target), { recursive: true });
-  const temp = `${target}.${process.pid}.${++atomicCounter}.tmp`;
-  try {
-    await fs.promises.writeFile(temp, contents);
-    await fs.promises.rename(temp, target);
-  } catch (error) {
-    await fs.promises.rm(temp, { force: true }).catch(() => undefined);
-    throw error;
-  }
-}
-
-/**
  * Serialise writes to one theme file: the history snapshot and the replace
- * have to see the same previous bytes and never overlap on disk. The queue
- * drops its entry once it drains, so the map stays bounded.
+ * have to see the same previous bytes and never overlap on disk. The shared
+ * keyed file lock drops its entry once it drains.
  */
-const fileQueues = new Map<string, Promise<void>>();
-
-function withFileLock<T>(file: string, task: () => Promise<T>): Promise<T> {
-  const previous = fileQueues.get(file) ?? Promise.resolve();
-  const run = previous.then(task, task);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  fileQueues.set(file, tail);
-  void tail.then(() => {
-    if (fileQueues.get(file) === tail) fileQueues.delete(file);
-  });
-  return run;
+function withThemeFileLock<T>(file: string, task: () => Promise<T>): Promise<T> {
+  return withSharedFileLock(fileLockKey(path.join(themesDirectory(), file)), task);
 }
 
 /** Every id this file has, newest first. A missing history dir is "none yet". */
@@ -191,7 +158,7 @@ async function snapshotBeforeWrite(file: string): Promise<void> {
   }
   const savedAt = new Date().toISOString();
   const sha8 = createHash("sha256").update(previous, "utf8").digest("hex").slice(0, 8);
-  await writeAtomic(
+  await atomicWriteFile(
     path.join(historyDirectory(file), `${idStamp(savedAt)}--${sha8}.json`),
     previous,
   );
@@ -225,10 +192,10 @@ export async function saveThemeFile(file: string, raw: string): Promise<SaveResu
   }
   const parsed = parseThemeFile(json);
   if (!parsed.ok) return { ok: false, error: parsed.error };
-  return withFileLock(file, async () => {
+  return withThemeFileLock(file, async () => {
     try {
       await snapshotBeforeWrite(file);
-      await writeAtomic(path.join(themesDirectory(), file), `${raw.trim()}\n`);
+      await atomicWriteFile(path.join(themesDirectory(), file), `${raw.trim()}\n`);
       return { ok: true, file };
     } catch (error) {
       return {

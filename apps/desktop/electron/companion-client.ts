@@ -74,6 +74,24 @@ export type CompanionInstructionsInput = {
   /** Session pref: may this turn file an implied Decision? Omitted means on. */
   fileUnsolicited?: boolean;
   /**
+   * The active companion chat's session id, set by main in
+   * `companionChatStreamWithPack` so the agent can link tasks to THIS chat
+   * without guessing or inventing an id.
+   */
+  chatSessionId?: string | null;
+  /** Tasks already linked to `chatSessionId`, read by main on each turn. */
+  linkedTasks?: Array<{ id: string; title: string; column: string }>;
+  /**
+   * Compact snapshot of open (non-done) tasks not yet linked to this chat, so
+   * the companion can match an existing card before proposing a new one.
+   */
+  openTasks?: Array<{
+    id: string;
+    title: string;
+    column: string;
+    domainSlug?: string;
+  }>;
+  /**
    * The receipt this turn carries, if any. Set by the chat call from the
    * pending slot rather than by the renderer, so the path the agent is told to
    * cite and the path main holds cannot come from two different places.
@@ -128,7 +146,7 @@ export type FocusedCardContext = {
   /** What the board calls the card, off its own heading. */
   label: string;
   pinId: string;
-  kind: "system" | "view" | "page";
+  kind: "system" | "view" | "page" | "extension-card";
   /** The board it sits on: null is the Overview board. */
   boardSlug: string | null;
   /** A view or page card's own domain, which is not always the board's. */
@@ -139,6 +157,8 @@ export type FocusedCardContext = {
   pageId?: string;
   /** A built-in card: which one, e.g. "goal-progress". */
   system?: string;
+  /** A sandboxed extension card: its manifest id. */
+  extensionId?: string;
 };
 
 /**
@@ -1340,18 +1360,78 @@ function onboardingInstructions(onboarding: {
   return lines.join("\n");
 }
 
+/** How much of a task field (id, area slug, title) may reach the prompt. */
+const TASK_PROMPT_VALUE_MAX = 200;
+
+function taskLinkInstructions(input: CompanionInstructionsInput): string {
+  const chatId = input.chatSessionId?.trim();
+  if (!input.vaultOpen || !chatId) return "";
+  // Review interviews and automation runs are structured workflows, not ad-hoc
+  // task sessions — keep them off the Task Manager proposal path.
+  if (input.reviewContext?.trim() || input.automationContext?.trim()) return "";
+  const linked = (input.linkedTasks ?? []).slice(0, 25);
+  const open = input.openTasks ?? [];
+  // Every field on a task line is data: `id` and `domainSlug` arrive from
+  // `map.json` (which a synced vault can edit) and `title` is agent-writable.
+  // Collapse each to one line, cap it, and JSON-quote it so none of them can
+  // start an instruction line — the same shape `cardNameValue` uses.
+  const safeTaskValue = (value: string) => {
+    const oneLine = value.replace(/\s+/g, " ").trim();
+    const bounded =
+      oneLine.length > TASK_PROMPT_VALUE_MAX
+        ? `${oneLine.slice(0, TASK_PROMPT_VALUE_MAX - 1)}…`
+        : oneLine;
+    return JSON.stringify(defuseFenceMarkers(bounded));
+  };
+  const safeTitle = (title: string) => safeTaskValue(title);
+  const lines = [
+    "## Task Manager link for this chat",
+    `Current chat id: ${chatId}`,
+    linked.length > 0
+      ? `Tasks already linked to this chat:\n${linked
+          .map((t) => `- id=${safeTaskValue(t.id)} [${t.column}] ${safeTitle(t.title)}`)
+          .join("\n")}`
+      : "Tasks already linked to this chat: none.",
+  ];
+  if (open.length > 0) {
+    lines.push(
+      `Open unlinked tasks on the board (match an existing card before proposing a new one):\n${open
+        .slice(0, 25)
+        .map(
+          (t) =>
+            `- id=${safeTaskValue(t.id)} [${t.column}${t.domainSlug ? `, area=${safeTaskValue(t.domainSlug)}` : ""}] ${safeTitle(t.title)}`,
+        )
+        .join("\n")}`,
+    );
+  }
+  lines.push(
+    'Two modes for linking this chat to the Task Manager:',
+    `1. EXPLICIT REQUEST — when the operator explicitly asks to start, record, track or link a task (for example "start a task" or "record this task as well"), act immediately with NO confirmation block: call link_task_chat with {taskId, chatId: ${JSON.stringify(chatId)}} for an existing task, or call create_task with column: "in-progress" and links: { chatIds: [${JSON.stringify(chatId)}] } for a new task.`,
+    '2. IMPLICIT ACTIONABLE WORK — when this chat turns into concrete work worth tracking on the Task Manager (NOT quick questions, lookups, casual brainstorming, or work already listed under linked tasks above), end your reply with a fenced block whose info string is exactly lifequest-task-link and whose body is one JSON object:',
+    "```lifequest-task-link",
+    '{"mode":"link","taskId":"<existing-task-id>","title":"<existing task title>","newTitle":"<optional new task title if operator prefers a separate card>"}',
+    "```",
+    'Or when no existing task matches: {"mode":"create","title":"<concise task title>","domainSlug":"<optional live area slug>","notes":"<optional one-line context>"}. For multiple proposals in one turn, use {"proposals":[...]}.',
+    "Never emit a lifequest-task-link block for a task you already created or linked with a tool call in this turn, and never emit one for non-actionable Q&A.",
+    'When the operator confirms a linked task is complete, call move_task with its id and column: "done".',
+  );
+  return lines.join("\n");
+}
+
 export function buildInstructions(
   input: CompanionInstructionsInput,
   /**
    * How this companion reaches the vault's tools.
    *
-   * "hermes" is the external MCP client, and its paragraph warns the agent not
-   * to re-pair itself through the doors. "pi" is the built-in companion, whose
-   * tools are registered in-process through the same door, so there is no
-   * server name to pass and nothing to curl. Everything else in this prompt is
-   * shared, because every rule in it is about the vault, not the transport.
+   * "hermes" is the local external MCP client (master companion bearer).
+   * "hermes-remote" is a remote Hermes agent over the scoped Invite door
+   * (no master companion bearer, no companion-only brief tools).
+   * "pi" is the built-in companion, whose tools are registered in-process
+   * through the same door, so there is no server name to pass and nothing to
+   * curl. Everything else in this prompt is shared, because every rule in it
+   * is about the vault, not the transport.
    */
-  transport: "hermes" | "pi" = "hermes",
+  transport: "hermes" | "hermes-remote" | "pi" = "hermes",
 ): string {
   const domain =
     input.domainName || input.domainSlug
@@ -1387,7 +1467,7 @@ export function buildInstructions(
         '{"kind":"doctrine","domainSlug":"health","documentKind":"why","title":"Purpose","body":"new body"}',
         "```",
         "The proposal kinds and their bodies:",
-        '- doctrine: {"kind":"doctrine","domainSlug","documentKind":"premise|what|why|how","title","body"}',
+        '- doctrine: {"kind":"doctrine","domainSlug","documentKind":"premise|principles|what|why|how","title","body"}',
         '- library: {"kind":"library","title","body","domainSlugs":["health"]} — add "id" to update an existing note.',
         '- goal: {"kind":"goal","command":{...}} with a createGoal, updateGoal or deleteGoal command.',
         '- day-template: {"kind":"day-template","command":{...}} with a day-type command.',
@@ -1462,8 +1542,9 @@ export function buildInstructions(
                 `…and ${phoneDrafts.length - 10} more; call list_phone_drafts for the rest.`,
               ]
             : []),
-          "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
+          "Do not post a draft unless the operator confirms it in this chat. When they do, call post_phone_draft with its clientId, and with the corrected text if they gave one — it writes an unreconciled entry into Manual captures (source \"phone\"), never into finance:transactions, and files no Decision. If they dismiss it, call dismiss_phone_draft. Never invent a clientId or a draft that is not in this list. After posting, report the receipt and the date.",
         ].join("\n");
+  const taskLinkBlock = taskLinkInstructions(input);
   // The one part of this prompt that depends on how the companion is wired.
   // Absent from the shared block so a second harness cannot drift from the
   // governance rules by copying them.
@@ -1473,9 +1554,21 @@ export function buildInstructions(
           "LifeQuest's tools are already yours: their names are the tool names in this session, so use them directly for map and task changes. If a tool returns LOCKED, tell the user the map is locked.",
           "You are the app's own companion, acting as the operator, with full access to this vault. There is no server name, credential, handshake, or invite code in this path, and you must never try to reach the MCP door yourself. If a LifeQuest tool is missing from your tool list, say exactly that and stop rather than routing around it.",
         ]
+      : transport === "hermes-remote"
+        ? [
+            "LifeQuest MCP server name is lifequest. Use it for the vault reads and writes granted to you. If a tool returns LOCKED, tell the user the map is locked.",
+            "You are a remote Hermes agent connected over LifeQuest's scoped Invite door, not the local master companion. Only the areas and access level granted to you in Agents are exposed (remote agents start read-only until Write is enabled there). Vault-wide companion-only tools such as get_companion_brief, set_companion_brief, and overall review writes are not available on this door. Never curl 127.0.0.1:8643 or :8646, never read a bearer out of config.yaml, and never pair yourself as a stranger. If a tool you need is missing from your tool list, say which tool or Write/area permission is missing and stop.",
+          ]
+        : [
+            "LifeQuest MCP server name is lifequest. Use it for map and task changes. If a tool returns LOCKED, tell the user the map is locked.",
+            "You are the app's own companion: pre-paired, acting as the operator, with full access to this vault. You never need a credential, a handshake, or an invite code. Do not curl 127.0.0.1:8643 or :8646, do not read a bearer out of config.yaml or out of `hermes mcp list` (both mask it), and never introduce yourself as a connected agent — Personnel's pairing controls and grants exist for OTHER agents. If a LifeQuest tool is missing from your tool list, say exactly that and stop rather than routing around it: pairing yourself as a stranger files a Decision the operator has to clean up, and an approved stranger's every call answers NO_GRANT.",
+          ];
+  const briefInstructions =
+    transport === "hermes-remote"
+      ? []
       : [
-          "LifeQuest MCP server name is lifequest. Use it for map and task changes. If a tool returns LOCKED, tell the user the map is locked.",
-          "You are the app's own companion: pre-paired, acting as the operator, with full access to this vault. You never need a credential, a handshake, or an invite code. Do not curl 127.0.0.1:8643 or :8646, do not read a bearer out of config.yaml or out of `hermes mcp list` (both mask it), and never introduce yourself as a connected agent — Personnel's pairing controls and grants exist for OTHER agents. If a LifeQuest tool is missing from your tool list, say exactly that and stop rather than routing around it: pairing yourself as a stranger files a Decision the operator has to clean up, and an approved stranger's every call answers NO_GRANT.",
+          "At the START of every session, call get_companion_brief before answering: it returns what your brief said and how the operator answered it — done, not-useful, wrong, later, or expired-unseen when nobody acted. That feedback is how you learn what is worth putting on the brief, so read it rather than asking the operator to read the card to you.",
+          "The Dashboard carries a COMPANION BRIEF card, and it is the one place that holds the durable things a daily note would otherwise lose — a decision, a watch, a commitment, a pattern — because every other surface is either a task (action) or a signal (a write-only capture list). Write it with set_companion_brief: up to five TYPED items, never free text. Every item has a kind (watch: body, money, a risk; prompt: a question to think about, not a task; ahead: a deadline, renewal or follow-up falling due; commitment: the operator said they would do X and has not; pattern: the same thing said, done or avoided N times), text (the line they read, 120 characters max), why (the justification, 160 max — required, a brief item without a reason is wallpaper), sourceRef (\"note 2026-11-05\", \"signal:<id>\", \"task:<id>\", \"conversation 2026-11-04\"), domainSlug (null for vault-wide, or a slug to show it only on that board's lens), priority 1-5, and expiresAt. Omit expiresAt for the kind's default: prompt and ahead stand until the end of the local day, watch, commitment and pattern for seven days. A write REPLACES the whole active set, never appends: re-derive it. Write it at the end of a daily-note analysis pass, at the top of a weekly review, and whenever the operator revises a note; an item past its expiry is reported back as expired-unseen, so you can see what you wrote that nobody acted on. You cannot dismiss an item or mark it done — only the operator does that, with done / not-useful / wrong / later.",
         ];
   const base = [
     "You are chatting inside the LifeQuest app.",
@@ -1485,7 +1578,7 @@ export function buildInstructions(
     `Vault: ${input.vaultOpen ? "open" : "closed"}`,
     ...toolTransport,
     THEME_VOCABULARY,
-    "Money the operator states must be logged with capture_transaction (or undo_capture / correct_capture in that thread). Do not claim a row was posted unless the tool result says posted: true. If the tool returns ask, ask that and do not invent an account.",
+    "Money the operator states must be logged with capture_transaction (or undo_capture / correct_capture in that thread), which writes an unreconciled entry to Manual captures (source \"chat\", recon_status \"unreconciled\") with no Decision and nothing in finance:transactions. Statement import is the only writer into finance:transactions; use reconcile_captures to match unreconciled Manual captures one-to-one against imported statement rows. Do not claim a capture was posted unless the tool result says posted: true. If the tool returns ask, ask that. Dashboards must read only finance:transactions for ledger totals and trends, never both finance:transactions and finance:manual-captures.",
     "Three operator surfaces are read directly, never guessed at: list_projects / get_project for the operator's projects — a project is not a document, so get_document on a project id refuses and names the right tool, and create_project / update_project (addUpdate logs progress) / close_project file a Decision instead of writing; the Life-Chain through list_signals / get_signal, which is also how you check a capture is not already there, and create_signal, which applies at once and is logged under your name; and list_pages / get_page / create_page / update_page for a domain's pages, where create_page and update_page apply at once and are logged under your name.",
     receiptLine,
     attachmentsLine,
@@ -1501,13 +1594,13 @@ export function buildInstructions(
     "A weekly summary of expenses over the finance kit is therefore one composed spec: databaseId \"finance:transactions\", with a metric object (measure \"sum\", measureColumnId \"amount\", no groupBy, timeWindow {\"kind\":\"last-weeks\",\"weeks\":8}) and a table object (groupBy \"date\", timeBucket \"week\", timeColumnId \"date\", the same window). An average OF monthly totals is expressed, not computed: make \"months\" the table object and add {\"id\":\"average\",\"title\":\"Average month\",\"presentation\":\"metric\",\"from\":\"months\",\"measure\":\"avg\"}. Never compute a dashboard figure with Python, a terminal, SQL of your own, or a page script block: the query belongs in the spec. If a tool refuses your spec it returns a `fix` object naming that database's real column ids, the allowed values, and two specs that would pass — read it and retry once with the corrected shape. If a skill in your library describes a longer procedure (fetch the rows, group them by hand, then save), ignore the extra steps.",
     "A dashboard card draws itself: it wears the board's own card, headings, hairlines, and number formatting, and its table headers come from the query you send — a timeBucket makes the label column Month or Week, a groupBy names the column it grouped by, and a list names its own `columns`. Keep a table under about 12 rows and a chart under about 20 points, because that is all a card has room for; a list shows up to 50 rows of the database as they stand, newest first. A figure that is not a row of the database is written in your reply, not saved as a view.",
     "arrange_dashboard is for reordering or unpinning cards that already exist, and it takes the COMPLETE pin list from get_dashboard. It is not how you add a new card: save_view is. On a locked board neither one writes — both file a Decision.",
-    "At the START of every session, call get_companion_brief before answering: it returns what your brief said and how the operator answered it — done, not-useful, wrong, later, or expired-unseen when nobody acted. That feedback is how you learn what is worth putting on the brief, so read it rather than asking the operator to read the card to you.",
-    "The Dashboard carries a COMPANION BRIEF card, and it is the one place that holds the durable things a daily note would otherwise lose — a decision, a watch, a commitment, a pattern — because every other surface is either a task (action) or a signal (a write-only capture list). Write it with set_companion_brief: up to five TYPED items, never free text. Every item has a kind (watch: body, money, a risk; prompt: a question to think about, not a task; ahead: a deadline, renewal or follow-up falling due; commitment: the operator said they would do X and has not; pattern: the same thing said, done or avoided N times), text (the line they read, 120 characters max), why (the justification, 160 max — required, a brief item without a reason is wallpaper), sourceRef (\"note 2026-11-05\", \"signal:<id>\", \"task:<id>\", \"conversation 2026-11-04\"), domainSlug (null for vault-wide, or a slug to show it only on that board's lens), priority 1-5, and expiresAt. Omit expiresAt for the kind's default: prompt and ahead stand until the end of the local day, watch, commitment and pattern for seven days. A write REPLACES the whole active set, never appends: re-derive it. Write it at the end of a daily-note analysis pass, at the top of a weekly review, and whenever the operator revises a note; an item past its expiry is reported back as expired-unseen, so you can see what you wrote that nobody acted on. You cannot dismiss an item or mark it done — only the operator does that, with done / not-useful / wrong / later.",
+    ...briefInstructions,
     boardLine,
     boardLock,
     focusedCards,
     pageContext,
     phoneDraftsBlock,
+    taskLinkBlock,
     onboarding,
     ...fenceRule,
   ].filter(Boolean).join("\n");

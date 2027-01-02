@@ -236,6 +236,7 @@ function domainDocuments(name: string): DomainRecord["documents"] {
   });
   return {
     premise: doc("premise", "Beliefs & Premise"),
+    principles: doc("principles", "Principles"),
     what: doc("what", "Vision & Desire"),
     why: doc("why", "Purpose"),
     how: doc("how", "Strategy (How)"),

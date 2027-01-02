@@ -35,6 +35,7 @@ import {
   toolAllowed,
   unlockDomain,
   validateViewSpec,
+  unsafeAdminDomainPaths,
   vaultPaths,
   writeReviewSkill,
 } from "@lifequest/vault-core";
@@ -192,7 +193,7 @@ describe("metrics e2e", () => {
         eventKey: "training",
       })) as { metric?: Json; error?: { code: string; message: string } };
       assert.equal(defined.error, undefined, `define_metric failed: ${JSON.stringify(defined.error)}`);
-      const sessionsFile = vaultPaths(vaultRoot).domainMetric("health", "training-sessions");
+      const sessionsFile = unsafeAdminDomainPaths(vaultRoot, "health").metric("training-sessions");
       const sessionsOnDisk = readJson(sessionsFile);
       checks.defineMetric = {
         file: "domains/health/metrics/training-sessions.json",
@@ -681,7 +682,7 @@ describe("metrics e2e", () => {
       // A definition already on disk whose source database is gone, plus a
       // hand-edited definition using the view-only avg-per measure. The summary
       // must still answer Cash in, and report each broken one with nulls.
-      const orphanedFile = vaultPaths(vaultRoot).domainMetric("financial", "orphaned");
+      const orphanedFile = unsafeAdminDomainPaths(vaultRoot, "financial").metric("orphaned");
       fs.writeFileSync(
         orphanedFile,
         `${JSON.stringify(
@@ -718,7 +719,7 @@ describe("metrics e2e", () => {
           2,
         )}\n`,
       );
-      const editedAvgPerFile = vaultPaths(vaultRoot).domainMetric("financial", "edited-avg-per");
+      const editedAvgPerFile = unsafeAdminDomainPaths(vaultRoot, "financial").metric("edited-avg-per");
       fs.writeFileSync(
         editedAvgPerFile,
         `${JSON.stringify(

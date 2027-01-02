@@ -133,9 +133,11 @@ nav:
       - Databases: LAWS/DATABASES.md
       - Doctrine: LAWS/DOCTRINE.md
       - Domain filter: LAWS/DOMAIN-FILTER.md
+      - Extensions: LAWS/EXTENSIONS.md
       - Identity: LAWS/IDENTITY.md
       - Notes: LAWS/NOTES.md
       - Phone: LAWS/PHONE.md
+      - Voice: LAWS/VOICE.md
       - Recurring tasks: LAWS/RECURRING.md
       - Reviews: LAWS/REVIEWS.md
       - Secrets: LAWS/SECRETS.md

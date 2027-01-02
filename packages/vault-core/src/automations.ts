@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
-import { atomicWriteFile } from "./atomic-write.ts";
+import { fileLockKey } from "./file-lock.ts";
+import { createJsonStore, type JsonStore } from "./json-store.ts";
 import {
   AUTOMATION_RUN_STATUSES,
   DEFAULT_ANALYZE_AUTOMATION,
@@ -8,6 +8,7 @@ import {
   parseAutomationInput,
   type AutomationRecord,
   type AutomationRunPatch,
+  type AutomationRunStatus,
 } from "./automation-core.ts";
 import { vaultPaths } from "./paths.ts";
 import type { Result } from "./types.ts";
@@ -91,52 +92,47 @@ function coerceRecord(value: unknown): AutomationRecord | null {
   };
 }
 
+function automationsStore(rootPath: string): JsonStore<AutomationRecord[]> {
+  return createJsonStore<AutomationRecord[]>({
+    path: vaultPaths(rootPath).automationsJson,
+    lockKey: `${fileLockKey(rootPath)}\u0000automations`,
+    fallback: () => [{ ...DEFAULT_ANALYZE_AUTOMATION }],
+    onCorrupt: (err) => {
+      if (err instanceof SyntaxError) {
+        throw new Error("The automations store is not valid JSON.");
+      }
+      throw err;
+    },
+    parse: (parsed) => {
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        !Array.isArray((parsed as { automations?: unknown }).automations)
+      ) {
+        throw new Error("The automations store has an invalid shape.");
+      }
+      const coerced = (parsed as { automations: unknown[] }).automations.map(coerceRecord);
+      if (coerced.some((record) => record === null)) {
+        throw new Error("The automations store holds an invalid record.");
+      }
+      return coerced as AutomationRecord[];
+    },
+    serialize: (records) => `${JSON.stringify({ automations: records }, null, 2)}\n`,
+  });
+}
+
 export async function loadAutomations(
   rootPath: string,
 ): Promise<Result<AutomationRecord[]>> {
-  const file = vaultPaths(rootPath).automationsJson;
   try {
-    const raw = await fs.readFile(file, "utf8");
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return { ok: false, error: "The automations store is not valid JSON." };
-    }
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      !Array.isArray((parsed as { automations?: unknown }).automations)
-    ) {
-      return { ok: false, error: "The automations store has an invalid shape." };
-    }
-    const coerced = (parsed as { automations: unknown[] }).automations.map(coerceRecord);
-    if (coerced.some((record) => record === null)) {
-      return { ok: false, error: "The automations store holds an invalid record." };
-    }
-    return { ok: true, value: coerced as AutomationRecord[] };
+    return { ok: true, value: await automationsStore(rootPath).read() };
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-      return { ok: true, value: [{ ...DEFAULT_ANALYZE_AUTOMATION }] };
-    }
     return { ok: false, error: message(e) };
   }
 }
 
-async function writeAutomations(
-  rootPath: string,
-  records: AutomationRecord[],
-): Promise<Result<AutomationRecord[]>> {
-  try {
-    await atomicWriteFile(
-      vaultPaths(rootPath).automationsJson,
-      `${JSON.stringify({ automations: records }, null, 2)}\n`,
-    );
-    return { ok: true, value: records };
-  } catch (e) {
-    return { ok: false, error: message(e) };
-  }
-}
+const MAX_SESSION_ID_LENGTH = 256;
+const MAX_ERROR_LENGTH = 2000;
 
 export async function createAutomation(
   rootPath: string,
@@ -144,20 +140,25 @@ export async function createAutomation(
 ): Promise<Result<AutomationRecord[]>> {
   const parsed = parseAutomationInput(input);
   if (!parsed.ok) return parsed;
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const now = new Date().toISOString();
-  const record: AutomationRecord = {
-    id: randomUUID(),
-    ...parsed.value,
-    createdAt: now,
-    updatedAt: now,
-    lastRunAt: null,
-    lastRunStatus: null,
-    lastRunSessionId: null,
-    lastError: null,
-  };
-  return writeAutomations(rootPath, [...loaded.value, record]);
+  try {
+    return await automationsStore(rootPath).transact((current) => {
+      const now = new Date().toISOString();
+      const record: AutomationRecord = {
+        id: randomUUID(),
+        ...parsed.value,
+        createdAt: now,
+        updatedAt: now,
+        lastRunAt: null,
+        lastRunStatus: null,
+        lastRunSessionId: null,
+        lastError: null,
+      };
+      const next = [...current, record];
+      return { next, result: { ok: true as const, value: next } };
+    });
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
 }
 
 export async function updateAutomation(
@@ -167,42 +168,52 @@ export async function updateAutomation(
 ): Promise<Result<AutomationRecord[]>> {
   const parsed = parseAutomationInput(input);
   if (!parsed.ok) return parsed;
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const index = loaded.value.findIndex((record) => record.id === id);
-  if (index < 0) return { ok: false, error: "Automation not found." };
-  const current = loaded.value[index]!;
-  const now = new Date().toISOString();
-  // A changed schedule starts from now rather than instantly replaying an
-  // occurrence that passed while the old schedule was in force.
-  const scheduleChanged =
-    JSON.stringify(current.trigger) !== JSON.stringify(parsed.value.trigger);
-  const next: AutomationRecord = {
-    ...current,
-    ...parsed.value,
-    updatedAt: now,
-    ...(scheduleChanged
-      ? {
-          lastRunAt: now,
-          lastRunStatus: null,
-          lastRunSessionId: null,
-          lastError: null,
-        }
-      : {}),
-  };
-  const records = loaded.value.slice();
-  records[index] = next;
-  return writeAutomations(rootPath, records);
+  try {
+    return await automationsStore(rootPath).transact<Result<AutomationRecord[]>>((current) => {
+      const index = current.findIndex((record) => record.id === id);
+      if (index < 0) {
+        return { skip: true, result: { ok: false as const, error: "Automation not found." } };
+      }
+      const existing = current[index]!;
+      const now = new Date().toISOString();
+      // A changed schedule starts from now rather than instantly replaying an
+      // occurrence that passed while the old schedule was in force.
+      const scheduleChanged =
+        JSON.stringify(existing.trigger) !== JSON.stringify(parsed.value.trigger);
+      const updated: AutomationRecord = {
+        ...existing,
+        ...parsed.value,
+        updatedAt: now,
+        ...(scheduleChanged
+          ? {
+              lastRunAt: now,
+              lastRunStatus: null,
+              lastRunSessionId: null,
+              lastError: null,
+            }
+          : {}),
+      };
+      const records = current.slice();
+      records[index] = updated;
+      return { next: records, result: { ok: true as const, value: records } };
+    });
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
 }
 
 export async function deleteAutomation(
   rootPath: string,
   id: string,
 ): Promise<Result<AutomationRecord[]>> {
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const records = loaded.value.filter((record) => record.id !== id);
-  return writeAutomations(rootPath, records);
+  try {
+    return await automationsStore(rootPath).transact((current) => {
+      const records = current.filter((record) => record.id !== id);
+      return { next: records, result: { ok: true as const, value: records } };
+    });
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
 }
 
 export async function markAutomationRun(
@@ -210,24 +221,48 @@ export async function markAutomationRun(
   id: string,
   patch: AutomationRunPatch,
 ): Promise<Result<AutomationRecord[]>> {
-  const loaded = await loadAutomations(rootPath);
-  if (!loaded.ok) return loaded;
-  const index = loaded.value.findIndex((record) => record.id === id);
-  // A run can finish after its automation was deleted. That is not a write, and
-  // the scheduler has nothing left to tell.
-  if (index < 0) return loaded;
-  if (!AUTOMATION_RUN_STATUSES.includes(patch.status)) {
+  const rawPatch = patch as unknown;
+  if (!rawPatch || typeof rawPatch !== "object" || Array.isArray(rawPatch)) {
     return { ok: false, error: "Unknown automation run status." };
   }
-  const records = loaded.value.slice();
-  records[index] = {
-    ...records[index]!,
-    lastRunAt: isIso(patch.at) ? patch.at : new Date().toISOString(),
-    lastRunStatus: patch.status,
-    lastRunSessionId:
-      patch.sessionId === undefined ? records[index]!.lastRunSessionId : patch.sessionId,
-    lastError: patch.error === undefined ? null : patch.error,
-    updatedAt: new Date().toISOString(),
-  };
-  return writeAutomations(rootPath, records);
+  const safePatch = rawPatch as Record<string, unknown>;
+  if (
+    typeof safePatch.status !== "string" ||
+    !AUTOMATION_RUN_STATUSES.includes(safePatch.status as AutomationRunStatus)
+  ) {
+    return { ok: false, error: "Unknown automation run status." };
+  }
+  const status = safePatch.status as AutomationRunStatus;
+
+  try {
+    return await automationsStore(rootPath).transact<Result<AutomationRecord[]>>((current) => {
+      const index = current.findIndex((record) => record.id === id);
+      // A run can finish after its automation was deleted. That is not a write, and
+      // the scheduler has nothing left to tell.
+      if (index < 0) return { skip: true, result: { ok: true as const, value: current } };
+      const existing = current[index]!;
+      const records = current.slice();
+      records[index] = {
+        ...existing,
+        lastRunAt: isIso(safePatch.at) ? safePatch.at : new Date().toISOString(),
+        lastRunStatus: status,
+        lastRunSessionId:
+          safePatch.sessionId === undefined
+            ? existing.lastRunSessionId
+            : typeof safePatch.sessionId === "string"
+              ? safePatch.sessionId.slice(0, MAX_SESSION_ID_LENGTH)
+              : null,
+        lastError:
+          safePatch.error === undefined
+            ? null
+            : typeof safePatch.error === "string"
+              ? safePatch.error.slice(0, MAX_ERROR_LENGTH)
+              : null,
+        updatedAt: new Date().toISOString(),
+      };
+      return { next: records, result: { ok: true as const, value: records } };
+    });
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
 }

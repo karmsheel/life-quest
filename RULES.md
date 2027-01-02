@@ -1,6 +1,6 @@
 # Rules: how to work in this repo
 
-Last verified: 2026-11-27 · LifeQuest 0.3.5
+Last verified: 2026-12-31 · LifeQuest 0.5.3
 
 **MUST** / **MUST NOT** are RFC 2119 when capitalized. These rules bind humans and agents
 writing code, docs or tests here. Three other documents hold adjacent rules, and this one does
@@ -81,6 +81,9 @@ The repo has no linter or formatter; these are the conventions the code already 
   say why, and prefer what is already there (Node built-ins, `lucide-react`, `node:sqlite`).
 - **No unit test written after the code.** E2E is the mechanism. If a system must be tested in
   isolation, write down all the ways it can fail first, then write the test, then the code.
+- **New E2E harness pages use `installMockBridge` (`apps/desktop/e2e/mock-bridge.ts`)** and add
+  themselves to `apps/desktop/tsconfig.e2e.json` instead of hand-rolling untyped
+  `Record<string, unknown>` stubs of `window.lifequest`.
 - **A service the app integrates with gets a digital twin, not a live account.** Mirror its routes
   under `e2e/twins/`, point the base URL at the twin and prove the exchange against the remote
   state the test owns — never against the operator's real spreadsheet, mailbox or ledger. A sync
@@ -94,7 +97,8 @@ Product-level (also laws, listed here because agents break them most often):
   change to a locked document is a pending Decision.
 - Never write the vault from the renderer, from a script, or around the service queue.
 - Never put a raw API key, calendar token or sheet token in the vault or the renderer; secrets
-  live in OS secure storage.
+  live in OS secure storage, and credentialed outbound HTTP in main MUST route through
+  `apps/desktop/electron/secret-transport.ts` (`secretFetch`).
 - Never post a money transaction when the amount or account is missing; the chat names what was
   logged, and the phone never posts without companion confirmation.
 - Never raise `SCHEMA_VERSION` without an explicit decision and a migration story; a higher
@@ -122,7 +126,8 @@ Working-level:
 | Types | `npm run typecheck` | Before handover and before release |
 | Docs drift | `npm run docs:check` | Same branch as the change; CI on every PR and weekly |
 | Feature proof | `lifequest-e2e <worktree>` — report + picture | Before handover |
-| Packaged build | `node apps/desktop/e2e/packaged-smoke.mjs` after `npm run release` | Before any release |
+| Packaged build (Windows) | `node apps/desktop/e2e/packaged-smoke.mjs` after `npm run release` | Before any release |
+| Packaged build (macOS) | `.github/workflows/release-mac.yml` on `macos-latest` (`npm run release:mac` + `node apps/desktop/e2e/packaged-smoke.mjs --mac`) | On every release (`release: published` or `workflow_dispatch`) |
 | Live update feed | `node apps/desktop/e2e/update-live-feed.mjs` | Before cutting a release, and after publishing |
 
 A red gate is a stop, not a warning. If a gate cannot run on this machine, say which and why in

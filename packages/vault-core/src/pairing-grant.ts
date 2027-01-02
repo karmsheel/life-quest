@@ -62,6 +62,7 @@ export type ConnectedGrant = {
  */
 export const CONNECTED_READ_TOOLS: ReadonlySet<string> = new Set([
   "get_doctrine",
+  "get_doctrine_history",
   "list_documents",
   "get_document",
   "list_databases",
@@ -120,6 +121,7 @@ export const COMPANION_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "set_month_objectives",
   "set_month_notes",
   "set_about_me",
+  "get_about_me_history",
   // The phone's queue. A draft is resolved only by the app's own companion,
   // after the operator confirms it in that chat; a connected agent is refused
   // by name and never sees the tools in its manifest.
@@ -128,6 +130,12 @@ export const COMPANION_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "dismiss_phone_draft",
   "get_companion_brief",
   "set_companion_brief",
+  // The Define wing's reads: the Vision board and Ideal State documents are
+  // vault-level, not scoped to any domain grant, so there is no domain for a
+  // grant to contain them — the companion keeps both, as it keeps the brief.
+  "get_vision_board",
+  "list_ideal_states",
+  "get_ideal_state",
   // The onboarding interview is the companion's own door: a connected agent has
   // no interview to run, and the proposal is the studio's word, not a domain's.
   "propose_onboarding_unlock",
@@ -155,6 +163,7 @@ export const CONNECTED_SCHEDULE_TOOLS: ReadonlySet<string> = new Set([
   "clear_grid_block",
   "reset_week",
   "create_task",
+  "link_task_chat",
   "update_task",
   "move_task",
   "delete_task",
@@ -191,12 +200,12 @@ export const CONNECTED_DAY_TEMPLATE_TOOLS: ReadonlySet<string> = new Set([
  * `domainSlug` argument every database write names.
  *
  * Fort-Knox AGENT-10: this list is the *advertised* surface, so it may only
- * carry tools that really do file a Decision. `write_review` and `unlock_review`
- * were here and were then refused unconditionally by the per-call gate, which
- * advertised two tools an agent could never call. They are gone; an agent gets
- * `FORBIDDEN` by name (unclassified = denied) instead of a tool-list entry that
- * lies. `mark_review_done` moved to the immediate set: `executeReviewTool`
- * applies it directly, so claiming it files a Decision was wrong.
+ * carry tools that really do file a Decision. `unlock_review` stays refused by
+ * name (unclassified = denied) so a connected agent cannot unlock a locked
+ * review. `write_review` and `mark_review_done` live in the immediate set
+ * below: both apply directly on unlocked area pages (and `write_review` files
+ * a Decision when locked), gated per call to granted live area slugs only
+ * (never `overall` or daily reviews).
  */
 export const CONNECTED_DECISION_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "update_document",
@@ -240,11 +249,12 @@ export const CONNECTED_DECISION_WRITE_TOOLS: ReadonlySet<string> = new Set([
  * assignment — which is why a connected agent may not file an unassigned
  * signal: there is no domain to check.
  *
- * Fort-Knox AGENT-10: `mark_review_done` belongs here — it applies the scope's
- * `done` status at once, with no Decision (`review-tools.ts`), so classifying it
- * as a Decision write described behaviour the vault does not have. (Marking the
- * `overall` scope also locks the review, but a connected agent can never be
- * granted `overall`: the per-call gate refuses it.)
+ * Fort-Knox AGENT-10: `write_review` and `mark_review_done` belong here —
+ * both apply directly to an unlocked area review page (on a locked review
+ * `write_review` files a Decision), and the per-call domain gate enforces
+ * that `scope` is one of the grant's live area slugs (never `overall` or
+ * daily reviews, so a connected agent can never write or lock the overall
+ * review).
  */
 export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "create_event",
@@ -256,6 +266,8 @@ export const CONNECTED_IMMEDIATE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "capture_transaction",
   "undo_capture",
   "correct_capture",
+  "reconcile_captures",
+  "write_review",
   "mark_review_done",
   "create_database",
   "insert_rows",
@@ -285,6 +297,7 @@ export const CAPTURE_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "capture_transaction",
   "undo_capture",
   "correct_capture",
+  "reconcile_captures",
 ]);
 
 /** How a write reaches the vault: a pending Decision, or applied at once. */
@@ -401,6 +414,21 @@ export function connectedEventVisible(
   grant: ConnectedGrant,
 ): boolean {
   return event.domainSlug !== null && grant.domainSlugs.includes(event.domainSlug);
+}
+
+/**
+ * KAR-70: a map task filed to an area is visible only from that area, inside
+ * the grant (the door has already narrowed the grant to live areas, so an area
+ * locked after pairing is out). A task with no area belongs to the board itself
+ * — the Schedule surface — and stays visible whenever Schedule is on, the same
+ * rule the palette and the period pack apply to an unscoped task.
+ */
+export function connectedTaskVisible(
+  task: Pick<Task, "links">,
+  grant: ConnectedGrant,
+): boolean {
+  const slug = task.links?.domainSlug;
+  return slug === undefined || slug === null || grant.domainSlugs.includes(slug);
 }
 
 /**
@@ -530,7 +558,9 @@ export function projectConnectedState(
   if (!grant.schedule) return { events };
   return {
     events,
-    tasks: state.tasks,
+    // A card filed to an area outside the grant stays with that area; an
+    // unscoped card is the board's own work and stays on the Schedule surface.
+    tasks: state.tasks.filter((task) => connectedTaskVisible(task, grant)),
     week: currentWeek(state),
   };
 }
@@ -563,6 +593,11 @@ export function projectConnectedProjectRead(
   }
   const out: Record<string, unknown> = { ...project };
   if (grant.schedule) {
+    // A collated card filed to another area is that area's record, not this
+    // project's: the same task fence `get_state` applies.
+    out.tasks = ((project.tasks ?? []) as Task[]).filter((task) =>
+      connectedTaskVisible(task, grant),
+    );
     out.signals = ((project.signals ?? []) as SignalRecord[]).filter((signal) =>
       connectedSignalVisible(signal, grant),
     );
@@ -615,7 +650,7 @@ function currentWeek(state: MapStoreState): ResolvedWeek | null {
 export function projectConnectedPack(pack: PeriodPack, grant: ConnectedGrant): PeriodPack {
   return {
     ...pack,
-    tasks: grant.schedule ? pack.tasks : [],
+    tasks: grant.schedule ? pack.tasks.filter((task) => connectedTaskVisible(task, grant)) : [],
     liveDays: grant.schedule ? pack.liveDays : [],
     dailyNotes: [],
     previousReview: null,

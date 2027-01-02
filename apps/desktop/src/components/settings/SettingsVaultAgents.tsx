@@ -670,7 +670,13 @@ function ExistingAgentChooser({
                         fallbackAvatarUrl={profile.avatarDataUrl}
                       />
                     </span>
-                    {profile.name}
+                    {profile.profileName ?? profile.name}
+                    {profile.source && profile.source.kind !== "local" ? (
+                      <span className="vault-agent-chooser__tag">
+                        {profile.source.label} ·{" "}
+                        {profile.source.kind === "ssh" ? "SSH" : "Remote"}
+                      </span>
+                    ) : null}
                     {profile.isDefault ? (
                       <span className="vault-agent-chooser__tag">default</span>
                     ) : null}

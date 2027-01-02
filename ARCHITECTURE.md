@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-11-28 · LifeQuest 0.3.4 · master `5c6ee13`
+Last verified: 2026-12-31 · LifeQuest 0.5.3
 
 How the studio is put together: the stack, where code lives, how a click becomes a file on
 disk, and where each contract is defined. This is the agent-facing map. The operator-facing
@@ -25,7 +25,7 @@ the vault folder; both the UI and the companion reach it through the same serial
 | UI | React `^19.2.4`, react-router-dom `^7.6.0` (`HashRouter`) | `apps/desktop/src/App.tsx` |
 | Renderer build | Vite `^6.3.0`, esbuild `^0.25.0` (main + preload bundles) | `apps/desktop/vite.config.ts`, `scripts/bundle-electron.mjs` |
 | Language | TypeScript `^5.8.0`, `strict: true` in all three tsconfigs | `apps/desktop/tsconfig*.json`, `packages/vault-core/tsconfig.json` |
-| Packaging | electron-builder `^26.15.7` — NSIS installer + portable zip, Windows x64 | `apps/desktop/electron-builder.yml` |
+| Packaging | electron-builder `^26.15.7` — Windows x64 (NSIS installer + portable zip) and macOS arm64 + x64 (DMG + zip, built on macOS) | `apps/desktop/electron-builder.yml` |
 | Tests | `node:test` wrappers over Electron rigs (`*.electron.mjs`) | `apps/desktop/tests/`, `apps/desktop/e2e/` |
 | Vault books | `node:sqlite` **DatabaseSync** (Node built-in), one file per domain | `packages/vault-core/src/domain-databases.ts` |
 | Companion | `@earendil-works/pi-agent-core` `1.3.0` (built-in Pi); optional external Hermes gateway | `apps/desktop/package.json`, `electron/harness/` |
@@ -45,16 +45,17 @@ No Prisma, no Next.js, no hosted database at runtime. The Next.js + Prisma tree 
 | `apps/desktop/electron/harness/` | The companion seam: Pi and Hermes implementations behind one registry |
 | `apps/desktop/src/` | Renderer: `App.tsx` routes, `components/` (22 feature dirs), `pages/`, `state/` (React context providers), `styles/`, `lib/` |
 | `apps/desktop/shared/` | Isomorphic contracts: theme file v2, composition, agent picker (imported by both sides) |
-| `apps/desktop/e2e/` | Rig drivers, harness pages, fixtures; `artifacts/` holds reports and pictures (gitignored) |
+| `apps/desktop/e2e/` | Rig drivers, harness pages, fixtures, and the typed `LifequestApi` mock factory (`mock-bridge.ts`, gated by `tsconfig.e2e.json`); `artifacts/` holds reports and pictures (gitignored) |
 | `apps/desktop/tests/` | `node:test` wrappers over the rigs (they outnumber the rigs; not every test drives one); `scripts/test.mjs` runs them |
 | `packages/vault-core/src/` | Vault filesystem library: create/open, paths, documents, decisions, databases, books |
 | `docs/wiki/` | The operator's guide, 38 pages, gated by `npm run docs:check` |
 | `docs/superpowers/` | Decision history: design specs (62) and implementation plans (29), one record per feature or decision |
+| `registry/` | Official extension catalog (`cards/`, `themes/`, generated `registry.json`), published with GitHub Pages |
 | `LAWS/` | Observable product invariants (RFC 2119) |
 | `scripts/` | Repo-level gates: `docs-check.mjs`, `build-docs.mjs` |
 | `bin/` | `agent-cli` — repo facts and canonical commands for agents |
 | `archive/` | Frozen web skeleton, not a runtime |
-| `.github/workflows/` | `docs.yml` (publish), `docs-check.yml` (drift gate) |
+| `.github/workflows/` | `docs.yml` (publish), `docs-check.yml` (drift gate), `release-mac.yml` (macOS release build + smoke test) |
 
 ## Four flows
 
@@ -72,7 +73,11 @@ renderer (React 19, no Node)
 ```
 
 The queue is the point: writes never race. Read paths also go through the service, so a read
-sees every write queued before it (`electron/vault-service.ts`).
+sees every write queued before it (`packages/vault-core/src/vault-lane.ts`, wired across
+`electron/vault-service.ts`, `electron/map-tools.ts`, and `electron/phone-door.ts`). Whole-file
+JSON stores (`secrets`, `recent`, `phone`, `automations`, etc.) share the re-entrant lock and
+transactional write primitive in `packages/vault-core/src/file-lock.ts` and
+`packages/vault-core/src/json-store.ts`.
 
 ### 2. The companion becomes a writer
 
@@ -81,7 +86,8 @@ Pi (child process, OpenAI-compatible endpoint)  ─┐
 Hermes (external gateway, default :8642)        ─┤
                                                 ▼
                             MCP door on 127.0.0.1 (local + invite/pairing)
-                            → the same vault-service tools the UI uses
+                            → single declarative pipeline (`electron/tool-pipeline.ts` + `TOOL_REGISTRY` in `electron/map-tools.ts`)
+                            → authz gate → schema validation → vault-lane execution → connected projection
                             → locks and Decisions enforced in main, not in the agent
 ```
 
@@ -135,9 +141,10 @@ the period × metric matrix through the `analytics:matrix` door and logs or edit
 | IPC surface (renderer → main) | `apps/desktop/src/vite-env.d.ts` (`LifequestApi`), mirrored by `electron/preload.ts` |
 | IPC result envelope | `{ ok: true; value } \| { ok: false; error }` — `Result<T>` in `packages/vault-core/src/types.ts`, repeated in `electron/preload.ts` |
 | Channel names | Feature-prefixed (`vault:`, `chat:`, `theme:`, `agents:`…), registered in `electron/main.ts` and feature modules |
-| Vault layout | `packages/vault-core/src/paths.ts`; documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
+| Vault layout | `packages/vault-core/src/paths.ts` + `area-fence.ts` (`openLiveDomain` capability for domain paths); documented in [`docs/wiki/04-the-vault.md`](docs/wiki/04-the-vault.md) |
 | Vault schema | `SCHEMA_VERSION = 1` in `packages/vault-core/src/types.ts`; a higher version is refused by `open-vault.ts`, never migrated |
 | Theme file (v2) | `apps/desktop/shared/theme-file.ts` + [`DESIGN.md`](DESIGN.md) appendix |
+| Vault extensions (v1) | `packages/vault-core/src/extension-types.ts`, `extensions.ts`, `electron/extension-registry.ts`, [`LAWS/EXTENSIONS.md`](LAWS/EXTENSIONS.md) |
 | MCP tools | `electron/*-tools.ts` (`map-tools`, `theme-tools`, `vault-agents`…) |
 | Routes and rail | `apps/desktop/src/App.tsx`, `components/shell/nav-items.ts`, `wing.ts` |
 | Product invariants | [`LAWS/`](LAWS/README.md) |
@@ -153,8 +160,10 @@ Counts drift. The only reliable numbers are the commands that produce them — f
 |---|---|
 | `npm run dev` | Vite server on 5173 (strict port) + esbuild main/preload bundle + Electron relaunch on change |
 | `npm run build` | `dist/` (renderer) + `dist-electron/` (main + preload); no installer |
-| `npm run package` | `apps/desktop/release/win-unpacked/` — a runnable folder |
-| `npm run release` | `LifeQuest-<version>-setup.exe`, `LifeQuest-<version>-win-x64.zip`, `release-manifest.json` |
+| `npm run package` | `apps/desktop/release/win-unpacked/` — a runnable Windows folder |
+| `npm run package:mac` | `apps/desktop/release/mac-arm64/` + `mac/` — runnable macOS `.app` bundles (macOS only) |
+| `npm run release` | `LifeQuest-<version>-setup.exe`, `.blockmap`, `LifeQuest-<version>-win-x64.zip`, `latest.yml`, `release-manifest.json` |
+| `npm run release:mac` | `LifeQuest-<version>-mac-{arm64,x64}.{dmg,zip}`, `.blockmap`s, `latest-mac.yml`, `release-manifest-mac.json` (macOS only; also run by `.github/workflows/release-mac.yml`) |
 | `npm run typecheck` | Renderer + main typecheck, no emit |
 | `npm test` | E2E wrappers; each rig skips unless a dev server is listening (cold-start rig builds its own `dist/`) |
 | `npm run docs:check` | Wiki vs app drift gate; runs in CI and before `release` |
@@ -186,9 +195,17 @@ packaged smoke test proves, because it is the only place the three actually meet
 - The renderer has no Node access; every privileged action crosses the bridge.
 - Vault writes are serialized in one queue; no handler writes around it.
 - Locks and Decisions are enforced in main/vault-core, never trusted to an agent.
-- The renderer never holds a raw API key; secrets live in OS secure storage.
+- The renderer never holds a raw API key; secrets live in OS secure storage, and every
+  credentialed outbound transport in main — HTTP (`secretFetch`), WebSocket
+  (`buildSecretWebSocketDial`), and SDK providers (`authorizeSecretDial`) — goes through
+  `electron/secret-transport.ts`'s single dial gate (enforcing scheme, endpoint binding,
+  origin lock, branded `AllowedDialUrl`, and manual redirect blocking before reading a secret).
+- Page script-block SQL runs on a dedicated read-only SQLite connection (`openDomainSqliteForScript`)
+  armed with `DatabaseSync.setAuthorizer` at prepare time (SELECT/READ/safe functions only).
 - A vault schema bump is a decision, not a side effect of a feature.
-- The E2E seam is compiled out of packaged builds.
+- E2E overrides live in `electron/e2e-overrides.ts` and `electron/adapter-endpoints.ts` behind
+  `__LIFEQUEST_E2E_SEAM__` (never as fields on production inputs) and are compiled out of
+  packaged builds.
 - One dev server per machine: Vite runs `strictPort`, and the MCP doors are single-instance.
 
 ## Source-of-truth hierarchy

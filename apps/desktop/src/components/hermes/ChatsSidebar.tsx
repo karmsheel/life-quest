@@ -11,6 +11,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  ListTodo,
   MoreVertical,
   Pencil,
   Pin,
@@ -23,7 +24,12 @@ import {
 import { useChatSessions } from "@/state/ChatSessionsProvider";
 import { useChatDock } from "@/state/ChatDockProvider";
 import { useOptionalCompanion } from "@/state/CompanionProvider";
+import { useVault } from "@/state/VaultProvider";
 import { useActiveDomain } from "@/components/shell/useActiveDomain";
+import {
+  buildLinkedTasksByChat,
+  describeLinkedTasks,
+} from "@/lib/task-chats";
 import { companionStatusSummary } from "@/lib/companion-status-copy";
 import {
   showChatJobSuggestion,
@@ -125,8 +131,13 @@ function writePinnedOrder(ids: string[]): void {
  */
 export function ChatsSidebar() {
   const chat = useChatSessions();
+  const { snapshot } = useVault();
   const { open: dockOpen, setOpen: setDockOpen, pageContext } = useChatDock();
   const activeDomain = useActiveDomain();
+  const linkedTasksByChat = useMemo(
+    () => buildLinkedTasksByChat(snapshot?.map?.tasks ?? []),
+    [snapshot?.map?.tasks],
+  );
   const jobSuggestion = suggestChatJobName({
     route: pageContext.route,
     pageLabel: pageContext.label,
@@ -449,6 +460,21 @@ export function ChatsSidebar() {
     // Telegram's plane, Discord's controller — instead of the plain dot, so the
     // rail says where the conversation began without adding a word to its title.
     const PlatformMark = platformMarkFor(s.source);
+    const linkedTasks = linkedTasksByChat.get(s.id) ?? [];
+    const linkedTaskBadge = describeLinkedTasks(linkedTasks);
+    const hasLinkedTask = linkedTaskBadge !== null;
+    // An action-based task kickoff (`iconKind === "task"`) already uses
+    // ListTodo, so when the chat also has linked tasks we render one unified
+    // task indicator in the leftmost slot instead of duplicating ListTodo. Any
+    // other leading icon (review/plan/automation or a foreign platform mark)
+    // stays in front of the linked-task indicator.
+    const LeadingExtraIcon =
+      iconKind && iconKind !== "task"
+        ? OriginIcon
+        : iconKind === "task"
+          ? null
+          : PlatformMark;
+    const taskIndicatorInMark = hasLinkedTask && !LeadingExtraIcon;
     return (
       <li
         key={s.id}
@@ -468,6 +494,8 @@ export function ChatsSidebar() {
         data-journal={journalState === "unavailable" ? "unavailable" : undefined}
         data-approval={run.approval !== null || undefined}
         data-icon={iconKind ?? undefined}
+        data-linked-task={hasLinkedTask ? "true" : undefined}
+        data-linked-task-count={hasLinkedTask ? linkedTasks.length : undefined}
       >
         {renaming ? (
           <form
@@ -551,19 +579,66 @@ export function ChatsSidebar() {
             >
               {/*
                 The row's leading slot, the same one the dock's tab keeps: the
-                quiet status dot for a chat the operator opened, or the origin
-                icon of the work that started it. The live pulse and the
-                approval ring paint this slot either way.
+                quiet status dot for a chat the operator opened, the linked-task
+                indicator when the chat is backed by a task (with no extra
+                leading icon), or the origin/platform icon of the work that
+                started it. When a chat has both another leading icon and a
+                linked task, that icon leads and the task indicator sits
+                immediately between it and the chat name.
               */}
-              <span className="chats-rail__mark" aria-hidden>
-                {OriginIcon ? (
+              <span
+                className={
+                  taskIndicatorInMark
+                    ? "chats-rail__mark chats-rail__mark--task"
+                    : "chats-rail__mark"
+                }
+                aria-hidden={taskIndicatorInMark ? undefined : true}
+              >
+                {LeadingExtraIcon ? (
+                  <LeadingExtraIcon className="chats-rail__mark-icon" size={11} />
+                ) : taskIndicatorInMark && linkedTaskBadge ? (
+                  <span
+                    className="chats-rail__task-indicator"
+                    data-testid="chat-task-indicator"
+                    data-task-count={linkedTaskBadge.count}
+                    data-task-state={linkedTaskBadge.state}
+                    title={linkedTaskBadge.label}
+                    aria-label={linkedTaskBadge.label}
+                  >
+                    <ListTodo
+                      className="chats-rail__mark-icon chats-rail__task-icon"
+                      size={11}
+                      aria-hidden
+                    />
+                    {linkedTaskBadge.count > 1 ? (
+                      <span className="chats-rail__task-indicator-count">
+                        {linkedTaskBadge.count}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : OriginIcon ? (
                   <OriginIcon className="chats-rail__mark-icon" size={11} />
-                ) : PlatformMark ? (
-                  <PlatformMark className="chats-rail__mark-icon" size={11} />
                 ) : (
                   <span className="chats-rail__dot" />
                 )}
               </span>
+              {hasLinkedTask && !taskIndicatorInMark && linkedTaskBadge ? (
+                <span
+                  className="chats-rail__task-indicator chats-rail__task-indicator--paired"
+                  data-testid="chat-task-indicator"
+                  data-task-count={linkedTaskBadge.count}
+                  data-task-state={linkedTaskBadge.state}
+                  title={linkedTaskBadge.label}
+                  aria-label={linkedTaskBadge.label}
+                >
+                  <ListTodo className="chats-rail__task-icon" size={11} aria-hidden />
+                  {linkedTaskBadge.count > 1 ? (
+                    <span className="chats-rail__task-indicator-count">
+                      {linkedTaskBadge.count}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
               <span className="chats-rail__label">{label}</span>
               {/* The states that wait on the operator speak up here; working
                   and ready leave the row alone, because a live pulse and a quiet

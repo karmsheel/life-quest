@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
@@ -306,23 +307,8 @@ export function expireBriefItems(
  * An async mutex keyed by the resolved vault root is enough — the engine runs
  * in one Electron main process — and every path that loads then writes takes it.
  */
-const briefLocks = new Map<string, Promise<unknown>>();
-
 export function withBriefLock<T>(root: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(root);
-  const previous = briefLocks.get(key) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a failed
-  // section does not poison every later one.
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  briefLocks.set(key, tail);
-  void tail.then(() => {
-    if (briefLocks.get(key) === tail) briefLocks.delete(key);
-  });
-  return run;
+  return withFileLock(`${fileLockKey(root)}\u0000companion-brief`, fn);
 }
 
 async function loadBrief(

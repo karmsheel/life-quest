@@ -42,8 +42,12 @@ routes still say "domain". Formerly **Domain**. See [Areas](./05-areas.md).
 At zero or one unlocked area it is a quiet **LIFE** label; after a second area
 opens it becomes a segmented control with a round **LIFE** button in the centre
 and one chip per unlocked area on either side. That is the default **Life mark**
-mode. **Named strip**, **Initials**, **Stack** and a custom combination are the
-other shapes, chosen in **Settings → Appearance** or by a theme. Formerly
+mode. **Named strip**, **Initials**, **Icons**, **Stack** (anchored at the
+top-left of the page by default), and **Dropdown** (a compact top-left picker in
+the title bar) are the other modes — plus configurable page **Location**,
+**Area marks** (colored dots, icons, or colored icons), and customizable area
+icons — chosen on **Customizations**, in **Settings → Appearance**, or by a
+theme. Formerly
 **domain lens**. See [Areas](./05-areas.md) and
 [Customizations](./37-customizations.md).
 
@@ -136,11 +140,11 @@ queue. See [Decisions](./23-decisions.md).
 **Default week** — the repeating weekly shape designed in Blueprints, from
 which real weeks are planned.
 
-**Doctrine** — the four documents that define an area: Beliefs & Premise, Vision
-& Desire, Purpose, and Strategy (How). See [Doctrine](./07-doctrine.md).
+**Doctrine** — the five documents that define an area: Beliefs & Premise, Principles,
+Vision & Desire, Purpose, and Strategy (How). See [Doctrine](./07-doctrine.md).
 
 **Dream** — the Define wing page (`/dream`) that carries an area's Beliefs &
-Premise, Purpose and Strategy cards.
+Premise, Principles, Purpose and Strategy cards.
 
 **Focus mode** — the Daily Journal written on its own: a 56rem sheet of paper
 over a harder-blurred page, headed by the day, with the day's act (**Analyze
@@ -277,6 +281,9 @@ without holding a plan body yet. See [Reviews](./18-reviews.md).
 
 **Premise / Beliefs & Premise** — the doctrine document holding the beliefs an
 area rests on.
+
+**Principles** — the doctrine document holding the standing rules and standards an
+area is lived by.
 
 **Project** — a vault document linked to a goal and shown on the Projects page,
 with attributes (including type, source, source link and **Repositories**),

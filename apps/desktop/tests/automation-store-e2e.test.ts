@@ -13,6 +13,7 @@ import {
   createVault,
   deleteAutomation,
   formatAutomationSchedule,
+  isQuietRun,
   loadAutomations,
   markAutomationRun,
   renderAutomationPrompt,
@@ -49,6 +50,9 @@ import {
  * 13. A note that writes the closing marker itself ending the quote, so what
  *     follows it is read as an instruction outside the fence.
  * 14. A quiet run's status dropped by the next read, so the shelf forgets it.
+ * 15. A scheduled answer that merely quotes the quiet fence — the note showed
+ *     it, or the agent mentioned it — is archived as quiet, so the operator
+ *     never sees the report that was actually written.
  */
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -350,6 +354,33 @@ describe("automation store e2e", () => {
     );
     assert.equal(quietRecord?.lastRunAt, "2026-10-25T09:00:01.000Z");
     checks.quiet = quietRecord;
+
+    // ── 8d. only a fence that is the whole answer is a quiet run ──────────
+    const bareFence = "```lifequest-nothing-to-report\n```";
+    assert.equal(isQuietRun(bareFence), true, "a bare quiet fence was not quiet");
+    assert.equal(
+      isQuietRun(`\n  ${bareFence}  \n`),
+      true,
+      "a bare quiet fence with surrounding whitespace was not quiet",
+    );
+    assert.equal(
+      isQuietRun(
+        "Here is what the run's instruction says:\n```lifequest-nothing-to-report\n```\nThe report: three things changed.",
+      ),
+      false,
+      "a report that quoted the quiet fence was treated as quiet",
+    );
+    assert.equal(
+      isQuietRun(`${bareFence}\nAnd the report follows.`),
+      false,
+      "text after the quiet fence was treated as quiet",
+    );
+    assert.equal(
+      isQuietRun(`Yesterday's report:\n${bareFence}`),
+      false,
+      "text before the quiet fence was treated as quiet",
+    );
+    checks.quietFence = { bareFence, isQuietRun };
 
     // ── 9. delete the built-in, and an empty shelf stays empty ─────────────
     const emptied = await deleteAutomation(vaultRoot, ANALYZE_NOTE_AUTOMATION_ID);

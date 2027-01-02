@@ -45,7 +45,7 @@ window.confirm = () => {
 
 const archived = (value: string | null) => value;
 
-const documents = { why: null, what: null, how: null, premise: null };
+const documents = { why: null, what: null, how: null, premise: null, principles: null };
 
 const domain = (
   slug: string,

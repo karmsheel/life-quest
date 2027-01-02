@@ -10,15 +10,25 @@
 import path from "node:path";
 import { app } from "electron";
 import {
-  startPairingDoors,
-  LOCAL_MCP_PORT,
-  INVITE_MCP_PORT,
-} from "./pairing-door.ts";
+  registerInviteTunnelPort,
+  setActiveInviteDoor,
+} from "./invite-tunnel-registry.ts";
 import type { Result } from "@lifequest/vault-core";
+
+export { registerInviteTunnelPort };
 
 const MCP_HOST = "127.0.0.1";
 
-type Doors = Awaited<ReturnType<typeof startPairingDoors>>;
+/**
+ * The pair of ports `pairing-door.ts` binds by default. Kept here as literal
+ * numbers so this module stays cheap: `pairing-door.ts` (with the MCP SDK and
+ * zod) is loaded through a dynamic import only when a door has to start.
+ */
+const LOCAL_MCP_PORT = 8643;
+const INVITE_MCP_PORT = 8646;
+
+type PairingDoorModule = typeof import("./pairing-door.ts");
+type Doors = Awaited<ReturnType<PairingDoorModule["startPairingDoors"]>>;
 
 let doors: Doors | null = null;
 let openVaultId: string | null = null;
@@ -133,6 +143,9 @@ export async function startMcp(
     openVaultId = vaultId;
     return { ok: true, value: getMcpDoors() };
   }
+  // The door module carries the MCP SDK and zod; it is only loaded when a door
+  // actually has to bind, not when the main process boots.
+  const { startPairingDoors } = await import("./pairing-door.ts");
   doors = await startPairingDoors({
     root: rootPath,
     vaultId,
@@ -141,6 +154,10 @@ export async function startMcp(
     invitePort: ports.invite,
     lens: () => currentLens(),
   });
+  setActiveInviteDoor(
+    doors.inviteError ? null : doors.invitePort,
+    doors.inviteError ? null : doors.registerInviteTunnelPort,
+  );
   openVaultId = vaultId;
   const value = getMcpDoors();
   // Neither door bound is a failure the caller should throw on: the vault is
@@ -152,6 +169,7 @@ export async function stopMcp(): Promise<void> {
   const current = doors;
   doors = null;
   openVaultId = null;
+  setActiveInviteDoor(null, null);
   if (current) await current.close();
 }
 

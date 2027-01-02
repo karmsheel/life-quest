@@ -10,6 +10,7 @@ import {
 } from "./views.ts";
 import { VIEW_SPEC_SCHEMA, VIEW_VOCABULARY, viewSpecTemplate } from "./view-schema.ts";
 import { getDatabase } from "./domain-databases.ts";
+import { withPinBoardLock } from "./pin-lock.ts";
 import {
   boardLabel,
   isPinBoardLocked,
@@ -89,7 +90,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
       type: "object",
       properties: {
         domainSlug: {
-          type: "string",
+          type: ["string", "null"],
           description: "The dashboard: an area slug like 'financial', or null for the Life dashboard.",
         },
       },
@@ -163,7 +164,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
           description: "The domain that owns the view and its database, e.g. 'financial'.",
         },
         boardSlug: {
-          type: "string",
+          type: ["string", "null"],
           description:
             "The dashboard to pin it on: a domain slug, or null for the Overview board. An absent " +
             "value means the Overview board.",
@@ -186,7 +187,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
             "get_dashboard or list_views; leave it out for a new card.",
         },
       },
-      required: ["domainSlug", "boardSlug", "spec"],
+      required: ["domainSlug", "spec"],
     },
   },
   {
@@ -226,7 +227,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
       type: "object",
       properties: {
         domainSlug: {
-          type: "string",
+          type: ["string", "null"],
           description: "The dashboard: an area slug like 'financial', or null for the Life dashboard.",
         },
         pins: {
@@ -282,7 +283,7 @@ export const VIEW_TOOL_DEFS: MapToolDef[] = [
         domainSlug: { type: "string", description: "The domain, e.g. 'financial'." },
         spec: VIEW_SPEC_SCHEMA,
         boardSlug: {
-          type: "string",
+          type: ["string", "null"],
           description:
             "Optional: the dashboard you intend to pin on, so the reply can tell you whether that write will land or file a Decision.",
         },
@@ -395,7 +396,13 @@ export async function executeViewTool(
         return toolError(run.error, specFix(check.db, slug));
       }
       const preview = previewShape(run.value);
-      return writeViewAndPin(root, actor, slug, spec, boardSlug, { span: spanRes.value, spanNamed }, preview, viewId);
+      // The board lock check, the card save and the board read-place-write
+      // are one section: two overlapping save_view calls (the agent door runs
+      // outside the vault write lane) otherwise both read the same pin list and
+      // the later write drops the first card's pin.
+      return withPinBoardLock(root, boardSlug, () =>
+        writeViewAndPin(root, actor, slug, spec, boardSlug, { span: spanRes.value, spanNamed }, preview, viewId),
+      );
     }
 
     case "get_view": {
@@ -826,6 +833,15 @@ async function describePin(root: string, pin: Pin): Promise<Record<string, unkno
       // A page pin has no stored span unless the operator edited its size; the
       // board measures it, which is the same thing span 1 means for a view.
       ...(pin.span === undefined && pin.width === undefined ? { span: 1 } : {}),
+      ...pinSizeFields(pin),
+    };
+  }
+  if (pin.kind === "extension-card") {
+    return {
+      kind: "extension-card",
+      id: pin.id,
+      extensionId: pin.extensionId,
+      label: pin.extensionId,
       ...pinSizeFields(pin),
     };
   }

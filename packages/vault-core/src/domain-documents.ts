@@ -2,18 +2,18 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { assetRef, parseAssetRef, readAsset, saveAsset, getAsset } from "./assets.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import {
   actorDisplayName,
   assertEditable,
   lockedFromFrontmatter,
 } from "./documents.ts";
+import { appendDoctrineRevision } from "./doctrine-history.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
 import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
-  vaultPaths,
   VaultSymlinkError,
 } from "./paths.ts";
 import {
@@ -23,6 +23,7 @@ import {
   type Actor,
   type DocumentKind,
   type DoctrineDocument,
+  type DoctrineSourceRef,
   type Result,
 } from "./types.ts";
 
@@ -132,11 +133,11 @@ export async function getDocument(
     if (!isDocumentKind(kind)) {
       return { ok: false, error: `Invalid document kind: ${kind}` };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
-    const paths = vaultPaths(rootPath);
-    const filePath = paths.documentMd(slug, kind);
+    const filePath = area.value.paths.documentMd(kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
     try {
       const doc = await readDoctrineFile(filePath, kind);
@@ -159,16 +160,18 @@ export async function saveDocument(
   bodyMarkdown: string,
   title?: string,
   actor: Actor = USER_ACTOR,
+  changeNote?: string,
+  sourceRef?: DoctrineSourceRef | null,
 ): Promise<Result<DoctrineDocument>> {
   try {
     if (!isDocumentKind(kind)) {
       return { ok: false, error: `Invalid document kind: ${kind}` };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
-    const paths = vaultPaths(rootPath);
-    const filePath = paths.documentMd(slug, kind);
+    const filePath = area.value.paths.documentMd(kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
 
     let existing: DoctrineDocument;
@@ -188,14 +191,38 @@ export async function saveDocument(
 
     const now = new Date().toISOString();
     const nextTitle = title !== undefined ? title : existing.title;
+    // The file writer normalises a non-empty body to end with one newline, so
+    // compare against that same form: a caller passing the same text without
+    // the newline is not a change.
+    const nextBody =
+      bodyMarkdown === "" || bodyMarkdown.endsWith("\n")
+        ? bodyMarkdown
+        : `${bodyMarkdown}\n`;
     const md = serializeFrontmatter(
       doctrineMatter(nextTitle, existing.locked, now),
-      bodyMarkdown,
+      nextBody,
     );
     await assertPhysicalContainment(rootPath, filePath, "write");
     await atomicWriteFile(filePath, md);
 
-    const logRes = await appendLog(paths.root, {
+    // Append-only evolution snapshot: only a real change (title or body) is a
+    // revision; a no-op save leaves the history untouched.
+    if (existing.bodyMarkdown !== nextBody || existing.title !== nextTitle) {
+      const revisionRes = await appendDoctrineRevision(rootPath, slug, kind, {
+        savedAt: now,
+        title: nextTitle,
+        previousTitle: existing.title,
+        bodyMarkdown: nextBody,
+        previousBodyMarkdown: existing.bodyMarkdown,
+        note: changeNote ?? null,
+        source: "save",
+        actor,
+        sourceRef: sourceRef ?? null,
+      });
+      if (!revisionRes.ok) return revisionRes;
+    }
+
+    const logRes = await appendLog(rootPath, {
       domainSlug: slug,
       type: "document.updated",
       summary: `${actorDisplayName(actor)} updated ${DOCUMENT_KIND_LABELS[kind]}`,
@@ -225,11 +252,11 @@ export async function setDocumentLocked(
     if (actor.type !== "user") {
       return { ok: false, error: "Only the user can lock or unlock documents" };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
-    const paths = vaultPaths(rootPath);
-    const filePath = paths.documentMd(slug, kind);
+    const filePath = area.value.paths.documentMd(kind);
     await assertPhysicalContainment(rootPath, filePath, "read");
 
     let existing: DoctrineDocument;
@@ -254,7 +281,7 @@ export async function setDocumentLocked(
     await assertPhysicalContainment(rootPath, filePath, "write");
     await atomicWriteFile(filePath, md);
 
-    const logRes = await appendLog(paths.root, {
+    const logRes = await appendLog(rootPath, {
       domainSlug: slug,
       type: "document.lock_changed",
       summary: `${actorDisplayName(actor)} ${locked ? "locked" : "unlocked"} ${DOCUMENT_KIND_LABELS[kind]}`,
@@ -284,7 +311,6 @@ export async function saveDocumentMedia(
     if (input.bytes.byteLength > DOCUMENT_MEDIA_MAX_BYTES) {
       return { ok: false, error: "Image is larger than 8 MB" };
     }
-    const paths = vaultPaths(rootPath);
     if (!(await isDomainLive(rootPath, slug))) {
       return { ok: false, error: lockedAreaError(slug) };
     }
@@ -330,14 +356,15 @@ export async function readDocumentMedia(
     if (!DOCUMENT_MEDIA_REL.test(relPath)) {
       return { ok: false, error: `Invalid media path: ${relPath}` };
     }
-    if (!(await isDomainLive(rootPath, slug))) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) {
       return { ok: false, error: lockedAreaError(slug) };
     }
     const name = relPath.slice("media/".length);
     const ext = name.split(".").pop()?.toLowerCase() ?? "";
     const mime = EXT_MIME[ext];
     if (!mime) return { ok: false, error: `Unsupported image type: ${ext}` };
-    const filePath = vaultPaths(rootPath).domainMediaFile(slug, name);
+    const filePath = area.value.paths.mediaFile(name);
     await assertPhysicalContainment(rootPath, filePath, "read");
     await assertNoSymlinkLeaf(filePath);
     const buf = await fs.readFile(filePath);

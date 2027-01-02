@@ -1,0 +1,14 @@
+{
+  "id": "goal-progress",
+  "kind": "card",
+  "name": "Goal Progress (Studio)",
+  "version": "1.0.0",
+  "minAppVersion": "0.5.0",
+  "author": "LifeQuest",
+  "description": "Compact, high-signal replacement for the built-in Goals card with area tags and deadline countdowns.",
+  "changelog": "Initial official override for the built-in Goals card.",
+  "entry": "card.html",
+  "overrides": "goal-progress",
+  "reads": ["goals", "domains"],
+  "defaultHeight": 240
+}

@@ -140,6 +140,7 @@ const SAMPLE = `(() => {
         : null,
       path: label ? { text: text(label), title: label.getAttribute("title") } : null,
       picker: holder ? Boolean(holder.querySelector('input[type="file"]')) : false,
+      clear: holder ? Boolean(holder.querySelector('button[aria-label="Remove file"]')) : false,
       // Fully inside the visible band, with a margin: a row cut by the edge may
       // or may not have been read yet, and this rig must not call that a bug.
       onScreen: rect.top >= band.top + 12 && rect.bottom <= band.bottom - 12,
@@ -160,6 +161,7 @@ const SAMPLE = `(() => {
       : null,
     thumbs: window.dataFileCellThumbCalls ?? [],
     maxInflight: window.dataFileCellMaxInflight ?? 0,
+    upserts: window.dataFileCellUpserts ?? [],
     unexpectedCalls: window.dataFileCellUnexpectedCalls ?? [],
     expected: window.dataFileCellExpected ?? null,
   };
@@ -352,6 +354,16 @@ async function main() {
     if (emptyCell.thumb) failure("an empty cell drew a thumbnail");
     if (emptyCell.path) failure(`an empty cell drew a path (${emptyCell.path.text})`);
     if (!emptyCell.picker) failure("an empty cell lost its upload picker");
+    if (emptyCell.clear) failure("an empty cell drew a Remove file button it does not need");
+  }
+  for (const cell of top.cells) {
+    if (!cell.hasHolder) continue;
+    if (cell.path && !cell.clear) {
+      failure(`row ${cell.id} holds a file but exposes no Remove file button`);
+    }
+    if (!cell.path && cell.clear) {
+      failure(`row ${cell.id} has no file but drew a Remove file button`);
+    }
   }
 
   // ── 3. nothing read that the operator cannot see ──────────────────────────
@@ -440,7 +452,71 @@ async function main() {
     await shot(win, "data-file-cell-scrolled.png");
   }
 
-  // ── 5. nothing unmodelled, nothing in the console ─────────────────────────
+  // ── 5. Remove file clears the cell without touching the row's other cells ──
+  await win.webContents.executeJavaScript(`(() => {
+    const firstCell = document.querySelector(".data-cell-file");
+    let scroller = null;
+    for (let n = firstCell ? firstCell.parentElement : null; n && !scroller; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (/(auto|scroll|overlay)/.test(s.overflowY + " " + s.overflowX) && n.scrollHeight > n.clientHeight) {
+        scroller = n;
+      }
+    }
+    if (scroller) scroller.scrollTop = 0;
+  })()`);
+  await frames(win);
+  const clickedClear = await win.webContents.executeJavaScript(`(() => {
+    const tr = document.querySelector('tr[data-row-id="photo-2"]');
+    const btn = tr ? tr.querySelector('button[aria-label="Remove file"]') : null;
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  if (!clickedClear) failure("row photo-2 exposes no Remove file button to click");
+  try {
+    await waitFor(
+      win,
+      `(() => {
+        const tr = document.querySelector('tr[data-row-id="photo-2"]');
+        if (!tr) return false;
+        return !tr.querySelector(".data-cell-file__path") && !tr.querySelector("img.data-cell-file__thumb");
+      })()`,
+      "row photo-2 to clear its file",
+    );
+  } catch (error) {
+    failure(String(error instanceof Error ? error.message : error));
+  }
+  await frames(win);
+  const clearedSample = await sample(win);
+  const clearedCell = cellById(clearedSample, "photo-2");
+  const clearUpsert = clearedSample.upserts.find((entry) => entry.id === "photo-2") ?? null;
+  checks.cleared = {
+    cell: clearedCell ?? null,
+    upsert: clearUpsert,
+    error: clearedSample.error,
+  };
+  if (clearedCell) {
+    if (clearedCell.thumb) failure("row photo-2 still draws its thumbnail after Remove file");
+    if (clearedCell.path) failure(`row photo-2 still shows its path after Remove file (${clearedCell.path.text})`);
+    if (!clearedCell.picker) failure("row photo-2 lost its upload picker after Remove file");
+    if (clearedCell.clear) failure("row photo-2 still draws Remove file after the cell was cleared");
+  } else {
+    failure("row photo-2 vanished from the table after Remove file");
+  }
+  if (!clearUpsert) {
+    failure("Remove file sent no row write");
+  } else {
+    if ("shot" in clearUpsert.cells) {
+      failure("Remove file left the file cell in the row's cells");
+    }
+    if (clearUpsert.cells.title !== "Shot 2") {
+      failure(`Remove file dropped the row's other cells: ${JSON.stringify(clearUpsert.cells)}`);
+    }
+  }
+  if (clearedSample.error) failure(`Remove file painted an error: ${clearedSample.error}`);
+  await shot(win, "data-file-cell-cleared.png");
+
+  // ── 6. nothing unmodelled, nothing in the console ─────────────────────────
   const final = await sample(win);
   checks.unexpectedBridgeCalls = final.unexpectedCalls;
   if (final.unexpectedCalls.length > 0) {
@@ -462,6 +538,7 @@ async function main() {
       emptyRow: EMPTY_ROW,
       throwsRow: THROWS_ROW,
       belowFoldRows: BELOW_FOLD_ROWS,
+      clearedRow: "photo-2",
       paths: { missing: MISSING_PATH, pdf: PDF_PATH, throws: THROWS_PATH },
     },
     screenshots,

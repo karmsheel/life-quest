@@ -80,10 +80,14 @@ Studio is the live work. Chat is the companion.
 3. In the studio's dock, the phone's queue shows above the message box. Its
    **Ask companion** control prefills a confirmation — it does not post.
 4. Send it, from the desktop or from the phone's **Chat** tab. The companion
-   posts the transaction after that confirmation and reports the receipt; the
-   phone shows **Posted** and clears the draft. A draft the companion took back
-   shows **Taken back**. If the words were not enough (*what amount?*, *which
-   account?*), the companion asks and the draft stays waiting until you answer.
+   posts the confirmed draft into **Manual captures** (`source: "phone"`,
+   `recon_status: "unreconciled"`) — writing nothing to `finance:transactions`
+   and filing no Decision — and reports the receipt; the phone shows **Posted**
+   and clears the draft. A draft the companion took back shows **Taken back**.
+   If the amount was missing (*what amount?*), the companion asks and the draft
+   stays waiting until you answer. Once your bank statement is imported into
+   **Transactions**, reconciliation links the capture one-to-one to its
+   statement row.
 
 You can take a draft back on the phone with **Withdraw** before the companion has
 posted it.
@@ -161,6 +165,10 @@ just needs the studio to be reachable each time.
 - **The phone may see the live work.** Pending decisions, open goals, open
   projects, and open tasks. It may answer a pending decision. It may not open the
   ledger, a document editor, or Blueprints.
+- **A locked or archived area is invisible to the phone.** Its goals, projects,
+  tasks and Notebox captures are left out of the phone's lists, and a task filed
+  to that area — or pointing at its project or goal — cannot be completed or
+  handed to the companion from the phone.
 - **It answers only what it can show you.** A decision's body arrives in full, and
   **Read the full decision** opens it before **Approve** becomes available. A body
   longer than 4,000 characters is not sent at all: the phone says to answer that

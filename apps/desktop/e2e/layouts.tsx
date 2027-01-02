@@ -67,6 +67,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "@/components/shell/AppShell";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { ChatDisplayProvider } from "@/state/ChatDisplayProvider";
 import { ChatDockProvider } from "@/state/ChatDockProvider";
 import { NavDockProvider } from "@/state/NavDockProvider";
 import { PageZoomProvider } from "@/state/PageZoomProvider";
@@ -94,6 +95,9 @@ try {
   // measured against. The zoom leg sets it on purpose; everything else starts
   // from the shipped 100%.
   localStorage.removeItem("lifequest-page-zoom");
+  localStorage.removeItem("lifequest-chat-display");
+  localStorage.removeItem("lifequest-last-version");
+  localStorage.removeItem("lifequest-whats-new-seen");
 } catch {
   /* ignore */
 }
@@ -256,31 +260,33 @@ createRoot(root).render(
           <ChatDockProvider>
             <NavDockProvider>
               <ShortcutsProvider>
-                <PageZoomProvider>
-                  <div className="app-root">
-                    <WindowTitleBar />
-                    <div className="app-root__body">
-                      <Routes>
-                        <Route element={<AppShell />}>
-                          <Route
-                            path="/home"
-                            element={
-                              <div className="stub-page">
-                                {/* Something for the sheet to paint, so its box
-                                    is the pane's box rather than an empty one. */}
-                                {Array.from({ length: 30 }, (_, i) => (
-                                  <p key={i} className="muted">
-                                    Sheet filler line {i + 1}
-                                  </p>
-                                ))}
-                              </div>
-                            }
-                          />
-                        </Route>
-                      </Routes>
+                <ChatDisplayProvider>
+                  <PageZoomProvider>
+                    <div className="app-root">
+                      <WindowTitleBar />
+                      <div className="app-root__body">
+                        <Routes>
+                          <Route element={<AppShell />}>
+                            <Route
+                              path="/home"
+                              element={
+                                <div className="stub-page">
+                                  {/* Something for the sheet to paint, so its box
+                                      is the pane's box rather than an empty one. */}
+                                  {Array.from({ length: 30 }, (_, i) => (
+                                    <p key={i} className="muted">
+                                      Sheet filler line {i + 1}
+                                    </p>
+                                  ))}
+                                </div>
+                              }
+                            />
+                          </Route>
+                        </Routes>
+                      </div>
                     </div>
-                  </div>
-                </PageZoomProvider>
+                  </PageZoomProvider>
+                </ChatDisplayProvider>
               </ShortcutsProvider>
             </NavDockProvider>
           </ChatDockProvider>

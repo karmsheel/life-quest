@@ -300,12 +300,16 @@ const lifequest = {
   // KAR-61 finance kit
   kitInstallFinance: () =>
     ipcRenderer.invoke("kit:installFinance") as Promise<Result<unknown>>,
+  kitInstallMentors: () =>
+    ipcRenderer.invoke("kit:installMentors") as Promise<Result<unknown>>,
   kitList: (slug: string) =>
     ipcRenderer.invoke("kit:list", slug) as Promise<Result<unknown>>,
   kitFinanceSettings: () =>
     ipcRenderer.invoke("kit:financeSettings") as Promise<Result<unknown>>,
   kitSetCaptureAccount: (accountRowId: string | null) =>
     ipcRenderer.invoke("kit:setCaptureAccount", accountRowId) as Promise<Result<unknown>>,
+  kitReconcileCaptures: () =>
+    ipcRenderer.invoke("kit:reconcileCaptures") as Promise<Result<unknown>>,
   // The USD→ZAR rate source: the main process reads the URL, the renderer only
   // names it.
   fxRefresh: () => ipcRenderer.invoke("fx:refresh") as Promise<Result<unknown>>,
@@ -345,6 +349,8 @@ const lifequest = {
     kind: string,
     bodyMarkdown: string,
     title?: string,
+    changeNote?: string,
+    sourceRef?: unknown,
   ) =>
     ipcRenderer.invoke(
       "document:save",
@@ -352,7 +358,13 @@ const lifequest = {
       kind,
       bodyMarkdown,
       title,
+      changeNote,
+      sourceRef,
     ) as Promise<Result<unknown>>,
+  documentHistory: (slug: string, kind: string) =>
+    ipcRenderer.invoke("document:history", slug, kind) as Promise<Result<unknown>>,
+  aboutMeHistory: () =>
+    ipcRenderer.invoke("about:history") as Promise<Result<unknown>>,
   documentSetLocked: (slug: string, kind: string, locked: boolean) =>
     ipcRenderer.invoke(
       "document:setLocked",
@@ -376,6 +388,10 @@ const lifequest = {
 
   decisionList: () =>
     ipcRenderer.invoke("decision:list") as Promise<Result<unknown>>,
+  decisionSummary: () =>
+    ipcRenderer.invoke("decision:summary") as Promise<
+      Result<{ pendingCount: number; pendingIds: string[]; totalCount: number }>
+    >,
   searchVault: (query: string, refresh?: boolean) =>
     ipcRenderer.invoke("search:query", query, refresh === true) as Promise<Result<unknown>>,
   decisionCreate: (input: Record<string, unknown>) =>
@@ -392,6 +408,8 @@ const lifequest = {
     ipcRenderer.invoke("manualDecision:create", input) as Promise<Result<unknown>>,
 
   logList: () => ipcRenderer.invoke("log:list") as Promise<Result<unknown>>,
+  logTail: (limit?: number) =>
+    ipcRenderer.invoke("log:tail", limit) as Promise<Result<unknown>>,
 
   signalChainList: () =>
     ipcRenderer.invoke("signalChain:list") as Promise<Result<unknown>>,
@@ -427,6 +445,16 @@ const lifequest = {
     ipcRenderer.invoke("projects:create", input),
   projectsUpdate: (id: string, patch: Record<string, unknown>) =>
     ipcRenderer.invoke("projects:update", id, patch),
+
+  workshopConnectors: () => ipcRenderer.invoke("workshop:connectors"),
+  workshopWorkspaces: (connector: string) =>
+    ipcRenderer.invoke("workshop:workspaces", connector),
+  workshopDelegate: (input: Record<string, unknown>) =>
+    ipcRenderer.invoke("workshop:delegate", input),
+  workshopSyncRun: (projectId: string, runId: string) =>
+    ipcRenderer.invoke("workshop:syncRun", projectId, runId),
+  workshopApplyReport: (input: Record<string, unknown>) =>
+    ipcRenderer.invoke("workshop:applyReport", input),
 
   agentsList: () =>
     ipcRenderer.invoke("agents:list") as Promise<Result<unknown>>,
@@ -725,6 +753,16 @@ const lifequest = {
     ipcRenderer.invoke("map:getState") as Promise<Result<unknown>>,
   mapApply: (command: unknown) =>
     ipcRenderer.invoke("map:apply", command) as Promise<Result<unknown>>,
+  calendarList: () =>
+    ipcRenderer.invoke("calendar:list") as Promise<Result<unknown>>,
+  calendarAdd: (input: unknown) =>
+    ipcRenderer.invoke("calendar:add", input) as Promise<Result<unknown>>,
+  calendarUpdate: (id: string, patch: unknown) =>
+    ipcRenderer.invoke("calendar:update", id, patch) as Promise<Result<unknown>>,
+  calendarRemove: (id: string) =>
+    ipcRenderer.invoke("calendar:remove", id) as Promise<Result<unknown>>,
+  calendarSync: (id?: string) =>
+    ipcRenderer.invoke("calendar:sync", id) as Promise<Result<unknown>>,
   goalsApply: (command: unknown) =>
     ipcRenderer.invoke("goals:apply", command) as Promise<Result<unknown>>,
   careerGet: () => ipcRenderer.invoke("career:get") as Promise<Result<unknown>>,
@@ -906,10 +944,23 @@ const lifequest = {
     ipcRenderer.invoke("images:update", id, patch) as Promise<Result<unknown>>,
   imagesDelete: (id: string) =>
     ipcRenderer.invoke("images:delete", id) as Promise<Result<unknown>>,
-  imagesBoardGet: () =>
-    ipcRenderer.invoke("images:boardGet") as Promise<Result<unknown>>,
-  imagesBoardSave: (input: { blocks: unknown[] }) =>
+  imagesBoardGet: (domainSlug?: string | null) =>
+    ipcRenderer.invoke("images:boardGet", domainSlug) as Promise<Result<unknown>>,
+  imagesBoardSave: (input: {
+    blocks: unknown[];
+    layout?: "canvas" | "document";
+    domainSlug?: string | null;
+  }) =>
     ipcRenderer.invoke("images:boardSave", input) as Promise<Result<unknown>>,
+  // Define → Vision board: one generated picture, saved into the Library. The
+  // key stays in the main process; the renderer only names the prompt.
+  visionGenerateImage: (input: {
+    prompt: string;
+    size?: "1024x1024" | "1536x1024" | "1024x1536";
+    model?: string;
+    domainSlug?: string | null;
+  }) =>
+    ipcRenderer.invoke("vision:generateImage", input) as Promise<Result<unknown>>,
 
   // The Library: the unified asset store. Same rule — bytes in, ids out.
   assetsList: (filter?: {
@@ -947,8 +998,8 @@ const lifequest = {
   ) => ipcRenderer.invoke("assets:update", id, patch) as Promise<Result<unknown>>,
   assetsLinkArea: (id: string, areaSlug: string) =>
     ipcRenderer.invoke("assets:linkArea", id, areaSlug) as Promise<Result<unknown>>,
-  assetsDelete: (id: string) =>
-    ipcRenderer.invoke("assets:delete", id) as Promise<Result<unknown>>,
+  assetsDelete: (id: string, options?: { unlink?: boolean }) =>
+    ipcRenderer.invoke("assets:delete", id, options) as Promise<Result<unknown>>,
   // The one-time consolidation: a preview that writes nothing, and the door
   // that files the Decision an approval runs.
   libraryConsolidateDryRun: () =>
@@ -1033,9 +1084,33 @@ const lifequest = {
    * run, a row list) are the app's own and must stay the single source of truth
    * about what a card shows.
    */
-  onVaultDataChanged: (cb: (revision: number) => void) => {
-    const listener = (_event: unknown, revision: number) => {
-      cb(typeof revision === "number" ? revision : 0);
+  onVaultDataChanged: (
+    cb: (
+      revision: number,
+      notice?: { revision: number; topics: string[]; domainSlug?: string | null },
+    ) => void,
+  ) => {
+    const listener = (
+      _event: unknown,
+      payload:
+        | number
+        | { revision?: number; topics?: string[]; domainSlug?: string | null },
+    ) => {
+      if (typeof payload === "number") {
+        cb(payload, { revision: payload, topics: ["all"] });
+        return;
+      }
+      if (payload && typeof payload === "object") {
+        const rev = typeof payload.revision === "number" ? payload.revision : 0;
+        const topics = Array.isArray(payload.topics) ? payload.topics : ["all"];
+        cb(rev, {
+          revision: rev,
+          topics,
+          domainSlug: payload.domainSlug ?? null,
+        });
+        return;
+      }
+      cb(0, { revision: 0, topics: ["all"] });
     };
     ipcRenderer.on("vault:dataChanged", listener);
     return () => {
@@ -1125,6 +1200,42 @@ const lifequest = {
     };
   },
 
+  extensionsList: () =>
+    ipcRenderer.invoke("extensions:list") as Promise<Result<unknown>>,
+  extensionsCatalog: () =>
+    ipcRenderer.invoke("extensions:catalog") as Promise<Result<unknown>>,
+  extensionsInstall: (input: { registryId?: string; kind: "card" | "theme"; id: string }) =>
+    ipcRenderer.invoke("extensions:install", input) as Promise<Result<unknown>>,
+  extensionsInstallLocal: () =>
+    ipcRenderer.invoke("extensions:installLocal") as Promise<Result<unknown>>,
+  extensionsSetSettings: (
+    kind: "card" | "theme",
+    id: string,
+    patch: { enabled?: boolean; autoUpdate?: boolean },
+  ) =>
+    ipcRenderer.invoke("extensions:setSettings", kind, id, patch) as Promise<Result<unknown>>,
+  extensionsHistory: (kind: "card" | "theme", id: string) =>
+    ipcRenderer.invoke("extensions:history", kind, id) as Promise<Result<unknown>>,
+  extensionsRollback: (kind: "card" | "theme", id: string, historyId?: string | null) =>
+    ipcRenderer.invoke("extensions:rollback", kind, id, historyId ?? null) as Promise<
+      Result<unknown>
+    >,
+  extensionsRemove: (kind: "card" | "theme", id: string) =>
+    ipcRenderer.invoke("extensions:remove", kind, id) as Promise<Result<unknown>>,
+  extensionsCheckUpdates: () =>
+    ipcRenderer.invoke("extensions:checkUpdates") as Promise<Result<unknown>>,
+  extensionsCardData: (id: string, domainSlug: string | null) =>
+    ipcRenderer.invoke("extensions:cardData", id, domainSlug) as Promise<Result<unknown>>,
+  onExtensionsUpdated: (cb: (notices: unknown[]) => void) => {
+    const listener = (_event: unknown, notices: unknown[]) => {
+      cb(notices);
+    };
+    ipcRenderer.on("extensions:updated", listener);
+    return () => {
+      ipcRenderer.removeListener("extensions:updated", listener);
+    };
+  },
+
   windowChrome: {
     get: () =>
       ipcRenderer.invoke("window:getChrome") as Promise<{
@@ -1151,6 +1262,100 @@ const lifequest = {
       ipcRenderer.on("window:maximizeChanged", listener);
       return () => {
         ipcRenderer.removeListener("window:maximizeChanged", listener);
+      };
+    },
+  },
+
+  voice: {
+    state: () => ipcRenderer.invoke("voice:state") as Promise<unknown>,
+    updateSettings: (patch: Record<string, unknown>) =>
+      ipcRenderer.invoke("voice:updateSettings", patch) as Promise<
+        Result<unknown>
+      >,
+    downloadPack: (packId: string) =>
+      ipcRenderer.invoke("voice:downloadPack", packId) as Promise<
+        Result<unknown>
+      >,
+    removePack: (packId: string) =>
+      ipcRenderer.invoke("voice:removePack", packId) as Promise<
+        Result<unknown>
+      >,
+    dictationStart: (opts?: {
+      language?: string;
+      context?: {
+        title?: string;
+        description?: string;
+        caption?: string;
+        score?: number;
+      };
+    }) =>
+      ipcRenderer.invoke("voice:dictationStart", opts) as Promise<
+        Result<{ sessionId: string; language: string }>
+      >,
+    dictationChunk: (sessionId: string, pcm16k: Float32Array) =>
+      ipcRenderer.invoke("voice:dictationChunk", sessionId, pcm16k) as Promise<
+        Result<{
+          committedText: string;
+          partialText: string;
+          eou?: { at: number; p: number };
+        }>
+      >,
+    dictationStop: (sessionId: string) =>
+      ipcRenderer.invoke("voice:dictationStop", sessionId) as Promise<
+        Result<{ text: string }>
+      >,
+    transcribeWav: (bytes: Uint8Array) =>
+      ipcRenderer.invoke("voice:transcribeWav", bytes) as Promise<
+        Result<{
+          text: string;
+          language: string;
+          durationMs: number;
+          rtf: number;
+        }>
+      >,
+    ttsSetHfToken: (token: string) =>
+      ipcRenderer.invoke("voice:ttsSetHfToken", token) as Promise<
+        Result<unknown>
+      >,
+    ttsClearHfToken: () =>
+      ipcRenderer.invoke("voice:ttsClearHfToken") as Promise<Result<unknown>>,
+    ttsDownloadModels: (opts?: { includeCloning?: boolean }) =>
+      ipcRenderer.invoke("voice:ttsDownloadModels", opts) as Promise<
+        Result<unknown>
+      >,
+    ttsRemoveModels: () =>
+      ipcRenderer.invoke("voice:ttsRemoveModels") as Promise<Result<unknown>>,
+    ttsSpeak: (opts: {
+      text: string;
+      voiceId?: string;
+      language?: string;
+      turnId?: string;
+    }) =>
+      ipcRenderer.invoke("voice:ttsSpeak", opts) as Promise<
+        Result<{ requestId: string }>
+      >,
+    ttsStop: () =>
+      ipcRenderer.invoke("voice:ttsStop") as Promise<Result<void>>,
+    ttsCloneVoice: (opts: {
+      name: string;
+      transcript: string;
+      language: string;
+      wavBytes: Uint8Array;
+    }) =>
+      ipcRenderer.invoke("voice:ttsCloneVoice", opts) as Promise<
+        Result<{ voice: unknown; warnings: string[] }>
+      >,
+    ttsDeleteCustomVoice: (voiceId: string) =>
+      ipcRenderer.invoke("voice:ttsDeleteCustomVoice", voiceId) as Promise<
+        Result<unknown>
+      >,
+    onEvent: (cb: (event: unknown) => void) => {
+      const listener = (_event: unknown, payload: unknown) => {
+        cb(payload);
+      };
+      ipcRenderer.on("voice:event", listener);
+      return () => {
+        ipcRenderer.removeListener("voice:event", listener);
       };
     },
   },

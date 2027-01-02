@@ -77,7 +77,8 @@ setup form.
 3. Choose **Save and connect**. The button reads **Saving…** while it works.
 4. The endpoint and model are stored in `%APPDATA%\LifeQuest\pi-endpoint.json`; the
    key is sealed by the OS and never written into the vault. On a machine with no
-   OS keyring the form says so and keeps the key for that session only. The key
+   OS keyring (including Linux when Electron falls back to its plaintext backend)
+   the form says so and keeps the key for that session only. The key
    belongs to the endpoint it was entered for: changing **Endpoint** clears it, so
    type the new endpoint's key, and a remote endpoint must be `https` — plain
    `http` is accepted only for this machine or a local network address.
@@ -207,11 +208,29 @@ vault, not to the app, so the next vault you open does not inherit it.
    switcher.
 8. Archiving the chat in front closes its tab and brings its neighbour forward. If
    it was the last open chat, the dock stays on the thread and opens a blank
-   **New chat**, so an archive never throws you out of the dock.
+   **New chat**, so an archive never throws you out of the dock. Archiving a chat
+   also marks any task linked to that chat **Done** when no other active
+   (unarchived) chat is still linked to it.
 9. **Delete** asks first: "Delete "<name>"? Its messages leave Hermes everywhere,
-   and this cannot be undone." Renaming, pinning and archiving are durable flags on
-   that companion, so its other surfaces see them too.
-10. **Give the chat the workspace.** Choose **Full screen chat** in the dock's
+   and this cannot be undone." Deleting an abandoned chat removes its link from
+   any tasks without marking them **Done**. Renaming, pinning and archiving are
+   durable flags on that companion, so its other surfaces see them too.
+10. **Linked tasks & inline task proposals.** When a chat is linked to one or
+    more Task Manager cards, its row in the left **Chats** sidebar and its tab
+    in the top tab strip show a compact task indicator at the leading left edge
+    (in the leading mark slot, or immediately after an additional origin/platform
+    or pin icon, with a count when multiple tasks are linked, tinted by task
+    state), while unlinked chats stay plain.
+    Inside the dock, a quiet **Tasks** strip appears beneath the tab bar
+    showing each linked task and its status — clicking a pill opens that card on
+    the Task Manager. When an ordinary conversation turns into concrete actionable
+    work (excluding review interviews, automations and quick Q&A), the companion
+    surfaces a lightweight inline proposal card under its reply (**Link & start**
+    / **Create new instead** / **Add & link** / **Dismiss**) without filing into
+    the global Decisions inbox or triggering **Needs you**. If you explicitly ask
+    the companion to start or record a task, it creates or links the card directly
+    in **In-progress** with no confirmation step.
+11. **Give the chat the workspace.** Choose **Full screen chat** in the dock's
    bottom action bar, immediately after the **Notebox**. The main page collapses,
    the chat takes the workspace right of the rail, and the rail with its chats
    list stays; the control now reads **Exit full screen chat**. **Mod+Shift+F** is
@@ -222,7 +241,7 @@ vault, not to the app, so the next vault you open does not inherit it.
    row of the page already in front leaves the mode on. A sheet (Settings, the
    Decisions inbox) sits over the page rather than replacing it, so it leaves the
    mode alone.
-11. **A chat lives in the vault, not only in the agent.** Every turn the chat
+12. **A chat lives in the vault, not only in the agent.** Every turn the chat
    finishes is written to `.lifequest/sessions/<chat id>.jsonl` as it settles, and
    opening a chat reads that file before it asks the agent, so closing Hermes,
    restarting the app or switching agents does not lose a conversation. A prompt
@@ -258,7 +277,8 @@ vault, not to the app, so the next vault you open does not inherit it.
    **Unarchive**, which writes the durable flag back.
 4. Pin and archive also appear on the row itself on hover (or keyboard focus):
    archive first, pin rightmost. A pinned row shows a filled pin at rest, and has no
-   archive control — unpin first.
+   archive control — unpin first. **Mod+Shift+A** archives the chat in front from
+   the keyboard, with the same rule: a pinned chat is left alone.
 
 ### Talk to it
 
@@ -426,7 +446,7 @@ The thread draws pictures in both directions.
 
 | Control | What it does |
 |---|---|
-| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Grows with the text up to a cap. |
+| Field | **Message Pi…** / **Message Hermes…**. Enter is a newline; Ctrl/Cmd+Enter sends (or queues a live turn). Settings → **Composer** can make plain Enter send instead. Clicking anywhere in the chat dock outside a control or a text selection focuses the field. Grows with the text up to a cap. |
 | Send / **Stop this run** | Sends the turn, or stops the live run cooperatively. |
 | **Steer** / **Queue** | Appear while a turn is running and the field has text. Pressing the send key at a live turn **queues** the message — it runs as soon as the answer lands — because most messages written against a running turn are the next question, and injecting one throws away the answer being written. **Steer** is the deliberate version: it puts the words into the turn that is running now, as immediately as the transport allows. **Queue** is the same act as the send key, named for the mouse. |
 | **Attach a file** | The plus at the bottom left. Attaches any media or file as a general attachment, several per pick; chips wait above the field, each removable with **Remove "<name>"**. With the Finance kit installed and the Financial area live, a JPEG or PNG chip also carries **Use as receipt**: the picture's original is stored for the ledger, the turn cites that stored file, and the picture moves into the receipt chip in the control row. |
@@ -470,8 +490,8 @@ exactly as they were — see [Finance kit](./20-finance-kit.md).
 ### Look up a shortcut without leaving the page
 
 1. Choose **Keyboard shortcuts** in the dock's bottom bar. The panel becomes a
-   reference: every movement in four groups — **Wings**, **Pages**, **Panels**,
-   **Surfaces** — with the keys it answers to. The button is a toggle: choose it
+   reference: every movement in five groups — **Wings**, **Pages**, **Panels**,
+   **Chat**, **Surfaces** — with the keys it answers to. The button is a toggle: choose it
    again (or choose **Back to chat**) and the dock returns to the thread it left.
 2. Each row has a pencil (**Change shortcut for <name>**). Choose it and the row
    waits for keys (**Press keys…**); the next combination with a real key saves.
@@ -529,10 +549,14 @@ the arrangement you left; leaving full-screen chat gives back the split.
   of them out of context, and a page taken out comes back into context on the next
   page they open — the pill re-arms on every navigation.
 - **The companion can read anything in the vault and most writes wait.** Reads
-  need no approval. Writes to doctrine, library notes, reviews, projects, goal
+  need no approval, including the Vision board (`get_vision_board`) and Ideal
+  State documents (`list_ideal_states`, `get_ideal_state`). Writes to doctrine,
+  library notes, reviews, projects, goal
   records, Blueprint templates, pins, ingest mappings, posted ledger edits,
   database merges and whole-database deletions, and dashboard views go through
-  [Decisions](./23-decisions.md). Direct writes are adding data (a new database, a
+  [Decisions](./23-decisions.md). An agent edit to doctrine always files a
+  pending Decision, whether or not the document is locked; Ideal State has no
+  agent write tool at all. Direct writes are adding data (a new database, a
   new row, a batch of rows — after the confirmation in chat, and a database name
   must be new in that area), Daily Schedule tasks, a conversational transaction
   whose amount and account are unambiguous, page script blocks, and the companion

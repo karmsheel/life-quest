@@ -38,6 +38,8 @@ type SeedRecord = {
   asset: Asset;
   /** The file's bytes as base64, or null when the driver deleted them. */
   base64: string | null;
+  /** Optional simulated reference label that refuses deletion until `unlink: true`. */
+  referencedBy?: string | null;
 };
 
 type HarnessWindow = Window & {
@@ -62,6 +64,7 @@ const assets = new Map<string, Asset>();
 const bytesById = new Map<string, Uint8Array>();
 /** Index rows whose file the driver removed: the page must draw them as missing. */
 const missing = new Set<string>();
+const referencedBy = new Map<string, string>();
 const reads: string[] = [];
 
 harness.libraryStoreSnapshot = () => ({
@@ -85,11 +88,13 @@ harness.libraryStoreSeed = (records) => {
   assets.clear();
   bytesById.clear();
   missing.clear();
+  referencedBy.clear();
   reads.length = 0;
   for (const record of records) {
     assets.set(record.asset.id, { ...record.asset });
     if (record.base64 === null) missing.add(record.asset.id);
     else bytesById.set(record.asset.id, decode(record.base64));
+    if (record.referencedBy) referencedBy.set(record.asset.id, record.referencedBy);
   }
   harness.libraryStoreSeeded = records.length;
   if (!mounted) {
@@ -150,7 +155,15 @@ const SNAPSHOT = {
   agents: [],
   decisions: [],
   log: [],
-  map: null,
+  map: {
+    dayTypes: [],
+    defaultWeek: { mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null },
+    years: [],
+    tasks: [],
+    recurring: [],
+    liveDays: [],
+    aboutMe: "Prefer calm mornings and deep focus blocks.",
+  },
   mapError: null,
   goals: [],
   goalsError: null,
@@ -181,7 +194,10 @@ const bridge: Record<string, unknown> = {
    */
   themesList: () => Promise.resolve(ok([])),
   themeGetState: () => Promise.resolve(ok({ keptFile: null })),
+  themeSyncLive: () => Promise.resolve(ok(true)),
   onThemesChanged: () => () => {},
+  sessionPendingDecisions: () =>
+    Promise.resolve(ok({ bySession: {}, pendingIds: [], counts: {} })),
   receiptReady: () => Promise.resolve(ok(false)),
   sessionJournalRead: () => Promise.resolve(fail("no journal in this harness")),
   sessionJournalStatus: () => Promise.resolve(ok({ status: "ok" })),
@@ -288,15 +304,112 @@ const bridge: Record<string, unknown> = {
     return Promise.resolve(ok({ ...next }));
   },
 
-  assetsDelete: (id: string) => {
-    harness.libraryStoreCalls?.push(`assetsDelete:${id}`);
+  assetsDelete: (id: string, options?: { unlink?: boolean }) => {
+    harness.libraryStoreCalls?.push(
+      `assetsDelete:${id}${options?.unlink ? ":unlink" : ""}`,
+    );
     if (!assets.has(id)) return Promise.resolve(fail("Asset not found"));
+    const ref = referencedBy.get(id);
+    if (ref && !options?.unlink) {
+      return Promise.resolve(fail(`That asset is still used by ${ref}.`));
+    }
+    referencedBy.delete(id);
     assets.delete(id);
     bytesById.delete(id);
     missing.delete(id);
-    harness.libraryStoreWrites?.push({ op: "delete", id });
-    return Promise.resolve(ok({ id }));
+    harness.libraryStoreWrites?.push({
+      op: "delete",
+      id,
+      unlink: Boolean(options?.unlink),
+    });
+    return Promise.resolve(ok(options?.unlink ? { id, unlinked: ref ? 1 : 0 } : { id }));
   },
+
+  libraryList: () =>
+    Promise.resolve(
+      ok({
+        records: [
+          {
+            id: "note-1",
+            title: "Training Plan Notes",
+            bodyMarkdown: "Focus on progressive overload.",
+            domainSlugs: ["health"],
+            locked: false,
+            createdAt: "2026-10-01T10:00:00.000Z",
+            updatedAt: "2026-10-02T10:00:00.000Z",
+            deletedAt: null,
+          },
+        ],
+        skipped: 0,
+      }),
+    ),
+
+  idealStateList: () =>
+    Promise.resolve(
+      ok([
+        {
+          id: "ideal-1",
+          title: "Ideal Day",
+          bodyMarkdown: "Quiet morning walk.",
+          updatedAt: "2026-10-03T10:00:00.000Z",
+        },
+      ]),
+    ),
+
+  projectsList: () =>
+    Promise.resolve(
+      ok([
+        {
+          id: "proj-1",
+          title: "Half Marathon Prep",
+          domainSlug: "health",
+          updatedAt: "2026-10-04T10:00:00.000Z",
+        },
+      ]),
+    ),
+
+  dailyNoteList: () =>
+    Promise.resolve(
+      ok([
+        {
+          date: "2026-10-05",
+          excerpt: "Ran 8 km at sunrise and felt strong.",
+        },
+      ]),
+    ),
+
+  libraryConsolidateDryRun: () =>
+    Promise.resolve(
+      ok({
+        dryRun: true,
+        blocked: false,
+        startedAt: "2026-10-06T00:00:00.000Z",
+        finishedAt: "2026-10-06T00:00:00.000Z",
+        journalPath: ".lifequest/migrations/assets-v1.json",
+        stores: [],
+        totals: {
+          files: 0,
+          bytes: 0,
+          moved: 0,
+          deduped: 0,
+          resumed: 0,
+          referencesRewritten: 0,
+          warnings: 0,
+          missing: 0,
+          unparseable: 0,
+        },
+        duplicates: [],
+        brokenReferences: [],
+        refusals: [],
+        verified: { checked: 0, verified: 0, failed: [] },
+        warnings: [],
+        missing: [],
+        unparseable: [],
+      }),
+    ),
+
+  libraryConsolidate: () =>
+    Promise.resolve(fail("Nothing left to consolidate in harness")),
 };
 
 const stubbed = new Proxy(bridge, {

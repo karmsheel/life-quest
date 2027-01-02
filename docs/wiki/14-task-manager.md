@@ -19,10 +19,7 @@ schedule, and it is the schedule the Dashboard reads when it says what is due.
 - Route: `/act`. A task link from elsewhere arrives as `/act?task=<task-id>`, and the
   Dashboard's **Manage recurring →** arrives as `/act?manage=recurring`, which opens the page
   on its **Recurring tasks** section.
-- Surface: a full sheet in the centre pane under the shared studio chrome — grey eyebrow,
-  1.5rem title and a one-line lead about the six horizons — then the board, **Recurring
-  tasks**, **Run an agent** and **Recent activity** as 2px panels. The columns and cards
-  are square-cornered.
+- Surface: a full sheet offering two switchable views — **Triage Split** (default: three active columns **In-progress**, **Today**, and **This week** beside a tabbed **Supply Rail** holding **Backlog**, **30d**, **Done**, and **Recurring**, plus a read-only **Due recurring today** footer) and **Horizon Ledger** (collapsible vertical horizon lists beside a persistent **Selected Task** inspector) — plus Area, Project, and Origin filters, **Recurring tasks**, **Run an agent**, and **Recent activity** below.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -185,8 +182,9 @@ so a drop above a card is a real write and a no-op drop is not a write at all.
 
 A task is `{ id, title, notes, column, links }`, plus a stored `origin`. The links are
 optional and single-valued: `goalId`, `projectId`, `date`, a `weekItem` of year + Monday +
-item id, and `signalId` (the Notebox capture a task was made from). Tasks have no area
-field, so the board itself is vault-global; the lens names the page title and filters the
+item id, and `signalId` (the Notebox capture a task was made from). A task's optional
+`domainSlug` is the **area** chip on the card: a card with no area belongs to the board
+itself, so the board is vault-global, and the lens names the page title and filters the
 recent-activity strip, not the columns.
 
 `origin` is written once, when the task is created, from the actor that created it. A card
@@ -216,7 +214,8 @@ app's own confirmation. The question names the three facts: a new session starts
 card's context is handed to the agent, and the task stays on the board until the agent moves
 it to **Done**. Only **Send to agent** in the question does anything.
 
-A confirmed send creates a chat titled `Task · <title>`, opens the dock on that chat, and
+A confirmed send creates a chat titled `Task · <title>`, links that chat to the task
+(`links.chatIds`), moves the card to **In-progress**, opens the dock on that chat, and
 sends a kickoff as its first message carrying the task's id, title, notes, column, area, and
 its goal, project and week-item names. When the card is filed under a project, the brief also
 carries that project's own paragraph: its status and priority, its summary, where it stands,
@@ -225,16 +224,25 @@ what the step is for. The agent is told to call `move_task` with `done` only on
 genuine completion, and otherwise to leave the card and say what blocked it. A failed send
 prints on the board and writes no map command; the card does not move by itself.
 
-The Dashboard's **Today & this week** card hands a task over through the same brief and the
-same chat title; the only difference is delivery — see
-[Dashboard](./06-dashboard.md#hand-a-task-to-the-agent).
+Once a task has one or more active linked chats (from **Send to agent**, from accepting an
+inline task proposal in chat, or from telling the companion to start/record a task), the card
+shows a **Resume chat** pill (with a `+N` count when more than one active chat is linked)
+that jumps straight back to the latest linked conversation in the dock. Expanding the card
+lists all linked chats in its detail editor. Archiving the last active chat linked to a task
+moves the task to **Done**; deleting an abandoned chat removes its link without marking the
+task **Done**.
+
+The Dashboard's **Today & this week** card hands a task over through the same brief, links
+the chat, moves the task to **In-progress**, and surfaces active **In-progress** tasks in a
+quiet band above **Today** and **This week** so linked work stays one click away from Home —
+see [Dashboard](./06-dashboard.md#hand-a-task-to-the-agent).
 
 ### Run an agent
 
 The **Run an agent** section is the older, prompt-driven dispatch: it sends a task prompt to
 the chosen agent together with the active area's doctrine. **Run** is disabled until the
 current scope has a non-empty Strategy (How) document; the hint under the button reads: "Add
-a Strategy (How) in Track to enable dispatch." With no active agents, the section offers
+a Strategy (How) in Blueprints to enable dispatch." With no active agents, the section offers
 **Manage agents** and a link to **Go to Agents →**.
 
 ### Where tasks appear outside this page

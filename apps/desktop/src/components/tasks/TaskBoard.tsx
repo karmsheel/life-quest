@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
+  ArrowLeft,
   Bot,
   CalendarDays,
   CalendarRange,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
   FolderKanban,
   GripVertical,
+  Columns3,
   Layers,
+  List,
+  MessageSquare,
   MoreVertical,
   PencilLine,
   Plus,
@@ -23,72 +33,74 @@ import type {
   TaskColumn,
   TaskLinks,
 } from "@lifequest/vault-core/map";
-import { resolveWeek } from "@lifequest/vault-core/map";
-import type { Goal, Project } from "@lifequest/vault-core/pure";
+import {
+  recurringState,
+  resolveWeek,
+  todayLocalIso,
+} from "@lifequest/vault-core/map";
+import type {
+  Goal,
+  Project,
+  ProjectWorkshopRun,
+  WeekStartDay,
+} from "@lifequest/vault-core/pure";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
+import { dueStateLabel, recurrenceLabel } from "@/lib/recurring-copy";
+import { resolveTaskChats } from "@/lib/task-chats";
+import type { HermesSession } from "@/vite-env";
 import { groupTasks } from "./groupTasks";
 import { useTaskDrag } from "./useTaskDrag";
 
-/**
- * What handing one card to an agent answered.
- *
- * The board owns the press's busy and error state, because those are the card's
- * own state while the request is in flight; the page owns the request itself,
- * because creating a chat and opening the dock is the page's business.
- */
 export type SendToAgentResult = { ok: true } | { ok: false; error: string };
-
-/** The area options a task's picker shows: a slug and the name to print. */
 export type TaskAreaOption = { slug: string; name: string };
+export type TaskBoardView = "triage" | "ledger";
+type SupplyTab = "backlog" | "next-30-days" | "done" | "recurring";
 
 type Props = {
   state: StoreState;
   goals: Goal[];
   projects: Project[];
-  /** Live areas for the task's Area field; an empty list hides the picker. */
   areas?: TaskAreaOption[];
+  weekStartDay?: WeekStartDay;
   onCommand: (command: MapCommand) => void;
-  /**
-   * Put one task in front of an agent in a new chat and open that chat. The page
-   * supplies this; a board rendered without it has no send-to-agent control.
-   */
   onSendToAgent?: (task: Task) => Promise<SendToAgentResult>;
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   initialOpenId?: string | null;
+  /** Lock the board to a single project: filters tasks and auto-links newly created tasks. */
+  lockedProjectId?: string;
+  /** Default domain slug stamped onto tasks created on a locked project board. */
+  defaultDomainSlug?: string | null;
+  /** Hide the Recurring supply tab (recurring schedules are not project-linked). */
+  hideRecurring?: boolean;
+  /** Optional ADE Workshop delegation handler (used on Project HQ). */
+  onDelegateTask?: (task: Task) => void;
+  /** Latest workshop run per task id, rendered as a live status badge on cards. */
+  workshopRunsByTaskId?: ReadonlyMap<string, ProjectWorkshopRun>;
+  /** Click handler when the operator clicks a card's live workshop run badge. */
+  onOpenWorkshopRun?: (run: ProjectWorkshopRun) => void;
 };
 
-/**
- * The board's columns, in reading order: finished and active work on the left,
- * then the working horizons widening away from today, then the unscheduled
- * backlog at the far end.
- *
- * The labels are also the drag announcements and the quick-add placeholders, so
- * they live beside the ids rather than in three places that could drift.
- */
 const COLUMNS: { id: TaskColumn; label: string; hint: string }[] = [
-  { id: "done", label: "Done", hint: "Finished work" },
-  {
-    id: "in-progress",
-    label: "In-progress",
-    hint: "Work actively underway",
-  },
+  { id: "in-progress", label: "In-progress", hint: "Work actively underway" },
   { id: "today", label: "Today", hint: "Work for today" },
   { id: "this-week", label: "This week", hint: "Work to finish this week" },
-  {
-    id: "next-30-days",
-    label: "Next 30 days",
-    hint: "Rolling 30-day horizon",
-  },
+  { id: "next-30-days", label: "Next 30 days", hint: "Rolling 30-day horizon" },
   { id: "backlog", label: "Backlog", hint: "Unscheduled work" },
+  { id: "done", label: "Done", hint: "Finished work" },
 ];
 
-/**
- * The columns' labels, by id.
- *
- * Exported so the send-to-agent prompt can name a card's column in the same words
- * the board prints above it; the id list itself stays module-private because
- * every reader here wants the label.
- */
+const ACTIVE_COLUMNS: readonly TaskColumn[] = [
+  "in-progress",
+  "today",
+  "this-week",
+];
+
+const COLUMN_BY_ID = Object.fromEntries(
+  COLUMNS.map((col) => [col.id, col]),
+) as Record<TaskColumn, { id: TaskColumn; label: string; hint: string }>;
+
 export const COLUMN_LABELS = Object.fromEntries(
   COLUMNS.map((column) => [column.id, column.label]),
 ) as Record<TaskColumn, string>;
@@ -120,7 +132,6 @@ function projectPickerOptions(
   const options = projects.map((p) => ({ id: p.id, label: p.title }));
   if (!currentId) return options;
   if (options.some((p) => p.id === currentId)) return options;
-  // Tasks may already hold a dangling projectId, same as a dangling goalId.
   options.push({ id: currentId, label: `${currentId} (missing)` });
   return options;
 }
@@ -155,7 +166,6 @@ function resolvedWeekItems(
   ];
 }
 
-/** "Oct 22" — a card's date is a glance, not a timestamp. */
 function formatTaskDate(iso: string): string {
   const date = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(date.getTime())) return iso;
@@ -165,14 +175,12 @@ function formatTaskDate(iso: string): string {
   }).format(date);
 }
 
-/**
- * The week item a task points at, by its own text.
- *
- * A card says what it is linked TO, not the id it links to: "Draft the brief" is
- * legible on the board in a way that `item-3f2a` is not. A dangling link falls
- * back to the chip's generic label, and the missing-link mark beside it says the
- * rest.
- */
+function formatClockStart(mins: number): string {
+  const h = Math.floor(mins / 60) % 24;
+  const m = mins % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
 function weekItemText(
   state: StoreState,
   link: { year: number; monday: string; itemId: string },
@@ -181,16 +189,12 @@ function weekItemText(
     resolvedWeekItems(state, link.year, link.monday).find(
       (item) => item.id === link.itemId,
     )?.label ?? null;
-  // The picker marks weekly items so they are distinguishable from a day's own
-  // item; on a card the chip already sits under "Weekly review", and the suffix
-  // was only truncating the words that matter.
   return label?.replace(/\s*\(weekly\)$/, "") ?? null;
 }
 
 export function patchTaskLinks(task: Task, patch: TaskLinks): TaskLinks {
   const next: TaskLinks = { ...task.links, ...patch };
   if ("goalId" in patch && !patch.goalId) delete next.goalId;
-  // A project link survives a goal change; clearing the select removes it.
   if ("projectId" in patch && !patch.projectId) delete next.projectId;
   if ("domainSlug" in patch && !patch.domainSlug) delete next.domainSlug;
   if ("date" in patch && !patch.date) delete next.date;
@@ -203,25 +207,82 @@ export function TaskBoard({
   goals,
   projects,
   areas = [],
+  weekStartDay = "monday",
   onCommand,
   onSendToAgent,
+  chatSessions = [],
+  onOpenChat,
   initialOpenId = null,
+  lockedProjectId,
+  defaultDomainSlug = null,
+  hideRecurring = false,
+  onDelegateTask,
+  workshopRunsByTaskId,
+  onOpenWorkshopRun,
 }: Props) {
-  const grouped = useMemo(() => groupTasks(state.tasks), [state.tasks]);
+  const today = todayLocalIso();
+  const [view, setView] = useState<TaskBoardView>("triage");
+  const [supplyTab, setSupplyTab] = useState<SupplyTab>("backlog");
+  const [areaFilter, setAreaFilter] = useState<string>("");
+  const [projectFilter, setProjectFilter] = useState<string>("");
+  const [originFilter, setOriginFilter] = useState<"" | "operator" | "agent">("");
+  const activeProjectFilter = lockedProjectId ?? projectFilter;
+  const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({
+    done: true,
+    backlog: false,
+  });
+
   const [title, setTitle] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [composer, setComposer] = useState<{
     column: TaskColumn;
     title: string;
   } | null>(null);
-  /** The card whose send-to-agent request is in flight, if any. */
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const revealBacklogRef = useRef(false);
   const composerRef = useRef<HTMLFormElement | null>(null);
   const composerOpen = composer !== null;
   const confirm = useConfirm();
+
+  const filteredTasks = useMemo(() => {
+    return state.tasks.filter((t) => {
+      if (areaFilter && t.links.domainSlug !== areaFilter) return false;
+      if (activeProjectFilter && t.links.projectId !== activeProjectFilter) return false;
+      if (originFilter && (t.origin ?? "operator") !== originFilter) return false;
+      return true;
+    });
+  }, [state.tasks, areaFilter, activeProjectFilter, originFilter]);
+
+  const grouped = useMemo(() => groupTasks(filteredTasks), [filteredTasks]);
+
+  // Scheduled clock times for today's tasks (from liveDays[today].blocks).
+  const clockStartByTaskId = useMemo(() => {
+    const map = new Map<string, number>();
+    const liveDay = state.liveDays[today];
+    if (!liveDay) return map;
+    for (const block of liveDay.blocks) {
+      if (block.source.type === "task") {
+        map.set(block.source.taskId, block.startMinutes);
+      }
+    }
+    return map;
+  }, [state.liveDays, today]);
+
+  // Read-only due recurring summary for the Supply Rail footer (LAWS/RECURRING.md).
+  const dueRecurring = useMemo(() => {
+    return (state.recurring ?? [])
+      .filter((item) => !item.paused)
+      .map((item) => ({
+        item,
+        dueState: recurringState(item, today, weekStartDay),
+      }))
+      .filter(
+        (row): row is { item: typeof row.item; dueState: "overdue" | "today" } =>
+          row.dueState === "overdue" || row.dueState === "today",
+      );
+  }, [state.recurring, today, weekStartDay]);
 
   const drag = useTaskDrag({
     tasks: state.tasks,
@@ -238,11 +299,16 @@ export function TaskBoard({
 
   useEffect(() => {
     if (!initialOpenId) return;
-    if (!state.tasks.some((t) => t.id === initialOpenId)) return;
+    const target = state.tasks.find((t) => t.id === initialOpenId);
+    if (!target) return;
     setOpenId(initialOpenId);
-    // A card named by address (the palette's `?task=`) may be in a column
-    // scrolled out of view; opening it in place is not enough if it stays off
-    // screen. `nearest` keeps a visible card where it is.
+    if (
+      target.column === "backlog" ||
+      target.column === "next-30-days" ||
+      target.column === "done"
+    ) {
+      setSupplyTab(target.column);
+    }
     requestAnimationFrame(() => {
       document
         .querySelector(`[data-task-id="${initialOpenId}"]`)
@@ -250,44 +316,59 @@ export function TaskBoard({
     });
   }, [initialOpenId, state.tasks]);
 
+  // Keep a valid selected task in Ledger view when tasks exist.
+  const selectedLedgerTask = useMemo(() => {
+    if (openId) {
+      const found = filteredTasks.find((t) => t.id === openId);
+      if (found) return found;
+    }
+    return (
+      grouped["today"][0] ??
+      grouped["in-progress"][0] ??
+      grouped["this-week"][0] ??
+      filteredTasks[0] ??
+      null
+    );
+  }, [openId, filteredTasks, grouped]);
+
+  function buildCreateLinks(): TaskLinks | undefined {
+    const domain = areaFilter || (lockedProjectId ? defaultDomainSlug ?? "" : "");
+    const project = activeProjectFilter;
+    if (!domain && !project) return undefined;
+    return {
+      ...(domain ? { domainSlug: domain } : {}),
+      ...(project ? { projectId: project } : {}),
+    };
+  }
+
   function create() {
     const trimmed = title.trim();
     if (!trimmed) return;
-    // Backlog is the far end of the board now, so a card created from the top
-    // form would otherwise land off-screen. Reveal it when the vault answers.
-    revealBacklogRef.current = true;
-    onCommand({ type: "createTask", title: trimmed });
+    const links = buildCreateLinks();
+    onCommand({
+      type: "createTask",
+      title: trimmed,
+      column: "backlog",
+      ...(links ? { links } : {}),
+    });
+    setSupplyTab("backlog");
     setTitle("");
   }
-
-  useEffect(() => {
-    if (!revealBacklogRef.current) return;
-    revealBacklogRef.current = false;
-    viewportRef.current
-      ?.querySelector<HTMLElement>('[data-column="backlog"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [state.tasks.length]);
 
   function createInColumn(column: TaskColumn) {
     if (!composer) return;
     const trimmed = composer.title.trim();
     if (!trimmed) return;
-    onCommand({ type: "createTask", title: trimmed, column });
-    // Keep the composer open for the next card: adding three things to one
-    // column should not mean finding its + three times.
+    const links = buildCreateLinks();
+    onCommand({
+      type: "createTask",
+      title: trimmed,
+      column,
+      ...(links ? { links } : {}),
+    });
     setComposer({ column, title: "" });
   }
 
-  /**
-   * Dismiss the inline composer on a press anywhere outside it.
-   *
-   * The composer is a small form pinned under its column, and it used to stay
-   * open when the hand went somewhere else on the page — the one thing a
-   * popup-shaped editor must not do. The press is read in the capture phase so
-   * a click that starts something else (a card menu, a drag) both closes the
-   * composer and does its own work. A press inside the composer is left alone,
-   * so typing, Add, and Cancel behave exactly as before.
-   */
   useEffect(() => {
     if (!composerOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -307,15 +388,6 @@ export function TaskBoard({
     };
   }, [composerOpen]);
 
-  /**
-   * Send one card to an agent, after the operator has said yes.
-   *
-   * The press says what it is doing while the page creates the chat, and a
-   * failure is printed on the board rather than swallowed: a send-to-agent that
-   * silently did nothing would leave the operator believing an agent had the
-   * task. The card's menu is not involved — this is a first-class action, not a
-   * destructive one behind a deliberate step.
-   */
   async function sendToAgent(task: Task) {
     if (!onSendToAgent || sendingId) return;
     setSendError(null);
@@ -332,16 +404,6 @@ export function TaskBoard({
     }
   }
 
-  /**
-   * Ask before starting a session.
-   *
-   * Sending a card starts work outside the board — a new chat that reads the
-   * card's context and begins acting on it — so the press asks the app's own
-   * confirmation first. The question says exactly that in the operator's words:
-   * a new session, the card's context handed over, the agent starting work. The
-   * task itself stays on the board until the agent moves it, which the message
-   * also says; nothing is created until the operator confirms.
-   */
   function requestSendToAgent(task: Task) {
     if (!onSendToAgent || sendingId) return;
     confirm.ask({
@@ -353,14 +415,152 @@ export function TaskBoard({
     });
   }
 
-  const total = state.tasks.length;
+  const total = filteredTasks.length;
   const draggingId = drag.drag?.id ?? null;
   const drop = drag.drop;
 
+  function renderColumn(colId: TaskColumn, options?: { isSupply?: boolean }) {
+    const col = COLUMN_BY_ID[colId];
+    const tasks = grouped[colId];
+    const isDropTarget = drop?.column === colId;
+    const isOrigin = drag.drag?.from === colId;
+    const dropsAtEnd = isDropTarget && drop?.beforeId === null;
+    const isSupply = options?.isSupply === true;
+
+    return (
+      <section
+        key={col.id}
+        className={`task-column${isSupply ? " task-column--supply" : ""}${
+          isDropTarget ? " is-drop-target" : ""
+        }${isOrigin ? " is-drag-origin" : ""}`}
+        data-column={col.id}
+        title={col.hint}
+        aria-label={`${col.label}, ${tasks.length} task${tasks.length === 1 ? "" : "s"}`}
+      >
+        {!isSupply ? (
+          <header className="task-column__head">
+            <span className="task-column__dot" aria-hidden />
+            <h3 className="task-column__title">{col.label}</h3>
+            <span className="task-column__count">{tasks.length}</span>
+          </header>
+        ) : null}
+
+        {tasks.length === 0 ? (
+          <p className={`task-empty${isDropTarget ? " task-empty--drop" : ""}`}>
+            {isDropTarget ? "Drop here" : "No tasks"}
+          </p>
+        ) : (
+          <ul className={`task-list${dropsAtEnd ? " is-drop-end" : ""}`}>
+            {tasks.map((task) => (
+              <li
+                key={task.id}
+                className={
+                  isDropTarget && drop?.beforeId === task.id
+                    ? "is-drop-before"
+                    : undefined
+                }
+              >
+                <TaskCard
+                  task={task}
+                  open={openId === task.id}
+                  dragging={draggingId === task.id}
+                  goals={goals}
+                  projects={projects}
+                  areas={areas}
+                  clockStart={clockStartByTaskId.get(task.id) ?? null}
+                  isSupply={isSupply}
+                  missingGoal={
+                    Boolean(task.links.goalId) &&
+                    !goals.some((g) => g.id === task.links.goalId)
+                  }
+                  missingWeekItem={
+                    Boolean(task.links.weekItem) &&
+                    !weekHasLinkedItem(state, task.links.weekItem!)
+                  }
+                  state={state}
+                  onToggle={() =>
+                    setOpenId((id) => (id === task.id ? null : task.id))
+                  }
+                  onCommand={onCommand}
+                  onSendToAgent={
+                    onSendToAgent ? () => requestSendToAgent(task) : undefined
+                  }
+                  onDelegateTask={
+                    onDelegateTask ? () => onDelegateTask(task) : undefined
+                  }
+                  workshopRun={workshopRunsByTaskId?.get(task.id) ?? null}
+                  onOpenWorkshopRun={onOpenWorkshopRun}
+                  chatSessions={chatSessions}
+                  onOpenChat={onOpenChat}
+                  sendBusy={sendingId === task.id}
+                  sendBlocked={sendingId !== null}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {composer?.column === col.id ? (
+          <form
+            ref={composerRef}
+            className="task-composer"
+            data-testid="task-composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              createInColumn(col.id);
+            }}
+          >
+            <input
+              autoFocus
+              value={composer.title}
+              onChange={(event) =>
+                setComposer({ column: col.id, title: event.target.value })
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setComposer(null);
+              }}
+              aria-label={`New task in ${col.label}`}
+              placeholder={`Add to ${col.label}…`}
+              autoComplete="off"
+            />
+            <div className="task-composer__actions">
+              <Button
+                type="submit"
+                variant="primary"
+                className="task-composer__add"
+                disabled={!composer.title.trim()}
+              >
+                Add
+              </Button>
+              <button
+                type="button"
+                className="task-composer__cancel"
+                onClick={() => setComposer(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button
+            type="button"
+            className="task-column__add"
+            onClick={() => setComposer({ column: col.id, title: "" })}
+            aria-label={`Add a task to ${col.label}`}
+            title={`Add a task to ${col.label}`}
+          >
+            <Plus size={13} aria-hidden /> Add a task
+          </button>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section
-      className={`task-board${drag.drag ? " is-dragging" : ""}`}
+      className={`task-board task-board--${view}${drag.drag ? " is-dragging" : ""}`}
       aria-labelledby="task-board-title"
+      data-view={view}
     >
       <div className="task-board__head">
         <div className="task-board__heading">
@@ -371,7 +571,34 @@ export function TaskBoard({
           >
             {total}
           </span>
+          <div
+            className="ui-segmented task-board__view-toggle"
+            role="radiogroup"
+            aria-label="Task Manager view"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={view === "triage"}
+              className={`ui-segmented__option${view === "triage" ? " is-active" : ""}`}
+              onClick={() => setView("triage")}
+              data-testid="task-view-triage"
+            >
+              <Columns3 size={13} aria-hidden /> Triage Split
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={view === "ledger"}
+              className={`ui-segmented__option${view === "ledger" ? " is-active" : ""}`}
+              onClick={() => setView("ledger")}
+              data-testid="task-view-ledger"
+            >
+              <List size={13} aria-hidden /> Horizon Ledger
+            </button>
+          </div>
         </div>
+
         <form
           className="task-create"
           onSubmit={(e) => {
@@ -383,7 +610,7 @@ export function TaskBoard({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="New task title"
-            placeholder="Add a task…"
+            placeholder="Add a task to Backlog…"
             autoComplete="off"
           />
           <Button
@@ -395,6 +622,74 @@ export function TaskBoard({
             <Plus size={15} aria-hidden /> Add task
           </Button>
         </form>
+      </div>
+
+      {/* Filters bar */}
+      <div className="task-board__filters" data-testid="task-board-filters">
+        {!lockedProjectId && areas.length > 0 ? (
+          <label className="task-filter">
+            <span>Area</span>
+            <select
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
+              aria-label="Filter tasks by area"
+              data-testid="task-filter-area"
+            >
+              <option value="">All areas</option>
+              {areas.map((a) => (
+                <option key={a.slug} value={a.slug}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {!lockedProjectId && projects.length > 0 ? (
+          <label className="task-filter">
+            <span>Project</span>
+            <select
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              aria-label="Filter tasks by project"
+              data-testid="task-filter-project"
+            >
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="task-filter">
+          <span>Origin</span>
+          <select
+            value={originFilter}
+            onChange={(e) =>
+              setOriginFilter(e.target.value as "" | "operator" | "agent")
+            }
+            aria-label="Filter tasks by origin"
+            data-testid="task-filter-origin"
+          >
+            <option value="">All</option>
+            <option value="operator">Operator</option>
+            <option value="agent">Agent</option>
+          </select>
+        </label>
+        {areaFilter || projectFilter || originFilter ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setAreaFilter("");
+              setProjectFilter("");
+              setOriginFilter("");
+            }}
+          >
+            Clear filters
+          </Button>
+        ) : null}
       </div>
 
       {sendError ? (
@@ -410,162 +705,385 @@ export function TaskBoard({
         Edit details to change its column with the keyboard.
       </p>
 
-      <div className="task-board__viewport" ref={viewportRef}>
+      {view === "triage" ? (
+        /* Option C: Command Triage Split */
         <div
-          className="task-columns"
+          className="task-board__viewport task-triage"
+          ref={viewportRef}
           onPointerDown={drag.onPointerDown}
           aria-describedby="task-board-drag-hint"
+          data-testid="task-triage-view"
         >
-        {COLUMNS.map((col) => {
-          const tasks = grouped[col.id];
-          const isDropTarget = drop?.column === col.id;
-          const isOrigin = drag.drag?.from === col.id;
-          const dropsAtEnd = isDropTarget && drop?.beforeId === null;
-          return (
-            <section
-              key={col.id}
-              className={`task-column${isDropTarget ? " is-drop-target" : ""}${
-                isOrigin ? " is-drag-origin" : ""
-              }`}
-              data-column={col.id}
-              title={col.hint}
-              aria-label={`${col.label}, ${tasks.length} task${
-                tasks.length === 1 ? "" : "s"
-              }`}
+          <div className="task-columns task-triage__active">
+            {ACTIVE_COLUMNS.map((colId) => renderColumn(colId))}
+          </div>
+
+          <aside className="task-supply studio-panel" data-testid="task-supply-rail">
+            <div
+              className="ui-segmented task-supply__tabs"
+              role="tablist"
+              aria-label="Supply horizons"
             >
-              <header className="task-column__head">
-                <span className="task-column__dot" aria-hidden />
-                <h3 className="task-column__title">{col.label}</h3>
-                <span className="task-column__count">{tasks.length}</span>
-              </header>
-              {tasks.length === 0 ? (
-                <p
-                  className={`task-empty${
-                    isDropTarget ? " task-empty--drop" : ""
-                  }`}
+              {(
+                [
+                  ["backlog", `Backlog (${grouped["backlog"].length})`],
+                  ["next-30-days", `30d (${grouped["next-30-days"].length})`],
+                  ["done", `Done (${grouped["done"].length})`],
+                  ...(!hideRecurring
+                    ? ([["recurring", `Recurring (${(state.recurring ?? []).length})`]] as const)
+                    : []),
+                ] as const
+              ).map(([tabId, label]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={supplyTab === tabId}
+                  className={`ui-segmented__option${supplyTab === tabId ? " is-active" : ""}`}
+                  onClick={() => setSupplyTab(tabId)}
+                  data-testid={`task-supply-tab-${tabId}`}
                 >
-                  {isDropTarget ? "Drop here" : "No tasks"}
-                </p>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="task-supply__body">
+              {supplyTab === "recurring" ? (
+                <div className="task-supply__recurring" data-testid="task-supply-recurring">
+                  {(state.recurring ?? []).length === 0 ? (
+                    <p className="muted task-empty">
+                      No recurring tasks yet. Add standing schedules below.
+                    </p>
+                  ) : (
+                    <ul className="task-supply__rec-list">
+                      {(state.recurring ?? []).map((rec) => {
+                        const st = recurringState(rec, today, weekStartDay);
+                        return (
+                          <li key={rec.id} className="task-supply__rec-row">
+                            <div className="task-supply__rec-main">
+                              <span className="task-supply__rec-title">{rec.title}</span>
+                              <span className="muted task-supply__rec-meta">
+                                {recurrenceLabel(rec.recurrence)} · Next {rec.dueDate}
+                              </span>
+                            </div>
+                            {rec.paused ? (
+                              <span className="recurring-badge recurring-badge--paused">
+                                Paused
+                              </span>
+                            ) : st === "overdue" || st === "today" ? (
+                              <span className={`recurring-badge recurring-badge--${st}`}>
+                                {dueStateLabel(st)}
+                              </span>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  <p className="muted task-supply__rec-note">
+                    Standing schedules live in Recurring tasks below — never as board cards.
+                  </p>
+                </div>
               ) : (
-                <ul
-                  className={`task-list${dropsAtEnd ? " is-drop-end" : ""}`}
-                >
-                  {tasks.map((task) => (
-                    <li
-                      key={task.id}
-                      className={
-                        isDropTarget && drop?.beforeId === task.id
-                          ? "is-drop-before"
-                          : undefined
-                      }
-                    >
-                      <TaskCard
-                        task={task}
-                        open={openId === task.id}
-                        dragging={draggingId === task.id}
-                        goals={goals}
-                        projects={projects}
-                        areas={areas}
-                        missingGoal={
-                          Boolean(task.links.goalId) &&
-                          !goals.some((g) => g.id === task.links.goalId)
-                        }
-                        missingWeekItem={
-                          Boolean(task.links.weekItem) &&
-                          !weekHasLinkedItem(state, task.links.weekItem!)
-                        }
-                        state={state}
-                        onToggle={() =>
-                          setOpenId((id) => (id === task.id ? null : task.id))
-                        }
-                        onCommand={onCommand}
-                        onSendToAgent={onSendToAgent ? () => requestSendToAgent(task) : undefined}
-                        sendBusy={sendingId === task.id}
-                        sendBlocked={sendingId !== null}
-                      />
+                renderColumn(supplyTab, { isSupply: true })
+              )}
+            </div>
+
+            {!hideRecurring && dueRecurring.length > 0 ? (
+              <div className="task-supply__due" data-testid="task-supply-due-recurring">
+                <span className="task-supply__due-label">Due recurring today</span>
+                <ul className="task-supply__due-list">
+                  {dueRecurring.slice(0, 3).map(({ item, dueState }) => (
+                    <li key={item.id} className="task-supply__due-row">
+                      <span>{item.title}</span>
+                      <span className={`recurring-badge recurring-badge--${dueState}`}>
+                        {dueStateLabel(dueState)}
+                      </span>
                     </li>
                   ))}
                 </ul>
-              )}
-
-              {composer?.column === col.id ? (
-                <form
-                  ref={composerRef}
-                  className="task-composer"
-                  data-testid="task-composer"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    createInColumn(col.id);
-                  }}
+              </div>
+            ) : null}
+          </aside>
+        </div>
+      ) : (
+        /* Option B: Horizon Lanes Ledger + Persistent Inspector */
+        <div className="task-ledger" data-testid="task-ledger-view">
+          <div className="task-ledger__lanes studio-panel">
+            {COLUMNS.map((col) => {
+              const laneTasks = grouped[col.id];
+              const isCollapsed = collapsedLanes[col.id] === true;
+              return (
+                <section
+                  key={col.id}
+                  className="task-lane"
+                  data-lane={col.id}
                 >
-                  <input
-                    autoFocus
-                    value={composer.title}
-                    onChange={(event) =>
-                      setComposer({ column: col.id, title: event.target.value })
+                  <button
+                    type="button"
+                    className="task-lane__head"
+                    onClick={() =>
+                      setCollapsedLanes((prev) => ({
+                        ...prev,
+                        [col.id]: !prev[col.id],
+                      }))
                     }
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") setComposer(null);
-                    }}
-                    aria-label={`New task in ${col.label}`}
-                    placeholder={`Add to ${col.label}…`}
-                    autoComplete="off"
-                  />
-                  <div className="task-composer__actions">
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      className="task-composer__add"
-                      disabled={!composer.title.trim()}
-                    >
-                      Add
-                    </Button>
-                    <button
-                      type="button"
-                      className="task-composer__cancel"
-                      onClick={() => setComposer(null)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  className="task-column__add"
-                  onClick={() => setComposer({ column: col.id, title: "" })}
-                  aria-label={`Add a task to ${col.label}`}
-                  title={`Add a task to ${col.label}`}
-                >
-                  <Plus size={13} aria-hidden /> Add a task
-                </button>
-              )}
-            </section>
-          );
-        })}
-        </div>
-      </div>
+                    aria-expanded={!isCollapsed}
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight size={13} aria-hidden />
+                    ) : (
+                      <ChevronDown size={13} aria-hidden />
+                    )}
+                    <span
+                      className={`task-lane__dot task-lane__dot--${col.id}`}
+                      aria-hidden
+                    />
+                    <span className="task-lane__title">{col.label}</span>
+                    <span className="task-lane__count">{laneTasks.length}</span>
+                    {col.id === "today" ? (
+                      <span className="task-lane__hint muted">
+                        Synced with Daily Schedule
+                      </span>
+                    ) : null}
+                  </button>
 
-      {drag.drag ? (
-        <div
-          ref={drag.ghostRef}
-          className="task-drag-ghost"
-          style={{ width: drag.drag.width }}
-          aria-hidden
-        >
-          <div className="task-drag-ghost__row">
-            <span className="task-drag-ghost__grip">
-              <GripVertical size={13} />
-            </span>
-            <span className="task-drag-ghost__title">{drag.drag.title}</span>
+                  {!isCollapsed ? (
+                    laneTasks.length === 0 ? (
+                      <p className="muted task-lane__empty">No tasks</p>
+                    ) : (
+                      <ul className="task-lane__list">
+                        {laneTasks.map((task) => {
+                          const isSelected = selectedLedgerTask?.id === task.id;
+                          const clockStart = clockStartByTaskId.get(task.id) ?? null;
+                          const project = task.links.projectId
+                            ? projects.find((p) => p.id === task.links.projectId)
+                            : undefined;
+                          const areaName = task.links.domainSlug
+                            ? areas.find((a) => a.slug === task.links.domainSlug)?.name
+                            : undefined;
+                          return (
+                            <li
+                              key={task.id}
+                              className={`task-lane__row${isSelected ? " is-selected" : ""}`}
+                              data-testid="task-ledger-row"
+                              data-task-id={task.id}
+                            >
+                              <button
+                                type="button"
+                                className={`task-lane__check${
+                                  task.column === "done" ? " is-done" : ""
+                                }`}
+                                aria-label={
+                                  task.column === "done"
+                                    ? `Reopen ${task.title}`
+                                    : `Mark ${task.title} done`
+                                }
+                                onClick={() =>
+                                  onCommand({
+                                    type: "moveTask",
+                                    id: task.id,
+                                    column: task.column === "done" ? "today" : "done",
+                                  })
+                                }
+                              >
+                                {task.column === "done" ? <Check size={11} aria-hidden /> : null}
+                              </button>
+
+                              <button
+                                type="button"
+                                className="task-lane__select"
+                                onClick={() => setOpenId(task.id)}
+                              >
+                                <span className="task-lane__name">{task.title}</span>
+                                {task.origin === "agent" ? (
+                                  <span className="task-chip" title="Added by agent">
+                                    <Bot size={10} aria-hidden /> Agent
+                                  </span>
+                                ) : null}
+                              </button>
+
+                              <div className="task-lane__meta">
+                                {(() => {
+                                  const taskChats = resolveTaskChats(task, chatSessions);
+                                  if (!taskChats.primary || !onOpenChat) return null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      className="task-card__chat-pill task-card__chat-pill--ledger"
+                                      data-testid="task-resume-chat"
+                                      data-chat-id={taskChats.primary.id}
+                                      title={`Resume chat: ${taskChats.primary.title}`}
+                                      onClick={() => onOpenChat(taskChats.primary!.id)}
+                                    >
+                                      <MessageSquare size={10} aria-hidden />
+                                      <span>{taskChats.primary.title}</span>
+                                      {taskChats.active.length > 1 ? (
+                                        <span className="task-card__chat-count">
+                                          +{taskChats.active.length - 1}
+                                        </span>
+                                      ) : null}
+                                    </button>
+                                  );
+                                })()}
+                                {clockStart !== null ? (
+                                  <Link
+                                    to="/daily"
+                                    className="task-chip task-chip--clock"
+                                    title="Scheduled on today's clock"
+                                  >
+                                    <Clock size={10} aria-hidden /> {formatClockStart(clockStart)}
+                                  </Link>
+                                ) : null}
+                                {project ? (
+                                  <span className="task-chip">{project.title}</span>
+                                ) : areaName ? (
+                                  <span className="task-chip">{areaName}</span>
+                                ) : null}
+                                {task.column !== "today" && task.column !== "done" ? (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="task-lane__move"
+                                    onClick={() =>
+                                      onCommand({
+                                        type: "moveTask",
+                                        id: task.id,
+                                        column: "today",
+                                      })
+                                    }
+                                  >
+                                    → Today
+                                  </Button>
+                                ) : task.column === "today" && clockStart === null ? (
+                                  <Link
+                                    to={`/daily?placeTask=${encodeURIComponent(task.id)}`}
+                                    className="task-lane__clock-link"
+                                  >
+                                    + Clock
+                                  </Link>
+                                ) : null}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )
+                  ) : null}
+                </section>
+              );
+            })}
           </div>
-          {drop ? (
-            <span className="task-drag-ghost__column">
-              {COLUMN_LABELS[drop.column]}
-            </span>
-          ) : null}
+
+          <aside
+            className="task-ledger__inspector studio-panel"
+            data-testid="task-ledger-inspector"
+          >
+            {selectedLedgerTask ? (
+              <>
+                <div className="studio-panel__head">
+                  <h2>Selected Task</h2>
+                  <span className="task-chip">
+                    {COLUMN_LABELS[selectedLedgerTask.column]}
+                  </span>
+                </div>
+                <h3 className="task-ledger__inspector-title">
+                  {selectedLedgerTask.title}
+                </h3>
+                <TaskEditor
+                  task={selectedLedgerTask}
+                  goals={goals}
+                  projects={projects}
+                  areas={areas}
+                  missingWeekItem={
+                    Boolean(selectedLedgerTask.links.weekItem) &&
+                    !weekHasLinkedItem(state, selectedLedgerTask.links.weekItem!)
+                  }
+                  state={state}
+                  chatSessions={chatSessions}
+                  onOpenChat={onOpenChat}
+                  onCommand={onCommand}
+                />
+                <div className="task-ledger__inspector-actions">
+                  {onSendToAgent ? (
+                    <Button
+                      variant="raised"
+                      className="task-ledger__send"
+                      data-testid="task-send-agent"
+                      aria-label={`Send to agent: ${selectedLedgerTask.title}`}
+                      aria-busy={sendingId === selectedLedgerTask.id || undefined}
+                      disabled={sendingId !== null}
+                      onClick={() => requestSendToAgent(selectedLedgerTask)}
+                    >
+                      <Send size={13} aria-hidden />
+                      Send to agent
+                    </Button>
+                  ) : null}
+                  <div className="task-ledger__inspector-row">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      to={`/daily?placeTask=${encodeURIComponent(selectedLedgerTask.id)}`}
+                    >
+                      <Clock size={13} aria-hidden /> Schedule on Clock
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() =>
+                        onCommand({
+                          type: "moveTask",
+                          id: selectedLedgerTask.id,
+                          column:
+                            selectedLedgerTask.column === "done" ? "today" : "done",
+                        })
+                      }
+                    >
+                      {selectedLedgerTask.column === "done" ? "Reopen" : "Mark Done"}
+                    </Button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() =>
+                      onCommand({ type: "deleteTask", id: selectedLedgerTask.id })
+                    }
+                  >
+                    <Trash2 size={13} aria-hidden /> Delete task
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="muted">Select a task to inspect details or hand it to an agent.</p>
+            )}
+          </aside>
         </div>
-      ) : null}
+      )}
+
+      {drag.drag
+        ? createPortal(
+            <div
+              ref={drag.ghostRef}
+              className="task-drag-ghost"
+              style={{ width: drag.drag.width }}
+              aria-hidden
+            >
+              <div className="task-drag-ghost__row">
+                <span className="task-drag-ghost__grip">
+                  <GripVertical size={13} />
+                </span>
+                <span className="task-drag-ghost__title">{drag.drag.title}</span>
+              </div>
+              {drop ? (
+                <span className="task-drag-ghost__column">
+                  {COLUMN_LABELS[drop.column]}
+                </span>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
 
       <p className="visually-hidden" role="status" aria-live="polite">
         {drag.announce}
@@ -581,12 +1099,19 @@ function TaskCard({
   goals,
   projects,
   areas,
+  clockStart,
+  isSupply,
   missingGoal,
   missingWeekItem,
   state,
   onToggle,
   onCommand,
   onSendToAgent,
+  onDelegateTask,
+  workshopRun = null,
+  onOpenWorkshopRun,
+  chatSessions = [],
+  onOpenChat,
   sendBusy,
   sendBlocked,
 }: {
@@ -596,22 +1121,24 @@ function TaskCard({
   goals: Goal[];
   projects: Project[];
   areas: TaskAreaOption[];
+  clockStart: number | null;
+  isSupply: boolean;
   missingGoal: boolean;
   missingWeekItem: boolean;
   state: StoreState;
   onToggle: () => void;
   onCommand: (command: MapCommand) => void;
   onSendToAgent?: () => void;
-  /** This card's own request is in flight: it says so and is disabled. */
+  onDelegateTask?: () => void;
+  workshopRun?: ProjectWorkshopRun | null;
+  onOpenWorkshopRun?: (run: ProjectWorkshopRun) => void;
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   sendBusy: boolean;
-  /**
-   * Any card's request is in flight. Sending is one chat at a time, so every
-   * other card's control is disabled too rather than looking pressable and
-   * silently doing nothing.
-   */
   sendBlocked: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const taskChats = resolveTaskChats(task, chatSessions);
   const goal = task.links.goalId
     ? goals.find((g) => g.id === task.links.goalId)
     : undefined;
@@ -647,12 +1174,6 @@ function TaskCard({
           {task.title}
         </button>
         {task.origin === "agent" ? (
-          /*
-           * A card an agent added says so where the card's own identity lives.
-           * The mark is a plain glyph with the sentence on its tooltip and its
-           * accessible name, so the fact is available to a pointer and to a
-           * screen reader, and the card face stays a reading surface.
-           */
           <span
             className="task-card__agent"
             data-testid="task-card-agent"
@@ -709,7 +1230,11 @@ function TaskCard({
               icon={<Layers size={11} aria-hidden />}
               label={areaName ?? `${task.links.domainSlug} (missing)`}
               danger={!areaName}
-              title={areaName ? "Task area" : "This task points at an area that is no longer live"}
+              title={
+                areaName
+                  ? "Task area"
+                  : "This task points at an area that is no longer live"
+              }
             />
           ) : null}
           {task.links.date ? (
@@ -736,44 +1261,123 @@ function TaskCard({
 
       {!open && notes ? <p className="task-card__notes">{notes}</p> : null}
 
-      {onSendToAgent ? (
-        /*
-         * Send-to-agent is a first-class card action, so it is visible on the card
-         * face rather than behind the 3-dot the destructive Delete lives in.
-         *
-         * It sits on its own line under the card's reading content, not in the
-         * title's row: the columns are narrow, and a second control up there
-         * squeezed four- and five-letter words into mid-word breaks. The label
-         * is the action's own words, with the Send glyph before them, and the
-         * card's title rides in the accessible name so screen readers and
-         * tooltips say which task.
-         *
-         * It uses the app's raised button primitive rather than a bare text
-         * control: sending is the one act on the card that leaves the board, and
-         * the bevelled key reads as pressable on a surface that is otherwise a
-         * reading card.
-         */
-        <div className="task-card__foot">
+      <div className="task-card__foot task-card__foot--compact">
+        <div className="task-card__quick">
+          {isSupply && task.column !== "done" ? (
+            <button
+              type="button"
+              className="task-card__action-link"
+              onClick={() =>
+                onCommand({ type: "moveTask", id: task.id, column: "today" })
+              }
+              data-testid="task-pull-today"
+              title="Pull into Today"
+            >
+              <ArrowLeft size={11} aria-hidden /> Pull
+            </button>
+          ) : task.column === "today" ? (
+            clockStart !== null ? (
+              <Link
+                to="/daily"
+                className="task-card__clock-badge"
+                title="Scheduled on today's clock"
+              >
+                <Clock size={11} aria-hidden /> {formatClockStart(clockStart)}
+              </Link>
+            ) : (
+              <Link
+                to={`/daily?placeTask=${encodeURIComponent(task.id)}`}
+                className="task-card__action-link"
+                title="Place on today's Daily Schedule clock"
+              >
+                <Clock size={11} aria-hidden /> + Clock
+              </Link>
+            )
+          ) : task.column === "this-week" ? (
+            <button
+              type="button"
+              className="task-card__action-link"
+              onClick={() =>
+                onCommand({ type: "moveTask", id: task.id, column: "today" })
+              }
+              title="Move to Today"
+            >
+              <ArrowLeft size={11} aria-hidden /> Today
+            </button>
+          ) : task.column === "in-progress" ? (
+            <button
+              type="button"
+              className="task-card__action-link task-card__action-link--done"
+              onClick={() =>
+                onCommand({ type: "moveTask", id: task.id, column: "done" })
+              }
+              title="Mark done"
+            >
+              <Check size={11} aria-hidden /> Done
+            </button>
+          ) : null}
+        </div>
+
+        {workshopRun ? (
+          <button
+            type="button"
+            className="task-card__chat-pill"
+            data-testid="task-workshop-badge"
+            title={`${workshopRun.connector} · ${workshopRun.externalId} (${workshopRun.status})`}
+            onClick={() => onOpenWorkshopRun?.(workshopRun)}
+          >
+            <Bot size={11} aria-hidden />
+            <span className="task-card__chat-label">
+              {workshopRun.model ?? workshopRun.connector} ·{" "}
+              {workshopRun.status === "idle" ? "Report ready" : workshopRun.status}
+            </span>
+          </button>
+        ) : onDelegateTask ? (
           <Button
-            variant="raised"
-            className="task-card__send-agent"
+            variant="ghost"
+            className="task-card__send-compact"
+            data-testid="task-delegate-btn"
+            title="Delegate task to Workshop / Agent"
+            aria-label={`Delegate ${task.title}`}
+            onClick={onDelegateTask}
+          >
+            <Bot size={11} aria-hidden />
+            <span className="task-card__send-agent-label">Delegate</span>
+          </Button>
+        ) : taskChats.primary && onOpenChat ? (
+          <button
+            type="button"
+            className="task-card__chat-pill"
+            data-testid="task-resume-chat"
+            data-chat-id={taskChats.primary.id}
+            title={`Resume chat: ${taskChats.primary.title}`}
+            aria-label={`Resume chat for ${task.title}: ${taskChats.primary.title}`}
+            onClick={() => onOpenChat(taskChats.primary!.id)}
+          >
+            <MessageSquare size={11} aria-hidden />
+            <span className="task-card__chat-label">{taskChats.primary.title}</span>
+            {taskChats.active.length > 1 ? (
+              <span className="task-card__chat-count">
+                +{taskChats.active.length - 1}
+              </span>
+            ) : null}
+          </button>
+        ) : onSendToAgent ? (
+          <Button
+            variant="ghost"
+            className="task-card__send-compact"
             data-testid="task-send-agent"
             title="Send to agent"
-            /*
-             * The visible label comes first in the accessible name (WCAG
-             * "Label in Name"): speech input says what the eye reads. The task's
-             * own title follows, because the dock opens on that task.
-             */
             aria-label={`Send to agent: ${task.title}`}
             aria-busy={sendBusy || undefined}
             disabled={sendBlocked}
             onClick={onSendToAgent}
           >
-            <Send size={12} aria-hidden />
+            <Send size={11} aria-hidden />
             <span className="task-card__send-agent-label">Send to agent</span>
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {open ? (
         <TaskEditor
@@ -783,6 +1387,8 @@ function TaskCard({
           areas={areas}
           missingWeekItem={missingWeekItem}
           state={state}
+          chatSessions={chatSessions}
+          onOpenChat={onOpenChat}
           onCommand={onCommand}
         />
       ) : null}
@@ -790,7 +1396,6 @@ function TaskCard({
   );
 }
 
-/** One metadata pill under a card's title. */
 function TaskChip({
   icon,
   label,
@@ -813,20 +1418,6 @@ function TaskChip({
   );
 }
 
-/**
- * The card's own 3-dot menu.
- *
- * The card's destructive action lives here rather than as a bare "Delete" beside
- * the title: deleting is irreversible, so it belongs one deliberate step behind a
- * menu, and the card's face stays a reading surface. Edit details is the same
- * gesture as the title (open the card), offered where an operator looks for
- * actions; Delete wears the destructive ink.
- *
- * The popup floats over the columns below instead of taking part in layout —
- * the board is a grid, so an inline menu would push its own card's neighbours
- * around. Escape and a press outside close it, and Escape puts focus back on the
- * control that opened it, so the menu is dismissible without the pointer.
- */
 function TaskCardMenu({
   task,
   open,
@@ -863,9 +1454,6 @@ function TaskCardMenu({
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown);
-    // Opening with the pointer should not steal focus, but a keyboard open has
-    // to land on the first item: the trigger's click cannot tell the two apart,
-    // so the menu focuses its first item only when it was opened from the key.
     if (triggerRef.current?.matches(":focus-visible")) {
       menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     }
@@ -934,6 +1522,8 @@ export function TaskEditor({
   areas = [],
   missingWeekItem,
   state,
+  chatSessions = [],
+  onOpenChat,
   onCommand,
 }: {
   task: Task;
@@ -942,8 +1532,14 @@ export function TaskEditor({
   areas?: TaskAreaOption[];
   missingWeekItem: boolean;
   state: StoreState;
+  chatSessions?: readonly HermesSession[];
+  onOpenChat?: (chatId: string) => void;
   onCommand: (command: MapCommand) => void;
 }) {
+  const linkedChats = useMemo(
+    () => resolveTaskChats(task, chatSessions),
+    [chatSessions, task],
+  );
   const [notes, setNotes] = useState(task.notes);
   const [date, setDate] = useState(task.links.date ?? "");
   const [weekYear, setWeekYear] = useState(
@@ -1027,6 +1623,38 @@ export function TaskEditor({
 
   return (
     <div className="task-editor">
+      {linkedChats.all.length > 0 ? (
+        <div
+          className="task-editor__chats task-editor__field--wide"
+          data-testid="task-linked-chats"
+        >
+          <span className="task-editor__chats-label">Linked chats</span>
+          <ul className="task-editor__chats-list">
+            {linkedChats.all.map((chat) => (
+              <li key={chat.id} className="task-editor__chat-row">
+                {chat.active && onOpenChat ? (
+                  <button
+                    type="button"
+                    className="task-editor__chat-link"
+                    data-testid="task-linked-chat-open"
+                    data-chat-id={chat.id}
+                    onClick={() => onOpenChat(chat.id)}
+                  >
+                    <MessageSquare size={11} aria-hidden />
+                    <span>{chat.title}</span>
+                  </button>
+                ) : (
+                  <span className="task-editor__chat-archived">
+                    <MessageSquare size={11} aria-hidden />
+                    <span>{chat.title}</span>
+                    <span className="task-editor__chat-state">Archived</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <label className="task-editor__field task-editor__field--wide">
         Notes
         <textarea

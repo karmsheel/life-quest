@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "../file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { appendAboutRevision } from "../about-history.ts";
 import { atomicWriteFile } from "../atomic-write.ts";
 import { listDomains } from "../domains.ts";
 import { loadGoals } from "../goals.ts";
@@ -12,7 +14,7 @@ import { USER_ACTOR, type Actor } from "../types.ts";
 import { applyCommand } from "./commands.ts";
 import { emptyState } from "./empty.ts";
 import { isRecurrence } from "./recurring.ts";
-import { isTaskColumn } from "./tasks.ts";
+import { isTaskColumn, normalizeChatIds } from "./tasks.ts";
 import { isMapEvent } from "./events.ts";
 import { mapLogEvent } from "./log-event.ts";
 import { isIsoDate, todayLocalIso } from "./dates.ts";
@@ -64,6 +66,12 @@ function normalizeLinks(links: Record<string, unknown> | undefined): Task["links
   }
   if (typeof links.signalId === "string") next.signalId = links.signalId;
   if (typeof links.domainSlug === "string") next.domainSlug = links.domainSlug;
+  if (Array.isArray(links.chatIds)) {
+    const chatIds = normalizeChatIds(
+      links.chatIds.filter((id): id is string => typeof id === "string"),
+    );
+    if (chatIds) next.chatIds = chatIds;
+  }
   return next;
 }
 
@@ -324,23 +332,8 @@ export async function loadMapState(rootPath: string): Promise<
  * `ensureMapOnOpen` takes the same lock because its normalization can write the
  * file on a read path.
  */
-const mapLocks = new Map<string, Promise<unknown>>();
-
 function withMapLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(rootPath);
-  const previous = mapLocks.get(key) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a failed
-  // command does not poison every later one.
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  mapLocks.set(key, tail);
-  void tail.then(() => {
-    if (mapLocks.get(key) === tail) mapLocks.delete(key);
-  });
-  return run;
+  return withFileLock(`${fileLockKey(rootPath)}\u0000map`, fn);
 }
 
 export function ensureMapOnOpen(
@@ -396,6 +389,43 @@ export function applyMapCommand(
   );
 }
 
+/**
+ * The area a map log entry belongs to: the command's own `domainSlug` when it
+ * carries one, otherwise the area of the task or event it names. Task
+ * commands keep their area on `links.domainSlug` (or only the id), so without
+ * this a task created in an area that is later locked logged under `null` —
+ * the base area — leaving its title visible in the Log after the lock.
+ */
+function commandDomainSlug(command: Command, before: StoreState): string | null {
+  if ("domainSlug" in command) {
+    const slug = (command as { domainSlug?: string | null }).domainSlug;
+    if (slug !== undefined) return slug;
+  }
+  if (command.type === "createTask") return command.links?.domainSlug ?? null;
+  if (command.type === "updateTask" && typeof command.links?.domainSlug === "string") {
+    return command.links.domainSlug;
+  }
+  const taskId =
+    command.type === "linkTaskChat" || command.type === "unlinkTaskChat"
+      ? command.taskId
+      : command.type === "updateTask" ||
+          command.type === "moveTask" ||
+          command.type === "deleteTask"
+        ? command.id
+        : null;
+  if (taskId) {
+    const task = before.tasks.find((t) => t.id === taskId);
+    if (task?.links.domainSlug) return task.links.domainSlug;
+  }
+  if (command.type === "updateEvent" || command.type === "deleteEvent") {
+    for (const year of before.years) {
+      const ev = year.events.find((e) => e.id === command.id);
+      if (ev?.domainSlug) return ev.domainSlug;
+    }
+  }
+  return null;
+}
+
 async function applyMapCommandLocked(
   rootPath: string,
   command: Command,
@@ -421,14 +451,31 @@ async function applyMapCommandLocked(
   if (!result.ok) {
     return { ok: false, error: `${result.error.code}: ${result.error.message}` };
   }
+  // A no-op command returns the original state reference unchanged: skip disk
+  // writes and life-log noise (for example archiving or deleting a chat that
+  // was not linked to any task).
+  if (result.value === ensured.value) {
+    return { ok: true, value: result.value };
+  }
   const saved = await writeMapState(rootPath, result.value);
   if (!saved.ok) return saved;
+  if (command.type === "setAboutMe" && ensured.value.aboutMe !== result.value.aboutMe) {
+    // About Me is already persisted; record its evolution without rolling back
+    // if the history append fails.
+    await appendAboutRevision(rootPath, {
+      savedAt: new Date().toISOString(),
+      bodyMarkdown: result.value.aboutMe,
+      previousBodyMarkdown: ensured.value.aboutMe,
+      note: command.note ?? null,
+      source: vaultActor.type === "agent" ? "agent" : "save",
+      actor: vaultActor,
+    }).catch(() => undefined);
+  }
   const ev = mapLogEvent(command);
   // Map + about are already persisted. Do not roll them back if the life-log
   // append fails; the map command itself succeeded.
   await appendLog(rootPath, {
-    domainSlug:
-      "domainSlug" in command ? ((command.domainSlug as string | null | undefined) ?? null) : null,
+    domainSlug: commandDomainSlug(command, ensured.value),
     type: ev.type,
     summary: ev.summary,
     payload: ev.payload,

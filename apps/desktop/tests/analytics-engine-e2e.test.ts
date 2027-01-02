@@ -20,6 +20,7 @@ import {
   periodLabel,
   previousPeriod,
   unlockDomain,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "@lifequest/vault-core";
 import type {
@@ -478,13 +479,13 @@ describe("analytics engine e2e", () => {
 
       // ── a malformed file is reported; healthy rows still answer ─────────
       const brokenFile = path.join(
-        vaultPaths(vaultRoot).domainMetricsDir("health"),
+        unsafeAdminDomainPaths(vaultRoot, "health").metricsDir,
         "broken.json",
       );
       fs.writeFileSync(brokenFile, "{ this is not json\n");
       // A well-formed but unanswerable definition: its source database is gone.
       const unanswerableFile = path.join(
-        vaultPaths(vaultRoot).domainMetricsDir("health"),
+        unsafeAdminDomainPaths(vaultRoot, "health").metricsDir,
         "gone.json",
       );
       fs.writeFileSync(

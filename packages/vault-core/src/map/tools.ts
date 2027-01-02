@@ -1,5 +1,5 @@
 import type { GoalStatus, GoalsCommand } from "../types.ts";
-import { TASK_COLUMNS } from "./tasks.ts";
+import { TASK_COLUMNS, TASK_TITLE_MAX } from "./tasks.ts";
 import type {
   ChecklistItem,
   ColorId,
@@ -33,6 +33,7 @@ const TASK_COLUMN_ENUM = {
   type: "string",
   enum: [...TASK_COLUMNS],
 };
+const TASK_TITLE = { type: "string", maxLength: TASK_TITLE_MAX };
 const RECURRENCE_UNIT_ENUM = {
   type: "string",
   enum: ["daily", "weekly", "monthly", "yearly"],
@@ -86,6 +87,11 @@ const TASK_LINKS = {
         monday: STRING,
         itemId: STRING,
       },
+    },
+    chatIds: {
+      type: "array",
+      items: STRING,
+      description: "Companion chat session ids working this task.",
     },
   },
 };
@@ -329,16 +335,30 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "create_task",
-    description: "Create a task",
+    description:
+      "Create a task. When the operator explicitly asks to start or record a task in this chat, set column to 'in-progress' and include links.chatIds with the current chat id.",
     parameters: {
       type: "object",
       properties: {
-        title: STRING,
+        title: TASK_TITLE,
         notes: STRING,
         column: TASK_COLUMN_ENUM,
         links: TASK_LINKS,
       },
       required: ["title"],
+    },
+  },
+  {
+    name: "link_task_chat",
+    description:
+      "Link an existing task to a companion chat session and move it to 'in-progress' (unless already 'in-progress' or 'done'). Use when the operator explicitly asks to track or link an existing task in this chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        taskId: STRING,
+        chatId: STRING,
+      },
+      required: ["taskId", "chatId"],
     },
   },
   {
@@ -348,7 +368,7 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
       type: "object",
       properties: {
         id: STRING,
-        title: STRING,
+        title: TASK_TITLE,
         notes: STRING,
         column: TASK_COLUMN_ENUM,
         links: TASK_LINKS,
@@ -442,11 +462,21 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "set_about_me",
-    description: "Set the About me note",
+    description:
+      "Update the agent-owned About Me context document (.lifequest/about.md). Use this to keep operator context current over time; pass an optional note explaining what changed for its evolution history.",
     parameters: {
       type: "object",
-      properties: { text: STRING },
+      properties: { text: STRING, note: STRING },
       required: ["text"],
+    },
+  },
+  {
+    name: "get_about_me_history",
+    description:
+      "Read the append-only evolution history of the About Me context document, newest first.",
+    parameters: {
+      type: "object",
+      properties: {},
     },
   },
   {
@@ -653,6 +683,13 @@ export function commandForTool(
         links: args.links as TaskLinks | undefined,
       };
       break;
+    case "link_task_chat":
+      command = {
+        type: "linkTaskChat",
+        taskId: args.taskId as string,
+        chatId: args.chatId as string,
+      };
+      break;
     case "update_task":
       command = {
         type: "updateTask",
@@ -706,7 +743,11 @@ export function commandForTool(
       command = { type: "completeRecurring", id: args.id as string };
       break;
     case "set_about_me":
-      command = { type: "setAboutMe", text: args.text as string };
+      command = {
+        type: "setAboutMe",
+        text: args.text as string,
+        note: args.note as string | undefined,
+      };
       break;
     default:
       command = null;

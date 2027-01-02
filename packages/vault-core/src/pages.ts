@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
-import { assertNoSymlinkLeaf, assertPhysicalContainment, vaultPaths } from "./paths.ts";
+import { assertNoSymlinkLeaf, assertPhysicalContainment } from "./paths.ts";
 import {
   PAGE_BLOCK_KINDS,
   METRIC_AGGS,
@@ -15,8 +15,9 @@ import {
   type PageWriteResult,
   type Result,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { isDomainLive, liveAreaSlugs, openLiveDomain } from "./area-fence.ts";
 import { withPageLock } from "./page-lock.ts";
+import { withPinBoardLock } from "./pin-lock.ts";
 import { parseScriptSource } from "./script-block.ts";
 
 // The three predicates below read a block field that arrives as `unknown` —
@@ -138,6 +139,10 @@ function validateBlocks(
       if (typeof b.source !== "string") {
         return { ok: false, error: "script block requires a source string" };
       }
+      const parsed = parseScriptSource(b.source);
+      if (!parsed.ok) {
+        return { ok: false, error: `script block source invalid: ${parsed.error}` };
+      }
     }
     if (b.kind === "scenario-compare") {
       if (typeof b.assumptionSetId !== "string" || !(b.assumptionSetId as string).trim()) {
@@ -189,17 +194,24 @@ function validateBlocks(
   return { ok: true, value: blocks as PageBlock[] };
 }
 
-async function isDomainLive(root: string, slug: string): Promise<boolean> {
-  try {
-    const metaPath = vaultPaths(root).domainJson(slug);
-    await assertPhysicalContainment(root, metaPath, "read");
-    await assertNoSymlinkLeaf(metaPath);
-    const raw = await fs.readFile(metaPath, "utf8");
-    const meta = JSON.parse(raw);
-    return isLiveAreaMeta(meta);
-  } catch {
-    return false;
+/**
+ * Script fetches are the operator's: an agent writing page blocks must not
+ * smuggle a fetch URL onto a page for the operator's Run button to execute.
+ */
+function refuseAgentScriptFetches(blocks: PageBlock[], actor: Actor | undefined): Result<true> {
+  if (actor?.type !== "agent") return { ok: true, value: true };
+  for (const block of blocks) {
+    if (block.kind !== "script") continue;
+    const parsed = parseScriptSource(block.source);
+    if (parsed.ok && parsed.value.fetches.length > 0) {
+      return {
+        ok: false,
+        error:
+          "Script fetches are the operator's: an agent may write read-only queries only.",
+      };
+    }
   }
+  return { ok: true, value: true };
 }
 
 async function readRegistry(
@@ -238,54 +250,75 @@ async function readPageFile(filePath: string): Promise<PageRecord | null> {
   }
 }
 
+const PAGE_LIST_CONCURRENCY = 16;
+
+/** Bounded parallel map preserving input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      out[index] = await run(items[index]!, index);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker()),
+  );
+  return out;
+}
+
 export async function listPages(
   root: string,
   domainSlug?: string | null,
 ): Promise<Result<PageListEntry[]>> {
   try {
-    const paths = vaultPaths(root);
-    const entries: PageListEntry[] = [];
+    const slugs: string[] =
+      domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
-    const slugs: string[] = domainSlug == null ? [] : [domainSlug];
-    if (domainSlug == null) {
-      // Union: read all live domains
+    const areas = await mapLimit(slugs, PAGE_LIST_CONCURRENCY, async (slug) => {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return { slug, filePaths: [] as string[] };
+      const paths = area.value.paths;
       try {
-        const domainEntries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-        for (const entry of domainEntries) {
-          if (!entry.isDirectory()) continue;
-          const metaPath = paths.domainJson(entry.name);
-          try {
-            const raw = await fs.readFile(metaPath, "utf8");
-            const meta = JSON.parse(raw);
-            if (isLiveAreaMeta(meta)) slugs.push(entry.name);
-          } catch {}
-        }
-      } catch {}
-    }
-
-    for (const slug of slugs) {
-      const pagesDir = paths.domainPagesDir(slug);
-      try {
-        const pageEntries = await fs.readdir(pagesDir, { withFileTypes: true });
+        // Validate the directory once per area instead of once per page file.
+        await assertPhysicalContainment(root, paths.pagesDir, "read");
+        const pageEntries = await fs.readdir(paths.pagesDir, { withFileTypes: true });
+        const filePaths: string[] = [];
         for (const entry of pageEntries) {
           if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+          if (entry.isSymbolicLink()) continue;
           const pageId = entry.name.replace(/\.json$/, "");
           try {
-            const filePath = paths.domainPage(slug, pageId);
-            // One unreadable/odd file must not blank the whole page list, and a
-            // symlink must not be followed out of the vault.
-            await assertPhysicalContainment(root, filePath, "read");
-            const page = await readPageFile(filePath);
-            if (page) {
-              entries.push({ domainSlug: slug, page });
-            }
+            // The path builder enforces the page-id segment fence; an invalid
+            // name is refused here and skipped like the old per-file check.
+            filePaths.push(paths.page(pageId));
           } catch {
-            // skipped: invalid id, symlinked path, or unreadable file
+            // skipped: invalid page id
           }
         }
+        return { slug, filePaths };
       } catch {
-        // missing pages/ → that domain contributes []
+        // missing or invalid pages/ → that domain contributes []
+        return { slug, filePaths: [] as string[] };
       }
+    });
+
+    const tasks = areas.flatMap(({ slug, filePaths }) =>
+      filePaths.map((filePath) => ({ slug, filePath })),
+    );
+    const read = await mapLimit(tasks, PAGE_LIST_CONCURRENCY, async ({ slug, filePath }) => ({
+      slug,
+      page: await readPageFile(filePath),
+    }));
+    const entries: PageListEntry[] = [];
+    for (const item of read) {
+      if (item.page) entries.push({ domainSlug: item.slug, page: item.page });
     }
 
     return { ok: true, value: entries };
@@ -300,8 +333,9 @@ export async function getPage(
   pageId: string,
 ): Promise<Result<PageRecord>> {
   try {
-    const paths = vaultPaths(root);
-    const filePath = paths.domainPage(slug, pageId);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const filePath = area.value.paths.page(pageId);
     await assertPhysicalContainment(root, filePath, "read");
     const page = await readPageFile(filePath);
     if (!page) {
@@ -322,19 +356,21 @@ export async function createPage(
   try {
     const title = input.title?.trim();
     if (!title) return { ok: false, error: "Page title is required" };
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
     let blocks: PageBlock[] = [];
     if (input.blocks !== undefined) {
-      const registry = await readRegistry(paths.domainRegistry(slug));
+      const registry = await readRegistry(area.value.paths.registry);
       const validation = validateBlocks(input.blocks, registry);
       if (!validation.ok) return validation;
+      const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
+      if (!fetchesRefused.ok) return fetchesRefused;
       blocks = validation.value;
     }
 
-    const pagesDir = paths.domainPagesDir(slug);
+    const pagesDir = area.value.paths.pagesDir;
     await fs.mkdir(pagesDir, { recursive: true });
 
     const now = new Date().toISOString();
@@ -348,7 +384,7 @@ export async function createPage(
       updatedAt: now,
     };
 
-    const filePath = paths.domainPage(slug, page.id);
+    const filePath = area.value.paths.page(page.id);
     await assertPhysicalContainment(root, filePath, "write");
     await atomicWriteFile(filePath, `${JSON.stringify(page, null, 2)}\n`);
 
@@ -385,8 +421,9 @@ export async function updatePage(
   // page built from the same stale read and one edit would vanish.
   return withPageLock(root, slug, pageId, async () => {
     try {
-      const paths = vaultPaths(root);
-      const filePath = paths.domainPage(slug, pageId);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return area;
+      const filePath = area.value.paths.page(pageId);
       await assertPhysicalContainment(root, filePath, "read");
       const existing = await readPageFile(filePath);
       if (!existing) {
@@ -397,17 +434,21 @@ export async function updatePage(
       // lock, so two appends cannot both start from the same page snapshot.
       let blocks = existing.blocks;
       if (input.blocks !== undefined) {
-        const registryPath = paths.domainRegistry(slug);
+        const registryPath = area.value.paths.registry;
         const registry = await readRegistry(registryPath);
         const validation = validateBlocks(input.blocks, registry);
         if (!validation.ok) return validation;
+        const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
+        if (!fetchesRefused.ok) return fetchesRefused;
         blocks = validation.value;
       }
       if (input.appendBlocks !== undefined) {
-        const registryPath = paths.domainRegistry(slug);
+        const registryPath = area.value.paths.registry;
         const registry = await readRegistry(registryPath);
         const validation = validateBlocks(input.appendBlocks, registry);
         if (!validation.ok) return validation;
+        const fetchesRefused = refuseAgentScriptFetches(validation.value, actor);
+        if (!fetchesRefused.ok) return fetchesRefused;
         blocks = [...blocks, ...validation.value];
       }
 
@@ -471,8 +512,9 @@ export async function deletePage(
 ): Promise<Result<{ id: string }>> {
   return withPageLock(root, slug, pageId, async () => {
     try {
-      const paths = vaultPaths(root);
-      const filePath = paths.domainPage(slug, pageId);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return area;
+      const filePath = area.value.paths.page(pageId);
       await assertPhysicalContainment(root, filePath, "write");
       try {
         await fs.unlink(filePath);
@@ -483,30 +525,37 @@ export async function deletePage(
         throw e;
       }
 
-      // Strip matching page pins from domain board and overview board
+      // Strip matching page pins from domain board and overview board. Each
+      // board's read-filter-write is one section under the board lock, so a
+      // concurrent save_view or arrange_dashboard cannot drop a pin (or be
+      // dropped by this one).
       const { listPins, setPins, defaultPins } = await import("./pins.ts");
 
       // Domain board
-      const domainPinsRes = await listPins(root, slug);
-      if (domainPinsRes.ok) {
-        const remaining = domainPinsRes.value.filter(
-          (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
-        );
-        if (remaining.length !== domainPinsRes.value.length) {
-          await setPins(root, slug, remaining, { type: "user" });
+      await withPinBoardLock(root, slug, async () => {
+        const domainPinsRes = await listPins(root, slug);
+        if (domainPinsRes.ok) {
+          const remaining = domainPinsRes.value.filter(
+            (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
+          );
+          if (remaining.length !== domainPinsRes.value.length) {
+            await setPins(root, slug, remaining, { type: "user" });
+          }
         }
-      }
+      });
 
       // Overview board
-      const overviewPinsRes = await listPins(root, null);
-      if (overviewPinsRes.ok) {
-        const remaining = overviewPinsRes.value.filter(
-          (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
-        );
-        if (remaining.length !== overviewPinsRes.value.length) {
-          await setPins(root, null, remaining, { type: "user" });
+      await withPinBoardLock(root, null, async () => {
+        const overviewPinsRes = await listPins(root, null);
+        if (overviewPinsRes.ok) {
+          const remaining = overviewPinsRes.value.filter(
+            (p) => !(p.kind === "page" && p.domainSlug === slug && p.pageId === pageId),
+          );
+          if (remaining.length !== overviewPinsRes.value.length) {
+            await setPins(root, null, remaining, { type: "user" });
+          }
         }
-      }
+      });
 
       return { ok: true, value: { id: pageId } };
     } catch (e) {

@@ -19,7 +19,7 @@ const POPOVER_WIDTH = 16.5 * 16;
  */
 export function useMenuPosition(
   triggerRef: RefObject<HTMLElement | null>,
-  placement: "bottom-end" | "right-end",
+  placement: "bottom-end" | "right-end" | "top-center",
   options: { width?: number } = {},
 ) {
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
@@ -37,6 +37,22 @@ export function useMenuPosition(
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const width = Math.min(requestedWidth, vw - 16);
+
+    if (placement === "top-center") {
+      let left = rect.left + rect.width / 2 - width / 2;
+      if (left < 8) left = 8;
+      if (left + width > vw - 8) left = Math.max(8, vw - 8 - width);
+      const bottom = Math.max(8, vh - rect.top + gap);
+      setMenuStyle({
+        position: "fixed",
+        left,
+        bottom,
+        top: "auto",
+        width,
+        maxHeight: Math.max(160, vh - bottom - 8),
+      });
+      return;
+    }
 
     if (placement === "right-end") {
       let left = rect.right + gap;

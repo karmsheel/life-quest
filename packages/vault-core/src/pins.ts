@@ -3,6 +3,8 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { vaultPaths } from "./paths.ts";
 import { VIEW_ID_PATTERN } from "./views.ts";
+import { extensionCardExists } from "./extensions.ts";
+import { isExtensionId } from "./extension-types.ts";
 import {
   SYSTEM_PIN_KINDS,
   type Actor,
@@ -13,7 +15,8 @@ import {
   type Result,
   type SystemPinKind,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { liveAreaSlugs, openLiveDomain } from "./area-fence.ts";
+import { withPinBoardLock } from "./pin-lock.ts";
 
 function isSystemPinKind(kind: string): kind is SystemPinKind {
   return (SYSTEM_PIN_KINDS as readonly string[]).includes(kind);
@@ -195,9 +198,20 @@ export function placeViewPin(
  * lock gate that asked the filtered list would see a board whose only difference
  * from an unlocked one is which cards survived.
  */
+async function resolveBoardPath(
+  root: string,
+  domainSlug: string | null,
+): Promise<Result<string>> {
+  if (domainSlug == null) return { ok: true, value: vaultPaths(root).overviewPins };
+  const area = await openLiveDomain(root, domainSlug);
+  if (!area.ok) return area;
+  return { ok: true, value: area.value.paths.pins };
+}
+
 async function readBoard(root: string, domainSlug: string | null): Promise<PinBoard | null> {
-  const paths = vaultPaths(root);
-  const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
+  const pathRes = await resolveBoardPath(root, domainSlug);
+  if (!pathRes.ok) return null;
+  const filePath = pathRes.value;
   try {
     const raw = await fs.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw);
@@ -231,8 +245,9 @@ export async function isPinBoardLocked(
 
 async function pageExists(root: string, slug: string, pageId: string): Promise<boolean> {
   try {
-    const pagePath = vaultPaths(root).domainPage(slug, pageId);
-    await fs.access(pagePath);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return false;
+    await fs.access(area.value.paths.page(pageId));
     return true;
   } catch {
     return false;
@@ -242,7 +257,9 @@ async function pageExists(root: string, slug: string, pageId: string): Promise<b
 async function viewExists(root: string, slug: string, viewId: string): Promise<boolean> {
   if (!VIEW_ID_PATTERN.test(viewId)) return false;
   try {
-    await fs.access(vaultPaths(root).domainView(slug, viewId));
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return false;
+    await fs.access(area.value.paths.view(viewId));
     return true;
   } catch {
     return false;
@@ -254,8 +271,11 @@ export async function listPinBoard(
   domainSlug?: string | null,
 ): Promise<Result<PinBoardRead>> {
   try {
-    const paths = vaultPaths(root);
     const slug = domainSlug ?? null;
+    if (slug !== null) {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) return area;
+    }
     const board = await readBoard(root, slug);
     if (!board) {
       // Missing file → the seeded defaults, and unlocked. Reading never writes.
@@ -263,19 +283,7 @@ export async function listPinBoard(
     }
 
     // Validate pins against live domains and existing pages
-    const liveSlugs = new Set<string>();
-    try {
-      const domainEntries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-      for (const entry of domainEntries) {
-        if (!entry.isDirectory()) continue;
-        const metaPath = paths.domainJson(entry.name);
-        try {
-          const raw = await fs.readFile(metaPath, "utf8");
-          const meta = JSON.parse(raw);
-          if (isLiveAreaMeta(meta)) liveSlugs.add(entry.name);
-        } catch {}
-      }
-    } catch {}
+    const liveSlugs = await liveAreaSlugs(root);
 
     const validPins: Pin[] = [];
     for (const pin of board.pins) {
@@ -294,6 +302,10 @@ export async function listPinBoard(
         if (!liveSlugs.has(pin.domainSlug)) continue;
         if (slug !== null && pin.domainSlug !== slug) continue;
         if (!(await viewExists(root, pin.domainSlug, pin.viewId))) continue;
+        validPins.push(pin);
+      } else if (pin.kind === "extension-card") {
+        if (!isExtensionId(pin.extensionId)) continue;
+        if (!(await extensionCardExists(root, pin.extensionId))) continue;
         validPins.push(pin);
       } else {
         // Page pin: domain must be live and page must exist
@@ -342,24 +354,30 @@ export async function setPins(
    */
   opts?: { approvedChange?: boolean },
 ): Promise<Result<PinWriteResult>> {
+  // A board write is a whole-file read-modify-write; every caller takes the
+  // board lock so an agent tool (outside the vault write lane) and an IPC
+  // write cannot interleave and drop each other's pin. Re-entrant, so a
+  // caller holding it across its own read + write (`writeViewAndPin`,
+  // `applyViewDecision`, page deletion) can call this inside its section.
+  return withPinBoardLock(root, domainSlug, () =>
+    setPinsUnlocked(root, domainSlug, pins, actor, opts),
+  );
+}
+
+async function setPinsUnlocked(
+  root: string,
+  domainSlug: string | null,
+  pins: Pin[],
+  actor: Actor,
+  opts?: { approvedChange?: boolean },
+): Promise<Result<PinWriteResult>> {
   try {
-    const paths = vaultPaths(root);
-    const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
+    const pathRes = await resolveBoardPath(root, domainSlug);
+    if (!pathRes.ok) return pathRes;
+    const filePath = pathRes.value;
 
     // Validate shape
-    const liveSlugs = new Set<string>();
-    try {
-      const domainEntries = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-      for (const entry of domainEntries) {
-        if (!entry.isDirectory()) continue;
-        const metaPath = paths.domainJson(entry.name);
-        try {
-          const raw = await fs.readFile(metaPath, "utf8");
-          const meta = JSON.parse(raw);
-          if (isLiveAreaMeta(meta)) liveSlugs.add(entry.name);
-        } catch {}
-      }
-    } catch {}
+    const liveSlugs = await liveAreaSlugs(root);
 
     for (const pin of pins) {
       if (pin.kind === "system") {
@@ -397,6 +415,13 @@ export async function setPins(
         // create.
         if (domainSlug !== null && pin.domainSlug !== domainSlug) {
           return { ok: false, error: `View pin belongs to different domain: ${pin.domainSlug}` };
+        }
+      } else if (pin.kind === "extension-card") {
+        if (!isExtensionId(pin.extensionId)) {
+          return { ok: false, error: `Invalid extension card id: ${String(pin.extensionId)}` };
+        }
+        if (!(await extensionCardExists(root, pin.extensionId))) {
+          return { ok: false, error: `Extension card not installed: ${pin.extensionId}` };
         }
       } else {
         return { ok: false, error: `Invalid pin kind: ${String((pin as { kind?: unknown }).kind)}` };
@@ -474,33 +499,39 @@ export async function setPinBoardLocked(
   if (actor.type !== "user") {
     return { ok: false, error: "Only the user can lock or unlock a dashboard" };
   }
-  try {
-    const paths = vaultPaths(root);
-    const filePath = domainSlug == null ? paths.overviewPins : paths.domainPins(domainSlug);
-    const board = await readBoard(root, domainSlug);
-    // Reading and writing the lock are separate acts: a lock toggle on a board
-    // that has never been arranged must keep the seeded pins, not empty it.
-    // The stored pins are taken as-is — listPins is the validated view, and a
-    // pin dropped for pointing at a dead domain must not be deleted by a lock.
-    // The brief seed runs for the same reason it runs on a read: locking a board
-    // written before the card existed must not be the write that hides it.
-    const pins = board ? seedCompanionBrief(board.pins, board.companionBriefSeeded) : defaultPins();
-    const next: PinBoard = { schemaVersion: 1, pins, locked, companionBriefSeeded: true };
-    await atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  // `setPinBoardLocked` is its own read-modify-write of the whole board file
+  // (lock flag + preserved pins + seed flag), so it takes the board lock like
+  // every other board writer.
+  return withPinBoardLock(root, domainSlug, async () => {
+    try {
+      const pathRes = await resolveBoardPath(root, domainSlug);
+      if (!pathRes.ok) return pathRes;
+      const filePath = pathRes.value;
+      const board = await readBoard(root, domainSlug);
+      // Reading and writing the lock are separate acts: a lock toggle on a board
+      // that has never been arranged must keep the seeded pins, not empty it.
+      // The stored pins are taken as-is — listPins is the validated view, and a
+      // pin dropped for pointing at a dead domain must not be deleted by a lock.
+      // The brief seed runs for the same reason it runs on a read: locking a board
+      // written before the card existed must not be the write that hides it.
+      const pins = board ? seedCompanionBrief(board.pins, board.companionBriefSeeded) : defaultPins();
+      const next: PinBoard = { schemaVersion: 1, pins, locked, companionBriefSeeded: true };
+      await atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`);
 
-    await appendLog(root, {
-      domainSlug,
-      type: "board.lock_changed",
-      summary: locked
-        ? `Locked the ${boardLabel(domainSlug)}`
-        : `Unlocked the ${boardLabel(domainSlug)}`,
-      payload: { domainSlug, locked },
-      actor,
-    });
+      await appendLog(root, {
+        domainSlug,
+        type: "board.lock_changed",
+        summary: locked
+          ? `Locked the ${boardLabel(domainSlug)}`
+          : `Unlocked the ${boardLabel(domainSlug)}`,
+        payload: { domainSlug, locked },
+        actor,
+      });
 
-    return { ok: true, value: { pins, locked } };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+      return { ok: true, value: { pins, locked } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 }
 

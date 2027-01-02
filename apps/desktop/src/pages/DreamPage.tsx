@@ -10,7 +10,7 @@ export default function DreamPage() {
           <WingEyebrow page="Dream" />
           <h1 className="studio-sheet__title">Dream</h1>
           <p className="studio-sheet__lead">
-            Beliefs, purpose, and strategy for each area.
+            Beliefs, principles, purpose, and strategy for each area.
           </p>
         </div>
       </header>

@@ -35,7 +35,9 @@
  * 11. the operator's own tool call applies domains without bumping updatedAt or
  *     logging `document.updated`;
  * 12. a Decision filed before this change (no domain keys) crashes the inbox
- *     read or reads as [] instead of null.
+ *     read or reads as [] instead of null;
+ * 13. a locked note is deleted without unlocking, or an unlocked note's delete
+ *     stops hiding it, erases the file, or logs no document.deleted line.
  *
  * Artifact: `e2e/artifacts/library-document-domains.json` — per-scenario
  * pass/fail, the before/after frontmatter, the filed Decision fields, and the
@@ -53,7 +55,9 @@ import {
   createVault,
   executeDocumentTool,
   libraryCreate,
+  libraryDelete,
   libraryGet,
+  libraryList,
   listDecisions,
   readLog,
   resolveDecision,
@@ -456,6 +460,80 @@ describe("a library note's domains travel through a Decision", () => {
         };
       });
 
+      await scenario("a locked note cannot be deleted until it is unlocked, and the delete is logged", async () => {
+        const root = await freshVault("delete");
+        const created = await libraryCreate(
+          root,
+          { title: "Locked keeper", bodyMarkdown: "Keep me.\n", domainSlugs: ["business"] },
+          USER_ACTOR,
+        );
+        assert.equal(created.ok, true, created.ok ? "" : created.error);
+        const id = created.ok ? created.value.id : "";
+        const locked = await setLibraryLocked(root, id, true);
+        assert.equal(locked.ok, true, locked.ok ? "" : locked.error);
+        const before = await note(root, id);
+        const beforeFile = noteFile(root, id);
+
+        // 1. A locked note refuses delete, leaves the note byte-identical,
+        //    still readable and still listed, and logs no delete.
+        const refused = await libraryDelete(root, id);
+        assert.equal(refused.ok, false, "a locked note was deleted");
+        assert.match(refused.ok ? "" : refused.error, /Unlock to edit/);
+        assert.equal(noteFile(root, id), beforeFile, "the refused delete rewrote the note file");
+        const stillThere = await note(root, id);
+        assert.equal(stillThere.deletedAt, null);
+        assert.equal(stillThere.locked, true);
+        const listedBefore = await libraryList(root);
+        assert.equal(listedBefore.ok, true, listedBefore.ok ? "" : listedBefore.error);
+        assert.equal(
+          listedBefore.ok ? listedBefore.value.records.filter((row) => row.id === id).length : 0,
+          1,
+          "the locked note vanished from the library after a refused delete",
+        );
+        assert.equal(
+          (await logTypes(root)).filter((type) => type === "document.deleted").length,
+          0,
+          "a refused delete wrote a document.deleted log line",
+        );
+
+        // 2. Unlocking lets delete work: hidden from the library, file kept,
+        //    and the write logged as the deleting actor.
+        const unlocked = await setLibraryLocked(root, id, false);
+        assert.equal(unlocked.ok, true, unlocked.ok ? "" : unlocked.error);
+        const deleted = await libraryDelete(root, id);
+        assert.equal(deleted.ok, true, deleted.ok ? "" : deleted.error);
+        assert.equal(deleted.ok ? deleted.value.deletedAt !== null : false, true);
+        assert.equal(deleted.ok ? deleted.value.locked : true, false);
+        assert.equal(fs.existsSync(notePath(root, id)), true, "the soft delete erased the file");
+        const afterGet = await libraryGet(root, id);
+        assert.equal(afterGet.ok, false, "a deleted note still reads as live");
+        const listedAfter = await libraryList(root);
+        assert.equal(listedAfter.ok, true, listedAfter.ok ? "" : listedAfter.error);
+        assert.equal(
+          listedAfter.ok ? listedAfter.value.records.some((row) => row.id === id) : true,
+          false,
+          "a deleted note is still in the library listing",
+        );
+        const log = await readLog(root);
+        assert.equal(log.ok, true, log.ok ? "" : log.error);
+        const deletes = (log.ok ? log.value : []).filter(
+          (event: LifeEvent) => event.type === "document.deleted",
+        );
+        assert.equal(deletes.length, 1, "the delete wrote no single document.deleted line");
+        assert.equal(deletes[0]?.actor?.type, "user");
+        assert.equal(
+          (deletes[0]?.payload as { id?: string } | null)?.id,
+          id,
+          "the delete log line does not name the note",
+        );
+        return {
+          refused: refused.ok ? null : refused.error,
+          lockedAtRefusal: before.locked,
+          listedAfterDelete: listedAfter.ok ? listedAfter.value.records.length : null,
+          log: deletes.map((event: LifeEvent) => ({ type: event.type, actor: event.actor?.type ?? null })),
+        };
+      });
+
       await scenario("a Decision filed before this change reads as no domain change", async () => {
         const root = await freshVault("legacy");
         const created = await libraryCreate(
@@ -513,6 +591,8 @@ describe("a library note's domains travel through a Decision", () => {
           "a doctrine document accepts domainSlugs and drops them",
           "a locked note's approved change loses its lock",
           "a direct user write does not bump updatedAt or log document.updated",
+          "a locked note can be deleted without unlocking",
+          "deleting an unlocked note leaves it listed, erases its file, or logs no document.deleted",
           "a legacy Decision without the domain keys crashes the read or reads []",
         ],
         scenarios: results,
@@ -535,7 +615,7 @@ describe("a library note's domains travel through a Decision", () => {
           .map((result) => `  - ${result.name}: ${result.error}`)
           .join("\n")}`,
       );
-      assert.equal(written.scenarios.length, 12, "the artifact does not carry all twelve scenarios");
+      assert.equal(written.scenarios.length, 13, "the artifact does not carry all thirteen scenarios");
       assert.deepEqual(written.scenarios, results);
       assert.equal(written.totals.failed, 0);
       assert.equal(written.totals.passed, written.totals.scenarios);

@@ -48,8 +48,30 @@
  */
 import type { DecisionRecord } from "@lifequest/vault-core";
 
-/** The valid cached list, and the vault it belongs to. */
-let cache: { root: string; records: DecisionRecord[] } | null = null;
+export type DecisionListSummary = {
+  pendingCount: number;
+  pendingIds: string[];
+  totalCount: number;
+};
+
+function summarizeRecords(records: readonly DecisionRecord[]): DecisionListSummary {
+  const pendingIds: string[] = [];
+  for (const record of records) {
+    if (record.status === "pending") pendingIds.push(record.id);
+  }
+  return {
+    pendingCount: pendingIds.length,
+    pendingIds,
+    totalCount: records.length,
+  };
+}
+
+/** The valid cached list, its vault, and its precomputed pending summary. */
+let cache: {
+  root: string;
+  records: DecisionRecord[];
+  summary: DecisionListSummary;
+} | null = null;
 
 /**
  * Moves whenever the cached answer stops being current.
@@ -72,6 +94,15 @@ export function cachedDecisionList(root: string): DecisionRecord[] | null {
 }
 
 /**
+ * The pending badge's answer from the cached list in O(1), or null on a miss.
+ * Stored alongside the records so callers never filter hundreds of Decisions
+ * on every live update.
+ */
+export function cachedDecisionSummary(root: string): DecisionListSummary | null {
+  return cache !== null && cache.root === root ? cache.summary : null;
+}
+
+/**
  * Store a read that finished — unless a write superseded it while it ran.
  *
  * Returns whether the list was stored, which is only ever a diagnostic: a
@@ -83,8 +114,41 @@ export function storeDecisionList(
   startedAtGeneration: number,
 ): boolean {
   if (startedAtGeneration !== generation) return false;
-  cache = { root, records };
+  cache = { root, records, summary: summarizeRecords(records) };
   return true;
+}
+
+function patchSummaryForRecord(
+  summary: DecisionListSummary,
+  previous: DecisionRecord | undefined,
+  next: DecisionRecord,
+): DecisionListSummary {
+  if (previous === undefined) {
+    const pendingIds =
+      next.status === "pending" ? [...summary.pendingIds, next.id] : summary.pendingIds;
+    return {
+      pendingCount: pendingIds.length,
+      pendingIds,
+      totalCount: summary.totalCount + 1,
+    };
+  }
+  const wasPending = previous.status === "pending";
+  const isPending = next.status === "pending";
+  if (wasPending === isPending) return summary;
+  if (isPending) {
+    const pendingIds = [...summary.pendingIds, next.id];
+    return {
+      pendingCount: pendingIds.length,
+      pendingIds,
+      totalCount: summary.totalCount,
+    };
+  }
+  const pendingIds = summary.pendingIds.filter((id) => id !== next.id);
+  return {
+    pendingCount: pendingIds.length,
+    pendingIds,
+    totalCount: summary.totalCount,
+  };
 }
 
 /**
@@ -104,12 +168,21 @@ export function patchCachedDecision(
   if (index === -1) {
     // A Decision filed after the cached read. Newest-first is the page's own
     // sort, so where it sits here does not matter; it only has to be present.
-    cache = { root, records: [...cache.records, record] };
+    cache = {
+      root,
+      records: [...cache.records, record],
+      summary: patchSummaryForRecord(cache.summary, undefined, record),
+    };
     return;
   }
   const records = cache.records.slice();
+  const previous = records[index]!;
   records[index] = record;
-  cache = { root, records };
+  cache = {
+    root,
+    records,
+    summary: patchSummaryForRecord(cache.summary, previous, record),
+  };
 }
 
 /**

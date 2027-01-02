@@ -85,7 +85,7 @@ export const METRICS_TOOL_DEFS: MapToolDef[] = [
             "signals metrics only: count captures whose CURRENT triage state is one of these. Omit for every state.",
         },
         direction: { type: "string", enum: ["higher-is-better", "lower-is-better", "neutral"] },
-        target: { type: "number", description: "Optional target number; null means none." },
+        target: { type: ["number", "null"], description: "Optional target number; null means none." },
         formatting: {
           type: "object",
           description:

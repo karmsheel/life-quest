@@ -85,6 +85,8 @@ vault `name` (a new vault is named `Personal`), and `createdAt`. A vault whose
 | `.lifequest/onboarding.json` | The first-run interview's record. A new vault writes it as `not_started`; a vault with no file reads as `completed`, so an existing vault is never shown a first-run card |
 | `.lifequest/onboarding-proposal.json` | The interview's proposal and then its receipt: what the companion opened, kept until you press **Continue** on the announcement card |
 | `.lifequest/reviews/<cadence>.md` | A cadence's standing review rules, read before a review session |
+| `.lifequest/extensions/` | Vault-installed extensions (sandboxed dashboard cards and catalog themes), registry config, and per-extension settings (including per-item auto-update toggles, off by default) |
+| `.lifequest/extension-history/` | Previous snapshots of updated extensions (up to 5 per extension) for one-click rollback |
 | `.lifequest/cache/` | App cache |
 
 The two onboarding files are the interview's whole memory. Reading never creates either
@@ -101,6 +103,7 @@ add):
 |---|---|
 | `domain.json` | Name, description, colour, sort order, `unlockedAt`, `archivedAt`, timestamps |
 | `premise.md` | Doctrine: **Beliefs & Premise** |
+| `principles.md` | Doctrine: **Principles** |
 | `what.md` | Doctrine: **Vision & Desire** |
 | `why.md` | Doctrine: **Purpose** |
 | `how.md` | Doctrine: **Strategy (How)** |
@@ -108,7 +111,7 @@ add):
 | `data/domain.sqlite` | The area's database book — tables, columns and rows |
 | `data/registry.json` | The database registry for the area |
 | `data/books.json` | The JSON export of the area's tables (created by **Export books**) |
-| `data/files/<fileId>/<name>` | Files attached to database rows, including receipt images |
+| `data/files/<fileId>/<name>` | Legacy files attached to database rows, including receipt images; new files land in the asset store and the cell cites `asset:<uuid>` |
 | `data/mappings/` | Ingest mappings, one JSON file each |
 | `data/sync-index.json` | Adapter sync state |
 | `data/sync-queue.json` | Writes queued while a linked source is unreachable |
@@ -120,7 +123,7 @@ add):
 **Locked areas are on disk but not in the app.** A locked area is one whose `domain.json`
 has `unlockedAt: null`; an absent field still means unlocked, so a vault written before
 areas had a lock state keeps every area it ever had. A locked area's folder holds its
-identity and four doctrine documents like any other, but the folder is invisible to every
+identity and five doctrine documents like any other, but the folder is invisible to every
 read and list in the app — no databases, pages, boards or doctrine — and the companion
 cannot name it. Locking a seeded area writes no log line, because the Log is
 operator-visible; unlocking it appends `area.unlocked` (stored as `domain.unlocked`) and
@@ -129,7 +132,7 @@ first-run interview or Settings → Areas opens one to three of them. An older v
 Spiritual and Career, locked, the next time it is opened. An area you already deleted is
 not put back.
 
-The four doctrine files are created empty and unlocked for every area, locked or not. If a
+The five doctrine files are created empty and unlocked for every area, locked or not. If a
 doctrine file is missing when a vault opens, it is recreated with its title; the other files
 are written as the features that own them are used.
 

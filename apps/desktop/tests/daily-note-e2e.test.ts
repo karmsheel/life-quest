@@ -415,6 +415,20 @@ describe("daily note e2e", () => {
       false,
       "the list tool returned bodies; that is get_daily_note's job",
     );
+    // Metadata only: a list row is its date and last-write time. The journal's
+    // prose (the `excerpt` the UI's dailyNoteList IPC carries for its recents)
+    // must not travel through the companion's index call — the tool says it
+    // returns no note bodies, and get_daily_note is the one read of a day.
+    assert.deepEqual(
+      Object.keys(listed.days?.[0] ?? {}).sort(),
+      ["date", "updatedAt"],
+      "list_daily_notes returned more than a date and its timestamp",
+    );
+    assert.equal(
+      JSON.stringify(listed.days ?? []).includes("shipped the Daily Note"),
+      false,
+      "list_daily_notes leaked journal prose into the index",
+    );
 
     const windowed = (await executeDailyNoteTool(vaultRoot, ACTOR, "list_daily_notes", {
       start,

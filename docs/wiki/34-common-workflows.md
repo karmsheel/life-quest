@@ -1,7 +1,7 @@
 # Common workflows
 
 Recipes for the things an operator actually does, in order, with the controls
-LifeQuest 0.4.12 shows. Each recipe links to the page that explains the feature in
+LifeQuest 0.5.3 shows. Each recipe links to the page that explains the feature in
 full.
 
 Return to [Wiki home](./index.md).
@@ -49,7 +49,7 @@ Full detail: [Areas](./05-areas.md).
 
 1. Select the area in the window title bar's area lens (or **Life** for the whole
    vault).
-2. **Define → Dream**: open **Beliefs & Premise**, **Purpose** and **Strategy
+2. **Define → Dream**: open **Beliefs & Premise**, **Principles**, **Purpose** and **Strategy
    (How)** one at a time. Write, then **Save**.
 3. Open the three-dot page menu in the top-right corner and choose **Lock** when a
    document is settled. The lock is the menu's first item and is a switch; the

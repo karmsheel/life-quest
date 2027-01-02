@@ -262,6 +262,12 @@ export function formatReviewContext(input: {
   templateExtras?: readonly string[];
   /** Every page of the notebook, for the overall page's cross-page contract. */
   pages?: readonly ReviewPageSummary[];
+  /**
+   * True when the active agent is a remote Hermes agent connected over the
+   * scoped Invite door, where companion-only tools (`get_companion_brief`,
+   * `set_companion_brief`) are not exposed.
+   */
+  scopedRemote?: boolean;
 }): string {
   const lines = [`Bound session kind: ${input.kind}`];
   if (input.kind === "review" && input.skill) {
@@ -309,9 +315,11 @@ export function formatReviewContext(input: {
     "If write_review answers CONFLICT, the file moved under you: read your page again with get_review and re-apply your section — never resend the body you already had.",
   );
   if (input.kind === "review") {
-    lines.push(
-      "A review starts by re-deriving the companion brief from what this period held, with set_companion_brief: typed, sourced, expiring items — at most five — so the Dashboard's brief is current before the session goes deep. Read get_companion_brief first when you need to see what the operator dismissed or let lapse.",
-    );
+    if (!input.scopedRemote) {
+      lines.push(
+        "A review starts by re-deriving the companion brief from what this period held, with set_companion_brief: typed, sourced, expiring items — at most five — so the Dashboard's brief is current before the session goes deep. Read get_companion_brief first when you need to see what the operator dismissed or let lapse.",
+      );
+    }
     lines.push("When the report is ready, propose mark_review_done.");
   } else {
     lines.push("Do not write a plan file yet.");
@@ -490,6 +498,7 @@ export async function buildBoundReviewContext(
   root: string,
   snapshot: Pick<VaultSnapshot, "reviews" | "planning">,
   sessionId: string,
+  opts: { scopedRemote?: boolean } = {},
 ): Promise<string | undefined> {
   const bound = findBoundSession(snapshot, sessionId);
   if (!bound) return undefined;
@@ -522,5 +531,6 @@ export async function buildBoundReviewContext(
     cadence: bound.cadence,
     templateExtras: contract.templateExtras,
     pages: contract.pages,
+    ...(opts.scopedRemote ? { scopedRemote: true } : {}),
   });
 }

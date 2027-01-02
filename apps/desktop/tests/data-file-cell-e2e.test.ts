@@ -35,11 +35,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
+  addDatabaseColumn,
+  createDatabase,
   createVault,
+  deleteAsset,
   getAsset,
+  listRows,
   readDatabaseFile,
+  saveAsset,
   saveDatabaseFile,
   unlockDomain,
+  upsertRow,
 } from "@lifequest/vault-core";
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -83,6 +89,7 @@ type Report = {
         } | null;
         path: { text: string | null; title: string | null } | null;
         picker: boolean;
+        clear: boolean;
         onScreen: boolean;
       }>;
     };
@@ -91,17 +98,30 @@ type Report = {
       thumb: unknown;
       path: { text: string | null; title: string | null } | null;
       picker: boolean;
+      clear: boolean;
     }>;
     empty: {
       thumb: unknown;
       path: unknown;
       picker: boolean;
+      clear: boolean;
     } | null;
     scrolled: {
       thumbs: string[];
       maxInflight: number;
       belowFold: Array<{ id: string | null; thumb: { naturalWidth: number } | null; path: { text: string } | null } | undefined>;
       firstRow: { thumb: { src: string | null } | null } | undefined;
+    } | null;
+    cleared: {
+      cell: {
+        id: string | null;
+        thumb: unknown;
+        path: { text: string | null; title: string | null } | null;
+        picker: boolean;
+        clear: boolean;
+      } | null;
+      upsert: { id?: string; cells: Record<string, unknown> } | null;
+      error: string | null;
     } | null;
     unexpectedBridgeCalls: string[];
     consoleErrors: string[];
@@ -114,6 +134,7 @@ type Report = {
     emptyRow: string;
     throwsRow: string;
     belowFoldRows: string[];
+    clearedRow: string;
   };
   screenshots: string[];
 };
@@ -274,6 +295,92 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
         claims.symlink = "skipped: this filesystem would not make a symlink";
       }
 
+      // 6. A database `file` cell holds an asset back from deletion and names
+      //    the row in its refusal; clearing that cell releases the asset.
+      const photos = await createDatabase(root, SLUG, { name: "Photos" });
+      assert.equal(photos.ok, true, photos.ok ? "" : photos.error);
+      assert.ok(photos.ok);
+      const titleCol = await addDatabaseColumn(root, SLUG, photos.value.id, {
+        name: "Title",
+        type: "text",
+      });
+      assert.equal(titleCol.ok, true, titleCol.ok ? "" : titleCol.error);
+      assert.ok(titleCol.ok);
+      const fileCol = await addDatabaseColumn(root, SLUG, photos.value.id, {
+        name: "File",
+        type: "file",
+      });
+      assert.equal(fileCol.ok, true, fileCol.ok ? "" : fileCol.error);
+      assert.ok(fileCol.ok);
+      const titleId = titleCol.value.columns.find((column) => column.name === "Title")!.id;
+      const fileId = fileCol.value.columns.find((column) => column.name === "File")!.id;
+      const kitchen = await saveAsset(root, {
+        bytes: PNG_BYTES,
+        name: "kitchen.png",
+        areaSlugs: [SLUG],
+      });
+      assert.equal(kitchen.ok, true, kitchen.ok ? "" : kitchen.error);
+      assert.ok(kitchen.ok);
+      const row = await upsertRow(root, SLUG, photos.value.id, {
+        id: "photo-1",
+        cells: { [titleId]: "Kitchen", [fileId]: `asset:${kitchen.value.id}` },
+      });
+      assert.equal(row.ok, true, row.ok ? "" : row.error);
+      const held = await deleteAsset(root, kitchen.value.id);
+      claims.referenceRefusal = held.ok ? "ok" : held.error;
+      assert.equal(held.ok, false, "an asset cited by a database file cell was deleted");
+      assert.match(
+        held.ok ? "" : held.error,
+        /"Kitchen" row of the Photos database in Health \(File\)/,
+        "the refusal did not name the row, database, area and column",
+      );
+      const cleared = await upsertRow(root, SLUG, photos.value.id, {
+        id: "photo-1",
+        cells: { [titleId]: "Kitchen" },
+      });
+      assert.equal(cleared.ok, true, cleared.ok ? "" : cleared.error);
+      assert.ok(cleared.ok);
+      assert.equal(cleared.value.cells[fileId], undefined, "clearing the cell left the file behind");
+      const released = await deleteAsset(root, kitchen.value.id);
+      claims.deleteAfterClear = released.ok ? released.value.id : released.error;
+      assert.equal(released.ok, true, "the asset was still held after its file cell was cleared");
+
+      // 7. `deleteAsset(..., { unlink: true })` clears citing database `file`
+      //    cells (keeping the row's other cells intact) and removes the asset in
+      //    one step.
+      const meal = await saveAsset(root, {
+        bytes: Buffer.concat([PNG_BYTES, Buffer.from("meal")]),
+        name: "meal.png",
+        areaSlugs: [SLUG],
+      });
+      assert.equal(meal.ok, true, meal.ok ? "" : meal.error);
+      assert.ok(meal.ok);
+      const mealRow = await upsertRow(root, SLUG, photos.value.id, {
+        id: "photo-2",
+        cells: { [titleId]: "Lunch", [fileId]: `asset:${meal.value.id}` },
+      });
+      assert.equal(mealRow.ok, true, mealRow.ok ? "" : mealRow.error);
+      const heldMeal = await deleteAsset(root, meal.value.id);
+      assert.equal(heldMeal.ok, false, "an asset cited by a file cell must refuse without unlink");
+      const unlinkedMeal = await deleteAsset(root, meal.value.id, { unlink: true });
+      claims.unlinkAndDelete = unlinkedMeal.ok ? unlinkedMeal.value : unlinkedMeal.error;
+      assert.equal(
+        unlinkedMeal.ok,
+        true,
+        unlinkedMeal.ok ? "" : `unlink and delete failed: ${unlinkedMeal.error}`,
+      );
+      assert.ok(unlinkedMeal.ok);
+      assert.equal(unlinkedMeal.value.unlinked, 1, "expected 1 unlinked reference");
+      const mealRowAfter = await listRows(root, SLUG, photos.value.id);
+      assert.equal(mealRowAfter.ok, true, mealRowAfter.ok ? "" : mealRowAfter.error);
+      assert.ok(mealRowAfter.ok);
+      const keptLunch = mealRowAfter.value.find((entry) => entry.id === "photo-2");
+      assert.ok(keptLunch, "unlinking the file cell must keep the database row");
+      assert.equal(keptLunch.cells[titleId], "Lunch", "unlinking must keep other cells intact");
+      assert.equal(keptLunch.cells[fileId], undefined, "unlinking must clear the file cell");
+      const mealGone = await getAsset(root, meal.value.id);
+      assert.equal(mealGone.ok, false, "the unlinked asset must be deleted from the store");
+
       fs.mkdirSync(path.dirname(ENGINE_REPORT), { recursive: true });
       fs.writeFileSync(
         ENGINE_REPORT,
@@ -347,6 +454,14 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
     assert.equal(report.checks.empty?.thumb, null);
     assert.equal(report.checks.empty?.path, null);
     assert.equal(report.checks.empty?.picker, true);
+    assert.equal(report.checks.empty?.clear, false, "the empty cell drew a Remove file button");
+    for (const cell of top.cells) {
+      if (cell.path) {
+        assert.equal(cell.clear, true, `${cell.id} holds a file but exposes no Remove file button`);
+      } else {
+        assert.equal(cell.clear, false, `${cell.id} has no file but drew Remove file`);
+      }
+    }
 
     // 4. Nothing was read that the operator could not see.
     // The fallback cells (a deleted file, a PDF) are read too; only the picture
@@ -382,7 +497,20 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
     assert.ok((scrolled?.thumbs.length ?? 0) > top.thumbs.length, "scrolling read nothing new");
     assert.ok((scrolled?.maxInflight ?? 0) <= 4, `${scrolled?.maxInflight} reads were open while scrolling`);
 
-    // 7. Nothing unmodelled, nothing thrown.
+    // 7. Remove file clears the cell and keeps the other cells.
+    const cleared = report.checks.cleared;
+    assert.ok(cleared, "the Remove file leg did not run");
+    assert.equal(cleared?.error, null);
+    assert.ok(cleared?.cell, "row photo-2 vanished after Remove file");
+    assert.equal(cleared?.cell?.thumb, null, "row photo-2 still drew its thumbnail after Remove file");
+    assert.equal(cleared?.cell?.path, null, "row photo-2 still showed its path after Remove file");
+    assert.equal(cleared?.cell?.picker, true, "row photo-2 lost its upload picker after Remove file");
+    assert.equal(cleared?.cell?.clear, false, "row photo-2 still drew Remove file after clearing");
+    assert.ok(cleared?.upsert, "Remove file sent no row write");
+    assert.equal("shot" in (cleared?.upsert?.cells ?? {}), false, "Remove file left the file cell in the row");
+    assert.equal(cleared?.upsert?.cells.title, "Shot 2", "Remove file dropped the row's other cells");
+
+    // 8. Nothing unmodelled, nothing thrown.
     assert.deepEqual(report.checks.unexpectedBridgeCalls, []);
     assert.deepEqual(report.checks.consoleErrors, []);
 
@@ -398,6 +526,10 @@ describe("database file cell (a stored attachment drawn, or its path)", () => {
     assert.ok(
       report.screenshots.some((file) => file.endsWith(`${path.sep}data-file-cell.png`)),
       "the run has no data-file-cell.png",
+    );
+    assert.ok(
+      report.screenshots.some((file) => file.endsWith(`${path.sep}data-file-cell-cleared.png`)),
+      "the run has no data-file-cell-cleared.png",
     );
 
     // The engine half of the proof ran too.

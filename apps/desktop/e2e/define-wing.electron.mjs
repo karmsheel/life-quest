@@ -1,61 +1,51 @@
 /**
- * Drives the Define wing harness in a real Electron window and writes
+ * Drives the redesigned Define wing harness in a real Electron window and writes
  * `e2e/artifacts/define-wing.{json,png}`.
  *
- * Run with the dev server up (`npm run dev`):
+ * Run via `/root/.local/bin/lifequest-e2e <worktree> tests/define-wing-e2e.test.ts`.
  *
- *   node e2e/define-wing.electron.mjs
- *
- * Exit code 0 = every invariant held. The JSON report is the repeatable
- * artifact: same command, same numbers, no eyeballing the app required.
- *
- * What this rig claims:
- *
- *  1. The wing is called Define. The rail carries exactly
- *     Home / Define / Plan / Act / Review — no tab still says "Vision".
- *  2. The Define wing's rail carries Dream, Vision and Ideal State, and the
- *     Home wing's
- *     rail carries Dashboard / Data / Pages / Documents / Agents / Images — Images
- *     moved to Home, it was not duplicated.
- *  3. Dream lost the Vision & Desire card and kept the other three; Vision
- *     carries exactly that one card, and no page carries a card twice.
- *  4. The Vision card opens the `what` document of its own domain under
- *     `/vision/{slug}/what`, and that editor's Back link returns to `/vision`.
- *  5. The Define tab lands on Dream when nothing is remembered for the wing.
- *  6. Cold loads are owned by `wingForPath`: `/vision/health/what` selects
- *     Define, and `/documents` selects Home.
- *  7. Every card link on Dream points into `/dream/`, so the page did not keep a
- *     What link into a wing it no longer belongs to.
- *
- * NOT covered here: the real vault. The IPC bridge is stubbed, so this rig
- * proves navigation, ownership and the card split — not that a domain's
- * `what.md` loads from disk (that path is unchanged by this change).
+ * What this rig proves:
+ *  1. The Define wing rail carries all five dedicated pages in order:
+ *     Beliefs & Premise, Principles, Purpose, Vision, Strategy.
+ *  2. Clicking Define lands on Beliefs & Premise (`/beliefs`) directly on the
+ *     Living Manuscript + Area Ribbon + persistent Evolution Ledger (no index wall).
+ *  3. Evolution Ledger renders timestamped revisions with author, Journal/Review
+ *     provenance badges, verbatim reasoning quotes, and diffs.
+ *  4. Toggling **Blame margin** annotates each paragraph with its commit gutter
+ *     and opens an inline non-occluding Origin Card (quote + source link + diff).
+ *  5. Clicking a commit in the Evolution Ledger opens the fused Provenance Banner
+ *     and inline word-level tracked-changes Prose Diff, and "Back to live" exits.
+ *  6. Toggling **Compare all areas** opens the Atlas Matrix of all live areas.
+ *  7. Unified **Vision** (`/vision`) combines Core Vision doctrine (decoding pasted
+ *     `asset:` images), Ideal State scenes (`notes/ideal-state`), and Visual Boards
+ *     (Canvas/Document layout, wide tile, AI image generation) in one outline.
+ *  8. Legacy routes (`/dream`, `/ideal-state`, `/vision/health/what`) redirect cleanly
+ *     into Define.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme } from "electron";
 
-// An occluded window stops painting, and a window that stops painting stops
-// firing requestAnimationFrame: a rig that waits on a frame then hangs until its
-// watchdog instead of failing, and reports only which step it was on. A rig runs
-// hidden beside every other rig in the suite, so it has to keep painting.
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const artifactsDir = path.join(here, "artifacts");
 const url =
   process.env.LIFEQUEST_E2E_URL ?? "http://127.0.0.1:5173/e2e/define-wing.html";
-const SIZE = { width: 1280, height: 900 };
+const SIZE = { width: 1400, height: 900 };
 
-/** The wings the rail must carry, in order — the rename's whole point. */
 const WING_TABS = ["Home", "Define", "Plan", "Act", "Review"];
-/** The wing rails, as the operator sees them. */
-const HOME_RAIL = ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"];
-const DEFINE_RAIL = ["Dream", "Vision", "Ideal State"];
-/** Dream keeps three of the four doctrine cards; Vision carries the fourth. */
-const DREAM_CARDS = ["Beliefs & Premise", "Purpose", "Strategy (How)"];
-const VISION_CARD = "Vision & Desire";
+const HOME_RAIL = ["Dashboard", "Databases", "Pages", "Library", "Agents", "Skills"];
+const DEFINE_RAIL = [
+  "Beliefs & Premise",
+  "Principles",
+  "Purpose",
+  "Vision",
+  "Strategy",
+];
+const ASSET_IMAGE_REF = "asset:3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a1b";
+const GENERATED_CAPTION = "A calm morning by the sea.";
 
 const SAMPLE = `(() => {
   const text = (el) => (el && el.textContent ? el.textContent.trim() : null);
@@ -76,50 +66,83 @@ const SAMPLE = `(() => {
       b.getAttribute("aria-checked") === "true" ||
       b.getAttribute("aria-selected") === "true",
   }));
-  const groups = Array.from(document.querySelectorAll(".doctrine-index__group")).map((g) => {
-    const grid = g.querySelector(".doctrine-index__cards");
+  const areaTabs = Array.from(
+    document.querySelectorAll('[data-testid^="define-area-tab-"]'),
+  ).map((b) => ({
+    label: text(b),
+    selected: b.getAttribute("aria-selected") === "true",
+  }));
+  const commits = Array.from(
+    document.querySelectorAll('[data-testid="define-commit-item"]'),
+  ).map((el) => ({
+    version: el.getAttribute("data-version"),
+    quote: text(el.querySelector('[data-testid="define-commit-quote"]')),
+    source: text(el.querySelector('[data-testid="define-commit-source"]')),
+  }));
+  const blameRows = Array.from(
+    document.querySelectorAll('[data-testid="define-blame-row"]'),
+  ).map((el) => ({
+    revision: el.getAttribute("data-revision"),
+    gutter: text(el.querySelector(".define-blame__gutter")),
+    hasOriginCard: Boolean(el.querySelector('[data-testid="define-blame-origin-card"]')),
+    quote: text(el.querySelector('[data-testid="define-blame-quote"]')),
+    sourceLink: text(el.querySelector('[data-testid="define-blame-source-link"]')),
+  }));
+  const proseDiff = (() => {
+    const root = document.querySelector('[data-testid="define-prose-diff"]');
+    if (!root) return null;
     return {
-      heading: text(g.querySelector(".doctrine-index__heading")),
-      gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns : null,
-      cards: Array.from(g.querySelectorAll(".doctrine-index__card")).map((c) => ({
-        title: text(c.querySelector(".doctrine-index__card-title")),
-        href: c.getAttribute("href"),
-        help: text(c.querySelector(".doctrine-index__help")),
-        body: text(c.querySelector(".doctrine-index__card-body")),
-      })),
+      present: true,
+      addedCount: root.querySelectorAll(".define-inline-add").length,
+      removedCount: root.querySelectorAll(".define-inline-del").length,
+      bannerQuote: text(root.querySelector(".define-provenance-banner__quote")),
     };
-  });
-  const back = Array.from(
-    document.querySelectorAll("[data-page-context-root] a"),
-  ).find((a) => text(a) === "Back");
-  const editorBox = document.querySelector(".doc-editor .note-live");
-  // The body is one box: it reads as prose until a paragraph is opened, so the
-  // note is read off the blocks rather than off a single textarea.
-  const editorValue = editorBox
-    ? Array.from(editorBox.querySelectorAll("[data-note-block]"))
-        .map((el) => {
-          const area = el.querySelector("textarea");
-          return area ? area.value : (el.textContent || "");
-        })
-        .join("\\n\\n")
-        .trim()
-    : null;
+  })();
+  const atlasCards = Array.from(
+    document.querySelectorAll('[data-testid^="define-atlas-card-"]'),
+  ).map((c) => text(c.querySelector(".define-atlas__card-title")));
+  const visionBoard = (() => {
+    const board = document.querySelector('[data-testid="vision-board"]');
+    if (!board) return null;
+    const canvasBtn = board.querySelector('[data-testid="vision-board-mode-canvas"]');
+    const docBtn = board.querySelector('[data-testid="vision-board-mode-document"]');
+    const blocks = Array.from(board.querySelectorAll(".vblock")).map((block) => {
+      const img = block.querySelector("img.vblock__image");
+      const caption = block.querySelector('[data-testid="block-image-caption"]');
+      return {
+        kind: block.getAttribute("data-kind"),
+        span: block.getAttribute("data-span"),
+        hasImage: Boolean(img),
+        imgSrc: img ? img.getAttribute("src") : null,
+        imgComplete: img ? img.complete : null,
+        imgNaturalWidth: img ? img.naturalWidth : null,
+        caption: caption ? caption.value : null,
+        missing: Boolean(block.querySelector('[data-testid="block-image-missing"]')),
+      };
+    });
+    return {
+      present: true,
+      layout: board.getAttribute("data-layout"),
+      canvasPressed: canvasBtn ? canvasBtn.getAttribute("aria-pressed") === "true" : null,
+      documentPressed: docBtn ? docBtn.getAttribute("aria-pressed") === "true" : null,
+      blocks,
+    };
+  })();
   return {
     route: window.defineWingRoute ?? null,
+    search: window.defineWingSearch ?? "",
     tabs,
     activeTab: (tabs.find((t) => t.selected) ?? {}).label ?? null,
     rail: links(document.querySelector('[data-nav-group="wing"]')),
-    pinned: links(document.querySelector('[data-nav-group="governance"]')),
-    pinnedBottom: links(document.querySelector('[data-nav-group="footer"]')),
     pageHeading: text(page && page.querySelector("h1")),
-    pageRootClass: page && page.firstElementChild ? page.firstElementChild.className : null,
-    groups,
-    editorTitle: text(document.querySelector(".doc-editor__title")),
-    editorValue,
-    editorReadOnly: editorBox ? editorBox.getAttribute("data-read-only") === "true" : null,
-    editorBackHref: back ? back.getAttribute("href") : null,
-    documentsHeading: text(document.querySelector(".documents-page h1")),
-    documentsComposer: Boolean(document.querySelector(".documents-page .doc-tree")),
+    areaTabs,
+    commits,
+    blameRows,
+    proseDiff,
+    atlasCards,
+    visionOutlinePresent: Boolean(document.querySelector('[data-testid="vision-outline"]')),
+    idealSceneTitle: document.querySelector('[data-testid="ideal-state-title"]')?.value ?? null,
+    visionBoard,
     calls: (window.defineWingCalls ?? []).slice(),
     errors: (window.defineWingErrors ?? []).slice(),
     overflow: {
@@ -130,7 +153,6 @@ const SAMPLE = `(() => {
 })()`;
 
 const failures = [];
-/** The last step the rig reached: a watchdog must name where it stopped. */
 let step = "start";
 const at = (name) => {
   step = name;
@@ -139,7 +161,6 @@ const check = (name, condition, detail) => {
   if (!condition) failures.push(`${name} — ${detail}`);
   return Boolean(condition);
 };
-
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function main() {
@@ -149,9 +170,7 @@ async function main() {
   const win = new BrowserWindow({
     ...SIZE,
     show: false,
-    backgroundColor: "#1a1917",
-    // A hidden rig shares the machine with every other rig in the suite, and
-    // Chromium throttles a backgrounded window's timers.
+    backgroundColor: "#0A0A0B",
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -159,23 +178,16 @@ async function main() {
     },
   });
 
+  const consoleLogs = [];
   const run = (expression) => win.webContents.executeJavaScript(expression, true);
   win.webContents.on("console-message", (_event, level, message) => {
-    console.error(`define-wing renderer[${level}]: ${String(message).slice(0, 500)}`);
-  });
-  win.webContents.on("did-fail-load", (_event, code, description, failedUrl) => {
-    console.error(`define-wing did-fail-load ${code} ${description} ${failedUrl}`);
-  });
-  win.webContents.on("render-process-gone", (_event, details) => {
-    console.error(`define-wing render-process-gone ${JSON.stringify(details)}`);
+    const line = `[${level}] ${String(message).slice(0, 500)}`;
+    consoleLogs.push(line);
+    console.error(`define-wing renderer${line}`);
   });
 
-  // Vite re-optimises dependencies the first time a new import appears and
-  // reloads the page when it does, which clears the harness globals mid-wait —
-  // so poll instead of assuming the first evaluate lands after the module ran.
   const waitForHarness = async (timeoutMs = 30_000) => {
     const deadline = Date.now() + timeoutMs;
-    let lastError = "harness globals never appeared";
     while (Date.now() < deadline) {
       try {
         const ready = await run(`(async () => {
@@ -184,33 +196,20 @@ async function main() {
           return true;
         })()`);
         if (ready === true) return true;
-        lastError = "harness globals not present yet";
-      } catch (error) {
-        lastError = String(error);
+      } catch {
+        // retry
       }
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((r) => setTimeout(r, 200));
     }
-    throw new Error(`harness never became ready: ${lastError}`);
+    throw new Error("harness never became ready");
   };
 
-  const sample = async (attempt = 0) => {
-    let value;
-    try {
-      value = await run(SAMPLE);
-    } catch (error) {
-      if (attempt >= 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      return sample(attempt + 1);
-    }
+  const sample = async () => {
+    const value = await run(SAMPLE);
     if (!value) throw new Error("harness returned no sample");
     return value;
   };
 
-  /**
-   * Poll until the named expression is true. Every caller names the state it is
-   * waiting for to *change*, so a wait can never resolve against the page it
-   * started on.
-   */
   const waitFor = async (expression, label, timeoutMs = 10_000) => {
     const deadline = Date.now() + timeoutMs;
     let last;
@@ -218,18 +217,17 @@ async function main() {
       try {
         last = await run(expression);
         if (last) return true;
-      } catch (error) {
-        last = String(error);
+      } catch (err) {
+        last = String(err);
       }
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await new Promise((r) => setTimeout(r, 120));
     }
     check(`wait: ${label}`, false, `never became true (last ${JSON.stringify(last)})`);
     return false;
   };
 
-  /** A real click through the DOM, so React's own handlers run. */
-  const clickIn = (selector, label) =>
-    run(`(async () => {
+  const clickIn = (selector, label = null) =>
+    run(`(() => {
       const nodes = Array.from(document.querySelectorAll(${JSON.stringify(selector)}));
       const el = ${JSON.stringify(label)} === null
         ? nodes[0]
@@ -241,342 +239,304 @@ async function main() {
 
   const railLink = (label) => clickIn(".nav-rail__link", label);
   const wingTab = (label) => clickIn(".nav-rail__wings .ui-segmented__option", label);
-  const firstCard = () => clickIn(".doctrine-index__card", null);
 
   const shoot = async (name) => {
+    await new Promise((r) => setTimeout(r, 180));
     const file = path.join(artifactsDir, `define-wing-${name}.png`);
     fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
     return file;
   };
 
   const screenshots = [];
-  let report;
   const reportFile = path.join(artifactsDir, "define-wing.json");
+  let report;
   const writeReport = () => {
     fs.mkdirSync(artifactsDir, { recursive: true });
     fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
   };
+
   const timeout = setTimeout(() => {
-    // A hang must leave evidence: write what was measured and name the step.
     report = {
       url,
       ranAt: new Date().toISOString(),
       step,
-      failures: [...failures, `the run timed out after 120s at step ${step}`],
+      failures: [...failures, `timed out after 120s at step ${step}`],
       pass: false,
       partial: true,
-      screenshots: [],
+      screenshots,
     };
     writeReport();
-    console.error(`define-wing: timed out after 120s at step ${step}`);
     app.exit(1);
   }, 120_000);
 
   try {
-    // The harness settles on requestAnimationFrame; a hidden window is throttled
-    // and never reaches it, so the window is shown (inactive) before the load.
     win.showInactive();
     at("load");
     await win.loadURL(url);
-    at("harness-ready");
-    await Promise.race([
-      waitForHarness(),
-      new Promise((_, reject) =>
-        setTimeout(async () => {
-          try {
-            const dump = await run(`(() => ({
-              ready: typeof window.defineWingReady,
-              route: window.location.href,
-              body: (document.body.innerText || "").slice(0, 400),
-              overlay: Boolean(document.querySelector("vite-error-overlay")),
-            }))()`);
-            console.error(`define-wing readiness dump ${JSON.stringify(dump)}`);
-          } catch (error) {
-            console.error(`define-wing readiness dump failed ${String(error)}`);
-          }
-          reject(new Error("readiness dump written"));
-        }, 20_000),
-      ),
-    ]);
-    at("first-sample");
+    await waitForHarness();
     win.setContentSize(SIZE.width, SIZE.height);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((r) => setTimeout(r, 250));
 
-    // 1 — Home, on the Dashboard: the rail's wing switcher and the Home rail.
+    // 1 — Home shell check
+    at("home");
     const home = await sample();
-    check("shell rendered", home.route === "/home", `route ${home.route}`);
+    check("shell rendered on /home", home.route === "/home", `route ${home.route}`);
     check(
-      "the rail carries the five wings, Define among them",
+      "rail carries the five wings",
       same(home.tabs.map((t) => t.label), WING_TABS),
       `tabs ${JSON.stringify(home.tabs.map((t) => t.label))}`,
     );
-    check(
-      "no wing tab still says Vision",
-      !home.tabs.some((t) => t.label === "Vision"),
-      `tabs ${JSON.stringify(home.tabs.map((t) => t.label))}`,
-    );
-    check("Home is the landing wing", home.activeTab === "Home", `active ${home.activeTab}`);
-    const wingLabels = (links) =>
-      links.map((l) => l.label).filter((label) => label !== "Daily Journal");
-    check(
-      "the Home rail carries Documents, after Pages",
-      same(wingLabels(home.rail), HOME_RAIL),
-      `rail ${JSON.stringify(wingLabels(home.rail))}`,
-    );
-    check(
-      "Documents points at /documents from the Home rail",
-      home.rail.find((l) => l.label === "Documents")?.href === "/documents",
-      `href ${home.rail.find((l) => l.label === "Documents")?.href}`,
-    );
-    check(
-      "the governed shelf and the Log are untouched",
-      same(home.pinned.map((l) => l.label), [
-        "Notebox",
-        "Decisions",
-        "Daily Journal",
-        "Automations",
-        "Customizations",
-      ]) && same(home.pinnedBottom.map((l) => l.label), ["Log"]),
-      `shelf ${JSON.stringify(home.pinned.map((l) => l.label))} footer ${JSON.stringify(home.pinnedBottom.map((l) => l.label))}`,
-    );
-    screenshots.push(await shoot("home"));
+    if (home.tabs.length === 0) {
+      const domDump = await run(`document.body.innerHTML.slice(0, 800)`);
+      failures.push(`aborting early: empty tabs; body=${domDump}; console=${JSON.stringify(consoleLogs)}`);
+      throw new Error("shell mounted without wing tabs");
+    }
 
-    // 2 — the Define tab: the wing's default page and its rail.
-    at("define-tab");
-    check("Define tab clicked", await wingTab("Define"), "no Define tab in the rail switcher");
+    // 2 — Define tab -> lands on /beliefs with 5 broken-out rail pages + Living Manuscript + Evolution Ledger
+    at("define-beliefs");
+    check("Define tab clicked", await wingTab("Define"), "no Define tab");
+    await waitFor(`window.defineWingRoute === "/beliefs"`, "Define lands on /beliefs");
     await waitFor(
-      `window.defineWingRoute === "/dream"`,
-      "the Define tab lands on Dream",
+      `document.querySelectorAll('[data-testid="define-commit-item"]').length === 2`,
+      "Evolution Ledger loads 2 revisions for Health Beliefs & Premise",
     );
-    const dream = await sample();
-    check("the Define wing landed on Dream", dream.route === "/dream", `route ${dream.route}`);
-    check("Define is the active wing", dream.activeTab === "Define", `active ${dream.activeTab}`);
+    const beliefs = await sample();
+    check("Define lands on /beliefs", beliefs.route === "/beliefs", `route ${beliefs.route}`);
     check(
-      "the Define rail carries Dream, Vision and Ideal State",
-      same(dream.rail.map((l) => l.label), DEFINE_RAIL),
-      `rail ${JSON.stringify(dream.rail.map((l) => l.label))}`,
-    );
-    check(
-      "Dream did not keep Documents",
-      !dream.rail.some((l) => l.label === "Documents"),
-      `rail ${JSON.stringify(dream.rail.map((l) => l.label))}`,
-    );
-    check("the Dream page rendered", dream.pageHeading === "Dream", `h1 ${dream.pageHeading}`);
-    check(
-      "the Dream page is the doctrine page box",
-      String(dream.pageRootClass).includes("doctrine-page"),
-      `root class ${dream.pageRootClass}`,
+      "Define rail carries all 5 broken-out pages in order",
+      same(beliefs.rail.map((l) => l.label), DEFINE_RAIL),
+      `rail ${JSON.stringify(beliefs.rail.map((l) => l.label))}`,
     );
     check(
-      "the Life lens lists both live areas",
-      same(dream.groups.map((g) => g.heading), ["Health", "Financial"]),
-      `groups ${JSON.stringify(dream.groups.map((g) => g.heading))}`,
+      "Area ribbon lists both live areas",
+      beliefs.areaTabs.length === 2 && beliefs.areaTabs[0]?.selected === true,
+      `areaTabs ${JSON.stringify(beliefs.areaTabs)}`,
     );
     check(
-      "Dream carries the three cards it kept",
-      same(dream.groups[0]?.cards.map((c) => c.title), DREAM_CARDS),
-      `cards ${JSON.stringify(dream.groups[0]?.cards.map((c) => c.title))}`,
+      "Evolution Ledger shows 2 revisions with reasoning quotes & provenance links",
+      beliefs.commits.length === 2 &&
+        (beliefs.commits[0]?.quote ?? "").includes("5h sleep") &&
+        (beliefs.commits[0]?.source ?? "").includes("Weekly Review") &&
+        (beliefs.commits[1]?.source ?? "").includes("Daily Journal"),
+      `commits ${JSON.stringify(beliefs.commits)}`,
     );
-    check(
-      "the Vision & Desire card is gone from Dream",
-      !dream.groups.some((g) => g.cards.some((c) => c.title === VISION_CARD)),
-      `cards ${JSON.stringify(dream.groups.flatMap((g) => g.cards.map((c) => c.title)))}`,
-    );
-    check(
-      "every Dream card links into /dream/",
-      dream.groups
-        .flatMap((g) => g.cards)
-        .every((c) => String(c.href).startsWith("/dream/")),
-      `hrefs ${JSON.stringify(dream.groups.flatMap((g) => g.cards.map((c) => c.href)))}`,
-    );
-    check(
-      "the grid is as wide as the page's cards",
-      (dream.groups[0]?.gridColumns ?? "").split(" ").length === DREAM_CARDS.length,
-      `grid-template-columns ${dream.groups[0]?.gridColumns}`,
-    );
-    check(
-      "an empty domain still coaches instead of showing a blank card",
-      dream.groups[1]?.cards.every((c) => (c.help ?? "").length > 0),
-      `financial help ${JSON.stringify(dream.groups[1]?.cards.map((c) => c.help))}`,
-    );
-    screenshots.push(await shoot("dream"));
+    screenshots.push(await shoot("beliefs"));
 
-    // 3 — the Vision page in the same wing.
-    check("Vision rail row clicked", await railLink("Vision"), "no Vision row in the Define rail");
-    await waitFor(`window.defineWingRoute === "/vision"`, "the Vision page");
-    const vision = await sample();
-    check("the Vision page is at /vision", vision.route === "/vision", `route ${vision.route}`);
-    check("the Vision page belongs to Define", vision.activeTab === "Define", `active ${vision.activeTab}`);
-    check("the Vision page rendered", vision.pageHeading === "Vision", `h1 ${vision.pageHeading}`);
+    // 3 — Paragraph-level Git-Blame Margin
+    at("blame-margin");
     check(
-      "the Define rail still reads Dream, Vision, Ideal State",
-      same(vision.rail.map((l) => l.label), DEFINE_RAIL),
-      `rail ${JSON.stringify(vision.rail.map((l) => l.label))}`,
+      "Blame margin toggle clicked",
+      await clickIn('[data-testid="define-blame-toggle"]'),
+      "no Blame margin button",
     );
-    check(
-      "Vision carries exactly one card",
-      same(vision.groups[0]?.cards.map((c) => c.title), [VISION_CARD]),
-      `cards ${JSON.stringify(vision.groups[0]?.cards.map((c) => c.title))}`,
-    );
-    check(
-      "no other doctrine card followed it to Vision",
-      vision.groups[0]?.cards.length === 1,
-      `cards ${JSON.stringify(vision.groups[0]?.cards.map((c) => c.title))}`,
-    );
-    check(
-      "the Vision card opens this domain's what document under /vision",
-      vision.groups[0]?.cards[0]?.href === "/vision/health/what",
-      `href ${vision.groups[0]?.cards[0]?.href}`,
-    );
-    check(
-      "the card previews the document's own body",
-      (vision.groups[0]?.cards[0]?.body ?? "").includes("(health)"),
-      `body ${vision.groups[0]?.cards[0]?.body}`,
-    );
-    check(
-      "the one-card grid is one column wide",
-      (vision.groups[0]?.gridColumns ?? "").split(" ").length === 1,
-      `grid-template-columns ${vision.groups[0]?.gridColumns}`,
-    );
-    screenshots.push(await shoot("vision"));
-
-    // 4 — the card into the editor, and back out of it.
-    check("Vision card clicked", await firstCard(), "no doctrine card to click");
     await waitFor(
-      `document.querySelector(".doc-editor__title") !== null`,
-      "the Vision & Desire editor",
+      `document.querySelectorAll('[data-testid="define-blame-row"]').length === 2`,
+      "Blame margin renders 2 attributed paragraphs",
     );
-    const editor = await sample();
+    const blame = await sample();
     check(
-      "the editor is the what route of that domain",
-      editor.route === "/vision/health/what",
-      `route ${editor.route}`,
+      "Blame margin attributes paragraph 1 to v1 and paragraph 2 to v2",
+      blame.blameRows.length === 2 &&
+        blame.blameRows[0]?.revision === "1" &&
+        blame.blameRows[1]?.revision === "2",
+      `blameRows ${JSON.stringify(blame.blameRows)}`,
     );
+    // Click paragraph 2 gutter to inspect v2 Origin Card
     check(
-      "the editor opened the Vision & Desire document",
-      editor.editorTitle === "Vision & Desire · Health",
-      `title ${editor.editorTitle}`,
+      "Paragraph 2 blame gutter clicked",
+      await clickIn('[data-testid="define-blame-gutter-1"]'),
+      "no paragraph 2 blame gutter",
     );
-    check(
-      "the editor read that domain's what document, and only it",
-      editor.calls.includes("health:what"),
-      `documentGet calls ${JSON.stringify(editor.calls)}`,
-    );
-    check(
-      "the editor holds the vision body, not another kind's",
-      editor.editorValue === "A calm, strong body at 60. (health)",
-      `body ${JSON.stringify(editor.editorValue)}`,
-    );
-    check(
-      "the editor's Back returns to the Vision page",
-      editor.editorBackHref === "/vision",
-      `back href ${editor.editorBackHref}`,
-    );
-
-    check(
-      "Back clicked",
-      await run(`(async () => {
-        const back = Array.from(document.querySelectorAll("[data-page-context-root] a"))
-          .find((a) => (a.textContent ?? "").trim() === "Back");
-        if (!back) return false;
-        back.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, view: window }));
-        return true;
-      })()`),
-      "no Back link on the editor",
-    );
-    await waitFor(`window.defineWingRoute === "/vision"`, "Back returns to /vision");
-    const backOnVision = await sample();
-    check(
-      "Back landed on the Vision page",
-      backOnVision.route === "/vision" && backOnVision.pageHeading === "Vision",
-      `route ${backOnVision.route}, h1 ${backOnVision.pageHeading}`,
-    );
-
-    // 5 — Documents, now a Home page.
-    check("Home tab clicked", await wingTab("Home"), "no Home tab in the rail switcher");
-    await waitFor(`window.defineWingRoute === "/home"`, "the Home wing");
-    check("Documents rail row clicked", await railLink("Documents"), "no Documents row in the Home rail");
     await waitFor(
-      `document.querySelector(".documents-page h1") !== null`,
-      "the Documents page",
+      `document.querySelector('[data-testid="define-blame-row"][data-revision="2"] [data-testid="define-blame-origin-card"]') !== null`,
+      "Inline Origin Card expands under paragraph 2",
     );
-    const documents = await sample();
-    check("Documents is at /documents", documents.route === "/documents", `route ${documents.route}`);
+    const blameV2 = await sample();
     check(
-      "Documents is owned by the Home wing",
-      documents.activeTab === "Home",
-      `active ${documents.activeTab}`,
+      "Paragraph 2 Origin Card shows verbatim quote and Weekly Review provenance link",
+      blameV2.blameRows[1]?.hasOriginCard === true &&
+        (blameV2.blameRows[1]?.quote ?? "").includes("5h sleep") &&
+        (blameV2.blameRows[1]?.sourceLink ?? "").includes("Weekly Review"),
+      `row2 ${JSON.stringify(blameV2.blameRows[1])}`,
     );
-    check(
-      "the Documents page rendered",
-      documents.documentsHeading === "Documents" && documents.documentsComposer,
-      `h1 ${documents.documentsHeading}, composer ${documents.documentsComposer}`,
-    );
-    check(
-      "the Home rail still carries Documents",
-      same(documents.rail.map((l) => l.label), HOME_RAIL),
-      `rail ${JSON.stringify(documents.rail.map((l) => l.label))}`,
-    );
-    screenshots.push(await shoot("documents"));
+    screenshots.push(await shoot("blame"));
 
-    // 6 — the cold loads: the wing table, not the session, owns these routes.
-    await win.loadURL(`${url}?route=/vision/health/what`);
-    at("second-harness");
+    // 4 — Click v2 commit in Evolution Ledger -> Inline Tracked-Changes Prose Diff
+    at("prose-diff");
+    check(
+      "v2 commit clicked in Evolution Ledger",
+      await clickIn('[data-testid="define-commit-v2"]'),
+      "no v2 commit button",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="define-prose-diff"]') !== null`,
+      "Inline Prose Diff opens",
+    );
+    const proseDiff = await sample();
+    check(
+      "Inline Prose Diff renders provenance banner and word-level additions/removals",
+      proseDiff.proseDiff?.present === true &&
+        (proseDiff.proseDiff?.addedCount ?? 0) > 0 &&
+        (proseDiff.proseDiff?.removedCount ?? 0) > 0 &&
+        (proseDiff.proseDiff?.bannerQuote ?? "").includes("5h sleep"),
+      `proseDiff ${JSON.stringify(proseDiff.proseDiff)}`,
+    );
+    screenshots.push(await shoot("prosediff"));
+
+    check(
+      "Back to live clicked",
+      await clickIn('[data-testid="define-prose-diff-back-live"]'),
+      "no Back to live button",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="define-manuscript-paper"]') !== null`,
+      "Returns to live manuscript",
+    );
+
+    // 5 — Compare All Areas (Atlas Matrix)
+    at("compare-all");
+    check(
+      "Compare all areas clicked",
+      await clickIn('[data-testid="define-compare-toggle"]'),
+      "no Compare all areas toggle",
+    );
+    await waitFor(
+      `document.querySelectorAll('[data-testid^="define-atlas-card-"]').length === 2`,
+      "Atlas Matrix lists both live areas",
+    );
+    const atlas = await sample();
+    check(
+      "Atlas Matrix shows Health and Financial cards",
+      atlas.atlasCards.length === 2,
+      `atlasCards ${JSON.stringify(atlas.atlasCards)}`,
+    );
+
+    // 6 — Unified Vision Page (Core Vision + Ideal State + Visual Boards)
+    at("vision-unified");
+    check("Vision rail row clicked", await railLink("Vision"), "no Vision rail row");
+    await waitFor(`window.defineWingRoute === "/vision"`, "navigates to /vision");
+    await waitFor(
+      `(() => {
+        const img = document.querySelector('.define-paper img[data-media="${ASSET_IMAGE_REF}"]');
+        return Boolean(img) && (img.getAttribute("src") ?? "").startsWith("blob:") && img.complete && img.naturalWidth === 1;
+      })()`,
+      "Vision Core document asset image resolves",
+    );
+    const visionCore = await sample();
+    check(
+      "Unified Vision renders outline with Core Vision, Ideal State, and Visual Boards",
+      visionCore.visionOutlinePresent === true &&
+        visionCore.commits.length === 2,
+      `visionCore outline=${visionCore.visionOutlinePresent} commits=${visionCore.commits.length}`,
+    );
+    screenshots.push(await shoot("vision-core"));
+
+    // 6b — Switch to Ideal State scene inside Vision outline
+    at("vision-ideal-scene");
+    check(
+      "Ideal State scene clicked in Vision outline",
+      await clickIn('[data-testid="ideal-state-doc-scene-tuesday-2029"]'),
+      "no Ideal State scene in Vision outline",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="ideal-state-title"]')?.value === "A Tuesday in 2029"`,
+      "Ideal State scene loads inside unified Vision",
+    );
+    const visionScene = await sample();
+    check(
+      "Ideal State scene loads its title inside Vision",
+      visionScene.idealSceneTitle === "A Tuesday in 2029",
+      `title ${visionScene.idealSceneTitle}`,
+    );
+
+    // 6c — Switch to Visual Board inside Vision outline & test Canvas + Generate image
+    at("vision-board");
+    check(
+      "Life Vision Board clicked in Vision outline",
+      await clickIn('[data-testid="vision-outline-board-__life__"]'),
+      "no Life Vision Board item in Vision outline",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-board"]') !== null &&
+       document.querySelector('[data-testid="vision-board-mode-canvas"]')?.getAttribute("aria-pressed") === "true"`,
+      "Vision board loads in Canvas mode",
+    );
+    check(
+      "Generate button clicked",
+      await clickIn('[data-testid="board-generate-image"]'),
+      "no Generate button on Vision board",
+    );
+    await waitFor(
+      `document.querySelector('[data-testid="vision-generate-panel"]') !== null`,
+      "Generate panel opens",
+    );
+    await run(`(() => {
+      const el = document.querySelector('[data-testid="vision-generate-prompt"]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+      setter.call(el, "A calm sunrise over the sea");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await waitFor(
+      `document.querySelector('[data-testid="vision-generate-submit"]')?.disabled === false`,
+      "Generate submit enables",
+    );
+    check(
+      "Generate & add clicked",
+      await clickIn('[data-testid="vision-generate-submit"]'),
+      "no Generate submit button",
+    );
+    await waitFor(
+      `(() => {
+        const img = document.querySelector('.vblock[data-kind="image"] img.vblock__image');
+        return Boolean(img) && (img.getAttribute("src") ?? "").startsWith("blob:") && img.complete && img.naturalWidth === 1;
+      })()`,
+      "Generated image lands on Vision board",
+      20_000,
+    );
+    const visionBoard = await sample();
+    const imgBlock = visionBoard.visionBoard?.blocks?.find((b) => b.kind === "image");
+    check(
+      "Generated image decoded with revised-prompt caption",
+      imgBlock?.hasImage === true && imgBlock?.caption === GENERATED_CAPTION,
+      `imgBlock ${JSON.stringify(imgBlock)}`,
+    );
+    screenshots.push(await shoot("vision-board"));
+
+    // 7 — Legacy redirects (`/dream`, `/ideal-state`)
+    at("legacy-redirects");
+    await win.loadURL(`${url}?route=/ideal-state`);
     await waitForHarness();
     await waitFor(
-      `document.querySelector(".doc-editor__title") !== null`,
-      "the deep-linked Vision editor",
+      `window.defineWingRoute === "/vision" && window.defineWingSearch.includes("tab=scenes")`,
+      "/ideal-state redirects to /vision?tab=scenes",
     );
-    const deepVision = await sample();
+    const redirected = await sample();
     check(
-      "a cold load of /vision/:slug/:what selects Define",
-      deepVision.activeTab === "Define",
-      `active ${deepVision.activeTab}`,
-    );
-    check(
-      "the deep-linked editor opened the vision document",
-      deepVision.editorTitle === "Vision & Desire · Health",
-      `title ${deepVision.editorTitle}`,
-    );
-    check(
-      "the Define rail is the one the deep link shows",
-      same(deepVision.rail.map((l) => l.label), DEFINE_RAIL),
-      `rail ${JSON.stringify(deepVision.rail.map((l) => l.label))}`,
+      "Legacy /ideal-state redirects into unified Vision scenes under Define",
+      redirected.route === "/vision" && redirected.activeTab === "Define",
+      `route ${redirected.route} wing ${redirected.activeTab}`,
     );
 
-    await win.loadURL(`${url}?route=/documents`);
-    await waitForHarness();
-    await waitFor(
-      `document.querySelector(".documents-page h1") !== null`,
-      "the deep-linked Documents page",
+    const states = {
+      home,
+      beliefs,
+      blame: blameV2,
+      proseDiff,
+      atlas,
+      visionCore,
+      visionScene,
+      visionBoard,
+      redirected,
+    };
+    const logged = Object.entries(states).flatMap(([name, s]) =>
+      (s.errors ?? []).map((m) => `${name}: ${m}`),
     );
-    const deepDocuments = await sample();
-    check(
-      "a cold load of /documents selects Home",
-      deepDocuments.activeTab === "Home",
-      `active ${deepDocuments.activeTab}`,
-    );
-    check(
-      "the Home rail is the one the deep link shows",
-      same(deepDocuments.rail.map((l) => l.label), HOME_RAIL),
-      `rail ${JSON.stringify(deepDocuments.rail.map((l) => l.label))}`,
-    );
-
-    // 7 — nothing threw on the way, and nothing spilled out of the window.
-    const states = { home, dream, vision, editor, documents, deepVision, deepDocuments };
-    const logged = Object.entries(states).flatMap(([step, state]) =>
-      (state.errors ?? []).map((message) => `${step}: ${message}`),
-    );
-    check(
-      "no page logged an error",
-      logged.length === 0,
-      `errors ${JSON.stringify(logged)}`,
-    );
-    for (const [step, state] of Object.entries(states)) {
+    check("no page logged an error", logged.length === 0, `errors ${JSON.stringify(logged)}`);
+    for (const [name, s] of Object.entries(states)) {
       check(
-        `${step} fits the window`,
-        (state.overflow?.scrollWidth ?? 0) <= (state.overflow?.clientWidth ?? 0),
-        `scrollWidth ${state.overflow?.scrollWidth} vs clientWidth ${state.overflow?.clientWidth}`,
+        `${name} fits the window`,
+        (s.overflow?.scrollWidth ?? 0) <= (s.overflow?.clientWidth ?? 0),
+        `scrollWidth ${s.overflow?.scrollWidth} vs clientWidth ${s.overflow?.clientWidth}`,
       );
     }
 
@@ -584,8 +544,9 @@ async function main() {
       url,
       ranAt: new Date().toISOString(),
       window: { ...SIZE },
-      expectations: { WING_TABS, HOME_RAIL, DEFINE_RAIL, DREAM_CARDS, VISION_CARD },
+      expectations: { WING_TABS, HOME_RAIL, DEFINE_RAIL, ASSET_IMAGE_REF },
       states,
+      consoleLogs,
       screenshots,
       failures,
       pass: failures.length === 0,
@@ -594,10 +555,13 @@ async function main() {
     report = {
       url,
       ranAt: new Date().toISOString(),
+      step,
+      consoleLogs,
       failures: [
         ...failures,
         `threw: ${error instanceof Error ? error.message : String(error)}`,
       ],
+      screenshots,
       pass: false,
     };
   } finally {
@@ -605,37 +569,13 @@ async function main() {
   }
 
   writeReport();
-
-  // The wing map, as the run read it: one row per step, so the rename and the
-  // card split are legible without opening the JSON.
-  const rows = [["step", "route", "wing", "rail", "page", "cards"]];
-  for (const [step, state] of Object.entries(report.states ?? {})) {
-    rows.push([
-      step,
-      String(state.route ?? "—"),
-      String(state.activeTab ?? "—"),
-      (state.rail ?? []).map((l) => l.label).join(", ") || "—",
-      String(state.pageHeading ?? "—"),
-      (state.groups ?? [])
-        .flatMap((g) => g.cards.map((c) => c.title))
-        .join(" | ") || "—",
-    ]);
-  }
-  const widths = rows[0].map((_, i) => Math.max(...rows.map((row) => row[i].length)));
-  for (const row of rows) {
-    console.log(row.map((cell, i) => cell.padEnd(widths[i])).join("  "));
-  }
-
-  console.log("");
   console.log(`report: ${reportFile}`);
   for (const failure of report.failures ?? []) console.log(`FAIL ${failure}`);
   console.log(report.pass ? "define wing: PASS" : "define wing: FAIL");
-
   app.exit(report.pass ? 0 : 1);
 }
 
 app.on("window-all-closed", () => {});
-
 app
   .whenReady()
   .then(main)

@@ -6,6 +6,7 @@
  * rather show a partial board than a blank one.
  */
 import { listDecisions } from "./decisions.ts";
+import { phoneTaskVisible, readPhoneTaskFence } from "./phone-v2.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
 import { projectList } from "./projects.ts";
@@ -48,6 +49,19 @@ export async function readPhoneStudio(
   now = new Date(),
 ): Promise<PhoneStudioSnapshot> {
   const notes: string[] = [];
+  // Locked and archived areas are invisible to the phone, as in the Notebox:
+  // a goal, project or task filed to one is not listed, and neither is a
+  // pending Decision whose areas are not live — its card carries the proposed
+  // body of a document the operator has hidden. A vault whose areas cannot be
+  // read hides every scoped row rather than guessing.
+  const fence = await readPhoneTaskFence(root);
+  const liveSlugs = fence.liveSlugs;
+  const inLiveArea = (domainSlug: string | null): boolean =>
+    domainSlug === null || liveSlugs.has(domainSlug);
+  // Decisions without areas (day templates, review skills, pairing) are
+  // vault-level and stay; every area a Decision names must be live.
+  const decisionInLiveAreas = (domainSlugs: readonly string[]): boolean =>
+    domainSlugs.every((slug) => liveSlugs.has(slug));
 
   let decisions: PhoneStudioSnapshot["decisions"] = [];
   try {
@@ -55,7 +69,9 @@ export async function readPhoneStudio(
     if (!listed.ok) notes.push("Decisions could not be read.");
     else {
       decisions = listed.value
-        .filter((row) => row.status === "pending")
+        .filter(
+          (row) => row.status === "pending" && decisionInLiveAreas(row.domainSlugs),
+        )
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 20)
         .map((row) => ({
@@ -76,7 +92,7 @@ export async function readPhoneStudio(
     if (!loaded.ok) notes.push("Goals could not be read.");
     else {
       goals = loaded.value
-        .filter((goal) => goal.status === "open")
+        .filter((goal) => goal.status === "open" && inLiveArea(goal.domainSlug))
         .sort((a, b) => a.name.localeCompare(b.name))
         .slice(0, 20)
         .map((goal) => ({ id: goal.id, name: goal.name }));
@@ -91,7 +107,12 @@ export async function readPhoneStudio(
     if (!listed.ok) notes.push("Projects could not be read.");
     else {
       projects = listed.value.records
-        .filter((project) => project.status !== "done" && project.status !== "closed")
+        .filter(
+          (project) =>
+            project.status !== "done" &&
+            project.status !== "closed" &&
+            inLiveArea(project.domainSlug),
+        )
         .sort((a, b) => a.title.localeCompare(b.title))
         .slice(0, 20)
         .map((project) => ({
@@ -111,7 +132,9 @@ export async function readPhoneStudio(
     if (!loaded.ok) {
       if (loaded.error !== "ENOENT") notes.push("Tasks could not be read.");
     } else {
-      const open = loaded.value.tasks.filter((task: Task) => task.column !== "done");
+      const open = loaded.value.tasks.filter(
+        (task: Task) => task.column !== "done" && phoneTaskVisible(task, fence),
+      );
       open.sort((a, b) => taskRank(a.column) - taskRank(b.column) || a.title.localeCompare(b.title));
       tasks = open.slice(0, 30).map((task) => ({
         id: task.id,

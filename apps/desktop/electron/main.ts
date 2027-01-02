@@ -12,9 +12,11 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { atomicWriteFile, fileLockKey, withFileLock } from "@lifequest/vault-core";
 // Chromium 140 (Electron 38) allocates renderer shared memory in /dev/shm.
 // On a locked-down host — a container, or this project's headless bench — that
 // directory is not writable and the renderer dies before the first window with
@@ -22,17 +24,38 @@ import { fileURLToPath } from "node:url";
 // enough that the cost is irrelevant. A no-op on Windows, which has no /dev/shm.
 app.commandLine.appendSwitch("disable-dev-shm-usage");
 import { stopMcp, setMcpPorts } from "./mcp-server.js";
-import { setAdapterBaseUrls } from "./adapter-endpoints.ts";
 import {
+  setAdapterBaseUrls,
+  setAdapterEgressAllowPrivateNetwork,
+} from "./adapter-endpoints.ts";
+import {
+  setCloudroomCliE2eOverride,
+  setExtensionRegistryE2eOverride,
+} from "./e2e-overrides.ts";
+import {
+  applyWorkshopReport,
+  delegateTaskToWorkshop,
+  listWorkshopConnectors,
+  listWorkshopWorkspaces,
+  syncWorkshopRun,
+  type WorkshopVaultBridge,
+} from "./workshops/registry.ts";
+import type {
+  WorkshopApplyReportInput,
+  WorkshopDelegateInput,
+} from "./workshops/types.ts";
+import {
+  channelChangeTopics,
+  channelInvalidatesDecisionList,
   channelMayChangeData,
   noteDataChanged,
   onDataChanged,
+  type DataChangeTopic,
 } from "./data-revision.js";
 import { invalidateDecisionList } from "./decision-list-cache.js";
 import * as companion from "./companion.js";
 import * as harness from "./harness/facade.js";
-import type { AgentChoiceId } from "./harness/types.js";
-import { isSafeProfileName } from "./companion-profile.js";
+import { asAgentChoice } from "./harness/types.js";
 import {
   clearPiKey,
   hasPiKey,
@@ -43,8 +66,12 @@ import {
 } from "./harness/pi-settings.js";
 import { endpointMoved, endpointRefusal } from "../shared/pi-endpoint.ts";
 import { getFileUnsolicited, setFileUnsolicited } from "./companion-filing.js";
-import { parseThemeFile } from "../shared/theme-file.ts";
-import { SHOWCASE_THEMES } from "../shared/showcase-themes.ts";
+import { parseThemeFile, type ThemeFile } from "../shared/theme-file.ts";
+import {
+  LEGACY_SHOWCASE_HASHES,
+  RETIRED_SHOWCASE_THEMES,
+  SHOWCASE_THEMES,
+} from "../shared/showcase-themes.ts";
 import {
   importThemeFile,
   isThemeVersionId,
@@ -64,6 +91,7 @@ import * as vault from "./vault-service.js";
 import * as journal from "./session-journal.js";
 import * as vaultAgents from "./vault-agents.js";
 import * as phone from "./phone-service.js";
+import * as voice from "./voice/index.ts";
 import {
   checkForUpdate,
   installUpdate,
@@ -171,7 +199,7 @@ const E2E: {
    * proven offline. Absent everywhere else, and the product's bases are the
    * shipped hosts (`adapter-endpoints.ts`).
    */
-  adapters?: { googleSheet?: string; notion?: string };
+  adapters?: { googleSheet?: string; notion?: string; googleCalendar?: string };
   /**
    * Where the install's bytes are allowed to come from. Present only for the
    * auto-update rig, which serves them over loopback; the product leaves the
@@ -185,13 +213,9 @@ const E2E: {
    * the shipped bundle has neither the branch nor the string.
    */
   themeImportSources?: string[];
-  /**
-   * Where `theme:pickBackground` takes its next picture from, for the background
-   * rig. Same shape and same reason as the import queue above: the product's
-   * native dialog cannot be driven by a rig, so a queued absolute path stands in
-   * for it. Present only inside the seam gate.
-   */
   themeBackgroundSources?: string[];
+  extensionRegistry?: { officialUrl?: string; allowHttp?: boolean };
+  extensionLocalSources?: string[];
 } = { showWindow: true };
 /**
  * Whether the rig seam is live in this process.
@@ -237,7 +261,10 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         };
         themeImportSources?: unknown;
         themeBackgroundSources?: unknown;
-        adapters?: { googleSheet?: unknown; notion?: unknown };
+        extensionRegistry?: { officialUrl?: unknown; allowHttp?: unknown };
+        extensionLocalSources?: unknown;
+        cloudroomCli?: { exe?: unknown; args?: unknown };
+        adapters?: { googleSheet?: unknown; notion?: unknown; googleCalendar?: unknown };
       };
       if (typeof parsed.userData === "string" && parsed.userData.trim()) {
         // Realpath, not the string: `userData` must be absolute and existing
@@ -342,16 +369,60 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
         );
         if (absolute.length > 0) E2E.themeBackgroundSources = absolute;
       }
+      if (parsed.extensionRegistry && typeof parsed.extensionRegistry === "object") {
+        const rawExt = parsed.extensionRegistry;
+        const officialUrl =
+          typeof rawExt.officialUrl === "string" && rawExt.officialUrl.trim()
+            ? rawExt.officialUrl.trim()
+            : undefined;
+        const allowHttp = rawExt.allowHttp === true;
+        if (officialUrl || allowHttp) {
+          E2E.extensionRegistry = { ...(officialUrl ? { officialUrl } : {}), allowHttp };
+          setExtensionRegistryE2eOverride(E2E.extensionRegistry);
+        }
+      }
+      // The workshop rig's stand-in for `room-cli`: an executable the rig owns
+      // that answers `status`, `project list`, `thread spawn`, `thread show`,
+      // and `thread output`, so the Cloudroom ADE connector is proven without a
+      // live Cloudroom session.
+      if (
+        parsed.cloudroomCli &&
+        typeof parsed.cloudroomCli.exe === "string" &&
+        parsed.cloudroomCli.exe.trim()
+      ) {
+        setCloudroomCliE2eOverride({
+          exe: parsed.cloudroomCli.exe.trim(),
+          args: Array.isArray(parsed.cloudroomCli.args)
+            ? parsed.cloudroomCli.args.filter(
+                (arg): arg is string => typeof arg === "string",
+              )
+            : [],
+        });
+      }
+      if (Array.isArray(parsed.extensionLocalSources)) {
+        const absolute = parsed.extensionLocalSources.filter(
+          (source): source is string =>
+            typeof source === "string" && path.isAbsolute(source),
+        );
+        if (absolute.length > 0) E2E.extensionLocalSources = absolute;
+      }
       // The adapters' hosting twin. Only strings are read; `setAdapterBaseUrls`
       // refuses anything that is not an http(s) base, so a malformed value
       // leaves the shipped hosts in force.
       if (parsed.adapters && typeof parsed.adapters === "object") {
-        const adapters: { googleSheet?: string; notion?: string } = {};
+        const adapters: {
+          googleSheet?: string;
+          notion?: string;
+          googleCalendar?: string;
+        } = {};
         if (typeof parsed.adapters.googleSheet === "string") {
           adapters.googleSheet = parsed.adapters.googleSheet;
         }
         if (typeof parsed.adapters.notion === "string") {
           adapters.notion = parsed.adapters.notion;
+        }
+        if (typeof parsed.adapters.googleCalendar === "string") {
+          adapters.googleCalendar = parsed.adapters.googleCalendar;
         }
         E2E.adapters = adapters;
       }
@@ -400,6 +471,9 @@ if (__LIFEQUEST_E2E_SEAM__ && !app.isPackaged) {
     // rig's server answers those bases. The product leaves them at the shipped
     // hosts because this line does not run in a shipped build.
     setAdapterBaseUrls(E2E.adapters);
+    // The twin the rig answers from is on loopback, which the shipped egress
+    // guard refuses; this seam-only flag lets a `url` adapter reach it.
+    setAdapterEgressAllowPrivateNetwork(true);
   }
 }
 
@@ -824,10 +898,15 @@ const ipcMain = {
         return await listener(event, ...args);
       } finally {
         if (channelMayChangeData(channel)) {
-          // A Decision write patched the cached list itself; anything else that
-          // can change what the inbox would draw must throw it away.
-          if (!DECISION_WRITE_CHANNELS.has(channel)) invalidateDecisionList();
-          noteDataChanged();
+          // A Decision write patched the cached list itself; only channels that
+          // touch decisions, domains, or database schemas/rows invalidate it.
+          if (
+            !DECISION_WRITE_CHANNELS.has(channel) &&
+            channelInvalidatesDecisionList(channel)
+          ) {
+            invalidateDecisionList();
+          }
+          noteDataChanged(channelChangeTopics(channel));
         }
       }
     });
@@ -852,19 +931,31 @@ const ipcMain = {
  * about a change that is already on disk, and the next window to open reads it.
  */
 function startDataChangeBroadcast(): void {
-  let pending: number | null = null;
+  let pendingRevision: number | null = null;
+  let pendingTopics: Set<DataChangeTopic> | null = null;
+  let pendingDomainSlug: string | null = null;
   let flush: NodeJS.Timeout | null = null;
   const send = () => {
     flush = null;
-    const revision = pending;
-    pending = null;
+    const revision = pendingRevision;
+    const topicsSet = pendingTopics;
+    const domainSlug = pendingDomainSlug;
+    pendingRevision = null;
+    pendingTopics = null;
+    pendingDomainSlug = null;
     if (revision === null) return;
+    const topics: DataChangeTopic[] =
+      !topicsSet || topicsSet.has("all") ? ["all"] : [...topicsSet];
+    const payload = { revision, topics, domainSlug };
     for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send("vault:dataChanged", revision);
+      if (!win.isDestroyed()) win.webContents.send("vault:dataChanged", payload);
     }
   };
-  onDataChanged((revision) => {
-    pending = revision;
+  onDataChanged((revision, notice) => {
+    pendingRevision = revision;
+    if (!pendingTopics) pendingTopics = new Set();
+    for (const topic of notice.topics) pendingTopics.add(topic);
+    if (notice.domainSlug) pendingDomainSlug = notice.domainSlug;
     if (flush === null) flush = setTimeout(send, 16);
   });
 }
@@ -908,23 +999,6 @@ function startCompanionHarnessBroadcast(): void {
   });
 }
 
-/**
- * An agent choice from the renderer, narrowed at the bridge.
- *
- * `pi` and a bare `hermes` are the two engines; `hermes:<profile>` names one of
- * the vault's agents and is passed through. Anything else — `hermes:` with no
- * name, a value with a slash, a number — is refused as Pi, because the id is
- * about to become a profile lookup and a malformed one must not reach it.
- */
-function asAgentChoice(id: unknown): AgentChoiceId {
-  if (id === "hermes") return "hermes";
-  if (typeof id === "string" && id.startsWith("hermes:")) {
-    const profile = id.slice("hermes:".length).trim();
-    if (isSafeProfileName(profile)) return `hermes:${profile}`;
-  }
-  return "pi";
-}
-
 function registerIpcHandlers() {
   ipcMain.handle("vault:create", (_e, rootPath: string, name?: string) =>
     vault.vaultCreate(rootPath, name),
@@ -935,7 +1009,25 @@ function registerIpcHandlers() {
     // and a card drawn before the timer's first tick would show the old number
     // without saying so. A read on open is cheap and makes the first draw
     // correct; it is a refresh of a stored setting, not a Decision.
-    if (res.ok) void refreshFxNow();
+    if (res.ok) {
+      void refreshFxNow();
+      // Vault-installed themes become visible as soon as the vault opens.
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send("theme:changed");
+      }
+      // Background update check for opted-in extensions only (autoUpdate defaults to false).
+      void vault.extensionsCheckUpdates().then((check) => {
+        if (!check.ok || check.value.updated.length === 0) return;
+        noteDataChanged(["extensions", "pins", "log"]);
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win.isDestroyed()) continue;
+          win.webContents.send("extensions:updated", check.value.updated);
+          if (check.value.updated.some((n) => n.kind === "theme")) {
+            win.webContents.send("theme:changed");
+          }
+        }
+      });
+    }
     return res;
   });
   ipcMain.handle("vault:getSnapshot", () => vault.vaultGetSnapshot());
@@ -1122,8 +1214,16 @@ function registerIpcHandlers() {
       kind: Parameters<typeof vault.documentSave>[1],
       bodyMarkdown: string,
       title?: string,
-    ) => vault.documentSave(slug, kind, bodyMarkdown, title),
+      changeNote?: string,
+      sourceRef?: Parameters<typeof vault.documentSave>[5],
+    ) => vault.documentSave(slug, kind, bodyMarkdown, title, changeNote, sourceRef),
   );
+  ipcMain.handle(
+    "document:history",
+    (_e, slug: string, kind: Parameters<typeof vault.documentHistory>[1]) =>
+      vault.documentHistory(slug, kind),
+  );
+  ipcMain.handle("about:history", () => vault.aboutMeHistory());
   ipcMain.handle(
     "document:setLocked",
     (
@@ -1153,9 +1253,11 @@ function registerIpcHandlers() {
 
   // KAR-61 finance kit
   ipcMain.handle("kit:installFinance", () => vault.kitInstallFinance());
+  ipcMain.handle("kit:installMentors", () => vault.kitInstallMentors());
   ipcMain.handle("kit:list", (_e, slug: string) => vault.kitList(slug));
   ipcMain.handle("kit:financeSettings", () => vault.kitFinanceSettings());
   ipcMain.handle("kit:setCaptureAccount", (_e, accountRowId: string | null) => vault.kitSetCaptureAccount(accountRowId));
+  ipcMain.handle("kit:reconcileCaptures", () => vault.kitReconcileCaptures());
 
   // The USD→ZAR rate: read in the MAIN process, never in the renderer, so a
   // source the operator pastes is reached by the app's own network access and
@@ -1174,6 +1276,7 @@ function registerIpcHandlers() {
   ipcMain.handle("finance:saveAssumptionSet", (_e, input: Parameters<typeof vault.financeSaveAssumptionSet>[0]) => vault.financeSaveAssumptionSet(input));
 
   ipcMain.handle("decision:list", () => vault.decisionList());
+  ipcMain.handle("decision:summary", () => vault.decisionSummary());
   ipcMain.handle("search:query", (_e, query: unknown, refresh: unknown) =>
     vault.searchVault(typeof query === "string" ? query : "", refresh === true),
   );
@@ -1206,6 +1309,9 @@ function registerIpcHandlers() {
   );
 
   ipcMain.handle("log:list", () => vault.logList());
+  ipcMain.handle("log:tail", (_e, limit: unknown) =>
+    vault.logTail(typeof limit === "number" && Number.isFinite(limit) ? limit : 50),
+  );
 
   ipcMain.handle("signalChain:list", () => vault.signalChainList());
   ipcMain.handle(
@@ -1271,6 +1377,37 @@ function registerIpcHandlers() {
     ) => vault.projectsUpdate(id, patch),
   );
 
+  // Pluggable ADE Workshop connectors (Cloudroom first) + Playbook triage delegation.
+  const workshopBridge: WorkshopVaultBridge = {
+    getProject: (id) => vault.projectsGet(id),
+    updateProject: (id, patch) => vault.projectsUpdate(id, patch),
+    getTasks: async () => {
+      const snap = await vault.vaultGetSnapshot();
+      if (!snap.ok) return snap;
+      return { ok: true, value: snap.value?.map?.tasks ?? [] };
+    },
+    applyMapCommand: (command) => vault.mapApply(command, "user"),
+  };
+  ipcMain.handle("workshop:connectors", async () => {
+    try {
+      return { ok: true, value: await listWorkshopConnectors() };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+  ipcMain.handle("workshop:workspaces", (_e, connector: string) =>
+    listWorkshopWorkspaces(connector as "cloudroom" | "companion"),
+  );
+  ipcMain.handle("workshop:delegate", (_e, input: WorkshopDelegateInput) =>
+    delegateTaskToWorkshop(workshopBridge, input),
+  );
+  ipcMain.handle("workshop:syncRun", (_e, projectId: string, runId: string) =>
+    syncWorkshopRun(workshopBridge, projectId, runId),
+  );
+  ipcMain.handle("workshop:applyReport", (_e, input: WorkshopApplyReportInput) =>
+    applyWorkshopReport(workshopBridge, input),
+  );
+
   ipcMain.handle("agents:list", () => vault.agentsList());
   ipcMain.handle(
     "agents:hire",
@@ -1316,6 +1453,106 @@ function registerIpcHandlers() {
     phone.revokePhoneDevice(id),
   );
   ipcMain.handle("phone:queue", () => phone.phoneQueue());
+
+  // Local voice stack (Phase 1: TinyASR WASM STT in main worker_threads).
+  ipcMain.handle("voice:state", () => voice.getVoiceService().getState());
+  ipcMain.handle(
+    "voice:updateSettings",
+    (_e, patch: voice.VoiceSettingsPatch) =>
+      voice.getVoiceService().updateSettings(patch),
+  );
+  ipcMain.handle("voice:downloadPack", (_e, packId: string) =>
+    voice.getVoiceService().downloadPack(packId),
+  );
+  ipcMain.handle("voice:removePack", (_e, packId: string) =>
+    voice.getVoiceService().removePack(packId),
+  );
+  ipcMain.handle(
+    "voice:dictationStart",
+    (_e, opts?: { language?: string; context?: voice.TinyAsrContextBias }) =>
+      voice.getVoiceService().dictationStart(opts),
+  );
+  ipcMain.handle(
+    "voice:dictationChunk",
+    (_e, sessionId: string, pcm16k: Float32Array | ArrayBuffer | number[]) => {
+      const samples =
+        pcm16k instanceof Float32Array
+          ? pcm16k
+          : pcm16k instanceof ArrayBuffer
+            ? new Float32Array(pcm16k)
+            : new Float32Array(pcm16k);
+      return voice.getVoiceService().dictationChunk(sessionId, samples);
+    },
+  );
+  ipcMain.handle("voice:dictationStop", (_e, sessionId: string) =>
+    voice.getVoiceService().dictationStop(sessionId),
+  );
+  ipcMain.handle(
+    "voice:transcribeWav",
+    (_e, bytes: Uint8Array | ArrayBuffer) => {
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      return voice.getVoiceService().transcribeWavBytes(u8);
+    },
+  );
+  ipcMain.handle("voice:ttsSetHfToken", (_e, token: string) =>
+    voice.getVoiceService().ttsSetHfToken(typeof token === "string" ? token : ""),
+  );
+  ipcMain.handle("voice:ttsClearHfToken", () =>
+    voice.getVoiceService().ttsClearHfToken(),
+  );
+  ipcMain.handle(
+    "voice:ttsDownloadModels",
+    (_e, opts?: { includeCloning?: boolean }) =>
+      voice.getVoiceService().ttsDownloadModels(opts),
+  );
+  ipcMain.handle("voice:ttsRemoveModels", () =>
+    voice.getVoiceService().ttsRemoveModels(),
+  );
+  ipcMain.handle(
+    "voice:ttsSpeak",
+    (
+      _e,
+      opts: { text: string; voiceId?: string; language?: string; turnId?: string },
+    ) =>
+      voice.getVoiceService().ttsSpeak({
+        text: typeof opts?.text === "string" ? opts.text : "",
+        voiceId: typeof opts?.voiceId === "string" ? opts.voiceId : undefined,
+        language: typeof opts?.language === "string" ? opts.language : undefined,
+        turnId: typeof opts?.turnId === "string" ? opts.turnId : undefined,
+      }),
+  );
+  ipcMain.handle("voice:ttsStop", () => voice.getVoiceService().ttsStop());
+  ipcMain.handle(
+    "voice:ttsCloneVoice",
+    (
+      _e,
+      opts: {
+        name: string;
+        transcript: string;
+        language: string;
+        wavBytes: Uint8Array | ArrayBuffer | number[];
+      },
+    ) => {
+      const raw = opts?.wavBytes;
+      const wavBytes =
+        raw instanceof Uint8Array
+          ? raw
+          : raw instanceof ArrayBuffer
+            ? new Uint8Array(raw)
+            : Array.isArray(raw)
+              ? new Uint8Array(raw)
+              : new Uint8Array();
+      return voice.getVoiceService().ttsCloneVoice({
+        name: typeof opts?.name === "string" ? opts.name : "",
+        transcript: typeof opts?.transcript === "string" ? opts.transcript : "",
+        language: typeof opts?.language === "string" ? opts.language : "en",
+        wavBytes,
+      });
+    },
+  );
+  ipcMain.handle("voice:ttsDeleteCustomVoice", (_e, voiceId: string) =>
+    voice.getVoiceService().ttsDeleteCustomVoice(typeof voiceId === "string" ? voiceId : ""),
+  );
 
   ipcMain.handle("secrets:hasHermesKey", () => vault.secretsHasHermesKey());
   ipcMain.handle("secrets:setHermesKey", (_e, key: string) =>
@@ -1666,6 +1903,21 @@ function registerIpcHandlers() {
   ipcMain.handle("map:apply", (_e, command: Parameters<typeof vault.mapApply>[0]) =>
     vault.mapApply(command, "user"),
   );
+  ipcMain.handle("calendar:list", () => vault.calendarList());
+  ipcMain.handle("calendar:add", (_e, input: Parameters<typeof vault.calendarAdd>[0]) =>
+    vault.calendarAdd(input),
+  );
+  ipcMain.handle(
+    "calendar:update",
+    (_e, id: string, patch: Parameters<typeof vault.calendarUpdate>[1]) =>
+      vault.calendarUpdate(typeof id === "string" ? id : "", patch),
+  );
+  ipcMain.handle("calendar:remove", (_e, id: string) =>
+    vault.calendarRemove(typeof id === "string" ? id : ""),
+  );
+  ipcMain.handle("calendar:sync", (_e, id?: string) =>
+    vault.calendarSync(typeof id === "string" ? id : undefined),
+  );
   ipcMain.handle("goals:apply", (_e, command: Parameters<typeof vault.goalsApply>[0]) =>
     vault.goalsApply(command),
   );
@@ -1823,11 +2075,21 @@ function registerIpcHandlers() {
       vault.imagesUpdate(id, patch),
   );
   ipcMain.handle("images:delete", (_e, id: string) => vault.imagesDelete(id));
-  ipcMain.handle("images:boardGet", () => vault.imagesBoardGet());
+  ipcMain.handle("images:boardGet", (_e, domainSlug?: string | null) =>
+    vault.imagesBoardGet(domainSlug),
+  );
   ipcMain.handle(
     "images:boardSave",
     (_e, input: Parameters<typeof vault.imagesBoardSave>[0]) =>
       vault.imagesBoardSave(input),
+  );
+  // Define → Vision board: generate one picture on the companion's sealed
+  // endpoint and store it in the Library (the key never leaves main). Named in
+  // data-revision.ts so open pages refresh.
+  ipcMain.handle(
+    "vision:generateImage",
+    (_e, input: Parameters<typeof vault.visionGenerateImage>[0]) =>
+      vault.visionGenerateImage(input),
   );
 
   // The Library: the unified asset store. Every file the vault keeps goes
@@ -1849,7 +2111,11 @@ function registerIpcHandlers() {
   ipcMain.handle("assets:linkArea", (_e, id: string, areaSlug: string) =>
     vault.assetsLinkArea(id, areaSlug),
   );
-  ipcMain.handle("assets:delete", (_e, id: string) => vault.assetsDelete(id));
+  ipcMain.handle(
+    "assets:delete",
+    (_e, id: string, options?: Parameters<typeof vault.assetsDelete>[1]) =>
+      vault.assetsDelete(id, options),
+  );
   // The one-time consolidation of the vault's older file stores (pictures,
   // database files, doctrine media, captures, chat attachments) into `assets/`.
   // The preview writes nothing; the second door files the Decision that runs it.
@@ -2087,6 +2353,22 @@ function registerIpcHandlers() {
           });
         }
       }
+      // Merge enabled vault-installed theme extensions (live inside the vault,
+      // never copied into userData/themes).
+      const installedRes = await vault.extensionsList();
+      if (installedRes.ok) {
+        const seen = new Set(files.map((f) => f.file));
+        for (const ext of installedRes.value) {
+          if (ext.kind !== "theme" || !ext.enabled) continue;
+          const file = `ext-${ext.id}.json`;
+          if (!THEME_FILE.test(file) || seen.has(file)) continue;
+          const payloadRes = await vault.extensionsGetPayload("theme", ext.id);
+          if (!payloadRes.ok) continue;
+          const mtime = Date.parse(ext.updatedAt) || Date.now();
+          files.push({ file, raw: payloadRes.value.payload, mtime });
+          seen.add(file);
+        }
+      }
       return { ok: true as const, value: files };
     } catch (error) {
       return {
@@ -2225,6 +2507,11 @@ function registerIpcHandlers() {
     const safe = safeThemeFile(file);
     if (!safe) {
       return { ok: false as const, error: "theme file must be a lowercase .json name" };
+    }
+    if (safe.startsWith("ext-")) {
+      const extId = safe.slice(4, -".json".length);
+      const payloadRes = await vault.extensionsGetPayload("theme", extId);
+      if (payloadRes.ok) return { ok: true as const, value: payloadRes.value.payload };
     }
     try {
       const full = path.join(app.getPath("userData"), "themes", safe);
@@ -2439,6 +2726,98 @@ function registerIpcHandlers() {
     }
   });
 
+  // ── Vault-installed Extensions (Catalog: Cards & Themes) ──────────────────
+  const notifyThemesChanged = () => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send("theme:changed");
+    }
+  };
+  const notifyExtensionsUpdated = (notices: unknown[]) => {
+    if (notices.length === 0) return;
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send("extensions:updated", notices);
+    }
+  };
+
+  ipcMain.handle("extensions:list", () => vault.extensionsList());
+  ipcMain.handle("extensions:catalog", () => vault.extensionsCatalog());
+  ipcMain.handle(
+    "extensions:install",
+    async (_event, input: { registryId?: string; kind: "card" | "theme"; id: string }) => {
+      const res = await vault.extensionsInstall(input);
+      if (res.ok) {
+        if (input.kind === "theme") notifyThemesChanged();
+        if (res.value.notice) notifyExtensionsUpdated([res.value.notice]);
+      }
+      return res;
+    },
+  );
+  ipcMain.handle("extensions:installLocal", async (event) => {
+    let folderPath: string | null = null;
+    if (E2E_ACTIVE && E2E.extensionLocalSources && E2E.extensionLocalSources.length > 0) {
+      folderPath = E2E.extensionLocalSources.shift() ?? null;
+    } else {
+      const win = windowFromEvent(event);
+      const options: Electron.OpenDialogOptions = {
+        title: "Choose an extension folder",
+        properties: ["openDirectory"],
+      };
+      const result = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options);
+      if (result.canceled || result.filePaths.length === 0) {
+        return { ok: true as const, value: null };
+      }
+      folderPath = result.filePaths[0] ?? null;
+    }
+    if (!folderPath) return { ok: true as const, value: null };
+    const res = await vault.extensionsInstallLocal(folderPath);
+    if (res.ok && res.value.kind === "theme") notifyThemesChanged();
+    return res;
+  });
+  ipcMain.handle(
+    "extensions:setSettings",
+    async (
+      _event,
+      kind: "card" | "theme",
+      id: string,
+      patch: { enabled?: boolean; autoUpdate?: boolean },
+    ) => {
+      const res = await vault.extensionsSetSettings(kind, id, patch);
+      if (res.ok && kind === "theme") notifyThemesChanged();
+      return res;
+    },
+  );
+  ipcMain.handle("extensions:history", (_event, kind: "card" | "theme", id: string) =>
+    vault.extensionsHistory(kind, id),
+  );
+  ipcMain.handle(
+    "extensions:rollback",
+    async (_event, kind: "card" | "theme", id: string, historyId: string | null) => {
+      const res = await vault.extensionsRollback(kind, id, historyId);
+      if (res.ok && kind === "theme") notifyThemesChanged();
+      return res;
+    },
+  );
+  ipcMain.handle("extensions:remove", async (_event, kind: "card" | "theme", id: string) => {
+    const res = await vault.extensionsRemove(kind, id);
+    if (res.ok && kind === "theme") notifyThemesChanged();
+    return res;
+  });
+  ipcMain.handle("extensions:checkUpdates", async () => {
+    const res = await vault.extensionsCheckUpdates();
+    if (res.ok && res.value.updated.length > 0) {
+      notifyExtensionsUpdated(res.value.updated);
+      if (res.value.updated.some((n) => n.kind === "theme")) {
+        notifyThemesChanged();
+      }
+    }
+    return res;
+  });
+  ipcMain.handle("extensions:cardData", (_event, id: string, domainSlug: string | null) =>
+    vault.extensionsCardData(id, domainSlug),
+  );
+
   ipcMain.handle("theme:export", async (_event, theme: unknown) => {
     const parsed = parseThemeFile(theme);
     if (!parsed.ok) return { ok: false as const, error: parsed.error };
@@ -2577,6 +2956,12 @@ type ThemeLiveState = {
 type ThemeStateFile = {
   keptFile: string | null;
   seededShowcase: string[];
+  /**
+   * Theme name -> SHA-256 of the bundled bytes LifeQuest last seeded or
+   * upgraded for it. Comparing the file on disk with this tells an untouched
+   * bundled preset (safe to refresh on upgrade) from the operator's own edit.
+   */
+  seededShowcaseHashes: Record<string, string>;
   /** Per-vault, per-area theme file assignments: vaultId -> { areaSlug -> file } */
   areaThemes: Record<string, Record<string, string>>;
   /** Last live studio snapshot mirrored from the renderer for companion tools. */
@@ -2685,6 +3070,27 @@ const seededShowcaseNames = (value: unknown): string[] => {
   return [...new Set(names)];
 };
 
+/**
+ * The recorded bundled-content hashes, filtered to entries that could be ours:
+ * a theme name that passes the theme-file rule and a 64-char lowercase hex
+ * digest. Anything else in a hand-edited file is dropped, so a corrupt state
+ * file can never make the seeder treat an operator's file as bundled.
+ */
+const sanitizeSeededShowcaseHashes = (value: unknown): Record<string, string> => {
+  if (!isPlainObject(value)) return {};
+  const result: Record<string, string> = {};
+  for (const [name, hash] of Object.entries(value)) {
+    if (
+      THEME_FILE.test(`${name}.json`) &&
+      typeof hash === "string" &&
+      /^[0-9a-f]{64}$/.test(hash)
+    ) {
+      result[name] = hash;
+    }
+  }
+  return result;
+};
+
 const readThemeStateFile = async (): Promise<ThemeStateFile> => {
   try {
     const raw = JSON.parse(await fs.promises.readFile(themeStateFile(), "utf8"));
@@ -2696,16 +3102,18 @@ const readThemeStateFile = async (): Promise<ThemeStateFile> => {
       : raw?.showcaseSeeded === true
         ? [...LEGACY_SHOWCASE_NAMES]
         : [];
+    const seededShowcaseHashes = sanitizeSeededShowcaseHashes(raw?.seededShowcaseHashes);
     const areaThemes = sanitizeAreaThemes(raw?.areaThemes);
     const live = sanitizeThemeLiveState(raw?.live);
     return {
       keptFile: kept && THEME_FILE.test(kept) ? kept : null,
       seededShowcase,
+      seededShowcaseHashes,
       areaThemes,
       ...(live ? { live } : {}),
     };
   } catch {
-    return { keptFile: null, seededShowcase: [], areaThemes: {} };
+    return { keptFile: null, seededShowcase: [], seededShowcaseHashes: {}, areaThemes: {} };
   }
 };
 const readThemeState = async (): Promise<{
@@ -2724,23 +3132,19 @@ const writeThemeStateFile = async (state: ThemeStateFile): Promise<void> => {
     ...(state.seededShowcase.length > 0
       ? { seededShowcase: state.seededShowcase }
       : {}),
+    ...(Object.keys(state.seededShowcaseHashes).length > 0
+      ? { seededShowcaseHashes: state.seededShowcaseHashes }
+      : {}),
     ...(Object.keys(state.areaThemes).length > 0
       ? { areaThemes: state.areaThemes }
       : {}),
     ...(state.live ? { live: state.live } : {}),
   };
-  await fs.promises.writeFile(`${themeStateFile()}.tmp`, `${JSON.stringify(next, null, 2)}\n`);
-  await fs.promises.rename(`${themeStateFile()}.tmp`, themeStateFile());
+  await atomicWriteFile(themeStateFile(), `${JSON.stringify(next, null, 2)}\n`);
 };
 /** Serialize every read-modify-write on `theme-state.json` so concurrent IPC calls never clobber each other. */
-let themeStateQueue: Promise<unknown> = Promise.resolve();
 function withThemeStateLock<T>(task: () => Promise<T>): Promise<T> {
-  const run = themeStateQueue.then(task, task);
-  themeStateQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+  return withFileLock(fileLockKey(themeStateFile()), task);
 }
 
 const writeThemeState = async (keptFile: string | null): Promise<void> =>
@@ -2778,44 +3182,138 @@ const writeThemeLiveState = async (live: ThemeLiveState): Promise<void> =>
     await writeThemeStateFile({ ...previous, live });
   });
 
+/** A bundled theme's exact on-disk bytes, the one spelling its hash is taken over. */
+const serializeShowcaseTheme = (theme: ThemeFile): string =>
+  `${JSON.stringify(theme, null, 2)}\n`;
+
+/** SHA-256 hex over a theme file's text, with Windows line endings normalised. */
+const hashShowcaseContent = (content: string): string =>
+  crypto.createHash("sha256").update(content.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+
 /**
- * Copy the bundled gallery into the profile's themes directory, one name at a
- * time, so the operator can try the whole surface without an agent.
+ * Seed the bundled gallery into the profile's themes directory and refresh an
+ * untouched preset when a newer release changes it.
  *
- * A name is written only when the state does not record it, and `wx` means an
- * existing file is never overwritten: if the operator has already authored or
- * edited a file of that name, it is theirs and stays. The name is recorded even
- * when the file already existed — the gallery copy was not handed over, and
- * because a recorded name is NEVER re-added, a later Remove stays final.
+ * A name the state does not record yet is written with `wx`, so an existing
+ * file is never overwritten: the operator's own file of that name is theirs and
+ * stays. The name is recorded either way, and because a recorded name is NEVER
+ * re-added, a later Remove stays final: a missing file for a seeded name is an
+ * operator removal and is left missing.
  *
- * The list is persisted once, at the end: a boot that seeds three new examples
- * costs one state write, and a failure half-way leaves the list unwritten so
- * the next launch retries the whole batch (EEXIST is fine for the files that
- * did land). A failure here is not fatal — a missing gallery is a lost example,
- * not the studio — but it is said out loud in the main log.
+ * A name already recorded — or a retired preset still present on an upgraded
+ * profile (`RETIRED_SHOWCASE_THEMES`) — is compared by content hash:
+ * `seededShowcaseHashes` remembers the bytes LifeQuest last wrote, and a file
+ * whose disk hash matches that (or a pre-hash legacy revision in
+ * `LEGACY_SHOWCASE_HASHES`) was never edited, so it is atomically replaced with
+ * the current bundled bytes. Any other content is the operator's edit and is
+ * left alone. A file whose hash already equals the bundled bytes is only
+ * recorded, never rewritten, so its mtime stays put and no watcher fires.
+ * Retired presets are never seeded into fresh profiles or recreated if removed.
+ *
+ * The state is persisted once, at the end, and only when something changed: a
+ * steady-state boot that finds everything current reads nothing from disk and
+ * writes nothing. A failure here is not fatal — a missing gallery is a lost
+ * example, not the studio — but it is said out loud in the main log.
  */
 const seedShowcaseThemes = async (): Promise<void> => {
   const dir = path.join(app.getPath("userData"), "themes");
-  const state = await readThemeStateFile();
-  const seeded = [...state.seededShowcase];
-  const pending = SHOWCASE_THEMES.filter((theme) => !seeded.includes(theme.name));
-  if (pending.length === 0) return;
   try {
-    await fs.promises.mkdir(dir, { recursive: true });
-    for (const theme of pending) {
-      const file = `${theme.name}.json`;
-      try {
-        await fs.promises.writeFile(
-          path.join(dir, file),
-          `${JSON.stringify(theme, null, 2)}\n`,
-          { flag: "wx" },
-        );
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    await withThemeStateLock(async () => {
+      const state = await readThemeStateFile();
+      const seeded = [...state.seededShowcase];
+      const hashes: Record<string, string> = { ...state.seededShowcaseHashes };
+      let dirty = false;
+      let dirReady = false;
+
+      const refreshExistingTheme = async (theme: ThemeFile): Promise<void> => {
+        const nextContent = serializeShowcaseTheme(theme);
+        const nextHash = hashShowcaseContent(nextContent);
+        const recordedHash = hashes[theme.name];
+        if (recordedHash === nextHash) return;
+        const filePath = path.join(dir, `${theme.name}.json`);
+        let diskContent: string;
+        try {
+          diskContent = await fs.promises.readFile(filePath, "utf8");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          // Absent on disk (removed by the operator, or never seeded for a
+          // retired preset). Never recreate it.
+          if (recordedHash !== undefined) {
+            delete hashes[theme.name];
+            dirty = true;
+          }
+          return;
+        }
+        const diskHash = hashShowcaseContent(diskContent);
+        if (diskHash === nextHash) {
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          return;
+        }
+        const untouched =
+          recordedHash !== undefined
+            ? diskHash === recordedHash
+            : (LEGACY_SHOWCASE_HASHES[theme.name]?.includes(diskHash) ?? false);
+        if (untouched) {
+          await atomicWriteFile(filePath, nextContent);
+          hashes[theme.name] = nextHash;
+          dirty = true;
+          return;
+        }
+        // The operator customized this file; leave it exactly as it is.
+        if (recordedHash !== undefined) {
+          delete hashes[theme.name];
+          dirty = true;
+        }
+      };
+
+      for (const theme of SHOWCASE_THEMES) {
+        if (!seeded.includes(theme.name)) {
+          const nextContent = serializeShowcaseTheme(theme);
+          const nextHash = hashShowcaseContent(nextContent);
+          const filePath = path.join(dir, `${theme.name}.json`);
+          if (!dirReady) {
+            await fs.promises.mkdir(dir, { recursive: true });
+            dirReady = true;
+          }
+          try {
+            await fs.promises.writeFile(filePath, nextContent, { flag: "wx" });
+            seeded.push(theme.name);
+            hashes[theme.name] = nextHash;
+            dirty = true;
+            continue;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          }
+          // The file predates seeding. Record the name — it is never re-added —
+          // and claim it only when its bytes are already the bundled ones.
+          seeded.push(theme.name);
+          dirty = true;
+          try {
+            const existing = await fs.promises.readFile(filePath, "utf8");
+            if (hashShowcaseContent(existing) === nextHash) {
+              hashes[theme.name] = nextHash;
+            }
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+          continue;
+        }
+        await refreshExistingTheme(theme);
       }
-      seeded.push(theme.name);
-    }
-    await writeThemeStateFile({ ...state, seededShowcase: seeded });
+
+      for (const theme of RETIRED_SHOWCASE_THEMES) {
+        await refreshExistingTheme(theme);
+      }
+
+      if (dirty) {
+        await writeThemeStateFile({
+          ...state,
+          seededShowcase: seeded,
+          seededShowcaseHashes: hashes,
+        });
+      }
+    });
   } catch (error) {
     console.error("showcase seed failed:", error);
   }
@@ -2837,11 +3335,12 @@ export async function bootForE2e(): Promise<BrowserWindow> {
   }
   if (windowReady) return windowReady;
   windowReady = (async () => {
-    await harness.loadHarnessSelection();
-    await phone.initPhoneMachineState();
-    // Before the first window, so the theme list a fresh profile opens already
-    // holds the bundled showcase. It never wears it: data, not an act.
-    await seedShowcaseThemes();
+    await Promise.all([
+      harness.loadHarnessSelection(),
+      phone.initPhoneMachineState(),
+      seedShowcaseThemes(),
+    ]);
+    void vault.preopenLastVault();
     return createWindow();
   })();
   return windowReady;
@@ -2976,8 +3475,9 @@ async function createWindow() {
       return;
     }
     lastFocusRefreshAt = now;
+    vault.onWindowFocusInvalidate();
     invalidateDecisionList();
-    noteDataChanged();
+    noteDataChanged(["all"]);
     void (async () => {
       try {
         const changes = await vault.detectExternalDoctrineChanges();
@@ -3120,21 +3620,51 @@ app.whenReady().then(() => {
     syncTray();
   });
   // Permissions are denied by default, for every session that might load a
-  // document. The app asks the renderer for nothing — no camera, microphone,
-  // geolocation, notifications, USB, serial, screen capture or clipboard read:
-  // the only notification is constructed in main, and file access goes through
-  // the bridge. Electron's default is to grant whatever a page asks for, which
-  // means an attacker page in a child window (or any future navigated document)
-  // would silently get a camera. One exception is deliberate: the Copy buttons
-  // use `navigator.clipboard.writeText`, so *sanitized clipboard write* stays
-  // allowed; it can overwrite the clipboard, but never read it.
+  // document. Two deliberate, tightly scoped exceptions exist:
+  //  1. `clipboard-sanitized-write` for the Copy buttons (write-only, never read).
+  //  2. `media` strictly for audio-only microphone capture on the primary studio
+  //     window (`productWindow.webContents`), never camera/video, never child
+  //     windows or sandboxed page frames (`LAWS/VOICE.md`).
   const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, permission, callback) =>
-      callback(ALLOWED_PERMISSIONS.has(permission)),
+    (contents, permission, callback, details) => {
+      if (ALLOWED_PERMISSIONS.has(permission)) {
+        callback(true);
+        return;
+      }
+      if (
+        permission === "media" &&
+        productWindow &&
+        !productWindow.isDestroyed() &&
+        contents === productWindow.webContents
+      ) {
+        const rawMediaTypes =
+          details && "mediaTypes" in details ? details.mediaTypes : undefined;
+        const mediaTypes: string[] = Array.isArray(rawMediaTypes)
+          ? rawMediaTypes
+          : [];
+        const audioOnly =
+          mediaTypes.length > 0 &&
+          mediaTypes.every((kind) => kind === "audio");
+        callback(audioOnly);
+        return;
+      }
+      callback(false);
+    },
   );
   session.defaultSession.setPermissionCheckHandler(
-    (_contents, permission) => ALLOWED_PERMISSIONS.has(permission),
+    (contents, permission, _requestingOrigin, details) => {
+      if (ALLOWED_PERMISSIONS.has(permission)) return true;
+      if (
+        permission === "media" &&
+        productWindow &&
+        !productWindow.isDestroyed() &&
+        contents === productWindow.webContents
+      ) {
+        return details?.mediaType === "audio";
+      }
+      return false;
+    },
   );
   // Before any window exists, so the first write of the session already has
   // somewhere to go. Subscribing once is enough: the broadcast walks whatever
@@ -3156,11 +3686,17 @@ app.whenReady().then(() => {
   // the renderer calls companion:ensure on mount, and a lazy probe there would
   // race the answer.
   windowReady = (async () => {
-    await harness.loadHarnessSelection();
-    await phone.initPhoneMachineState();
-    // Before the first window, so the theme list a fresh profile opens already
-    // holds the bundled showcase. It never wears it: data, not an act.
-    await seedShowcaseThemes();
+    await Promise.all([
+      harness.loadHarnessSelection(),
+      phone.initPhoneMachineState(),
+      // Run alongside the other boot reads so any fresh seed or untouched
+      // showcase upgrade finishes before the window reads `themes/` or starts
+      // watching it (steady-state boots read only `theme-state.json`).
+      seedShowcaseThemes(),
+    ]);
+    // Speculatively pre-open the last vault in parallel with window creation so
+    // the renderer's initial vaultGetSnapshot() has data on first mount.
+    void vault.preopenLastVault();
     return createWindow();
   })();
   void windowReady;
@@ -3231,6 +3767,7 @@ app.on("before-quit", (event) => {
     .shutdownHarnesses()
     .finally(() => stopMcp())
     .finally(() => phone.stopPhone())
+    .finally(() => voice.shutdownVoiceService())
     .finally(() => {
       // Every open domain book is released before the process goes: a WAL file
       // left behind by a connection nobody closed is one SQLite has to recover

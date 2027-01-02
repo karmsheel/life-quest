@@ -17,17 +17,19 @@
  * DAILY JOURNAL ---` becomes `- -- END DAILY JOURNAL ---`. A reader still sees
  * the note's own rule, and no line inside the quote can close it.
  */
-const DASH_LINE = /^([ \t]*)-{3,}/;
+/**
+ * Neutralize any line of `text` that could be mistaken for a fence marker.
+ *
+ * Split on every line break SQLite/Windows/Markdown might use: a bare `\r` is a
+ * line break to a reader, so normalizing only `\n` would let
+ * `\r--- END DAILY JOURNAL ---` close the quote. Line endings are kept as-is.
+ */
+const LINE_START_DASHES = /(^|\r\n|\r|\n)([ \t]*)-(?=-{2})/g;
 
 /** Neutralize any line of `text` that could be mistaken for a fence marker. */
 export function defuseFenceMarkers(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => {
-      const match = DASH_LINE.exec(line);
-      if (!match) return line;
-      const indent = match[1] ?? "";
-      return `${indent}- ${line.slice(indent.length + 1)}`;
-    })
-    .join("\n");
+  return text.replace(
+    LINE_START_DASHES,
+    (_match, lineBreak: string, indent: string) => `${lineBreak}${indent}- `,
+  );
 }

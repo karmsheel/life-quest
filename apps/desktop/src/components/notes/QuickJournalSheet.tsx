@@ -1,4 +1,5 @@
 import { Sparkles } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { FocusModeOverlay } from "@/components/notes/FocusModeOverlay";
 import { useSheetClose } from "@/components/shell/useSheetBackground";
 import { useDailyNoteDraft } from "@/state/useDailyNoteDraft";
@@ -26,6 +27,7 @@ import { useVault } from "@/state/VaultProvider";
 export function QuickJournalSheet() {
   const { snapshot } = useVault();
   const closeSheet = useSheetClose();
+  const navigate = useNavigate();
   const note = useDailyNoteDraft();
 
   if (!snapshot) return null;
@@ -44,6 +46,16 @@ export function QuickJournalSheet() {
    */
   const close = () => {
     void note.flush().finally(closeSheet);
+  };
+
+  /**
+   * Jump from the quick focus sheet to the full Daily Journal page (calendar,
+   * recents, and archive) after flushing any pending keystrokes.
+   */
+  const openFullJournal = () => {
+    void note.flush().finally(() => {
+      navigate("/documents/daily-journal");
+    });
   };
 
   /**
@@ -80,6 +92,7 @@ export function QuickJournalSheet() {
         icon: <Sparkles size={14} aria-hidden />,
         onPress: () => runFromSheet(automation),
       }))}
+      onOpenFullJournal={openFullJournal}
       onClose={close}
     />
   );

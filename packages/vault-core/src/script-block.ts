@@ -4,8 +4,12 @@ import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { getPage } from "./pages.ts";
 import { withPageLock } from "./page-lock.ts";
-import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import { isDomainLive, openDomainSqliteReadOnly } from "./domain-databases.ts";
+import { assertPhysicalContainment } from "./paths.ts";
+import {
+  SCRIPT_BANNED_SQL_FUNCTIONS,
+  openDomainSqliteForScript,
+} from "./domain-databases.ts";
+import { isDomainLive, openLiveDomain } from "./area-fence.ts";
 import { toSqlBindable } from "./sql-bind.ts";
 import { EGRESS_MAX_BODY_BYTES, fetchPublicText } from "./egress.ts";
 import type {
@@ -52,15 +56,133 @@ const FORBIDDEN_WORDS = [
   "recursive",
 ];
 
-/**
- * Functions a read-only script has no use for and which can allocate or touch
- * files outside the row store. `randomblob(500_000_000)` measured as a 4 s,
- * 500 MB allocation inside the synchronous main-process call, so the argument is
- * not something a bounds check on the result set can contain.
- */
-const BANNED_FUNCTIONS = ["randomblob", "zeroblob", "readfile", "writefile", "load_extension"];
+const FORBIDDEN_SET = new Set(FORBIDDEN_WORDS.map((word) => word.toLowerCase()));
 
 type ScriptParam = string | number | boolean | null;
+
+type SqlToken = { kind: "word"; value: string; quoted: boolean } | { kind: "punct"; value: string };
+
+/**
+ * Split SQL into just the tokens the friendly pre-check needs: bare words,
+ * quoted identifiers (unquoted), and punctuation. Single-quoted strings,
+ * comments, and numeric literals are dropped.
+ *
+ * The real security boundary is SQLite's own `setAuthorizer` on the dedicated
+ * read-only connection (`openDomainSqliteForScript`); this pre-check stays to
+ * reject invalid scripts before save (`applyScriptBlock`) and to return
+ * readable operator error messages.
+ */
+function tokenizeSql(sql: string): Result<SqlToken[]> {
+  const tokens: SqlToken[] = [];
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    const c = sql[i]!;
+    if (/\s/.test(c)) {
+      i += 1;
+      continue;
+    }
+    // -- line comment
+    if (c === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < n && sql[i] !== "\n" && sql[i] !== "\r") i += 1;
+      continue;
+    }
+    // /* block comment */
+    if (c === "/" && sql[i + 1] === "*") {
+      const close = sql.indexOf("*/", i + 2);
+      if (close === -1) return { ok: false, error: READ_ONLY_ERROR };
+      i = close + 2;
+      continue;
+    }
+    // 'single-quoted string' ('' escapes a quote)
+    if (c === "'") {
+      i += 1;
+      for (;;) {
+        if (i >= n) return { ok: false, error: READ_ONLY_ERROR };
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    // "double-quoted identifier" ("" escapes a quote)
+    if (c === '"') {
+      let value = "";
+      i += 1;
+      for (;;) {
+        if (i >= n) return { ok: false, error: READ_ONLY_ERROR };
+        if (sql[i] === '"') {
+          if (sql[i + 1] === '"') {
+            value += '"';
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        value += sql[i]!;
+        i += 1;
+      }
+      tokens.push({ kind: "word", value, quoted: true });
+      continue;
+    }
+    // `backtick-quoted identifier` (`` escapes a backtick)
+    if (c === "`") {
+      let value = "";
+      i += 1;
+      for (;;) {
+        if (i >= n) return { ok: false, error: READ_ONLY_ERROR };
+        if (sql[i] === "`") {
+          if (sql[i + 1] === "`") {
+            value += "`";
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        value += sql[i]!;
+        i += 1;
+      }
+      tokens.push({ kind: "word", value, quoted: true });
+      continue;
+    }
+    // [bracket-quoted identifier]
+    if (c === "[") {
+      const close = sql.indexOf("]", i + 1);
+      if (close === -1) return { ok: false, error: READ_ONLY_ERROR };
+      tokens.push({ kind: "word", value: sql.slice(i + 1, close), quoted: true });
+      i = close + 1;
+      continue;
+    }
+    // numeric literal (a digit, or a dot followed by a digit)
+    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(sql[i + 1] ?? ""))) {
+      i += 1;
+      while (i < n && /[0-9A-Za-z_.]/.test(sql[i]!)) i += 1;
+      continue;
+    }
+    // bare identifier / keyword
+    if (/[A-Za-z_\u0080-\uffff]/.test(c)) {
+      let value = "";
+      while (i < n && /[A-Za-z0-9_$\u0080-\uffff]/.test(sql[i]!)) {
+        value += sql[i]!;
+        i += 1;
+      }
+      tokens.push({ kind: "word", value, quoted: false });
+      continue;
+    }
+    tokens.push({ kind: "punct", value: c });
+    i += 1;
+  }
+  return { ok: true, value: tokens };
+}
 
 type ParsedScript = {
   queries: Array<{ sql: string; params: ScriptParam[] }>;
@@ -83,14 +205,25 @@ function checkReadOnly(sql: string): Result<string> {
   if (!normalized.ok) return normalized;
   const body = normalized.value;
   if (!/^(select|with)\b/i.test(body)) return { ok: false, error: READ_ONLY_ERROR };
-  for (const word of FORBIDDEN_WORDS) {
-    if (new RegExp(`\\b${word}\\b`, "i").test(body)) {
+  const tokenized = tokenizeSql(body);
+  if (!tokenized.ok) return tokenized;
+  const tokens = tokenized.value;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (token.kind !== "word") continue;
+    const lower = token.value.toLowerCase();
+    // `pragma_*` table-valued functions (`pragma_database_list`,
+    // `pragma_table_info`, ...) have no word boundary after `pragma`; they leak
+    // host paths and schema metadata through a SELECT. Quoting the name does
+    // not change what SQLite resolves it to.
+    if (lower.startsWith("pragma_") || FORBIDDEN_SET.has(lower)) {
       return { ok: false, error: READ_ONLY_ERROR };
     }
-  }
-  for (const fn of BANNED_FUNCTIONS) {
-    if (new RegExp(`\\b${fn}\\s*\\(`, "i").test(body)) {
-      return { ok: false, error: `Script queries cannot use ${fn}()` };
+    if (SCRIPT_BANNED_SQL_FUNCTIONS.has(lower)) {
+      const next = tokens[index + 1];
+      if (next && next.kind === "punct" && next.value === "(") {
+        return { ok: false, error: `Script queries cannot use ${lower}()` };
+      }
     }
   }
   return { ok: true, value: body };
@@ -220,13 +353,9 @@ async function runQueries(
     return { ok: false, error: `Invalid domain slug: ${domainSlug}` };
   }
 
-  // safeJoin throws on traversal — a bad slug fails closed here.
-  let sqlitePath: string;
-  try {
-    sqlitePath = vaultPaths(root).domainSqlite(domainSlug);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  const area = await openLiveDomain(root, domainSlug);
+  if (!area.ok) return area;
+  const sqlitePath = area.value.paths.sqlite;
 
   try {
     await assertPhysicalContainment(root, sqlitePath, "read");
@@ -239,19 +368,16 @@ async function runQueries(
 
   const out: ScriptQueryResult[] = [];
   /**
-   * The pool's read-only handle (`domain-databases.ts`), not a connection of
-   * this call's own.
+   * The pool's dedicated script read-only handle (`openDomainSqliteForScript`),
+   * permanently armed with SQLite's engine-level authorizer.
    *
-   * A script block runs on every render of the page that holds it, and opening a
-   * fresh connection per run — with the file existence check, the symlink walk
-   * and the WAL header read that came with it — was most of what a block cost.
-   * The pool already refused a symlinked book before handing the handle over, so
-   * the guards above stay for the miss and the handle is reused after it.
-   *
-   * Crucially this is NOT closed below: the handle belongs to the pool, and a
-   * caller that closes "its" connection closes every later script block's too.
+   * Even if any SQL text check is bypassed, SQLite refuses non-SELECT
+   * statements, PRAGMAs (`pragma_*`), recursive CTEs, and banned functions at
+   * prepare time. Crucially this is NOT closed below: the handle belongs to
+   * the pool, and a caller that closes "its" connection closes every later
+   * script block's too.
    */
-  const db = await openDomainSqliteReadOnly(root, domainSlug);
+  const db = await openDomainSqliteForScript(root, domainSlug);
   if (!db) {
     warnings.push("No database for this domain yet.");
     return { ok: true, value: [] };
@@ -299,6 +425,11 @@ export async function runScriptBlock(
   try {
     if (typeof input.source !== "string") {
       return { ok: false, error: "Script source must be a string" };
+    }
+    // A locked or archived area is not readable through the operator's page
+    // Run either — applyScriptBlock already gates on the same rule.
+    if (!(await isDomainLive(root, input.domainSlug))) {
+      return { ok: false, error: `Domain not found or archived: ${input.domainSlug}` };
     }
     const trimmed = input.source.trim();
     const warnings: string[] = [];
@@ -353,6 +484,17 @@ export async function applyScriptBlock(
       if (typeof input.source !== "string") {
         return { ok: false, error: "Script source must be a string" };
       }
+      // Same parse and 16 KB cap `runScriptBlock` applies: a script block is a
+      // read-only SELECT or a small JSON object, never an unbounded blob.
+      const parsed = parseScriptSource(input.source);
+      if (!parsed.ok) return parsed;
+      if (input.actor?.type === "agent" && parsed.value.fetches.length > 0) {
+        return {
+          ok: false,
+          error:
+            "Script fetches are the operator's: an agent may write read-only queries only.",
+        };
+      }
 
       if (!(await isDomainLive(root, input.domainSlug))) {
         return { ok: false, error: `Domain not found or archived: ${input.domainSlug}` };
@@ -384,7 +526,9 @@ export async function applyScriptBlock(
         updatedAt: new Date().toISOString(),
       };
 
-      const filePath = vaultPaths(root).domainPage(input.domainSlug, input.pageId);
+      const area = await openLiveDomain(root, input.domainSlug);
+      if (!area.ok) return area;
+      const filePath = area.value.paths.page(input.pageId);
       await assertPhysicalContainment(root, filePath, "write");
       await atomicWriteFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
 

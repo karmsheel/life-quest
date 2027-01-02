@@ -174,6 +174,13 @@ const REQUIRED_CHECKS = [
   "refuses a picture that is not on disk",
   "refuses an empty ref",
   "refuses a NUL in the ref",
+  "refuses a picture inside a locked area",
+  "refuses an absolute picture inside a locked area",
+  "reads a picture inside a live area",
+  "refuses an asset filed only under a locked area",
+  "refuses an absolute asset path filed under a locked area",
+  "reads the asset once its area is unlocked",
+  "still refuses a picture in another locked area",
   "a relative ref and the vault's absolute path name the same picture",
   // The instruction half: the picture rule the agent is handed every turn, and
   // the vault root it may save under only while a vault is open.

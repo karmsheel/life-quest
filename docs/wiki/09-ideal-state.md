@@ -13,11 +13,13 @@ typing, when you leave the editor, when you switch documents, and on Ctrl/Cmd+S.
 
 ## Where it lives
 
-- Define wing, rail label **Ideal State**, icon Compass, route `/ideal-state`.
-- Page, not a sheet. The rail keeps it beside Dream and Vision because it is
-  also about the future being aimed at.
-- The page is vault-wide: the **area lens** in the window title bar does not
-  filter it, because a document here belongs to no area.
+- Define wing, inside the unified **Vision** page (`/vision?tab=scenes`), under
+  the **Ideal State** section of the Vision outline alongside **Core Vision**
+  and **Visual Boards**.
+- The legacy route `/ideal-state` (including `?doc=<id>` links) redirects
+  automatically to `/vision?tab=scenes`.
+- Ideal State scenes remain vault-wide: the **area lens** in the window title
+  bar does not filter them, because a freeform scene belongs to no single area.
 - Files live at `notes/ideal-state/<id>.md`; the id is the file's name (minus
   `.md`) and the title is stored inside the file.
 
@@ -166,9 +168,12 @@ the write is not gated on.
 page has no page lock: there is no page-level three-dot control at all, and the
 only three-dot controls on the page are the per-row **Document actions** menus.
 There is no Lock switch, no lock badge, and no proposal path: an edit you make
-is written directly. The companion has no tool path to these files — it cannot
-create, open, or edit them through its tools — but the page you have open is
-still in its context by default, as every page is; that law is
+is written directly. The companion can read these documents — `list_ideal_states`
+and `get_ideal_state` return their titles and markdown, and the open document's
+title and prose ride the page context — but writes remain operator-only: no
+shipped tool creates, edits, or deletes an Ideal State document, and there is no
+lock or Decision path. The page you have open is still in the companion's
+context by default, as every page is; that law is
 [LAWS/COMPANION.md](../../LAWS/COMPANION.md).
 
 **A file that cannot be read stays visible.** If a file in the directory is

@@ -5,7 +5,8 @@
  * That work used to live in a row of buttons at the bottom of the composer plus
  * a switch in the page corner; it is now one three-dot PageMenu in the corner,
  * with the lock as the menu's FIRST item, "Propose change" behind it while the
- * note is locked, and "Delete note" (danger, last) always. This rig renders the
+ * note is locked, and "Delete note" (danger, last) always — disabled while the
+ * note is locked, enabled once it is unlocked. This rig renders the
  * REAL page with the IPC bridge stubbed, so what it measures is what ships.
  *
  * The bridge is a recording stub, deliberately small: every method the page

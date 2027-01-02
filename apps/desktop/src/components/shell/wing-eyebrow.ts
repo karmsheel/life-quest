@@ -30,13 +30,17 @@ export type EyebrowPage =
   | "Agents"
   | "Images"
   | "Library"
+  | "Skills"
   // Define
-  | "Dream"
+  | "Beliefs & Premise"
+  | "Principles"
+  | "Purpose"
   | "Vision"
+  | "Strategy"
+  | "Dream"
   | "Ideal State"
   // Plan
   | "Goals"
-  | "Skills"
   | "Life Map"
   | "Blueprints"
   // Act

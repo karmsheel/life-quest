@@ -8,27 +8,31 @@ rewrites — by you or by the companion.
 
 ## Where it lives
 
-**Home** wing → **Documents** (route `/documents`). The page uses the same
-collapsible rail mini-sidebar and centred `48rem` document viewer as Ideal State:
-the filter and file list hang off the nav rail on the left, and the open file
-sits on a single centred paper sheet whose outer padding grows as the window
-widens. When the page narrows, the main nav rail collapses to its icon strip so
-the mini-sidebar stays beside the viewer rather than stacking above it.
+Open **Home** wing → **Library** (`/library`) and choose the **Documents** tab
+(or click any document card in **All**). Clicking a card opens that file in the
+Documents editor at `/documents` (with `?note=`, `?ideal=`, `?project=`, or
+`?doctrine=` deep links and a **← Back to Library** link back to the Library
+grid). **Documents**, **Daily Journal**, and **About Me** are no longer nested
+under **Library** on the left rail — **Library** stays highlighted while you
+edit them.
 
-- The row is a section, not a single page. Pressing **Documents** opens the library
-  *and* unfolds the pages that live in its space; the chevron beside the row folds
-  them away again without leaving the library. **Daily Journal** is the first of
-  them, at `/documents/daily-journal` — the day's full page, with its editor, pager
-  and **Earlier notes**. The bottom shelf's own **Daily Journal** row is quick
-  access to today's note in focus mode over whatever page you are on, not this page;
-  see [The Daily Journal](./16-daily-journal.md).
-- Under it sits **About Me**, at `/documents/about-me`: the one note about you,
-  the text the companion reads on every turn as lifestyle context. It is a page
-  you write at length, saved on its own the way the journal is, and it is no
-  longer a Settings tab; it is described under [About Me](#about-me) below.
+The Documents workspace itself uses the collapsible rail mini-sidebar and
+centred `48rem` document viewer: the filter and file list hang off the nav rail
+on the left, and the open file sits on a single centred paper sheet whose outer
+padding grows as the window widens. When the page narrows, the main nav rail
+collapses to its icon strip so the mini-sidebar stays beside the viewer rather
+than stacking above it.
+
+- **Daily Journal** (`/documents/daily-journal`) is reached from the **Daily
+  Journal** tab or **Today's journal** button in **Library**, or from **Full
+  journal** inside the bottom shelf's quick-write sheet; see
+  [The Daily Journal](./16-daily-journal.md).
+- **About Me** (`/documents/about-me`) is reached from its **Agent-owned** card
+  under **Library → Documents** (and **All**); it is described under
+  [About Me](#about-me) below.
 - The tree groups **Notes**, **Ideal State**, **Projects**, and **Doctrine**.
   Doctrine is nested by area, and each file keeps the kind name (Beliefs &
-  Premise, Vision & Desire, Purpose, Strategy (How)).
+  Premise, Principles, Vision & Desire, Purpose, Strategy (How)).
 - The **area lens** filters notes, projects, and doctrine. Ideal State stays on
   every lens. A note with no tags appears only on **Life**.
 - **+ New** in the mini-sidebar creates a library note titled **Untitled**. Ideal State, projects, and
@@ -92,8 +96,8 @@ The preview and the note body use one constrained markdown renderer:
 A wiki link resolves two ways:
 
 - `[[<area>/<kind>]]` or `[[<Area name>/<Doctrine label>]]` — a doctrine
-  document. `kind` is `premise`, `what`, `why` or `how`, and the label form accepts
-  **Beliefs & Premise**, **Vision & Desire**, **Purpose** and **Strategy (How)**.
+  document. `kind` is `premise`, `principles`, `what`, `why` or `how`, and the label form accepts
+  **Beliefs & Premise**, **Principles**, **Vision & Desire**, **Purpose** and **Strategy (How)**.
   Clicking it opens that file in this page's editor.
 - `[[<note title>]]` — a library note, matched case-insensitively against the
   titles. It resolves only when exactly one note has that title; clicking it opens
@@ -114,6 +118,9 @@ foreign page.
    are written first.
 3. A locked note is read-only in place: the title and body are not editable and
    the areas are disabled. The editor says **Unlock to edit, or propose a change.**
+   The menu's **Delete note** is disabled while the note is locked; unlock it
+   first to delete it. The engine refuses a delete of a locked note with the
+   same message.
 4. Turn the switch back off to edit in place again, or choose **Propose change**
    from the same menu to send a proposed revision to
    [Decisions](./23-decisions.md) while the note stays locked.
@@ -133,36 +140,43 @@ foreign page.
 
 ### Delete a note
 
-**Delete note** is the last item in the note's menu, drawn in the destructive ink.
-It asks first: **Delete note** — *The note is hidden from the library. Its file
-stays in the vault.* Confirming hides the note from the list; the markdown file
-is not erased.
+**Delete note** is the last item in the note's menu, drawn in the destructive ink
+and disabled while the note is locked. Unlock the note first, then choose
+**Delete note**. It asks first: **Delete note** — *The note is hidden from the
+library. Its file stays in the vault.* Confirming hides the note from the list
+and logs `document.deleted`; the markdown file is not erased.
 
 ## About Me
 
-**About Me** is the one note about you: who you are, the constraints you work
-under, and the rhythms you keep. The companion reads it on every turn as
-lifestyle context — it is context, not a command surface — and it is the same
-text the agent sees in its instructions. It sits under **Daily Journal** in the
-Documents group, at `/documents/about-me`.
+**About Me** is the special agent-owned context document about you: who you are,
+the constraints you work under, and the rhythms you keep. Your companion reads
+it on every turn as lifestyle context and updates it over time as you add more
+information to the vault or work together in chat. Open it from its **About Me**
+card in **Library** (route `/documents/about-me`).
 
-- The page opens with the grey **About Me** eyebrow, the title, and one line
-  saying what the note is for: *The companion reads this on every turn as
-  lifestyle context, not as a command surface: who you are, the constraints you
-  work under, and the rhythms you keep.*
+- The page opens with a **← Back to Library** link, the grey **About Me**
+  eyebrow, the title, and one line explaining its role as the agent-owned
+  context document.
 - The note is written in the studio's one note box, rendered as you leave a
   paragraph. There is no Save button: it writes about 700 ms after you stop
   typing and when the pointer leaves the box. The line under the box says
   **Saving…**, then **Saved** — or *Changes save on their own.* before the first
   write. Ctrl/Cmd+S is the same write.
 - The text is stored at `.lifequest/about.md` in the vault, written through the
-  map's own `setAboutMe` command. A change written to the file from outside the
-  page — by an agent, or in another window — appears in the box unless you are
-  mid-edit; your typing wins on the next save.
+  map's `setAboutMe` command (and the companion's `set_about_me` tool, which
+  accepts an optional `note`). A change written from outside the page — by your
+  companion, or in another window — appears in the box unless you are mid-edit;
+  your typing wins on the next save.
+- **Evolution history:** every change to `about.md` (whether saved by you or
+  updated by an agent) appends a snapshot to `.lifequest/about-history.jsonl`
+  with timestamp, actor, source (**Saved** or **Agent update**), optional note,
+  and line diff. Expand the **Evolution** panel below the editor to inspect how
+  your context has changed over time; the companion can also read it with
+  `get_about_me_history`.
 - Empty is valid. A vault with no `about.md` opens an empty box, and an empty
   note is what the companion is told: there is no about-me line to read.
-- It was a **Settings** tab before it was a page. Nothing else about it changed:
-  the file, the command and the sentence the companion receives are the same.
+- It was a **Settings** tab before it moved to `/documents/about-me`. Nothing
+  about the underlying `.lifequest/about.md` file changed.
 
 ## The screen
 
@@ -172,7 +186,7 @@ Documents group, at `/documents/about-me`.
 | Tree | **Filter**, **+** for a new library note, then Notes, Ideal State, Projects, and Doctrine. |
 | Editor | The open file's title and body. The body renders as you leave a paragraph. Edits save themselves. Read-only while locked. |
 | **Areas** | On a library note: checkboxes for each unlocked area; none means Life-only. Disabled while locked. |
-| **Note actions** | Three-dot menu at the top right while a note is open: the **Lock** switch first, then **Propose change** while locked, then **Delete note**. Doctrine uses **Document actions** and has no delete. |
+| **Note actions** | Three-dot menu at the top right while a note is open: the **Lock** switch first, then **Propose change** while locked, then **Delete note** (disabled while the note is locked). Doctrine uses **Document actions** and has no delete. |
 
 ## Rules and behaviour
 

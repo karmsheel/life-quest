@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import type { AboutRevision, Result } from "@lifequest/vault-core/pure";
+import { AboutHistoryPanel } from "@/components/documents/DoctrineHistoryPanel";
 import { WingEyebrow } from "@/components/shell/WingEyebrow";
 import { LiveMarkdownEditor } from "@/components/documents/LiveMarkdownEditor";
 import { api } from "@/lib/ipc";
@@ -23,18 +26,41 @@ import type { MapCommand } from "@lifequest/vault-core/map";
 const AUTOSAVE_MS = 700;
 
 export default function AboutMePage() {
-  const { snapshot, refresh } = useVault();
+  const { snapshot, refresh, reloadGeneration } = useVault();
   const stored = snapshot?.map?.aboutMe ?? "";
 
   const [text, setText] = useState(stored);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(stored.length > 0);
   const [error, setError] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<AboutRevision[]>([]);
 
   const textRef = useRef(text);
   /** What the vault holds, as far as this page knows. */
   const written = useRef(stored);
   textRef.current = text;
+
+  const fetchHistory = useCallback(async (): Promise<AboutRevision[]> => {
+    try {
+      const historyFn = api().aboutMeHistory;
+      if (typeof historyFn !== "function") return [];
+      const result = (await historyFn()) as Result<AboutRevision[]> | null;
+      if (!result || !result.ok || !Array.isArray(result.value)) return [];
+      return result.value;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchHistory().then((items) => {
+      if (!cancelled) setRevisions(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchHistory, reloadGeneration]);
 
   // The vault can move under the page — an agent writes `about.md`, or the
   // folder is reopened. A copy that differs from the one this page wrote is the
@@ -65,8 +91,9 @@ export default function AboutMePage() {
     written.current = body;
     setError(null);
     setSaved(true);
+    setRevisions(await fetchHistory());
     await refresh();
-  }, [refresh]);
+  }, [fetchHistory, refresh]);
 
   // The debounce is the page's whole save contract: one write per pause.
   useEffect(() => {
@@ -102,12 +129,15 @@ export default function AboutMePage() {
     <div className="about-page">
       <div className="about-page__layout">
         <header className="about-page__header">
+          <p className="library-backlink">
+            <Link to="/library">← Back to Library</Link>
+          </p>
           <WingEyebrow page="About Me" />
           <h1 className="stub-page__title">About Me</h1>
           <p className="stub-page__desc muted">
-            The companion reads this on every turn as lifestyle context, not as a
-            command surface: who you are, the constraints you work under, and the
-            rhythms you keep.
+            The agent-owned context document your companion reads on every turn
+            and updates as your vault grows: who you are, the constraints you
+            work under, and the rhythms you keep.
           </p>
         </header>
 
@@ -147,6 +177,7 @@ export default function AboutMePage() {
               {status}
             </p>
           </div>
+          <AboutHistoryPanel revisions={revisions} />
         </div>
       </div>
     </div>

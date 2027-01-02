@@ -89,7 +89,7 @@ const snapshot = (id: string, name: string, rootPath: string) => ({
         createdAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
       },
-      documents: { why: null, what: null, how: null, premise: null },
+      documents: { why: null, what: null, how: null, premise: null, principles: null },
     },
   ],
   agents: [],

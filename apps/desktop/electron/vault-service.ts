@@ -2,20 +2,23 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { fetchExternalCalendarEvents } from "./calendar-transport.ts";
 import { hermesRoot, listHermesProfiles } from "./companion-profile.ts";
 import {
+  addCalendarConnection,
   amendDecision,
   applyScriptBlock,
   appendLog,
   assertPhysicalContainment,
   archiveDomain,
-  buildSearchIndex,
   clearVaultPathCache,
   closeAllDomainSqlites,
+  closeAllVaultCaches,
   collectImpliedTurn,
   COMPANION_ACTOR,
   createDatabase,
   createDecision,
+  createFairRwLane,
   createManualDecision,
   createDomain,
   createIdealState,
@@ -39,9 +42,18 @@ import {
   ensureReviewPage,
   fileImpliedChanges,
   getDailyNote,
+  invalidateAreaFence,
+  invalidateVaultCache,
+  loadCalendarState,
   readCompanionBrief,
-  searchEntries,
-  type SearchEntry,
+  recordCalendarSyncResult,
+  removeCalendarConnection,
+  todayLocalIso,
+  updateCalendarConnection,
+  type CalendarAddInput,
+  type CalendarUpdateInput,
+  type ExternalCalendarState,
+  searchVaultCached,
   type SearchHit,
   getDatabase,
   getDocument,
@@ -60,22 +72,31 @@ import {
   libraryGet,
   libraryList,
   libraryUpdate,
+  listAboutRevisions,
   listAgents,
   listConnectedAgents,
   listDatabases,
   listDailyNotes,
+  listDecisionSummary,
   listDecisions,
+  listDoctrineRevisions,
   listIdealStates,
   listImages,
   listAssets,
   listManualDecisions,
   listPages,
   listPinBoard,
+  listPlanningIndex,
+  listReviewIndex,
   listRows,
   listSignals,
+  liveAreaSlugs,
+  loadMapState,
   markConnectedAgent,
   markReviewDone,
+  openLiveDomain,
   openVault,
+  registerScopedConnectedAgent,
   normaliseFinancePayeeHistory,
   projectCreate,
   projectGet,
@@ -85,8 +106,10 @@ import {
   readImage,
   readSignalFile,
   readSignalImage,
+  readOnboardingProposal,
   readOnboardingRecord,
   readLog,
+  readLogTail,
   runScriptBlock,
   resolveDecision,
   saveDatabaseFile,
@@ -97,6 +120,7 @@ import {
   saveAsset,
   saveAssetBoard,
   readAsset,
+  parseAssetRef,
   updateAsset,
   deleteAsset,
   linkAssetArea,
@@ -133,6 +157,8 @@ import {
   upsertRow,
   USER_ACTOR,
   vaultPaths,
+  withVaultRead as withSharedVaultRead,
+  withVaultWrite as withSharedVaultWrite,
   writeReview,
   writeReviewPage,
   // The cadence's standing review rules, and the snapshot pass that fills the
@@ -165,6 +191,9 @@ import {
   updateAutomation,
   applyMapCommand,
   installFinanceKit,
+  ensureManualCapturesDatabase,
+  reconcileManualCaptures,
+  installMentorsKit,
   applyCareerCommand,
   readCareerBook,
   type CareerBook,
@@ -230,7 +259,9 @@ import {
   type DocumentTarget,
   type ManualDecisionInput,
   type ManualDecisionRecord,
+  type AboutRevision,
   type DoctrineDocument,
+  type DoctrineRevision,
   type DomainMeta,
   type DomainRecord,
   type LibraryCreateInput,
@@ -273,10 +304,36 @@ import {
   type AssumptionDelta,
   type SyncResult,
   type SyncConflict,
+  listInstalledExtensions,
+  getInstalledExtensionPayload,
+  listExtensionHistory,
+  setExtensionSettings,
+  rollbackExtension,
+  removeExtension,
+  type ExtensionHistoryEntry,
+  type ExtensionKind,
+  type ExtensionUpdateNotice,
+  type InstalledExtension,
 } from "@lifequest/vault-core";
+import {
+  checkExtensionUpdates,
+  fetchExtensionCatalog,
+  installExtensionFromCatalog,
+  installLocalExtensionFolder,
+  type CatalogFetchResult,
+  type ExtensionUpdateCheckResult,
+} from "./extension-registry.ts";
+import { buildExtensionCardData } from "./extension-data.ts";
 import { getFileUnsolicited } from "./companion-filing.js";
 import { readChatImage } from "./chat-image.js";
 import { prepareReceipt } from "./receipt-image.js";
+import {
+  commitVisionImage,
+  prepareVisionImage,
+  visionGenerateRequest,
+  type GeneratedVisionImage,
+  type VisionImageSize,
+} from "./vision-image-gen.js";
 import { pendingReceipt } from "./pending-receipt.js";
 import {
   storedAttachmentAbsolutePath,
@@ -308,11 +365,15 @@ import {
   setAdapterSecret,
   clearAdapterSecret,
 } from "./secrets.js";
-import { storedKeyRefusal } from "../shared/pi-endpoint.ts";
+import { authorizeSecretDial } from "./secret-transport.ts";
 import { isSafeSessionId } from "../shared/session-id.ts";
 import {
+  bindRemoteAgentId,
   dropInvite,
+  dropRemoteAgentBearer,
   ensureCompanionToken,
+  ensureRemoteAgentBearer,
+  getRemoteAgentBearer,
   listUnusedInvites,
   mintInvite,
 } from "./pairing-secrets.js";
@@ -326,11 +387,14 @@ import { runPlannerLoop } from "./map-tools.js";
 import { noteDataChanged } from "./data-revision.js";
 import {
   cachedDecisionList,
+  cachedDecisionSummary,
   decisionListGeneration,
   invalidateDecisionList,
   patchCachedDecision,
   storeDecisionList,
+  type DecisionListSummary,
 } from "./decision-list-cache.js";
+import { clearToolPipelineVaultCache } from "./tool-pipeline.js";
 import {
   startMcp,
   stopMcp,
@@ -360,113 +424,52 @@ import {
 let currentRoot: string | null = null;
 let currentVaultId: string | null = null;
 let currentLens: string | null = null;
+/**
+ * One-shot snapshot populated by `preopenLastVault()` during main startup so
+ * the renderer's first `vaultGetSnapshot()` returns immediately without paying
+ * a second `openVault()` round trip. Cleared once consumed or on any write.
+ */
+let preopenedSnapshot: { root: string; snapshot: VaultSnapshot } | null = null;
+/**
+ * True when a title/record write or focus refresh may have changed what the
+ * command palette indexes. Avoids rebuilding FTS5 on every `Mod+K` press when
+ * nothing changed since the last build.
+ */
+let searchIndexDirty = true;
 
 /**
- * The vault's fair read/write lock.
+ * The vault service's lifecycle lane, layered over `@lifequest/vault-core`'s
+ * shared per-vault fair RW coordinator (`withVaultRead` / `withVaultWrite`).
  *
- * It used to be one lane: a single FIFO `queue` that every read AND every write
- * went through, ~163 call sites deep. That was correct and it was also the
- * biggest pause in the app: a board of cards asks for eight things at once, and
- * the eight answers were served strictly one at a time, behind whatever
- * background scan (`captureDoctrineBaseline`, `detectExternalDoctrineChanges`)
- * had just been queued. The renderer's own `Promise.all` bought it nothing.
+ *  - `serviceLane` orders vault open/switch transitions against active IPC
+ *    reads and writes while letting reads run concurrently;
+ *  - once inside `serviceLane`, operations on the open vault also enter that
+ *    vault root's shared fair RW lane, so IPC handlers, MCP tools
+ *    (`map-tools.ts`), and the phone door (`phone-door.ts`) all serialize
+ *    through one coordinator with FIFO read/write fairness.
  *
- * The rule now:
- *
- *  - **reads run together** — every read reachable from a burst starts at once,
- *    because two readers of the same JSON file cannot disagree with each other;
- *  - **writes never race** — one writer at a time, and it waits for every read
- *    already in flight to drain, exactly as the single queue did;
- *  - **the queue is FIFO across both** — a read queued behind a write starts
- *    after it, never before it. That is what keeps "a read always sees the
- *    write that was queued before it" true now that reads are concurrent, and it
- *    is also what stops a steady stream of reads from starving a write.
- *
- * `enqueue`/`withVault` are the WRITE lane, unchanged in meaning, because a
- * default that is wrong for a read is a stale answer and a default that is wrong
- * for a write is a corrupted vault: the safe default stays. Read-only work asks
- * for the read lane by name (`enqueueRead`/`withVaultRead`).
+ * `enqueue`/`withVault` stay the WRITE lane (the safe default); read-only work
+ * explicitly asks for `enqueueRead`/`withVaultRead`.
  */
-type VaultTicket = { kind: "read" | "write"; start: () => void };
-const vaultTickets: VaultTicket[] = [];
-let activeReads = 0;
-let writeRunning = false;
-let pumping = false;
+const serviceLane = createFairRwLane();
 
-/**
- * Start everything at the head of the queue that may start now.
- *
- * The head decides: a write waits for the readers and then runs alone; a read
- * starts, and so does the next ticket if that is a read too. `pumping` guards
- * re-entry, since settling a ticket calls back in here.
- */
-function pumpVaultQueue(): void {
-  if (pumping) return;
-  pumping = true;
-  try {
-    while (vaultTickets.length > 0) {
-      const head = vaultTickets[0]!;
-      if (head.kind === "write") {
-        if (writeRunning || activeReads > 0) return;
-        vaultTickets.shift();
-        writeRunning = true;
-        head.start();
-        return; // One writer: the rest of the queue waits for it.
-      }
-      // A read may share the lane with other reads, never with a write. Without
-      // this the loop would fall through from the write branch above and start
-      // this read while a writer is still running — the very race the lane split
-      // exists to prevent. The running writer's `settle` pumps the queue again.
-      if (writeRunning) return;
-      vaultTickets.shift();
-      activeReads += 1;
-      head.start();
-    }
-  } finally {
-    pumping = false;
-  }
-}
-
-function scheduleVault<T>(kind: "read" | "write", fn: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const settle = (): void => {
-      if (kind === "write") writeRunning = false;
-      else activeReads -= 1;
-      pumpVaultQueue();
-    };
-    vaultTickets.push({
-      kind,
-      start: () => {
-        // A task that throws has already changed what it changed; the queue
-        // moves on either way, because a rejected ticket is the caller's
-        // business and not a reason to wedge every later read.
-        fn().then(
-          (value) => {
-            settle();
-            resolve(value);
-          },
-          (error: unknown) => {
-            settle();
-            reject(error);
-          },
-        );
-      },
-    });
-    pumpVaultQueue();
-  });
-}
-
-/** The write lane: strictly serialized. */
+/** The write lane: strictly serialized across IPC, MCP, and phone doors. */
 function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  return scheduleVault("write", fn);
+  return serviceLane.write(() =>
+    currentRoot ? withSharedVaultWrite(currentRoot, fn) : fn(),
+  );
 }
 
-/** The read lane: concurrent with other reads, never with a write. */
+/** The read lane: concurrent with other reads, strictly ordered around writes. */
 function enqueueRead<T>(fn: () => Promise<T>): Promise<T> {
-  return scheduleVault("read", fn);
+  return serviceLane.read(() =>
+    currentRoot ? withSharedVaultRead(currentRoot, fn) : fn(),
+  );
 }
 
 function withVault<T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> {
+  preopenedSnapshot = null;
+  searchIndexDirty = true;
   return enqueue(async () => {
     if (!currentRoot) return noVaultError<T>();
     return fn(currentRoot);
@@ -515,6 +518,7 @@ export function runSerializedVaultRead<T>(
  */
 type DoctrineFingerprint = { mtimeMs: number; size: number; digest: string };
 let doctrineBaseline: Map<string, DoctrineFingerprint> = new Map();
+let doctrineBaselinePending: Promise<void> | null = null;
 /** Last MCP start error, surfaced in Settings while a vault is open. */
 let mcpError: string | null = null;
 
@@ -562,7 +566,7 @@ let decisionReadInFlight: {
  * is kept in `decision-list-cache.ts` and only this cache-miss path pays for it.
  */
 function readDecisionList(root: string): Promise<Result<DecisionRecord[]>> {
-  const promise = withVault(async (openRoot) => {
+  const promise = withVaultRead(async (openRoot) => {
     // Captured where the read actually runs, not where it was asked for: the
     // vault queue may have run writes (and their patches) in between, and the
     // generation this read has to survive is the one of the state it is
@@ -625,15 +629,19 @@ async function patchDecisionCache(
  * One definition, six callers: it used to be six copies of the same literal,
  * which is why the mismatch went unnoticed.
  */
-function adapterSecretStore(): AdapterSecretStore {
+function adapterSecretStore(vaultId: string): AdapterSecretStore {
+  // Adapter secrets live per vault: a binding id (a Sheet or Notion id) is
+  // plaintext in `registry.json`, so a shared vault carrying the same id must
+  // not inherit or delete another vault's token.
+  const owner = vaultId.trim() || "no-vault";
   return {
-    get: (bindingId) => getAdapterSecret(bindingId),
+    get: (bindingId) => getAdapterSecret(owner, bindingId),
     put: async (bindingId, secret) => {
-      const stored = await setAdapterSecret(bindingId, secret);
+      const stored = await setAdapterSecret(owner, bindingId, secret);
       if (!stored.ok) throw new Error(stored.error);
     },
     delete: async (bindingId) => {
-      await clearAdapterSecret(bindingId).catch(() => undefined);
+      await clearAdapterSecret(owner, bindingId).catch(() => undefined);
     },
   };
 }
@@ -684,13 +692,12 @@ async function captureDoctrineBaseline(root: string): Promise<void> {
   const next = new Map<string, DoctrineFingerprint>();
   const tracks: string[] = [];
   try {
-    const domainEntries = await fs.readdir(paths.domainsDir, {
-      withFileTypes: true,
-    });
-    for (const entry of domainEntries) {
-      if (!entry.isDirectory()) continue;
+    const liveSlugs = await liveAreaSlugs(root);
+    for (const slug of liveSlugs) {
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) continue;
       for (const kind of DOCUMENT_KINDS) {
-        tracks.push(paths.documentMd(entry.name, kind));
+        tracks.push(area.value.paths.documentMd(kind));
       }
     }
   } catch {
@@ -712,6 +719,29 @@ async function captureDoctrineBaseline(root: string): Promise<void> {
     }
   }
   doctrineBaseline = next;
+}
+
+/** Update a single tracked file in the baseline instead of rehashing the whole vault. */
+async function updateDoctrineBaselineFile(filePath: string): Promise<void> {
+  const fingerprint = await fingerprintFile(filePath);
+  if (fingerprint) {
+    doctrineBaseline.set(filePath, fingerprint);
+  } else {
+    doctrineBaseline.delete(filePath);
+  }
+}
+
+/**
+ * Drop short-lived read-cache stamps when the window regains focus so external
+ * edits made outside this process are picked up immediately on the next read.
+ */
+export function onWindowFocusInvalidate(): void {
+  preopenedSnapshot = null;
+  searchIndexDirty = true;
+  if (!currentRoot) return;
+  invalidateAreaFence(currentRoot);
+  invalidateVaultCache(currentRoot);
+  clearToolPipelineVaultCache(currentRoot);
 }
 
 /**
@@ -754,6 +784,7 @@ export function rebaselineVaultFiles(): void {
 export async function detectExternalDoctrineChanges(): Promise<
   { path: string }[]
 > {
+  if (doctrineBaselinePending) await doctrineBaselinePending;
   return enqueueRead(async () => {
     if (!currentRoot || doctrineBaseline.size === 0) return [];
     const entries = [...doctrineBaseline.entries()];
@@ -798,8 +829,11 @@ async function rememberOpen(snapshot: VaultSnapshot): Promise<void> {
   // verified-prefix cache would vouch for directories under the old root.
   if (currentRoot !== snapshot.rootPath) {
     closeAllDomainSqlites();
+    closeAllVaultCaches();
     clearVaultPathCache();
+    clearToolPipelineVaultCache();
   }
+  searchIndexDirty = true;
   currentRoot = snapshot.rootPath;
   currentVaultId = snapshot.lifequest.id;
   // The vault is now current, and that includes everything keyed by it: the
@@ -819,7 +853,20 @@ async function rememberOpen(snapshot: VaultSnapshot): Promise<void> {
   if (persisted !== null && currentLens === null) {
     await setActiveDomain(snapshot.lifequest.id, null);
   }
-  await captureDoctrineBaseline(snapshot.rootPath);
+  // Capture the doctrine baseline in the background on the read lane so opening
+  // the vault does not wait on hashing 35+ files before returning to the UI,
+  // while `detectExternalDoctrineChanges()` awaits it so checks never race.
+  const baselineRoot = snapshot.rootPath;
+  const pending = enqueueRead(async () => {
+    if (currentRoot === baselineRoot) {
+      await captureDoctrineBaseline(baselineRoot);
+    }
+  })
+    .catch(() => undefined)
+    .finally(() => {
+      if (doctrineBaselinePending === pending) doctrineBaselinePending = null;
+    });
+  doctrineBaselinePending = pending;
   // Whether this install has a pre-vault world must be read BEFORE this open is
   // recorded as recent: afterwards every install looks like it had a previous
   // vault, and a fresh install whose machine happens to have Hermes on PATH
@@ -970,7 +1017,13 @@ export async function connectedAgentsUpdate(
     if (!patch || typeof patch !== "object") {
       return { ok: false, error: "A grant patch is required" };
     }
-    return updateConnectedAgent(currentRoot, id, patch);
+    const updated = await updateConnectedAgent(currentRoot, id, patch);
+    if (updated.ok) {
+      // Refresh any live remote Hermes WS session's MCP manifest so toggling
+      // Write or changing assigned areas takes effect on the next turn.
+      void companion.companionReloadRemoteMcp().catch(() => undefined);
+    }
+    return updated;
   });
 }
 
@@ -1058,6 +1111,87 @@ export async function connectedAgentsDropInvite(
 }
 
 /**
+ * Mint (or reuse) a scoped Invite-door bearer and active read-only ConnectedAgent
+ * row for a remote Hermes agent added to the open vault. Runs on the vault queue
+ * so `.lifequest/connected-agents.json` is never written concurrently.
+ */
+export async function connectedAgentsProvisionRemote(input: {
+  profileRef: string;
+  displayName: string;
+  domainSlugs?: string[];
+}): Promise<Result<{ bearer: string; fingerprint: string; agent: ConnectedAgent }>> {
+  return enqueue(async () => {
+    if (!currentRoot || !currentVaultId) {
+      return noVaultError<{ bearer: string; fingerprint: string; agent: ConnectedAgent }>();
+    }
+    const secrets = pairingSecretsDir();
+    const record = await ensureRemoteAgentBearer(
+      secrets,
+      currentVaultId,
+      input.profileRef,
+    );
+    const registered = await registerScopedConnectedAgent(currentRoot, {
+      name: input.displayName,
+      fingerprint: record.fingerprint,
+      ...(input.domainSlugs ? { domainSlugs: input.domainSlugs } : {}),
+    });
+    if (!registered.ok) return registered;
+    await bindRemoteAgentId(
+      secrets,
+      currentVaultId,
+      input.profileRef,
+      registered.value.id,
+    );
+    noteDataChanged();
+    return {
+      ok: true,
+      value: {
+        bearer: record.bearer,
+        fingerprint: record.fingerprint,
+        agent: registered.value,
+      },
+    };
+  });
+}
+
+/** Look up the stored scoped bearer for a remote agent in the open vault, if any. */
+export async function connectedAgentsGetRemoteBearer(
+  profileRef: string,
+): Promise<string | null> {
+  if (!currentVaultId) return null;
+  const record = await getRemoteAgentBearer(
+    pairingSecretsDir(),
+    currentVaultId,
+    profileRef,
+  );
+  return record?.bearer ?? null;
+}
+
+/**
+ * Revoke and forget the scoped MCP grant for a remote Hermes agent that was
+ * removed from the open vault.
+ */
+export async function connectedAgentsRevokeRemote(
+  profileRef: string,
+): Promise<Result<true>> {
+  return enqueue(async () => {
+    if (!currentRoot || !currentVaultId) return { ok: true, value: true };
+    const dropped = await dropRemoteAgentBearer(
+      pairingSecretsDir(),
+      currentVaultId,
+      profileRef,
+    );
+    if (dropped?.agentId) {
+      await markConnectedAgent(currentRoot, dropped.agentId, "revoked").catch(
+        () => null,
+      );
+      noteDataChanged();
+    }
+    return { ok: true, value: true };
+  });
+}
+
+/**
  * The companion token for the open vault, minted on first use. This is
  * what the profile writer puts behind the door's Authorization header.
  */
@@ -1084,8 +1218,11 @@ export function getCurrentRoot(): string | null {
  * open handle can outlive the process's own exit.
  */
 export function releaseVaultHandles(): void {
+  preopenedSnapshot = null;
   closeAllDomainSqlites();
+  closeAllVaultCaches();
   clearVaultPathCache();
+  clearToolPipelineVaultCache();
 }
 
 export function getCurrentVaultId(): string | null {
@@ -1126,39 +1263,74 @@ export async function vaultOpen(
   rootPath: string,
 ): Promise<Result<VaultSnapshot>> {
   return enqueue(async () => {
+    preopenedSnapshot = null;
     const abs = path.resolve(rootPath);
     const res = await openVault(abs);
     if (!res.ok) return res;
     await rememberOpen(res.value);
-    // The payee repair the old capture and import paths made necessary: one
-    // pass over finance history, once per vault. It is a normalisation the app
-    // can define, so it must not sit in the approval queue — and it must run
-    // before linked adapters sync, so a repair is never read as a local edit
-    // and pushed over a remote row.
-    try {
-      await normaliseFinancePayeeHistory(res.value.rootPath);
-    } catch {
-      // A repair that cannot run is not a reason to refuse the vault; the next
-      // open tries again because the marker was never written.
-    }
-    // KAR-59: sync linked adapters on open (try/catch — sync failure must not block open)
-    try {
-      const secretStore = adapterSecretStore();
-      await syncLinkedDatabases(res.value.rootPath, null, {
-        secrets: secretStore,
-        transport: adapterTransport,
-        online: true,
-      });
-    } catch {
-      // Sync failure must not block vault open
-    }
+    // Run one-time migrations/payee repair and linked-adapter network sync
+    // asynchronously after open so slow/offline external APIs never block
+    // opening the studio.
+    const openedRoot = res.value.rootPath;
+    const openedVaultId = res.value.lifequest.id;
+    void enqueue(async () => {
+      if (currentRoot !== openedRoot) return;
+      try {
+        await ensureManualCapturesDatabase(openedRoot);
+      } catch {
+        // Missing Manual captures migration must not block opening the vault.
+      }
+      try {
+        await normaliseFinancePayeeHistory(openedRoot);
+      } catch {
+        // Retry on next open because the marker was never written.
+      }
+      try {
+        const secretStore = adapterSecretStore(openedVaultId);
+        const synced = await syncLinkedDatabases(openedRoot, null, {
+          secrets: secretStore,
+          transport: adapterTransport,
+          online: true,
+        });
+        if (synced.ok && Array.isArray(synced.value) && synced.value.length > 0) {
+          noteDataChanged(["db", "views", "metrics", "log"]);
+        }
+      } catch {
+        // Sync failure must not affect an already-open vault.
+      }
+    }).catch(() => undefined);
     return res;
   });
 }
 
+/**
+ * Speculatively open the most recently opened vault in parallel with window
+ * creation so the renderer's initial `vaultGetSnapshot()` already has data on
+ * first mount. No-op when `recent.json` is empty or another vault is open.
+ */
+export async function preopenLastVault(): Promise<void> {
+  try {
+    if (currentRoot !== null) return;
+    const recent = await listRecentVaults();
+    const target = recent[0]?.path?.trim();
+    if (!target) return;
+    const opened = await vaultOpen(target);
+    if (opened.ok && currentRoot === opened.value.rootPath) {
+      preopenedSnapshot = { root: opened.value.rootPath, snapshot: opened.value };
+    }
+  } catch {
+    // Best-effort boot acceleration: Welcome flow handles any failure cleanly.
+  }
+}
+
 export async function vaultGetSnapshot(): Promise<Result<VaultSnapshot | null>> {
-  return enqueue(async () => {
+  return enqueueRead(async () => {
     if (!currentRoot) return { ok: true, value: null };
+    if (preopenedSnapshot && preopenedSnapshot.root === currentRoot) {
+      const snap = preopenedSnapshot.snapshot;
+      preopenedSnapshot = null;
+      return { ok: true, value: snap };
+    }
     const res = await openVault(currentRoot);
     if (res.ok) {
       await captureDoctrineBaseline(currentRoot);
@@ -1318,7 +1490,7 @@ export async function ingestAccept(slug: string, batchId: string, rowIds?: strin
     // KAR-59: sync that database after accept. A sync failure does not roll back posted rows.
     if (res.ok && databaseId) {
       try {
-        const secretStore = adapterSecretStore();
+        const secretStore = adapterSecretStore(currentVaultId ?? "");
         await syncDatabase(root, slug, databaseId, {
           secrets: secretStore,
           transport: adapterTransport,
@@ -1470,21 +1642,38 @@ export async function receiptPromoteAttachment(input: {
     }
 
     // The bytes are read out of the vault rather than handed back through the
-    // bridge: the path in the pending store is the only source of the file, so
-    // the receipt the ledger cites and the picture the operator picked cannot
-    // come from two different places.
-    let target: string;
+    // bridge: the reference in the pending store is the only source of the
+    // file, so the receipt the ledger cites and the picture the operator picked
+    // cannot come from two different places. A current attachment is named by
+    // the asset store's `asset:<uuid>`; a turn from before the consolidation
+    // still names a vault path, and both are read here the same way.
+    const assetId = parseAssetRef(pending.relPath);
+    let target: string | null = null;
     let bytes: Uint8Array;
     try {
-      target = await assertPhysicalContainment(
-        root,
-        path.resolve(root, ...pending.relPath.split("/")),
-      );
-      const stat = await fs.stat(target);
-      if (!stat.isFile()) {
-        return { ok: false, error: "Only a picture can become a receipt." };
+      if (assetId) {
+        const asset = await readAsset(root, assetId);
+        if (!asset.ok) {
+          const stale = /not found|missing/i.test(asset.error);
+          return {
+            ok: false,
+            error: stale
+              ? "That attachment is no longer waiting."
+              : "That attachment could not be read back.",
+          };
+        }
+        bytes = asset.value.bytes;
+      } else {
+        target = await assertPhysicalContainment(
+          root,
+          path.resolve(root, ...pending.relPath.split("/")),
+        );
+        const stat = await fs.stat(target);
+        if (!stat.isFile()) {
+          return { ok: false, error: "Only a picture can become a receipt." };
+        }
+        bytes = new Uint8Array(await fs.readFile(target));
       }
-      bytes = new Uint8Array(await fs.readFile(target));
     } catch (err) {
       // A missing file is the stale-chip case — the pending store outlived the
       // bytes. Anything else (a symlinked component, a permission that changed
@@ -1515,12 +1704,15 @@ export async function receiptPromoteAttachment(input: {
       dataUrl: `data:image/jpeg;base64,${Buffer.from(modelCopy).toString("base64")}`,
       bytes: modelCopy.byteLength,
     });
-    // The picture moved, not copied: the finance store holds the same original
-    // bytes now, so leaving the general-attachment copy behind would be the
-    // vault paying twice for one photo. This is last and best-effort — a file
-    // that cannot be removed leaves a harmless duplicate, never a receipt
-    // without its original.
-    await fs.unlink(target).catch(() => undefined);
+    // The picture is in the finance store now. An asset is content-addressed,
+    // so the receipt's save either added the Finance area to the attachment's
+    // own asset or folded these identical bytes into an asset that already
+    // existed; either way there is one copy of the bytes and the asset stays
+    // (it may be cited by another record). A legacy path copy is this turn's
+    // alone, so it leaves the vault.
+    if (!assetId && target) {
+      await fs.unlink(target).catch(() => undefined);
+    }
     return { ok: true, value: { relPath, fileId, name, size } };
   });
 }
@@ -1762,14 +1954,38 @@ export async function documentSave(
   kind: DocumentKind,
   bodyMarkdown: string,
   title?: string,
+  changeNote?: string,
+  sourceRef?: Parameters<typeof saveDocument>[7],
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
-    const res = await saveDocument(root, slug, kind, bodyMarkdown, title);
-    // The save rewrote one tracked file; the baseline moves with it so the next
-    // focus check does not report the app's own edit.
-    if (res.ok) await captureDoctrineBaseline(root);
+    const res = await saveDocument(
+      root,
+      slug,
+      kind,
+      bodyMarkdown,
+      title,
+      USER_ACTOR,
+      changeNote,
+      sourceRef,
+    );
+    // The save rewrote one tracked file; update only that entry in the baseline.
+    if (res.ok) {
+      const area = await openLiveDomain(root, slug);
+      if (area.ok) await updateDoctrineBaselineFile(area.value.paths.documentMd(kind));
+    }
     return res;
   });
+}
+
+export async function documentHistory(
+  slug: string,
+  kind: DocumentKind,
+): Promise<Result<DoctrineRevision[]>> {
+  return withVaultRead((root) => listDoctrineRevisions(root, slug, kind));
+}
+
+export async function aboutMeHistory(): Promise<Result<AboutRevision[]>> {
+  return withVaultRead((root) => listAboutRevisions(root));
 }
 
 export async function documentSetLocked(
@@ -1779,7 +1995,10 @@ export async function documentSetLocked(
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
     const res = await setDocumentLocked(root, slug, kind, locked, USER_ACTOR);
-    if (res.ok) await captureDoctrineBaseline(root);
+    if (res.ok) {
+      const area = await openLiveDomain(root, slug);
+      if (area.ok) await updateDoctrineBaselineFile(area.value.paths.documentMd(kind));
+    }
     return res;
   });
 }
@@ -1808,6 +2027,10 @@ export async function documentMediaRead(
 // KAR-61 finance kit
 export async function kitInstallFinance(): Promise<Result<unknown>> {
   return withVault((root) => installFinanceKit(root, USER_ACTOR));
+}
+
+export async function kitInstallMentors(): Promise<Result<unknown>> {
+  return withVault((root) => installMentorsKit(root, USER_ACTOR));
 }
 
 export async function kitList(slug: string): Promise<Result<string[]>> {
@@ -1842,6 +2065,10 @@ export async function kitFinanceSettings(): Promise<Result<unknown>> {
 
 export async function kitSetCaptureAccount(accountRowId: string | null): Promise<Result<unknown>> {
   return withVault((root) => setFinanceCaptureAccount(root, accountRowId));
+}
+
+export async function kitReconcileCaptures(): Promise<Result<import("@lifequest/vault-core").ReconcileManualCapturesResult>> {
+  return withVault((root) => reconcileManualCaptures(root, { actor: USER_ACTOR }));
 }
 
 // KAR-57 finance FX (USD→ZAR): the rate comes from a source the operator names,
@@ -1912,28 +2139,28 @@ export async function financeSaveAssumptionSet(input: {
  * A build reads files only and never blocks a vault open: nothing here runs
  * until the first query.
  */
-const SEARCH_TTL_MS = 15_000;
-let searchCache: { root: string; at: number; entries: SearchEntry[] } | null = null;
-
 export async function searchVault(
   query: string,
   refresh = false,
 ): Promise<Result<SearchHit[]>> {
-  // A cache hit answers without touching the vault at all; a miss builds the
-  // index on the read lane, so a rename the app just wrote is never missing from
-  // the palette and a write is never held behind a full-vault title scan.
   const root = currentRoot;
   if (root === null) return noVaultError<SearchHit[]>();
-  const fresh =
-    !refresh &&
-    searchCache?.root === root &&
-    Date.now() - searchCache.at < SEARCH_TTL_MS;
-  if (fresh) return { ok: true, value: searchEntries(searchCache!.entries, query) };
+  const shouldRefresh = refresh && searchIndexDirty;
   return withVaultRead(async (openRoot) => {
-    const entries = await buildSearchIndex(openRoot);
-    searchCache = { root: openRoot, at: Date.now(), entries };
-    return { ok: true, value: searchEntries(entries, query) };
+    const hits = await searchVaultCached(openRoot, query, {
+      refresh: shouldRefresh,
+    });
+    if (shouldRefresh) searchIndexDirty = false;
+    return { ok: true, value: hits };
   });
+}
+
+export async function decisionSummary(): Promise<Result<DecisionListSummary>> {
+  const root = currentRoot;
+  if (root === null) return noVaultError<DecisionListSummary>();
+  const cached = cachedDecisionSummary(root);
+  if (cached !== null) return { ok: true, value: cached };
+  return withVaultRead((openRoot) => listDecisionSummary(openRoot));
 }
 
 export async function decisionList(): Promise<Result<DecisionRecord[]>> {
@@ -2027,6 +2254,10 @@ export async function manualDecisionCreate(
 
 export async function logList(): Promise<Result<LifeEvent[]>> {
   return withVaultRead((root) => readLog(root));
+}
+
+export async function logTail(limit = 50): Promise<Result<LifeEvent[]>> {
+  return withVaultRead((root) => readLogTail(root, limit));
 }
 
 export async function signalChainList(): Promise<Result<SignalChainListResult>> {
@@ -2231,16 +2462,16 @@ async function loadHermesCreds(): Promise<
     if (!baseUrl) {
       return { ok: false, error: "Hermes base URL is not configured" };
     }
-    // LAWS/SECRETS.md §3 and §5, in one answer: the endpoint must be one the key
-    // may travel to at all (https, or plain http only on this machine or its
-    // network), and it must be the endpoint the key was entered for. Checked
-    // HERE, on every send, because `settings.json` is a file inside a vault that
-    // syncs and opens in other tools — an edit made outside the app never passes
-    // a save path this process sees.
-    const storedEndpoint = await hermesKeyEndpoint(currentVaultId);
-    const refusal = storedKeyRefusal(baseUrl, storedEndpoint);
-    if (refusal) return { ok: false, error: refusal };
-    const apiKey = await getHermesKey(currentVaultId);
+    // Single credential dial gate (`secret-transport.ts`, LAWS/SECRETS.md §3
+    // and §5): validates scheme and endpoint binding BEFORE decrypting the
+    // stored key from OS secure storage, on every send.
+    const vaultId = currentVaultId;
+    const storedEndpoint = await hermesKeyEndpoint(vaultId);
+    const { secret: apiKey } = await authorizeSecretDial({
+      url: baseUrl,
+      boundEndpoint: storedEndpoint,
+      resolveSecret: () => getHermesKey(vaultId),
+    });
     if (!apiKey) {
       return {
         ok: false,
@@ -2333,14 +2564,7 @@ export async function hermesScanAgentsCall(): Promise<
 }
 
 export async function mapGetState(): Promise<Result<MapStoreState>> {
-  return withVault(async (root) => {
-    const snap = await openVault(root);
-    if (!snap.ok) return snap;
-    if (!snap.value.map) {
-      return { ok: false, error: snap.value.mapError ?? "Map store unreadable" };
-    }
-    return { ok: true, value: snap.value.map };
-  });
+  return withVaultRead((root) => loadMapState(root));
 }
 
 export async function mapApply(
@@ -2644,15 +2868,61 @@ export async function imagesDelete(id: string): Promise<Result<{ id: string }>> 
 }
 
 /** The one vision document beside the library. Missing reads as empty. */
-export async function imagesBoardGet(): Promise<Result<VisionBoard>> {
-  return withVaultRead((root) => getAssetBoard(root));
+export async function imagesBoardGet(
+  domainSlug?: string | null,
+): Promise<Result<VisionBoard>> {
+  return withVaultRead((root) => getAssetBoard(root, domainSlug));
 }
 
-/** Replace the vision document's blocks. */
+/** Replace the vision document's blocks and layout. */
 export async function imagesBoardSave(input: {
   blocks: unknown;
+  layout?: unknown;
+  domainSlug?: string | null;
 }): Promise<Result<VisionBoard>> {
   return withVault((root) => saveAssetBoard(root, input));
+}
+
+/**
+ * Define → Vision board: generate a picture on the companion's configured
+ * endpoint and file it in the Library.
+ *
+ * The outbound call and the live-area gate run OUTSIDE the vault lanes — a
+ * generation can take half a minute, and holding a write lock that long stalls
+ * every other read and write — and only the final `saveAsset` enters the write
+ * lane, so a generation racing a vault switch fails closed instead of filing
+ * the picture into the wrong vault.
+ */
+export async function visionGenerateImage(input: {
+  prompt: string;
+  size?: VisionImageSize;
+  model?: string;
+  domainSlug?: string | null;
+}): Promise<Result<GeneratedVisionImage>> {
+  // Pick only the declared IPC fields at the door (E2E overrides live in the
+  // compiled-out `e2e-overrides.ts` module, never on the input payload).
+  const request = visionGenerateRequest(input);
+  const captured = await withVaultRead(async (openRoot) => ({
+    ok: true as const,
+    value: openRoot,
+  }));
+  if (!captured.ok) return captured;
+  const root = captured.value;
+
+  const prepared = await prepareVisionImage(root, request);
+  if (!prepared.ok) return prepared;
+
+  return withVault(async (openRoot) => {
+    if (openRoot !== root) {
+      return {
+        ok: false,
+        error: "The vault changed while the image was generating.",
+      };
+    }
+    const saved = await commitVisionImage(openRoot, prepared.value);
+    if (saved.ok) noteDataChanged();
+    return saved;
+  });
 }
 
 // ── The Library: the unified asset store ────────────────────────────────────
@@ -2697,9 +2967,12 @@ export async function assetsLinkArea(id: string, areaSlug: string): Promise<Resu
   return withVault((root) => linkAssetArea(root, id, areaSlug));
 }
 
-/** Remove an asset and its bytes, unless another record still cites it. */
-export async function assetsDelete(id: string): Promise<Result<{ id: string }>> {
-  return withVault((root) => deleteAsset(root, id));
+/** Remove an asset and its bytes, unless another record still cites it (or `unlink` clears them first). */
+export async function assetsDelete(
+  id: string,
+  options?: { unlink?: boolean },
+): Promise<Result<{ id: string; unlinked?: number }>> {
+  return withVault((root) => deleteAsset(root, id, options));
 }
 
 /**
@@ -3037,6 +3310,9 @@ export async function companionChatStreamWithPack(
   if (!isSafeSessionId(sessionId)) {
     return { ok: false, error: "This chat's id is not valid, so nothing was sent." };
   }
+  // The turn belongs to the vault open when it starts: a switch mid-turn must
+  // not file this vault's proposed changes into the vault the operator moved to.
+  const turnRoot = currentRoot;
   // The slot is the only source of the image, so a turn that names a receipt
   // main is not holding is refused rather than sent as a text-only turn the
   // operator would read as "the agent ignored my photo".
@@ -3054,8 +3330,8 @@ export async function companionChatStreamWithPack(
       size: taken.bytes,
       mime: "image/jpeg",
       dataUrl: taken.dataUrl,
-      absolutePath: currentRoot
-        ? await storedAttachmentAbsolutePath(currentRoot, taken.relPath)
+      absolutePath: turnRoot
+        ? await storedAttachmentAbsolutePath(turnRoot, taken.relPath)
         : taken.relPath,
     };
   }
@@ -3064,35 +3340,84 @@ export async function companionChatStreamWithPack(
   // sent as a turn that quietly lacks it.
   let attachments: TurnAttachment[] | null = null;
   if (attachmentRequests && attachmentRequests.length > 0) {
-    if (!currentRoot) {
+    if (!turnRoot) {
       return { ok: false, error: "No vault is open" };
     }
-    const resolved = await resolveTurnAttachments(currentRoot, attachmentRequests);
+    const resolved = await resolveTurnAttachments(turnRoot, attachmentRequests);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     attachments = resolved.value;
   }
 
   const fileUnsolicited = await getFileUnsolicited().catch(() => true);
-  const ctx: CompanionInstructionsInput = { ...instructionsContext, fileUnsolicited };
-  if (currentRoot) {
-    const snap = await openVault(currentRoot);
-    if (snap.ok) {
-      const reviewContext = await buildBoundReviewContext(
-        currentRoot,
-        snap.value,
-        sessionId,
-      );
-      if (reviewContext) ctx.reviewContext = reviewContext;
-      // The onboarding rubric is vault truth, so main resolves it from the
-      // snapshot it just read rather than trusting the renderer's copy: a
-      // renderer that confirmed the card a moment ago would otherwise send the
-      // pre-confirm status back and re-offer an interview the vault considers
-      // done. Null once complete, which is what keeps the rubric out of every
-      // later turn.
+  const ctx: CompanionInstructionsInput = {
+    ...instructionsContext,
+    fileUnsolicited,
+    chatSessionId: sessionId,
+  };
+  if (turnRoot) {
+    // Lightweight targeted reads instead of a full `openVault()` scan on every
+    // chat turn: onboarding status, bound review/planning indexes, and the map
+    // task list so the companion knows which tasks this chat already owns.
+    const [onboardingRes, proposalRes, reviewsRes, planningRes, mapRes] =
+      await Promise.all([
+        readOnboardingRecord(turnRoot),
+        readOnboardingProposal(turnRoot),
+        listReviewIndex(turnRoot),
+        listPlanningIndex(turnRoot),
+        loadMapState(turnRoot),
+      ]);
+    const scopedRemote =
+      harness.activeHarnessId() === "hermes" &&
+      (await companion.companionIsRemoteActive().catch(() => false));
+    const reviewContext = await buildBoundReviewContext(
+      turnRoot,
+      {
+        reviews: reviewsRes.ok ? reviewsRes.value : [],
+        planning: planningRes.ok ? planningRes.value : [],
+      },
+      sessionId,
+      { scopedRemote },
+    );
+    if (reviewContext) ctx.reviewContext = reviewContext;
+    if (onboardingRes.ok) {
       ctx.onboarding = onboardingContextOf(
-        snap.value.onboarding,
-        snap.value.onboardingProposal !== null,
+        onboardingRes.value,
+        proposalRes.ok && proposalRes.value !== null,
       );
+    }
+    if (mapRes.ok) {
+      const columnRank: Record<string, number> = {
+        "in-progress": 0,
+        today: 1,
+        "this-week": 2,
+        "next-30-days": 3,
+        backlog: 4,
+        done: 5,
+      };
+      const linkedTasks: NonNullable<CompanionInstructionsInput["linkedTasks"]> = [];
+      const openTasks: NonNullable<CompanionInstructionsInput["openTasks"]> = [];
+      for (const task of mapRes.value.tasks) {
+        const isLinked = task.links.chatIds?.includes(sessionId) ?? false;
+        if (isLinked) {
+          linkedTasks.push({
+            id: task.id,
+            title: task.title,
+            column: task.column,
+          });
+        } else if (task.column !== "done") {
+          openTasks.push({
+            id: task.id,
+            title: task.title,
+            column: task.column,
+            ...(task.links.domainSlug ? { domainSlug: task.links.domainSlug } : {}),
+          });
+        }
+      }
+      openTasks.sort(
+        (a, b) => (columnRank[a.column] ?? 9) - (columnRank[b.column] ?? 9),
+      );
+      ctx.linkedTasks = linkedTasks;
+      ctx.openTasks = openTasks.slice(0, 25);
     }
   }
 
@@ -3138,8 +3463,8 @@ export async function companionChatStreamWithPack(
     attachments,
   );
   flushDelta();
-  if (result.ok && currentRoot) {
-    const root = currentRoot;
+  if (result.ok && turnRoot) {
+    const root = turnRoot;
     try {
       const verdict = collectImpliedTurn({
         fileUnsolicited,
@@ -3286,15 +3611,15 @@ function unfiledMessage(lost: readonly string[], filed: number, proposed: number
 
 // KAR-59 adapter secrets
 export async function secretsHasAdapterSecret(bindingId: string): Promise<boolean> {
-  return getAdapterSecret(bindingId).then((v) => v !== null);
+  return getAdapterSecret(currentVaultId ?? "", bindingId).then((v) => v !== null);
 }
 
 export async function secretsSetAdapterSecret(bindingId: string, secret: string): Promise<Result<true>> {
-  return setAdapterSecret(bindingId, secret);
+  return setAdapterSecret(currentVaultId ?? "", bindingId, secret);
 }
 
 export async function secretsClearAdapterSecret(bindingId: string): Promise<Result<true>> {
-  return clearAdapterSecret(bindingId);
+  return clearAdapterSecret(currentVaultId ?? "", bindingId);
 }
 
 // KAR-59 adapter sync
@@ -3309,14 +3634,14 @@ export async function dbLinkAdapter(
   },
 ): Promise<Result<unknown>> {
   return withVault(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     return linkDatabaseAdapter(root, slug, dbId, { ...input, actor: USER_ACTOR }, { secrets: secretStore });
   });
 }
 
 export async function dbUnlinkAdapter(slug: string, dbId: string): Promise<Result<unknown>> {
   return withVault(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     return unlinkDatabaseAdapter(root, slug, dbId, { secrets: secretStore }, USER_ACTOR);
   });
 }
@@ -3325,7 +3650,7 @@ export async function dbSync(slug: string, dbId?: string): Promise<Result<SyncRe
   // Two shapes answer this one: one database's result, or every linked one's.
   // The type argument is what tells `withVault` they are the same Result.
   return withVault<SyncResult | SyncResult[]>(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     if (dbId) {
       return syncDatabase(root, slug, dbId, {
         secrets: secretStore,
@@ -3351,11 +3676,238 @@ export async function dbResolveConflict(
   choice: "keep-local" | "keep-remote" | "skip",
 ): Promise<Result<SyncConflict | null>> {
   return withVault(async (root) => {
-    const secretStore = adapterSecretStore();
+    const secretStore = adapterSecretStore(currentVaultId ?? "");
     return resolveSyncConflict(root, slug, conflictId, choice, {
       secrets: secretStore,
       transport: adapterTransport,
       online: true,
     });
+  });
+}
+
+// External read-only calendar sync (Google Calendar + ICS URL)
+function calendarSecretBinding(id: string): string {
+  return `calendar:${id}`;
+}
+
+export async function calendarList(): Promise<Result<ExternalCalendarState>> {
+  return withVaultRead((root) => loadCalendarState(root));
+}
+
+export async function calendarAdd(
+  input: CalendarAddInput,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const secret = typeof input.secret === "string" ? input.secret.trim() : "";
+    if (!secret) {
+      return {
+        ok: false,
+        error:
+          input.provider === "google"
+            ? "Google Calendar access token is required"
+            : "ICS feed URL is required",
+      };
+    }
+    const added = await addCalendarConnection(root, {
+      provider: input.provider,
+      name: input.name,
+      color: input.color,
+      calendarId: input.calendarId,
+      domainSlug: input.domainSlug,
+    });
+    if (!added.ok) return added;
+
+    const owner = currentVaultId ?? "";
+    const stored = await setAdapterSecret(
+      owner,
+      calendarSecretBinding(added.value.id),
+      secret,
+    );
+    if (!stored.ok) {
+      await removeCalendarConnection(root, added.value.id).catch(() => undefined);
+      return stored;
+    }
+
+    const fetched = await fetchExternalCalendarEvents(
+      added.value,
+      secret,
+      todayLocalIso(),
+    );
+    const syncedAt = new Date().toISOString();
+    return recordCalendarSyncResult(
+      root,
+      added.value.id,
+      fetched.ok
+        ? { ok: true, events: fetched.value, syncedAt }
+        : { ok: false, error: fetched.error, syncedAt },
+    );
+  });
+}
+
+export async function calendarUpdate(
+  id: string,
+  patch: CalendarUpdateInput,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const updated = await updateCalendarConnection(root, id, {
+      name: patch.name,
+      color: patch.color,
+      calendarId: patch.calendarId,
+      domainSlug: patch.domainSlug,
+      enabled: patch.enabled,
+    });
+    if (!updated.ok) return updated;
+
+    if (typeof patch.secret === "string" && patch.secret.trim()) {
+      const owner = currentVaultId ?? "";
+      const stored = await setAdapterSecret(
+        owner,
+        calendarSecretBinding(id),
+        patch.secret.trim(),
+      );
+      if (!stored.ok) return stored;
+    }
+
+    return loadCalendarState(root);
+  });
+}
+
+export async function calendarRemove(
+  id: string,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const removed = await removeCalendarConnection(root, id);
+    if (!removed.ok) return removed;
+    const owner = currentVaultId ?? "";
+    await clearAdapterSecret(owner, calendarSecretBinding(id)).catch(() => undefined);
+    return loadCalendarState(root);
+  });
+}
+
+export async function calendarSync(
+  id?: string,
+): Promise<Result<ExternalCalendarState>> {
+  return withVault(async (root) => {
+    const current = await loadCalendarState(root);
+    if (!current.ok) return current;
+    const targets = id
+      ? current.value.calendars.filter((c) => c.id === id)
+      : current.value.calendars.filter((c) => c.enabled);
+    if (id && targets.length === 0) {
+      return { ok: false, error: `Calendar not found: ${id}` };
+    }
+
+    const owner = currentVaultId ?? "";
+    const today = todayLocalIso();
+    let latest: ExternalCalendarState = current.value;
+    for (const cal of targets) {
+      const secret = await getAdapterSecret(owner, calendarSecretBinding(cal.id));
+      const fetched = await fetchExternalCalendarEvents(cal, secret ?? "", today);
+      const syncedAt = new Date().toISOString();
+      const recorded = await recordCalendarSyncResult(
+        root,
+        cal.id,
+        fetched.ok
+          ? { ok: true, events: fetched.value, syncedAt }
+          : { ok: false, error: fetched.error, syncedAt },
+      );
+      if (recorded.ok) latest = recorded.value;
+    }
+    return { ok: true, value: latest };
+  });
+}
+
+// ── Vault-installed Extensions (Cards & Themes) ─────────────────────────────
+
+export async function extensionsList(): Promise<Result<InstalledExtension[]>> {
+  return withVaultRead((root) => listInstalledExtensions(root));
+}
+
+export async function extensionsGetPayload(
+  kind: ExtensionKind,
+  id: string,
+): Promise<Result<{ extension: InstalledExtension; payload: string }>> {
+  return withVaultRead((root) => getInstalledExtensionPayload(root, kind, id));
+}
+
+export async function extensionsCatalog(): Promise<Result<CatalogFetchResult>> {
+  return withVaultRead((root) => fetchExtensionCatalog(root));
+}
+
+export async function extensionsInstall(input: {
+  registryId?: string;
+  kind: ExtensionKind;
+  id: string;
+}): Promise<Result<{ extension: InstalledExtension; notice: ExtensionUpdateNotice | null }>> {
+  return withVault((root) =>
+    installExtensionFromCatalog(root, {
+      registryId: input.registryId,
+      kind: input.kind,
+      id: input.id,
+      actor: USER_ACTOR,
+      automatic: false,
+    }),
+  );
+}
+
+export async function extensionsInstallLocal(
+  folderPath: string,
+): Promise<Result<InstalledExtension>> {
+  return withVault((root) => installLocalExtensionFolder(root, folderPath, USER_ACTOR));
+}
+
+export async function extensionsSetSettings(
+  kind: ExtensionKind,
+  id: string,
+  patch: { enabled?: boolean; autoUpdate?: boolean },
+): Promise<Result<InstalledExtension>> {
+  return withVault((root) => setExtensionSettings(root, kind, id, patch, USER_ACTOR));
+}
+
+export async function extensionsHistory(
+  kind: ExtensionKind,
+  id: string,
+): Promise<Result<ExtensionHistoryEntry[]>> {
+  return withVaultRead((root) => listExtensionHistory(root, kind, id));
+}
+
+export async function extensionsRollback(
+  kind: ExtensionKind,
+  id: string,
+  historyId?: string | null,
+): Promise<Result<InstalledExtension>> {
+  return withVault((root) => rollbackExtension(root, kind, id, historyId ?? null, USER_ACTOR));
+}
+
+export async function extensionsRemove(
+  kind: ExtensionKind,
+  id: string,
+): Promise<Result<{ removed: true }>> {
+  return withVault((root) => removeExtension(root, kind, id, USER_ACTOR));
+}
+
+export async function extensionsCheckUpdates(): Promise<Result<ExtensionUpdateCheckResult>> {
+  return withVault((root) => checkExtensionUpdates(root, USER_ACTOR));
+}
+
+export async function extensionsCardData(
+  id: string,
+  domainSlug: string | null,
+): Promise<Result<{ extension: InstalledExtension; html: string; data: Record<string, unknown> }>> {
+  return withVaultRead(async (root) => {
+    const payloadRes = await getInstalledExtensionPayload(root, "card", id);
+    if (!payloadRes.ok) return payloadRes;
+    const { extension, payload } = payloadRes.value;
+    const reads = extension.manifest.reads ?? [];
+    const dataRes = await buildExtensionCardData(root, reads, domainSlug);
+    if (!dataRes.ok) return dataRes;
+    return {
+      ok: true,
+      value: {
+        extension,
+        html: payload,
+        data: dataRes.value,
+      },
+    };
   });
 }

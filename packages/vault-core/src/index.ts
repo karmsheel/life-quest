@@ -1,14 +1,23 @@
 export * from "./types.ts";
+export * from "./extension-types.ts";
+export * from "./extensions.ts";
+export type { VisionBoardLayout } from "./types.ts";
 export * from "./chat-questions.ts";
 export * from "./decision-inbox.ts";
 export * from "./review-availability.ts";
 export type { AutoApproveInsert } from "./types.ts";
 export * from "./frontmatter.ts";
 export * from "./documents.ts";
+export * from "./doctrine-blame.ts";
 export * from "./unlock.ts";
 export * from "./paths.ts";
 export * from "./file-policy.ts";
 export * from "./atomic-write.ts";
+export * from "./file-lock.ts";
+export * from "./json-store.ts";
+export * from "./vault-lane.ts";
+export * from "./vault-cache.ts";
+export * from "./area-fence.ts";
 export * from "./log.ts";
 export * from "./session-journal.ts";
 export * from "./create-vault.ts";
@@ -16,6 +25,18 @@ export * from "./open-vault.ts";
 export * from "./onboarding.ts";
 export * from "./domains.ts";
 export * from "./domain-documents.ts";
+export {
+  DOCTRINE_HISTORY_NOTE_MAX,
+  appendDoctrineRevision,
+  listDoctrineRevisions,
+} from "./doctrine-history.ts";
+export type { DoctrineRevisionInput } from "./doctrine-history.ts";
+export {
+  ABOUT_HISTORY_NOTE_MAX,
+  appendAboutRevision,
+  listAboutRevisions,
+} from "./about-history.ts";
+export type { AboutRevisionInput } from "./about-history.ts";
 export * from "./decisions.ts";
 export * from "./decision-labels.ts";
 export * from "./manual-decisions.ts";
@@ -28,6 +49,7 @@ export {
   introduceConnectedAgent,
   listConnectedAgents,
   markConnectedAgent,
+  registerScopedConnectedAgent,
   removeConnectedAgent,
   removeDecision,
     updateConnectedAgent,
@@ -73,6 +95,7 @@ export {
   findYear,
   liveYears,
   resolveWeek,
+  resolveWeekForArgs,
   TASK_COLUMNS,
   isTaskColumn,
   RECURRENCE_UNITS,
@@ -86,6 +109,15 @@ export {
   isIsoDate,
 } from "./map/public.ts";
 export { applyMapCommand, ensureMapOnOpen, loadMapState } from "./map/persist.ts";
+export * from "./calendar-types.ts";
+export * from "./calendar-parse.ts";
+export {
+  addCalendarConnection,
+  loadCalendarState,
+  recordCalendarSyncResult,
+  removeCalendarConnection,
+  updateCalendarConnection,
+} from "./calendars.ts";
 export * from "./recurrence.ts";
 export * from "./practices.ts";
 export {
@@ -242,6 +274,7 @@ export {
   metricDisplayValue,
   metricMagnitude,
   proposeMetricDefinitionChange,
+  runMetricOverWindows,
   synthesizeDerivedMetricSpec,
 } from "./metrics.ts";
 export type {
@@ -256,6 +289,8 @@ export type {
   MetricEventColumns,
   MetricResult,
   MetricsSummaryResult,
+  MetricWindowBounds,
+  MetricWindowsContext,
   ProposeMetricDefinitionChangeInput,
 } from "./metrics.ts";
 export {
@@ -337,6 +372,7 @@ export {
   deleteAsset,
   getAsset,
   getAssetBoard,
+  isVaultPathVisible,
   linkAssetArea,
   listAssets,
   normalizeAssetUrl,
@@ -350,7 +386,7 @@ export {
   sniffAssetMime,
   updateAsset,
 } from "./assets.ts";
-export type { SniffedAsset } from "./assets.ts";
+export type { DeleteAssetOptions, SniffedAsset } from "./assets.ts";
 export type { AssetSaveOptions } from "./assets.ts";
 export { adoptAsset, assetBytesOnDisk, assetSha256 } from "./assets.ts";
 export type { AssetAdoption } from "./assets.ts";
@@ -374,6 +410,10 @@ export {
   executeCompanionBriefTool,
 } from "./companion-brief-tools.ts";
 export {
+  DEFINE_TOOL_DEFS,
+  executeDefineTool,
+} from "./define-tools.ts";
+export {
   readCompanionBrief,
   setCompanionBrief,
   dismissBriefItem,
@@ -389,7 +429,6 @@ export {
 } from "./companion-brief.ts";
 export type { CompanionBriefWriteResult } from "./companion-brief.ts";
 export {
-  isDomainLive,
   createDatabase,
   listDatabases,
   getDatabase,
@@ -413,9 +452,17 @@ export {
   saveDatabaseFile,
   readDatabaseFile,
   ensureVaultDatabaseGitignore,
+  ensureDatabaseIndexes,
+  domainSqliteVersion,
+  bumpDomainSqliteVersion,
+  domainSqliteDataVersion,
+  readRegistryWithStamp,
   invalidateDomainCache,
   openDomainSqlite,
   openDomainSqliteReadOnly,
+  openDomainSqliteForScript,
+  installScriptSqlAuthorizer,
+  SCRIPT_BANNED_SQL_FUNCTIONS,
   closeDomainSqlite,
   closeAllDomainSqlites,
 } from "./domain-databases.ts";
@@ -481,8 +528,27 @@ export {
   getFinanceKitSettings,
   applyFinanceKitInstall,
   ensureFinanceMetrics,
+  ensureManualCapturesDatabase,
   setFinanceCaptureAccount,
 } from "./finance-kit.ts";
+export {
+  RECONCILE_DATE_WINDOW_DAYS,
+  RECONCILE_AMOUNT_TOLERANCE_ABS,
+  RECONCILE_AMOUNT_TOLERANCE_PCT,
+  matchCapturesToTransactions,
+  reconcileManualCaptures,
+} from "./finance-reconcile.ts";
+export type { ReconcileManualCapturesOptions } from "./finance-reconcile.ts";
+export {
+  MENTORS_KIT_ID,
+  MENTORS_DOMAIN_SLUG,
+  MENTORS_DB_IDS,
+  MENTORS_PAGE_IDS,
+  MENTOR_RESOURCE_KINDS,
+  MENTOR_RESOURCE_STATUSES,
+  installMentorsKit,
+  applyMentorsKitInstall,
+} from "./mentors-kit.ts";
 export {
   CAREER_KIT_ID,
   CAREER_DOMAIN_SLUG,
@@ -559,6 +625,7 @@ export {
   getView,
   deleteView,
   buildReadSql,
+  buildReadWhere,
   windowBounds,
   isoWeekLabel,
   PRESENTATIONS,
@@ -609,6 +676,24 @@ export {
 } from "./notebox-metrics.ts";
 export type { NoteboxMetricDefinition, NoteboxMetricsInstall } from "./notebox-metrics.ts";
 export type { ProjectToolResult } from "./projects.ts";
+export {
+  defaultProjectDelegation,
+  projectDelegationOf,
+  resolveTaskRoute,
+  buildWorkshopPrompt,
+} from "./project-triage.ts";
+export type { ResolvedTaskRoute } from "./project-triage.ts";
+export {
+  EGRESS_MAX_BODY_BYTES,
+  EGRESS_MAX_REDIRECTS,
+  EGRESS_TIMEOUT_MS,
+  EgressError,
+  assertAllowedHttpsUrl,
+  assertPublicHttpsUrl,
+  fetchPublicText,
+  isBlockedAddress,
+} from "./egress.ts";
+export type { EgressFetchOptions, EgressFetchResult } from "./egress.ts";
 
 import { MAP_TOOL_DEFS, GOALS_TOOL_DEFS } from "./map/tools.ts";
 import { DOCUMENT_TOOL_DEFS } from "./document-tools.ts";
@@ -626,6 +711,7 @@ import { SIGNAL_TOOL_DEFS } from "./signal-tools.ts";
 import { ASSET_TOOL_DEFS } from "./asset-tools.ts";
 import { ONBOARDING_TOOL_DEFS } from "./onboarding-tools.ts";
 import { PHONE_TOOL_DEFS } from "./phone-tools.ts";
+import { DEFINE_TOOL_DEFS } from "./define-tools.ts";
 import type { MapToolDef } from "./map/tools.ts";
 
 /**
@@ -651,6 +737,7 @@ export const ALL_TOOL_DEFS: MapToolDef[] = [
   ...COMPANION_BRIEF_TOOL_DEFS,
   ...ONBOARDING_TOOL_DEFS,
   ...PHONE_TOOL_DEFS,
+  ...DEFINE_TOOL_DEFS,
 ];
 
 // ── Phone client ────────────────────────────────────────────────────────────
@@ -685,7 +772,9 @@ export {
   deriveTaskFromSignal,
   formatPhoneNoteboxAttachment,
   lookupPhoneIdempotency,
+  phoneTaskVisible,
   readPhoneNotebox,
+  readPhoneTaskFence,
   readPhoneToday,
   readPhoneTranscriptionMap,
   recordPhoneIdempotency,
@@ -696,6 +785,7 @@ export {
 export type {
   PhoneIdempotencyRecord,
   PhoneNoteboxFilter,
+  PhoneTaskFence,
   PhoneTranscriptionRecord,
 } from "./phone-v2.ts";
 export { PHONE_TOOL_DEFS, executePhoneTool } from "./phone-tools.ts";

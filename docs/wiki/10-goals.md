@@ -39,28 +39,28 @@ goal has no lock and no body document.
 
 ## How to use it
 
-1. Open **Goals** from the Plan rail. The list filters to **Open** by default;
-   use **Open**, **Done**, or **All** to change it.
-2. Create a goal in the form at the top: give it a **Name** (required), optional
-   **Notes**, an optional **Area**, and an optional **Deadline**.
-3. Choose how it is measured with the **Metric** / **Definition of done**
-   switch.
-   - **Metric** asks for **Metric** (`km, pages, sessions`), **Current** (`0`),
-     and **Target**.
-   - **Definition of done** asks for a written description.
-4. Click **Add**. The goal is created open and appears in the list.
-5. Click any row to edit it. The same form fills with its values, a **Status**
+1. Open **Goals** from the Plan rail. The page is read-first: it shows the goal
+   list at full measure with **Open · N**, **Done · N**, and **All · N** filters
+   (**Open** is the default) and no permanent side form.
+2. Click **+ New goal** in the header to open the right-hand inspector: enter a
+   **Name** (required), optional **Area** and **Deadline**, choose **Metric**
+   (`km, pages, sessions`, **Current**, and **Target**) or **Definition of
+   done**, add optional **Notes**, and click **Add**.
+3. Click any goal card to edit it in the right-hand inspector. A **Status**
    field appears (**Open** or **Done**), and the actions become **Save**,
-   **Cancel**, and **Delete**.
-6. To close a goal, set **Status** to **Done** and click **Save**. It leaves the
-   open list and appears under **Done**.
-7. To delete a goal, click the row, then **Delete**, and confirm **Delete
+   **Cancel**, and **Delete**. Press **Escape** or click `×` to close the
+   inspector.
+4. For fast updates directly from the list:
+   - On a numeric goal, click **+1** to increment its current value without
+     opening the editor.
+   - On a definition-of-done goal, click its check button to toggle **Open** ↔
+     **Done** directly.
+5. To delete a goal, click the row, click **Delete**, and confirm **Delete
    goal**. The record leaves the vault and nothing restores it.
-8. To start or resume a planning session around the current period, choose a
-   cadence — **Weekly**, **Monthly**, **Quarterly**, or **Yearly** — and click
-   **Plan this period**. The plan opens as a companion session in the chat pane,
-   listed in **Chats** from its first paint, and scoped to the active area lens
-   if you are in one.
+6. To start or resume a planning session around the current period, click
+   **Plan period** in the header, choose **Weekly**, **Monthly**, **Quarterly**,
+   or **Yearly** in the popover, and click **Plan this period**. The plan opens
+   as a companion session in the chat pane scoped to the active area lens.
 
 Area lens behaviour: on the **Life** lens the list shows every goal, including
 unassigned ones. With an area lens, only that area's goals are listed, and
@@ -75,12 +75,12 @@ but the lens has goals.
 
 | Part | What it does |
 |---|---|
-| **Goals** eyebrow and title, and description | `Vault-wide outcomes. A deadline and either a metric or a definition of done live on the goal.` |
-| Plan cadence switch | **Weekly**, **Monthly**, **Quarterly**, **Yearly** |
-| **Plan this period** | Creates or resumes a planning session for the current period in the current scope |
-| **Open** / **Done** / **All** | The status filter; **Open** is the default |
-| Composer | A side panel: **Name**, **Notes**, **Area**, **Deadline**, measure switch, measure fields, and **Add** (or **Save** / **Cancel** / **Delete** while editing). The goal list is the main panel. |
-| Goal row | Name, **Open** or **Done**, area or **Unassigned**, deadline, `current/target metric`, the definition of done, the number of linked events, and a truncated notes line |
+| **Goals** eyebrow, title, and lead | `Vault-wide outcomes with deadlines, metrics, or definitions of done.` |
+| **Plan period** popover | Opens the **Weekly** / **Monthly** / **Quarterly** / **Yearly** cadence selector and **Plan this period** action |
+| **+ New goal** | Opens the right-hand inspector in create mode |
+| **Open · N** / **Done · N** / **All · N** | Status filter with live counts; **Open** is the default |
+| Goal card | Name, area chip, deadline badge (amber within 7 days, red when overdue on an open goal), numeric progress bar with **+1** quick update or DoD check toggle, truncated notes, and linked events count (when > 0) |
+| On-demand inspector | Opens on the right only when creating, clicking a row, or opening `/goals?goal=<id>`: **Name**, **Area** + **Deadline**, measure switch, measure fields, **Notes**, **Status** (while editing), and **Add** / **Save** / **Cancel** / **Delete** |
 | Error line | The vault's reason when a write is refused |
 
 The page head, the goal list and the composer wear the shared studio chrome: a

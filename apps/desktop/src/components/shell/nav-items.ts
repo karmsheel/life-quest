@@ -12,17 +12,17 @@ import {
   Compass,
   Database,
   FileStack,
-  FileText,
   FolderKanban,
   Goal,
   Image as ImageIcon,
   Inbox,
+  Lightbulb,
   Map,
   Puzzle,
   NotebookPen,
+  Route,
   ScrollText,
-  User,
-  Sparkles,
+  ShieldCheck,
   Target,
   Telescope,
   Users,
@@ -55,6 +55,12 @@ export type NavItem = {
   section?: "main" | "governance";
   wing?: WingId;
   /**
+   * Extra route prefixes that keep this flat rail item highlighted as active
+   * (for example, Library stays lit when editing a Document, Daily Journal, or
+   * About Me opened from it).
+   */
+  matchPaths?: readonly string[];
+  /**
    * The pages this row holds, when the row is a section rather than a page.
    *
    * A row with children is drawn as a group: the row itself still opens the
@@ -80,7 +86,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Data, Pages, Documents (a section: the library, the Daily Journal and About Me inside it), Agents, Images. Define: Dream, Vision, Ideal State. Plan: Goals, Skills, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Databases, Pages, Library (all assets, Documents, Daily Journal, and About Me), Agents, Skills. Define: Beliefs & Premise, Principles, Purpose, Vision (unified with Ideal State & Vision Boards), Strategy. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -176,35 +182,18 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
-    // Home's Documents row is now a section rather than one page: the row still
-    // opens the library at `/documents`, and the pages written inside the
-    // library's space hang under it. The Daily Journal is the first of them —
-    // the day's own page, with the editor, the pager and the earlier notes that
-    // the shelf's focus row leaves behind.
-    id: "documents",
-    href: "/documents",
-    label: "Documents",
-    icon: FileText,
+    // The vault's one Library: every asset, document (Notes, Ideal State,
+    // Projects, Doctrine, About Me), and Daily Journal entry lives here behind
+    // kind filters instead of nested rail pages. `id` stays "images" so a saved
+    // rail pin keeps pointing here, and `matchPaths` keeps Library lit while
+    // editing an item opened from it.
+    id: "images",
+    href: "/library",
+    label: "Library",
+    icon: ImageIcon,
     section: "main",
     wing: "home",
-    children: [
-      {
-        id: "daily-journal",
-        href: "/documents/daily-journal",
-        label: "Daily Journal",
-        icon: NotebookPen,
-      },
-      {
-        // Under the Daily Journal: the operator's own note, the one the
-        // companion reads on every turn. It is a document rather than a
-        // setting — somewhere it can be written at length — so it lives in the
-        // library's space instead of behind a Settings tab.
-        id: "about-me",
-        href: "/documents/about-me",
-        label: "About Me",
-        icon: User,
-      },
-    ],
+    matchPaths: ["/documents"],
   },
   {
     id: "personnel",
@@ -215,41 +204,56 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
-    // The vault's one asset store: the pictures a vision is made of, the PDFs
-    // and documents the operator keeps, the recordings and the links — and the
-    // one document they are written beside. Under Home, not Define: the library
-    // is part of what the operator already has, not part of what they define.
-    // `id` stays "images" so a saved rail pin keeps pointing here.
-    id: "images",
-    href: "/library",
-    label: "Library",
-    icon: ImageIcon,
+    // The career book moved from Plan to Home: skills are what the operator
+    // already has, beside the Library and the Documents they keep.
+    id: "skills",
+    href: "/skills",
+    label: "Skills",
+    icon: Waypoints,
     section: "main",
     wing: "home",
   },
   {
-    id: "dream",
-    href: "/dream",
-    label: "Dream",
-    icon: Sparkles,
+    id: "beliefs",
+    href: "/beliefs",
+    label: "Beliefs & Premise",
+    icon: Lightbulb,
+    section: "main",
+    wing: "define",
+    matchPaths: ["/dream"],
+  },
+  {
+    id: "principles",
+    href: "/principles",
+    label: "Principles",
+    icon: ShieldCheck,
     section: "main",
     wing: "define",
   },
   {
+    id: "purpose",
+    href: "/purpose",
+    label: "Purpose",
+    icon: Compass,
+    section: "main",
+    wing: "define",
+  },
+  {
+    // Unified Vision page: Core Vision doctrine, Ideal State freeform scenes,
+    // and Visual Boards in one outline navigator.
     id: "vision",
     href: "/vision",
     label: "Vision",
     icon: Telescope,
     section: "main",
     wing: "define",
+    matchPaths: ["/ideal-state"],
   },
   {
-    // Not doctrine: the operator's own titled documents, as many as they think
-    // of. Beside Dream and Vision because that is where the future is defined.
-    id: "ideal-state",
-    href: "/ideal-state",
-    label: "Ideal State",
-    icon: Compass,
+    id: "strategy",
+    href: "/strategy",
+    label: "Strategy",
+    icon: Route,
     section: "main",
     wing: "define",
   },
@@ -258,14 +262,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/goals",
     label: "Goals",
     icon: Goal,
-    section: "main",
-    wing: "plan",
-  },
-  {
-    id: "skills",
-    href: "/skills",
-    label: "Skills",
-    icon: Waypoints,
     section: "main",
     wing: "plan",
   },

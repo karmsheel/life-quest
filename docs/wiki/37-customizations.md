@@ -33,9 +33,11 @@ the profile's `backgrounds/`), `validate_theme`, `write_theme` and `store_backgr
   header actions (including **Reset** and **Save theme** whenever your look is modified, plus
   **Import**, **Folder**, and **New theme**), a **Studio theme** hero card with **Mode**
   (`System` / `Light` / `Dark`), visual wireframe tiles for **Default** and every saved theme,
-  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Area lens**,
-  **Agent picker**, and **Review layout** quick cards — choosing between **Split ledger** and
-  **Focused ribbon** for the multi-area review pages), **Customize parts of this theme** (expandable
+  and an inline **Palette** and **Feel** strip. Below it sit **Components** (**Wing switcher**,
+  **Area lens**, **Agent picker**, and **Review layout** quick cards — switching the wing switcher
+  between **Labels**, **Initials**, and **Icons** and its placement, shaping the area lens and
+  agent picker, and choosing between **Split ledger** and **Focused ribbon** for the multi-area
+  review pages), **Customize parts of this theme** (expandable
   rows for Layout & chrome, Feel & motion, Atmosphere & wallpaper, and Theme widgets), **Area
   themes** (a per-area theme dropdown for every live area in the vault), and a **Customize
   deeper with your companion** co-design card. An inline create panel, save-as-theme panel, and
@@ -81,12 +83,17 @@ distinct corner of the contract without overlapping:
   and type, narrow rail, tall titlebar, inline compact agent picker, zero motion, and a
   three-column masthead grid (decisions badge, week meter, automations quick action).
 - **Observatory** — atmospheric orbit studio (consolidating the earlier *Solar System*,
-  *Helios*, and *Night Shift* examples): deep twilight palette, floating narrow rail,
-  floating-left icon wings, `named-chip` agent picker, orbit sky, haloed canvas, raised cards,
-  and a polar ring of quick actions.
-- **How they arrive** — seeding records every offered preset name in `theme-state.json`
-  (`seededShowcase`), writes only names it has not offered before, and never overwrites an
-  existing file. Removing a bundled preset is final: a recorded name is never re-added.
+  *Helios*, and *Night Shift* examples): daylight astral-slate and deep night palettes, floating
+  narrow rail, floating-left icon wings, `side-rail` agent picker, `focused-ribbon` review layout,
+  translucent panels over an orbit sky, haloed canvas, raised cards, and compact telemetry in the
+  top-left of the title bar (time, decisions, and week meter).
+- **How they arrive** — seeding records every offered preset name and the content hash of the
+  bytes it wrote in `theme-state.json` (`seededShowcase`, `seededShowcaseHashes`). When a newer
+  release changes a bundled preset, a file that is still exactly what LifeQuest seeded is
+  refreshed automatically; a file you have edited keeps your edit, and a preset you removed is
+  never re-added. Earlier bundled presets still sitting untouched on an upgraded profile (such
+  as *Helios* and *Night Shift*) refresh the same way without being added to fresh profiles or
+  recreated once removed.
 
 ## Per-area themes
 
@@ -132,12 +139,12 @@ the draft into the textarea, and JSON → Fields takes the text back only when i
 
 The composition is authored first, in three parts:
 
-- **The schematic** — the shell drawn as its five widget regions: the page's masthead, footer
-  and orbit, and the rail's top and foot. Each region holds a chip for every widget placed
-  there, and pressing a chip selects that widget for the form. The drawing is a map, not a
-  canvas: it is decorative to a screen reader (the form is the source of truth), nothing is
-  dragged or placed by pointer, and a live summary reads the surface back — *3 widgets: 1
-  badge, 1 quick action, 1 brief.*
+- **The schematic** — the shell drawn as its six widget regions: the title bar's top-left, the
+  page's masthead, footer and orbit, and the rail's top and foot. Each region holds a chip for
+  every widget placed there, and pressing a chip selects that widget for the form. The drawing is
+  a map, not a canvas: it is decorative to a screen reader (the form is the source of truth),
+  nothing is dragged or placed by pointer, and a live summary reads the surface back — *3
+  widgets: 1 badge, 1 quick action, 1 brief.*
 - **The widget form** — the selected widget's **type** (`badge`, `meter`, `quickAction`,
   `avatar`, `list`, `clock`, `calendar` or `brief`), its **region**, its **label**
   (≤ 32 characters) and the fields that type needs. A badge, meter or brief reads one of the
@@ -155,7 +162,7 @@ The composition is authored first, in three parts:
 **Add** takes a type and a region and appends a widget to that region; it stops at **eight**
 widgets and says why. Each widget can be **removed**, or moved **up** and **down** — the order
 inside a region is the order stack and polar draw. The studio writes the same closed
-vocabulary as the JSON tab: eight widget types, five regions, one of three layouts, and no
+vocabulary as the JSON tab: eight widget types, six regions, one of three layouts, and no
 field the parser does not already know.
 
 **The draft is temporary.** Every change repaints the window with the draft at once, so the
@@ -256,73 +263,86 @@ owns — deliberately a *subset*, not a second copy of that panel, and it says s
   theme** in Settings → Appearance. The card never rewrites the theme file behind the
   operator's back; a theme's own copy is the studio's **Components** section, one press deeper
   inside **Edit**.
-- **What is on it today** — one card, the **agent picker** (below). The panel is where the next
-  component card lands without a new page.
+- **What is on it today** — four quick cards: **Wing switcher** (**Labels** / **Initials** /
+  **Icons** on the card face, with placement behind the toggle), **Area lens**, **Agent picker**,
+  and **Review layout**. The panel is where the next component card lands without a new page.
 
 ## The area lens as a component
 
-The title bar's area lens is a component too, and the operator is allowed to disagree with its
-shape. A round **LIFE** mark in the centre is right for someone who thinks of Life as the union
-of the areas, and wrong for someone who wants a plain row, a letter each, or a column in the
-rail. Where the lens sits — title bar, sidebar, under the title bar, the bottom, or a floating
-dock — stays a placement. The shape is its own data.
+The area lens is a component too, and the operator is allowed to disagree with its shape. A
+round **LIFE** mark in the centre is right for someone who thinks of Life as the union of the
+areas, and wrong for someone who wants a plain row, icons, a bottom-left stack, or a compact
+top-left dropdown. Where the lens sits — title bar, sidebar, under the title bar, the bottom,
+or a floating dock — stays a placement. The shape and visual options are its own data.
 
-Four modes ship. **Life mark** is the default, and it is the bar a new vault already wears.
+Six major modes ship. **Life mark** is the default, and it is the bar a new vault already wears.
 
-- **Life mark** — a round **LIFE** button in the centre of the bar, with the unlocked areas'
-  names on either side, in their usual order. In the title bar the row shows every name in full
-  at a normal width, with a hairline between neighbouring areas, and the **LIFE** circle is
-  half again as large as the row, hanging over the page's top edge and keeping its ring while
+- **Life mark** — a round **LIFE** button in the centre of the title bar, with the unlocked
+  areas' names on either side, in their usual order. In the title bar the row shows every name
+  in full at a normal width, with a hairline between neighbouring areas, and the **LIFE** circle
+  is half again as large as the row, hanging over the page's top edge and keeping its ring while
   another area is the active lens. The bar itself is one filled pill on the page's top edge:
   square top corners, only the bottom corners rounded, with no page-ink connector on either
   side. A window genuinely too narrow for the rail, the names and the trailing controls
   together lets a word ellipsize rather than pushing either pane's controls off the window.
-- **Named strip** — **LIFE** leads one row of chips, the same shape as the areas. No circle.
-- **Initials** — the centred **LIFE** circle, and each area as its letter, so a crowded bar
-  stays short.
-- **Stack** — **LIFE** on top and the areas as rows under it. This is the shape the rail's
-  column is built for.
+- **Named strip** — **LIFE** leads one horizontal row of chips, the same shape as the areas.
+  No circle.
+- **Initials** — the centred **LIFE** circle, and each area as its initial letter, so a crowded
+  bar stays short.
+- **Icons** — compact icons for **LIFE** and each unlocked area, keeping the strip minimal and
+  visual. Sensible default icons are set for every area, and you can change any area's icon
+  under the component settings.
+- **Stack** — a vertical top-down stack (**LIFE** on top, areas listed underneath) anchored at
+  the **top-left of the page** by default, so it never clips inside the 32px title bar.
+- **Dropdown** — one compact rectangular block at the **top-left of the title bar** showing the
+  currently selected area; click it to open a dropdown menu and switch areas.
 
 Until a second area is unlocked the lens is still the quiet **LIFE** label, in every mode.
 
-**Custom** is your own combination of four closed axes, each a named step rather than a free
-value:
+Three independent options sit inside the **Area lens** component settings (expand the **Area
+lens** card on **Customizations**, or scroll to **Area lens** under **Settings → Appearance**):
 
-| Axis | Values | What it decides |
-|---|---|---|
-| **Arrangement** | `Centre` / `Leading` / `Stack` | **LIFE** in the middle, **LIFE** first in a row, or a column. |
-| **Mark** | `Circle` / `Chip` | The round **LIFE** button, or **LIFE** as a normal chip. |
-| **Labels** | `Names` / `Initials` | Area words, or a letter each. **LIFE** itself stays the word. |
-| **Chips** | `Segment` / `Pill` | The ordinary segments, or round pill chips. |
+- **Location** — moves the area lens to **Top left**, **Top center**, **Top right**, **Bottom
+  left**, **Bottom center**, or **Bottom right**. Horizontal modes default to **Top center**;
+  **Stack** and **Dropdown** default to **Top left**.
+- **Area marks** — mutually exclusive visual marks for areas: **None**, **Colored dots**,
+  **Icons**, or **Colored icons**. Colored dots and icons are never combined; in **Icons** mode,
+  choose between monochrome **Icons** and **Colored icons**.
+- **Area icons** — shows **LIFE** and every unlocked area with its default icon; click any area
+  to open the inline icon grid and choose a different icon, or reset back to defaults.
 
-A custom mode is **data in the theme file, never code**: it is written as
-`chrome.domainPicker` — a `mode` name (a shipped mode or `custom`) plus, for `custom` or for a
-tweak on top of a shipped mode, `recipe: { arrangement, mark, labels, chips }`. The parser
-refuses an unknown mode or axis value by field name (`chrome.domainPicker.mode must be one of
-life-mark, named-strip, initials, stack, custom`; `chrome.domainPicker.recipe.mark must be one
-of circle, chip`), so a bad theme is a named error in the editor rather than a lens that
-silently wears something else.
+These choices are **data in the theme file, never code**: they are written as
+`chrome.domainPicker` — a `mode` name (`life-mark`, `named-strip`, `initials`, `icons`, `stack`,
+or `dropdown`), optional `location` (`top-left`, `top-center`, `top-right`, `bottom-left`,
+`bottom-center`, or `bottom-right`), optional `indicator` (`none`, `dots`, `icons`, or
+`colored-icons`), and optional `areaIcons` (a map of area slug to icon id). The parser refuses
+an unknown mode, location, indicator, or icon id by field name (`chrome.domainPicker.mode must
+be one of …`), so a bad theme is a named error in the editor rather than a lens that silently
+wears something else. Legacy theme files that carry `mode: "custom"`, an older `recipe` object,
+or `showDots` still parse and render cleanly.
 
 An older file that never mentions `chrome.domainPicker` keeps the look its variant already
 drew: `segmented` is **Life mark**, `pill` is **Life mark** with pill chips, `icons` is
 **Initials**, and `list` is **Stack**. Once the file names `domainPicker`, that choice wins
 and the variant no longer decides the shape. Place and frame stay on `chrome.domainSwitcher`.
 
-There are two places to change it, and they stack the way the rest of the look does:
+There are three places to change it, and they stack the way the rest of the look does:
 
-- **Customizations studio → Components** — open a theme's **Edit** panel and pick the mode (or
-  the four axes) in **Components**, above the agent picker. It writes the draft theme's
-  `chrome.domainPicker`, and because the studio paints the draft, the lens changes live.
-  **Save** writes it through the same parser gate as any other field, then previews for ten
-  seconds with **Keep** and **Revert**.
+- **Customizations → Components → Area lens** — quick card with the six modes on the face, and
+  **Location**, **Area marks**, and **Area icons** behind the card toggle. Picks apply live as
+  your override and mark the theme modified until you save or reset.
+- **Customizations studio → Components** — open a theme's **Edit** panel and pick the mode,
+  location, area marks, and area icons in **Components**, above the agent picker. It writes the
+  draft theme's `chrome.domainPicker`, and because the studio paints the draft, the lens changes
+  live. **Save** writes it through the same parser gate as any other field, then previews for
+  ten seconds with **Keep** and **Revert**.
 - **Settings → Appearance** — the same control as *your* override, directly under **Layout**.
   A pick made there outranks the theme, is marked as yours, and survives the file being kept,
   swapped or removed; **Reset to theme** (in Layout) hands the lens back to the theme's
   choice, exactly like the other rows in that section.
 
-Both edit the same choice, and a theme's mode and your axis can layer: a theme that ships
-**Named strip** still lets you set just **Chips → Pill** without flattening the mode into four
-axes.
+Both edit the same choice, and your **Location**, **Area marks**, and **Area icons** overrides
+stay intact when layering over a theme.
 
 ## The agent picker as a component
 
@@ -353,19 +373,23 @@ Four modes ship:
 - **Quiet stack** — both marks on their own row under the composer, no capsule: one hairline
   each, the active one marked, one click to switch. The roster is always in sight, paid for
   with one line under the field rather than with the composer's own control row.
-- **Side rail** — every visible agent as its mark, stacked down a slim vertical strip on the
-  dock's outer edge: the right edge by default, the left edge when the chat leads. The
-  picker leaves the composer entirely — the thread and chain composers both stay clean — and
-  a `+` at the strip's foot opens the Hermes settings so agents can be invited or managed in
-  one click. The active agent wears the recipe's ring and a small accent bar on the strip's
-  inner edge.
+- **Side rail** — every visible agent as its mark, stacked at the bottom of a slim vertical
+  strip on the dock's outer edge: the right edge by default, the left edge when the chat
+  leads. The picker leaves the composer entirely — the thread and chain composers both stay
+  clean — and a `+` at the strip's foot opens the Hermes settings so agents can be invited or
+  managed in one click. The active agent wears the recipe's ring and a small accent bar on
+  the strip's inner edge.
+- **Floating rail** — the same outer-edge rail as a rounded floating card (matching the
+  floating left sidebar's chrome) anchored beside the composer. Instead of stretching the
+  full height of the dock, it sizes itself to fit its agents — shorter when you have a few
+  and growing upward as you add more, scrolling vertically only once it fills the panel.
 
 **Custom** is your own combination of four closed axes, each a named step rather than a free
 value:
 
 | Axis | Values | What it decides |
 |---|---|---|
-| **Roster** | `Menu` / `Inline` / `Rail` | Whether the agents are folded into one floating trigger, laid out in the open on a row under the composer, or set on a slim strip on the dock's outer edge (outside the composer). The only axis that changes behaviour, not just pixels. |
+| **Roster** | `Menu` / `Inline` / `Rail` / `Floating rail` | Whether the agents are folded into one floating trigger, laid out in the open on a row under the composer, set on a full-height strip on the dock's outer edge, or set inside a compact floating card beside the composer (outside the composer). The only axis that changes behaviour, not just pixels. |
 | **Labels** | `None` / `Agent` / `All` | How much of the agent is named: a mark, the answering agent, or every row. |
 | **Ring** | `Accent` / `Hairline` | How the active option is marked in an **inline roster** or a **rail** — the brand ring, or a hairline that defers to the composer's own outline. The menu wears no ring: neither its trigger (the answering agent, the only mark on screen) nor its rows, where the active one is told apart by the selected fill. |
 | **Size** | `Compact` / `Default` / `Large` | The mark's optical size, for a dense or an airy dock. |
@@ -376,7 +400,7 @@ tweak on top of a shipped mode, `recipe: { roster, labels, ring, size }`. The vo
 closed on purpose: a theme can recombine what the renderer already draws, and nothing it names
 can add a component, a stylesheet or a script. The parser refuses an unknown mode or axis
 value by field name (`chrome.agentPicker.mode must be one of one-mark, named-chip,
-quiet-stack, side-rail, custom`; `chrome.agentPicker.recipe.size must be one of compact,
+quiet-stack, side-rail, floating-rail, custom`; `chrome.agentPicker.recipe.size must be one of compact,
 default, large`), so a bad theme is a named error in the editor rather than a dock that silently wears
 something else — and a broken third-party theme can never make the dock unopenable.
 
@@ -479,6 +503,36 @@ move between profiles without anyone finding a folder.
 - It cannot draw over the way out: window controls, the Settings entry and the preview bar are
   outside every theme.
 - It cannot change the vault. Customizations live in the app profile; the folder is untouched.
+
+## Catalog & extensions
+
+Inside **Customizations**, the **Catalog** section lets you browse, install, update, and roll
+back official themes and read-only dashboard cards without installing a new LifeQuest app
+release. See [LAWS/EXTENSIONS.md](../../LAWS/EXTENSIONS.md) for the security invariants.
+
+- **Vault-first storage** — installed catalog themes and cards live inside the open vault under
+  `.lifequest/extensions/` (with up to five prior versions under
+  `.lifequest/extension-history/`), so copying or encrypting your vault carries your installed
+  extensions and pins with it. Built-in and local profile themes still live in `userData/themes/`.
+- **Zero-leak registry checks** — checking for updates fetches the shared static
+  `registry.json` catalog published with this repository and never sends your list of installed
+  extension ids. Every downloaded package is verified against its declared SHA-256 checksum
+  before writing anything to disk.
+- **Security-first updates** — **Auto-update** defaults to **off** for every installed
+  extension. You can enable auto-update individually per card or theme; when an opted-in item
+  updates automatically, LifeQuest notifies you of the new version and its changelog and keeps
+  the previous version one click away via **Rollback**.
+- **Sandboxed read-only cards** — installed dashboard cards render inside LifeQuest's native
+  pin chrome (`PinChrome`) using an opaque-origin sandboxed iframe (`default-src 'none'`, no
+  network access, no bridge access). Cards receive only the read-only vault data slices declared
+  in their manifest, filtered by the active area lens, and automatically inherit the studio's
+  theme tokens.
+- **Built-in card overrides** — an official catalog card may declare an override for a built-in
+  Home card (such as Goals); disabling or removing it immediately falls back to the compiled
+  built-in card. Non-official registries cannot override built-in cards.
+- **Local folder install** — **Install local folder…** lets you load a card or theme folder
+  (`manifest.json` + `card.html` or `theme.json`) directly into your vault for authoring and
+  testing.
 
 ## Related
 

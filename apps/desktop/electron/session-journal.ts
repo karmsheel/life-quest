@@ -34,7 +34,7 @@ import {
 } from "@lifequest/vault-core";
 import type { Result } from "@lifequest/vault-core";
 import { activeHarnessId } from "./harness/facade.js";
-import { decisionList, getCurrentRoot } from "./vault-service.js";
+import { decisionSummary, getCurrentRoot } from "./vault-service.js";
 
 function noVault<T>(): Result<T> {
   return { ok: false, error: "Open a vault to keep a chat's history." };
@@ -128,12 +128,9 @@ export async function sessionPendingDecisions(): Promise<Result<PendingDecisions
   // Use main's cached, labeled decision list rather than re-reading every
   // Decision file: this answer refreshes on every vault write signal, and the
   // cache is already invalidated/patched by the same writes.
-  const listed = await decisionList();
-  if (!listed.ok) return listed;
-  const pendingIds = listed.value
-    .filter((decision) => decision.status === "pending")
-    .map((decision) => decision.id);
-  return enginePendingDecisionsBySession(root, { pendingIds });
+  const summary = await decisionSummary();
+  if (!summary.ok) return summary;
+  return enginePendingDecisionsBySession(root, { pendingIds: summary.value.pendingIds });
 }
 
 const TURN_OUTCOMES: readonly JournalTurnOutcome[] = ["done", "stopped", "failed"];

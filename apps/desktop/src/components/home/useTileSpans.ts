@@ -75,8 +75,15 @@ export function useTileSpans(input: {
   live: number;
   /** True while a gesture owns the geometry: the board stands down and re-measures after. */
   arranging: boolean;
+  /**
+   * True while Edit mode is on. The height probe (`minHeight = "0px"` + a layout read) is
+   * only consumed by the height-resize handle, which exists only in Edit mode; skipping it
+   * otherwise removes a forced synchronous layout from every ordinary board paint/update.
+   * Defaults to false so existing callers stay compatible.
+   */
+  editing?: boolean;
 }): TileBoard {
-  const { gridRef, pins, live, arranging } = input;
+  const { gridRef, pins, live, arranging, editing = false } = input;
   const pageZoom = useOptionalPageZoom()?.zoom ?? DEFAULT_PAGE_ZOOM;
   const frameRef = useRef<number | null>(null);
   const arrangingRef = useRef(arranging);
@@ -157,11 +164,21 @@ export function useTileSpans(input: {
      * would report the floor back as the content's height and the bottom-edge drag
      * could never come back down. `minHeight: 0` for one read gives the content's
      * own answer; the inline value is restored afterwards because React owns it.
+     *
+     * Only Edit mode draws the height handle that reads this, so the probe is
+     * skipped unless `editing` is true — one fewer forced layout per board update.
      */
-    for (const card of cards) card.style.minHeight = "0px";
-    const contentHeights = cards.map((card) => card.getBoundingClientRect().height / zoom);
-    for (const [index, card] of cards.entries()) {
-      card.style.minHeight = saved[index]?.minHeight ?? "";
+    let contentHeights: number[];
+    if (editing) {
+      for (const card of cards) card.style.minHeight = "0px";
+      contentHeights = cards.map((card) => card.getBoundingClientRect().height / zoom);
+      for (const [index, card] of cards.entries()) {
+        card.style.minHeight = saved[index]?.minHeight ?? "";
+      }
+    } else {
+      contentHeights = cards.map(
+        (card) => measured.current.contentHeight.get(card.dataset.pinId ?? "") ?? 0,
+      );
     }
 
     /**
@@ -255,20 +272,20 @@ export function useTileSpans(input: {
     const found = measured.current;
     found.need.clear();
     found.units.clear();
-    found.contentHeight.clear();
+    if (editing) found.contentHeight.clear();
     cards.forEach((card, index) => {
       const id = card.dataset.pinId;
       if (!id) return;
       found.need.set(id, needs[index] ?? 0);
       found.units.set(id, units[index] ?? minUnits);
-      found.contentHeight.set(id, contentHeights[index] ?? 0);
+      if (editing) found.contentHeight.set(id, contentHeights[index] ?? 0);
     });
     found.step = step;
     found.gap = gap;
     found.minUnits = minUnits;
     found.tracks = tracks;
     found.root = root;
-  }, [gridRef, pins]);
+  }, [gridRef, pins, editing]);
 
   /**
    * One measurement per frame, at most.
@@ -287,7 +304,7 @@ export function useTileSpans(input: {
   // 1. Every commit that can change the cards, before the frame is painted.
   useLayoutEffect(() => {
     if (!arranging) measure();
-  }, [measure, pins, live, arranging, pageZoom]);
+  }, [measure, pins, live, arranging, editing, pageZoom]);
 
   /**
    * 2 and 3. The two ways a card's content changes without the page committing:
@@ -310,7 +327,17 @@ export function useTileSpans(input: {
     // The grid's own children are watched rather than a fixed list, because a
     // pin can be added or removed while the board is up. `observe` on a card that
     // is already observed is a no-op, so re-running this is free.
-    const mutated = new MutationObserver(() => {
+    const onlySelfAttributeWrite = (record: MutationRecord): boolean => {
+      if (record.type !== "attributes") return false;
+      const target = record.target;
+      if (!(target instanceof HTMLElement) || !target.classList.contains("home-pin")) {
+        return false;
+      }
+      const name = record.attributeName ?? "";
+      return name === "style" || name === "class" || name.startsWith("aria-");
+    };
+    const mutated = new MutationObserver((records) => {
+      if (records.every(onlySelfAttributeWrite)) return;
       watchCards();
       schedule();
     });

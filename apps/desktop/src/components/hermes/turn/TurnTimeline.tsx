@@ -1,8 +1,13 @@
 import { memo, useCallback, useState } from "react";
-import { Check, ChevronRight, Copy, ImagePlus } from "lucide-react";
+import { Check, ChevronRight, Copy, ImagePlus, Volume2, VolumeX } from "lucide-react";
+import type { Task } from "@lifequest/vault-core/map";
 import { formatMessageWhen } from "../../../../electron/companion-client.ts";
 import { parseChatImages } from "@/lib/chat-images";
 import { splitDecisionFences } from "@/lib/decision-fences";
+import {
+  splitTaskLinkFences,
+  taskLinkProposalKey,
+} from "@/lib/task-link-fences";
 import {
   hasWorkLog,
   type TurnImage,
@@ -11,6 +16,7 @@ import {
 } from "@/lib/turn-timeline";
 import type { HarnessTurnCapabilities } from "@/vite-env";
 import { ChatImage } from "../ChatImage";
+import { TaskLinkProposalCard } from "./TaskLinkProposalCard";
 import { TurnFooter } from "./TurnFooter";
 import { TurnProcess } from "./TurnProcess";
 import { TurnProposals } from "./TurnProposals";
@@ -43,6 +49,14 @@ export function TurnTimeline({
   onDecision,
   goalName,
   domainName,
+  sessionId,
+  tasks,
+  dismissedTaskProposals,
+  onLinkTaskProposal,
+  onCreateTaskProposal,
+  onDismissTaskProposal,
+  speakingTurnId,
+  onSpeakTurn,
 }: {
   turns: readonly TurnRecord[];
   capabilities: HarnessTurnCapabilities;
@@ -52,6 +66,10 @@ export function TurnTimeline({
   copied: TurnCopyState;
   onCopy: (bubbleId: string, content: string, label: string) => void;
   onToggleFold: (turnId: string, open: boolean) => void;
+  /** The assistant turn whose reply is currently being read aloud, if any. */
+  speakingTurnId?: string | null;
+  /** Toggle read-aloud for one assistant reply. */
+  onSpeakTurn?: (turnId: string, content: string) => void;
   /**
    * Answer a Decision from the card in the turn that filed it.
    *
@@ -63,6 +81,16 @@ export function TurnTimeline({
   /** The inbox's lookups, so a proposal names a goal/area instead of its id. */
   goalName?: (id: string) => string | null;
   domainName?: (slug: string) => string;
+  sessionId?: string | null;
+  tasks?: readonly Task[];
+  dismissedTaskProposals?: ReadonlySet<string>;
+  onLinkTaskProposal?: (taskId: string) => Promise<boolean>;
+  onCreateTaskProposal?: (input: {
+    title: string;
+    domainSlug?: string;
+    notes?: string;
+  }) => Promise<boolean>;
+  onDismissTaskProposal?: (key: string) => void;
 }) {
   return (
     <>
@@ -79,6 +107,14 @@ export function TurnTimeline({
           onDecision={onDecision}
           goalName={goalName}
           domainName={domainName}
+          sessionId={sessionId}
+          tasks={tasks}
+          dismissedTaskProposals={dismissedTaskProposals}
+          onLinkTaskProposal={onLinkTaskProposal}
+          onCreateTaskProposal={onCreateTaskProposal}
+          onDismissTaskProposal={onDismissTaskProposal}
+          speakingTurnId={speakingTurnId}
+          onSpeakTurn={onSpeakTurn}
         />
       ))}
     </>
@@ -109,6 +145,14 @@ const TurnRow = memo(function TurnRow({
   onDecision,
   goalName,
   domainName,
+  sessionId,
+  tasks,
+  dismissedTaskProposals,
+  onLinkTaskProposal,
+  onCreateTaskProposal,
+  onDismissTaskProposal,
+  speakingTurnId,
+  onSpeakTurn,
 }: {
   turn: TurnRecord;
   latest: boolean;
@@ -117,9 +161,21 @@ const TurnRow = memo(function TurnRow({
   copied: TurnCopyState;
   onCopy: (bubbleId: string, content: string, label: string) => void;
   onToggleFold: (turnId: string, open: boolean) => void;
+  speakingTurnId?: string | null;
+  onSpeakTurn?: (turnId: string, content: string) => void;
   onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
   goalName?: (id: string) => string | null;
   domainName?: (slug: string) => string;
+  sessionId?: string | null;
+  tasks?: readonly Task[];
+  dismissedTaskProposals?: ReadonlySet<string>;
+  onLinkTaskProposal?: (taskId: string) => Promise<boolean>;
+  onCreateTaskProposal?: (input: {
+    title: string;
+    domainSlug?: string;
+    notes?: string;
+  }) => Promise<boolean>;
+  onDismissTaskProposal?: (key: string) => void;
 }) {
   const open =
     turn.foldOpen ??
@@ -129,6 +185,10 @@ const TurnRow = memo(function TurnRow({
   const toggleFold = useCallback(
     (next: boolean) => onToggleFold(turn.turnId, next),
     [onToggleFold, turn.turnId],
+  );
+  const speakThisTurn = useCallback(
+    () => onSpeakTurn?.(turn.turnId, turn.answer),
+    [onSpeakTurn, turn.answer, turn.turnId],
   );
   return (
     <div
@@ -181,6 +241,15 @@ const TurnRow = memo(function TurnRow({
           onCopy={onCopy}
           decisionIds={turn.decisionIds}
           onDecision={onDecision}
+          sessionId={sessionId}
+          tasks={tasks}
+          domainName={domainName}
+          dismissedTaskProposals={dismissedTaskProposals}
+          onLinkTaskProposal={onLinkTaskProposal}
+          onCreateTaskProposal={onCreateTaskProposal}
+          onDismissTaskProposal={onDismissTaskProposal}
+          speaking={speakingTurnId === turn.turnId}
+          onSpeak={onSpeakTurn ? speakThisTurn : undefined}
         />
       ) : null}
       {turn.decisionIds && turn.decisionIds.length > 0 ? (
@@ -217,6 +286,15 @@ const TurnBubble = memo(function TurnBubble({
   onCopy,
   decisionIds,
   onDecision,
+  sessionId,
+  tasks,
+  domainName,
+  dismissedTaskProposals,
+  onLinkTaskProposal,
+  onCreateTaskProposal,
+  onDismissTaskProposal,
+  speaking = false,
+  onSpeak,
 }: {
   id: string;
   role: "user" | "assistant";
@@ -231,6 +309,19 @@ const TurnBubble = memo(function TurnBubble({
   /** The Decisions this turn filed, in the order the fences appear. */
   decisionIds?: string[];
   onDecision?: (decisionId: string, resolution: "approved" | "rejected") => void;
+  sessionId?: string | null;
+  tasks?: readonly Task[];
+  domainName?: (slug: string) => string;
+  dismissedTaskProposals?: ReadonlySet<string>;
+  onLinkTaskProposal?: (taskId: string) => Promise<boolean>;
+  onCreateTaskProposal?: (input: {
+    title: string;
+    domainSlug?: string;
+    notes?: string;
+  }) => Promise<boolean>;
+  onDismissTaskProposal?: (key: string) => void;
+  speaking?: boolean;
+  onSpeak?: () => void;
 }) {
   const copyOk = copied?.id === id && copied.ok;
   const copyFailed = copied?.id === id && !copied.ok;
@@ -240,11 +331,14 @@ const TurnBubble = memo(function TurnBubble({
   const stampedAt = at !== undefined && at > 0 ? at : undefined;
   const when = formatMessageWhen(stampedAt);
   const copy = content || receipt?.name || "";
-  // A reply that proposes a change carries a `lifequest-decision` fence, which
-  // is a wire format main parses and files — not something to read. It is split
-  // off here, never stripped, so the copy control above still hands back the
-  // whole message and a reload still files the same Decision.
-  const { prose, fences } = splitDecisionFences(content);
+  // Wire-format fences (`lifequest-task-link` and `lifequest-decision`) are
+  // split off here, never stripped from the stored message, so the copy control
+  // still hands back the whole message and a reload keeps the same cards.
+  const { prose: withoutTaskFences, proposals: taskProposals } =
+    role === "assistant"
+      ? splitTaskLinkFences(content)
+      : { prose: content, proposals: [] };
+  const { prose, fences } = splitDecisionFences(withoutTaskFences);
   // A reply may name its pictures in the prose it streamed. Only the markdown
   // image syntax is taken out; every other character stays where the model put
   // it, so a message with no pictures reads exactly as it always did.
@@ -306,6 +400,32 @@ const TurnBubble = memo(function TurnBubble({
             />
           ),
         )}
+        {taskProposals.length > 0 &&
+        sessionId &&
+        onLinkTaskProposal &&
+        onCreateTaskProposal &&
+        onDismissTaskProposal ? (
+          <div className="chat-panel__task-proposals">
+            {taskProposals.map((proposal, index) => {
+              const key = taskLinkProposalKey(sessionId, proposal);
+              return (
+                <TaskLinkProposalCard
+                  key={`${key}:${index}`}
+                  proposal={proposal}
+                  sessionId={sessionId}
+                  tasks={tasks ?? []}
+                  domainName={domainName}
+                  dismissed={dismissedTaskProposals?.has(key) ?? false}
+                  actions={{
+                    onLinkExisting: onLinkTaskProposal,
+                    onCreateNew: onCreateTaskProposal,
+                    onDismiss: () => onDismissTaskProposal(key),
+                  }}
+                />
+              );
+            })}
+          </div>
+        ) : null}
         {fences.length > 0 ? (
           <div className="chat-panel__decisions">
             {fences.map((fence, index) => {
@@ -406,6 +526,29 @@ const TurnBubble = memo(function TurnBubble({
           >
             {when}
           </time>
+        ) : null}
+        {role === "assistant" && onSpeak ? (
+          <button
+            type="button"
+            className="chat-panel__message-speak"
+            data-testid="chat-turn-speak"
+            data-speaking={speaking ? "true" : "false"}
+            aria-pressed={speaking}
+            aria-label={
+              speaking
+                ? `Stop reading aloud (${companionName})`
+                : `Read aloud (${companionName})`
+            }
+            title={speaking ? "Stop reading aloud" : "Read aloud"}
+            onClick={onSpeak}
+          >
+            {speaking ? (
+              <VolumeX size={11} aria-hidden />
+            ) : (
+              <Volume2 size={11} aria-hidden />
+            )}
+            <span>{speaking ? "Stop" : "Read aloud"}</span>
+          </button>
         ) : null}
         <button
           type="button"

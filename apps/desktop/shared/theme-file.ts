@@ -38,6 +38,7 @@ import {
   layerDomainPicker,
   parseDomainPickerChoice,
   type DomainPickerChoice,
+  type DomainPickerPatch,
 } from "./domain-picker.ts";
 
 export * from "./composition.ts";
@@ -49,7 +50,23 @@ export type WingSwitcherPlace =
   | "titlebar-left"
   | "floating-left"
   | "hidden";
-export type WingSwitcherVariant = "labels" | "icons" | "compact";
+export type WingSwitcherVariant = "labels" | "initials" | "icons";
+export const WING_VARIANT_LABELS: Record<WingSwitcherVariant, string> = {
+  labels: "Labels",
+  initials: "Initials",
+  icons: "Icons",
+};
+export const WING_VARIANT_BLURBS: Record<WingSwitcherVariant, string> = {
+  labels: "Full wing names in a row (Home, Define, Plan, Act, Review).",
+  initials: "Single-letter initials for each wing (H, D, P, A, R).",
+  icons: "An icon for each wing, keeping the switcher compact and visual.",
+};
+export const WING_PLACE_LABELS: Record<WingSwitcherPlace, string> = {
+  "rail-top": "Rail top",
+  "titlebar-left": "Titlebar left",
+  "floating-left": "Floating left",
+  hidden: "Hidden",
+};
 export type DomainSwitcherPlace =
   | "titlebar-center"
   | "left-rail"
@@ -74,7 +91,7 @@ export const REVIEW_LAYOUT_BLURBS: Record<ReviewLayoutMode, string> = {
     "One centred reading column with a flush area ribbon above the sheet.",
 };
 
-export type NavRailPlace = "left" | "right" | "floating";
+export type NavRailPlace = "left" | "floating";
 export type TitlebarSize = "compact" | "default" | "tall";
 export type ChatDockSide = "left" | "right";
 export type NavRailWidth = "narrow" | "default" | "wide";
@@ -128,12 +145,11 @@ export type ThemeChromeOverride = {
    */
   agentPicker?: Partial<AgentPickerChoice>;
   /**
-   * The lens's own pick. Its axes layer one by one, so an operator who only
-   * prefers pill chips keeps the theme's arrangement, mark and labels.
-   * When this branch is absent, `domainSwitcher.variant` still decides the
-   * shape — that is how a file from before the recipe keeps its look.
+   * The lens's own pick: major mode, optional colored dots, and optional
+   * per-area icon overrides. When this branch is absent, `domainSwitcher.variant`
+   * still decides the shape for legacy theme files.
    */
-  domainPicker?: Partial<DomainPickerChoice>;
+  domainPicker?: DomainPickerPatch;
   /** The Review wing's layout choice. */
   reviewLayout?: ReviewLayoutMode;
 };
@@ -391,8 +407,8 @@ export const WING_PLACES: readonly WingSwitcherPlace[] = [
 ];
 export const WING_VARIANTS: readonly WingSwitcherVariant[] = [
   "labels",
+  "initials",
   "icons",
-  "compact",
 ];
 export const DOMAIN_PLACES: readonly DomainSwitcherPlace[] = [
   "titlebar-center",
@@ -411,7 +427,6 @@ export const DOMAIN_VARIANTS: readonly DomainSwitcherVariant[] = [
 export const DOMAIN_FRAMES: readonly DomainSwitcherFrame[] = ["pill", "bare"];
 export const NAV_RAIL_PLACES: readonly NavRailPlace[] = [
   "left",
-  "right",
   "floating",
 ];
 export const TITLEBAR_SIZES: readonly TitlebarSize[] = [
@@ -1232,11 +1247,11 @@ export function resolveMaterial(
 export const THEME_VOCABULARY = [
   "A theme is presentation only: a JSON file at <app profile>/themes/<name>.json, never in the vault, and it needs no Decision.",
   "Shape: { name (slug), label, description?, chrome?, material?, scene?, colors?, darkColors? }.",
-  "chrome.wingSwitcher.place: rail-top | titlebar-left | floating-left | hidden (variant labels | icons).",
+  "chrome.wingSwitcher.place: rail-top | titlebar-left | floating-left | hidden (variant labels | initials | icons).",
   "chrome.domainSwitcher.place: titlebar-center | below-titlebar | bottom-center | floating-bottom-right | hidden (variant segmented | pill | icons | list, kept so an older file still wears a shape — segmented is life-mark, pill is life-mark with pill chips, icons is initials, list is stack; frame pill | bare — bare drops the dock's container so the rows are the whole control). When chrome.domainPicker is also set, the picker wins and the variant is placement history.",
-  "chrome.domainPicker: the area lens, as data. mode: life-mark (default — a round LIFE button centred, area names on either side) | named-strip (LIFE leads one row of chips, no circle) | initials (the centred LIFE circle, each area as a letter) | stack (LIFE on top, areas as rows) | custom (the operator's own combination). Optional chrome.domainPicker.recipe layers over the mode: arrangement centre | leading | stack, mark circle | chip, labels names | initials, chips segment | pill. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field. Place and frame stay on chrome.domainSwitcher.",
-  "chrome.agentPicker: the chat dock's agent picker, as data. mode: one-mark (default — only the answering agent's mark, roster in a menu) | named-chip (same trigger, the agent named beside it) | quiet-stack (both marks inline, no capsule, one click to switch) | side-rail (a slim vertical strip on the dock's outer edge, the composer left clean) | custom (the operator's own combination). Optional chrome.agentPicker.recipe layers over the mode: roster menu | inline | rail, labels none | agent | all, ring accent | hairline, size compact | default | large. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field.",
-  "chrome.titlebar.size: compact | default | tall; chrome.chatDock.side: left | right; chrome.navRail.place: left | right | floating; chrome.navRail.width: narrow | default | wide; chrome.reviewLayout: split-ledger | focused-ribbon; material.radius: sharp | soft | round; material.density: compact | default | airy; material.motion: none | calm | lively; material.shadow: flat | soft | deep; material.typeScale: compact | default | airy; material.backdrop: plain | wash | grid.",
+  "chrome.domainPicker: the area lens, as data. mode: life-mark (default — a round LIFE button centred, area names on either side) | named-strip (LIFE leads one row of chips, no circle) | initials (the centred LIFE circle, each area as a letter) | icons (compact icons for LIFE and each area) | stack (vertical stack anchored at the top-left of the page by default, LIFE on top) | dropdown (one compact picker block at the top-left of the title bar; click to switch areas). Optional chrome.domainPicker.location moves the lens to top-left | top-center | top-right | bottom-left | bottom-center | bottom-right. Optional chrome.domainPicker.indicator chooses none | dots (colored dots) | icons | colored-icons (dots and icons are never combined). Optional chrome.domainPicker.areaIcons ({ [slug]: iconId }) overrides the default icons. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field. Place and frame stay on chrome.domainSwitcher.",
+  "chrome.agentPicker: the chat dock's agent picker, as data. mode: one-mark (default — only the answering agent's mark, roster in a menu) | named-chip (same trigger, the agent named beside it) | quiet-stack (both marks inline, no capsule, one click to switch) | side-rail (a slim vertical strip on the dock's outer edge, the composer left clean) | floating-rail (a rounded floating card on the dock's outer edge, sized to fit its agents beside the composer) | custom (the operator's own combination). Optional chrome.agentPicker.recipe layers over the mode: roster menu | inline | rail | floating-rail, labels none | agent | all, ring accent | hairline, size compact | default | large. It is a shape the renderer already knows, never code or CSS: an unknown value is refused naming the field.",
+  "chrome.titlebar.size: compact | default | tall; chrome.chatDock.side: left | right; chrome.navRail.place: left | floating; chrome.navRail.width: narrow | default | wide; chrome.reviewLayout: split-ledger | focused-ribbon; material.radius: sharp | soft | round; material.density: compact | default | airy; material.motion: none | calm | lively; material.shadow: flat | soft | deep; material.typeScale: compact | default | airy; material.backdrop: plain | wash | grid.",
   "scene.background.preset: plain | starfield | orbit | aurora | horizon | mesh (procedural, bundled: no images, no CSS); scene.background.intensity: calm | default | lively. The scene paints behind the whole shell — sidebar, page and dock — behind a scrim, and stops dead under prefers-reduced-motion.",
   "scene.background.image: { file, fit, position, dim, blur } — a picture already stored in the app profile's backgrounds/ directory, which the operator picks; a theme names the stored file, never a path or URL. fit: cover | contain | tile; position: center | top | bottom; dim: none | soft | strong; blur: none | soft | deep. It replaces the drawn sky while set, and a missing file falls back to it.",
   "scene.background.panels.navRail / .chat: solid | heavy | medium | light | clear (how much of the backdrop shows through the sidebar / chat bar; solid is the opaque panel).",

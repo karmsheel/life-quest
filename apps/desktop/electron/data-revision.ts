@@ -37,26 +37,69 @@
  * functions, so a test can drive it in plain Node.
  */
 
+export type DataChangeTopic =
+  | "decisions"
+  | "log"
+  | "map"
+  | "goals"
+  | "pins"
+  | "pages"
+  | "views"
+  | "db"
+  | "notes"
+  | "reviews"
+  | "signals"
+  | "metrics"
+  | "settings"
+  | "agents"
+  | "onboarding"
+  | "assets"
+  | "extensions"
+  | "all";
+
+export type DataChangeNotice = {
+  revision: number;
+  topics: DataChangeTopic[];
+  domainSlug?: string | null;
+};
+
 let revision = 0;
-const listeners = new Set<(revision: number) => void>();
+const listeners = new Set<(revision: number, notice: DataChangeNotice) => void>();
 
 /** How many changes have been noted. Monotonic; only its movement matters. */
 export function dataRevision(): number {
   return revision;
 }
 
+function normalizeTopics(
+  topics: readonly DataChangeTopic[] | undefined,
+): DataChangeTopic[] {
+  if (topics === undefined || topics.length === 0) return ["all"];
+  if (topics.includes("all")) return ["all"];
+  return [...new Set(topics)];
+}
+
 /**
  * Note that the vault changed, and tell everyone listening.
  *
- * A listener that throws is caught rather than propagated: this is called from
- * inside a write's success path, and a broken listener must not be able to turn
- * a posted expense into a failed one.
+ * With no topics this keeps the legacy meaning: the whole vault may have
+ * changed. A listener that throws is caught rather than propagated: this is
+ * called from inside a write's success path, and a broken listener must not be
+ * able to turn a posted expense into a failed one.
  */
-export function noteDataChanged(): number {
+export function noteDataChanged(
+  topics?: readonly DataChangeTopic[],
+  domainSlug?: string | null,
+): number {
   revision += 1;
+  const notice: DataChangeNotice = {
+    revision,
+    topics: normalizeTopics(topics),
+    domainSlug: domainSlug ?? null,
+  };
   for (const listener of [...listeners]) {
     try {
-      listener(revision);
+      listener(revision, notice);
     } catch {
       // A listener's failure is its own; the write it heard about already landed.
     }
@@ -65,7 +108,9 @@ export function noteDataChanged(): number {
 }
 
 /** Listen for changes. Returns the unsubscribe. */
-export function onDataChanged(listener: (revision: number) => void): () => void {
+export function onDataChanged(
+  listener: (revision: number, notice: DataChangeNotice) => void,
+): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -137,13 +182,28 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "images:update",
   "images:delete",
   "images:boardSave",
+  // Library: unified asset store (deleting with unlink also clears citing records)
+  "assets:save",
+  "assets:update",
+  "assets:linkArea",
+  "assets:delete",
+  // Define → Vision board: a generated picture lands in the Library and its
+  // image block changes the board.
+  "vision:generateImage",
+  // Define → Ideal State: the operator's titled documents. Each create, update
+  // or delete writes (or removes) a markdown file under notes/ideal-state/.
+  "ideal-state:create",
+  "ideal-state:update",
+  "ideal-state:delete",
   "library:create",
   "library:update",
   "library:delete",
   "library:setLocked",
   // the finance kit and what it reads
   "kit:installFinance",
+  "kit:installMentors",
   "kit:setCaptureAccount",
+  "kit:reconcileCaptures",
   "fx:refresh",
   "fx:setSource",
   "finance:saveAssumptionSet",
@@ -161,6 +221,9 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "signalChain:delete",
   "projects:create",
   "projects:update",
+  "workshop:delegate",
+  "workshop:syncRun",
+  "workshop:applyReport",
   "agents:hire",
   "agents:update",
   "agents:dismiss",
@@ -192,6 +255,13 @@ export const MUTATING_CHANNELS: ReadonlySet<string> = new Set([
   "planning:ensure",
   // settings carry the currency and the FX rate
   "settings:update",
+  // vault-installed extensions (cards and themes)
+  "extensions:install",
+  "extensions:installLocal",
+  "extensions:setSettings",
+  "extensions:rollback",
+  "extensions:remove",
+  "extensions:checkUpdates",
 ]);
 
 /** Whether a successful call on this channel could have changed the data. */
@@ -225,6 +295,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "preview_view",
   "list_documents",
   "get_document",
+  "get_doctrine_history",
+  "get_about_me_history",
   "list_daily_notes",
   "get_daily_note",
   "get_companion_brief",
@@ -238,6 +310,12 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "get_page",
   "list_signals",
   "get_signal",
+  "list_assets",
+  "get_asset",
+  "run_script_block",
+  "list_phone_drafts",
+  "get_theme",
+  "validate_theme",
   // Metric definitions and their period comparison (2026-11-26 metrics design),
   // and the review page contract: all reads, so none of them may fire the
   // whole-vault repaint a write does.
@@ -249,6 +327,10 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "list_library_notes",
   "get_library_note",
   "list_connected_agents",
+  // Define wing reads: the Vision board and the Ideal State document index/body.
+  "get_vision_board",
+  "list_ideal_states",
+  "get_ideal_state",
 ]);
 
 /**
@@ -260,4 +342,368 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
  */
 export function toolMayChangeData(name: string): boolean {
   return !READ_ONLY_TOOLS.has(name);
+}
+
+const ALL_TOPICS: readonly DataChangeTopic[] = ["all"];
+const DECISIONS_LOG: readonly DataChangeTopic[] = ["decisions", "log"];
+const DB_VIEW_METRICS_LOG: readonly DataChangeTopic[] = ["db", "views", "metrics", "log"];
+const DOMAIN_TOPICS: readonly DataChangeTopic[] = ["decisions", "views", "metrics", "log"];
+const PAGES_LOG: readonly DataChangeTopic[] = ["pages", "log"];
+const NOTES_LOG: readonly DataChangeTopic[] = ["notes", "log"];
+const REVIEWS_LOG: readonly DataChangeTopic[] = ["reviews", "log"];
+const SETTINGS_VIEW_METRICS: readonly DataChangeTopic[] = ["settings", "views", "metrics"];
+const MAP_LOG: readonly DataChangeTopic[] = ["map", "log"];
+const GOALS_LOG: readonly DataChangeTopic[] = ["goals", "log"];
+const METRICS_WRITE: readonly DataChangeTopic[] = ["metrics", "db", "views", "log"];
+const AGENTS_LOG: readonly DataChangeTopic[] = ["agents", "log"];
+
+const CHANNEL_TOPICS: Readonly<Record<string, readonly DataChangeTopic[]>> = {
+  "vault:create": ALL_TOPICS,
+
+  "domain:create": DOMAIN_TOPICS,
+  "domain:update": DOMAIN_TOPICS,
+  "domain:archive": DOMAIN_TOPICS,
+  "domain:unarchive": DOMAIN_TOPICS,
+  "domain:delete": DOMAIN_TOPICS,
+
+  "onboarding:start": ["onboarding"],
+  "onboarding:confirm": [
+    "onboarding",
+    "decisions",
+    "db",
+    "notes",
+    "views",
+    "metrics",
+    "log",
+  ],
+  "onboarding:discard": ["onboarding"],
+
+  "db:create": DB_VIEW_METRICS_LOG,
+  "db:addColumn": DB_VIEW_METRICS_LOG,
+  "db:upsertRow": DB_VIEW_METRICS_LOG,
+  "db:deleteRow": DB_VIEW_METRICS_LOG,
+  "db:fileSave": DB_VIEW_METRICS_LOG,
+  "db:restoreBooks": DB_VIEW_METRICS_LOG,
+  "db:linkAdapter": DB_VIEW_METRICS_LOG,
+  "db:unlinkAdapter": DB_VIEW_METRICS_LOG,
+  "db:sync": DB_VIEW_METRICS_LOG,
+  "db:resolveConflict": DB_VIEW_METRICS_LOG,
+
+  "ingest:file": ["db"],
+  "ingest:proposeMapping": ["db", "decisions"],
+  "ingest:editRow": ["db"],
+  "ingest:accept": ["decisions", ...DB_VIEW_METRICS_LOG],
+  "ingest:reject": ["db"],
+
+  "page:create": PAGES_LOG,
+  "page:update": PAGES_LOG,
+  "page:delete": ["pages"],
+  "script:apply": PAGES_LOG,
+
+  "pins:set": ["pins"],
+  "pins:setLocked": ["pins"],
+
+  "brief:dismiss": ["notes"],
+
+  "view:save": ["views"],
+  "view:delete": ["views"],
+
+  "document:save": ["notes"],
+  "document:setLocked": ["notes"],
+  "document:mediaSave": ["notes", "assets"],
+
+  "images:save": ["assets"],
+  "images:update": ["assets"],
+  "images:delete": ["assets"],
+  "images:boardSave": ["assets"],
+  "vision:generateImage": ["assets"],
+
+  "ideal-state:create": ["notes"],
+  "ideal-state:update": ["notes"],
+  "ideal-state:delete": ["notes"],
+
+  "library:create": ["notes"],
+  "library:update": ["notes"],
+  "library:delete": ["notes"],
+  "library:setLocked": ["notes"],
+
+  "kit:installFinance": ["decisions", "db", "views", "metrics", "pages", "pins", "log"],
+  "kit:installMentors": ["decisions", "db", "views", "metrics", "pages", "pins", "log"],
+  "kit:setCaptureAccount": SETTINGS_VIEW_METRICS,
+  "kit:reconcileCaptures": DB_VIEW_METRICS_LOG,
+
+  "fx:refresh": SETTINGS_VIEW_METRICS,
+  "fx:setSource": SETTINGS_VIEW_METRICS,
+
+  "finance:saveAssumptionSet": ["decisions", ...DB_VIEW_METRICS_LOG],
+
+  "decision:create": DECISIONS_LOG,
+  "decision:amend": DECISIONS_LOG,
+  "decision:resolve": DECISIONS_LOG,
+
+  "manualDecision:create": DECISIONS_LOG,
+
+  "signalChain:create": ["signals"],
+  "signalChain:update": ["signals"],
+  "signalChain:delete": ["signals"],
+
+  "projects:create": NOTES_LOG,
+  "projects:update": NOTES_LOG,
+  "workshop:delegate": ["log", "map"],
+  "workshop:syncRun": ["log"],
+  "workshop:applyReport": ["log", "map"],
+
+  "agents:hire": AGENTS_LOG,
+  "agents:update": AGENTS_LOG,
+  "agents:dismiss": AGENTS_LOG,
+
+  "connectedAgents:update": ["agents"],
+  "connectedAgents:revoke": ["agents"],
+  "connectedAgents:invite": ["agents"],
+  "connectedAgents:dropInvite": ["agents"],
+
+  "map:apply": MAP_LOG,
+  "goals:apply": GOALS_LOG,
+  "career:apply": ["decisions", ...DB_VIEW_METRICS_LOG],
+
+  "review:ensure": REVIEWS_LOG,
+  "review:pageEnsure": REVIEWS_LOG,
+  "review:pageWrite": REVIEWS_LOG,
+  "review:write": REVIEWS_LOG,
+  "review:markDone": REVIEWS_LOG,
+  "review:unlock": REVIEWS_LOG,
+  "review:prepopulate": ["reviews"],
+  "review:skillWrite": REVIEWS_LOG,
+
+  "metrics:logEvent": METRICS_WRITE,
+  "metrics:define": METRICS_WRITE,
+  "metrics:installNotebox": METRICS_WRITE,
+  "metrics:propose": DECISIONS_LOG,
+
+  "note:write": ["notes"],
+
+  "planning:ensure": ["reviews"],
+
+  "settings:update": SETTINGS_VIEW_METRICS,
+
+  "extensions:install": ["extensions", "pins", "log"],
+  "extensions:installLocal": ["extensions", "pins", "log"],
+  "extensions:setSettings": ["extensions", "pins", "log"],
+  "extensions:rollback": ["extensions", "pins", "log"],
+  "extensions:remove": ["extensions", "pins", "log"],
+  "extensions:checkUpdates": ["extensions", "pins", "log"],
+};
+
+/** Minimal topics a mutating IPC channel can change; unknown -> all. */
+export function channelChangeTopics(channel: string): readonly DataChangeTopic[] {
+  if (Object.prototype.hasOwnProperty.call(CHANNEL_TOPICS, channel)) {
+    return CHANNEL_TOPICS[channel]!;
+  }
+  return ALL_TOPICS;
+}
+
+/**
+ * Channels that can change decision records themselves, or change the domains,
+ * database schemas or rows that decision display labels resolve against.
+ */
+const DECISION_LIST_INVALIDATING_CHANNELS: ReadonlySet<string> = new Set([
+  "vault:create",
+  "domain:create",
+  "domain:update",
+  "domain:archive",
+  "domain:unarchive",
+  "domain:delete",
+  "onboarding:confirm",
+  "db:create",
+  "db:addColumn",
+  "db:upsertRow",
+  "db:deleteRow",
+  "db:fileSave",
+  "db:restoreBooks",
+  "db:linkAdapter",
+  "db:unlinkAdapter",
+  "db:sync",
+  "db:resolveConflict",
+  "ingest:accept",
+  "kit:installFinance",
+  "kit:installMentors",
+  "kit:setCaptureAccount",
+  "finance:saveAssumptionSet",
+  "decision:create",
+  "decision:amend",
+  "decision:resolve",
+  "metrics:logEvent",
+  "metrics:define",
+  "metrics:installNotebox",
+  "metrics:propose",
+  "review:skillWrite",
+]);
+
+/** Whether a mutating channel can make the cached Decision list stale. */
+export function channelInvalidatesDecisionList(channel: string): boolean {
+  return DECISION_LIST_INVALIDATING_CHANNELS.has(channel);
+}
+
+const MAP_MUTATING_TOOLS = [
+  "create_year",
+  "delete_year",
+  "create_event",
+  "update_event",
+  "delete_event",
+  "set_month_day",
+  "set_month_objectives",
+  "set_month_notes",
+  "create_day_type",
+  "update_day_type",
+  "delete_day_type",
+  "set_default_weekday_type",
+  "set_default_weekly_items",
+  "set_week_day_type",
+  "set_week_day_items",
+  "set_week_weekly_items",
+  "place_grid_block",
+  "clear_grid_block",
+  "reset_week",
+  "create_task",
+  "link_task_chat",
+  "update_task",
+  "move_task",
+  "delete_task",
+  "create_recurring_task",
+  "update_recurring_task",
+  "delete_recurring_task",
+  "complete_recurring_task",
+  "set_about_me",
+] as const;
+
+const DB_MUTATING_TOOLS = [
+  "upsert_row",
+  "insert_rows",
+  "delete_row",
+  "create_database",
+  "add_column",
+  "add_column_option",
+  "delete_database",
+  "merge_databases",
+] as const;
+
+const REVIEW_MUTATING_TOOLS = [
+  "write_review",
+  "mark_review_done",
+  "unlock_review",
+  "write_review_skill",
+  "write_review_template",
+] as const;
+
+const GOAL_MUTATING_TOOLS = ["create_goal", "update_goal", "delete_goal"] as const;
+const SIGNAL_MUTATING_TOOLS = ["create_signal", "update_signal"] as const;
+const PROJECT_MUTATING_TOOLS = ["create_project", "update_project", "close_project"] as const;
+const ASSET_MUTATING_TOOLS = [
+  "create_asset",
+  "update_asset",
+  "link_area",
+  "delete_asset",
+] as const;
+const CAPTURE_MUTATING_TOOLS = [
+  "capture_transaction",
+  "undo_capture",
+  "correct_capture",
+] as const;
+const VIEW_MUTATING_TOOLS = ["save_view", "arrange_dashboard"] as const;
+const THEME_MUTATING_TOOLS = ["write_theme", "store_background_picture"] as const;
+
+const TOOL_TOPICS = new Map<string, readonly DataChangeTopic[]>();
+
+function registerToolTopics(
+  names: readonly string[],
+  topics: readonly DataChangeTopic[],
+): void {
+  for (const name of names) TOOL_TOPICS.set(name, topics);
+}
+
+registerToolTopics(MAP_MUTATING_TOOLS, MAP_LOG);
+registerToolTopics(GOAL_MUTATING_TOOLS, GOALS_LOG);
+registerToolTopics(DB_MUTATING_TOOLS, DB_VIEW_METRICS_LOG);
+registerToolTopics(CAPTURE_MUTATING_TOOLS, DB_VIEW_METRICS_LOG);
+registerToolTopics(REVIEW_MUTATING_TOOLS, REVIEWS_LOG);
+registerToolTopics(SIGNAL_MUTATING_TOOLS, ["signals"]);
+registerToolTopics(PROJECT_MUTATING_TOOLS, NOTES_LOG);
+registerToolTopics(ASSET_MUTATING_TOOLS, ["assets", "log"]);
+registerToolTopics(VIEW_MUTATING_TOOLS, ["views"]);
+registerToolTopics(THEME_MUTATING_TOOLS, ["settings"]);
+registerToolTopics(["create_page"], PAGES_LOG);
+registerToolTopics(["update_page"], PAGES_LOG);
+registerToolTopics(["apply_script_block"], PAGES_LOG);
+registerToolTopics(["create_library_document"], NOTES_LOG);
+registerToolTopics(["update_document"], ["notes", "decisions", "log"]);
+registerToolTopics(["define_metric"], METRICS_WRITE);
+registerToolTopics(["log_metric"], METRICS_WRITE);
+registerToolTopics(["propose_onboarding_unlock"], CHANNEL_TOPICS["onboarding:confirm"]!);
+registerToolTopics(["set_companion_brief"], ["notes"]);
+registerToolTopics(["post_phone_draft", "dismiss_phone_draft"], NOTES_LOG);
+registerToolTopics(["delete_signal"], ["signals"]);
+
+/**
+ * Minimal topics an MCP tool can change. Read-only tools change nothing;
+ * read-only membership is explicit, so an unknown tool fails safe to `all`.
+ */
+export function toolChangeTopics(name: string): readonly DataChangeTopic[] {
+  if (READ_ONLY_TOOLS.has(name)) return [];
+  const topics = TOOL_TOPICS.get(name);
+  return topics ?? ALL_TOPICS;
+}
+
+/**
+ * Whether an MCP tool's return value indicates that a pending Decision was
+ * filed. Every decision-filing tool returns `{ decisionId, ... }` (or
+ * `{ decisionIds: [...] }`), so inspecting the result guarantees that
+ * `NavRail` and `DecisionInboxAutoOpen` hear `"decisions"` immediately even
+ * when the tool's static topic list is scoped to its target domain/store.
+ */
+export function toolResultFiledDecision(result: unknown): boolean {
+  if (result === null || typeof result !== "object") return false;
+  const rec = result as Record<string, unknown>;
+  if (typeof rec.decisionId === "string" && rec.decisionId.length > 0) {
+    return true;
+  }
+  if (Array.isArray(rec.decisionIds) && rec.decisionIds.length > 0) {
+    return true;
+  }
+  return false;
+}
+
+const DECISION_LIST_INVALIDATING_TOOLS: ReadonlySet<string> = new Set([
+  "propose_onboarding_unlock",
+  ...DB_MUTATING_TOOLS,
+  ...CAPTURE_MUTATING_TOOLS,
+  ...GOAL_MUTATING_TOOLS,
+  ...PROJECT_MUTATING_TOOLS,
+  "create_day_type",
+  "update_day_type",
+  "delete_day_type",
+  "set_default_weekday_type",
+  "set_default_weekly_items",
+  "define_metric",
+  "log_metric",
+  "write_review",
+  "write_review_skill",
+  "write_review_template",
+  "create_library_document",
+  "update_document",
+  "delete_asset",
+  "save_view",
+  "arrange_dashboard",
+  "create_page",
+  "update_page",
+  "apply_script_block",
+]);
+
+/** Whether an MCP tool call can make the cached Decision list stale. */
+export function toolInvalidatesDecisionList(name: string): boolean {
+  if (READ_ONLY_TOOLS.has(name)) return false;
+  if (DECISION_LIST_INVALIDATING_TOOLS.has(name)) return true;
+  // Known mutating tools whose effect is outside the Decision list's inputs.
+  if (TOOL_TOPICS.has(name)) return false;
+  // Unknown tool: fail safe.
+  return true;
 }

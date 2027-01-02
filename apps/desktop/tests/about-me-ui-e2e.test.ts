@@ -79,13 +79,18 @@ type Report = {
   failures: string[];
   checks: {
     landingRoute: string | null;
-    documents: {
+    library: {
       href: string | null;
-      open: string | null;
-      expanded: string | null;
-      fold: boolean;
-      pages: SectionPage[];
+      active: boolean;
+      icon: boolean;
+      hasGroup: boolean;
+      subpages: string[];
     } | null;
+    history?: {
+      toggle: string | null;
+      items: number;
+      diff: string | null;
+    };
     settingsIds: string[];
     /** The first write: what it carried, and what the box was showing. */
     afterFirstWrite: { text: string; shown: string | null }[] | null;
@@ -120,29 +125,31 @@ describe("about me ui e2e", () => {
     assert.equal(report.pass, true);
     assert.equal(exitCode, 0, "driver exited non-zero");
 
-    // ── the rail: the note is the second page inside Documents ───────────────
+    // ── the rail: Library is flat and stays active on /documents/about-me ────
     assert.equal(
       report.checks.landingRoute,
       "/documents/about-me",
       `the page is at ${JSON.stringify(report.checks.landingRoute)}`,
     );
-    const documents = report.checks.documents;
-    assert.ok(documents, "the rail's Home wing carries no Documents section");
-    assert.equal(documents!.fold, true, "the Documents row has no fold");
-    assert.equal(documents!.open, "true", "the Documents section is closed on its own page");
-    assert.deepEqual(
-      documents!.pages.map((page) => page.label),
-      ["Daily Journal", "About Me"],
-      "the Documents section does not hold the Daily Journal then About Me",
-    );
-    const about = documents!.pages.find((page) => page.label === "About Me")!;
+    const library = report.checks.library as
+      | { href: string | null; active: boolean; icon: boolean; hasGroup: boolean; subpages: string[] }
+      | undefined;
+    assert.ok(library, "the rail's Home wing carries no Library row");
     assert.ok(
-      (about.href ?? "").endsWith("/documents/about-me"),
-      `About Me under Documents points at ${JSON.stringify(about.href)}`,
+      (library!.href ?? "").endsWith("/library"),
+      `Library row points at ${JSON.stringify(library!.href)}`,
     );
-    assert.equal(about.icon, true, "About Me under Documents has no icon");
-    assert.equal(about.active, true, "About Me is not the lit row on its own route");
-    assert.ok(about.indent > 0, `About Me is not indented (${about.indent}px)`);
+    assert.equal(library!.hasGroup, false, "Library should be flat with no nested group");
+    assert.deepEqual(library!.subpages, [], "Library should have no nested rail sub-pages");
+    assert.equal(library!.icon, true, "Library row has no icon");
+    assert.equal(library!.active, true, "Library is not the lit row on /documents/about-me");
+
+    // ── evolution history records updates and renders line diff ──────────────
+    const history = report.checks.history as
+      | { toggle: string | null; items: number; diff: string | null }
+      | undefined;
+    assert.ok(history && history.items >= 1, "About Me evolution history recorded no revisions");
+    assert.match(String(history?.diff), /Rig/);
 
     // ── it left Settings ─────────────────────────────────────────────────────
     assert.ok(

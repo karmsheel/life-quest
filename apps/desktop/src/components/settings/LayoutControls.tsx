@@ -12,7 +12,9 @@ import {
   TITLEBAR_SIZES,
   NAV_RAIL_WIDTHS,
   WING_PLACES,
+  WING_PLACE_LABELS,
   WING_VARIANTS,
+  WING_VARIANT_LABELS,
   type ReviewLayoutMode,
   type ThemeChrome,
   type ThemeChromeOverride,
@@ -51,20 +53,6 @@ export interface LayoutControlsProps {
   testIdPrefix?: string;
 }
 
-const WING_PLACE_LABELS: Record<ThemeChrome["wingSwitcher"]["place"], string> = {
-  "rail-top": "Rail top",
-  "titlebar-left": "Titlebar left",
-  "floating-left": "Floating left",
-  hidden: "Hidden",
-};
-const WING_VARIANT_LABELS: Record<
-  ThemeChrome["wingSwitcher"]["variant"],
-  string
-> = {
-  labels: "Labels",
-  icons: "Icons",
-  compact: "Compact",
-};
 const DOMAIN_PLACE_LABELS: Record<
   ThemeChrome["domainSwitcher"]["place"],
   string
@@ -89,7 +77,6 @@ const CHAT_DOCK_SIDE_LABELS: Record<ThemeChrome["chatDock"]["side"], string> = {
 };
 const NAV_RAIL_PLACE_LABELS: Record<ThemeChrome["navRail"]["place"], string> = {
   left: "Left",
-  right: "Right",
   floating: "Floating",
 };
 const TITLEBAR_SIZE_LABELS: Record<ThemeChrome["titlebar"]["size"], string> = {

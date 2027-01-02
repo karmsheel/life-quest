@@ -87,6 +87,7 @@ async function loadModules() {
         `export * from ${JSON.stringify(path.join(repoRoot, "packages/vault-core/src/index.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-door.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-transcription.ts"))};`,
+        `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/e2e-overrides.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-service.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/phone-machine.ts"))};`,
         `export * from ${JSON.stringify(path.join(repoRoot, "apps/desktop/electron/companion-client.ts"))};`,
@@ -373,6 +374,14 @@ async function queueLeg(mod) {
 
 async function rowCount(mod, root) {
   const rows = await must(
+    "listRows manualCaptures",
+    mod.listRows(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.manualCaptures),
+  );
+  return rows.length;
+}
+
+async function txnCount(mod, root) {
+  const rows = await must(
     "listRows txns",
     mod.listRows(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.transactions),
   );
@@ -384,8 +393,11 @@ async function toolsLeg(mod, root) {
   const post = (args) => mod.executePhoneTool(root, agent, "post_phone_draft", args);
   const dismiss = (args) => mod.executePhoneTool(root, agent, "dismiss_phone_draft", args);
 
-  // 1 — one confirmed draft, one row, one resolution, and a log that names it.
+  // 1 — one confirmed draft, one row in Manual captures (source: phone,
+  // recon_status: unreconciled), nothing in finance:transactions, no Decision.
   const before = await rowCount(mod, root);
+  const txnsBefore = await txnCount(mod, root);
+  const decisionsBefore = (await must("listDecisions before", mod.listDecisions(root))).length;
   const postedId = randomUUID();
   await must(
     "queue for post",
@@ -393,10 +405,12 @@ async function toolsLeg(mod, root) {
   );
   const posted = await post({ clientId: postedId });
   const after = await rowCount(mod, root);
+  const txnsAfter = await txnCount(mod, root);
+  const decisionsAfter = (await must("listDecisions after", mod.listDecisions(root))).length;
   const postedDraft = await must("read posted draft", mod.readPhoneDraft(root, postedId));
   const postedRow = await must(
     "get posted row",
-    mod.getRow(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.transactions, posted.rowId),
+    mod.getRow(root, mod.FINANCE_DOMAIN_SLUG, mod.FINANCE_DB_IDS.manualCaptures, posted.rowId),
   );
   const log = await must("read log", mod.readLog(root));
   const logged = [...log].reverse().find((event) => event.payload?.phoneDraftId === postedId);
@@ -405,12 +419,16 @@ async function toolsLeg(mod, root) {
     posted.posted === true &&
       posted.resolved === true &&
       after === before + 1 &&
+      txnsAfter === txnsBefore &&
+      decisionsAfter === decisionsBefore &&
       postedDraft.status === "posted" &&
       postedDraft.rowId === posted.rowId &&
       postedRow.cells.amount === -85 &&
+      postedRow.cells.source === "phone" &&
+      postedRow.cells.recon_status === "unreconciled" &&
       logged?.type === "capture.posted" &&
       logged?.actor?.name === "Hermes",
-    `posted ${posted.posted} / rows ${before}→${after} / status ${postedDraft.status} / amount ${postedRow?.cells?.amount} / log ${logged?.type} by ${logged?.actor?.name}`,
+    `posted ${posted.posted} / captures ${before}→${after} / txns ${txnsBefore}→${txnsAfter} / decisions ${decisionsBefore}→${decisionsAfter} / status ${postedDraft.status} / amount ${postedRow?.cells?.amount} / source ${postedRow?.cells?.source} / recon ${postedRow?.cells?.recon_status} / log ${logged?.type} by ${logged?.actor?.name}`,
   );
 
   // 2 — an ambiguous draft asks, stays pending, and posts once corrected.
@@ -1246,6 +1264,7 @@ async function doorV2Leg(mod) {
   fs.writeFileSync(path.join(voiceModelsDir, "secret.txt"), "do-not-expose");
   fs.writeFileSync(path.join(path.dirname(root), "outside.txt"), "escape-attempt");
 
+  mod.setPhoneTranscriptionE2eOverride({ baseUrl: twinBaseUrl, apiKey: "twin-key" });
   const created = await mod.createPhoneDoor({
     root,
     vaultName: "Phone door v2",
@@ -1256,11 +1275,7 @@ async function doorV2Leg(mod) {
     pairingTtlMs: 60_000,
     machine,
     chat: chatHandler,
-    transcribeAudio: (input) =>
-      mod.transcribeAudioViaApi({
-        ...input,
-        endpointOverride: { baseUrl: twinBaseUrl, apiKey: "twin-key" },
-      }),
+    transcribeAudio: (input) => mod.transcribeAudioViaApi(input),
   });
   if (!created.ok) throw new Error(`createPhoneDoor v2: ${created.error}`);
   const door = created.value;
@@ -1620,6 +1635,103 @@ async function doorV2Leg(mod) {
       `cap=${capBody?.features?.includes("voice-models")} unauth=${vmUnauthManifest.status}/${vmUnauthFile.status} manifest=${vmManifestRes.status} head=${vmHeadRes.status} full=${vmFullRes.status} range=${vmRangeRes.status} blocked=${vmSecretRes.status}/${vmMissingRes.status}/${vmEscapeRes.status}`,
     );
 
+    // 6 — A locked/archived area is invisible to the phone: its tasks and
+    // Notebox items drop out of Today/Studio/Notebox, and completing, handing
+    // over or patching one answers 404.
+    await must("unlock career", mod.unlockDomain(root, "career"));
+    const careerProject = await must(
+      "career project",
+      mod.projectCreate(root, { title: "Career plan", domainSlug: "career" }),
+    );
+    const careerTaskRes = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        title: "Draft career plan",
+        column: "today",
+        domainSlug: "career",
+      }),
+    });
+    const careerTask = await careerTaskRes.json();
+    const careerProjectTaskRes = await fetch(`${door.url}/api/phone/tasks`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        title: "Update CV for career plan",
+        column: "today",
+        projectId: careerProject.id,
+      }),
+    });
+    const careerProjectTask = await careerProjectTaskRes.json();
+    const careerNoteboxRes = await fetch(`${door.url}/api/phone/notebox`, {
+      method: "POST",
+      headers: { ...bearerHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        body: "Career note that must not surface after the area is archived",
+        domainSlug: "career",
+      }),
+    });
+    const careerNotebox = await careerNoteboxRes.json();
+    await must("archive career", mod.archiveDomain(root, "career"));
+
+    const todayLocked = await (
+      await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders })
+    ).json();
+    const studioLocked = await (
+      await fetch(`${door.url}/api/phone/studio`, { headers: bearerHeaders })
+    ).json();
+    const noteboxLocked = await (
+      await fetch(`${door.url}/api/phone/notebox`, { headers: bearerHeaders })
+    ).json();
+    const completeLocked = await fetch(
+      `${door.url}/api/phone/tasks/${encodeURIComponent(careerTask.taskId)}/complete`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    const handoverLocked = await fetch(
+      `${door.url}/api/phone/tasks/${encodeURIComponent(careerProjectTask.taskId)}/handover`,
+      {
+        method: "POST",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSend: false }),
+      },
+    );
+    const patchLocked = await fetch(
+      `${door.url}/api/phone/notebox/${encodeURIComponent(careerNotebox.item?.id)}`,
+      {
+        method: "PATCH",
+        headers: { ...bearerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "done" }),
+      },
+    );
+    const mapAfterLocked = await must("map after locked", mod.loadMapState(root));
+    const hiddenTaskIds = [careerTask.taskId, careerProjectTask.taskId];
+    check(
+      "v2 locked-area tasks and Notebox items are fenced from the phone",
+      careerTaskRes.status === 201 &&
+        careerProjectTaskRes.status === 201 &&
+        careerNoteboxRes.status === 201 &&
+        careerTask.taskId &&
+        careerProjectTask.taskId &&
+        careerNotebox.item?.id &&
+        [...todayLocked.todayTasks, ...todayLocked.thisWeekTasks].every(
+          (t) => !hiddenTaskIds.includes(t.id),
+        ) &&
+        studioLocked.tasks.every((t) => !hiddenTaskIds.includes(t.id)) &&
+        noteboxLocked.items.every((row) => row.id !== careerNotebox.item?.id) &&
+        completeLocked.status === 404 &&
+        handoverLocked.status === 404 &&
+        patchLocked.status === 404 &&
+        mapAfterLocked.tasks.find((t) => t.id === careerTask.taskId)?.column === "today",
+      `created ${careerTaskRes.status}/${careerProjectTaskRes.status}/${careerNoteboxRes.status} / complete ${completeLocked.status} / handover ${handoverLocked.status} / patch ${patchLocked.status}`,
+    );
+
     await door.revokeDevice(pairBody.deviceId);
     const afterRevoke = await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders });
 
@@ -1640,6 +1752,7 @@ async function doorV2Leg(mod) {
       `add ${addTask1.status}/${addTask2.status} / handover ${handoverRes.status} / complete ${completeRes.status} / revoked ${afterRevoke.status}`,
     );
   } finally {
+    mod.setPhoneTranscriptionE2eOverride(null);
     await door.close();
     await new Promise((resolve) => twinServer.close(resolve));
   }

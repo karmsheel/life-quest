@@ -278,28 +278,23 @@ function assertStrip(label: string, state: FocusState) {
   const classes = strip.classes ?? [];
   assert.equal(
     strip.childCount,
-    3,
-    `${label}: the strip's trailing cluster is not the shipped three (${JSON.stringify(classes)})`,
+    2,
+    `${label}: the strip's trailing cluster is not the shipped two (${JSON.stringify(classes)})`,
   );
   assert.equal(
     classes.length,
-    3,
-    `${label}: the strip's trailing cluster is not the shipped three (${JSON.stringify(classes)})`,
+    2,
+    `${label}: the strip's trailing cluster is not the shipped two (${JSON.stringify(classes)})`,
   );
   assert.match(
     String(classes[0] ?? ""),
-    /layouts-menu__trigger/,
-    `${label}: the layouts control does not lead the strip's cluster (${classes[0]})`,
+    /theme-mode-toggle/,
+    `${label}: the day/night control does not lead the strip's cluster (${classes[0]})`,
   );
   assert.match(
     String(classes[1] ?? ""),
-    /theme-mode-toggle/,
-    `${label}: the day/night control does not follow the layouts control (${classes[1]})`,
-  );
-  assert.match(
-    String(classes[2] ?? ""),
     /settings-menu/,
-    `${label}: the settings menu does not trail the strip's cluster (${classes[2]})`,
+    `${label}: the settings menu does not trail the strip's cluster (${classes[1]})`,
   );
   assert.equal(
     strip.holdsChatFocus,

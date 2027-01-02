@@ -1,4 +1,4 @@
-The phone MUST NOT post a transaction; the companion posts it from chat.
+The phone MUST NOT post a capture or transaction; the companion posts confirmed phone drafts into Manual captures (`source: "phone"`, `recon_status: "unreconciled"`) from chat, writing nothing to `finance:transactions` and filing no Decision.
 
 A phone draft MUST survive the studio being quit, and MUST reach the vault when the studio is reachable again.
 

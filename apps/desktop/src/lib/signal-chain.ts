@@ -5,6 +5,7 @@ import type {
   SignalStatus,
   SignalType,
 } from "@lifequest/vault-core";
+import { overviewShows } from "@lifequest/vault-core/pure";
 
 export type SignalFilters = {
   type: SignalType | "all";
@@ -157,7 +158,7 @@ export function signalVisible(
   lens: DomainLens,
   domainSlug: string | null,
 ): boolean {
-  if (lens.kind === "overview") return true;
+  if (lens.kind === "overview") return overviewShows(lens, [domainSlug]);
   return domainSlug === null || domainSlug === lens.slug;
 }
 

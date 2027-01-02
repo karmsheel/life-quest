@@ -13,6 +13,8 @@
  * through the same physical-containment guard as the rest of the vault.
  */
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
@@ -27,6 +29,14 @@ import {
   assertSafeSegment,
   vaultPaths,
 } from "./paths.ts";
+import {
+  getCacheMeta,
+  markCacheReconciled,
+  openVaultCache,
+  resetVaultCache,
+  setCacheMeta,
+  shouldReconcileCache,
+} from "./vault-cache.ts";
 import {
   IMAGE_MIME_TYPES,
   SIGNAL_PRIORITIES,
@@ -57,6 +67,17 @@ import {
 
 /** A link is one line, not a document. */
 export const SIGNAL_LINK_MAX = 2048;
+
+/**
+ * A capture body is a note, not a document. The phone door already caps an
+ * uploaded body at 20,000; the engine's own ceiling is looser so a long
+ * transcribed recording still fits, and still bounded so no writer can turn
+ * one capture into megabytes that every list read has to carry.
+ */
+export const SIGNAL_BODY_MAX = 200_000;
+
+/** A title is a one-line label; the same 200 ceiling task titles keep. */
+export const SIGNAL_TITLE_MAX = 200;
 
 /**
  * The ceiling for a general file attachment, the same 25 MB the chat composer
@@ -533,12 +554,7 @@ export function parseSignalRecord(raw: unknown): SignalRecord | null {
 }
 
 async function domainExists(rootPath: string, slug: string): Promise<boolean> {
-  try {
-    await fs.access(vaultPaths(rootPath).domainDir(slug));
-    return true;
-  } catch {
-    return false;
-  }
+  return isDomainLive(rootPath, slug);
 }
 
 /**
@@ -619,10 +635,16 @@ async function validateSignalTriage(
   });
 }
 
-function normalizeTitle(title: string | null | undefined): string | null {
-  if (title == null) return null;
+function validateTitle(
+  title: string | null | undefined,
+): Result<string | null> {
+  if (title == null) return ok(null);
+  if (typeof title !== "string") return fail("title must be a string or null");
   const t = title.trim();
-  return t ? t : null;
+  if (t.length > SIGNAL_TITLE_MAX) {
+    return fail(`A capture title is longer than ${SIGNAL_TITLE_MAX} characters`);
+  }
+  return ok(t ? t : null);
 }
 
 function normalizeDomain(
@@ -647,6 +669,9 @@ async function validateBodyAndMeta(
   if (!trimmed && !hasAttachment) {
     return fail("A capture needs text, a file, an image or a link");
   }
+  if (trimmed.length > SIGNAL_BODY_MAX) {
+    return fail(`A capture body is longer than ${SIGNAL_BODY_MAX} characters`);
+  }
   if (domainSlug && !(await domainExists(rootPath, domainSlug))) {
     return fail(`Unknown domain: ${domainSlug}`);
   }
@@ -659,6 +684,45 @@ async function writeSignalFile(
 ): Promise<void> {
   const filePath = vaultPaths(rootPath).signalChainJson(record.id);
   await atomicWriteFile(filePath, `${JSON.stringify(record, null, 2)}\n`);
+  await indexWrittenSignal(rootPath, filePath, record);
+}
+
+function upsertSignalRow(
+  db: import("node:sqlite").DatabaseSync,
+  record: SignalRecord,
+  mtimeMs: number,
+  size: number,
+): void {
+  db.prepare(
+    "INSERT INTO signals_idx(id, created_at, deleted_at, mtime_ms, size, payload) " +
+      "VALUES(?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at, " +
+      "deleted_at = excluded.deleted_at, mtime_ms = excluded.mtime_ms, " +
+      "size = excluded.size, payload = excluded.payload",
+  ).run(
+    record.id,
+    record.createdAt,
+    record.deletedAt,
+    mtimeMs,
+    size,
+    JSON.stringify(record),
+  );
+}
+
+/** Upsert one just-written Signal into the derived index. Never throws. */
+async function indexWrittenSignal(
+  rootPath: string,
+  filePath: string,
+  record: SignalRecord,
+): Promise<void> {
+  try {
+    const db = await openVaultCache(rootPath);
+    if (!db) return;
+    const st = await fs.stat(filePath);
+    upsertSignalRow(db, record, st.mtimeMs, st.size);
+  } catch {
+    // Derived cache only; reconcile will index it on the next read.
+  }
 }
 
 /**
@@ -675,23 +739,8 @@ async function writeSignalFile(
  * process), and it is taken before the read so the read sees what the previous
  * writer wrote.
  */
-const signalLocks = new Map<string, Promise<unknown>>();
-
 function withSignalLock<T>(rootPath: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(rootPath);
-  const previous = signalLocks.get(key) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a failed
-  // write does not poison every later one.
-  const run = previous.then(fn, fn);
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  signalLocks.set(key, tail);
-  void tail.then(() => {
-    if (signalLocks.get(key) === tail) signalLocks.delete(key);
-  });
-  return run;
+  return withFileLock(`${fileLockKey(rootPath)}\u0000signal-chain`, fn);
 }
 
 /**
@@ -840,7 +889,173 @@ async function readLiveSignal(
   }
 }
 
-export async function listSignals(
+/**
+ * Bring `signals_idx` up to date with `.lifequest/signal-chain/*.json`: stat in
+ * parallel chunks of 32, read only added/changed `(mtime, size)` files, and
+ * remember how many entries the chain skipped so a burst without a directory
+ * scan returns the exact count.
+ */
+async function reconcileSignals(
+  rootPath: string,
+  db: import("node:sqlite").DatabaseSync,
+): Promise<void> {
+  const paths = vaultPaths(rootPath);
+  await assertPhysicalContainment(rootPath, paths.signalChainDir, "read");
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(paths.signalChainDir, { withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      db.exec("DELETE FROM signals_idx;");
+      setCacheMeta(db, "signals_skipped", "0");
+      return;
+    }
+    throw e;
+  }
+
+  let skipped = 0;
+  const files: Array<{ id: string; filePath: string }> = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const id = entry.name.slice(0, -".json".length);
+    let filePath: string;
+    try {
+      filePath = paths.signalChainJson(id);
+    } catch {
+      skipped += 1;
+      continue;
+    }
+    files.push({ id, filePath });
+  }
+
+  const existing = new Map<string, { mtime_ms: number; size: number }>();
+  for (const row of db
+    .prepare("SELECT id, mtime_ms, size FROM signals_idx")
+    .all() as Array<{ id: string; mtime_ms: number; size: number }>) {
+    existing.set(row.id, { mtime_ms: row.mtime_ms, size: row.size });
+  }
+  const currentIds = new Set(files.map((file) => file.id));
+  const toDelete: string[] = [];
+  for (const id of existing.keys()) {
+    if (!currentIds.has(id)) toDelete.push(id);
+  }
+
+  type Changed = { id: string; filePath: string; mtimeMs: number; size: number };
+  const changed: Changed[] = [];
+  const failedIds = new Set<string>();
+  for (let i = 0; i < files.length; i += 32) {
+    const chunk = files.slice(i, i + 32);
+    const stats = await Promise.all(
+      chunk.map(async (file) => {
+        try {
+          const st = await fs.stat(file.filePath);
+          return { ...file, mtimeMs: st.mtimeMs, size: st.size };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (let j = 0; j < chunk.length; j += 1) {
+      const stat = stats[j];
+      if (!stat) {
+        failedIds.add(chunk[j]!.id);
+        skipped += 1;
+        continue;
+      }
+      const prior = existing.get(stat.id);
+      if (prior && prior.mtime_ms === stat.mtimeMs && prior.size === stat.size) continue;
+      changed.push(stat);
+    }
+  }
+  for (const id of failedIds) {
+    if (existing.has(id)) toDelete.push(id);
+  }
+
+  const upserts: Array<{ record: SignalRecord; mtimeMs: number; size: number }> = [];
+  const staleIds: string[] = [];
+  for (let i = 0; i < changed.length; i += 32) {
+    const chunk = changed.slice(i, i + 32);
+    const parsed = await Promise.all(
+      chunk.map(async (file) => {
+        try {
+          const raw = await fs.readFile(file.filePath, "utf8");
+          const record = parseSignalRecord(JSON.parse(raw));
+          if (!record) return { file, record: null };
+          return { file, record };
+        } catch {
+          return { file, record: null };
+        }
+      }),
+    );
+    for (const item of parsed) {
+      if (item.record) {
+        upserts.push({
+          record: item.record,
+          mtimeMs: item.file.mtimeMs,
+          size: item.file.size,
+        });
+      } else {
+        skipped += 1;
+        staleIds.push(item.file.id);
+      }
+    }
+  }
+
+  db.exec("BEGIN;");
+  try {
+    const del = db.prepare("DELETE FROM signals_idx WHERE id = ?");
+    for (const id of new Set([...toDelete, ...staleIds])) del.run(id);
+    for (const item of upserts) {
+      upsertSignalRow(db, item.record, item.mtimeMs, item.size);
+    }
+    setCacheMeta(db, "signals_skipped", String(skipped));
+    db.exec("COMMIT;");
+  } catch (e) {
+    db.exec("ROLLBACK;");
+    throw e;
+  }
+}
+
+async function listSignalsFromCache(
+  rootPath: string,
+): Promise<Result<SignalChainListResult> | null> {
+  let db: import("node:sqlite").DatabaseSync | null = null;
+  try {
+    db = await openVaultCache(rootPath);
+    if (!db) return null;
+    if (shouldReconcileCache(rootPath, "signals")) {
+      await reconcileSignals(rootPath, db);
+      markCacheReconciled(rootPath, "signals");
+    }
+    const rows = db
+      .prepare("SELECT payload FROM signals_idx WHERE deleted_at IS NULL")
+      .all() as Array<{ payload: string }>;
+    const records: SignalRecord[] = [];
+    for (const row of rows) {
+      try {
+        const record = parseSignalRecord(JSON.parse(row.payload));
+        if (record && !record.deletedAt) records.push(record);
+      } catch {
+        // A single corrupt cached payload is dropped; reconcile rewrites it.
+      }
+    }
+    records.sort((a, b) => {
+      const byCreated = b.createdAt.localeCompare(a.createdAt);
+      if (byCreated !== 0) return byCreated;
+      return b.id.localeCompare(a.id);
+    });
+    const skipped = Number(getCacheMeta(db, "signals_skipped") ?? "0");
+    return ok({
+      records,
+      skipped: Number.isFinite(skipped) && skipped >= 0 ? skipped : 0,
+    });
+  } catch {
+    await resetVaultCache(rootPath);
+    return null;
+  }
+}
+
+async function listSignalsFromDisk(
   rootPath: string,
 ): Promise<Result<SignalChainListResult>> {
   try {
@@ -891,6 +1106,68 @@ export async function listSignals(
   }
 }
 
+async function listAllSignals(
+  rootPath: string,
+): Promise<Result<SignalChainListResult>> {
+  const cached = await listSignalsFromCache(rootPath);
+  if (cached) return cached;
+  return listSignalsFromDisk(rootPath);
+}
+
+/**
+ * The chain as every reader sees it.
+ *
+ * A capture filed to an area that is locked or archived is invisible, the same
+ * rule every other area-scoped list keeps. A capture with no area (`null`)
+ * belongs to the vault and is always shown. The unfiltered read stays private:
+ * the legacy attachment check below needs it to find who a flat file belongs
+ * to before deciding the file is readable.
+ */
+export async function listSignals(
+  rootPath: string,
+): Promise<Result<SignalChainListResult>> {
+  const listed = await listAllSignals(rootPath);
+  if (!listed.ok) return listed;
+  const live = await liveAreaSlugs(rootPath);
+  return ok({
+    ...listed.value,
+    records: listed.value.records.filter(
+      (record) => record.domainSlug === null || live.has(record.domainSlug),
+    ),
+  });
+}
+
+/**
+ * Whether a legacy flat attachment path (`.lifequest/signal-chain/files/...`)
+ * belongs to a capture that is visible right now.
+ *
+ * A path alone must not become a way to read a locked or archived area's file:
+ * the path is accepted only while a capture naming it sits in a live area. An
+ * orphan no capture names is refused the same way. A read that cannot list the
+ * chain fails closed.
+ */
+async function legacyAttachmentVisible(
+  rootPath: string,
+  relPath: string,
+): Promise<boolean> {
+  const listed = await listAllSignals(rootPath);
+  if (!listed.ok) return false;
+  const wanted = relPath.toLowerCase();
+  const owners = listed.value.records.filter((record) => {
+    const attachment = record.attachment;
+    return (
+      attachment !== null &&
+      attachment.kind !== "link" &&
+      attachment.relPath.toLowerCase() === wanted
+    );
+  });
+  if (owners.length === 0) return false;
+  const live = await liveAreaSlugs(rootPath);
+  return owners.some(
+    (record) => record.domainSlug === null || live.has(record.domainSlug),
+  );
+}
+
 export async function createSignal(
   rootPath: string,
   input: SignalCreateInput,
@@ -915,6 +1192,9 @@ export async function createSignal(
     });
     if (!triage.ok) return triage;
 
+    const title = validateTitle(input.title);
+    if (!title.ok) return title;
+
     const attachment = attachmentInput
       ? await storeAttachment(rootPath, attachmentInput)
       : ok<SignalAttachment | null>(null);
@@ -929,7 +1209,7 @@ export async function createSignal(
       type: checked.value.type,
       source: "manual",
       sourceRef: null,
-      title: normalizeTitle(input.title),
+      title: title.value,
       body: checked.value.body,
       domainSlug: checked.value.domainSlug,
       projectId: triage.value.projectId,
@@ -968,6 +1248,15 @@ async function updateSignalLocked(
   try {
     const loaded = await readLiveSignal(rootPath, id);
     if (!loaded.ok) return loaded;
+    // A capture filed to a locked or archived area is invisible to every
+    // reader; an update must not be the door that edits it, or clears its area
+    // to file it back into view.
+    if (
+      loaded.value.domainSlug !== null &&
+      !(await isDomainLive(rootPath, loaded.value.domainSlug))
+    ) {
+      return fail("Signal not found");
+    }
     const nextType = patch.type ?? loaded.value.type;
     const nextBody = patch.body ?? loaded.value.body;
     const nextDomain =
@@ -982,6 +1271,10 @@ async function updateSignalLocked(
       loaded.value.attachment !== null,
     );
     if (!checked.ok) return checked;
+
+    const nextTitle =
+      patch.title === undefined ? ok(loaded.value.title) : validateTitle(patch.title);
+    if (!nextTitle.ok) return nextTitle;
 
     // The triage fields are patched independently of the body/area write: an
     // absent key keeps what the record has, an explicit null clears it, and a
@@ -1001,10 +1294,7 @@ async function updateSignalLocked(
       type: checked.value.type,
       body: checked.value.body,
       domainSlug: checked.value.domainSlug,
-      title:
-        patch.title === undefined
-          ? loaded.value.title
-          : normalizeTitle(patch.title),
+      title: nextTitle.value,
       projectId: triage.value.projectId,
       status: triage.value.status,
       priority: triage.value.priority,
@@ -1046,6 +1336,10 @@ export async function readSignalImage(
     const ext = match[2]!.toLowerCase();
     const mime = MIME_BY_EXT[ext];
     if (!mime) return fail(`Unsupported image type: ${ext}`);
+    const legacyRel = `.lifequest/signal-chain/files/${id}.${ext}`;
+    if (!(await legacyAttachmentVisible(rootPath, legacyRel))) {
+      return fail("That image is missing from the vault.");
+    }
     const filePath = vaultPaths(rootPath).signalChainFile(id, ext);
     await assertPhysicalContainment(rootPath, filePath, "read");
     await assertNoSymlinkLeaf(filePath);
@@ -1090,6 +1384,10 @@ export async function readSignalFile(
     const ext = match[2]?.toLowerCase() ?? null;
     if (ext && FORBIDDEN_FILE_EXTENSIONS.has(ext)) {
       return fail(`That file type cannot be kept in the vault: .${ext}`);
+    }
+    const legacyRel = signalFileRelPath(id, ext);
+    if (!(await legacyAttachmentVisible(rootPath, legacyRel))) {
+      return fail("That file is missing from the vault.");
     }
     const filePath = signalAttachmentPath(rootPath, id, ext);
     await assertPhysicalContainment(rootPath, filePath, "read");

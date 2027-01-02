@@ -58,14 +58,17 @@ import {
   isIsoDate,
   listPhoneDrafts,
   listSignals,
+  loadMapState,
   lookupPhoneIdempotency,
   phoneMetric,
+  phoneTaskVisible,
   queuePhoneDraft,
   readDecision,
   readPhoneDevices,
   readPhoneNotebox,
   readPhoneSettings,
   readPhoneStudio,
+  readPhoneTaskFence,
   readPhoneToday,
   readPhoneTranscriptionMap,
   readSignalFile,
@@ -77,6 +80,8 @@ import {
   togglePhonePractice,
   touchPhoneDevice,
   updateSignal,
+  withVaultRead,
+  withVaultWrite,
   withdrawPhoneDraft,
   type MapCommand,
   type PhoneChatMessage,
@@ -364,10 +369,14 @@ export async function createPhoneDoor(
   const lastTouched = new Map<string, number>();
 
   const runVaultWrite = <T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> =>
-    options.vault ? options.vault.runWrite(fn) : fn(options.root);
+    options.vault
+      ? options.vault.runWrite(fn)
+      : withVaultWrite(options.root, () => fn(options.root));
 
   const runVaultRead = <T>(fn: (root: string) => Promise<Result<T>>): Promise<Result<T>> =>
-    options.vault ? options.vault.runRead(fn) : fn(options.root);
+    options.vault
+      ? options.vault.runRead(fn)
+      : withVaultRead(options.root, () => fn(options.root));
 
   const originAllowed = (req: IncomingMessage): boolean => {
     const origin = req.headers.origin;
@@ -1241,13 +1250,15 @@ export async function createPhoneDoor(
         patch.domainSlug = area.value;
       }
       // An item already filed to a locked or archived area is not the phone's
-      // to see or change: answer as if it did not exist.
+      // to see or change: answer as if it did not exist. A list that cannot be
+      // read is a refusal too — failing open would skip the fence.
       const listed = await listSignals(root);
-      if (listed.ok) {
-        const existing = listed.value.records.find((row) => row.id === id && !row.deletedAt);
-        if (existing && !(await signalAreaLive(root, existing.domainSlug))) {
-          return { ok: false, error: "Signal not found" };
-        }
+      if (!listed.ok) {
+        return { ok: false, error: "Could not read the Notebox" };
+      }
+      const existing = listed.value.records.find((row) => row.id === id && !row.deletedAt);
+      if (existing && !(await signalAreaLive(root, existing.domainSlug))) {
+        return { ok: false, error: "Signal not found" };
       }
       return updateSignal(root, id, patch);
     });
@@ -1580,6 +1591,14 @@ export async function createPhoneDoor(
       return;
     }
     const applied = await runVaultWrite(async (root) => {
+      const state = await loadMapState(root);
+      if (!state.ok) return state;
+      const task = state.value.tasks.find((row) => row.id === taskId);
+      // A task filed to a locked or archived area — or pointing at its project
+      // or goal — is not visible to the phone, so it cannot be completed either.
+      if (!task || !phoneTaskVisible(task, await readPhoneTaskFence(root))) {
+        return { ok: false as const, error: "Task not found" };
+      }
       const moved = await applyMapCommand(
         root,
         { type: "moveTask", id: taskId, column: "done" },

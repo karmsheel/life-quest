@@ -74,35 +74,31 @@ const SAMPLE = `(() => {
     const r = el.getBoundingClientRect();
     return { left: Math.round(r.left), width: Math.round(r.width) };
   };
-  const group = document.querySelector('[data-nav-group-row="documents"]');
-  const link = group ? group.querySelector("a.nav-rail__link") : null;
-  const pages = group
-    ? Array.from(group.querySelectorAll("[data-subpage]")).map((el) => ({
-        id: el.getAttribute("data-subpage"),
-        label: (el.querySelector(".nav-rail__label")?.textContent || "").trim(),
-        href: el.getAttribute("href"),
-        active: el.classList.contains("nav-rail__link--active"),
-        icon: Boolean(el.querySelector("svg")),
-        indent: link ? Math.round(el.getBoundingClientRect().left) - Math.round(link.getBoundingClientRect().left) : 0,
-      }))
-    : [];
-  const toggle = group ? group.querySelector(".nav-rail__group-toggle") : null;
+  const libraryLink = Array.from(document.querySelectorAll(".nav-rail a.nav-rail__link")).find(
+    (el) => (el.querySelector(".nav-rail__label")?.textContent || "").trim() === "Library",
+  );
+  const libraryGroup = document.querySelector('[data-nav-group-row="images"]');
+  const subpages = Array.from(document.querySelectorAll(".nav-rail [data-subpage]")).map((el) =>
+    el.getAttribute("data-subpage"),
+  );
   const box = document.querySelector(".about-page .note-live");
   const input = document.querySelector('[data-testid="about-me-editor-input"]');
   const header = document.querySelector(".about-page__header");
   const compose = document.querySelector(".about-page__compose");
   return {
     route: window.aboutMePath ?? null,
-    documents: group
+    library: libraryLink
       ? {
-          href: link ? link.getAttribute("href") : null,
-          open: group.getAttribute("data-group-open"),
-          expanded: toggle ? toggle.getAttribute("aria-expanded") : null,
-          fold: Boolean(toggle),
-          rowBox: row(link),
-          pages,
+          href: libraryLink.getAttribute("href"),
+          active: libraryLink.classList.contains("nav-rail__link--active"),
+          icon: Boolean(libraryLink.querySelector("svg")),
+          hasGroup: Boolean(libraryGroup),
+          subpages,
         }
       : null,
+    historyToggle: text('[data-testid="about-me-history-toggle"]'),
+    historyItems: document.querySelectorAll('[data-testid="about-me-history-item"]').length,
+    historyDiff: text('[data-testid="about-me-history-diff"]'),
     eyebrow: text(".about-page .wing-eyebrow"),
     heading: text(".about-page .stub-page__title"),
     description: text(".about-page .stub-page__desc"),
@@ -262,42 +258,26 @@ async function main() {
   const checks = {};
   const seed = await win.webContents.executeJavaScript("window.aboutMeSeed");
 
-  // ── 1. the rail: About Me is the second page inside Documents ─────────────
+  // ── 1. the rail: Library is a flat row and stays active on /documents/about-me ──
   const landing = await sample(win);
   checks.landingRoute = landing.route;
-  checks.documents = landing.documents;
+  checks.library = landing.library;
 
   if (landing.route !== "/documents/about-me") {
     failure(`the page is at ${JSON.stringify(landing.route)}, not /documents/about-me`);
   }
-  const documents = landing.documents;
-  if (!documents) {
-    failure("the rail's Home wing carries no Documents section");
+  const library = landing.library;
+  if (!library) {
+    failure("the rail's Home wing carries no Library row");
   } else {
-    if (!(documents.href ?? "").endsWith("/documents")) {
-      failure(`the Documents row points at ${JSON.stringify(documents.href)}, not the library`);
+    if (!(library.href ?? "").endsWith("/library")) {
+      failure(`the Library row points at ${JSON.stringify(library.href)}, not /library`);
     }
-    if (!documents.fold) failure("the Documents row has no fold, so its pages cannot be opened");
-    if (documents.open !== "true" || documents.expanded !== "true") {
-      failure(
-        `the Documents section is ${JSON.stringify(documents.open)}/${JSON.stringify(documents.expanded)} on its own page; it should be open`,
-      );
+    if (library.hasGroup || library.subpages.length > 0) {
+      failure(`Library still nests rail sub-pages: ${JSON.stringify(library.subpages)}`);
     }
-    const order = documents.pages.map((page) => page.label);
-    if (JSON.stringify(order) !== JSON.stringify(["Daily Journal", "About Me"])) {
-      failure(`the open Documents section lists ${JSON.stringify(order)}, not the Daily Journal then About Me`);
-    }
-    const about = documents.pages.find((page) => page.label === "About Me");
-    if (!about) {
-      failure(`the open Documents section lists no About Me page: ${JSON.stringify(documents.pages)}`);
-    } else {
-      if (!(about.href ?? "").endsWith("/documents/about-me")) {
-        failure(`About Me under Documents points at ${JSON.stringify(about.href)}`);
-      }
-      if (!about.icon) failure("About Me under Documents drew no icon");
-      if (!about.active) failure("About Me is not the lit row on its own route");
-      if (!(about.indent > 0)) failure(`About Me is not indented (${about.indent}px)`);
-    }
+    if (!library.icon) failure("Library row drew no icon");
+    if (!library.active) failure("Library is not the lit row on /documents/about-me");
   }
 
   // ── 2. it is not a Settings tab any more ──────────────────────────────────
@@ -372,9 +352,30 @@ async function main() {
   if (!(settled.boxText ?? "").includes("Rig")) {
     failure(`the settled box does not show the note: ${JSON.stringify(settled.boxText)}`);
   }
-  // ── the artifact: the rail open and the page holding a written note ──────
-  // Taken before the refusal below, so the picture is the surface the operator
-  // meets rather than the one error this rig deliberately provokes.
+  // Expand the Evolution history panel so the screenshot and assertions prove
+  // About Me tracks revisions and diffs just like Beliefs & Premise.
+  await win.webContents.executeJavaScript(
+    `document.querySelector('[data-testid="about-me-history-toggle"]')?.click()`,
+  );
+  await waitFor(
+    win,
+    `document.querySelectorAll('[data-testid="about-me-history-item"]').length >= 1`,
+    "the evolution history panel to show the recorded revision",
+  );
+  const afterHistory = await sample(win);
+  checks.history = {
+    toggle: afterHistory.historyToggle,
+    items: afterHistory.historyItems,
+    diff: afterHistory.historyDiff,
+  };
+  if (afterHistory.historyItems < 1) {
+    failure(`evolution history shows ${afterHistory.historyItems} item(s), expected >= 1`);
+  }
+  if (!(afterHistory.historyDiff ?? "").includes("Rig")) {
+    failure(`evolution diff does not include updated text: ${JSON.stringify(afterHistory.historyDiff)}`);
+  }
+
+  // ── the artifact: the rail open and the page holding a written note + history ─
   await idle(win, 300);
   fs.mkdirSync(artifactsDir, { recursive: true });
   const shot = await win.webContents.capturePage();
@@ -454,7 +455,7 @@ async function main() {
     `${JSON.stringify(report, null, 2)}\n`,
   );
 
-  console.log(`rail:      ${JSON.stringify((landing.documents?.pages ?? []).map((p) => p.label))}`);
+  console.log(`rail:      ${JSON.stringify(landing.library)}`);
   console.log(`settings:  ${JSON.stringify(landing.settingsIds)}`);
   console.log(`page:      ${JSON.stringify(landing.heading)} — ${JSON.stringify(landing.status)}`);
   console.log(`writes:    ${JSON.stringify(checks.afterFirstWrite?.map((w) => w.text))}`);

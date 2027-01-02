@@ -97,11 +97,15 @@ function makeDecision(index: number): DecisionRecord {
 type Vault = {
   decisions: DecisionRecord[];
   resolves: Array<{ id: string; resolution: string }>;
+  decisionInbox: { autoOpen: boolean; autoClose: boolean };
+  settingsPatches: Array<Record<string, unknown>>;
 };
 
 const vault: Vault = {
   decisions: [makeDecision(1), makeDecision(2), makeDecision(3)],
   resolves: [],
+  decisionInbox: { autoOpen: true, autoClose: true },
+  settingsPatches: [],
 };
 
 function snapshot(): VaultSnapshot {
@@ -118,6 +122,7 @@ function snapshot(): VaultSnapshot {
       theme: "dark",
       weekStartDay: "monday",
       autoApproveInserts: [],
+      decisionInbox: { ...vault.decisionInbox },
     },
     domains: DOMAINS,
     agents: [],
@@ -141,6 +146,18 @@ const stubs: Record<string, (...args: unknown[]) => Promise<unknown> | unknown> 
   onVaultFileChanged: () => () => {},
   onVaultDataChanged: () => () => {},
   decisionList: async () => ok(vault.decisions.map((d) => ({ ...d }))),
+  settingsUpdate: async (patch: unknown) => {
+    const rec = (patch ?? {}) as Record<string, unknown>;
+    vault.settingsPatches.push({ ...rec });
+    if (rec.decisionInbox && typeof rec.decisionInbox === "object") {
+      const next = rec.decisionInbox as { autoOpen?: boolean; autoClose?: boolean };
+      vault.decisionInbox = {
+        autoOpen: next.autoOpen ?? vault.decisionInbox.autoOpen,
+        autoClose: next.autoClose ?? vault.decisionInbox.autoClose,
+      };
+    }
+    return ok(snapshot().settings);
+  },
   decisionResolve: async (id: unknown, resolution: unknown) => {
     vault.resolves.push({ id: String(id), resolution: String(resolution) });
     const found = vault.decisions.find((d) => d.id === String(id));
@@ -266,6 +283,11 @@ type Screen = {
     chrome: Box | null;
   } | null;
   close: { box: Box; label: string | null; title: string | null } | null;
+  autoOpenToggle: {
+    box: Box;
+    checked: boolean;
+    caption: string | null;
+  } | null;
   title: string | null;
   subtitle: string | null;
   /** The newest card, so the driver can measure the frame's side gutters. */
@@ -287,6 +309,7 @@ type Screen = {
     markerTop: number | null;
   };
   resolveCalls: Array<{ id: string; resolution: string }>;
+  settingsPatches: Array<Record<string, unknown>>;
   focus: {
     tag: string;
     className: string;
@@ -326,6 +349,7 @@ function screen(): Screen {
   const panel = document.querySelector(".sheet-overlay__panel--decisions");
   const chrome = document.querySelector(".sheet-overlay__chrome");
   const close = document.querySelector(".decisions-overlay__close");
+  const autoOpenEl = document.querySelector('[data-testid="decisions-sheet-auto-open"]');
   const firstCard = document.querySelector(".decision-card");
   const overlayStyle = overlay ? getComputedStyle(overlay) : null;
   const panelStyle = panel ? getComputedStyle(panel) : null;
@@ -365,6 +389,13 @@ function screen(): Screen {
           title: close.getAttribute("title"),
         }
       : null,
+    autoOpenToggle: autoOpenEl
+      ? {
+          box: box(autoOpenEl)!,
+          checked: autoOpenEl.getAttribute("aria-checked") === "true",
+          caption: text(autoOpenEl.querySelector(".ui-toggle__caption")) || null,
+        }
+      : null,
     title: text(document.querySelector(".sheet-overlay__title")) || null,
     subtitle: text(document.querySelector(".sheet-overlay__subtitle")) || null,
     cardBox: box(firstCard),
@@ -386,6 +417,7 @@ function screen(): Screen {
         box_ && markerBox ? round(markerBox.top - box_.top) : null,
     },
     resolveCalls: vault.resolves.map((call) => ({ ...call })),
+    settingsPatches: vault.settingsPatches.map((patch) => ({ ...patch })),
     focus:
       focus instanceof HTMLElement
         ? {

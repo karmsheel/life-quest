@@ -161,6 +161,7 @@ const SNAPSHOT: VaultSnapshot = {
       },
       documents: {
         premise: { kind: "premise", title: "Life premise", locked: false, updatedAt: NOW, bodyMarkdown: "Life." },
+        principles: { kind: "principles", title: "Life principles", locked: false, updatedAt: NOW, bodyMarkdown: "Life." },
         what: { kind: "what", title: "Life what", locked: false, updatedAt: NOW, bodyMarkdown: "Life." },
         why: { kind: "why", title: "Life why", locked: false, updatedAt: NOW, bodyMarkdown: "Life." },
         how: { kind: "how", title: "Life how", locked: false, updatedAt: NOW, bodyMarkdown: "Life." },
@@ -180,6 +181,7 @@ const SNAPSHOT: VaultSnapshot = {
       },
       documents: {
         premise: { kind: "premise", title: "Career premise", locked: false, updatedAt: NOW, bodyMarkdown: "Career." },
+        principles: { kind: "principles", title: "Career principles", locked: false, updatedAt: NOW, bodyMarkdown: "Career." },
         what: { kind: "what", title: "Career what", locked: false, updatedAt: NOW, bodyMarkdown: "Career." },
         why: { kind: "why", title: "Career why", locked: false, updatedAt: NOW, bodyMarkdown: "Career." },
         how: { kind: "how", title: "Career how", locked: false, updatedAt: NOW, bodyMarkdown: "Career." },
@@ -199,6 +201,7 @@ const SNAPSHOT: VaultSnapshot = {
       },
       documents: {
         premise: { kind: "premise", title: "Health premise", locked: false, updatedAt: NOW, bodyMarkdown: "Health." },
+        principles: { kind: "principles", title: "Health principles", locked: false, updatedAt: NOW, bodyMarkdown: "Health." },
         what: { kind: "what", title: "Health what", locked: false, updatedAt: NOW, bodyMarkdown: "Health." },
         why: { kind: "why", title: "Health why", locked: false, updatedAt: NOW, bodyMarkdown: "Health." },
         how: { kind: "how", title: "Health how", locked: false, updatedAt: NOW, bodyMarkdown: "Health." },

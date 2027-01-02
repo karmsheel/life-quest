@@ -1,10 +1,12 @@
 import {
+  DEFINE_KIND_ROUTES,
   DOCUMENT_KIND_LABELS,
+  DOCTRINE_ORDER,
   isAreaLive,
   type DocumentKind,
 } from "@lifequest/vault-core/pure";
 
-const KINDS: readonly DocumentKind[] = ["premise", "what", "why", "how"];
+const KINDS: readonly DocumentKind[] = DOCTRINE_ORDER;
 
 const KIND_ALIASES: Record<string, DocumentKind> = (() => {
   const map: Record<string, DocumentKind> = {};
@@ -33,12 +35,8 @@ export type WikiNote = { id: string; title: string };
 export type WikiResolver = (target: string) => WikiLink | null;
 
 function doctrineLink(slug: string, kind: DocumentKind): WikiLink {
-  const href =
-    kind === "how"
-      ? `#/blueprints/${slug}/how`
-      : kind === "what"
-        ? `#/vision/${slug}/what`
-        : `#/dream/${slug}/${kind}`;
+  const base = DEFINE_KIND_ROUTES[kind];
+  const href = `#${base}?area=${encodeURIComponent(slug)}`;
   return { href, kind: "doctrine" };
 }
 

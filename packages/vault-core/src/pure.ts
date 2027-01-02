@@ -1,5 +1,6 @@
 /** Browser-safe pure helpers (no node:fs / node:crypto). */
 export * from "./types.ts";
+export type { VisionBoardLayout } from "./types.ts";
 export * from "./chat-questions.ts";
 export * from "./decision-inbox.ts";
 // Browser-safe: imports only `period.ts`/`types.ts`, so the renderer can answer
@@ -7,6 +8,7 @@ export * from "./decision-inbox.ts";
 export * from "./review-availability.ts";
 export * from "./frontmatter.ts";
 export * from "./documents.ts";
+export * from "./doctrine-blame.ts";
 export * from "./unlock.ts";
 export * from "./domain-lens.ts";
 export * from "./automation-core.ts";
@@ -58,3 +60,8 @@ export type {
 } from "./analytics.ts";
 // The command palette names a result by kind; browser-safe, types only.
 export * from "./search-types.ts";
+export * from "./calendar-types.ts";
+export * from "./calendar-parse.ts";
+export type { ConnectedAgent, ConnectedAgentStatus } from "./connected-agents.ts";
+export * from "./project-triage.ts";
+export * from "./extension-types.ts";

@@ -89,6 +89,18 @@ type Report = {
       saysAlreadyExists: boolean;
       saysNoDuplicate: boolean;
     };
+    defineTurn: {
+      route: string | null;
+      body: string;
+      heading: boolean;
+      text: boolean;
+      bullets: boolean;
+      image: boolean;
+      caption: boolean;
+      title: boolean;
+      skipsUnmarkedInput: boolean;
+      skipsUnmarkedTextarea: boolean;
+    };
     afterTurns: Sample["pill"];
     consoleErrors: string[];
   };
@@ -153,6 +165,7 @@ describe("page context e2e", () => {
       "the-outline-is-the-page-and-not-the-chrome",
       "the-dashboard-says-what-is-already-there",
       "the-pill-survives-the-turns-it-sends",
+      "marked-fields-are-quoted-and-unmarked-controls-are-skipped",
     ]) {
       const scenario = byName.get(name);
       assert.ok(scenario, `${driver} never ran the scenario ${name}`);
@@ -234,6 +247,27 @@ describe("page context e2e", () => {
     // Sending a turn does not spend the pill.
     assert.equal(report.checks.afterTurns?.state, "on");
     assert.equal(report.checks.afterTurns?.label, "Dashboard");
+
+    // Marked fields (Vision board blocks, an Ideal State-style title) ride the
+    // turn; ordinary form controls without the opt-in stay out.
+    const define = report.checks.defineTurn;
+    assert.equal(define.route, "/define");
+    assert.equal(define.heading, true, `the outline missed the Vision heading:\n${define.body}`);
+    assert.equal(define.text, true, `the outline missed the Vision prose:\n${define.body}`);
+    assert.equal(define.bullets, true, `the outline missed the Vision bullets:\n${define.body}`);
+    assert.equal(define.image, true, `the outline missed the picture:\n${define.body}`);
+    assert.equal(define.caption, true, `the outline missed the caption:\n${define.body}`);
+    assert.equal(define.title, true, `the outline missed the marked title:\n${define.body}`);
+    assert.equal(
+      define.skipsUnmarkedInput,
+      true,
+      `the outline quoted an unmarked input:\n${define.body}`,
+    );
+    assert.equal(
+      define.skipsUnmarkedTextarea,
+      true,
+      `the outline quoted an unmarked textarea:\n${define.body}`,
+    );
 
     assert.deepEqual(report.checks.consoleErrors, []);
   });

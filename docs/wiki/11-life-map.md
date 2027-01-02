@@ -1,14 +1,25 @@
 # Life Map
 
-The Life Map is the year canvas: one page that shows a year as four quarters and twelve month grids, opens any month as a Monday–Sunday calendar, and keeps the year's events. It is the place a single date lives — a deadline, a trip, a launch, a birthday — with notes, an optional area, and an optional link to a Goal. Months also carry their own short text and a Main Objectives / Notes pair.
+The Life Map is the year canvas: one page that lets you view a year as a
+**Year** wall (twelve real Monday–Sunday mini-months with a peek inspector), a
+**Quarter** focus spread (a 12-month scrubber above the active quarter's three
+months, events, and objectives), or a **Timeline** spine (twelve 31-day
+horizontal ribbons beside a chronological milestones list), and opens any month
+as a calm borderless Monday–Sunday calendar sheet. It is the place a single date
+lives — a deadline, a trip, a launch, a birthday — with notes, an optional area,
+and an optional link to a Goal. Months also carry their own day notes and a Main
+Objectives / Notes pair.
 
 The Life Map draws events, not tasks and not goal records. Tasks are on the [Task Manager](./14-task-manager.md), [Daily Schedule](./13-daily-schedule.md), and the Dashboard's **Today & this week** card. A goal's deadline pressure and this week's events are the Dashboard's **Deadline pressure** card; an event linked to a goal is how a goal's date appears on the calendar. Weeks as a rhythm belong to [Blueprints](./08-blueprints.md).
 
 ## Where it lives
 
 - Plan wing, rail label **Life Map**, icon Map, route `/chart`.
-- Header: the grey **Life Map** page eyebrow above the **Life Map** title, with the **Year** selector and the year's buttons on the same row.
-- Page, not a sheet. The year dashboard and the month view are two states of the same page; a **Back to dashboard** button returns from the month.
+- Header: the grey **Life Map** page eyebrow above the **Life Map** title, with
+  the **Year | Quarter | Timeline** view switch, the `< YYYY >` year stepper,
+  **+ Event**, and the `···` overflow menu on the same row.
+- Page, not a sheet. The year views and the month sheet are states of the same
+  page; **← Back to Life Map** returns from a month.
 - The selected year is session state shared with Blueprints; it is not written into the vault.
 - Map data lives in `.lifequest/map.json`: the years, their events, their month text, and the detached weeks that Blueprints edits.
 
@@ -22,30 +33,63 @@ The calendar is vault-global. With one unlocked area the lens band is a quiet **
 
 ## How to use it
 
-1. Open **Life Map** from the Plan rail. The **Year** selector sits in the header; live years come first, oldest to newest, then archived years newest first, each archive labelled `YYYY (archive)`.
-2. To change years, use the **Year** selector. Life Map and Blueprints follow the same selection for the session.
-3. To add a future year, click **Add {YYYY}**. The button appears only when a live year can still be added and a year in the current year's range is missing. The vault allows at most three live years: the current calendar year and up to two future years.
-4. To delete a year, use **Delete year** (a live year that is not the current year) or **Delete archive** (an archived year). A live future year with content asks first; an empty one deletes on the click. The current calendar year cannot be deleted and shows no button.
-5. To read a month, click its name in a quarter block. The month page opens with **Back to dashboard** at the top.
-6. To add an event from the dashboard, click **Add event** in the **Events** panel, fill in **Title**, **Date**, **Notes**, **Area**, and **Goal**, then click **Add**. Clicking a day cell in the quarter grid also opens the form with that date filled in.
-7. To edit an event, change any field in its row; the change commits on blur or on the select change. To remove one, click **Delete** on its row.
-8. To write a day, open the month page and type in that day's text field; the text saves when the field loses focus.
-9. To write the month's objectives and notes, use **Main Objectives** and **Notes** at the bottom of the month page; both save on blur.
-10. To open the active area's vision from the map, use the **Vision & Desire** strip at the top; **Edit** opens that document on the [Vision](./07-doctrine.md) page.
+1. Open **Life Map** from the Plan rail. It opens on the **Year** wall; switch
+   anytime between **Year**, **Quarter**, and **Timeline** in the header.
+2. Use `< YYYY >` (or click the year label to jump) to switch years. Live years
+   come first oldest-to-newest, then archived years newest-to-oldest. Life Map
+   and Blueprints share the same year selection for the session.
+3. Open the `···` overflow menu in the header to **Add {YYYY}** (up to three
+   live years: current year plus two future years), **Delete year** (a live
+   future year with content asks first in a confirmation dialog), or **Delete
+   archive** (on an archived year). The current calendar year cannot be deleted.
+4. Click any day in **Year** or **Timeline** to inspect that date in the
+   right-hand panel, or click **+ Event** in the header to focus quick-add. Type
+   a title and press **Enter** to create immediately (optionally expand Area,
+   Goal, or Notes chips first).
+5. In the inspector or milestones list, events render read-first; click an event
+   to open its compact inline editor (**Title**, **Date**, **Area**, **Goal**,
+   **Notes**, **Save**, **Cancel**, **Delete**).
+6. In **Quarter** view, scrub across all 12 months at the top or step quarters
+   with `< Q1..Q4 >`, inspect events directly beneath each month's calendar, add
+   events inline, and edit each month's **Main objective** directly on the card
+   (commits on blur).
+7. Click any month name (or **Open sheet →**) to open the borderless **Month
+   sheet**. Click directly inside any day cell to write day notes (saves on
+   blur), hover a day to quick-add an event with `+`, click any event pill to
+   edit or delete it in a popover, and write **Main Objectives** and **Notes**
+   at the bottom. Use `<` / `>` beside the month heading to step between months
+   or **← Back to Life Map** to return.
+8. To open the active area's vision from the map, use the **Vision & Desire**
+   strip at the top; **Edit** opens that document on the
+   [Vision](./07-doctrine.md) page.
 
-With no events, the panel says **No events this year.** on **Life** or **No events in {area}.** with an area lens. A month with none says **No events this month.**
+With no events, the inspector says **No events this year.** on **Life** or
+**No events in {area}.** with an area lens.
 
 ## The screen
 
-The page wears the shared studio chrome: a full-width sheet, grey eyebrow,
-1.5rem title, short lead and 2px panels; the year's events panel sits beside
-the quarter blocks.
+The page wears the shared studio chrome: a full-width board sheet, grey
+eyebrow, 1.5rem title, short lead, and semantic-token cards.
 
-**Year dashboard.** The header has the **Life Map** eyebrow, the **Life Map** heading, the line *The year, its months, and the events that mark them.*, the **Year** selector, and the year's buttons. Below it, the **Vision & Desire** strip appears when an area lens is active. The dashboard is headed `{year} Dashboard (Macro Scope)` and holds four quarter blocks — **Q1** through **Q4** — each with a month-name button and a compact day-number grid where event colour marks stack under the day. An **Events** panel sits beside the quarters.
+**Year view (default).** A 4×3 grid of real Monday–Sunday mini-months with
+coloured event dots and today/selected highlights, paired with a read-first
+**Peek Inspector** showing the selected day's events, a one-line quick-add bar,
+and an upcoming agenda list.
 
-**Month page.** **Back to dashboard** and the heading `{Month} {year}`; then a Monday–Sunday grid. Each in-month cell has the day number, its event marks, and a text field. Below the grid: the month's **Events** list, **Main Objectives**, and **Notes**.
+**Quarter view.** A 12-month horizontal scrubber above three side-by-side month
+cards for the active quarter, each showing a Monday–Sunday calendar, its
+readable events list with inline quick-add, and an inline-editable **Main
+objective**.
 
-**Event panel.**
+**Timeline view.** Twelve 31-day horizontal ribbons grouped Q1–Q4 (showing
+annual density, weekends, today, and event marks) beside a chronological
+read-first **Milestones** list with quick-add and inline editing.
+
+**Month sheet.** **← Back to Life Map**, `{Month} {year}` with previous/next
+month arrows, a borderless Monday–Sunday calendar grid with inline event pills
+and frameless day notes, and a two-column **Main Objectives** / **Notes** footer.
+
+**Event fields.**
 
 | Field | What it is |
 |---|---|
@@ -55,22 +99,24 @@ the quarter blocks.
 | **Area** | **Unassigned** plus every unlocked area; the base **Life** area is not offered; an area lens preselects it |
 | **Goal** | **None** plus open goals; an event may point at one |
 
-The **Add event** and **Add** buttons are shown only on a live year. On an archived year the panel is read-only: the fields are disabled and no add or delete is offered.
+Add and edit controls are hidden or disabled on an archived year.
 
 **Event marks.** A day with events shows one small mark per event, coloured from the event's area colour. Unassigned events, events whose area is missing or archived, and areas with no colour use the theme's default mark. There is no event colour picker; the colour belongs to the area.
 
-**The two views.**
+**The views.**
 
-| | Year dashboard | Month page |
+| | Year / Quarter / Timeline | Month sheet |
 |---|---|---|
-| Scope | One year, all twelve months in four quarters | One month, Monday–Sunday |
-| Navigation in | The **Life Map** rail row | Click a month name |
-| Navigation out | The **Year** selector and the year buttons | **Back to dashboard** |
-| Events | Marks on every day, plus the year's **Events** panel | Marks on each day, plus the month's **Events** list |
-| Free text | None | A field per day, **Main Objectives**, **Notes** |
+| Scope | One year (12-month wall, active quarter, or 365-day ribbons) | One month, Monday–Sunday |
+| Navigation in | The **Life Map** rail row + header view switch | Click any month name or **Open sheet →** |
+| Navigation out | `< YYYY >` stepper and `···` overflow menu | **← Back to Life Map** or `<` / `>` month arrows |
+| Events | Dots/marks + read-first inspector/milestones + inline quick-add | Inline event pills + hover `+` quick-add + edit popover |
+| Free text | Main objective inline in Quarter view | Frameless day notes per day, **Main Objectives**, **Notes** |
 | Editable? | Live year only | Live year only |
 
 **The year record.** Each year in `map.json` carries its `year`, its `status` (`live` or `archive`), an `events` array, twelve `months` records (each with `objectives`, `notes`, and a `days` map keyed by day number), and `detachedWeeks` keyed by Monday date. An archived year also carries the frozen `snapshot` that [Blueprints](./08-blueprints.md) reads for its templates.
+
+**Connected external calendars (read-only).** Choose **Calendars** in the Life Map header to connect a **Google Calendar** (Calendar ID + OAuth access token) or any private **ICS URL** feed (Apple iCloud, Google secret ICS address, Fastmail, etc.). Tokens and private ICS feed URLs stay in OS secure storage — never in the vault — while non-secret connection metadata lives in `.lifequest/calendars.json` and cached occurrences live in `.lifequest/calendar-cache.json`. Synced events appear on the year, quarter, timeline, and month grids, in the **Synced Calendar Events** list in the peeking panel, and as fixed read-only anchors on [Daily Schedule](./13-daily-schedule.md). A calendar filed to an area is hidden — its row, its sync and its events, anchors included — while that area is locked or archived, and returns when the area is live again. See [`LAWS/CALENDARS.md`](../../LAWS/CALENDARS.md).
 
 ## Rules and behaviour
 

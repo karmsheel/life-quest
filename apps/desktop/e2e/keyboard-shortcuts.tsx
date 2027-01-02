@@ -99,6 +99,20 @@ const SESSION = {
   lastActive: 1_700_000_000,
 };
 
+/**
+ * The gateway's session list, as the app sees it. Patches write through this
+ * list so archiving hides the row exactly as the real gateway's list does, and
+ * New chat mints a distinct blank session instead of resurrecting the archived
+ * one. Every patch the app sends is logged for the archive-shortcut check.
+ */
+type PatchLogEntry = { id: string; patch: Record<string, unknown> };
+const patchLog: PatchLogEntry[] = [];
+let liveSessions: Array<Record<string, unknown>> = [{ ...SESSION }];
+let newChatCount = 0;
+(
+  window as unknown as { keyboardShortcutsPatches: PatchLogEntry[] }
+).keyboardShortcutsPatches = patchLog;
+
 const bridge: Record<string, unknown> = {
   vaultGetSnapshot: () => ok(SNAPSHOT),
   vaultListRecent: () => Promise.resolve([]),
@@ -112,8 +126,30 @@ const bridge: Record<string, unknown> = {
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
   onThemesChanged: () => () => {},
-  companionSessionsList: () => ok([SESSION]),
-  companionSessionCreate: () => ok(SESSION),
+  companionSessionsList: () => ok(liveSessions.map((session) => ({ ...session }))),
+  companionSessionCreate: () => {
+    newChatCount += 1;
+    const created = {
+      id: `keyboard-shortcuts-new-session-${newChatCount}`,
+      title: "New chat",
+      preview: "",
+      lastActive: 1_700_000_100 + newChatCount,
+    };
+    liveSessions = [created, ...liveSessions];
+    return ok(created);
+  },
+  companionSessionPatch: (id: string, patch: Record<string, unknown>) => {
+    patchLog.push({ id, patch: { ...patch } });
+    let updated: Record<string, unknown> | null = null;
+    liveSessions = liveSessions
+      .map((session) => {
+        if (session.id !== id) return session;
+        updated = { ...session, ...patch };
+        return updated;
+      })
+      .filter((session) => !patch.archived || session.id !== id);
+    return ok(updated);
+  },
   companionSessionMessages: () =>
     ok([{ role: "assistant" as const, content: "Keyboard shortcuts harness turn" }]),
   onCompanionStream: () => () => {},

@@ -5,32 +5,48 @@ import { isCalendarDate } from "./calendar-date.ts";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.ts";
 import { appendLog } from "./log.ts";
 import { loadGoals } from "./goals.ts";
-import { listDomains } from "./domains.ts";
+import { requireLiveArea } from "./area-fence.ts";
 import { openVault } from "./open-vault.ts";
 import { listSignals } from "./signal-chain.ts";
 import { assertPhysicalContainment, assertSafeSegment, vaultPaths } from "./paths.ts";
 import type { MapToolDef } from "./map/tools.ts";
 import {
+  PROJECT_MILESTONE_STATUSES,
   PROJECT_PRIORITIES,
   PROJECT_STATUSES,
+  PROJECT_WORKSHOP_CONNECTORS,
+  PROJECT_WORKSHOP_MACHINES,
+  PROJECT_WORKSHOP_RUN_STATUSES,
   USER_ACTOR,
   type Actor,
   type DecisionRecord,
   type LifeEvent,
   type Project,
+  type ProjectChecklistItem,
   type ProjectCommand,
   type ProjectCreateInput,
+  type ProjectDelegationConfig,
+  type ProjectLinkItem,
   type ProjectListEntry,
   type ProjectListResult,
+  type ProjectMilestoneItem,
+  type ProjectMilestoneStatus,
   type ProjectPriority,
+  type ProjectRoutingRule,
+  type ProjectSection,
+  type ProjectSectionPlacement,
   type ProjectStatus,
   type ProjectUpdate,
   type ProjectUpdatePatch,
+  type ProjectWorkshopConnectorKind,
+  type ProjectWorkshopMachine,
+  type ProjectWorkshopRun,
+  type ProjectWorkshopRunStatus,
   type Result,
   type SignalRecord,
   type Task,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { defaultProjectDelegation } from "./project-triage.ts";
 
 function fail<T>(error: string): Result<T> {
   return { ok: false, error };
@@ -184,6 +200,308 @@ function parseProgressField(value: unknown): Result<number> {
   return ok(value);
 }
 
+function parsePinnedField(value: unknown): Result<boolean> {
+  if (value === undefined || value === null) return ok(false);
+  if (typeof value !== "boolean") return fail("pinned must be a boolean");
+  return ok(value);
+}
+
+function parsePlacementField(value: unknown): Result<ProjectSectionPlacement | undefined> {
+  if (value === undefined || value === null) return ok(undefined);
+  if (value === "knowledge" || value === "action") return ok(value);
+  return fail("section placement must be 'knowledge' or 'action'");
+}
+
+function parseMilestoneStatus(value: unknown): value is ProjectMilestoneStatus {
+  return (
+    typeof value === "string" &&
+    (PROJECT_MILESTONE_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function isWorkshopConnector(value: unknown): value is ProjectWorkshopConnectorKind {
+  return (
+    typeof value === "string" &&
+    (PROJECT_WORKSHOP_CONNECTORS as readonly string[]).includes(value)
+  );
+}
+
+function isWorkshopMachine(value: unknown): value is ProjectWorkshopMachine {
+  return (
+    typeof value === "string" &&
+    (PROJECT_WORKSHOP_MACHINES as readonly string[]).includes(value)
+  );
+}
+
+function isWorkshopRunStatus(value: unknown): value is ProjectWorkshopRunStatus {
+  return (
+    typeof value === "string" &&
+    (PROJECT_WORKSHOP_RUN_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function parseProjectDelegation(value: unknown): Result<ProjectDelegationConfig> {
+  if (value === undefined || value === null) return ok(defaultProjectDelegation());
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return fail("delegation must be an object");
+  }
+  const raw = value as Record<string, unknown>;
+  const base = defaultProjectDelegation();
+
+  const managerAgentId = parseOptionalLine(raw.managerAgentId, "delegation.managerAgentId");
+  if (!managerAgentId.ok) return managerAgentId;
+  const managerAgentName = parseOptionalLine(raw.managerAgentName, "delegation.managerAgentName");
+  if (!managerAgentName.ok) return managerAgentName;
+  const workspaceRef = parseOptionalLine(raw.workspaceRef, "delegation.workspaceRef");
+  if (!workspaceRef.ok) return workspaceRef;
+  const defaultProvider = parseOptionalLine(raw.defaultProvider, "delegation.defaultProvider");
+  if (!defaultProvider.ok) return defaultProvider;
+  const defaultModel = parseOptionalLine(raw.defaultModel, "delegation.defaultModel");
+  if (!defaultModel.ok) return defaultModel;
+
+  const connector =
+    raw.connector === undefined || raw.connector === null ? base.connector : raw.connector;
+  if (!isWorkshopConnector(connector)) {
+    return fail(`Invalid delegation.connector: ${String(connector)}`);
+  }
+
+  const defaultMachine =
+    raw.defaultMachine === undefined || raw.defaultMachine === null
+      ? base.defaultMachine
+      : raw.defaultMachine;
+  if (!isWorkshopMachine(defaultMachine)) {
+    return fail(`Invalid delegation.defaultMachine: ${String(defaultMachine)}`);
+  }
+
+  if (
+    raw.playbookMarkdown !== undefined &&
+    raw.playbookMarkdown !== null &&
+    typeof raw.playbookMarkdown !== "string"
+  ) {
+    return fail("delegation.playbookMarkdown must be a string");
+  }
+
+  const rules: ProjectRoutingRule[] = [];
+  if (raw.rules !== undefined && raw.rules !== null) {
+    if (!Array.isArray(raw.rules)) return fail("delegation.rules must be an array");
+    for (let i = 0; i < raw.rules.length; i += 1) {
+      const r = raw.rules[i] as Record<string, unknown> | null;
+      if (!r || typeof r !== "object" || Array.isArray(r)) {
+        return fail(`delegation.rules[${i}] must be an object`);
+      }
+      if (typeof r.id !== "string" || !r.id.trim()) {
+        return fail(`delegation.rules[${i}].id is required`);
+      }
+      if (typeof r.match !== "string" || !r.match.trim()) {
+        return fail(`delegation.rules[${i}].match is required`);
+      }
+      const rConnector = r.connector === undefined ? connector : r.connector;
+      if (!isWorkshopConnector(rConnector)) {
+        return fail(`delegation.rules[${i}].connector is invalid`);
+      }
+      const rMachine = r.machine === undefined ? defaultMachine : r.machine;
+      if (!isWorkshopMachine(rMachine)) {
+        return fail(`delegation.rules[${i}].machine is invalid`);
+      }
+      const rProvider = parseOptionalLine(r.provider, `delegation.rules[${i}].provider`);
+      if (!rProvider.ok) return rProvider;
+      const rModel = parseOptionalLine(r.model, `delegation.rules[${i}].model`);
+      if (!rModel.ok) return rModel;
+      const rInstruction = parseOptionalLine(r.instruction, `delegation.rules[${i}].instruction`);
+      if (!rInstruction.ok) return rInstruction;
+      rules.push({
+        id: r.id.trim(),
+        match: r.match.trim(),
+        connector: rConnector,
+        provider: rProvider.value,
+        model: rModel.value,
+        machine: rMachine,
+        instruction: rInstruction.value,
+      });
+    }
+  }
+
+  const runs: ProjectWorkshopRun[] = [];
+  if (raw.runs !== undefined && raw.runs !== null) {
+    if (!Array.isArray(raw.runs)) return fail("delegation.runs must be an array");
+    for (let i = 0; i < raw.runs.length; i += 1) {
+      const run = raw.runs[i] as Record<string, unknown> | null;
+      if (!run || typeof run !== "object" || Array.isArray(run)) {
+        return fail(`delegation.runs[${i}] must be an object`);
+      }
+      if (
+        typeof run.id !== "string" ||
+        !run.id.trim() ||
+        typeof run.taskId !== "string" ||
+        !run.taskId.trim() ||
+        typeof run.taskTitle !== "string" ||
+        typeof run.externalId !== "string" ||
+        !run.externalId.trim() ||
+        !isWorkshopConnector(run.connector) ||
+        !isWorkshopRunStatus(run.status) ||
+        !isIso(run.startedAt) ||
+        !isIso(run.updatedAt)
+      ) {
+        return fail(`delegation.runs[${i}] is invalid`);
+      }
+      const runMachine =
+        run.machine === undefined || run.machine === null
+          ? null
+          : isWorkshopMachine(run.machine)
+            ? run.machine
+            : undefined;
+      if (runMachine === undefined) {
+        return fail(`delegation.runs[${i}].machine is invalid`);
+      }
+      runs.push({
+        id: run.id.trim(),
+        taskId: run.taskId.trim(),
+        taskTitle: run.taskTitle,
+        connector: run.connector,
+        externalId: run.externalId.trim(),
+        provider: typeof run.provider === "string" && run.provider.trim() ? run.provider.trim() : null,
+        model: typeof run.model === "string" && run.model.trim() ? run.model.trim() : null,
+        machine: runMachine,
+        ruleId: typeof run.ruleId === "string" && run.ruleId.trim() ? run.ruleId.trim() : null,
+        ruleSummary:
+          typeof run.ruleSummary === "string" && run.ruleSummary.trim()
+            ? run.ruleSummary.trim()
+            : null,
+        status: run.status,
+        report: typeof run.report === "string" ? run.report : null,
+        startedAt: run.startedAt,
+        updatedAt: run.updatedAt,
+      });
+    }
+  }
+
+  return ok({
+    managerAgentId: managerAgentId.value,
+    managerAgentName: managerAgentName.value,
+    connector,
+    workspaceRef: workspaceRef.value,
+    defaultMachine,
+    defaultProvider: defaultProvider.value,
+    defaultModel: defaultModel.value,
+    playbookMarkdown: typeof raw.playbookMarkdown === "string" ? raw.playbookMarkdown : "",
+    rules,
+    runs,
+  });
+}
+
+function parseProjectSections(value: unknown): Result<ProjectSection[]> {
+  if (value === undefined || value === null) return ok([]);
+  if (!Array.isArray(value)) return fail("sections must be an array");
+  const parsed: ProjectSection[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const raw = value[i];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return fail(`sections[${i}] must be an object`);
+    }
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.id !== "string" || !entry.id.trim()) {
+      return fail(`sections[${i}].id is required`);
+    }
+    if (typeof entry.title !== "string" || !entry.title.trim()) {
+      return fail(`sections[${i}].title is required`);
+    }
+    const placement = parsePlacementField(entry.placement);
+    if (!placement.ok) return placement;
+    const base = {
+      id: entry.id.trim(),
+      title: entry.title.trim(),
+      ...(placement.value ? { placement: placement.value } : {}),
+    };
+    if (entry.kind === "markdown") {
+      if (typeof entry.markdown !== "string") {
+        return fail(`sections[${i}].markdown must be a string`);
+      }
+      parsed.push({ ...base, kind: "markdown", markdown: entry.markdown });
+    } else if (entry.kind === "checklist") {
+      if (!Array.isArray(entry.items)) {
+        return fail(`sections[${i}].items must be an array`);
+      }
+      const items: ProjectChecklistItem[] = [];
+      for (let j = 0; j < entry.items.length; j += 1) {
+        const item = entry.items[j] as Record<string, unknown> | null;
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !item.id.trim() ||
+          typeof item.text !== "string" ||
+          typeof item.done !== "boolean"
+        ) {
+          return fail(`sections[${i}].items[${j}] is invalid`);
+        }
+        items.push({ id: item.id.trim(), text: item.text, done: item.done });
+      }
+      parsed.push({ ...base, kind: "checklist", items });
+    } else if (entry.kind === "links") {
+      if (!Array.isArray(entry.items)) {
+        return fail(`sections[${i}].items must be an array`);
+      }
+      const items: ProjectLinkItem[] = [];
+      for (let j = 0; j < entry.items.length; j += 1) {
+        const item = entry.items[j] as Record<string, unknown> | null;
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !item.id.trim() ||
+          typeof item.label !== "string"
+        ) {
+          return fail(`sections[${i}].items[${j}] is invalid`);
+        }
+        const url = parseSourceUrl(item.url, `sections[${i}].items[${j}].url`);
+        if (!url.ok || url.value === null) {
+          return fail(`sections[${i}].items[${j}].url must be an absolute http or https URL`);
+        }
+        items.push({
+          id: item.id.trim(),
+          label: item.label.trim() || url.value,
+          url: url.value,
+        });
+      }
+      parsed.push({ ...base, kind: "links", items });
+    } else if (entry.kind === "milestones") {
+      if (!Array.isArray(entry.items)) {
+        return fail(`sections[${i}].items must be an array`);
+      }
+      const items: ProjectMilestoneItem[] = [];
+      for (let j = 0; j < entry.items.length; j += 1) {
+        const item = entry.items[j] as Record<string, unknown> | null;
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !item.id.trim() ||
+          typeof item.title !== "string" ||
+          !item.title.trim() ||
+          typeof item.startDate !== "string" ||
+          !isCalendarDate(item.startDate.trim()) ||
+          typeof item.endDate !== "string" ||
+          !isCalendarDate(item.endDate.trim()) ||
+          !parseMilestoneStatus(item.status)
+        ) {
+          return fail(`sections[${i}].items[${j}] is invalid`);
+        }
+        items.push({
+          id: item.id.trim(),
+          title: item.title.trim(),
+          startDate: item.startDate.trim(),
+          endDate: item.endDate.trim(),
+          status: item.status,
+        });
+      }
+      parsed.push({ ...base, kind: "milestones", items });
+    } else {
+      return fail(`sections[${i}].kind is invalid: ${String(entry.kind)}`);
+    }
+  }
+  return ok(parsed);
+}
+
 // ---------------------------------------------------------------------------
 // Live references. A project names at most one goal and one domain; a stored id
 // is never cascaded away when the goal/domain is later deleted, so these checks
@@ -205,10 +523,8 @@ async function assertDomainLive(
   domainSlug: string | null,
 ): Promise<Result<void>> {
   if (domainSlug === null) return ok(undefined);
-  const domains = await listDomains(rootPath);
-  if (!domains.ok) return fail(domains.error);
-  const live = domains.value.some((d) => d.slug === domainSlug && isLiveAreaMeta(d.meta));
-  if (!live) return fail(`Domain not found or archived: ${domainSlug}`);
+  const live = await requireLiveArea(rootPath, domainSlug);
+  if (!live.ok) return fail(live.error);
   return ok(undefined);
 }
 
@@ -325,6 +641,18 @@ function parseProjectFile(id: string, raw: string): Project | null {
     nextAction = data.nextAction.trim() || null;
   }
 
+  let pinned = false;
+  if (data.pinned !== undefined && data.pinned !== null) {
+    if (typeof data.pinned !== "boolean") return null;
+    pinned = data.pinned;
+  }
+
+  const sectionsResult = parseProjectSections(data.sections);
+  if (!sectionsResult.ok) return null;
+
+  const delegationResult = parseProjectDelegation(data.delegation);
+  if (!delegationResult.ok) return null;
+
   let updates: ProjectUpdate[] = [];
   if (data.updates !== undefined && data.updates !== null) {
     if (!Array.isArray(data.updates)) return null;
@@ -354,6 +682,9 @@ function parseProjectFile(id: string, raw: string): Project | null {
     targetDate,
     progress,
     nextAction,
+    pinned,
+    sections: sectionsResult.value,
+    delegation: delegationResult.value,
     updates,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -406,6 +737,9 @@ async function writeProjectFile(rootPath: string, record: Project): Promise<void
       targetDate: record.targetDate,
       progress: record.progress,
       nextAction: record.nextAction,
+      pinned: record.pinned ?? false,
+      sections: record.sections ?? [],
+      ...(record.delegation ? { delegation: record.delegation } : {}),
       updates: record.updates,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -493,7 +827,14 @@ export async function projectGet(
   rootPath: string,
   id: string,
 ): Promise<Result<Project>> {
-  return readProject(rootPath, id);
+  const loaded = await readProject(rootPath, id);
+  if (!loaded.ok) return loaded;
+  // A locked or archived area is invisible: a project filed to one is not
+  // readable by id either — the project page, a palette jump, the companion's
+  // get_project — and answers as a miss rather than naming the area.
+  const area = await assertDomainLive(rootPath, loaded.value.domainSlug);
+  if (!area.ok) return fail(`Project not found: ${id}`);
+  return loaded;
 }
 
 /** Operator create. Writes the file immediately; the agent path files a Decision. */
@@ -540,6 +881,12 @@ export async function projectCreate(
     if (!progress.ok) return progress;
     const nextAction = parseOptionalLine(raw.nextAction, "nextAction");
     if (!nextAction.ok) return nextAction;
+    const pinned = parsePinnedField(raw.pinned);
+    if (!pinned.ok) return pinned;
+    const sections = parseProjectSections(raw.sections);
+    if (!sections.ok) return sections;
+    const delegation = parseProjectDelegation(raw.delegation);
+    if (!delegation.ok) return delegation;
 
     // An id may be supplied by the approve path, so the Decision's minted id is
     // the filename the operator finally sees. It must be one path segment: the
@@ -585,6 +932,9 @@ export async function projectCreate(
       targetDate: targetDate.value,
       progress: progress.value,
       nextAction: nextAction.value,
+      pinned: pinned.value,
+      sections: sections.value,
+      delegation: delegation.value,
       updates: [],
       createdAt: now,
       updatedAt: now,
@@ -617,6 +967,11 @@ export async function projectUpdate(
     if (!loaded.ok) return loaded;
 
     const current = loaded.value;
+    // A locked or archived area is invisible, so a project filed to one cannot
+    // be edited (or moved out) until the area is unlocked again: the check
+    // covers the area the project is in now, not only a slug the patch names.
+    const area = await assertDomainLive(rootPath, current.domainSlug);
+    if (!area.ok) return area;
     const raw = patch as unknown as Record<string, unknown>;
     const next: Project = { ...current };
     let changed = false;
@@ -728,6 +1083,24 @@ export async function projectUpdate(
         next.nextAction = nextAction.value;
         changed = true;
       }
+      if (raw.pinned !== undefined) {
+        const pinned = parsePinnedField(raw.pinned);
+        if (!pinned.ok) return pinned;
+        next.pinned = pinned.value;
+        changed = true;
+      }
+      if (raw.sections !== undefined) {
+        const sections = parseProjectSections(raw.sections);
+        if (!sections.ok) return sections;
+        next.sections = sections.value;
+        changed = true;
+      }
+      if (raw.delegation !== undefined) {
+        const delegation = parseProjectDelegation(raw.delegation);
+        if (!delegation.ok) return delegation;
+        next.delegation = delegation.value;
+        changed = true;
+      }
       return null;
     };
     const fieldError = await applyFields();
@@ -798,6 +1171,10 @@ export async function projectClose(
   try {
     const loaded = await readProject(rootPath, id);
     if (!loaded.ok) return loaded;
+    // Same rule as projectUpdate: a project in a locked or archived area is
+    // out of reach until the area is unlocked.
+    const area = await assertDomainLive(rootPath, loaded.value.domainSlug);
+    if (!area.ok) return area;
     if (loaded.value.status === "closed") return loaded;
     const next: Project = {
       ...loaded.value,
@@ -847,11 +1224,11 @@ export const PROJECT_TOOL_DEFS: MapToolDef[] = [
   {
     name: "get_project",
     description:
-      "Read one Project in full by id: every attribute, its context document (bodyMarkdown) " +
-      "and its progress timeline (updates), plus the work collated around it — tasks linked " +
-      "by links.projectId, the signals reached through those tasks, the Decisions filed " +
-      "against this project, and its recent project log lines. A project is not a document: " +
-      "call this, not get_document.",
+      "Read one Project in full by id: every attribute (including pinned and user-added sections), " +
+      "its context document (bodyMarkdown) and its progress timeline (updates), plus the work " +
+      "collated around it — tasks linked by links.projectId, signals tagged to this project or " +
+      "reached through those tasks, the Decisions filed against this project, and its recent " +
+      "project log lines. A project is not a document: call this, not get_document.",
     parameters: {
       type: "object",
       properties: {
@@ -899,6 +1276,7 @@ export const PROJECT_TOOL_DEFS: MapToolDef[] = [
         progress: { type: "number", description: "Whole percent, 0-100." },
         nextAction: { type: ["string", "null"] },
         stateNote: { type: "string", description: "Where it stands right now." },
+        pinned: { type: "boolean", description: "Pin this project as a favorite in the rail." },
       },
       required: ["title"],
     },
@@ -944,6 +1322,7 @@ export const PROJECT_TOOL_DEFS: MapToolDef[] = [
         progress: { type: "number", description: "Whole percent, 0-100." },
         nextAction: { type: ["string", "null"] },
         stateNote: { type: "string" },
+        pinned: { type: "boolean", description: "Pin or unpin this project in the rail." },
         addUpdate: {
           type: "object",
           properties: {
@@ -1001,6 +1380,7 @@ function toListEntry(project: Project): ProjectListEntry {
     targetDate: project.targetDate,
     progress: project.progress,
     nextAction: project.nextAction,
+    pinned: project.pinned ?? false,
     updatedAt: project.updatedAt,
   };
 }
@@ -1114,8 +1494,10 @@ async function executeGetProject(
       linkedSignalIds.add(task.links.signalId);
     }
   }
-  const linkedSignals: SignalRecord[] = signals.value.records.filter((signal) =>
-    linkedSignalIds.has(signal.id),
+  const linkedSignals: SignalRecord[] = signals.value.records.filter(
+    (signal) =>
+      !signal.deletedAt &&
+      (signal.projectId === id || linkedSignalIds.has(signal.id)),
   );
   const decisions = snapshot.value.decisions
     .filter((decision) => decisionNamesProject(decision, id))
@@ -1210,6 +1592,16 @@ export function projectToolArgumentError(
 ): string | null {
   if (name !== "create_project" && name !== "update_project") return null;
   const rec = args && typeof args === "object" ? args : {};
+  // Delegation (playbook, routing rules, workspace/provider/model) and custom
+  // sections are operator-only project surfaces. They are not in
+  // PROJECT_TOOL_DEFS, so an agent sending them is either confused or probing
+  // for a hidden write; refuse by name instead of filing a partial Decision.
+  if (rec.delegation !== undefined) {
+    return "delegation is operator-only and cannot be set through project tools";
+  }
+  if (rec.sections !== undefined) {
+    return "sections are operator-only and cannot be set through project tools";
+  }
   const checks = [
     parseOptionalLine(rec.projectType, "projectType"),
     parseOptionalLine(rec.source, "source"),
@@ -1304,6 +1696,13 @@ function createProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     if (!nextAction.ok) return null;
     command.nextAction = nextAction.value;
   }
+  if (raw.pinned !== undefined) {
+    const pinned = parsePinnedField(raw.pinned);
+    if (!pinned.ok) return null;
+    command.pinned = pinned.value;
+  }
+  // delegation and sections are operator-only; projectToolArgumentError refuses
+  // them by name before this builder runs.
   return command;
 }
 
@@ -1392,6 +1791,13 @@ function updateProjectCommand(raw: Record<string, unknown>): ProjectCommand | nu
     if (!nextAction.ok) return null;
     patch.nextAction = nextAction.value;
   }
+  if (raw.pinned !== undefined) {
+    const pinned = parsePinnedField(raw.pinned);
+    if (!pinned.ok) return null;
+    patch.pinned = pinned.value;
+  }
+  // delegation and sections are operator-only; projectToolArgumentError refuses
+  // them by name before this builder runs.
   if (raw.addUpdate !== undefined) {
     if (!raw.addUpdate || typeof raw.addUpdate !== "object" || Array.isArray(raw.addUpdate)) {
       return null;

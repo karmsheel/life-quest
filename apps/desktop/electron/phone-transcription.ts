@@ -8,13 +8,12 @@
  */
 import type { Result } from "@lifequest/vault-core";
 import { setPhoneTranscriptionState } from "@lifequest/vault-core";
-import {
-  isLoopbackEndpoint,
-  readPiEndpointStamp,
-  readPiKey,
-  readPiSettings,
-} from "./harness/pi-settings.ts";
-import { endpointRefusal, storedKeyRefusal } from "../shared/pi-endpoint.ts";
+import { getPhoneTranscriptionE2eOverride } from "./e2e-overrides.ts";
+import { secretFetch } from "./secret-transport.ts";
+import { isWavBytes } from "./voice/wav-decode.ts";
+import type { VoiceService } from "./voice/voice-service.ts";
+
+declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
 
 const DEFAULT_TRANSCRIPTION_MODEL = "whisper-1";
 const TRANSCRIPTION_TIMEOUT_MS = 120_000;
@@ -24,8 +23,6 @@ export type TranscribeAudioInput = {
   filename: string;
   mime: string;
   model?: string;
-  /** Optional override for E2E digital twin testing against a loopback server. */
-  endpointOverride?: { baseUrl: string; apiKey?: string | null };
 };
 
 export type TranscribeAudioFn = (
@@ -42,33 +39,38 @@ export async function transcribeAudioViaApi(
   input: TranscribeAudioInput,
 ): Promise<Result<{ text: string }>> {
   let baseUrl: string;
-  let apiKey: string | null;
+  let boundEndpoint: string | null;
+  let resolveSecret: () => Promise<string | null> | string | null;
 
-  if (input.endpointOverride) {
-    baseUrl = input.endpointOverride.baseUrl.trim();
-    apiKey = input.endpointOverride.apiKey ?? null;
+  const e2eOverride =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getPhoneTranscriptionE2eOverride()
+      : null;
+
+  if (e2eOverride) {
+    baseUrl = e2eOverride.baseUrl.trim();
+    const overrideKey = e2eOverride.apiKey ?? null;
+    boundEndpoint = e2eOverride.boundEndpoint ?? baseUrl;
+    resolveSecret = () => overrideKey;
   } else {
+    const { isLoopbackEndpoint, readPiEndpointStamp, readPiKey, readPiSettings } =
+      await import("./harness/pi-settings.ts");
     const settings = await readPiSettings();
     baseUrl = settings.baseUrl.trim();
-    const urlRefusal = endpointRefusal(baseUrl);
-    if (urlRefusal) {
-      return { ok: false, error: urlRefusal };
-    }
-    const stamp = await readPiEndpointStamp();
-    const keyRefusal = storedKeyRefusal(baseUrl, stamp);
-    if (keyRefusal) {
-      return { ok: false, error: keyRefusal };
-    }
-    apiKey = await readPiKey();
-    if (!apiKey && !isLoopbackEndpoint(baseUrl)) {
-      return {
-        ok: false,
-        error: "Configure an API key in Companion settings to transcribe voice notes.",
-      };
-    }
+    boundEndpoint = await readPiEndpointStamp();
+    resolveSecret = async () => {
+      const key = await readPiKey();
+      if (!key && !isLoopbackEndpoint(baseUrl)) {
+        throw new Error(
+          "Configure an API key in Companion settings to transcribe voice notes.",
+        );
+      }
+      return key;
+    };
   }
 
-  const endpoint = `${baseUrl.replace(/\/+$/, "")}/audio/transcriptions`;
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const endpoint = `${cleanBase}/audio/transcriptions`;
   const form = new FormData();
   const copy = new Uint8Array(input.bytes.byteLength);
   copy.set(input.bytes);
@@ -76,17 +78,13 @@ export async function transcribeAudioViaApi(
   form.append("file", blob, input.filename || "voice-note.m4a");
   form.append("model", input.model || DEFAULT_TRANSCRIPTION_MODEL);
 
-  const headers: Record<string, string> = {};
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TRANSCRIPTION_TIMEOUT_MS);
   try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: form,
-      signal: controller.signal,
+    const res = await secretFetch({
+      url: endpoint,
+      endpointBase: cleanBase,
+      binding: { boundEndpoint, resolveSecret },
+      init: { method: "POST", body: form },
+      timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
@@ -111,15 +109,82 @@ export async function transcribeAudioViaApi(
     return {
       ok: false,
       error:
-        error instanceof Error && error.name === "AbortError"
+        error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")
           ? "Transcription timed out."
           : error instanceof Error
             ? error.message
             : "Transcription failed.",
     };
-  } finally {
-    clearTimeout(timer);
   }
+}
+
+/**
+ * Transcribe a WAV recording locally using the TinyASR `VoiceService`.
+ */
+export async function transcribeAudioLocal(
+  input: TranscribeAudioInput,
+  voiceService: VoiceService,
+): Promise<Result<{ text: string }>> {
+  if (!isWavBytes(input.bytes)) {
+    return {
+      ok: false,
+      error:
+        "Local transcription currently decodes WAV recordings directly; compressed formats fall back to the companion API.",
+    };
+  }
+  const result = await voiceService.transcribeWavBytes(input.bytes);
+  if (!result.ok) return result;
+  const text = result.value.text.trim();
+  if (!text) {
+    return { ok: false, error: "Local transcription returned empty text." };
+  }
+  return { ok: true, value: { text } };
+}
+
+/**
+ * Resolve the operator's preferred transcription backend (local TinyASR first
+ * in `auto`/`local` mode, API fallback when configured or when an E2E API twin
+ * override is active).
+ */
+export async function transcribeAudioPreferred(
+  input: TranscribeAudioInput,
+): Promise<Result<{ text: string }>> {
+  const e2eOverride =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getPhoneTranscriptionE2eOverride()
+      : null;
+  if (e2eOverride) {
+    return transcribeAudioViaApi(input);
+  }
+
+  try {
+    const { getVoiceService } = await import("./voice/index.ts");
+    const voice = getVoiceService();
+    const settings = await voice.getSettings();
+
+    if (settings.phoneTranscriptionMode === "api") {
+      return transcribeAudioViaApi(input);
+    }
+
+    const ready = await voice.isLocalSttReady();
+    if (ready && isWavBytes(input.bytes)) {
+      const local = await transcribeAudioLocal(input, voice);
+      if (local.ok || settings.phoneTranscriptionMode === "local") {
+        return local;
+      }
+    } else if (settings.phoneTranscriptionMode === "local") {
+      return {
+        ok: false,
+        error: ready
+          ? "Local transcription requires WAV audio in Local-only mode."
+          : "No local speech model is installed. Open Settings → Voice to install TinyASR.",
+      };
+    }
+  } catch {
+    // Plain Node contexts without Electron app fall back cleanly to API.
+  }
+
+  return transcribeAudioViaApi(input);
 }
 
 /**
@@ -140,7 +205,7 @@ export function schedulePhoneAudioTranscription(options: {
   updateSignalBody: (signalId: string, nextBody: string) => Promise<Result<unknown>>;
   onUpdated?: () => void;
 }): Promise<void> {
-  const transcribe = options.transcribe ?? transcribeAudioViaApi;
+  const transcribe = options.transcribe ?? transcribeAudioPreferred;
   return (async () => {
     await setPhoneTranscriptionState(options.root, options.signalId, "pending", null);
     const result = await transcribe({

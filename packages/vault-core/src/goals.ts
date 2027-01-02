@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { isCalendarDate } from "./calendar-date.ts";
-import { listDomains } from "./domains.ts";
+import { liveAreaSlugs } from "./area-fence.ts";
 import { appendLog } from "./log.ts";
 import { fail, ok } from "./map/errors.ts";
 import type { Result as MapResult } from "./map/types.ts";
@@ -16,7 +16,6 @@ import type {
   Result,
 } from "./types.ts";
 import { USER_ACTOR } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
 
 const STATUSES: GoalStatus[] = ["open", "done"];
 
@@ -108,6 +107,11 @@ export function applyGoalCommand(
     case "updateGoal": {
       const idx = goals.findIndex((g) => g.id === command.id);
       if (idx < 0) return fail("NOT_FOUND", "Goal not found");
+      // A locked or archived area is invisible: a goal filed to one cannot be
+      // edited (or moved out) until the area is unlocked, whatever the patch
+      // names.
+      const currentArea = assertDomain(goals[idx].domainSlug, live);
+      if (!currentArea.ok) return currentArea;
       const next: Goal = { ...goals[idx] };
       if (command.name !== undefined) {
         const name = command.name.trim();
@@ -160,9 +164,12 @@ export function applyGoalCommand(
       return ok(copy);
     }
     case "deleteGoal": {
-      if (!goals.some((g) => g.id === command.id)) {
+      const existing = goals.find((g) => g.id === command.id);
+      if (!existing) {
         return fail("NOT_FOUND", "Goal not found");
       }
+      const currentArea = assertDomain(existing.domainSlug, live);
+      if (!currentArea.ok) return currentArea;
       return ok(goals.filter((g) => g.id !== command.id));
     }
     default: {
@@ -256,12 +263,7 @@ export async function loadGoals(
 }
 
 async function liveDomainSlugsFromDisk(rootPath: string): Promise<Result<string[]>> {
-  const listed = await listDomains(rootPath);
-  if (!listed.ok) return listed;
-  return {
-    ok: true,
-    value: listed.value.filter((d) => isLiveAreaMeta(d.meta)).map((d) => d.slug),
-  };
+  return { ok: true, value: [...(await liveAreaSlugs(rootPath))] };
 }
 
 function logFor(

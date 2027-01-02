@@ -1,5 +1,5 @@
 import type { MapToolDef } from "./map/tools.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 import { appendLog } from "./log.ts";
 import { createSignal, listSignals, updateSignal } from "./signal-chain.ts";
 import {
@@ -264,7 +264,7 @@ function mapSignalWriteError(error: string): SignalToolResult {
   if (/^Signal not found/.test(error)) return fail("NOT_FOUND", error);
   if (/^Unknown domain: |^Unknown project: /.test(error)) return fail("NOT_FOUND", error);
   if (
-    /^Invalid signal type|^Invalid signal status|^Invalid signal priority|^A capture needs|^body is required|^body must|^title |^domainSlug |^projectId |^priority |^capturedFrom /.test(
+    /^Invalid signal type|^Invalid signal status|^Invalid signal priority|^A capture needs|^A capture body|^A capture title|^body is required|^body must|^title |^domainSlug |^projectId |^priority |^capturedFrom /.test(
       error,
     )
   ) {

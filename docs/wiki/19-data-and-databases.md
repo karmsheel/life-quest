@@ -24,9 +24,12 @@ grey eyebrow **Databases** and the title **Databases**.
   selector it always had.
 - Clicking a database opens `/data/:slug/:dbId` — the database page. Opening one is
   remembered, so the **RECENT** strip can offer it again.
-- **Data settings** in the header holds **Install Finance kit**, the **Capture**
-  default-account selector and the **Exchange rate** panel when the **Finance** area is live;
-  the kit itself is covered in [Finance kit](./20-finance-kit.md).
+- **Data settings** in the header holds **Install Digital Mentors kit** (which adds the
+  **Mentors** and **Mentor resources** databases plus a **Digital Mentors** starter page into
+  **Life** for tracking prompts, strategies, tools, books, frameworks and recommendations with
+  attribution and lookback notes), **Install Finance kit**, the **Capture** default-account
+  selector and the **Exchange rate** panel when the **Finance** area is live; the Finance kit
+  itself is covered in [Finance kit](./20-finance-kit.md).
 
 Back to [Wiki home](./index.md).
 
@@ -74,7 +77,8 @@ The toolbar under the header is how you read a catalogue of fifty without scroll
 4. Choose **+ New row** in the header or at the bottom of the sheet. Cells read calmly at rest;
    click any cell to edit inline (**Enter** or blur saves, **Escape** cancels). `select` cells
    display as pills and open a dropdown of options; `checkbox` cells toggle in one click; `file`
-   cells keep their 64px thumbnail beside the path and expose **Attach** / **Replace** on hover
+   cells keep their 64px thumbnail beside the path and expose **Attach** / **Replace** on hover,
+   plus a **Remove file** (`×`) button that clears the cell while keeping the rest of the row
    (shrunk by the main process before it reaches the page; a PDF or missing file shows the plain
    path). Use the toolbar above the sheet to search rows or click a column header to sort; hover
    a row to reveal its **×** delete button.
@@ -378,10 +382,11 @@ refuses the change if the definition moved in between. The companion's tools are
 
 ### JSON restore is deliberate
 
-`books.json` is not watched or auto-imported. A restore validates schema version, database
-ids, column types, timestamps and every cell before it touches anything, then backs the
-SQLite file up and replaces it. The registry merge keeps databases that are not in the
-export.
+`books.json` is not watched or auto-imported. A restore validates schema version, that the file
+is an export of this area, unique database ids, case-insensitive unique column names, column
+types, timestamps and every cell — including that a `file` cell names a stored asset for this
+area — before it touches anything, then backs the SQLite file up and replaces it. The registry
+merge keeps databases that are not in the export.
 
 ## Tips and edge cases
 

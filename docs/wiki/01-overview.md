@@ -25,8 +25,8 @@ home](./index.md) has the full page index.
   into the app; **Hermes** is an optional external companion with its own profile
   and gateway.
 - Settings and Decisions are **sheets** over the window, not pages in the rail.
-- The packaged product is Windows. The source build runs on Windows, macOS and
-  Linux through Node.
+- The packaged product ships for Windows (x64) and macOS (Apple Silicon and
+  Intel). The source build runs on Windows, macOS and Linux through Node.
 
 ## What it is for
 
@@ -73,8 +73,8 @@ just start talking — and an existing vault never sees a first-run card. See
 1. **Areas** are the life areas you are organising: **Life** always, plus
    whichever seeded or created areas are unlocked. You can create, rename,
    archive and delete areas.
-2. **Doctrine** defines each area in four documents: **Beliefs & Premise**,
-   **Vision & Desire**, **Purpose**, and **Strategy (How)**.
+2. **Doctrine** defines each area in five documents: **Beliefs & Premise**,
+   **Principles**, **Vision & Desire**, **Purpose**, and **Strategy (How)**.
 3. **Goals** turn the vision into records with a deadline and either a metric and
    target or a written definition of done.
 4. **The Life Map** places events on a calendar of years, months and days;
@@ -126,9 +126,9 @@ the window title bar — is the data filter for area-scoped lists.
 
 | Wing | Pages | The question it answers |
 |---|---|---|
-| **Home** | Dashboard, Databases, Pages, Documents (the library and the Daily Journal inside it), Agents, Library | What is happening now, and what do I have? |
+| **Home** | Dashboard, Databases, Pages, Documents (the library and the Daily Journal inside it), Agents, Library, Skills | What is happening now, and what do I have? |
 | **Define** | Dream, Vision, Ideal State | What do I believe, want and aim for? |
-| **Plan** | Goals, Skills, Life Map, Blueprints | What am I reaching for, by when, and in what shape? |
+| **Plan** | Goals, Life Map, Blueprints | What am I reaching for, by when, and in what shape? |
 | **Act** | Projects, Daily Schedule, Task Manager | What am I actually doing? |
 | **Review** | Daily, Weekly, Monthly, Quarterly, Yearly | What happened, and what changes? |
 

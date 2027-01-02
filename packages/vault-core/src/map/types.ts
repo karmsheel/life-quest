@@ -132,6 +132,11 @@ export type TaskLinks = {
   date?: IsoDate;
   weekItem?: { year: number; monday: IsoDate; itemId: string };
   signalId?: string;
+  /**
+   * Companion chat session ids working this task, ordered oldest-to-latest so
+   * the trailing entry is the most recently linked conversation.
+   */
+  chatIds?: string[];
 };
 
 /**
@@ -233,6 +238,11 @@ export type LiveBlock = {
   durationMinutes: number;
   done: boolean;
   source: LiveSource;
+};
+
+export type FixedAnchorSlot = {
+  startMinutes: number;
+  durationMinutes: number;
 };
 
 export type LiveDay = {
@@ -356,6 +366,25 @@ export type Command =
     }
   | { type: "deleteTask"; id: string }
   /**
+   * Attach a companion chat session to an existing task and move it to
+   * `in-progress` unless it is already `in-progress` or `done`.
+   */
+  | { type: "linkTaskChat"; taskId: string; chatId: string }
+  /**
+   * Remove a chat link from one task (`taskId`) or every task carrying it
+   * (when a chat is deleted). Leaves the task's column unchanged.
+   */
+  | { type: "unlinkTaskChat"; chatId: string; taskId?: string }
+  /**
+   * Move tasks linked to an archived chat to `done`, unless another active
+   * (unarchived) chat is still linked to that task.
+   */
+  | {
+      type: "completeTasksForArchivedChat";
+      chatId: string;
+      activeChatIds?: string[];
+    }
+  /**
    * A recurring task is a standing record beside the board, not a card on it.
    *
    * `dueDate` defaults to the next occurrence on or after today, so a caller
@@ -389,7 +418,7 @@ export type Command =
    * occurrence of the same row.
    */
   | { type: "dismissRecurring"; id: string; occurrence: string }
-  | { type: "setAboutMe"; text: string }
+  | { type: "setAboutMe"; text: string; note?: string }
   | { type: "ensureLiveDay"; date: IsoDate }
   | { type: "setLiveDayType"; date: IsoDate; dayTypeId: string | null }
   | { type: "addLiveAdHoc"; date: IsoDate; text: string }
@@ -400,6 +429,7 @@ export type Command =
       taskId?: string;
       startMinutes: number;
       durationMinutes: number;
+      anchors?: FixedAnchorSlot[];
     }
   | {
       type: "updateLiveBlock";
@@ -407,6 +437,7 @@ export type Command =
       blockId: string;
       startMinutes?: number;
       durationMinutes?: number;
+      anchors?: FixedAnchorSlot[];
     }
   | { type: "unplaceLiveBlock"; date: IsoDate; blockId: string }
   | { type: "completeLiveLeftover"; date: IsoDate; leftoverId: string }

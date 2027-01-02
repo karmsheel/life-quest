@@ -56,20 +56,38 @@ grant on the MCP surface.
 
 ### Add Hermes agents to this vault
 
-1. Choose **Scan Hermes agents**. The scan reads the Hermes Desktop profiles on
-   this machine directly — no gateway URL, no API key, nothing sent anywhere. A
-   scan in flight reads **Scanning…** and the block reads "Probing Hermes…".
-2. Every profile the scan finds appears in the discover grid with its name and its
-   agent id, and with the picture Hermes Desktop already has for it.
+1. Choose **Scan Hermes agents**. The scan reads the local Hermes Desktop
+   profiles on this machine directly, and also reaches Hermes Desktop's saved
+   remote machines (`gateway-connections.json`) for **SSH** and token-authenticated
+   **Remote URL** connections — attaching only to a gateway that is already
+   running there; a scan never starts a remote gateway and opens no tunnel. A
+   token-authenticated **Remote URL** must be `https://` unless the host is this
+   machine or its local network (a plain `http://` remote entry is skipped rather
+   than sending its token in clear text). A scan in flight reads **Scanning…**.
+2. Every local and reachable remote profile appears in the discover grid with
+   its name, its agent id, its machine badge (for remote agents, such as
+   `Homelab · SSH` or `VPS · Remote`), and with the picture Hermes Desktop
+   already has for local profiles. Unreachable remote machines are listed
+   quietly without blocking local profiles.
 3. Press **Add to LifeQuest** on a card (or **Create new Hermes agent**) to open
    the confirmation modal. There you can review any shared-memory warning, choose
    which areas the agent can access (**All areas** or specific unlocked areas),
    and optionally set it as the default agent for one or more areas before
    confirming.
-4. Add as many as you need. Each one is a separate agent, with its own picture,
+4. For a remote **SSH** agent, LifeQuest piggybacks on Hermes Desktop's SSH
+   gateway-attach protocol (`hermes gateway attach` + `hermes gateway tickets`),
+   opens an automatic SSH reverse tunnel back to LifeQuest's Invite MCP door
+   (`127.0.0.1:8646`) once you add the agent (or it is the one answering), and
+   registers a dedicated **read-only scoped MCP grant**
+   for the areas you picked (editable or revocable under **External MCP agents**
+   — the vault's master companion token is never written to a remote machine).
+   For a direct **Remote URL** agent, chat runs over the saved URL and token;
+   pair it over the Invite door through a tunnel if you also want it to call
+   vault MCP tools.
+5. Add as many as you need. Each one is a separate agent, with its own picture,
    its own area scope, its own isolated chat history and tab strip, and its own
    place in the dock's switcher.
-5. The roster lives with the vault, so opening the same vault on another machine
+6. The roster lives with the vault, so opening the same vault on another machine
    offers the same agents there.
 
 Confirming the modal binds that profile to the vault and writes any chosen area
@@ -200,8 +218,9 @@ invite code are never stored in the vault, the Log, or an error message.
   agent that calls one is refused.
 - **An unclassified tool is refused.** Anything not on the lists below is
   `FORBIDDEN` by name; a tool added in a later build does not become writable by
-  falling through. `write_review` and `unlock_review` are not offered to connected
-  agents at all.
+  falling through. `unlock_review` is not offered to connected agents at all;
+  `write_review` is available with **Write** on for the agent's assigned area
+  pages only (never `overall` or daily reviews).
 - **Pairing secrets stay outside the vault.** The register is
   `.lifequest/connected-agents.json` and carries no secrets. The companion token,
   the agents' bearer hashes and the invite-code hashes live in the app's own
@@ -227,7 +246,16 @@ With **Schedule** on, additionally: `get_week`.
 With **Schedule** and **Write** on, the live week and the task board:
 `set_week_day_type`, `set_week_day_items`, `set_week_weekly_items`,
 `place_grid_block`, `clear_grid_block`, `reset_week`, `create_task`,
-`update_task`, `move_task`, `delete_task`.
+`update_task`, `move_task`, `delete_task`, `link_task_chat`.
+
+A task filed to an area (its area chip, `links.domainSlug`) follows that area:
+a Schedule agent reads and writes only cards inside its assigned areas, plus
+cards with no area, which belong to the board itself. A card filed to an area
+outside the grant — or to one locked or archived after pairing — is left out of
+`get_state`, `get_project` and `get_period_pack`, and `create_task`,
+`update_task`, `move_task`, `delete_task` and `link_task_chat` refuse it
+(`FORBIDDEN`). Filing a card into an ungranted area, or clearing a filed card's
+area, is refused the same way.
 
 With **Schedule** and **Write** on, the day templates — these file a Decision
 rather than landing on their own: `create_day_type`, `update_day_type`,
@@ -241,7 +269,7 @@ With **Write** on, the writes that file a Decision: `update_document`,
 
 With **Write** on, the writes that apply immediately: `create_database`,
 `insert_rows`, `upsert_row` (without an id), `create_event`, `update_event`,
-`delete_event`, `apply_script_block`, `create_page`, `update_page`, `create_signal`, `mark_review_done`,
+`delete_event`, `apply_script_block`, `create_page`, `update_page`, `create_signal`, `write_review` (unlocked assigned area pages; locked reviews file a Decision), `mark_review_done`,
 `create_asset`, `update_asset`, `link_area`, and —
 with Financial assigned — `capture_transaction`, `undo_capture`,
 `correct_capture`.

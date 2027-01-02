@@ -33,12 +33,23 @@ const outdir = path.join(root, "dist-electron");
 const LIFEQUEST_DEFINE = { __LIFEQUEST_E2E_SEAM__: "false" };
 
 // Main stays ESM (.js, ESM loaded natively by Electron main).
+//
+// `splitting` keeps the boot-critical path small: heavy modules the main
+// process only reaches lazily (the built-in Pi harness, the MCP door SDK,
+// electron-updater) become `chunks/*.js` that are loaded on demand instead of
+// evaluated before `createWindow`. `chunkNames` pins them under `chunks/`, which
+// `electron-builder.yml` already ships (`dist-electron/**/*`). Preload stays a
+// single-file CJS bundle below: Electron's ESM preload loader requires `.mjs`
+// and an ESM `.js` preload is silently skipped.
+fs.rmSync(path.join(outdir, "chunks"), { recursive: true, force: true });
 await build({
   entryPoints: [path.join(root, "electron/main.ts")],
   outdir,
   bundle: true,
   platform: "node",
   format: "esm",
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
   external: ["electron"],
   sourcemap: false,
   minifySyntax: true,
@@ -63,9 +74,28 @@ await build({
   bundle: true,
   platform: "node",
   format: "cjs",
+  splitting: false,
   external: ["electron"],
   sourcemap: false,
   target: "node20",
+});
+
+// TinyASR WASM worker: standalone ESM entry executed via Node `worker_threads`
+// from Electron main, keeping inference off the main event loop and keeping
+// renderer CSP locked down.
+await build({
+  entryPoints: [path.join(root, "electron/voice/tinyasr-worker.ts")],
+  outdir,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  splitting: false,
+  external: ["electron"],
+  sourcemap: false,
+  minifySyntax: true,
+  keepNames: true,
+  target: "node20",
+  define: LIFEQUEST_DEFINE,
 });
 
 /**

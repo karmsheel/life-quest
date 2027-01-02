@@ -142,7 +142,10 @@ and **HTML artifact** (`html`).
 - An **HTML artifact** (`html`) requires a non-empty `title`, an `html` string capped
   at 256 KB, an optional `height` between 120 and 1600 px, and an optional read-only
   SQL `querySource` (same validator as scripts; fetches are refused).
-- **Script** blocks require a non-empty `name` and a source string capped at 16 KB.
+- **Script** blocks require a non-empty `name` and a source string capped at 16 KB
+  that parses as a read-only `SELECT` or JSON. An agent-written script may carry
+  queries only; https fetches are refused on `apply_script_block`, `create_page` and
+  `update_page`. A script block does not read a locked or archived area's database.
 
 What the companion can do with pages.
 
@@ -151,7 +154,7 @@ What the companion can do with pages.
 | `list_pages`, `get_page` | Reads. No approval. Returns pages including blocks. |
 | `create_page` | Creates a new page in a live area, optionally populated with blocks (including live theme-aware `html` artifacts). Applies immediately without a Decision; the companion names the created page in chat. |
 | `update_page` | Replaces or appends blocks (or updates title/icon) on an existing page. Applies immediately without a Decision; the companion names what changed in chat. |
-| `apply_script_block` | Appends or replaces one **Script** block directly. |
+| `apply_script_block` | Appends or replaces one **Script** block directly. Agent-written blocks carry queries only; https fetches are refused. |
 | `run_script_block` | Runs read-only SQL queries without saving; https fetches are refused for agents. |
 
 Live updates. Tables, metrics, charts, finance blocks, saved views, and SQL-backed HTML

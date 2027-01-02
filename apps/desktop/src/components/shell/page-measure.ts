@@ -50,6 +50,9 @@ const BOARD_PATHS: RegExp[] = [
   /^\/home$/,
   // The Task Manager's kanban columns, and the board's own 90rem ceiling.
   /^\/act$/,
+  // An individual project HQ holds a scoped Kanban board, pipeline intake and
+  // Gantt roadmap, so it reads across the sheet while prose keeps its own measure.
+  /^\/projects\/.+/,
   // The Life Map's year grid.
   /^\/chart$/,
   // A data table and one database's records.
@@ -62,8 +65,13 @@ const BOARD_PATHS: RegExp[] = [
   /^\/notes(\/|$)/,
   // A review's page-and-deck spread, designed at 80rem with a 21rem rail.
   /^\/review(\/|$)/,
-  // Ideal State: the document library is a mini sidebar that must meet the
-  // rail, so the page owns its own measure instead of being centred at 72rem.
+  // Define wing: Living Manuscript + Evolution Ledger split, and Vision's
+  // unified outline + manuscript spread need full sheet width.
+  /^\/beliefs(\/|$)/,
+  /^\/principles(\/|$)/,
+  /^\/purpose(\/|$)/,
+  /^\/vision(\/|$)/,
+  /^\/strategy(\/|$)/,
   /^\/ideal-state$/,
 ];
 

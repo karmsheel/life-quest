@@ -1,6 +1,6 @@
 # Product requirements: LifeQuest
 
-Last verified: 2026-11-28 · LifeQuest 0.3.4
+Last verified: 2026-12-31 · LifeQuest 0.5.3
 
 LifeQuest is a local-first life-management studio for the desktop: one folder on your machine
 holds the life — doctrine, goals, projects, timeline, daily work, your own databases and pages —
@@ -22,10 +22,10 @@ required for the studio and is not the product.
 
 ## Who it is for
 
-- **The operator** — one person per vault, working on a Windows desktop, who wants their
-  vision, goals, projects, days and private numbers in files they own.
-- **Other operators** — anyone who downloads a published Windows build and runs their own
-  local vault. The repo may be public; vaults stay on each operator's disk.
+- **The operator** — one person per vault, working on a desktop (Windows or macOS), who wants
+  their vision, goals, projects, days and private numbers in files they own.
+- **Other operators** — anyone who downloads a published desktop build (Windows or macOS) and
+  runs their own local vault. The repo may be public; vaults stay on each operator's disk.
 - **Not** — a team, a household, a SaaS tenant, or a second "work" persona. There is no
   multi-user tenancy and no shared domain.
 
@@ -79,7 +79,7 @@ Each requirement is testable and names what makes it binding.
 
 ### The life model
 
-- **P4 — Four doctrine sections per domain, locked when final.** Agent changes to a locked
+- **P4 — Five doctrine sections per domain, locked when final.** Agent changes to a locked
   document appear as a pending Decision; agents never lock or unlock. ([`LAWS/DOCTRINE.md`](LAWS/DOCTRINE.md))
 - **P5 — Goals, projects and tasks form one chain.** A goal is a vault record with a name, and
   may carry a domain, a deadline and either a metric and target or a written definition of done;

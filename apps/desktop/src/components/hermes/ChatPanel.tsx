@@ -23,9 +23,12 @@ import {
   Inbox,
   Keyboard,
   Link2,
+  ListTodo,
   MessageCircleQuestion,
   MessageSquare,
   MessageSquareShare,
+  Mic,
+  MicOff,
   MoreVertical,
   PanelLeftClose,
   PanelRightClose,
@@ -63,6 +66,9 @@ import {
 } from "@/lib/signal-chain";
 import { onComposerKeyDown } from "@/components/signal-chain/SignalChainFeed";
 import { useSignalImageUrls } from "@/components/signal-chain/useSignalImageUrls";
+import { useChatDictation } from "./useChatDictation";
+import { useChatTts } from "./useChatTts";
+import "./ChatDictation.css";
 import {
   ComposerModelControls,
   shortModelLabel,
@@ -76,6 +82,7 @@ import { ChatShortcutsPage } from "@/components/hermes/ChatShortcutsPage";
 import { ChatDisplayPage } from "@/components/hermes/ChatDisplayPage";
 import { useActiveDomain } from "@/components/shell/useActiveDomain";
 import { ChatFocusToggle } from "@/components/shell/ChatFocusToggle";
+import { LayoutsMenu } from "@/components/shell/LayoutsMenu";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { useChatDock } from "@/state/ChatDockProvider";
 import { useOptionalChatDisplay } from "@/state/ChatDisplayProvider";
@@ -93,6 +100,16 @@ import {
 import { normalizeCapabilities } from "@/lib/turn-timeline";
 import { DEFAULT_CHAT_DISPLAY_SETTINGS } from "@/lib/chat-display";
 import { TurnTimeline } from "@/components/hermes/turn/TurnTimeline";
+import { COLUMN_LABELS } from "@/components/tasks/TaskBoard";
+import {
+  buildLinkedTasksByChat,
+  describeLinkedTasks,
+  tasksLinkedToChat,
+} from "@/lib/task-chats";
+import {
+  persistDismissedTaskProposal,
+  readDismissedTaskProposals,
+} from "@/lib/task-link-fences";
 import { useVault } from "@/state/VaultProvider";
 import { useLiveData } from "@/state/LiveDataProvider";
 import {
@@ -165,6 +182,32 @@ const COMPOSER_MIN_VISIBLE_PX = 72;
 const TRANSCRIPT_END_SLACK_PX = 8;
 
 /**
+ * Controls inside the chatbar that own their own click or focus behaviour, so
+ * clicking them does not pull the caret back to the composer.
+ */
+const PANEL_INTERACTIVE_SELECTOR = [
+  "a",
+  "button",
+  "input",
+  "textarea",
+  "select",
+  "summary",
+  "label",
+  "[role='button']",
+  "[role='link']",
+  "[role='tab']",
+  "[role='menuitem']",
+  "[role='option']",
+  "[role='checkbox']",
+  "[role='radio']",
+  "[role='switch']",
+  "[role='dialog']",
+  "[role='menu']",
+  "[contenteditable='true']",
+  "[contenteditable='']",
+].join(", ");
+
+/**
  * Whether the caret sits in a field somebody is typing in — ours or another
  * surface's. The dock's composer only ever takes the caret from a control (a
  * button, a row, the window itself), never from under a keystroke.
@@ -200,6 +243,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   const activeDomain = useActiveDomain();
   const domainName = activeDomain?.meta.name ?? "Life";
   const { snapshot, reloadGeneration, lens, refresh } = useVault();
+  const [dismissedTaskProposals, setDismissedTaskProposals] = useState<Set<string>>(
+    () => readDismissedTaskProposals(),
+  );
   /**
    * The live-data revision: every write the partner surfaces can make the chip
    * offer appear (installing the Finance kit writes its store) arrives as one
@@ -262,7 +308,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
   */
   const agentPicker = useAgentPicker();
   const inlineAgentPicker = agentPicker.recipe.roster === "inline";
-  const railAgentPicker = agentPicker.recipe.roster === "rail";
+  const railAgentPicker =
+    agentPicker.recipe.roster === "rail" ||
+    agentPicker.recipe.roster === "floating-rail";
   /** The picker as it mounts inside the composer: the inline roster is a row
       under the box, the menu roster's trigger floats in the gutter. A rail
       roster does not mount here at all — ChatPanel places it on the dock's
@@ -304,6 +352,14 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
    */
   const { draft, setDraft } = useChatDraft(sessionId);
   const drafts = useChatDrafts();
+  const dictation = useChatDictation({
+    sessionId,
+    draft,
+    setDraft,
+    contextTitle: activeDomain?.meta.name ?? undefined,
+    contextDescription: pageContext.label,
+  });
+  const tts = useChatTts();
   const receipt = chat.receiptOf(sessionId);
   /** The files waiting to ride this chat's next turn. */
   const attachments = sessionId ? chat.attachmentsOf(sessionId) : [];
@@ -505,6 +561,12 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     (id: string, content: string) => void copyMessage(id, content),
     [copyMessage],
   );
+  const handleSpeakTurn = useCallback(
+    (turnId: string, content: string) => {
+      void tts.toggle(turnId, content);
+    },
+    [tts.toggle],
+  );
   const handleToggleFold = useCallback(
     (turnId: string, open: boolean) => {
       if (sessionId) chat.setTurnFoldOpen(sessionId, turnId, open);
@@ -525,6 +587,74 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
       snapshot?.domains.find((domain) => domain.slug === slug)?.meta.name ?? slug,
     [snapshot?.domains],
   );
+
+  const linkedTasksByChat = useMemo(
+    () => buildLinkedTasksByChat(snapshot?.map?.tasks ?? []),
+    [snapshot?.map?.tasks],
+  );
+  const linkedTasks = useMemo(
+    () => tasksLinkedToChat(snapshot?.map?.tasks ?? [], sessionId),
+    [snapshot?.map?.tasks, sessionId],
+  );
+
+  const handleLinkTaskProposal = useCallback(
+    async (taskId: string): Promise<boolean> => {
+      if (!sessionId) return false;
+      try {
+        const res = await api().mapApply({
+          type: "linkTaskChat",
+          taskId,
+          chatId: sessionId,
+        });
+        if (!res.ok) return false;
+        chat.markSessionIcon(sessionId, "task");
+        await refresh();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [chat, refresh, sessionId],
+  );
+
+  const handleCreateTaskProposal = useCallback(
+    async (input: {
+      title: string;
+      domainSlug?: string;
+      notes?: string;
+    }): Promise<boolean> => {
+      if (!sessionId) return false;
+      try {
+        const res = await api().mapApply({
+          type: "createTask",
+          title: input.title,
+          ...(input.notes ? { notes: input.notes } : {}),
+          column: "in-progress",
+          links: {
+            chatIds: [sessionId],
+            ...(input.domainSlug ? { domainSlug: input.domainSlug } : {}),
+          },
+        });
+        if (!res.ok) return false;
+        chat.markSessionIcon(sessionId, "task");
+        await refresh();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [chat, refresh, sessionId],
+  );
+
+  const handleDismissTaskProposal = useCallback((key: string) => {
+    persistDismissedTaskProposal(key);
+    setDismissedTaskProposals((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
 
   const handleDecision = useCallback(
     (decisionId: string, resolution: "approved" | "rejected") => {
@@ -823,6 +953,28 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
     if (isTypingTarget(document.activeElement)) return;
     field.focus();
   }, []);
+
+  /**
+   * Clicking anywhere in the chatbar that is not a control of its own or a
+   * text selection puts the caret in the composer so the operator can type
+   * right away without aiming for the field.
+   */
+  const onPanelClick = useCallback(
+    (e: MouseEvent<HTMLElement>) => {
+      if (asking) return;
+      const field = inputRef.current;
+      if (!field || field.disabled) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || !e.currentTarget.contains(target)) return;
+      if (target.closest(PANEL_INTERACTIVE_SELECTOR)) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString().length > 0) {
+        return;
+      }
+      field.focus({ preventScroll: true });
+    },
+    [asking],
+  );
 
   /**
    * The chat in front. It is read from the store's list rather than held here:
@@ -2340,6 +2492,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
       data-chat-surface={view}
       data-agent-rail={railAgentPicker ? "true" : undefined}
       style={readingVariables}
+      onClick={onPanelClick}
     >
         <div className="chat-panel__open">
           {/*
@@ -2390,12 +2543,29 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 // A chat from another surface leads with that platform's mark,
                 // the same one the Chats row wears (see lib/platform-mark.tsx).
                 const PlatformMark = row ? platformMarkFor(row.source) : null;
+                const linkedTaskBadge = describeLinkedTasks(
+                  linkedTasksByChat.get(id) ?? [],
+                );
+                const hasLinkedTask = linkedTaskBadge !== null;
+                const LeadingExtraIcon = pinned
+                  ? null
+                  : iconKind && iconKind !== "task"
+                    ? Icon
+                    : iconKind === "task"
+                      ? null
+                      : PlatformMark;
+                const taskIndicatorInMark =
+                  !pinned && hasLinkedTask && !LeadingExtraIcon;
                 return (
                   <div
                     key={id}
                     role="presentation"
                     data-tab-id={id}
                     data-icon={iconKind ?? undefined}
+                    data-linked-task={hasLinkedTask ? "true" : undefined}
+                    data-linked-task-count={
+                      hasLinkedTask ? linkedTaskBadge.count : undefined
+                    }
                     data-source={
                       row && isContinuableSession(row) ? row.source : undefined
                     }
@@ -2460,26 +2630,73 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                         </span>
                       ) : (
                         /*
-                          The tab's leading mark: the status dot at rest, the
-                          kickoff chat's own icon, or the platform's mark for a
-                          chat continued from another surface. The state (a live
-                          pulse, an approval ring) paints this one slot whichever
-                          mark it holds, so a chat with an icon loses nothing a
-                          plain tab shows.
+                          The tab's leading mark: mirrors the sidebar row. A
+                          linked-task chat without another leading icon places
+                          its task indicator right in this slot; a chat with
+                          another origin/platform icon leads with that icon and
+                          places the task indicator immediately after it.
                         */
-                        <span className="chat-panel__tab-mark" aria-hidden>
-                          {Icon ? (
-                            <Icon className="chat-panel__tab-icon" size={11} />
-                          ) : PlatformMark ? (
-                            <PlatformMark
+                        <span
+                          className={
+                            taskIndicatorInMark
+                              ? "chat-panel__tab-mark chat-panel__tab-mark--task"
+                              : "chat-panel__tab-mark"
+                          }
+                          aria-hidden={taskIndicatorInMark ? undefined : true}
+                        >
+                          {LeadingExtraIcon ? (
+                            <LeadingExtraIcon
                               className="chat-panel__tab-icon"
                               size={11}
                             />
+                          ) : taskIndicatorInMark && linkedTaskBadge ? (
+                            <span
+                              className="chat-panel__tab-task-indicator"
+                              data-testid="chat-tab-task-indicator"
+                              data-task-count={linkedTaskBadge.count}
+                              data-task-state={linkedTaskBadge.state}
+                              title={linkedTaskBadge.label}
+                              aria-label={linkedTaskBadge.label}
+                            >
+                              <ListTodo
+                                className="chat-panel__tab-icon chat-panel__tab-task-icon"
+                                size={11}
+                                aria-hidden
+                              />
+                              {linkedTaskBadge.count > 1 ? (
+                                <span className="chat-panel__tab-task-indicator-count">
+                                  {linkedTaskBadge.count}
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : Icon ? (
+                            <Icon className="chat-panel__tab-icon" size={11} />
                           ) : (
                             <span className="chat-panel__tab-dot" />
                           )}
                         </span>
                       )}
+                      {hasLinkedTask && !taskIndicatorInMark && linkedTaskBadge ? (
+                        <span
+                          className="chat-panel__tab-task-indicator chat-panel__tab-task-indicator--paired"
+                          data-testid="chat-tab-task-indicator"
+                          data-task-count={linkedTaskBadge.count}
+                          data-task-state={linkedTaskBadge.state}
+                          title={linkedTaskBadge.label}
+                          aria-label={linkedTaskBadge.label}
+                        >
+                          <ListTodo
+                            className="chat-panel__tab-task-icon"
+                            size={11}
+                            aria-hidden
+                          />
+                          {linkedTaskBadge.count > 1 ? (
+                            <span className="chat-panel__tab-task-indicator-count">
+                              {linkedTaskBadge.count}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
                       <span className="chat-panel__tab-label">{label}</span>
                     </button>
                     {pinned ? null : (
@@ -2827,6 +3044,36 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               )
             : null}
 
+          {view === "thread" && linkedTasks.length > 0 ? (
+            <div
+              className="chat-panel__linked-tasks"
+              data-testid="chat-linked-tasks"
+              aria-label="Tasks linked to this chat"
+            >
+              <span className="chat-panel__linked-tasks-label">Tasks</span>
+              <div className="chat-panel__linked-tasks-list">
+                {linkedTasks.map((task) => (
+                  <Link
+                    key={task.id}
+                    to={`/act?task=${encodeURIComponent(task.id)}`}
+                    className={`chat-panel__linked-task chat-panel__linked-task--${task.column}`}
+                    data-testid="chat-linked-task-pill"
+                    data-task-id={task.id}
+                    title={`Open "${task.title}" on Task Manager (${COLUMN_LABELS[task.column] ?? task.column})`}
+                  >
+                    <span className="chat-panel__linked-task-dot" aria-hidden />
+                    <span className="chat-panel__linked-task-title">
+                      {task.title}
+                    </span>
+                    <span className="chat-panel__linked-task-state">
+                      {COLUMN_LABELS[task.column] ?? task.column}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="chat-panel__body" ref={listRef} hidden={view !== "thread"}>
             {errorBanner}
 
@@ -2969,6 +3216,14 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   onDecision={handleDecision}
                   goalName={goalNameOf}
                   domainName={domainNameOf}
+                  sessionId={sessionId}
+                  tasks={snapshot?.map?.tasks ?? []}
+                  dismissedTaskProposals={dismissedTaskProposals}
+                  onLinkTaskProposal={handleLinkTaskProposal}
+                  onCreateTaskProposal={handleCreateTaskProposal}
+                  onDismissTaskProposal={handleDismissTaskProposal}
+                  speakingTurnId={tts.speakingTurnId}
+                  onSpeakTurn={handleSpeakTurn}
                 />
               </div>
             )}
@@ -3449,6 +3704,43 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                   </p>
                 ) : null}
                 <PhoneDraftStrip drafts={phoneDrafts} onPrefill={askPhoneDraft} />
+                {dictation.notice ? (
+                  <div
+                    className="chat-panel__dictate-notice"
+                    role="status"
+                    data-testid="chat-dictate-notice"
+                  >
+                    <span>{dictation.notice.message}</span>
+                    {dictation.notice.needsModel ? (
+                      <Link to="/settings?tab=voice">Settings → Voice</Link>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="chat-panel__dictate-dismiss"
+                      aria-label="Dismiss voice notice"
+                      onClick={dictation.clearNotice}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
+                {tts.error ? (
+                  <div
+                    className="chat-tts-notice"
+                    role="status"
+                    data-testid="chat-tts-notice"
+                  >
+                    <span>{tts.error}</span>
+                    <Link to="/settings?tab=voice">Settings → Voice</Link>
+                    <button
+                      type="button"
+                      aria-label="Dismiss voice notice"
+                      onClick={tts.clearError}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
                 <div className="chat-panel__composer-box">
                   <textarea
                     ref={inputRef}
@@ -3583,6 +3875,31 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                       to send — an empty composer is a writing surface first.
                     */}
                     <div className="chat-panel__composer-trail">
+                      <button
+                        type="button"
+                        className="chat-panel__dictate"
+                        data-testid="chat-dictate-btn"
+                        data-state={dictation.listening ? "listening" : "idle"}
+                        disabled={!sessionId || cannotResume}
+                        aria-pressed={dictation.listening}
+                        aria-label={
+                          dictation.listening
+                            ? "Stop voice dictation"
+                            : "Dictate with TinyASR"
+                        }
+                        title={
+                          dictation.listening
+                            ? "Stop voice dictation"
+                            : "Dictate locally with TinyASR"
+                        }
+                        onClick={() => void dictation.toggle()}
+                      >
+                        {dictation.listening ? (
+                          <MicOff size={15} aria-hidden />
+                        ) : (
+                          <Mic size={15} aria-hidden />
+                        )}
+                      </button>
                       {controlVisible ? (
                         <button
                           type={sending ? "button" : "submit"}
@@ -3720,7 +4037,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               title="New chat"
               onClick={() => void newSession()}
             >
-              <SquarePen size={20} aria-hidden />
+              <SquarePen size={18} aria-hidden />
             </button>
             <button
               type="button"
@@ -3730,12 +4047,23 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               aria-pressed={view === "chain"}
               onClick={() => setView(view === "chain" ? "thread" : "chain")}
             >
-              <Inbox size={20} aria-hidden />
+              <Inbox size={18} aria-hidden />
             </button>
             {/*
-              The full-screen door sits beside the chain, third in the row: both
-              are ways of changing what the dock shows, and the bar is shared by
-              every surface — so a thread with no tab, the chain and the shortcuts
+              The layouts picker sits right beside Notebox: quick-select for the
+              four workspace arrangements plus independent Page zoom and Chat
+              zoom controls. Hover opens the popover above the bar; picking a
+              layout still leaves the divider draggable and the side-switch free.
+            */}
+            <LayoutsMenu
+              className="chat-panel__icon-btn chat-panel__action"
+              iconSize={18}
+              placement="top-center"
+            />
+            {/*
+              The full-screen door sits beside the layouts picker: both are ways
+              of changing what the dock shows, and the bar is shared by every
+              surface — so a thread with no tab, the chain and the shortcuts
               reference all keep the same door in the same place. The component
               carries its own words and its own arrow-pair, and it is the window's
               one door to the mode (Mod+Shift+F is the shortcut).
@@ -3745,7 +4073,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               testId="chat-fullscreen"
               offLabel="Full screen chat"
               onLabel="Exit full screen chat"
-              iconSize={20}
+              iconSize={18}
             />
             {/*
               The keyboard-shortcuts reference follows the full-screen door in the
@@ -3766,7 +4094,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
                 setView(view === "shortcuts" ? "thread" : "shortcuts")
               }
             >
-              <Keyboard size={20} aria-hidden />
+              <Keyboard size={18} aria-hidden />
             </button>
             {/*
               The reading settings, beside the key reference they share a
@@ -3786,7 +4114,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               aria-pressed={view === "display"}
               onClick={() => setView(view === "display" ? "thread" : "display")}
             >
-              <Type size={20} aria-hidden />
+              <Type size={18} aria-hidden />
             </button>
             {/*
               The switch-position control, beside the collapse it belongs with:
@@ -3815,7 +4143,7 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               }
               onClick={swapSide}
             >
-              <ArrowLeftRight size={20} aria-hidden />
+              <ArrowLeftRight size={18} aria-hidden />
             </button>
             {/*
               The way out, at the trailing end of the bar: where the operator's
@@ -3831,9 +4159,9 @@ function ChatPanelView({ open, onOpenChange }: ChatPanelProps) {
               onClick={() => onOpenChange(false)}
             >
               {dockSide === "left" ? (
-                <PanelLeftClose size={20} aria-hidden />
+                <PanelLeftClose size={18} aria-hidden />
               ) : (
-                <PanelRightClose size={20} aria-hidden />
+                <PanelRightClose size={18} aria-hidden />
               )}
             </button>
           </nav>

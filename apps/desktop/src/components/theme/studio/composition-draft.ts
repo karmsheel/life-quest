@@ -42,6 +42,7 @@ import {
 
 /** The words the operator reads for each closed set. One place, so a new enum is a type error. */
 export const REGION_LABELS: Record<CompositionRegion, string> = {
+  "titlebar.left": "Titlebar left",
   "page.masthead": "Page masthead",
   "page.footer": "Page footer",
   "page.orbit": "Page orbit",
@@ -109,6 +110,7 @@ export const TONE_LABELS: Record<CompositionTone, string> = {
  * loud here rather than discovered by a refused save.
  */
 export const REGION_HINTS: Record<CompositionRegion, string> = {
+  "titlebar.left": "Top-left of the title bar. Best for 2–3 compact telemetry widgets.",
   "page.masthead": "Above the page title. Draws in every layout.",
   "page.footer": "Below the page content. Draws in every layout.",
   "page.orbit":

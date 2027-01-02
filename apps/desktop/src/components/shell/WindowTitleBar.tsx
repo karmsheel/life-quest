@@ -5,8 +5,12 @@ import { useChatDock } from "@/state/ChatDockProvider";
 import { useNavDock } from "@/state/NavDockProvider";
 import { useVault } from "@/state/VaultProvider";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import {
+  resolveDomainPicker,
+  resolveDomainPickerLocation,
+} from "@/lib/themes/theme-file";
+import { CompositionSlot } from "@/components/composition/CompositionSlot";
 import { DomainSwitcher } from "./DomainSwitcher";
-import { LayoutsMenu } from "./LayoutsMenu";
 import { ThemeQuickMenu } from "./ThemeQuickMenu";
 import { windowTitleLabel } from "./window-title";
 
@@ -46,6 +50,31 @@ export function WindowTitleBar() {
 
   const chrome = window.lifequest?.windowChrome;
   const showTrailing = chatPresent || (fallbackControls && Boolean(chrome));
+  const lensRecipe = resolveDomainPicker(themeChrome.domainPicker);
+  const lensLocation = resolveDomainPickerLocation(themeChrome.domainPicker);
+  const isTopLocation =
+    lensLocation === "top-left" ||
+    lensLocation === "top-center" ||
+    lensLocation === "top-right";
+  // Vertical stacks and bottom locations anchor inside the page (AppShell);
+  // top locations for horizontal strips and dropdowns ride in the title bar.
+  const showTitlebarLens =
+    chatPresent &&
+    themeChrome.domainSwitcher.place === "titlebar-center" &&
+    isTopLocation &&
+    lensRecipe.arrangement !== "stack";
+  const lensClass =
+    lensLocation === "top-left"
+      ? "window-titlebar__lens window-titlebar__lens--leading"
+      : lensLocation === "top-right"
+        ? "window-titlebar__lens window-titlebar__lens--trailing"
+        : "window-titlebar__lens";
+  const lensAlign =
+    lensLocation === "top-left"
+      ? "start"
+      : lensLocation === "top-right"
+        ? "end"
+        : "center";
 
   return (
     <header
@@ -54,54 +83,45 @@ export function WindowTitleBar() {
       data-nav-place={themeChrome.navRail.place}
     >
       {/*
-        The domain lens, raised into the window's strip. It is not a control
-        floating in the chrome: it is painted on the page canvas and reaches the
-        sheet's own top edge, with the page flaring into the strip at its bottom
-        corners, so the operator reads one tab of the page rather than a second
-        band above it. Only a mounted shell has a workspace to lens — the welcome
-        and companion screens get the empty strip.
+        The domain lens, raised into the window's strip when positioned along
+        the top edge (left, center, or right). Vertical stacks and bottom
+        locations mount inside the page pane instead (see AppShell).
       */}
-      {chatPresent && themeChrome.domainSwitcher.place === "titlebar-center" ? (
+      {showTitlebarLens ? (
         <div
-          className="window-titlebar__lens"
+          className={lensClass}
           data-chrome-slot="domain"
           data-chrome-place="titlebar-center"
+          data-lens-align={lensAlign}
+          data-lens-location={lensLocation}
         >
           <DomainSwitcher />
         </div>
       ) : null}
       {/*
-        The leading track is the window's drag handle and nothing else: the vault
-        that used to be named here lives at the foot of the sidebar, with the rest
-        of the navigation. The box stays because the tab is centred by the two
+        The leading track is the window's drag handle, and also hosts optional
+        `titlebar.left` composition telemetry widgets when the active theme
+        places them there. The box stays because the tab is centred by the two
         outer tracks sharing the slack equally, and this is the leading one of
         that pair.
       */}
-      <div className="window-titlebar__leading" />
+      <div className="window-titlebar__leading">
+        {chatPresent ? <CompositionSlot region="titlebar.left" /> : null}
+      </div>
       {showTrailing ? (
         <div className="window-titlebar__trailing">
           {chatPresent ? (
             <>
               {/*
                 The day/night control, and the settings it belongs with. The
-                keyboard-shortcuts reference moved into the dock's own bottom
-                bar, where the surfaces it switches between live: the strip no
-                longer carries a second way to change what the dock shows.
-
-                The layouts picker leads the cluster: the window's own shape
-                first, then how it looks (the palette), then where its settings
-                live (the gear). It changes the window's arrangement — the
-                studio, the even split either way round, or the agent alone.
-                Full-screen chat still has its own door in the dock's top row
-                and its Mod+Shift+F shortcut; the picker's "Full agent" card
-                writes that same state rather than opening a second mode, so the
-                two cannot disagree.
+                keyboard-shortcuts reference and the layouts picker both live in
+                the dock's bottom action bar alongside the surfaces and panes
+                they control.
 
                 The gear is a plain link to the settings sheet now: the palette
                 and theme quick menu that once opened under it hangs off the
                 day/night control instead, so the strip offers one way into each.
               */}
-              <LayoutsMenu className="window-titlebar__btn" />
               <ThemeQuickMenu className="window-titlebar__btn" />
               <SettingsMenu className="window-titlebar__settings" />
             </>

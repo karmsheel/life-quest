@@ -1,0 +1,35 @@
+<style>
+  .gp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .gp-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs, 6px);
+    background: var(--background);
+  }
+  .gp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .gp-title { font-size: 0.85rem; font-weight: 600; color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gp-meta { font-size: 0.72rem; color: var(--muted-foreground); white-space: nowrap; }
+  .gp-bar { height: 5px; border-radius: 999px; background: var(--muted-surface); overflow: hidden; }
+  .gp-bar__fill { height: 100%; background: var(--primary); border-radius: 999px; }
+  .gp-empty { color: var(--muted-foreground); font-size: 0.82rem; margin: 0; }
+</style>
+{{#if activeGoals}}
+  <ul class="gp-list">
+    {{#each activeGoals}}
+      <li class="gp-item">
+        <div class="gp-head">
+          <span class="gp-title">{{title}}</span>
+          <span class="gp-meta">{{metaLine}}</span>
+        </div>
+        {{#if hasPct}}
+          <div class="gp-bar"><div class="gp-bar__fill" style="width: {{pct}}%;"></div></div>
+        {{/if}}
+      </li>
+    {{/each}}
+  </ul>
+{{else}}
+  <p class="gp-empty">No active goals in this lens yet.</p>
+{{/if}}

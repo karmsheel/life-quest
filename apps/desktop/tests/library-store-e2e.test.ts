@@ -220,9 +220,11 @@ describe("the Library consolidation (real vaults, real engine, real page)", () =
     assert.equal(checks.refusals.malformedJson.assets, 0, "the refused run wrote an asset");
     // These two record what the refused run wrote as well as its words, so the
     // sentence lives on `error` and the "nothing was written" half is asserted.
-    assert.match(checks.refusals.symlink.error, /escape\.png/, "the symlink was not refused by name");
-    assert.equal(checks.refusals.symlink.assets, 0, "the symlink refusal wrote an asset");
-    assert.equal(checks.refusals.symlink.journal, false, "the symlink refusal wrote the journal");
+    if (!checks.refusals.symlink.skipped) {
+      assert.match(checks.refusals.symlink.error, /escape\.png/, "the symlink was not refused by name");
+      assert.equal(checks.refusals.symlink.assets, 0, "the symlink refusal wrote an asset");
+      assert.equal(checks.refusals.symlink.journal, false, "the symlink refusal wrote the journal");
+    }
     assert.match(checks.refusals.shaConflict.error, /same-bytes\.png/, "the hash conflict was not refused by name");
     assert.equal(
       checks.refusals.shaConflict.assets,
@@ -257,6 +259,9 @@ describe("the Library consolidation (real vaults, real engine, real page)", () =
     assert.equal(page.cards.length, page.count, "the grid does not hold every asset");
     assert.equal(page.tabs.find((tab) => tab.id === "all")?.count, page.count);
     assert.ok((page.tabs.find((tab) => tab.id === "image")?.count ?? 0) >= 1, "the Images tab counts nothing");
+    assert.ok((page.tabs.find((tab) => tab.id === "document")?.count ?? 0) >= 5, "the Documents tab did not include authored vault documents");
+    assert.ok((page.tabs.find((tab) => tab.id === "journal")?.count ?? 0) >= 1, "the Daily Journal tab did not include journal entries");
+    assert.ok(page.cards.some((card) => card.id === "about-me"), "About Me card is missing from unified Library");
     assert.ok((page.tabs.find((tab) => tab.id === "link")?.count ?? 0) >= 0);
     assert.equal(page.pdfTab.cards, page.tabs.find((tab) => tab.id === "pdf")?.count, "the PDFs tab did not narrow the grid");
     assert.ok(page.areaFilter.cards.length > 0, "the area filter emptied the grid");

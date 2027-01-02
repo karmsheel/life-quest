@@ -333,7 +333,8 @@ regaining focus (edits by another program, a sync client, or a second copy).
 | `/welcome` | Welcome (no vault open) |
 | `/home`, `/data`, `/pages`, `/images` | Dashboard, Data, Pages, Images |
 | `/chain`, `/notes`, `/automations` | Notebox, Daily Journal, Automations |
-| `/dream`, `/vision`, `/ideal-state` | Define pages and their editors |
+| `/beliefs`, `/principles`, `/purpose`, `/vision`, `/strategy` | Define wing pages (Beliefs & Premise, Principles, Purpose, unified Vision + Ideal State + Visual Boards, Strategy) |
+| `/dream`, `/ideal-state` | Legacy redirects into the dedicated Define pages and unified Vision scenes |
 | `/goals`, `/projects`, `/chart` | Goals, Projects, Life Map |
 | `/blueprints`, `/act`, `/daily` | Blueprints, Task Manager, Daily Schedule |
 | `/track` | Redirect to `/blueprints` (the old Plan address) |

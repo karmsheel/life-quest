@@ -26,6 +26,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type {
+  ConnectedAgent,
   DecisionRecord,
   DomainRecord,
   DocumentKind,
@@ -33,7 +34,9 @@ import type {
   LifeEvent,
   MapStoreState,
   Project,
+  ProjectDelegationConfig,
   ProjectUpdate,
+  ProjectWorkshopRun,
   SignalRecord,
   VaultSnapshot,
 } from "@lifequest/vault-core";
@@ -81,6 +84,7 @@ const DOMAINS: DomainRecord[] = [
     },
     documents: {
       premise: doc("premise", "Beliefs & Premise", "Slow is smooth; smooth is fast."),
+      principles: doc("principles", "Principles", "Never trade sleep for a workout."),
       what: doc("what", "Vision & Desire", "A calm, strong body at 60."),
       why: doc("why", "Purpose", "Make the work that only I can make."),
       how: doc("how", "Strategy (How)", "Protect the mornings; batch the admin."),
@@ -99,6 +103,7 @@ const DOMAINS: DomainRecord[] = [
     },
     documents: {
       premise: doc("premise", "Beliefs & Premise", "Spend on what compounds."),
+      principles: doc("principles", "Principles", "Never carry consumer debt."),
       what: doc("what", "Vision & Desire", "Nine months of runway."),
       why: doc("why", "Purpose", "Buy back my own time."),
       how: doc("how", "Strategy (How)", "One spreadsheet, no surprises."),
@@ -166,6 +171,29 @@ const PROJECTS: Project[] = [
     targetDate: "2026-12-31",
     progress: 60,
     nextAction: "Wire the rail and ship the rig",
+    delegation: {
+      managerAgentId: "connected:ca-hermes",
+      managerAgentName: "Hermes",
+      connector: "cloudroom",
+      workspaceRef: "proj_lifequest",
+      defaultMachine: "local",
+      defaultProvider: "opencode-go",
+      defaultModel: "opencode-go:deepseek-v4.1-flash",
+      playbookMarkdown:
+        "Always run the E2E rig before merging.\nPrefer small, verifiable changes.",
+      rules: [
+        {
+          id: "rule-mcp",
+          match: "door, mcp",
+          connector: "cloudroom",
+          provider: "google",
+          model: "Gemini Neon",
+          machine: "cloud",
+          instruction: "Prove it through the real door.",
+        },
+      ],
+      runs: [],
+    },
     updates: [
       update("u-1", EARLIER, "Kickoff and the schema landed", 25, "Hermes"),
       update("u-2", NOW, "Companion tools landed", 60, "Hermes"),
@@ -243,6 +271,20 @@ const PROJECTS: Project[] = [
 
 const SIGNALS: SignalRecord[] = [
   {
+    id: "s-direct",
+    createdAt: nowOffset(0),
+    updatedAt: nowOffset(0),
+    deletedAt: null,
+    type: "idea",
+    source: "manual",
+    sourceRef: null,
+    title: "Direct project note",
+    body: "Tag raw captures directly to a project and promote them onto the board.",
+    domainSlug: "health",
+    projectId: "p-exec",
+    attachment: null,
+  },
+  {
     id: "s-collate",
     createdAt: nowOffset(-2),
     updatedAt: nowOffset(-2),
@@ -253,6 +295,7 @@ const SIGNALS: SignalRecord[] = [
     title: "Projects should collate",
     body: "A project page is where the work around it is read from.",
     domainSlug: "health",
+    attachment: null,
   },
   {
     id: "s-rail",
@@ -265,6 +308,7 @@ const SIGNALS: SignalRecord[] = [
     title: null,
     body: "The rail reads Execute now.",
     domainSlug: null,
+    attachment: null,
   },
 ];
 
@@ -390,7 +434,47 @@ const LOG: LifeEvent[] = [
 
 /** Live state the bridge mutates, so a page write is observable on the next read. */
 let projectsState: Project[] = structuredClone(PROJECTS);
+let signalsState: SignalRecord[] = structuredClone(SIGNALS);
+let tasksState: MapStoreState["tasks"] = structuredClone(TASKS);
 let updateNumber = 100;
+let taskNumber = 100;
+let signalNumber = 100;
+let runNumber = 1;
+
+const EMPTY_DELEGATION: ProjectDelegationConfig = {
+  managerAgentId: null,
+  managerAgentName: null,
+  connector: "cloudroom",
+  workspaceRef: null,
+  defaultMachine: "local",
+  defaultProvider: null,
+  defaultModel: null,
+  playbookMarkdown: "",
+  rules: [],
+  runs: [],
+};
+
+const CONNECTED_AGENTS: ConnectedAgent[] = [
+  {
+    id: "ca-hermes",
+    name: "Hermes",
+    fingerprint: "sha256:harness",
+    status: "active",
+    access: "write",
+    domainSlugs: [],
+    schedule: false,
+    door: "local",
+    createdAt: EARLIER,
+    decidedAt: EARLIER,
+  },
+];
+
+function currentSnapshot(): VaultSnapshot {
+  return {
+    ...SNAPSHOT,
+    map: initialState(clone(tasksState)),
+  };
+}
 
 const SNAPSHOT: VaultSnapshot = {
   rootPath: "C:/projects-harness-vault",
@@ -474,6 +558,9 @@ function applyPatch(id: string, patch: Record<string, unknown>): Project | null 
     "targetDate",
     "progress",
     "nextAction",
+    "pinned",
+    "sections",
+    "delegation",
   ] as const;
   for (const field of fields) {
     if (patch[field] !== undefined) {
@@ -495,7 +582,7 @@ function applyPatch(id: string, patch: Record<string, unknown>): Project | null 
 }
 
 const bridge: Record<string, unknown> = {
-  vaultGetSnapshot: () => ok(clone(SNAPSHOT)),
+  vaultGetSnapshot: () => ok(clone(currentSnapshot())),
   vaultListRecent: () => Promise.resolve([]),
   onVaultFileChanged: () => () => undefined,
   onVaultDataChanged: () => () => undefined,
@@ -530,6 +617,8 @@ const bridge: Record<string, unknown> = {
       targetDate: (typed.targetDate as string | null) ?? null,
       progress: 0,
       nextAction: (typed.nextAction as string | null) ?? null,
+      pinned: Boolean(typed.pinned ?? false),
+      sections: Array.isArray(typed.sections) ? typed.sections : [],
       updates: [],
       createdAt: LATER,
       updatedAt: LATER,
@@ -538,13 +627,175 @@ const bridge: Record<string, unknown> = {
     return ok(clone(created));
   },
   projectsUpdate: (id: unknown, patch: unknown) => {
-    record("projectsUpdate", [id, patch]);
     const updated = applyPatch(String(id), (patch ?? {}) as Record<string, unknown>);
     return updated
       ? ok(clone(updated))
       : Promise.resolve({ ok: false as const, error: `Project not found: ${String(id)}` });
   },
-  signalChainList: () => ok({ records: clone(SIGNALS), skipped: 0 }),
+  mapApply: (command: unknown) => {
+    const cmd = (command ?? {}) as Record<string, unknown>;
+    if (cmd.type === "createTask" && typeof cmd.title === "string") {
+      tasksState = [
+        ...tasksState,
+        {
+          id: `t-new-${taskNumber++}`,
+          title: cmd.title,
+          notes: typeof cmd.notes === "string" ? cmd.notes : "",
+          column: (cmd.column as MapStoreState["tasks"][number]["column"]) ?? "backlog",
+          links: (cmd.links as MapStoreState["tasks"][number]["links"]) ?? {},
+        },
+      ];
+    } else if (cmd.type === "moveTask" && typeof cmd.id === "string") {
+      tasksState = tasksState.map((t) =>
+        t.id === cmd.id
+          ? { ...t, column: cmd.column as MapStoreState["tasks"][number]["column"] }
+          : t,
+      );
+    }
+    return ok(clone(currentSnapshot()));
+  },
+  signalChainList: () => ok({ records: clone(signalsState), skipped: 0 }),
+  signalChainCreate: (input: unknown) => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    const created: SignalRecord = {
+      id: `s-new-${signalNumber++}`,
+      createdAt: LATER,
+      updatedAt: LATER,
+      deletedAt: null,
+      type: (raw.type as SignalRecord["type"]) ?? "idea",
+      source: "manual",
+      sourceRef: null,
+      title: typeof raw.title === "string" ? raw.title : null,
+      body: typeof raw.body === "string" ? raw.body : "",
+      domainSlug: typeof raw.domainSlug === "string" ? raw.domainSlug : null,
+      projectId: typeof raw.projectId === "string" ? raw.projectId : null,
+      attachment: null,
+    };
+    signalsState = [created, ...signalsState];
+    return ok(clone(created));
+  },
+  assetsList: () => ok([]),
+  // ── Phase 2: Manager agent, Playbook routing, and ADE Workshop ───────────
+  connectedAgentsList: () => ok(clone(CONNECTED_AGENTS)),
+  workshopConnectors: () =>
+    ok([
+      {
+        id: "cloudroom" as const,
+        label: "Cloudroom ADE",
+        available: true,
+        detail: "Connected (https://cloudroom.example)",
+        serverUrl: "https://cloudroom.example",
+      },
+      {
+        id: "companion" as const,
+        label: "Built-in Companion",
+        available: true,
+        detail: "Companion chat dock ready",
+        serverUrl: null,
+      },
+    ]),
+  workshopWorkspaces: () =>
+    ok([{ id: "proj_lifequest", name: "life-quest", path: "/work/life-quest" }]),
+  workshopDelegate: (input: unknown) => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    const project = projectsState.find((entry) => entry.id === String(raw.projectId));
+    if (!project) {
+      return Promise.resolve({ ok: false as const, error: "Project not found" });
+    }
+    const task = tasksState.find((entry) => entry.id === String(raw.taskId));
+    if (!task) return Promise.resolve({ ok: false as const, error: "Task not found" });
+    const cfg = project.delegation ?? EMPTY_DELEGATION;
+    const saveAsRule = raw.saveAsRule as
+      | { match?: string; instruction?: string | null }
+      | null
+      | undefined;
+    const savedRule =
+      saveAsRule && typeof saveAsRule.match === "string" && saveAsRule.match.trim()
+        ? {
+            id: `rule-${runNumber}-saved`,
+            match: saveAsRule.match.trim(),
+            connector: (raw.connector as ProjectDelegationConfig["connector"]) ?? "cloudroom",
+            provider: (raw.provider as string | null) ?? null,
+            model: (raw.model as string | null) ?? null,
+            machine: (raw.machine as ProjectDelegationConfig["defaultMachine"]) ?? "local",
+            instruction: saveAsRule.instruction ?? null,
+          }
+        : null;
+    const run: ProjectWorkshopRun = {
+      id: `run-${runNumber}`,
+      taskId: task.id,
+      taskTitle: task.title,
+      connector: (raw.connector as ProjectDelegationConfig["connector"]) ?? "cloudroom",
+      externalId: `thr_workshop_${runNumber}`,
+      provider: (raw.provider as string | null) ?? null,
+      model: (raw.model as string | null) ?? null,
+      machine: (raw.machine as ProjectDelegationConfig["defaultMachine"]) ?? "local",
+      ruleId: savedRule ? savedRule.id : "rule-mcp",
+      ruleSummary: savedRule ? savedRule.match : "door, mcp",
+      status: "running",
+      report: null,
+      startedAt: LATER,
+      updatedAt: LATER,
+    };
+    runNumber += 1;
+    project.delegation = {
+      ...cfg,
+      workspaceRef: (raw.workspaceRef as string | null) ?? cfg.workspaceRef,
+      rules: savedRule ? [savedRule, ...cfg.rules] : cfg.rules,
+      runs: [run, ...cfg.runs],
+    };
+    tasksState = tasksState.map((entry) =>
+      entry.id === task.id ? { ...entry, column: "in-progress" } : entry,
+    );
+    project.updatedAt = LATER;
+    return ok(clone({ project, run }));
+  },
+  workshopSyncRun: (projectId: unknown, runId: unknown) => {
+    const project = projectsState.find((entry) => entry.id === String(projectId));
+    const run = project?.delegation?.runs.find((r) => r.id === String(runId));
+    if (!project || !project.delegation || !run) {
+      return Promise.resolve({ ok: false as const, error: "Run not found" });
+    }
+    const synced: ProjectWorkshopRun = {
+      ...run,
+      status: "idle",
+      report:
+        "Workshop report: added the MCP door test to apps/desktop/tests and the rig is green.",
+      updatedAt: LATER,
+    };
+    project.delegation = {
+      ...project.delegation,
+      runs: project.delegation.runs.map((r) => (r.id === run.id ? synced : r)),
+    };
+    return ok(clone({ project, run: synced }));
+  },
+  workshopApplyReport: (input: unknown) => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    const project = projectsState.find((entry) => entry.id === String(raw.projectId));
+    const run = project?.delegation?.runs.find((r) => r.id === String(raw.runId));
+    if (!project || !project.delegation || !run) {
+      return Promise.resolve({ ok: false as const, error: "Run not found" });
+    }
+    const done: ProjectWorkshopRun = { ...run, status: "done", updatedAt: LATER };
+    project.delegation = {
+      ...project.delegation,
+      runs: project.delegation.runs.map((r) => (r.id === run.id ? done : r)),
+    };
+    if (raw.markTaskDone) {
+      tasksState = tasksState.map((entry) =>
+        entry.id === run.taskId ? { ...entry, column: "done" } : entry,
+      );
+    }
+    project.updates.push({
+      id: `u-${updateNumber++}`,
+      at: LATER,
+      note: `Workshop completed "${run.taskTitle}" (${run.externalId})`,
+      progress: null,
+      actorName: null,
+    });
+    project.updatedAt = LATER;
+    return ok(clone({ project, run: done }));
+  },
   // The shell's own reads: the rail's Decisions badge, the chat dock's
   // page-context board lock, and the model inventory its control row would show.
   // All are unrelated to Projects; they are modelled so a clean run really means
@@ -564,7 +815,11 @@ const bridge: Record<string, unknown> = {
   // unsubscribe the effect calls on cleanup.
   themesList: () => ok([]),
   themeGetState: () => ok({ keptFile: null }),
+  themeSyncLive: () => ok(null),
   onThemesChanged: () => () => undefined,
+  receiptReady: () => ok(null),
+  sessionPendingDecisions: () => ok([]),
+  sessionJournalRead: () => ok({ events: [] }),
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),
     setTitleBarOverlay: () => Promise.resolve(),

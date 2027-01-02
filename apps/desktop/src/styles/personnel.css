@@ -341,7 +341,7 @@
 
 .agent-discover__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
   gap: 0.65rem;
   min-width: 0;
 }

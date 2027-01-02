@@ -74,7 +74,6 @@ const SETTINGS_PNG = path.join(artifactsDir, "themes-v2-settings.png");
 const MATERIAL_PNG = path.join(artifactsDir, "themes-v2-material.png");
 const LAYOUT_PNG = path.join(artifactsDir, "themes-v2-layout.png");
 const VARIANTS_PNG = path.join(artifactsDir, "themes-v2-variants.png");
-const SIDEBAR_RIGHT_PNG = path.join(artifactsDir, "themes-v2-sidebar-right.png");
 const DOCK_LEFT_PNG = path.join(artifactsDir, "themes-v2-dock-left.png");
 const FLOATING_RAIL_PNG = path.join(artifactsDir, "themes-v2-floating-rail.png");
 const OUTSIDE_PNG = path.join(artifactsDir, "themes-v2-outside-theme.png");
@@ -118,6 +117,10 @@ const GALLERY_PNG = path.join(artifactsDir, "themes-v2-gallery.png");
 const CUSTOMIZATIONS_REDESIGN_PNG = path.join(
   artifactsDir,
   "themes-v2-customizations-redesign.png",
+);
+const CUSTOMIZATIONS_WING_SWITCHER_PNG = path.join(
+  artifactsDir,
+  "themes-v2-customizations-wing-switcher.png",
 );
 const CUSTOMIZATIONS_AREA_THEMES_PNG = path.join(
   artifactsDir,
@@ -202,6 +205,11 @@ function writeHermesStub(binDir) {
 }
 
 const SAMPLE = `(async () => {
+  // Await main's state first: the DOM reads below then all happen in one
+  // synchronous block after it, so a theme painted while the IPC round-trip
+  // was in flight cannot land half in this snapshot (radius before, material
+  // attributes after).
+  const state = await window.lifequest?.themeGetState?.();
   const previewBar = document.querySelector('[data-testid="theme-preview-bar"]');
   const errorBar = document.querySelector('[data-testid="theme-error"]');
   const radius = getComputedStyle(document.documentElement).getPropertyValue("--radius-lg").trim();
@@ -211,7 +219,6 @@ const SAMPLE = `(async () => {
   const wingText = wingHost
     ? (wingHost.querySelector('[role="radio"]')?.textContent ?? "").trim()
     : null;
-  const state = await window.lifequest?.themeGetState?.();
   return {
     hash: location.hash,
     errors: (window.__lqErrors ?? []).slice(-4),
@@ -227,6 +234,7 @@ const SAMPLE = `(async () => {
     domainBelow: Boolean(document.querySelector('[data-chrome-place="below-titlebar"]')),
     domainFloating: Boolean(document.querySelector('[data-chrome-place="floating-bottom-right"]')),
     domainPill: Boolean(document.querySelector(".domain-switcher--pill")),
+    domainDots: Boolean(document.querySelector('.domain-switcher[data-dots="true"]')),
     // The bare-frame probe reads the floating dock the way a user sees it: the
     // wrapper's own frame, the inner lens frame, and each row's paint.
     bareFrame: (() => {
@@ -296,7 +304,11 @@ const SAMPLE = `(async () => {
       return main ? getComputedStyle(main).backgroundImage.slice(0, 80) : null;
     })(),
     radiusLg: radius,
-    wingCompact: Boolean(document.querySelector(".nav-rail__wings--compact")),
+    wingInitials: Boolean(document.querySelector(".nav-rail__wings--initials")),
+    wingIcons: Boolean(document.querySelector(".nav-rail__wings--icons")),
+    wingIconCount: document.querySelectorAll(
+      ".nav-rail__wings--icons .nav-rail__wing-icon",
+    ).length,
     railWingLabels: [...document.querySelectorAll(".nav-rail__wings [role='radio']")].map((el) =>
       (el.textContent ?? "").trim(),
     ),
@@ -1187,15 +1199,25 @@ async function main() {
       domainSwitcher: { place: "below-titlebar", variant: "segmented" },
     },
   });
-  const icons = await waitFor((s) => s.wingTitlebar && s.domainBelow && s.preview);
+  const icons = await waitFor(
+    (s) => s.wingTitlebar && s.wingIcons && s.wingIconCount === 5 && s.domainBelow && s.preview,
+  );
   check(
     "the-second-placement-moves-and-swaps-variant",
     icons &&
       icons.wingTitlebar &&
-      icons.wingText === "H" &&
+      icons.wingIcons === true &&
+      icons.wingIconCount === 5 &&
+      icons.wingText === "" &&
       icons.domainBelow &&
       icons.lensInStrip === false,
-    JSON.stringify({ wingText: icons?.wingText, below: icons?.domainBelow, strip: icons?.lensInStrip }),
+    JSON.stringify({
+      wingIcons: icons?.wingIcons,
+      wingIconCount: icons?.wingIconCount,
+      wingText: icons?.wingText,
+      below: icons?.domainBelow,
+      strip: icons?.lensInStrip,
+    }),
   );
 
   // Keyboard and aria where a moved control now lives: both switchers are radio
@@ -1435,31 +1457,31 @@ async function main() {
     JSON.stringify({ revertedAgain, kept: backToKept?.kept, wing: backToKept?.wingTitlebar, domain: backToKept?.domainBottom }),
   );
 
-  // ── 6b: the remaining variants — compact wings, the rail's lens, icons, lists
+  // ── 6b: the remaining variants — initials wings, the rail's lens, icons, lists
   writeThemeFile("variant-lab.json", {
     name: "variant-lab",
     label: "Variant Lab",
     chrome: {
-      wingSwitcher: { place: "rail-top", variant: "compact" },
+      wingSwitcher: { place: "rail-top", variant: "initials" },
       domainSwitcher: { place: "left-rail", variant: "icons" },
     },
   });
   const variants = await waitFor(
-    (s) => s.railWings && s.wingCompact && s.domainLeftRail && s.domainIcons && s.preview,
+    (s) => s.railWings && s.wingInitials && s.domainLeftRail && s.domainIcons && s.preview,
   );
   check(
-    "compact-wings-and-the-rail-lens",
+    "initials-wings-and-the-rail-lens",
     variants &&
       variants.railWings === true &&
-      variants.wingCompact === true &&
-      variants.railWingLabels.join(",") === "Home,Def,Plan,Exec,Rev" &&
+      variants.wingInitials === true &&
+      variants.railWingLabels.join(",") === "H,D,P,A,R" &&
       variants.domainLeftRail === true &&
       variants.domainIcons === true &&
       variants.lensInStrip === false &&
       variants.areaInitials.length >= 2 &&
       variants.areaInitials.every((letter) => letter.length === 1),
     JSON.stringify({
-      compact: variants?.wingCompact,
+      initials: variants?.wingInitials,
       labels: variants?.railWingLabels,
       railLens: variants?.domainLeftRail,
       icons: variants?.areaInitials,
@@ -1513,7 +1535,7 @@ async function main() {
     }),
   );
 
-  // ── 6c: the sidebar on the trailing edge ────────────────────────────────
+  // ── 6c: the sidebar stays on the left (right placement is refused) ───────
   writeThemeFile("nav-right.json", {
     name: "nav-right",
     label: "Sidebar Right",
@@ -1523,52 +1545,20 @@ async function main() {
       navRail: { place: "right", width: "wide" },
     },
   });
-  const rightRail = await waitFor(
-    (s) =>
-      s.navPlaceAttr === "right" &&
-      s.preview &&
-      s.railRect &&
-      s.mainRect &&
-      s.railRect.left > s.mainRect.right,
+  const refusedRight = await waitFor(
+    (s) => typeof s.error === "string" && s.error.includes("chrome.navRail.place"),
   );
   check(
-    "sidebar-can-sit-on-the-right",
-    rightRail?.navPlaceAttr === "right" &&
-      rightRail.railRect.left > rightRail.mainRect.right &&
-      rightRail.railRect.right >= rightRail.innerWidth - 20 &&
-      rightRail.mainRect.left <= 2 &&
-      rightRail.lensCenter !== null &&
-      rightRail.lensCenter > 0 &&
-      rightRail.lensCenter < rightRail.railRect.left,
+    "sidebar-right-placement-is-refused",
+    refusedRight !== null &&
+      refusedRight.error.includes("chrome.navRail.place") &&
+      refusedRight.navPlaceAttr === "left",
     JSON.stringify({
-      place: rightRail?.navPlaceAttr,
-      rail: rightRail?.railRect,
-      main: rightRail?.mainRect,
-      lens: rightRail?.lensCenter,
-      width: rightRail?.innerWidth,
+      error: refusedRight?.error,
+      place: refusedRight?.navPlaceAttr,
     }),
   );
-
-  const rightShot = await win.webContents.capturePage();
-  fs.writeFileSync(SIDEBAR_RIGHT_PNG, rightShot.toPNG());
-
-  await evaluate(
-    `(() => { const b = document.querySelector('[data-testid="theme-revert"]'); if (!b) return false; b.click(); return true; })()`,
-  );
-  const backFromRight = await waitFor(
-    (s) => !s.preview && s.wingTitlebar && s.domainBottom && s.navPlaceAttr === "left",
-  );
-  check(
-    "right-rail-reverts-to-the-kept-theme",
-    backFromRight?.kept === "solar-system.json" &&
-      backFromRight.navPlaceAttr === "left" &&
-      backFromRight.wingTitlebar === true,
-    JSON.stringify({
-      kept: backFromRight?.kept,
-      place: backFromRight?.navPlaceAttr,
-      wing: backFromRight?.wingTitlebar,
-    }),
-  );
+  fs.rmSync(path.join(themesDir, "nav-right.json"), { force: true });
 
   // ── 6d: the dock on the page's leading edge ──────────────────────────────
   writeThemeFile("dock-left.json", {
@@ -1634,18 +1624,18 @@ async function main() {
       s.railRect &&
       s.mainRect &&
       s.railRect.left <= 20 &&
-      s.mainRect.left <= 2 &&
+      s.mainRect.left >= s.railRect.right + 6 &&
       s.titlebarHeight === 40 &&
       s.titlebarSizeAttr === "tall",
   );
   check(
-    "sidebar-can-float-above-the-page",
+    "sidebar-can-float-without-occluding-the-page",
     floatRail?.navPlaceAttr === "floating" &&
       floatRail.railRect.left <= 20 &&
       floatRail.railRect.width >= 200 &&
       floatRail.railRect.width <= 320 &&
       floatRail.railRect.top >= 35 &&
-      floatRail.mainRect.left <= 2,
+      floatRail.mainRect.left >= floatRail.railRect.right + 6,
     JSON.stringify({
       place: floatRail?.navPlaceAttr,
       rail: floatRail?.railRect,
@@ -1799,58 +1789,6 @@ async function main() {
     }),
   );
 
-  // The same seam with the rail on the trailing edge: a docked column, not a
-  // card, so the dock takes the leading track and meets the rail's edge.
-  writeThemeFile("right-focus.json", {
-    name: "right-focus",
-    label: "Right Focus",
-    chrome: { navRail: { place: "right", width: "default" } },
-  });
-  const rightFocusPreview = await waitFor(
-    (s) => s.preview && s.navPlaceAttr === "right" && s.railBox !== null,
-    20_000,
-  );
-  const enteredRightFocus = await evaluate(
-    `(() => { const b = document.querySelector('[data-testid="chat-fullscreen"]'); if (!b) return false; b.click(); return true; })()`,
-  );
-  const rightFocused = await waitFor(
-    (s) =>
-      s.chatFocus &&
-      s.pageVisible === false &&
-      s.railBox !== null &&
-      s.dockBox !== null &&
-      rightFocusPreview !== null,
-    20_000,
-  );
-  check(
-    "full-screen-chat-takes-the-workspace-with-a-right-rail",
-    enteredRightFocus === true &&
-      rightFocused?.chatFocus === true &&
-      rightFocused.pageVisible === false &&
-      rightFocused.dividerPainted === false &&
-      rightFocused.settingsEntry === true &&
-      // The rail keeps the window's trailing edge.
-      rightFocused.railBox.right >= 1280 - 12 &&
-      rightFocused.railBox.width >= 240 &&
-      // The dock takes the leading track and meets the rail.
-      rightFocused.dockBox.left <= 4 &&
-      rightFocused.dockBox.right <= rightFocused.railBox.left + 8 &&
-      rightFocused.dockBox.width >= 700 &&
-      rightFocused.dockBox.bottom >= 800 - 12,
-    JSON.stringify({
-      entered: enteredRightFocus,
-      focus: rightFocused?.chatFocus,
-      page: rightFocused?.pageVisible,
-      dock: rightFocused?.dockBox,
-      rail: rightFocused?.railBox,
-      divider: rightFocused?.dividerPainted,
-    }),
-  );
-  await evaluate(
-    `(() => { const b = document.querySelector('[data-testid="chat-fullscreen"]'); if (!b) return false; b.click(); return true; })()`,
-  );
-  await waitFor((s) => !s.chatFocus && s.pageVisible === true);
-
   await evaluate(
     `(() => { const b = document.querySelector('[data-testid="theme-revert"]'); if (!b) return false; b.click(); return true; })()`,
   );
@@ -1980,18 +1918,46 @@ async function main() {
       (s.cardProbe.shadow === "none" || s.cardProbe.shadow === ""),
     20_000,
   );
+  const frameClip = await evaluate(`(() => {
+    const main = document.querySelector(".shell__main");
+    const content = document.querySelector(".shell__content");
+    if (!main || !content) return null;
+    const m = main.getBoundingClientRect();
+    const c = content.getBoundingClientRect();
+    const mainStyle = getComputedStyle(main);
+    const afterStyle = getComputedStyle(main, "::after");
+    const contentStyle = getComputedStyle(content);
+    return {
+      topInset: Math.round(c.top - m.top),
+      leftInset: Math.round(c.left - m.left),
+      rightInset: Math.round(m.right - c.right),
+      bottomInset: Math.round(m.bottom - c.bottom),
+      afterRadius: afterStyle.borderTopLeftRadius,
+      contentRadius: contentStyle.borderTopLeftRadius,
+      mainClipPath: mainStyle.clipPath,
+    };
+  })()`);
   check(
     "a-theme-can-frame-the-page-and-its-cards",
     framesLab?.sceneCanvasFrameAttr === "double" &&
       framesLab.sceneCardFrameAttr === "outline" &&
       (framesLab.canvasFrameBorder ?? 0) >= 1 &&
       framesLab.cardProbe !== null &&
-      (framesLab.cardProbe.shadow === "none" || framesLab.cardProbe.shadow === ""),
+      (framesLab.cardProbe.shadow === "none" || framesLab.cardProbe.shadow === "") &&
+      frameClip !== null &&
+      frameClip.topInset >= 7 &&
+      frameClip.leftInset >= 7 &&
+      frameClip.rightInset >= 7 &&
+      frameClip.bottomInset >= 7 &&
+      frameClip.contentRadius === frameClip.afterRadius &&
+      typeof frameClip.mainClipPath === "string" &&
+      frameClip.mainClipPath.startsWith("inset("),
     JSON.stringify({
       canvas: framesLab?.sceneCanvasFrameAttr,
       cards: framesLab?.sceneCardFrameAttr,
       edge: framesLab?.canvasFrameBorder,
       hash: framesLab?.hash,
+      frameClip,
       card: framesLab?.cardProbe
         ? { shadow: String(framesLab.cardProbe.shadow).slice(0, 40) }
         : null,
@@ -2339,8 +2305,8 @@ async function main() {
   const pressedWing = await click("chrome-wing-place-titlebar-left");
   const pressedWingVariant = await click("chrome-wing-variant-icons");
   const pressedDomain = await click("chrome-domain-place-bottom-center");
-  const pressedDomainVariant = await click("settings-domain-picker-chips-pill");
-  const pressedRight = await click("chrome-nav-place-right");
+  const pressedDomainVariant = await click("settings-domain-picker-indicator-dots");
+  const pressedFloating = await click("chrome-nav-place-floating");
   const pressedDockLeft = await click("chrome-chat-side-left");
   const pressedTitlebarTall = await click("chrome-titlebar-size-tall");
   const pressedNarrow = await click("chrome-nav-width-narrow");
@@ -2351,14 +2317,15 @@ async function main() {
       s.domainBottom &&
       !s.domainBelow &&
       s.navWidthAttr === "narrow" &&
-      s.navPlaceAttr === "right" &&
+      s.navPlaceAttr === "floating" &&
       s.dockLeft &&
       s.titlebarHeight === 40 &&
       s.railRect &&
-      s.mainRect &&
-      s.railRect.left >= s.mainRect.right - 16 &&
-      s.wingText === "H" &&
-      s.domainPill,
+      s.chatRect &&
+      s.chatRect.left >= s.railRect.right + 6 &&
+      s.wingIcons &&
+      s.wingIconCount === 5 &&
+      s.domainDots,
   );
   check(
     "operator-chrome-overrides-the-theme",
@@ -2366,41 +2333,42 @@ async function main() {
       pressedWingVariant === true &&
       pressedDomain === true &&
       pressedDomainVariant === true &&
-      pressedRight === true &&
+      pressedFloating === true &&
       pressedDockLeft === true &&
       pressedTitlebarTall === true &&
       pressedNarrow === true &&
       overriddenChrome?.wingTitlebar === true &&
       overriddenChrome.wingFloating === false &&
-      overriddenChrome.wingText === "H" &&
+      overriddenChrome.wingIcons === true &&
+      overriddenChrome.wingIconCount === 5 &&
       overriddenChrome.domainBottom === true &&
       overriddenChrome.domainBelow === false &&
-      overriddenChrome.domainPill === true &&
+      overriddenChrome.domainDots === true &&
       overriddenChrome.navWidthAttr === "narrow" &&
-      overriddenChrome.navPlaceAttr === "right" &&
+      overriddenChrome.navPlaceAttr === "floating" &&
       overriddenChrome.dockLeft === true &&
       overriddenChrome.titlebarHeight === 40 &&
-      overriddenChrome.railRect.left >= overriddenChrome.mainRect.right - 16,
+      overriddenChrome.chatRect.left >= overriddenChrome.railRect.right + 6,
     JSON.stringify({
       pressed:
         pressedWing &&
         pressedWingVariant &&
         pressedDomain &&
         pressedDomainVariant &&
-        pressedRight &&
+        pressedFloating &&
         pressedDockLeft &&
         pressedTitlebarTall &&
         pressedNarrow,
       wingTitlebar: overriddenChrome?.wingTitlebar,
       wingText: overriddenChrome?.wingText,
-      pill: overriddenChrome?.domainPill,
+      dots: overriddenChrome?.domainDots,
       navPlace: overriddenChrome?.navPlaceAttr,
       dockLeft: overriddenChrome?.dockLeft,
       titlebarHeight: overriddenChrome?.titlebarHeight,
       titlebarVar: overriddenChrome?.titlebarVar,
       titlebarAttr: overriddenChrome?.titlebarSizeAttr,
-      railLeft: overriddenChrome?.railRect?.left,
-      mainRight: overriddenChrome?.mainRect?.right,
+      railRight: overriddenChrome?.railRect?.right,
+      chatLeft: overriddenChrome?.chatRect?.left,
       wingFloating: overriddenChrome?.wingFloating,
       domainBottom: overriddenChrome?.domainBottom,
       domainBelow: overriddenChrome?.domainBelow,
@@ -2420,7 +2388,7 @@ async function main() {
       s.wingTitlebar &&
       s.domainBottom &&
       s.navWidthAttr === "narrow" &&
-      s.navPlaceAttr === "right" &&
+      s.navPlaceAttr === "floating" &&
       s.dockLeft &&
       s.titlebarHeight === 40,
     20_000,
@@ -2430,7 +2398,7 @@ async function main() {
     afterChromeReload?.wingTitlebar === true &&
       afterChromeReload.domainBottom === true &&
       afterChromeReload.navWidthAttr === "narrow" &&
-      afterChromeReload.navPlaceAttr === "right" &&
+      afterChromeReload.navPlaceAttr === "floating" &&
       afterChromeReload.dockLeft === true &&
       afterChromeReload.titlebarHeight === 40,
     JSON.stringify({
@@ -2661,9 +2629,22 @@ async function main() {
       s.navPlaceAttr === "floating" &&
       s.navWidthAttr === "narrow" &&
       s.titlebarHeight === 40 &&
-      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     25_000,
   );
+  const titlebarTelemetry = await evaluate(`(() => {
+    const slot = document.querySelector('.window-titlebar__leading [data-composition-region="titlebar.left"]');
+    if (!slot) return null;
+    const widgets = [...slot.querySelectorAll('[data-testid="composition-widget"]')];
+    return {
+      count: widgets.length,
+      types: widgets.map((w) => w.getAttribute("data-widget-type")),
+      labels: widgets.map((w) => (w.querySelector(".composition-widget__label")?.textContent ?? "").trim()),
+      orbitCount: document.querySelectorAll('[data-composition-region="page.orbit"] [data-testid="composition-widget"], [data-composition-region="page.orbit"] [data-testid="composition-quick-action"]').length,
+      panelSidebar: document.documentElement.dataset.scenePanelSidebar ?? null,
+      panelChat: document.documentElement.dataset.scenePanelChat ?? null,
+    };
+  })()`);
   check(
     "the-showcase-wears-its-whole-ladder",
     showcaseRow === true &&
@@ -2674,7 +2655,12 @@ async function main() {
       showcase.navPlaceAttr === "floating" &&
       showcase.navWidthAttr === "narrow" &&
       showcase.titlebarHeight === 40 &&
-      ["#0e1424", "#080d18"].includes((showcase.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((showcase.bgVar ?? "").toLowerCase()) &&
+      titlebarTelemetry?.count === 3 &&
+      JSON.stringify(titlebarTelemetry?.types) === JSON.stringify(["clock", "badge", "meter"]) &&
+      titlebarTelemetry?.orbitCount === 0 &&
+      titlebarTelemetry?.panelSidebar === "medium" &&
+      titlebarTelemetry?.panelChat === "medium",
     JSON.stringify({
       row: showcaseRow,
       clicked: showcaseClicked,
@@ -2686,6 +2672,7 @@ async function main() {
       nav: showcase?.navPlaceAttr,
       strip: showcase?.titlebarHeight,
       bg: showcase?.bgVar,
+      titlebarTelemetry,
     }),
   );
   const showcaseShot = await win.webContents.capturePage();
@@ -2707,7 +2694,7 @@ async function main() {
       s.scenePresetAttr === "orbit" &&
       s.sceneCanvasFrameAttr === "halo" &&
       s.navPlaceAttr === "floating" &&
-      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     25_000,
   );
   check(
@@ -2718,7 +2705,7 @@ async function main() {
       afterShowcaseReload.scenePresetAttr === "orbit" &&
       afterShowcaseReload.sceneCanvasFrameAttr === "halo" &&
       afterShowcaseReload.navPlaceAttr === "floating" &&
-      ["#0e1424", "#080d18"].includes((afterShowcaseReload.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((afterShowcaseReload.bgVar ?? "").toLowerCase()),
     JSON.stringify({
       kept: afterShowcaseReload?.kept,
       preset: afterShowcaseReload?.scenePresetAttr,
@@ -4053,8 +4040,8 @@ async function main() {
   check(
     "the-helios-showcase-ships-in-a-fresh-profile",
     bundledHelios?.label === "Observatory" &&
-      bundledHelios.layout === "polar" &&
-      bundledHelios.widgets === 6 &&
+      bundledHelios.layout === "stack" &&
+      bundledHelios.widgets === 3 &&
       bundledHelios.preset === "orbit" &&
       bundledHelios.canvas === "halo",
     JSON.stringify(bundledHelios),
@@ -4069,6 +4056,18 @@ async function main() {
     label: "Helios Authored",
     description:
       "Written through the companion door: the solar HUD, ring and all, without a line of code.",
+    composition: {
+      layout: "polar",
+      radius: "wide",
+      widgets: [
+        { type: "quickAction", region: "page.orbit", route: "home", label: "Home", tone: "accent" },
+        { type: "quickAction", region: "page.orbit", route: "goals", label: "Goals", tone: "accent" },
+        { type: "quickAction", region: "page.orbit", route: "projects", label: "Projects", tone: "warning" },
+        { type: "quickAction", region: "page.orbit", route: "notes", label: "Notes", tone: "warning" },
+        { type: "badge", region: "page.orbit", data: "decisions.count", label: "Decisions", tone: "muted" },
+        { type: "meter", region: "page.orbit", data: "weekly.files", label: "Week", max: 7, tone: "success" },
+      ],
+    },
   };
   const heliosWritten = await gateCall("write_theme", {
     theme: HELIOS_AUTHORED,
@@ -4453,7 +4452,7 @@ async function main() {
     (s) =>
       s.kept === "showcase-observatory.json" &&
       s.customizationsActive === true &&
-      ["#0e1424", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
+      ["#eef2f8", "#080d18"].includes((s.bgVar ?? "").toLowerCase()),
     20_000,
   );
   await sleep(600);
@@ -5441,6 +5440,7 @@ async function main() {
       )
     : null;
   const regionNames = [
+    "titlebar.left",
     "page.masthead",
     "page.footer",
     "page.orbit",
@@ -6535,8 +6535,8 @@ async function main() {
     8_000,
   );
 
-  // Swap Area lens: Custom -> Named strip -> Initials -> Life mark
-  await clickId("customizations-domain-picker-mode-custom");
+  // Swap Area lens: Dropdown -> Named strip -> Initials -> Icons -> Stack -> Life mark
+  await clickId("customizations-domain-picker-mode-dropdown");
   await sleep(120);
   await clickId("customizations-domain-picker-mode-named-strip");
   const domainSwappedToStrip = await untilTrue(
@@ -6552,6 +6552,80 @@ async function main() {
   const domainSwappedToLifeMark = await untilTrue(
     `document.querySelector(".domain-switcher")?.getAttribute("data-mode") === "life-mark" && document.querySelector(".domain-switcher")?.getAttribute("data-arrangement") === "centre"`,
     8_000,
+  );
+
+  // Wing switcher component card: Labels -> Initials -> Icons (real SVGs) -> placement toggle
+  await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="customizations-component-wing-switcher"]');
+    if (el) el.scrollIntoView({ block: "center" });
+    return true;
+  })()`);
+  await sleep(150);
+  const wingCardAudit = await evaluate(`(() => {
+    const card = document.querySelector('[data-testid="customizations-component-wing-switcher"]');
+    if (!card) return { present: false };
+    const cr = card.getBoundingClientRect();
+    const buttons = [...card.querySelectorAll('[data-testid^="customizations-wing-switcher-variant-"]')];
+    const labels = buttons.map((b) => (b.textContent || "").trim());
+    const modesFit =
+      buttons.length === 3 &&
+      buttons.every((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width > 0 && r.left >= cr.left - 1 && r.right <= cr.right + 1;
+      });
+    return { present: true, labels, modesFit };
+  })()`);
+
+  await clickId("customizations-wing-switcher-variant-initials");
+  const wingSwappedToInitials = await untilTrue(
+    `Boolean(document.querySelector(".nav-rail__wings--initials")) && [...document.querySelectorAll(".nav-rail__wings [role='radio']")].map((el) => (el.textContent || "").trim()).join(",") === "H,D,P,A,R"`,
+    8_000,
+  );
+  await clickId("customizations-wing-switcher-variant-icons");
+  const wingSwappedToIcons = await untilTrue(
+    `Boolean(document.querySelector(".nav-rail__wings--icons")) && document.querySelectorAll(".nav-rail__wings--icons .nav-rail__wing-icon").length === 5 && [...document.querySelectorAll(".nav-rail__wings [role='radio']")].every((el) => (el.textContent || "").trim() === "" && Boolean(el.getAttribute("aria-label")))`,
+    8_000,
+  );
+  await sleep(200);
+  const wingSwitcherShot = await win.webContents.capturePage();
+  fs.writeFileSync(CUSTOMIZATIONS_WING_SWITCHER_PNG, wingSwitcherShot.toPNG());
+
+  await clickId("customizations-component-wing-switcher-toggle");
+  const wingDetailsOpen = await untilTrue(
+    `Boolean(document.querySelector('[data-testid="customizations-component-wing-switcher-details"]'))`,
+    5_000,
+  );
+  await clickId("customizations-wing-switcher-place-titlebar-left");
+  const wingMovedToTitlebar = await untilTrue(
+    `Boolean(document.querySelector('[data-chrome-place="titlebar-left"] .nav-rail__wings--icons'))`,
+    8_000,
+  );
+  await clickId("customizations-wing-switcher-place-rail-top");
+  await clickId("customizations-wing-switcher-variant-labels");
+  const wingRestoredToLabels = await untilTrue(
+    `Boolean(document.querySelector(".nav-rail__wings--labels")) && [...document.querySelectorAll(".nav-rail__wings [role='radio']")].map((el) => (el.textContent || "").trim()).join(",") === "Home,Define,Plan,Act,Review"`,
+    8_000,
+  );
+  await clickId("customizations-component-wing-switcher-toggle");
+
+  check(
+    "customizations-wing-switcher-card-and-variants",
+    wingCardAudit.present === true &&
+      wingCardAudit.modesFit === true &&
+      wingCardAudit.labels?.join(",") === "Labels,Initials,Icons" &&
+      wingSwappedToInitials === true &&
+      wingSwappedToIcons === true &&
+      wingDetailsOpen === true &&
+      wingMovedToTitlebar === true &&
+      wingRestoredToLabels === true,
+    JSON.stringify({
+      wingCardAudit,
+      wingSwappedToInitials,
+      wingSwappedToIcons,
+      wingDetailsOpen,
+      wingMovedToTitlebar,
+      wingRestoredToLabels,
+    }),
   );
 
   // Switch to an area so the Viewing badge renders on Area themes, scroll to it,
@@ -6642,7 +6716,6 @@ async function main() {
       material: path.relative(desktopRoot, MATERIAL_PNG),
       layout: path.relative(desktopRoot, LAYOUT_PNG),
       variants: path.relative(desktopRoot, VARIANTS_PNG),
-      sidebarRight: path.relative(desktopRoot, SIDEBAR_RIGHT_PNG),
       dockLeft: path.relative(desktopRoot, DOCK_LEFT_PNG),
       floatingRail: path.relative(desktopRoot, FLOATING_RAIL_PNG),
       outsideTheme: path.relative(desktopRoot, OUTSIDE_PNG),
@@ -6672,6 +6745,7 @@ async function main() {
       look: path.relative(desktopRoot, STUDIO_LOOK_PNG),
       gallery: path.relative(desktopRoot, GALLERY_PNG),
       redesign: path.relative(desktopRoot, CUSTOMIZATIONS_REDESIGN_PNG),
+      wingSwitcher: path.relative(desktopRoot, CUSTOMIZATIONS_WING_SWITCHER_PNG),
       areaThemes: path.relative(desktopRoot, CUSTOMIZATIONS_AREA_THEMES_PNG),
     },
     theme: THEME,

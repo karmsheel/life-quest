@@ -290,7 +290,7 @@ function parseFenceBody(raw: string): ParseOutcome {
   if (kind === "doctrine") {
     if (!isDocumentKind(parsed.documentKind)) {
       return failed(
-        "A doctrine proposal needs documentKind: premise, what, why or how.",
+        "A doctrine proposal needs documentKind: premise, principles, what, why or how.",
         "invalid",
       );
     }

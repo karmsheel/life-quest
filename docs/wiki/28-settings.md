@@ -1,9 +1,10 @@
 # Settings
 
-Settings is one sheet over the app, not a page in the rail. It holds fourteen tabs
+Settings is one sheet over the app, not a page in the rail. It holds fifteen tabs
 in a fixed order: from the theme you wear, the keys you move with, the chat's own
 text size and the way the chat message box sends, through the areas and the vault,
-to the companion, the phone client that talks to the studio, the prompt the agent
+to the companion, the phone client that talks to the studio, local voice
+recognition, the prompt the agent
 is given, the review windows, the Decisions inbox, updates, and the Developer
 bench. The note about you is not a setting any more — it is a page inside
 **Documents** (see [About Me](./22-documents.md#about-me)).
@@ -55,7 +56,7 @@ panel. Its only floating chrome is the search pill (*Search settings*), a short
 field sitting on the panel's top border, half in and half out, with the section
 column starting at the panel's top edge and no title band above it; the close
 cross (**Close settings**) floats over the panel's top-right padding. The left
-column carries the kicker **App** and the title **Settings**, then the fourteen
+column carries the kicker **App** and the title **Settings**, then the fifteen
 tabs with their icons, and the panel shows the selected tab, titled by its own
 heading and subtitle, in a card of rows: name and description on the leading
 edge, control on the trailing edge, a hairline ruling one row off the next.
@@ -115,9 +116,9 @@ refused with the reason naming the field that failed.
 
 **Background** sits between Scene and Composition: a picture of your own behind the shell, and how much of the backdrop the two panels let through. **Choose picture…** opens a file picker for a PNG, JPEG, GIF or WebP, and the app copies it into the app profile's `backgrounds/` folder — never the vault, and never a path to the original, so the app keeps its own copy. While a picture is set it replaces the drawn sky across the shell: **Fit** is `Cover`, `Contain` or `Tile`; **Position** is `Center`, `Top` or `Bottom`; **Dim** is `None`, `Soft` or `Strong`; **Blur** is `None`, `Soft` or `Deep`. **Replace…** swaps the file and **Remove** takes the picture away. Below them, **Sidebar** and **Chat bar** shade the panels: `Solid` paints the panel fully, as before, `Heavy`, `Medium` and `Light` shade it step by step, and `Clear` lets the whole background show through. The shading applies to whatever backdrop is set — the picture or the drawn sky — and the window strip stays chrome. `Clear` shows the picture at full strength; if a bright picture makes a panel's text hard to read, raise **Dim** or pick a shade above `Clear`. Your picks here outrank the theme's and are marked as yours; **Reset to theme** hands the whole background back — the picture and both shades — or, when the theme names none, its drawn sky. A picture that has gone from the profile falls back to the drawn sky. A theme can name a picture too, and so can the companion — its `store_background_picture` tool copies a picture out of the vault into this profile's `backgrounds/`, and `write_theme` names it — but a theme only ever names a file already stored here, and your pick here still outranks it.
 
-**Layout** sits under the skin grid: where the wing switcher (`Rail top`, `Titlebar left`, `Floating left`, `Hidden`) and the area lens (`Titlebar centre`, `Sidebar rail`, `Below titlebar`, `Bottom centre`, `Floating bottom right`, `Hidden`) live, what the wing switcher looks like (`Labels` / `Icons` / `Compact`), and a frame choice `Pill` / `Bare` for the area lens — bare drops the dock's pill, and its border and shadow with it, so the rows are the whole control — how wide the sidebar is (`Narrow` / `Default` / `Wide`), which edge it holds (`Left` / `Right` / `Floating` — a rounded card riding above the page, with the page keeping the window's full width underneath), where the chat dock sits (`Left` / `Right`) and how tall the window strip is (`Compact` / `Default` / `Tall`; on Windows and Linux `Compact` cannot go below the caption strip the system draws). A theme file proposes all of it; your pick here wins, is marked as yours, and **Reset to theme** hands it back. `Hidden` is real — the preview bar, the Settings entry and the window controls are never hidden by a theme, so there is always a way out. Full-screen chat (`Ctrl+Shift+F`, or the dock's bottom-bar control, or the layouts picker's **Full agent** card) works in every placement: with the rail floating it starts at the card's trailing edge, with the rail on the right it takes the leading side, and leaving it puts the rail and the dock back on the exact boxes they had.
+**Layout** sits under the skin grid: where the wing switcher (`Rail top`, `Titlebar left`, `Floating left`, `Hidden`) and the area lens (`Titlebar centre`, `Sidebar rail`, `Below titlebar`, `Bottom centre`, `Floating bottom right`, `Hidden`) live, what the wing switcher looks like (`Labels` / `Initials` / `Icons`), and a frame choice `Pill` / `Bare` for the area lens — bare drops the dock's pill, and its border and shadow with it, so the rows are the whole control — how wide the sidebar is (`Narrow` / `Default` / `Wide`), how it sits on the left (`Left` / `Floating` — a rounded card on the left with breathing room beside the page so nothing is covered), where the chat dock sits (`Left` / `Right`) and how tall the window strip is (`Compact` / `Default` / `Tall`; on Windows and Linux `Compact` cannot go below the caption strip the system draws). A theme file proposes all of it; your pick here wins, is marked as yours, and **Reset to theme** hands it back. `Hidden` is real — the preview bar, the Settings entry and the window controls are never hidden by a theme, so there is always a way out. Full-screen chat (`Ctrl+Shift+F`, or the dock's bottom-bar control, or the layouts picker's **Full agent** card) works in every placement: with the rail floating it starts at the card's trailing edge, and leaving it puts the rail and the dock back on the exact boxes they had.
 
-**Area lens** sits under Layout: the lens's shape is a component a theme can set, and this row is your own pick of that shape. **Life mark** (the default) is a round **LIFE** button in the centre with area names on either side; in the title bar the row spells every area name in full, divides neighbouring names with a hairline, and lets the **LIFE** circle stand a little larger than the row and hang over the page's top edge. The picker is one filled pill on the page edge — square top corners, rounded bottom corners, no page-ink connector. **Named strip** puts **LIFE** first in one row of chips; **Initials** keeps the circle and shows each area as a letter; **Stack** puts **LIFE** on top and the areas as rows; **Custom** is your own combination of four closed axes — **Arrangement** (`Centre` / `Leading` / `Stack`), **Mark** (`Circle` / `Chip`), **Labels** (`Names` / `Initials`) and **Chips** (`Segment` / `Pill`). It writes the same `chrome.domainPicker` a theme file can — a mode name, plus the axes for a custom recipe — and it is data, never code. Your pick here outranks the theme's, is marked as yours, and survives the file being kept, swapped or removed; **Reset to theme** hands it back. Where the lens sits, and whether its dock is a pill or bare, stay in Layout. The [Customizations](./37-customizations.md) page describes the modes, the axes and the studio's **Components** section in full.
+**Area lens** sits under Layout: the lens's shape is a component a theme can set, and this row is your own pick of that shape. Six major modes ship: **Life mark** (the default — a round **LIFE** button in the centre with area names on either side; in the title bar the row spells every area name in full, divides neighbouring names with a hairline, and lets the **LIFE** circle stand a little larger than the row and hang over the page's top edge), **Named strip** (**LIFE** first in one row of chips), **Initials** (centred **LIFE** circle with each area as its initial letter), **Icons** (compact icons for **LIFE** and each area), **Stack** (vertical column anchored at the top-left of the page by default with **LIFE** on top), and **Dropdown** (one rectangular block at the top-left of the title bar showing the active area; click to open a dropdown menu). Under **Area lens** you can also set **Location** (**Top left**, **Top center**, **Top right**, **Bottom left**, **Bottom center**, **Bottom right**), choose mutually exclusive **Area marks** (**None**, **Colored dots**, **Icons**, or **Colored icons** — dots and icons are never combined), and customize **Area icons** (default icons are pre-assigned per area and can be swapped to any icon from the catalog). It writes `chrome.domainPicker` as data, never code. Your pick here outranks the theme's, is marked as yours, and survives the file being kept, swapped or removed; **Reset to theme** hands it back. Where the lens sits, and whether its dock is a pill or bare, stay in Layout. The [Customizations](./37-customizations.md) page describes the modes, options and the studio's **Components** section in full.
 
 **Agent picker** sits beside Layout: the chat dock's who-answers control is a component a theme can shape, and this row is your own pick of its shape. **One mark** (the default) is the answering agent's mark and a chevron, its roster in a menu; **Named chip** is the same trigger with the agent named; **Quiet stack** puts both marks on a row under the composer, one hairline each, one click to switch; **Side rail** moves the marks to a slim vertical strip on the chat dock's outer edge, leaving the composer clean; **Custom** is your own combination of four closed axes — **Roster** (`Menu` / `Inline` / `Rail`), **Labels** (`None` / `Agent` / `All`), **Ring** (`Accent` / `Hairline`) and **Size** (`Compact` / `Default` / `Large`). It writes the same `chrome.agentPicker` a theme file can — a mode name, plus the axes for a custom recipe — and it is data, never code: the app reacts only to modes and values it already knows how to draw, so a theme can never ship a component. Your pick here outranks the theme's, is marked as yours, and survives the file being kept, swapped or removed; **Reset to theme** hands it back. The [Customizations](./37-customizations.md) page describes the modes, the axes and the studio's **Components** section in full, and its own **Components** panel carries a quick card for the same override — the mode on the card's face, the four axes behind it — for the operator working on themes rather than in Settings. This section stays the full panel: every mode and every axis in one view.
 
@@ -133,7 +134,8 @@ a `.json` in that folder. A new or changed file is worn for ten seconds as a
 back by itself. A fresh profile also starts with three bundled **preset** themes
 beside **Default** — *Paper Trail* (daylight editorial), *Control Room*
 (dense instrument panel with inline compact agents) and *Observatory*
-(floating rail, orbit sky, haloed canvas and a polar ring of quick actions) —
+(floating rail, translucent orbit sky, haloed canvas, side-rail agents, focused
+review ribbon and titlebar telemetry) —
 copied into the folder on first run so you can see the whole ladder without
 asking an agent for anything. Each carries a **Preset** chip on the
 **Customizations** page; they are normal files from then on, and if you Remove
@@ -167,7 +169,7 @@ outside the window and must see the same answer.
 ## Keyboard
 
 **Keyboard shortcuts** — *Keys for moving around the studio*. The page lists
-fifteen movements in four groups; the dock's **Keyboard shortcuts** reference
+sixteen movements in five groups; the dock's **Keyboard shortcuts** reference
 shows the same table and is the other editor.
 
 - **Wings** — **Go to Home** (`Mod+1`), **Go to Define** (`Mod+2`), **Go to
@@ -177,6 +179,8 @@ shows the same table and is the other editor.
   (`Mod+Shift+PageUp`), **Back** (`Alt+←`), **Forward** (`Alt+→`).
 - **Panels** — **Toggle sidebar** (`Mod+B`), **Toggle chat** (`Mod+J`),
   **Toggle full-screen chat** (`Mod+Shift+F`).
+- **Chat** — **Archive chat** (`Mod+Shift+A`), archiving the chat in front (a
+  pinned chat is left alone — unpin it first).
 - **Surfaces** — **Open settings** (`Mod+,`).
 
 **Change** puts a row into *Press keys…*, and the next combination with a real key
@@ -360,6 +364,59 @@ message box, and the companion posts it only after you confirm it in chat. Phone
 access and the address belong to this machine; the phones and the metric pin
 belong to the vault, so another vault starts unpaired.
 
+## Voice
+
+**Voice** — *On-device speech recognition (TinyASR) and local streaming speech
+synthesis (NeuTTS Mini 1)*. Models, runtimes, cloned voices and preferences live
+in the app profile (`userData/voice-models/` and `userData/voice-settings.json`),
+never in the vault ([LAWS/VOICE.md](../../LAWS/VOICE.md)).
+
+- **Speech to text (TinyASR)** — status banner, dictation language, phone
+  voice-note mode, language packs and WAV test. Apache-2.0 packs (~32–39 MB)
+  download on demand from Telegram's public Hugging Face repository (~1.9 MB
+  Silero VAD once); the WebAssembly runtime lazy-loads in a background worker
+  thread on first dictation and unloads after 5 minutes idle so studio startup
+  is unaffected.
+- **Dictation language** — picks the active language inside the installed pack;
+  the chat composer's microphone button streams live speech into the draft with
+  the active area and page passed as context hints.
+- **Phone voice-note transcription** — chooses between **Auto** (local TinyASR
+  first for WAV recordings, falling back to the companion API), **Local only**,
+  or **Companion API**. Raw audio is always preserved alongside its transcript
+  ([LAWS/PHONE.md](../../LAWS/PHONE.md)).
+- **Test local transcription** — transcribes a local `.wav` file directly from
+  Settings and reports speed and duration.
+- **Text to speech · NeuTTS Mini 1** — a status banner shows **Not installed**,
+  **Ready · NeuTTS Mini 1**, or **Worker binary missing**. The native
+  out-of-process `neutts-worker` is built with telemetry compiled off and spawned
+  with `NEUTTS_TELEMETRY=0` / `DO_NOT_TRACK=1`; it lazy-loads on first read and
+  unloads after 5 minutes idle.
+- **Hugging Face token** — NeuTTS Mini 1 is a gated model: accept its terms at
+  `huggingface.co/neuphonic/neutts-mini-1` and paste a read-only token. It is
+  stored encrypted in OS secure storage (`secrets.json`, never the vault), bound
+  to `https://huggingface.co`, only sent through the sealed `secretFetch`
+  transport, never shown back in the window, and **Clear token** removes it.
+- **Models** — **Download NeuTTS Mini 1 (~80 MB)** fetches the Q8 backbone,
+  decoder and `SHA256SUMS`, verifies every SHA-256 digest before installing into
+  `userData/voice-models/neutts-mini-1/`, and refuses tampered files. The
+  optional **Voice cloning encoder (+50 MB)** adds the encoder; **Remove models**
+  deletes the installed weights and stock voice encodings.
+- **Voices and speech** — pick one of the 20 stock voices or a cloned voice,
+  choose the spoken language (`en`, `en-GB`, `fr`, `de`, `es`, `pt`, `it`, `ko`,
+  `zh`, `ja`), flip **Auto-speak companion replies**, and press **Test voice** /
+  **Stop**. Playback runs in Web Audio at 24 kHz (gapless streaming, compatible
+  with `media-src 'none'`), and **Stop** or starting dictation cuts it off
+  immediately so the microphone never records the speaker.
+- **Clone a voice** — once the cloning encoder is installed, enter a voice name,
+  the exact transcript and a clean 5–8 second WAV, then **Create voice**. NeuTTS
+  quality warnings are shown verbatim, and cloned voices are listed with
+  **Delete**. Encodings and metadata live under
+  `userData/voice-models/neutts-mini-1/custom-voices/`.
+- **Read aloud in chat** — assistant messages carry a quiet **Read aloud / Stop**
+  control beside Copy in the message actions; the reply is stripped of markdown,
+  code blocks and URLs and streamed sentence by sentence. See
+  [Companion](./24-companion.md).
+
 ## Agent
 
 **Agent** — *The system prompts and skills your companion is given*. This tab is a
@@ -484,8 +541,8 @@ palette, and a theme file may override them (`colors.logoLife`, `colors.logoIcon
 
 ## Rules and behaviour
 
-- The tab order is fixed (14): **Appearance**, **Keyboard**, **Chat display**,
-  **Composer**, **Areas**, **Vault**, **Hermes**, **Phone**, **Agent**,
+- The tab order is fixed (15): **Appearance**, **Keyboard**, **Chat display**,
+  **Composer**, **Areas**, **Vault**, **Hermes**, **Phone**, **Voice**, **Agent**,
   **Review**, **Questions**, **Decisions**, **Updates**, **Developer**. An
   unknown or missing `tab` value falls back to Appearance.
 - The tab lives in the URL, so a tab is linkable. A tab change rewrites the query

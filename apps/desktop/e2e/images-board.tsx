@@ -196,10 +196,12 @@ const bridge: Record<string, unknown> = {
   // back; a stub that answers a Promise here unmounts the whole tree.
   themesList: () => Promise.resolve(ok([])),
   themeGetState: () => Promise.resolve(ok({ keptFile: null })),
+  themeSyncLive: () => Promise.resolve(ok(null)),
   onThemesChanged: () => () => {},
   receiptReady: () => Promise.resolve(ok(false)),
   sessionJournalRead: () => Promise.resolve(fail("no journal in this harness")),
   sessionJournalStatus: () => Promise.resolve(ok({ status: "ok" })),
+  sessionPendingDecisions: () => Promise.resolve(ok([])),
 
   windowChrome: {
     get: () => Promise.resolve({ overlay: true, platform: "win32" }),

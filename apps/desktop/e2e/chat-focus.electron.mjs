@@ -517,23 +517,18 @@ function checkStrip(label, state) {
   );
   const classes = Array.isArray(strip?.classes) ? strip.classes : [];
   check(
-    `${label}: the strip's trailing cluster is the shipped three`,
-    strip?.childCount === 3 && classes.length === 3,
+    `${label}: the strip's trailing cluster is the shipped two`,
+    strip?.childCount === 2 && classes.length === 2,
     `cluster ${JSON.stringify(classes)}`,
   );
   check(
-    `${label}: the layouts control leads the strip's cluster`,
-    String(classes[0] ?? "").includes("layouts-menu__trigger"),
-    `cluster ${JSON.stringify(classes)}`,
-  );
-  check(
-    `${label}: the day/night control follows the layouts control`,
-    String(classes[1] ?? "").includes("theme-mode-toggle"),
+    `${label}: the day/night control leads the strip's cluster`,
+    String(classes[0] ?? "").includes("theme-mode-toggle"),
     `cluster ${JSON.stringify(classes)}`,
   );
   check(
     `${label}: the settings menu trails the strip's cluster`,
-    String(classes[2] ?? "").includes("settings-menu"),
+    String(classes[1] ?? "").includes("settings-menu"),
     `cluster ${JSON.stringify(classes)}`,
   );
   check(

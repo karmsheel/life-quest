@@ -22,6 +22,7 @@ import {
   sendToAgentTitle,
 } from "@/lib/task-send";
 import { useChatDock } from "@/state/ChatDockProvider";
+import { useChatSessionsOptional } from "@/state/ChatSessionsProvider";
 import {
   documentsToUnlockDocs,
   useActiveDomain,
@@ -82,6 +83,7 @@ function ActContent() {
   const lens = useDomainLens();
   const activeDomain = useActiveDomain();
   const chatDock = useChatDock();
+  const chatSessions = useChatSessionsOptional();
 
   // Every live area, base included: the brief on Life carries all of them.
   const liveDomains = useMemo(
@@ -224,10 +226,8 @@ function ActContent() {
    * Give a task to a fresh companion chat.
    *
    * The chat is created first so the dock can open onto its real session id;
-   * the kickoff then travels as that chat's first message, built from the same
-   * board data the card is drawn from. The board keeps the card where it is
-   * until the agent itself moves it — a send-to-agent is a promise to work the task,
-   * not a claim that it is done.
+   * the task is immediately linked to that chat and moved to In-progress so the
+   * board, the Dashboard and the chat header all agree that work is underway.
    */
   const onSendToAgent = useCallback(
     async (task: Task): Promise<{ ok: true } | { ok: false; error: string }> => {
@@ -237,6 +237,12 @@ function ActContent() {
       try {
         const created = await api().companionSessionCreate(sendToAgentTitle(task));
         if (!created.ok) return { ok: false, error: created.error };
+        const linked = await api().mapApply({
+          type: "linkTaskChat",
+          taskId: task.id,
+          chatId: created.value.id,
+        });
+        if (linked.ok) void refresh();
         chatDock.requestSession({
           id: created.value.id,
           kickoff: sendToAgentKickoff(
@@ -256,7 +262,14 @@ function ActContent() {
         };
       }
     },
-    [areas, chatDock, projects, snapshot],
+    [areas, chatDock, projects, refresh, snapshot],
+  );
+
+  const onOpenChat = useCallback(
+    (chatId: string) => {
+      chatDock.requestSession({ id: chatId });
+    },
+    [chatDock],
   );
 
   return (
@@ -266,8 +279,9 @@ function ActContent() {
           <WingEyebrow page="Task Manager" />
           <h1 className="act-page__title studio-sheet__title">{title}</h1>
           <p className="studio-sheet__lead">
-            Six horizons, from finished work out to the backlog. Add a task on
-            the board, or hand a card to an agent.          </p>
+            Active work on the left, supply rail on the right — or switch to Horizon
+            Ledger for a stacked list with a persistent inspector.
+          </p>
         </div>
       </header>
 
@@ -277,8 +291,11 @@ function ActContent() {
           goals={snapshot.goals}
           projects={projects}
           areas={areas}
+          weekStartDay={snapshot.settings.weekStartDay}
           onCommand={(c) => void onMapCommand(c)}
           onSendToAgent={onSendToAgent}
+          chatSessions={chatSessions?.sessions ?? []}
+          onOpenChat={onOpenChat}
           initialOpenId={taskParam}
         />
       ) : snapshot?.mapError ? (
@@ -358,7 +375,7 @@ function ActContent() {
 
             {!canDispatch ? (
               <p className="muted act-run__gate">
-                Add a Strategy (How) in Track to enable dispatch.
+                Add a Strategy (How) in Blueprints to enable dispatch.
               </p>
             ) : null}
 

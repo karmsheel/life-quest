@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MapToolDef } from "./map/tools.ts";
 import type { Actor, PageBlock } from "./types.ts";
 import { createPage, getPage, listPages, updatePage } from "./pages.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive } from "./area-fence.ts";
 
 /**
  * Fort-Knox AGENT-03: pageId is concatenated into `domains/<slug>/pages/<id>.json`.

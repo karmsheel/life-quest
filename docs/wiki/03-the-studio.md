@@ -65,18 +65,16 @@ settings sheet instead of a smaller menu.
    **→** move between wings while the band has focus. The wing whose id is
    `execute` reads **Act**; its routes and stored question scopes are unchanged.
 2. **Walk the rail.** Click a page under the active wing. **Home** holds
-   Dashboard, Data, Pages, Documents, **Agents** and **Library**; **Define** holds
-   Dream, Vision and Ideal State; **Plan** holds Goals, Skills, Life Map and Blueprints;
+   Dashboard, Databases, Pages, **Library** (which brings together all assets,
+   Documents, **Daily Journal**, and **About Me** behind kind tabs without
+   nested rail sub-pages), **Agents**, and **Skills**; **Define** holds
+   Dream, Vision and Ideal State; **Plan** holds Goals, Life Map and Blueprints;
    **Act** holds Projects, Daily Schedule and **Task Manager**; **Review** holds
-   Daily, Weekly, Monthly, Quarterly and Yearly.
-   A row with pages inside it is a **section**: **Documents** opens the library and its
-   chevron folds the pages in the library's space — the **Daily Journal** and **About Me** —
-   in and out.
-   Arriving on one of its pages opens the section, so the lit row is always one you can
-   see. The chevron folds without leaving the page you are on. Leaving the section for a
-   page it does not hold folds it automatically, and walking back into it opens it again;
-   a page opened over the current one (Settings, Decisions, the quick **Daily Journal**
-   sheet) does not fold it, because the page behind is still the page you are on.
+   Daily, Weekly, Monthly, Quarterly, Yearly and Analytics.
+   **Library** stays highlighted on the rail whenever you open a Document,
+   **Daily Journal** entry, or **About Me** from it; opening a sheet over the
+   page (Settings, Decisions, or the bottom shelf's quick **Daily Journal**
+   sheet) leaves the active rail item untouched.
 3. **Change the lens.** Choose the round **LIFE** button or an unlocked area in
    the title bar's lens tab. This is the data filter for area-scoped lists
    (Dashboard boards, Data, Pages, Notebox and others). **←** and **→** move
@@ -135,24 +133,23 @@ settings sheet instead of a smaller menu.
      card and the dock's own control are one state, so pressing either moves the
      tick in the picker.
 
-   Picking a card applies it and closes the picker. The split is real geometry,
-   not a remembered width: it stays a half each when the window is resized or the
-   rail collapsed, and the seam's drag handle is withdrawn while it is on (the
-   **Studio** card brings it back, with the width you had). While split, the
-   dock's own swap control trades the two split cards; collapsing the dock
-   returns the studio arrangement. **Full agent** is the dock's own full-screen
-   mode, not a lookalike: picked from a split it lies over the split, and leaving
-   the mode (the dock's control or **Mod+Shift+F**) returns you to the split on
-   the same boxes. The picker closes when the pointer leaves it, on a press
-   outside it, on **Escape**, and on a second press of the control.
+   Picking a card applies it and closes the picker. Each preset is a quick
+   select, never a lock: the split keeps the seam's drag handle so you can drag
+   the divider to customize the column width at any time, and the dock's own
+   swap control trades sides whenever you like. Collapsing the dock returns the
+   studio arrangement. **Full agent** is the dock's own full-screen mode, not a
+   lookalike: picked from a split it lies over the split, and leaving the mode
+   (the dock's control or **Mod+Shift+F**) returns you to the split on the same
+   boxes. The picker closes when the pointer leaves it, on a press outside it,
+   on **Escape**, and on a second press of the control.
 
-   The same picker carries **Page zoom** under the four cards: a `−` / `125%` /
-   `+` stepper with **Reset**, which sizes the page in the sheet without moving
-   the rail or the dock. It is the same setting **Ctrl** and the mouse wheel over
-   the page write, it runs from 80% to 150% in 10-percent steps, and it is window
-   storage (`lifequest-page-zoom`) rather than a fact about the vault. Pressing
-   `−` or `+` leaves the picker open, so you can watch the page behind it change;
-   `Ctrl+0` over the page, or **Reset**, puts it back to 100%.
+   The same picker carries **Page zoom** and **Chat zoom** under the four cards:
+   independent `−` / `%` / `+` steppers with **Reset**, so you can see and
+   adjust either surface's zoom level from one place. **Page zoom** runs from
+   80% to 150% in 10-percent steps (`lifequest-page-zoom`), and **Chat zoom**
+   runs from 80% to 200% in 10-percent steps (`lifequest-chat-display`, keeping
+   your line spacing intact when reset). Pressing `−` or `+` leaves the picker
+   open so you can watch the page or chat change live.
 10. **Open a sheet and leave it.** Press the gear in the title bar (a link to
    `/settings`), or open **Decisions** from the rail. Close with the cross
    (**Close settings** / **Close decisions**), a click on the dimmed background,
@@ -184,20 +181,21 @@ The window title bar:
   screens there is none. There the strip is the window's drag area, with its
   window controls when the overlay is unavailable, and with no vault the window
   title is `LifeQuest`.
-- The trailing controls, for a vault window: the **layouts** control
-  (*Layouts*), which opens the four-arrangement picker on hover (a press opens
-  it too, and a second press closes it) — **Studio**,
-  **Page · Agent**, **Agent · Page** and **Full agent** — with a thumbnail of
-  each and a tick on the one in force, and the **Page zoom** stepper under the
-  four cards; then the day/night control (*Switch to
+- The trailing controls, for a vault window: the day/night control (*Switch to
   day mode* / *Switch to night mode*), which switches the palette on a click and
   opens the starred-theme quick menu on hover or keyboard focus; then the
   **Settings** gear, which is a plain link to the settings sheet. The gear has no
   popover and no expanded state — one press opens the whole sheet over the page
-  you were on. The strip's layouts picker and the dock's **Full screen chat**
-  control are one state, not two: either door moves the picker's tick and the
-  other control's pressed state, and **Mod+Shift+F** toggles it from anywhere.
-  The full-screen door itself lives in the dock's bottom action bar.
+  you were on. The **layouts** control (*Layouts*) lives in the chat dock's
+  bottom action bar right beside **Notebox**: hovering or clicking it opens the
+  single-row four-arrangement picker (**Agent · Page**, **Max · Page**,
+  **Page · Max** and **Page · Agent**) with side-by-side **Page zoom** and
+  **Chat zoom** steppers underneath (each with its own **Reset** beside it). The
+  two **Max** presets widen the chat bar to the maximum readable text width
+  before extra width would only add empty margin, leaving the main page all
+  remaining space; every preset keeps the divider draggable and the side-switch
+  free. Full-screen chat still has its own button beside **Layouts** and
+  **Mod+Shift+F**.
 - When the platform overlay is unavailable, the same strip carries **Minimize**,
   **Maximize** / **Restore** and **Close** instead of drawing over the native
   frame.
@@ -408,7 +406,7 @@ The chat dock:
   closed.
 - Wings filter the rail, never a page's data
   ([LAWS/WINGS.md](../../LAWS/WINGS.md)). Each wing's memory defaults to Home
-  `/home`, Define `/dream`, Plan `/goals`, Act `/daily`, Review `/review/daily`
+  `/home`, Define `/beliefs`, Plan `/goals`, Act `/daily`, Review `/review/daily`
   until you visit a page in it.
 - The area lens is the data filter for area-scoped lists; **Life** is the union
   lens, not a folder ([LAWS/DOMAIN-FILTER.md](../../LAWS/DOMAIN-FILTER.md)). The

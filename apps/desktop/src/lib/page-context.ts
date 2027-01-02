@@ -228,13 +228,24 @@ export function capturePageOutline(
  * reader". Icons and form controls are skipped by tag, and a button is skipped
  * wherever it is spelled — as a `<button>` or as a `[role="button"]` — because
  * a control's label is an offer, not a thing the page is showing.
+ *
+ * Form controls stay skipped by default so a search bar or a form never pollutes
+ * the outline, but a document made of inputs (the Vision board, an Ideal State
+ * title) can opt one field back in with `data-page-context="value"`. That is an
+ * explicit promise that the control's current value is page content; hidden and
+ * aria-hidden controls still stay out because both already mean "not for a
+ * reader".
  */
 function shouldSkip(el: Element): boolean {
-  if (SKIP_TAGS.has(el.tagName)) return true;
+  const optInValue =
+    (el.tagName === "INPUT" || el.tagName === "TEXTAREA") &&
+    el.getAttribute("data-page-context") === "value";
   if (el.hasAttribute("hidden")) return true;
   if (el.getAttribute("aria-hidden") === "true") return true;
   if (el.getAttribute("role") === "button") return true;
   if (el.getAttribute("data-page-context") === "ignore") return true;
+  if (optInValue) return false;
+  if (SKIP_TAGS.has(el.tagName)) return true;
   return false;
 }
 
@@ -258,11 +269,37 @@ function linesFor(el: Element): string[] | null {
     const alt = el.getAttribute("alt")?.trim();
     return alt ? [`[image] ${alt}`] : null;
   }
+  if (
+    (tag === "INPUT" || tag === "TEXTAREA") &&
+    el.getAttribute("data-page-context") === "value"
+  ) {
+    return valueLines(el, el.getAttribute("data-page-context-prefix") ?? "");
+  }
   if (el.childElementCount === 0) {
     const text = ownText(el);
     return text ? [text] : [];
   }
   return null;
+}
+
+/**
+ * The value of an opted-in field as outline lines.
+ *
+ * A textarea may hold a whole block of prose, so each non-empty line is its own
+ * outline line; an input is usually one. The optional prefix lets a block carry
+ * the mark the page draws around it — `### ` for a heading, `- ` for a bullet,
+ * `Caption: ` for a picture's caption — so the quoted outline reads as the
+ * document does. An empty field emits nothing.
+ */
+function valueLines(el: Element, prefix: string): string[] {
+  const raw = (el as HTMLInputElement | HTMLTextAreaElement).value ?? "";
+  const lines: string[] = [];
+  for (const part of raw.split(/\r?\n/)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    lines.push(prefix ? `${prefix}${trimmed}` : trimmed);
+  }
+  return lines;
 }
 
 /** A table as its caption, its headers, and a bounded number of its rows. */

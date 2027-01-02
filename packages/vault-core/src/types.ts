@@ -11,30 +11,51 @@ import type {
 export type { Task, LiveDay, MapEvent };
 
 export const SCHEMA_VERSION = 1 as const;
-export const DOCUMENT_KINDS = ["why", "what", "how", "premise"] as const;
+export const DOCUMENT_KINDS = ["why", "what", "how", "premise", "principles"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
   premise: "Beliefs & Premise",
+  principles: "Principles",
   what: "Vision & Desire",
   why: "Purpose",
   how: "Strategy (How)",
 };
 
 /**
- * Every doctrine document, in the order the app reads them: the four-part chain
+ * Every doctrine document, in the order the app reads them: the five-part chain
  * a domain is defined by. The groups below are which wing page carries each one.
  */
 export const DOCTRINE_ORDER: readonly DocumentKind[] = [
   "premise",
+  "principles",
   "what",
   "why",
   "how",
 ];
 
+/** The five Define wing pages in rail order: Beliefs -> Principles -> Purpose -> Vision -> Strategy. */
+export const DEFINE_ORDER: readonly DocumentKind[] = [
+  "premise",
+  "principles",
+  "why",
+  "what",
+  "how",
+];
+
+/** Canonical Define wing route for each doctrine document kind. */
+export const DEFINE_KIND_ROUTES: Record<DocumentKind, string> = {
+  premise: "/beliefs",
+  principles: "/principles",
+  why: "/purpose",
+  what: "/vision",
+  how: "/strategy",
+};
+
 /** The Dream page: everything a domain is defined by except its Vision. */
 export const DREAM_DOCUMENT_KINDS: readonly DocumentKind[] = [
   "premise",
+  "principles",
   "why",
   "how",
 ];
@@ -113,7 +134,7 @@ export type DocumentTarget =
   | { type: "page"; domainSlug: string; pageId: string }
   | { type: "pins"; domainSlug: string | null }
   | { type: "mapping"; domainSlug: string; mappingId: string }
-  | { type: "kit-install"; kit: "finance" | "career" }
+  | { type: "kit-install"; kit: "finance" | "career" | "mentors" }
   | { type: "assumption-set"; rowId: string }
   | { type: "goal" }
   | { type: "day-template" }
@@ -336,6 +357,71 @@ export type DoctrineDocument = {
   updatedAt: string;
   bodyMarkdown: string;
   mtimeMs: number;
+};
+
+/**
+ * Optional provenance link pointing a doctrine revision back to the Daily
+ * Journal entry or Review where the operator articulated why their thinking
+ * evolved.
+ */
+export type DoctrineSourceRef =
+  | {
+      type: "daily-note";
+      /** Local ISO calendar date (`YYYY-MM-DD`). */
+      date: string;
+      /** Human-readable display label (e.g. `Daily Journal · Dec 18`). */
+      label?: string;
+    }
+  | {
+      type: "review";
+      cadence: ReviewCadence;
+      /** Period identifier (e.g. `2026-W52`, `2026-11`). */
+      period: string;
+      /** Optional scope (`overall` or live area slug). */
+      scope?: string;
+      /** Human-readable display label (e.g. `Weekly Review · 2026-W52`). */
+      label?: string;
+    };
+
+/**
+ * One append-only snapshot of a doctrine document's evolution.
+ *
+ * Recorded whenever a save or an approved Decision actually changes the title
+ * or the body; it keeps both sides so the editor can show a line diff without
+ * needing the earlier revision on disk. `note` is the operator's optional
+ * reflection on why the document changed, or the Decision's rationale.
+ * `sourceRef` optionally links the revision to the journal or review that
+ * sparked the change.
+ */
+export type DoctrineRevision = {
+  id: string;
+  kind: DocumentKind;
+  savedAt: string;
+  title: string;
+  previousTitle: string;
+  bodyMarkdown: string;
+  previousBodyMarkdown: string;
+  note: string | null;
+  source: "save" | "decision";
+  actor: Actor;
+  sourceRef?: DoctrineSourceRef | null;
+};
+
+/**
+ * One append-only snapshot of `.lifequest/about.md`'s evolution.
+ *
+ * About Me is the special agent-owned context document updated over time by
+ * the companion and the operator. Each change records both sides and an
+ * optional note explaining what evolved.
+ */
+export type AboutRevision = {
+  id: string;
+  savedAt: string;
+  bodyMarkdown: string;
+  previousBodyMarkdown: string;
+  note: string | null;
+  source: "save" | "agent";
+  actor: Actor;
 };
 
 export type DomainRecord = {
@@ -1017,10 +1103,11 @@ export type DailyNote = {
   bodyMarkdown: string;
 };
 
-/** An index row: the date a note exists for, and when it was last written. */
+/** An index row: the date a note exists for, when it was last written, and a brief prose excerpt. */
 export type DailyNoteIndexEntry = {
   date: string;
   updatedAt: string | null;
+  excerpt?: string;
   error?: string;
 };
 
@@ -1096,19 +1183,25 @@ export type VaultImage = {
 /**
  * One block of the vision document. Deliberately the small, stable set the
  * operator asked for — text, heading, bullets and a picture with its caption —
- * rather than a general rich-text document.
+ * rather than a general rich-text document. `span` is the tile's width in the
+ * visual Canvas layout: 1 is one column, 2 spans two (headings always span the
+ * full row). Absent reads as 1 and legacy boards round-trip without the key.
  */
 export type VisionBoardBlock =
-  | { id: string; kind: "text"; text: string }
-  | { id: string; kind: "heading"; text: string }
-  | { id: string; kind: "bullets"; items: string[] }
-  | { id: string; kind: "image"; imageId: string; caption: string };
+  | { id: string; kind: "text"; text: string; span?: 1 | 2 }
+  | { id: string; kind: "heading"; text: string; span?: 1 | 2 }
+  | { id: string; kind: "bullets"; items: string[]; span?: 1 | 2 }
+  | { id: string; kind: "image"; imageId: string; caption: string; span?: 1 | 2 };
 
 export type VisionBoardBlockKind = VisionBoardBlock["kind"];
 
-/** The one long document beside the library. */
+/** How the board is laid out: a visual multi-column canvas, or a linear document. */
+export type VisionBoardLayout = "canvas" | "document";
+
+/** The one long document beside the library (per area on an area lens). */
 export type VisionBoard = {
   blocks: VisionBoardBlock[];
+  layout?: VisionBoardLayout;
   updatedAt: string;
 };
 
@@ -1477,6 +1570,135 @@ export type ProjectUpdate = {
   actorName: string | null;
 };
 
+export const PROJECT_SECTION_KINDS = [
+  "markdown",
+  "checklist",
+  "links",
+  "milestones",
+] as const;
+export type ProjectSectionKind = (typeof PROJECT_SECTION_KINDS)[number];
+
+export type ProjectSectionPlacement = "knowledge" | "action";
+
+export type ProjectChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+};
+
+export type ProjectLinkItem = {
+  id: string;
+  label: string;
+  url: string;
+};
+
+export const PROJECT_MILESTONE_STATUSES = ["planned", "active", "done"] as const;
+export type ProjectMilestoneStatus = (typeof PROJECT_MILESTONE_STATUSES)[number];
+
+export const PROJECT_WORKSHOP_CONNECTORS = ["cloudroom", "companion"] as const;
+export type ProjectWorkshopConnectorKind = (typeof PROJECT_WORKSHOP_CONNECTORS)[number];
+
+export const PROJECT_WORKSHOP_MACHINES = ["local", "cloud"] as const;
+export type ProjectWorkshopMachine = (typeof PROJECT_WORKSHOP_MACHINES)[number];
+
+export const PROJECT_WORKSHOP_RUN_STATUSES = [
+  "spawning",
+  "running",
+  "idle",
+  "done",
+  "failed",
+] as const;
+export type ProjectWorkshopRunStatus = (typeof PROJECT_WORKSHOP_RUN_STATUSES)[number];
+
+/** One IF -> THEN routing rule in a project's living triage playbook. */
+export type ProjectRoutingRule = {
+  id: string;
+  /** Comma-separated keywords or natural phrase matched against task title + notes. */
+  match: string;
+  connector: ProjectWorkshopConnectorKind;
+  provider: string | null;
+  model: string | null;
+  machine: ProjectWorkshopMachine;
+  instruction: string | null;
+};
+
+/** One delegated run spawned in an ADE workshop (e.g. a Cloudroom thread) or companion chat. */
+export type ProjectWorkshopRun = {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  connector: ProjectWorkshopConnectorKind;
+  /** External thread or session identifier (e.g. Cloudroom `thr_...`). */
+  externalId: string;
+  provider: string | null;
+  model: string | null;
+  machine: ProjectWorkshopMachine | null;
+  ruleId: string | null;
+  ruleSummary: string | null;
+  status: ProjectWorkshopRunStatus;
+  report: string | null;
+  startedAt: string;
+  updatedAt: string;
+};
+
+/** Per-project delegation, triage playbook, and ADE workshop connector settings. */
+export type ProjectDelegationConfig = {
+  /** Assigned project manager / triage agent id (connected agent or hired agent). */
+  managerAgentId: string | null;
+  managerAgentName: string | null;
+  /** Default workshop connector when delegating tasks. */
+  connector: ProjectWorkshopConnectorKind;
+  /** Connector-specific workspace target (e.g. Cloudroom project id). */
+  workspaceRef: string | null;
+  defaultMachine: ProjectWorkshopMachine;
+  defaultProvider: string | null;
+  defaultModel: string | null;
+  /** Living corpus of operator instructions and project-management conventions. */
+  playbookMarkdown: string;
+  rules: ProjectRoutingRule[];
+  runs: ProjectWorkshopRun[];
+};
+
+export type ProjectMilestoneItem = {
+  id: string;
+  title: string;
+  /** `YYYY-MM-DD`. */
+  startDate: string;
+  /** `YYYY-MM-DD`. */
+  endDate: string;
+  status: ProjectMilestoneStatus;
+};
+
+export type ProjectSection =
+  | {
+      id: string;
+      kind: "markdown";
+      title: string;
+      markdown: string;
+      placement?: ProjectSectionPlacement;
+    }
+  | {
+      id: string;
+      kind: "checklist";
+      title: string;
+      items: ProjectChecklistItem[];
+      placement?: ProjectSectionPlacement;
+    }
+  | {
+      id: string;
+      kind: "links";
+      title: string;
+      items: ProjectLinkItem[];
+      placement?: ProjectSectionPlacement;
+    }
+  | {
+      id: string;
+      kind: "milestones";
+      title: string;
+      items: ProjectMilestoneItem[];
+      placement?: ProjectSectionPlacement;
+    };
+
 export type Project = {
   id: string;
   title: string;
@@ -1514,6 +1736,12 @@ export type Project = {
   /** 0–100, integer. */
   progress: number;
   nextAction: string | null;
+  /** Favorite/pinned shortcut in the navigation rail; defaults to false. */
+  pinned?: boolean;
+  /** Operator-added modular sections persisted in frontmatter; defaults to []. */
+  sections?: ProjectSection[];
+  /** Project manager assignment, living playbook rules, and ADE workshop runs. */
+  delegation?: ProjectDelegationConfig;
   updates: ProjectUpdate[];
   createdAt: string;
   updatedAt: string;
@@ -1537,6 +1765,9 @@ export type ProjectFields = {
   targetDate?: string | null;
   progress?: number;
   nextAction?: string | null;
+  pinned?: boolean;
+  sections?: ProjectSection[];
+  delegation?: ProjectDelegationConfig;
 };
 
 export type ProjectCreateInput = ProjectFields & {
@@ -1573,6 +1804,7 @@ export type ProjectListEntry = {
   targetDate: string | null;
   progress: number;
   nextAction: string | null;
+  pinned?: boolean;
   updatedAt: string;
 };
 
@@ -1597,6 +1829,9 @@ export type ProjectCommand =
       targetDate?: string | null;
       progress?: number;
       nextAction?: string | null;
+      pinned?: boolean;
+      sections?: ProjectSection[];
+      delegation?: ProjectDelegationConfig;
     }
   | { type: "updateProject"; id: string; patch: ProjectUpdatePatch }
   | { type: "closeProject"; id: string };
@@ -1947,6 +2182,14 @@ export type FinanceKitSettings = {
   payeeSanitiserVersion?: number;
 };
 
+export type CaptureSource = "phone" | "chat" | "manual";
+
+export type ManualCaptureReconStatus =
+  | "unreconciled"
+  | "matched"
+  | "unmatched"
+  | "dismissed";
+
 export type CaptureOutcome =
   | { posted: false; ask: string; rowId: null }
   | {
@@ -1959,7 +2202,31 @@ export type CaptureOutcome =
       accountName: string;
       categoryName: string;
       payee: string | null;
+      source?: CaptureSource;
+      reconStatus?: ManualCaptureReconStatus;
+      databaseId?: string;
     };
+
+export type ReconcileMatch = {
+  captureId: string;
+  transactionId: string;
+  capturedDate: string;
+  transactionDate: string;
+  capturedAmount: number;
+  matchedAmount: number;
+  dateDiffDays: number;
+  amountDiff: number;
+  reconNote: string | null;
+  reconciledOn: string;
+};
+
+export type ReconcileManualCapturesResult = {
+  scanned: number;
+  matched: number;
+  unmatched: number;
+  alreadyReconciled: number;
+  matches: ReconcileMatch[];
+};
 
 export type KitInstallResult =
   | {
@@ -1983,6 +2250,7 @@ export const FINANCE_DB_IDS = {
   accounts: "finance:accounts",
   categories: "finance:categories",
   transactions: "finance:transactions",
+  manualCaptures: "finance:manual-captures",
   budgets: "finance:budgets",
   recurring: "finance:recurring",
   holdings: "finance:holdings",
@@ -1996,6 +2264,18 @@ export const FINANCE_PAGE_IDS = {
   netWorth: "finance-page-net-worth",
   scenario1: "finance-page-scenario-1",
   scenario2: "finance-page-scenario-2",
+} as const;
+
+export const MENTORS_KIT_ID = "mentors" as const;
+export const MENTORS_DOMAIN_SLUG = BASE_AREA_SLUG;
+
+export const MENTORS_DB_IDS = {
+  mentors: "mentors:mentors",
+  resources: "mentors:resources",
+} as const;
+
+export const MENTORS_PAGE_IDS = {
+  directory: "mentors-page-directory",
 } as const;
 
 export type DatabaseRow = {
@@ -2322,6 +2602,7 @@ export type PinSize = {
 export type Pin =
   | ({ id: string; kind: "system"; system: SystemPinKind } & PinSize)
   | ({ id: string; kind: "page"; domainSlug: string; pageId: string } & PinSize)
+  | ({ id: string; kind: "extension-card"; extensionId: string } & PinSize)
   // Agent-built dashboard views (plan.md design, 2026-09-30): a saved view
   // pinned on a board. span 2 is the full row; span 1 is the board's own choice
   // — it measures the card and gives it as many units as its content needs —

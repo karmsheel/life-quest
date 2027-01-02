@@ -17,6 +17,7 @@ import {
   readDecision,
   rejectIngestRows,
   resolveDecision,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "@lifequest/vault-core";
 
@@ -180,7 +181,7 @@ describe("state transition guards e2e", () => {
     });
     assert.equal(ingested.ok, true, ingested.ok ? "" : ingested.error);
 
-    const sqlitePath = vaultPaths(root).domainSqlite(slug);
+    const sqlitePath = unsafeAdminDomainPaths(root, slug).sqlite;
     const now = new Date().toISOString();
     const acceptedBatch = "batch-accepted";
     const proposedBatch = "batch-proposed";

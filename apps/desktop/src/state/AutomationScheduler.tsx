@@ -122,11 +122,16 @@ export function AutomationScheduler() {
       const transcript = await Promise.resolve()
         .then(() => api().companionSessionMessages(created.value.id))
         .catch(() => null);
-      const quiet =
-        transcript?.ok === true &&
-        transcript.value.some(
-          (message) => message.role === "assistant" && isQuietRun(message.content),
-        );
+      // The run's answer is the last assistant message in the settled
+      // transcript. An earlier message is not the answer, and one that only
+      // quotes the fence is a report, not a quiet run.
+      const lastAssistant =
+        transcript?.ok === true
+          ? [...transcript.value]
+              .reverse()
+              .find((message) => message.role === "assistant")
+          : undefined;
+      const quiet = lastAssistant !== undefined && isQuietRun(lastAssistant.content);
       if (quiet) {
         // The chat belongs to the vault the run started in; a switch mid-run
         // must not archive something in the new one.

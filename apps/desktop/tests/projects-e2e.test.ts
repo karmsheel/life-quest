@@ -41,7 +41,10 @@ const SHOTS = [
   path.join(desktopRoot, "e2e/artifacts/projects.png"),
   path.join(desktopRoot, "e2e/artifacts/projects-execute-wing.png"),
   path.join(desktopRoot, "e2e/artifacts/projects-detail.png"),
+  path.join(desktopRoot, "e2e/artifacts/projects-knowledge.png"),
+  path.join(desktopRoot, "e2e/artifacts/projects-roadmap.png"),
   path.join(desktopRoot, "e2e/artifacts/projects-new-modal.png"),
+  path.join(desktopRoot, "e2e/artifacts/projects-agents.png"),
 ];
 
 /** Every claim the driver must have recorded, by name. */
@@ -64,16 +67,30 @@ const SCENARIOS = [
   "detail-route",
   "detail-header",
   "detail-source",
-  "detail-repositories",
-  "detail-progress",
-  "detail-context",
-  "detail-attributes",
-  "detail-collated",
+  "detail-kanban",
   "no-overflow",
+  "detail-notebox-direct",
+  "detail-notebox-promote",
+  "detail-pin-rail",
+  "detail-roadmap",
+  "detail-repositories",
+  "detail-context",
+  "detail-add-section",
+  "detail-attributes",
+  "detail-progress",
+  "detail-collated",
   "log-progress-range",
   "log-progress-note",
   "log-progress",
   "no-overflow-after-write",
+  "delegate-triage",
+  "delegate-submit",
+  "agents-room",
+  "workshop-sync",
+  "playbook-rule-add",
+  "playbook-save",
+  "workshop-apply",
+  "workshop-apply-timeline",
   "modal-opens",
   "modal-escape",
   "modal-backdrop",
@@ -90,7 +107,7 @@ const SCENARIOS = [
 ];
 
 const EXECUTE_RAIL = ["Projects", "Daily Schedule", "Task Manager"];
-const PLAN_RAIL = ["Goals", "Skills", "Life Map", "Blueprints"];
+const PLAN_RAIL = ["Goals", "Life Map", "Blueprints"];
 
 type RailRow = { label: string | null; href: string | null; active: boolean };
 type Rect = {
@@ -176,6 +193,27 @@ type Overflow = {
   content: { scrollWidth: number; clientWidth: number } | null;
   body: number;
 };
+type WorkshopAgentRun = {
+  status: string | null;
+  title: string | null;
+  meta: string | null;
+  chip: string | null;
+  rule: string | null;
+  report: string | null;
+};
+type WorkshopAgents = {
+  connectorStatus: string | null;
+  manager: string | null;
+  connector: string | null;
+  workspace: string | null;
+  machine: string | null;
+  provider: string | null;
+  model: string | null;
+  rules: (string | null)[];
+  runs: WorkshopAgentRun[];
+  playbookText: string | null;
+  tabText: string | null;
+};
 type Report = {
   pass: boolean;
   failures: string[];
@@ -203,6 +241,29 @@ type Report = {
       progress: string | null;
       timeline: TimelineRow[];
       call: { method: string; args: unknown[] } | null;
+    };
+    workshop: {
+      delegateModal: {
+        triage: string | null;
+        connector: string | null;
+        workspace: string | null;
+        machine: string | null;
+        provider: string | null;
+        model: string | null;
+        submitLabel: string | null;
+        submitDisabled: boolean;
+      } | null;
+      delegateCall: Record<string, unknown> | null;
+      agents: WorkshopAgents | null;
+      delegateBadges: (string | null)[];
+      syncCall: { method: string; args: unknown[] } | null;
+      afterSync: WorkshopAgents | null;
+      ruleCall: { method: string; args: unknown[] } | null;
+      afterRule: WorkshopAgents | null;
+      playbookCall: { method: string; args: unknown[] } | null;
+      applyCall: { method: string; args: unknown[] } | null;
+      afterApply: WorkshopAgents | null;
+      timelineAfterApply: TimelineRow[];
     };
     newProject: {
       inline: NewButton | null;
@@ -446,10 +507,14 @@ describe("Projects on the Execute wing e2e", () => {
     });
 
     // ── The collated context ────────────────────────────────────────────────
-    assert.deepEqual(
-      detail?.tasks.map((row) => row.summary),
-      ["Write the MCP door test", "Move Projects into the Execute rail"],
-      "the tasks linked by links.projectId are not collated",
+    assert.ok(
+      detail?.tasks.some((row) => row.summary === "Write the MCP door test") &&
+        detail?.tasks.some((row) => row.summary === "Move Projects into the Execute rail"),
+      "the tasks linked by links.projectId are not on the project Kanban board",
+    );
+    assert.ok(
+      detail?.signals.some((row) => String(row.summary).includes("Direct project note")),
+      "a direct project-tagged Notebox signal is not collated",
     );
     assert.ok(
       detail?.signals.some((row) => String(row.summary).includes("Projects should collate")),
@@ -490,6 +555,100 @@ describe("Projects on the Execute wing e2e", () => {
     assert.equal(patch.progress, 75, "the write did not carry the percent");
     assert.equal(patch.addUpdate?.note, "Shipped the rig and proved the wing");
     assert.equal(patch.addUpdate?.progress, 75);
+
+    // ── Phase 2: triage, delegation, playbook, and workshop runs ───────────
+    const workshop = report.checks.workshop;
+    const modalState = workshop.delegateModal;
+    assert.ok(modalState, "the delegate modal did not open");
+    assert.ok(
+      String(modalState?.triage).includes('Matched rule "door, mcp" (door)'),
+      "the delegate modal did not show the Playbook rule that routed the task",
+    );
+    assert.ok(String(modalState?.triage).includes("Manager: Hermes"), "the modal lost the project manager");
+    assert.equal(modalState?.connector, "cloudroom");
+    assert.equal(modalState?.workspace, "proj_lifequest");
+    assert.equal(modalState?.machine, "cloud");
+    assert.equal(modalState?.provider, "google");
+    assert.equal(modalState?.model, "Gemini Neon");
+    assert.equal(modalState?.submitLabel, "Spin up Cloudroom thread");
+
+    const delegateCall = workshop.delegateCall;
+    assert.ok(delegateCall, "the delegate modal did not call workshopDelegate");
+    assert.equal(delegateCall?.projectId, "p-exec");
+    assert.equal(delegateCall?.taskId, "t-door");
+    assert.equal(delegateCall?.connector, "cloudroom");
+    assert.equal(delegateCall?.workspaceRef, "proj_lifequest");
+    assert.equal(delegateCall?.machine, "cloud");
+    assert.equal(delegateCall?.provider, "google");
+    assert.equal(delegateCall?.model, "Gemini Neon");
+    assert.equal(delegateCall?.extraNote, "Prove the MCP door over real HTTP.");
+    assert.equal((delegateCall?.saveAsRule as { match?: string } | null)?.match, "mcp, door");
+    assert.ok(
+      workshop.delegateBadges.some(
+        (line) => String(line).includes("Gemini Neon") && String(line).includes("running"),
+      ),
+      `the delegated card carried no live workshop badge: ${JSON.stringify(workshop.delegateBadges)}`,
+    );
+
+    const agents = workshop.agents;
+    assert.ok(agents, "the Agents room did not render");
+    assert.equal(agents?.connectorStatus, "Cloudroom ready");
+    assert.equal(agents?.manager, "connected:ca-hermes", "the assigned manager agent did not persist");
+    assert.equal(agents?.workspace, "proj_lifequest");
+    assert.equal(agents?.model, "opencode-go:deepseek-v4.1-flash");
+    assert.ok(
+      String(agents?.playbookText).includes("Always run the E2E rig"),
+      "the Playbook corpus was not rendered in the Agents room",
+    );
+    assert.equal(agents?.rules.length, 2, "the remembered routing rule was not saved");
+    assert.ok(
+      agents?.rules.some((rule) => String(rule).includes("mcp, door")),
+      "the remembered rule is not listed in the Playbook",
+    );
+    assert.equal(agents?.runs.length, 1);
+    assert.equal(agents?.runs[0]?.title, "Write the MCP door test");
+    assert.equal(agents?.runs[0]?.status, "running");
+    assert.ok(String(agents?.runs[0]?.meta).includes("thr_workshop_1"), "the run lost its Cloudroom thread id");
+    assert.ok(String(agents?.runs[0]?.meta).includes("Gemini Neon"), "the run lost its routed model");
+
+    assert.equal(workshop.syncCall?.args[0], "p-exec");
+    assert.equal(workshop.syncCall?.args[1], "run-1");
+    assert.equal(workshop.afterSync?.runs[0]?.status, "idle");
+    assert.equal(workshop.afterSync?.runs[0]?.chip, "Report ready");
+    assert.ok(
+      String(workshop.afterSync?.runs[0]?.report).includes("Workshop report"),
+      "syncing the run did not surface the worker report",
+    );
+
+    const rulePatch = workshop.ruleCall?.args[1] as
+      | { delegation?: { rules?: { match?: string; model?: string | null }[] } }
+      | undefined;
+    assert.equal(rulePatch?.delegation?.rules?.length, 3, "adding a rule did not write the whole rule list");
+    assert.ok(
+      rulePatch?.delegation?.rules?.some((rule) => rule.match === "architecture, ui" && rule.model === "Gemini Neon"),
+      "the new rule was not written through projectsUpdate",
+    );
+
+    const playbookPatch = workshop.playbookCall?.args[1] as
+      | { delegation?: { playbookMarkdown?: string } }
+      | undefined;
+    assert.ok(
+      String(playbookPatch?.delegation?.playbookMarkdown).includes(
+        "Run npm run typecheck before every handover.",
+      ),
+      "saving the Playbook corpus did not carry the edited markdown",
+    );
+
+    assert.equal(workshop.applyCall?.args[0]?.runId, "run-1");
+    assert.equal(workshop.applyCall?.args[0]?.markTaskDone, true);
+    assert.equal(workshop.afterApply?.runs[0]?.status, "done");
+    assert.equal(workshop.afterApply?.runs[0]?.chip, "Done");
+    assert.ok(
+      workshop.timelineAfterApply.some((row) =>
+        String(row.note).includes('Workshop completed "Write the MCP door test"'),
+      ),
+      "accepting the report did not log a timeline entry",
+    );
 
     // ── The New-project modal: open, Escape, scrim, Cancel, create ─────────
     const modal = report.checks.newProject.modal;

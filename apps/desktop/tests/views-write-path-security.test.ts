@@ -13,6 +13,7 @@ import {
   setPinBoardLocked,
   unlockDomain,
   USER_ACTOR,
+  unsafeAdminDomainPaths,
   vaultPaths,
   type Actor,
   type Result,
@@ -73,7 +74,7 @@ describe("views: an on-disk name is fenced", () => {
       }),
     );
 
-    const viewsDir = vaultPaths(root).domainViewsDir("financial");
+    const viewsDir = unsafeAdminDomainPaths(root, "financial").viewsDir;
     fs.mkdirSync(viewsDir, { recursive: true });
     fs.writeFileSync(path.join(viewsDir, "a..b.json"), viewFile("a..b", dbId, "Planted card"));
 
@@ -84,7 +85,7 @@ describe("views: an on-disk name is fenced", () => {
 
   it("does not follow a symlinked view file out of the vault", async (t) => {
     const { root, dbId } = await setup();
-    const viewsDir = vaultPaths(root).domainViewsDir("financial");
+    const viewsDir = unsafeAdminDomainPaths(root, "financial").viewsDir;
     fs.mkdirSync(viewsDir, { recursive: true });
 
     const outside = path.join(path.dirname(root), `lq-outside-view-${Date.now()}.json`);

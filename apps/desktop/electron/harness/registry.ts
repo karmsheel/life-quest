@@ -1,15 +1,23 @@
-// Which companion the studio is talking to.
-//
-// The choice belongs to the vault: a session belongs to the harness that made
-// it, and a vault is the profile that is loaded, so a new vault never inherits
-// the previous vault's agent. The binding itself lives in app prefs beside the
-// other per-vault maps (`vault-agents.ts`); this module owns the running choice
-// — the active harness, its status, and the switch.
+/**
+ * Which companion the studio is talking to.
+ *
+ * The choice belongs to the vault: a session belongs to the harness that made
+ * it, and a vault is the profile that is loaded, so a new vault never inherits
+ * the previous vault's agent. The binding itself lives in app prefs beside the
+ * other per-vault maps (`vault-agents.ts`); this module owns the running choice
+ * — the active harness, its status, and the switch.
+ *
+ * Neither harness module is imported statically: `pi-harness` carries the
+ * agent SDKs (`openai`, `typebox`, `pi-ai`, `pi-mcp`) and `hermes-harness`
+ * carries the external companion. Both are loaded through dynamic `import()`
+ * the first time a harness has to answer, so the boot bundle (and every launch
+ * that never opens the agent) skips them.
+ */
 import os from "node:os";
 import type { AgentHarness } from "./agent-harness.ts";
-import { hermesHarness } from "./hermes-harness.ts";
-import { piHarness } from "./pi-harness.ts";
-import { resolveHermesCli } from "../companion-profile.ts";
+import { hermesRoot, resolveHermesCli } from "../companion-profile.ts";
+import { loadHermesDesktopConnections } from "../hermes-desktop-connections.ts";
+import { parseHermesProfileRef } from "../../shared/hermes-profile-ref.ts";
 import { readPiSettings } from "./pi-settings.ts";
 import { getHarnessId } from "../recent-vaults.ts";
 import {
@@ -44,9 +52,103 @@ import {
 let active: HarnessId = "hermes";
 let hydrated = false;
 
+/** Real harness instances, once their dynamic import has resolved. */
+const loadedHarnesses = new Map<HarnessId, AgentHarness>();
+/** In-flight dynamic imports, so concurrent callers share one load. */
+const loadingHarnesses = new Map<HarnessId, Promise<AgentHarness>>();
+
+function loadHarness(id: HarnessId): Promise<AgentHarness> {
+  const ready = loadedHarnesses.get(id);
+  if (ready) return Promise.resolve(ready);
+  const pending = loadingHarnesses.get(id);
+  if (pending) return pending;
+  const load =
+    id === "hermes"
+      ? import("./hermes-harness.ts").then((mod) => mod.hermesHarness)
+      : import("./pi-harness.ts").then((mod) => mod.piHarness);
+  const tracked = load.then(
+    (harness) => {
+      loadedHarnesses.set(id, harness);
+      loadingHarnesses.delete(id);
+      return harness;
+    },
+    (error: unknown) => {
+      loadingHarnesses.delete(id);
+      throw error;
+    },
+  );
+  loadingHarnesses.set(id, tracked);
+  return tracked;
+}
+
+function defaultStatus(id: HarnessId): HarnessStatus {
+  return id === "hermes" ? { kind: "needs_install" } : { kind: "needs_setup" };
+}
+
+function defaultStatusMessage(id: HarnessId, status: HarnessStatus): string {
+  if (id === "hermes" && status.kind === "needs_install") {
+    return "The agent needs the Hermes CLI on your PATH. Install Hermes, then press Recheck in Settings › Hermes.";
+  }
+  if (id === "pi" && status.kind === "needs_setup") {
+    return "The built-in companion needs an endpoint and a model.";
+  }
+  return "The companion is not ready yet.";
+}
+
+/**
+ * A harness facade that defers loading its module until a method is called.
+ *
+ * The exported API is unchanged — `activeHarness()` still returns an
+ * `AgentHarness` synchronously — but the heavy module behind it is only
+ * imported on the first real use. Sync accessors (`status`, `statusMessage`)
+ * answer with the harness's boot default until its module is loaded; any real
+ * status only exists after `ensure()` has loaded and run it.
+ */
+function lazyHarness(id: HarnessId): AgentHarness {
+  const resolve = () => loadHarness(id);
+  return {
+    id,
+    displayName: id === "hermes" ? "Hermes" : "Pi",
+    kind: id === "hermes" ? "external" : "embedded",
+    ensure: async () => (await resolve()).ensure(),
+    status: () => {
+      const harness = loadedHarnesses.get(id);
+      return harness ? harness.status() : defaultStatus(id);
+    },
+    statusMessage: (status) => {
+      const harness = loadedHarnesses.get(id);
+      return harness ? harness.statusMessage(status) : defaultStatusMessage(id, status);
+    },
+    shutdown: async () => {
+      let harness = loadedHarnesses.get(id);
+      if (!harness) {
+        const pending = loadingHarnesses.get(id);
+        if (!pending) return;
+        harness = await pending.catch(() => undefined);
+      }
+      if (harness) await harness.shutdown();
+    },
+    listSessions: async (options) => (await resolve()).listSessions(options),
+    createSession: async (title) => (await resolve()).createSession(title),
+    sessionMessages: async (sessionId) => (await resolve()).sessionMessages(sessionId),
+    patchSession: async (sessionId, patch) =>
+      (await resolve()).patchSession(sessionId, patch),
+    deleteSession: async (sessionId) => (await resolve()).deleteSession(sessionId),
+    setSessionModel: async (sessionId, model) =>
+      (await resolve()).setSessionModel(sessionId, model),
+    openSession: async () => (await resolve()).openSession(),
+    modelCatalog: async () => (await resolve()).modelCatalog(),
+    chatStream: async (request, onEvent) => (await resolve()).chatStream(request, onEvent),
+    approve: async (runId, requestId, allow) =>
+      (await resolve()).approve(runId, requestId, allow),
+    stopRun: async (runId) => (await resolve()).stopRun(runId),
+    steerRun: async (runId, text) => (await resolve()).steerRun(runId, text),
+  };
+}
+
 const byId: Record<HarnessId, AgentHarness> = {
-  hermes: hermesHarness,
-  pi: piHarness,
+  hermes: lazyHarness("hermes"),
+  pi: lazyHarness("pi"),
 };
 
 export function activeHarness(): AgentHarness {
@@ -77,7 +179,17 @@ export async function loadHarnessSelection(): Promise<HarnessId> {
       // stays bound to its vault so reconnecting is a switch, not a re-add.
       if (stored === "hermes") {
         try {
-          if (!(await resolveHermesCli(process.env, os.homedir()))) {
+          const hasLocalCli = Boolean(
+            await resolveHermesCli(process.env, os.homedir()),
+          );
+          const hasRemoteConnections = hasLocalCli
+            ? false
+            : (
+                await loadHermesDesktopConnections(
+                  hermesRoot(process.env, os.homedir()),
+                )
+              ).connections.length > 0;
+          if (!hasLocalCli && !hasRemoteConnections) {
             active = "pi";
             return active;
           }
@@ -472,18 +584,50 @@ export async function harnessSummaries(): Promise<HarnessSummary[]> {
   const bound = currentVaultAgentBinding();
   const activeProfile = bound?.hermesProfile ?? null;
   const rows: HarnessSummary[] = [];
+  const remoteProfiles = vaultHermesProfiles().filter(
+    (entry) => parseHermesProfileRef(entry)?.kind === "remote",
+  );
+  const remoteConnMap = new Map<string, { label: string; kind: "ssh" | "remote" }>();
+  if (remoteProfiles.length > 0) {
+    const { connections } = await loadHermesDesktopConnections(
+      hermesRoot(process.env, os.homedir()),
+    );
+    for (const conn of connections) {
+      remoteConnMap.set(conn.id, { label: conn.label, kind: conn.kind });
+    }
+  }
   for (const profile of vaultHermesProfiles()) {
-    rows.push({
-      id: `hermes:${profile}`,
-      name: profileTitle(profile),
-      blurb: `Hermes · ${profile}`,
-      kind: "external",
-      active: active === "hermes" && activeProfile === profile,
-      icon: "hermes",
-      profile,
-      avatarDataUrl: await hermesProfileAvatarDataUrl(profile),
-      capabilities: HERMES_CAPABILITIES,
-    });
+    const parsed = parseHermesProfileRef(profile);
+    if (parsed?.kind === "remote") {
+      const conn = remoteConnMap.get(parsed.connectionId);
+      const label = conn?.label ?? parsed.connectionId;
+      const kind = conn?.kind ?? "ssh";
+      const transportTag = kind === "ssh" ? "SSH" : "Remote";
+      rows.push({
+        id: `hermes:${profile}`,
+        name: profileTitle(parsed.profile),
+        blurb: `${label} · ${transportTag}`,
+        kind: "external",
+        active: active === "hermes" && activeProfile === profile,
+        icon: "hermes",
+        profile,
+        remote: { connectionId: parsed.connectionId, label, kind },
+        avatarDataUrl: null,
+        capabilities: HERMES_CAPABILITIES,
+      });
+    } else {
+      rows.push({
+        id: `hermes:${profile}`,
+        name: profileTitle(profile),
+        blurb: `Hermes · ${profile}`,
+        kind: "external",
+        active: active === "hermes" && activeProfile === profile,
+        icon: "hermes",
+        profile,
+        avatarDataUrl: await hermesProfileAvatarDataUrl(profile),
+        capabilities: HERMES_CAPABILITIES,
+      });
+    }
   }
   rows.push({
     id: "pi",
@@ -499,5 +643,5 @@ export async function harnessSummaries(): Promise<HarnessSummary[]> {
 
 /** Both, on quit: a harness that is not active may still hold a child or a socket. */
 export async function shutdownHarnesses(): Promise<void> {
-  await Promise.allSettled([hermesHarness.shutdown(), piHarness.shutdown()]);
+  await Promise.allSettled([byId.hermes.shutdown(), byId.pi.shutdown()]);
 }

@@ -15,6 +15,7 @@
  * the operator reads the receipt.
  */
 import type { MapToolDef } from "./map/tools.ts";
+import { todayLocalIso } from "./map/public.ts";
 import { captureUtterance } from "./capture.ts";
 import {
   PHONE_DRAFT_MAX_TEXT,
@@ -42,7 +43,7 @@ export const PHONE_TOOL_DEFS: MapToolDef[] = [
   {
     name: "post_phone_draft",
     description:
-      "Post one draft the operator queued on their phone. Call it only after the operator confirms that draft in this chat. Pass the draft's clientId; pass `text` when the operator corrects the wording, so the correction is what the capture parses. Returns the capture receipt, the question the capture still needs answered (the draft stays pending), or the draft's existing resolution if it was already handled. Never invent a clientId.",
+      "Post one draft the operator queued on their phone into the Manual captures inbox (source 'phone', recon_status 'unreconciled'; writes nothing to finance:transactions and files no Decision). Call it only after the operator confirms that draft in this chat. Pass the draft's clientId; pass `text` when the operator corrects the wording, so the correction is what the capture parses. Returns the capture receipt, the question the capture still needs answered (the draft stays pending), or the draft's existing resolution if it was already handled. Never invent a clientId.",
     parameters: {
       type: "object",
       properties: {
@@ -126,8 +127,10 @@ async function postDraft(
     // The capture's "today" is the day the draft was written, so a draft
     // saying "today" lands on the day the operator meant, not the sync day.
     today: draft.captureDate,
+    loggedOn: todayLocalIso(),
     threadId: `phone:${clientId}`,
     actor,
+    source: "phone",
     phoneDraftId: clientId,
   });
   if (!captured.ok) return MALFORMED(captured.error);

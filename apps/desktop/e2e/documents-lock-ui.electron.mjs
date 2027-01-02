@@ -25,18 +25,19 @@
  *     role=menuitemcheckbox lock row, unchecked while the note is unlocked, with
  *     a track and a thumb it can draw; the caption reads "Lock". Propose change
  *     is absent while unlocked (there is nothing to propose against), and Delete
- *     note is present, LAST, and wears the destructive ink (its computed colour
- *     differs from the lock row's).
+ *     note is present, LAST, enabled, and wears the destructive ink (its
+ *     computed colour differs from the lock row's).
  *  3. CHOOSING THE LOCK WRITES ONCE AND LEAVES THE MENU OPEN. One click records
  *     exactly one `librarySetLocked(note id, true)`, the item flips to
  *     aria-checked=true / data-locked=true, the menu stays mounted, the badge
  *     reads Locked, the title and body become read-only and the domain checkbox
- *     disabled; Propose change appears SECOND, Delete stays last. The bottom
+ *     disabled; Propose change appears SECOND, Delete stays last but is now
+ *     disabled — clicking it does nothing and leaves the menu open. The bottom
  *     composer row never grows Delete/Propose buttons again: the menu is the one
  *     place those acts live.
  *  4. IT TOGGLES BACK. A second click records exactly one
  *     `librarySetLocked(note id, false)`, the badge reads Unlocked, the controls
- *     are editable again and Propose change is gone.
+ *     are editable again, Delete note is enabled and Propose change is gone.
  *  5. ESCAPE DISMISSES AND RETURNS THE KEYBOARD. Opening the menu moves focus
  *     into it; Escape closes it and the trigger is the active element
  *     afterwards. A press outside the menu closes it too, and neither dismissal
@@ -44,9 +45,9 @@
  *  6. THE MENU'S ACTIONS ACT ON THE OPEN NOTE. Locking again puts Propose change
  *     second; choosing it closes the menu (the trigger reads aria-expanded=false)
  *     and opens the Propose change dialog, WITHOUT filing a Decision (opening the
- *     dialog is not submitting it). Choosing Delete note closes the menu and asks
- *     through the app's own ConfirmDialog ("Delete note", the note is "hidden
- *     from the library"); only confirming records exactly one
+ *     dialog is not submitting it). With the note unlocked, choosing Delete note
+ *     closes the menu and asks through the app's own ConfirmDialog ("Delete
+ *     note", the note is "hidden from the library"); only confirming records exactly one
  *     `libraryDelete(note id)`, and the composer resets: no menu, no badge, no
  *     note card, the empty-library message back.
  *  7. NOTHING ELSE REACHED THE BRIDGE, AND NOTHING IS ON FIRE. No bridge method
@@ -735,6 +736,9 @@ async function main() {
         `the Delete item is not drawn in the destructive ink: both items are ${deleteUnlocked.paint.color}`,
       );
     }
+    if (deleteUnlocked.disabled !== false) {
+      failure("an unlocked note's Delete item is disabled");
+    }
   }
   shots.open = await win.webContents.capturePage();
 
@@ -885,12 +889,15 @@ async function main() {
   const deleteLocked = lockedMenu.items.delete;
   if (!deleteLocked) {
     failure("the locked note's menu lost its Delete item");
-  } else if (
-    !deleteLocked.className.split(/\s+/).includes("page-menu__item--danger")
-  ) {
-    failure(
-      `the locked Delete item's class list is ${JSON.stringify(deleteLocked.className)}`,
-    );
+  } else {
+    if (!deleteLocked.className.split(/\s+/).includes("page-menu__item--danger")) {
+      failure(
+        `the locked Delete item's class list is ${JSON.stringify(deleteLocked.className)}`,
+      );
+    }
+    if (deleteLocked.disabled !== true) {
+      failure("the locked note's Delete item is not disabled");
+    }
   }
   shots.locked = await win.webContents.capturePage();
 
@@ -1060,6 +1067,23 @@ async function main() {
     failure("locking again before proposing did not write exactly once");
   }
 
+  // Delete note is offered on a locked note but disabled: clicking it must do
+  // nothing — no confirm dialog, no delete write — and leave the menu open for
+  // Propose change below.
+  const deletesBeforeLockedClick = (await deleteCalls(win)).length;
+  await click(win, '[data-testid="note-delete"]');
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  if ((await deleteCalls(win)).length !== deletesBeforeLockedClick) {
+    failure("clicking Delete note on a locked note wrote the delete");
+  }
+  const afterLockedDelete = await sample(win);
+  if (afterLockedDelete.confirmDialog) {
+    failure("clicking Delete note on a locked note opened the confirmation");
+  }
+  if (!afterLockedDelete.popover) {
+    failure("clicking the disabled Delete note closed the locked menu");
+  }
+
   const decisionsBefore = (await decisionCalls(win)).length;
   await click(win, '[data-testid="note-propose"]');
   await waitFor(
@@ -1121,9 +1145,28 @@ async function main() {
     "the propose dialog to close",
   );
 
-  // ── 9. Delete note asks first, then deletes once and resets ──────────────
+  // ── 9. unlocked, Delete note asks first, then deletes once and resets ────
   const deletesBefore = (await deleteCalls(win)).length;
   await openMenu(win);
+  // The note is still locked from step 8 (Propose change leaves it locked);
+  // unlock from the same menu so Delete note enables.
+  await click(win, '[data-testid="note-lock-toggle"]');
+  await waitFor(
+    win,
+    `(() => {
+       const el = document.querySelector('[data-testid="note-lock-toggle"]');
+       return el && el.getAttribute('aria-checked') === 'false' && !el.disabled;
+     })()`,
+    "the note to unlock before deleting",
+  );
+  await waitFor(
+    win,
+    `(() => {
+       const el = document.querySelector('[data-testid="note-delete"]');
+       return el && el.disabled === false;
+     })()`,
+    "the unlocked note's Delete item to enable",
+  );
   await click(win, '[data-testid="note-delete"]');
   await waitFor(
     win,

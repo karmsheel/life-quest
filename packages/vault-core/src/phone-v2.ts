@@ -8,18 +8,13 @@
  * `.lifequest/phone/`, beside `devices.json` and `drafts/`.
  */
 import fs from "node:fs/promises";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { todayLocalIso } from "./calendar-date.ts";
-import {
-  deleteRow,
-  insertRows,
-  isDomainLive,
-  listDatabases,
-  listRows,
-  upsertRow,
-} from "./domain-databases.ts";
+import { deleteRow, insertRows, listDatabases, listRows, upsertRow } from "./domain-databases.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import { liveDomainSlugs, unlockedAreas } from "./domain-lens.ts";
 import { loadGoals } from "./goals.ts";
 import { loadMapState } from "./map/persist.ts";
@@ -64,24 +59,12 @@ import type {
 const MAX_IDEMPOTENCY_ENTRIES = 500;
 const MAX_TRANSCRIPTION_ENTRIES = 500;
 
-let idempotencyTail: Promise<unknown> = Promise.resolve();
-function serialisedIdempotency<T>(fn: () => Promise<T>): Promise<T> {
-  const run = idempotencyTail.then(fn, fn);
-  idempotencyTail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function serialisedIdempotency<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(idempotencyFile(root)), fn);
 }
 
-let transcriptionTail: Promise<unknown> = Promise.resolve();
-function serialisedTranscription<T>(fn: () => Promise<T>): Promise<T> {
-  const run = transcriptionTail.then(fn, fn);
-  transcriptionTail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function serialisedTranscription<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(transcriptionsFile(root)), fn);
 }
 
 async function readJson<T>(filePath: string): Promise<T | null> {
@@ -142,7 +125,7 @@ export async function recordPhoneIdempotency(
   resourceId: string,
 ): Promise<PhoneIdempotencyRecord> {
   const key = `${scope}:${clientId}`;
-  return serialisedIdempotency(async () => {
+  return serialisedIdempotency(root, async () => {
     const records = await readIdempotencyRecords(root);
     const existing = records.find((row) => row.key === key);
     if (existing) return existing;
@@ -203,7 +186,7 @@ export async function setPhoneTranscriptionState(
   status: PhoneTranscriptionStatus,
   error: string | null = null,
 ): Promise<PhoneTranscriptionRecord> {
-  return serialisedTranscription(async () => {
+  return serialisedTranscription(root, async () => {
     const records = await readTranscriptionRecords(root);
     const entry: PhoneTranscriptionRecord = {
       signalId,
@@ -301,6 +284,9 @@ async function readAreasAndProjects(
   if (listed.ok) {
     for (const project of listed.value.records) {
       if (project.status === "done" || project.status === "closed") continue;
+      // A locked or archived area is invisible to the phone: a project filed
+      // to one (before the area was locked) is not offered in any picker.
+      if (project.domainSlug !== null && !liveSlugs.has(project.domainSlug)) continue;
       projects.push({
         id: project.id,
         title: project.title,
@@ -651,6 +637,57 @@ function toPhoneTodayTask(task: Task): PhoneTodayTask {
   };
 }
 
+/**
+ * The area fence the phone applies to a map task.
+ *
+ * A task is the phone's only when the area it names — and the area of the
+ * project or goal it points at — is live (unlocked, unarchived). Locking an
+ * area hides its projects and goals from the phone; without this fence its
+ * task lists and its handover brief still carried a card filed to that area
+ * and the summary of a project filed to it.
+ */
+export type PhoneTaskFence = {
+  liveSlugs: ReadonlySet<string>;
+  /** Projects and goals whose own area is locked or archived. */
+  hiddenProjectIds: ReadonlySet<string>;
+  hiddenGoalIds: ReadonlySet<string>;
+};
+
+export async function readPhoneTaskFence(root: string): Promise<PhoneTaskFence> {
+  const liveSlugs = await liveAreaSlugs(root);
+  const hiddenProjectIds = new Set<string>();
+  const hiddenGoalIds = new Set<string>();
+  const projects = await projectList(root);
+  if (projects.ok) {
+    for (const project of projects.value.records) {
+      if (project.domainSlug !== null && !liveSlugs.has(project.domainSlug)) {
+        hiddenProjectIds.add(project.id);
+      }
+    }
+  }
+  const goals = await loadGoals(root);
+  if (goals.ok) {
+    for (const goal of goals.value) {
+      if (goal.domainSlug !== null && !liveSlugs.has(goal.domainSlug)) {
+        hiddenGoalIds.add(goal.id);
+      }
+    }
+  }
+  return { liveSlugs, hiddenProjectIds, hiddenGoalIds };
+}
+
+/** Whether one map task is inside the phone's live-area fence. */
+export function phoneTaskVisible(
+  task: Pick<Task, "links">,
+  fence: PhoneTaskFence,
+): boolean {
+  const slug = task.links.domainSlug;
+  if (slug !== undefined && slug !== null && !fence.liveSlugs.has(slug)) return false;
+  if (task.links.projectId && fence.hiddenProjectIds.has(task.links.projectId)) return false;
+  if (task.links.goalId && fence.hiddenGoalIds.has(task.links.goalId)) return false;
+  return true;
+}
+
 export async function readPhoneToday(
   root: string,
   now: Date = new Date(),
@@ -660,6 +697,7 @@ export async function readPhoneToday(
 
   const todayDate = todayLocalIso(now);
   const { areas, projects } = await readAreasAndProjects(root);
+  const taskFence = await readPhoneTaskFence(root);
   const map = snap.value.map;
 
   const recurringDue: PhoneTodayRecurring[] = [];
@@ -696,6 +734,9 @@ export async function readPhoneToday(
     }
 
     for (const task of map.tasks) {
+      // Locked and archived areas are invisible to the phone: a task filed to
+      // one (or pointing at its project or goal) is not a card the phone sees.
+      if (!phoneTaskVisible(task, taskFence)) continue;
       if (task.column === "today" || task.column === "in-progress") {
         todayTasks.push(toPhoneTodayTask(task));
       } else if (task.column === "this-week") {
@@ -750,6 +791,11 @@ export async function buildPhoneTaskHandover(
   if (!loaded.ok) return loaded;
   const task = loaded.value.tasks.find((row) => row.id === taskId);
   if (!task) return { ok: false, error: "Task not found" };
+  // A task filed to a locked or archived area — or pointing at a project or
+  // goal in one — is not the phone's to hand to the companion.
+  if (!phoneTaskVisible(task, await readPhoneTaskFence(root))) {
+    return { ok: false, error: "Task not found" };
+  }
 
   const [goalsRes, projectsRes, snap] = await Promise.all([
     loadGoals(root),

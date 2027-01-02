@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { MapToolDef } from "./map/tools.ts";
-import type {
-  Actor,
-  DocumentKind,
-  DoctrineDocument,
-  LibraryDocument,
-  LibraryUpdatePatch,
+import {
+  DOCUMENT_KINDS,
+  DOCTRINE_ORDER,
+  type Actor,
+  type DocumentKind,
+  type DoctrineDocument,
+  type LibraryDocument,
+  type LibraryUpdatePatch,
 } from "./types.ts";
 import {
   libraryCreate,
@@ -14,9 +16,10 @@ import {
   libraryGet,
 } from "./library-documents.ts";
 import { getDocument, saveDocument } from "./domain-documents.ts";
+import { listDoctrineRevisions } from "./doctrine-history.ts";
 import { listDomains } from "./domains.ts";
 import { isLiveAreaMeta } from "./domain-lens.ts";
-import { isDomainLive } from "./domain-databases.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import { createDecision } from "./decisions.ts";
 import { projectGet } from "./projects.ts";
 
@@ -66,19 +69,35 @@ export const DOCUMENT_TOOL_DEFS: MapToolDef[] = [
       },
     },
   },
+  {
+    name: "get_doctrine_history",
+    description: "Read the append-only evolution history of a doctrine document (newest first)",
+    parameters: {
+      type: "object",
+      properties: {
+        domainSlug: { type: "string" },
+        kind: { type: "string", enum: [...DOCUMENT_KINDS] },
+      },
+      required: ["domainSlug", "kind"],
+    },
+  },
 ];
 
 type DocumentToolResult =
   | Record<string, unknown>
   | { error: { code: string; message: string } };
 
-function asLibraryRecord(doc: LibraryDocument): Record<string, unknown> {
+async function asLibraryRecord(root: string, doc: LibraryDocument): Promise<Record<string, unknown>> {
+  const live = await liveAreaSlugs(root);
   return {
     type: "library",
     id: doc.id,
     title: doc.title,
     bodyMarkdown: doc.bodyMarkdown,
-    domainSlugs: doc.domainSlugs,
+    // A locked or archived area is invisible to every read, so its tag is not
+    // named on the record the companion reads either. The stored note keeps the
+    // tag (libraryUpdate must not strip it); only this view drops it.
+    domainSlugs: doc.domainSlugs.filter((slug) => live.has(slug)),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
     locked: doc.locked,
@@ -113,14 +132,14 @@ export async function executeDocumentTool(
       const records: Record<string, unknown>[] = [];
       if (libResult.ok) {
         for (const rec of libResult.value.records) {
-          records.push(asLibraryRecord(rec));
+          records.push(await asLibraryRecord(root, rec));
         }
       }
       for (const domain of domainsResult.value) {
         // Locked areas do not exist for the companion either: their doctrine is
         // not a document it can read or list.
         if (!isLiveAreaMeta(domain.meta)) continue;
-        for (const kind of ["premise", "what", "why", "how"] as DocumentKind[]) {
+        for (const kind of DOCTRINE_ORDER) {
           const doc = await getDocument(root, domain.slug, kind);
           if (doc.ok) {
             records.push(asDoctrineRecord(doc.value, domain.slug));
@@ -152,7 +171,7 @@ export async function executeDocumentTool(
           }
           return { error: { code: "MALFORMED", message: libResult.error } };
         }
-        return asLibraryRecord(libResult.value);
+        return await asLibraryRecord(root, libResult.value);
       }
       const domainSlug = args.domainSlug;
       const kind = args.kind;
@@ -201,7 +220,7 @@ export async function executeDocumentTool(
       if (!created.ok) {
         return { error: { code: "MALFORMED", message: created.error } };
       }
-      return { record: asLibraryRecord(created.value) };
+      return { record: await asLibraryRecord(root, created.value) };
     }
 
     case "update_document": {
@@ -268,7 +287,7 @@ export async function executeDocumentTool(
         if (!updated.ok) {
           return { error: { code: "MALFORMED", message: updated.error } };
         }
-        return { record: asLibraryRecord(updated.value) };
+        return { record: await asLibraryRecord(root, updated.value) };
       }
 
       const domainSlug = args.domainSlug;
@@ -334,6 +353,30 @@ export async function executeDocumentTool(
       return { decisionId: decisionResult.value.id, status: decisionResult.value.status };
     }
 
+    case "get_doctrine_history": {
+      const domainSlug = args.domainSlug;
+      const kind = args.kind;
+      if (typeof domainSlug !== "string" || typeof kind !== "string") {
+        return { error: { code: "MALFORMED", message: "domainSlug and kind are required" } };
+      }
+      if (!isDocumentKind(kind)) {
+        return { error: { code: "MALFORMED", message: `Unknown document kind: ${kind}` } };
+      }
+      if (!(await isDomainLive(root, domainSlug))) {
+        return {
+          error: {
+            code: "NOT_FOUND",
+            message: `Document not found: ${domainSlug}/${kind}`,
+          },
+        };
+      }
+      const historyResult = await listDoctrineRevisions(root, domainSlug, kind);
+      if (!historyResult.ok) {
+        return { error: { code: "MALFORMED", message: historyResult.error } };
+      }
+      return { domainSlug, kind, revisions: historyResult.value };
+    }
+
     default:
       return { error: { code: "MALFORMED", message: "Unknown tool" } };
   }
@@ -362,5 +405,5 @@ function sameDomains(a: string[], b: string[]): boolean {
 }
 
 function isDocumentKind(kind: string): kind is DocumentKind {
-  return (["premise", "what", "why", "how"] as const).includes(kind as DocumentKind);
+  return (DOCUMENT_KINDS as readonly string[]).includes(kind);
 }

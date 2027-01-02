@@ -1,11 +1,14 @@
 /// <reference types="vite/client" />
 
 import type {
+  AboutRevision,
   AgentHire,
   Asset,
   AssetFilter,
   AssetSaveInput,
   AssetUpdatePatch,
+  CalendarAddInput,
+  CalendarUpdateInput,
   ConnectedAgent,
   ConsolidationReport,
   DatabaseListEntry,
@@ -15,10 +18,13 @@ import type {
   DecisionRecord,
   DocumentKind,
   DoctrineDocument,
+  DoctrineRevision,
+  DoctrineSourceRef,
   DocumentTarget,
   DomainBooksExport,
   DomainMeta,
   DomainRecord,
+  ExternalCalendarState,
   GoalsCommand,
   LibraryCreateInput,
   LibraryDocument,
@@ -34,6 +40,9 @@ import type {
   ProjectListResult,
   ProjectStatus,
   ProjectUpdatePatch,
+  ProjectWorkshopConnectorKind,
+  ProjectWorkshopMachine,
+  ProjectWorkshopRun,
   LifeEvent,
   MapCommand,
   MapStoreState,
@@ -64,6 +73,7 @@ import type {
   VaultImage,
   VisionBoard,
   VisionBoardBlock,
+  VisionBoardLayout,
   PeriodPack,
   Pin,
   PinBoardRead,
@@ -252,6 +262,12 @@ type HarnessSummary = {
   icon: string;
   /** The Hermes profile this row is, when it is one agent rather than an engine. */
   profile?: string;
+  /** Present when this Hermes agent runs on a remote Hermes Desktop machine. */
+  remote?: {
+    connectionId: string;
+    label: string;
+    kind: "ssh" | "remote";
+  };
   /** Its Hermes Desktop face as a small PNG data URL; null/absent = draw the mark. */
   avatarDataUrl?: string | null;
   capabilities: HarnessTurnCapabilities;
@@ -306,8 +322,18 @@ export type VaultAgentBinding = {
  * on. A non-empty `usedBy` is the reuse warning: memory, skills and knowledge
  * would be shared with those vaults.
  */
+export type VaultAgentSource = {
+  kind: "local" | "ssh" | "remote";
+  connectionId: string;
+  label: string;
+  host?: string;
+  url?: string;
+};
+
 export type VaultAgentProfile = {
   name: string;
+  profileName?: string;
+  displayName?: string | null;
   path: string;
   isDefault: boolean;
   hasSoul: boolean;
@@ -317,6 +343,8 @@ export type VaultAgentProfile = {
   hasAvatar: boolean;
   /** That picture as a small PNG data URL, or null when it has none. */
   avatarDataUrl: string | null;
+  /** Where this profile lives (`local`, `ssh`, or `remote`). */
+  source?: VaultAgentSource;
 };
 
 /** Settings → Agents in this vault, in one read. */
@@ -325,12 +353,13 @@ export type VaultAgentsState = {
   binding: VaultAgentBinding;
   installedProfiles: VaultAgentProfile[];
   vaultOpen: boolean;
+  remoteConnectionErrors?: { connectionId: string; label: string; error: string }[];
 };
 
 /** Create a new agent for the vault, or reuse an installed one explicitly. */
 export type VaultAgentAddInput =
-  | { mode: "fresh"; name?: string }
-  | { mode: "existing"; profile: string };
+  | { mode: "fresh"; name?: string; domains?: string[] }
+  | { mode: "existing"; profile: string; domains?: string[] };
 
 /**
  * The open vault's agent changed: its binding was applied on vault open, or the
@@ -403,13 +432,14 @@ type FocusedCardContext = {
   /** What the board calls the card, read off its own heading. */
   label: string;
   pinId: string;
-  kind: "system" | "view" | "page";
+  kind: "system" | "view" | "page" | "extension-card";
   /** The board it sits on: null is the Overview board. */
   boardSlug: string | null;
   domainSlug: string | null;
   viewId?: string;
   pageId?: string;
   system?: string;
+  extensionId?: string;
 };
 
 /** Exact token accounting for one turn, when the harness reports it. */
@@ -632,7 +662,14 @@ type LifequestApi = {
     kind: DocumentKind,
     bodyMarkdown: string,
     title?: string,
+    changeNote?: string,
+    sourceRef?: DoctrineSourceRef | null,
   ) => Promise<Result<DoctrineDocument>>;
+  documentHistory: (
+    slug: string,
+    kind: DocumentKind,
+  ) => Promise<Result<DoctrineRevision[]>>;
+  aboutMeHistory: () => Promise<Result<AboutRevision[]>>;
   documentSetLocked: (
     slug: string,
     kind: DocumentKind,
@@ -648,6 +685,10 @@ type LifequestApi = {
     relPath: string,
   ) => Promise<Result<{ bytes: Uint8Array; mime: string }>>;
   decisionList: () => Promise<Result<DecisionRecord[]>>;
+  /** Fast pending-count and pending-id summary without reading/labeling history. */
+  decisionSummary?: () => Promise<
+    Result<{ pendingCount: number; pendingIds: string[]; totalCount: number }>
+  >;
   /** The palette's title search; `refresh` rebuilds the index on open. */
   searchVault: (query: string, refresh?: boolean) => Promise<Result<SearchHit[]>>;
   decisionCreate: (input: {
@@ -673,6 +714,8 @@ type LifequestApi = {
     domainSlug?: string | null;
   }) => Promise<Result<ManualDecisionRecord>>;
   logList: () => Promise<Result<LifeEvent[]>>;
+  /** Tail of the life log without parsing the full JSONL history. */
+  logTail?: (limit?: number) => Promise<Result<LifeEvent[]>>;
   signalChainList: () => Promise<Result<SignalChainListResult>>;
   signalChainCreate: (input: SignalCreateInput) => Promise<Result<SignalRecord>>;
   signalChainUpdate: (
@@ -703,6 +746,43 @@ type LifequestApi = {
     id: string,
     patch: ProjectUpdatePatch,
   ) => Promise<Result<Project>>;
+  /** Pluggable ADE Workshop connectors (Cloudroom first) + triage delegation. */
+  workshopConnectors?: () => Promise<
+    Result<
+      Array<{
+        id: ProjectWorkshopConnectorKind;
+        label: string;
+        available: boolean;
+        detail: string;
+        serverUrl?: string | null;
+      }>
+    >
+  >;
+  workshopWorkspaces?: (connector: ProjectWorkshopConnectorKind) => Promise<
+    Result<Array<{ id: string; name: string; path?: string | null }>>
+  >;
+  workshopDelegate?: (input: {
+    projectId: string;
+    taskId: string;
+    connector?: ProjectWorkshopConnectorKind;
+    workspaceRef?: string | null;
+    machine?: ProjectWorkshopMachine;
+    provider?: string | null;
+    model?: string | null;
+    extraNote?: string;
+    saveAsRule?: { match: string; instruction?: string | null } | null;
+  }) => Promise<Result<{ project: Project; run: ProjectWorkshopRun }>>;
+  workshopSyncRun?: (
+    projectId: string,
+    runId: string,
+  ) => Promise<Result<{ project: Project; run: ProjectWorkshopRun }>>;
+  workshopApplyReport?: (input: {
+    projectId: string;
+    runId: string;
+    markTaskDone?: boolean;
+    progress?: number | null;
+    note?: string;
+  }) => Promise<Result<{ project: Project; run: ProjectWorkshopRun }>>;
   agentsList: () => Promise<Result<AgentHire[]>>;
   agentsHire: (input: {
     hermesAgentId: string;
@@ -946,6 +1026,14 @@ type LifequestApi = {
   onCompanionStream: (cb: (frame: CompanionStreamFrame) => void) => () => void;
   mapGetState: () => Promise<Result<MapStoreState>>;
   mapApply: (command: MapCommand) => Promise<Result<VaultSnapshot>>;
+  calendarList: () => Promise<Result<ExternalCalendarState>>;
+  calendarAdd: (input: CalendarAddInput) => Promise<Result<ExternalCalendarState>>;
+  calendarUpdate: (
+    id: string,
+    patch: CalendarUpdateInput,
+  ) => Promise<Result<ExternalCalendarState>>;
+  calendarRemove: (id: string) => Promise<Result<ExternalCalendarState>>;
+  calendarSync: (id?: string) => Promise<Result<ExternalCalendarState>>;
   goalsApply: (command: GoalsCommand) => Promise<Result<VaultSnapshot>>;
   careerGet: () => Promise<Result<CareerBook>>;
   careerApply: (command: CareerCommand) => Promise<Result<CareerBook>>;
@@ -1156,10 +1244,23 @@ type LifequestApi = {
     patch: ImageUpdatePatch,
   ) => Promise<Result<VaultImage>>;
   imagesDelete: (id: string) => Promise<Result<{ id: string }>>;
-  imagesBoardGet: () => Promise<Result<VisionBoard>>;
+  imagesBoardGet: (domainSlug?: string | null) => Promise<Result<VisionBoard>>;
   imagesBoardSave: (input: {
     blocks: VisionBoardBlock[];
+    layout?: VisionBoardLayout;
+    domainSlug?: string | null;
   }) => Promise<Result<VisionBoard>>;
+  /**
+   * Define → Vision board: generate one picture on the companion's configured
+   * endpoint and save it into the Library. The key never crosses this bridge;
+   * the answer is the stored asset and any revised prompt the model returned.
+   */
+  visionGenerateImage: (input: {
+    prompt: string;
+    size?: "1024x1024" | "1536x1024" | "1024x1536";
+    model?: string;
+    domainSlug?: string | null;
+  }) => Promise<Result<{ asset: Asset; revisedPrompt: string | null }>>;
   /**
    * The Library: the unified asset store. Every file the vault keeps — a
    * picture, a PDF, a document, a video, a recording, a link — is an asset, and
@@ -1173,7 +1274,10 @@ type LifequestApi = {
   ) => Promise<Result<{ bytes: Uint8Array; mime: string; name: string }>>;
   assetsUpdate: (id: string, patch: AssetUpdatePatch) => Promise<Result<Asset>>;
   assetsLinkArea: (id: string, areaSlug: string) => Promise<Result<Asset>>;
-  assetsDelete: (id: string) => Promise<Result<{ id: string }>>;
+  assetsDelete: (
+    id: string,
+    options?: { unlink?: boolean },
+  ) => Promise<Result<{ id: string; unlinked?: number }>>;
   /**
    * The one-time consolidation of the vault's older file stores into the
    * Library. The dry run writes nothing (no journal, no index, no byte moved);
@@ -1367,9 +1471,11 @@ type LifequestApi = {
   >;
   // KAR-61 finance kit
   kitInstallFinance: () => Promise<Result<unknown>>;
+  kitInstallMentors: () => Promise<Result<unknown>>;
   kitList: (slug: string) => Promise<Result<unknown>>;
   kitFinanceSettings: () => Promise<Result<unknown>>;
   kitSetCaptureAccount: (accountRowId: string | null) => Promise<Result<unknown>>;
+  kitReconcileCaptures: () => Promise<Result<import("@lifequest/vault-core").ReconcileManualCapturesResult>>;
   /**
    * Read the USD→ZAR rate from the configured source and store it. The fetch
    * happens in the main process, so this is the renderer's only way to ask for
@@ -1483,11 +1589,78 @@ type LifequestApi = {
   ) => Promise<Result<{ file: string; mime: string; bytes: Uint8Array }>>;
   /** Main saw the directory move; the renderer reads it again. */
   onThemesChanged: (cb: () => void) => () => void;
+
+  /** Vault-installed extensions (sandboxed cards & catalog themes). */
+  extensionsList: () => Promise<Result<import("@lifequest/vault-core/pure").InstalledExtension[]>>;
+  extensionsCatalog: () => Promise<
+    Result<{
+      packages: import("@lifequest/vault-core/pure").CatalogPackageView[];
+      checkedAt: string;
+      errors: string[];
+    }>
+  >;
+  extensionsInstall: (input: {
+    registryId?: string;
+    kind: import("@lifequest/vault-core/pure").ExtensionKind;
+    id: string;
+  }) => Promise<
+    Result<{
+      extension: import("@lifequest/vault-core/pure").InstalledExtension;
+      notice: import("@lifequest/vault-core/pure").ExtensionUpdateNotice | null;
+    }>
+  >;
+  extensionsInstallLocal: () => Promise<
+    Result<import("@lifequest/vault-core/pure").InstalledExtension | null>
+  >;
+  extensionsSetSettings: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+    patch: { enabled?: boolean; autoUpdate?: boolean },
+  ) => Promise<Result<import("@lifequest/vault-core/pure").InstalledExtension>>;
+  extensionsHistory: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+  ) => Promise<Result<import("@lifequest/vault-core/pure").ExtensionHistoryEntry[]>>;
+  extensionsRollback: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+    historyId?: string | null,
+  ) => Promise<Result<import("@lifequest/vault-core/pure").InstalledExtension>>;
+  extensionsRemove: (
+    kind: import("@lifequest/vault-core/pure").ExtensionKind,
+    id: string,
+  ) => Promise<Result<{ removed: true }>>;
+  extensionsCheckUpdates: () => Promise<
+    Result<{
+      checkedAt: string;
+      updated: import("@lifequest/vault-core/pure").ExtensionUpdateNotice[];
+      availableUpdates: import("@lifequest/vault-core/pure").CatalogPackageView[];
+      errors: string[];
+    }>
+  >;
+  extensionsCardData: (
+    id: string,
+    domainSlug: string | null,
+  ) => Promise<
+    Result<{
+      extension: import("@lifequest/vault-core/pure").InstalledExtension;
+      html: string;
+      data: Record<string, unknown>;
+    }>
+  >;
+  onExtensionsUpdated: (
+    cb: (notices: import("@lifequest/vault-core/pure").ExtensionUpdateNotice[]) => void,
+  ) => () => void;
   /**
    * The vault changed: re-read whatever the page draws. `revision` only ever
    * moves forward, so a listener can ignore a value it has already seen.
    */
-  onVaultDataChanged: (cb: (revision: number) => void) => () => void;
+  onVaultDataChanged: (
+    cb: (
+      revision: number,
+      notice?: { revision: number; topics: string[]; domainSlug?: string | null },
+    ) => void,
+  ) => () => void;
   /**
    * The companion's status moved after it was first reported — the model probe
    * answers after the ready status, so a late verdict reaches the screen here.
@@ -1505,7 +1678,186 @@ type LifequestApi = {
     isMaximized: () => Promise<boolean>;
     onMaximizeChange: (cb: (maximized: boolean) => void) => () => void;
   };
+  voice: {
+    state: () => Promise<VoiceStateView>;
+    updateSettings: (
+      patch: VoiceSettingsPatch,
+    ) => Promise<Result<VoiceStateView>>;
+    downloadPack: (packId: string) => Promise<Result<VoiceStateView>>;
+    removePack: (packId: string) => Promise<Result<VoiceStateView>>;
+    dictationStart: (opts?: {
+      language?: string;
+      context?: VoiceContextBias;
+    }) => Promise<Result<{ sessionId: string; language: string }>>;
+    dictationChunk: (
+      sessionId: string,
+      pcm16k: Float32Array,
+    ) => Promise<Result<VoiceSessionUpdate>>;
+    dictationStop: (sessionId: string) => Promise<Result<{ text: string }>>;
+    transcribeWav: (
+      bytes: Uint8Array,
+    ) => Promise<
+      Result<{
+        text: string;
+        language: string;
+        durationMs: number;
+        rtf: number;
+      }>
+    >;
+    ttsSetHfToken: (token: string) => Promise<Result<VoiceStateView>>;
+    ttsClearHfToken: () => Promise<Result<VoiceStateView>>;
+    ttsDownloadModels: (opts?: {
+      includeCloning?: boolean;
+    }) => Promise<Result<VoiceStateView>>;
+    ttsRemoveModels: () => Promise<Result<VoiceStateView>>;
+    ttsSpeak: (opts: {
+      text: string;
+      voiceId?: string;
+      language?: string;
+      turnId?: string;
+    }) => Promise<Result<{ requestId: string }>>;
+    ttsStop: () => Promise<Result<void>>;
+    ttsCloneVoice: (opts: {
+      name: string;
+      transcript: string;
+      language: string;
+      wavBytes: Uint8Array;
+    }) => Promise<
+      Result<{ voice: NeuTtsCustomVoiceView; warnings: string[] }>
+    >;
+    ttsDeleteCustomVoice: (voiceId: string) => Promise<Result<VoiceStateView>>;
+    onEvent: (cb: (event: VoiceEvent) => void) => () => void;
+  };
 };
+
+type PhoneTranscriptionMode = "auto" | "local" | "api";
+
+type VoiceSettings = {
+  schemaVersion: 1;
+  sttPackId: string;
+  sttLanguage: string;
+  phoneTranscriptionMode: PhoneTranscriptionMode;
+  idleUnloadMs: number;
+  ttsVoiceId: string;
+  ttsLanguage: string;
+  ttsAutoSpeak: boolean;
+};
+
+type VoiceSettingsPatch = Partial<
+  Pick<
+    VoiceSettings,
+    | "sttPackId"
+    | "sttLanguage"
+    | "phoneTranscriptionMode"
+    | "idleUnloadMs"
+    | "ttsVoiceId"
+    | "ttsLanguage"
+    | "ttsAutoSpeak"
+  >
+>;
+
+type VoicePackView = {
+  id: string;
+  name: string;
+  file: string;
+  languages: readonly { code: string; label: string }[];
+  gzBytes: number;
+  recommended: boolean;
+  installed: boolean;
+  installedBytes: number | null;
+  installedAt: string | null;
+};
+
+type VoiceDownloadProgress = {
+  packId: string;
+  file: string;
+  phase: "downloading" | "extracting" | "verifying" | "done" | "error";
+  receivedBytes: number;
+  totalBytes: number;
+  percent: number;
+  error?: string;
+};
+
+type VoiceContextBias = {
+  title?: string;
+  description?: string;
+  caption?: string;
+  score?: number;
+};
+
+type VoiceSessionUpdate = {
+  committedText: string;
+  partialText: string;
+  eou?: { at: number; p: number };
+};
+
+type NeuTtsStockVoiceView = {
+  id: string;
+  label: string;
+  language: string;
+  transcript: string;
+  file: string;
+  installed: boolean;
+};
+
+type NeuTtsCustomVoiceView = {
+  id: string;
+  label: string;
+  language: string;
+  transcript: string;
+  file: string;
+  createdAt: string;
+};
+
+type NeuTtsTtsStatusView = {
+  workerAvailable: boolean;
+  workerLoaded: boolean;
+  modelsInstalled: boolean;
+  cloningInstalled: boolean;
+  hasHfToken: boolean;
+  downloading: boolean;
+  speakingId: string | null;
+  stockVoices: readonly NeuTtsStockVoiceView[];
+  customVoices: readonly NeuTtsCustomVoiceView[];
+  languages: readonly { code: string; label: string }[];
+  modelsDir: string;
+};
+
+type VoiceStateView = {
+  settings: VoiceSettings;
+  packs: VoicePackView[];
+  runtimeAvailable: boolean;
+  runtimeLoaded: boolean;
+  runtimeVariant: "relaxed" | "baseline" | null;
+  activeDictationId: string | null;
+  downloadingPackId: string | null;
+  modelsDir: string;
+  tts: NeuTtsTtsStatusView;
+};
+
+type VoiceEvent =
+  | { type: "state"; state: VoiceStateView }
+  | { type: "download"; progress: VoiceDownloadProgress }
+  | {
+      type: "dictation";
+      sessionId: string;
+      committedText: string;
+      partialText: string;
+      eou?: { at: number; p: number };
+    }
+  | {
+      type: "tts-audio";
+      requestId: string;
+      pcmBase64: string;
+      sampleRate: number;
+      chunkIndex: number;
+    }
+  | {
+      type: "tts-state";
+      requestId: string | null;
+      status: "idle" | "speaking" | "done" | "cancelled" | "error";
+      error?: string;
+    };
 
 declare global {
   interface Window {
@@ -1553,4 +1905,16 @@ export type {
   VaultAgentBinding,
   VaultAgentProfile,
   VaultAgentsState,
+  PhoneTranscriptionMode,
+  NeuTtsCustomVoiceView,
+  NeuTtsStockVoiceView,
+  NeuTtsTtsStatusView,
+  VoiceContextBias,
+  VoiceDownloadProgress,
+  VoiceEvent,
+  VoicePackView,
+  VoiceSessionUpdate,
+  VoiceSettings,
+  VoiceSettingsPatch,
+  VoiceStateView,
 };

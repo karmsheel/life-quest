@@ -90,6 +90,13 @@ async function capture(root: string, actor: Actor, text: string): Promise<string
   return String(reply.rowId);
 }
 
+async function captureRows(root: string): Promise<DatabaseRow[]> {
+  return unwrap(
+    await listRows(root, "financial", FINANCE_DB_IDS.manualCaptures),
+    "listRows(manualCaptures)",
+  );
+}
+
 async function transactionRows(root: string): Promise<DatabaseRow[]> {
   return unwrap(
     await listRows(root, "financial", FINANCE_DB_IDS.transactions),
@@ -133,7 +140,7 @@ describe("capture thread scope", () => {
       `a hire's correction on the operator's thread answered ${JSON.stringify(hostileCorrect)}`,
     );
 
-    const afterHostile = await transactionRows(root);
+    const afterHostile = await captureRows(root);
     assert.deepEqual(
       afterHostile.map((row) => row.id).sort(),
       [operatorRow, hireRow].sort(),
@@ -141,11 +148,12 @@ describe("capture thread scope", () => {
     );
     const operatorAmount = afterHostile.find((row) => row.id === operatorRow)?.cells.amount;
     assert.equal(operatorAmount, -450, `the operator's amount is ${operatorAmount}`);
+    assert.deepEqual(await transactionRows(root), [], "capture_transaction wrote to finance:transactions");
 
     // The companion's own undo still reaches its own row, and only that one.
     const operatorUndo = await captureTool(root, COMPANION, "undo_capture", {});
     assert.equal(operatorUndo.error, undefined, `the companion's undo failed: ${JSON.stringify(operatorUndo)}`);
-    const afterOperatorUndo = await transactionRows(root);
+    const afterOperatorUndo = await captureRows(root);
     assert.deepEqual(
       afterOperatorUndo.map((row) => row.id),
       [hireRow],
@@ -155,7 +163,7 @@ describe("capture thread scope", () => {
     // And the hire's undo reaches its own capture.
     const hireUndo = await captureTool(root, HIRE_A, "undo_capture", {});
     assert.equal(hireUndo.error, undefined, `the hire's own undo failed: ${JSON.stringify(hireUndo)}`);
-    assert.deepEqual(await transactionRows(root), [], "the hire's undo left a row behind");
+    assert.deepEqual(await captureRows(root), [], "the hire's undo left a row behind");
   });
 
   it("refuses an approved delete when the row changed after it was proposed", async () => {
@@ -164,19 +172,19 @@ describe("capture thread scope", () => {
 
     const proposed = (await executeDatabaseTool(root, COMPANION, "delete_row", {
       domainSlug: "financial",
-      databaseId: FINANCE_DB_IDS.transactions,
+      databaseId: FINANCE_DB_IDS.manualCaptures,
       id: rowId,
     })) as ToolReply;
     assert.equal(proposed.status, "pending", `delete_row did not file a Decision: ${JSON.stringify(proposed)}`);
     const decisionId = String(proposed.decisionId);
 
     // An edit that lands while the card sits in the inbox.
-    const before = unwrap(await getRow(root, "financial", FINANCE_DB_IDS.transactions, rowId), "getRow");
+    const before = unwrap(await getRow(root, "financial", FINANCE_DB_IDS.manualCaptures, rowId), "getRow");
     await new Promise((resolve) => setTimeout(resolve, 25));
     unwrap(
-      await upsertRow(root, "financial", FINANCE_DB_IDS.transactions, {
+      await upsertRow(root, "financial", FINANCE_DB_IDS.manualCaptures, {
         id: rowId,
-        cells: { ...before.cells, notes: "edited after the card was filed" },
+        cells: { ...before.cells, description: "edited after the card was filed" },
       }),
       "edit the row",
     );
@@ -189,10 +197,10 @@ describe("capture thread scope", () => {
       `the refusal did not name the staleness: ${approved.ok ? "ok" : approved.error}`,
     );
 
-    const afterRefusal = await getRow(root, "financial", FINANCE_DB_IDS.transactions, rowId);
+    const afterRefusal = await getRow(root, "financial", FINANCE_DB_IDS.manualCaptures, rowId);
     assert.equal(afterRefusal.ok, true, "the stale delete removed the row anyway");
     assert.equal(
-      afterRefusal.ok ? afterRefusal.value.cells.notes : null,
+      afterRefusal.ok ? afterRefusal.value.cells.description : null,
       "edited after the card was filed",
       "the edit made after the proposal is not on disk",
     );
@@ -206,13 +214,13 @@ describe("capture thread scope", () => {
     // The control: a delete proposed against the row as it stands still applies.
     const second = (await executeDatabaseTool(root, COMPANION, "delete_row", {
       domainSlug: "financial",
-      databaseId: FINANCE_DB_IDS.transactions,
+      databaseId: FINANCE_DB_IDS.manualCaptures,
       id: rowId,
     })) as ToolReply;
     const secondApproved = await resolveDecision(root, String(second.decisionId), "approved");
     assert.equal(secondApproved.ok, true, secondApproved.ok ? "" : secondApproved.error);
     assert.equal(
-      (await getRow(root, "financial", FINANCE_DB_IDS.transactions, rowId)).ok,
+      (await getRow(root, "financial", FINANCE_DB_IDS.manualCaptures, rowId)).ok,
       false,
       "an up-to-date delete did not remove the row",
     );

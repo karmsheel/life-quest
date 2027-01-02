@@ -34,7 +34,7 @@ pages teach the surfaces themselves.
 
 | Requirement | What it means |
 |---|---|
-| **Windows** | The packaged desktop product is a Windows build. Source builds run elsewhere, but Windows is the product |
+| **Windows or macOS** | Packaged desktop builds ship for Windows (x64) and macOS (Apple Silicon `arm64` and Intel `x64`). Source builds also run on Linux |
 | **A folder** | A vault is a folder you choose; an empty one is ideal |
 | **Node.js 20+ and npm** | Only to run or build from source. The packaged app needs neither |
 | **An OpenAI-compatible endpoint** | For Pi. A hosted API needs an endpoint, a model name and usually an API key; a local server (Ollama, LM Studio, llama.cpp) needs no key |
@@ -70,34 +70,44 @@ DevTools in a development build only.
 
 ## Run the packaged app
 
-To run without Node or a terminal, build the portable folder:
+To run without Node or a terminal, build the unpacked folder:
 
 ```bash
-npm run package
+npm run package      # Windows: apps/desktop/release/win-unpacked/LifeQuest.exe
+npm run package:mac  # macOS (run on macOS): apps/desktop/release/mac-arm64/LifeQuest.app
 ```
 
-The app lands at `apps/desktop/release/win-unpacked/LifeQuest.exe`. Double-click
-it. To make the two files a release uploads:
+To make the files a release uploads:
 
 ```bash
-npm run release
+npm run release      # Windows x64
+npm run release:mac  # macOS arm64 + x64 (must run on macOS)
 ```
 
 | Asset | What it is |
 |---|---|
-| `LifeQuest-0.4.4-setup.exe` | NSIS installer. Per-user, assisted, and it asks where to install; it creates desktop and Start menu shortcuts |
-| `LifeQuest-0.4.4-win-x64.zip` | Portable build: extract it and run `LifeQuest.exe` |
+| `LifeQuest-<version>-setup.exe` | Windows NSIS installer. Per-user, assisted, and asks where to install; creates desktop and Start menu shortcuts |
+| `LifeQuest-<version>-win-x64.zip` | Windows portable build: extract and run `LifeQuest.exe` |
+| `LifeQuest-<version>-mac-{arm64,x64}.dmg` | macOS disk images for Apple Silicon (`arm64`) and Intel (`x64`) |
+| `LifeQuest-<version>-mac-{arm64,x64}.zip` | macOS zip archives (plus `.blockmap` files and `latest-mac.yml`) |
 
-The version comes from `apps/desktop/package.json` (`0.4.4`). The build prints
-each file's size and SHA-256, and writes `release/release-manifest.json`.
+The version comes from `apps/desktop/package.json`. Each build prints sizes and
+SHA-256 hashes, and writes `release/release-manifest.json` (Windows) or
+`release/release-manifest-mac.json` (macOS).
 
-On a private unsigned build, Windows SmartScreen may warn on first launch.
-Choose **More info → Run anyway**. Quit LifeQuest before building again: a
-running `.exe` can lock files under `release/`.
+On a private unsigned build:
 
-Uninstalling the app does not touch your vault, and it deletes neither your
-recent-vault list nor your companion's app data. The studio is replaceable; the
-folder is yours.
+- **Windows:** SmartScreen may warn on first launch; choose **More info → Run
+  anyway**. Quit LifeQuest before building again: a running `.exe` can lock
+  files under `release/`.
+- **macOS:** the `.app` is ad-hoc signed rather than notarised with an Apple
+  Developer ID, so Gatekeeper may block first launch. Right-click
+  `LifeQuest.app` → **Open** (or approve in **System Settings → Privacy &
+  Security**).
+
+Uninstalling or deleting the app does not touch your vault, and it deletes
+neither your recent-vault list nor your companion's app data. The studio is
+replaceable; the folder is yours.
 
 ## First launch
 
@@ -167,7 +177,7 @@ A new vault is seeded with:
 
 - the base area **Life**, always unlocked and never a chip of its own;
 - seven further areas on disk but locked — **Health**, **Mind**, **Finance**,
-  **Business**, **Relationships**, **Spiritual**, **Career** — each with its four
+  **Business**, **Relationships**, **Spiritual**, **Career** — each with its five
   empty doctrine documents;
 - vault settings with Monday as the week start and both decision-inbox switches
   on;
@@ -265,7 +275,8 @@ Two kinds of data are easy to confuse:
 - **The vault** is your data. It holds no API keys and no companion transcripts.
   The exact layout is on [The vault](./04-the-vault.md).
 - **App user data** is the app's own state, in Electron's per-user data folder —
-  `%APPDATA%\LifeQuest` on Windows. It holds the recent-vault list, the last area
+  `%APPDATA%\LifeQuest` on Windows, `~/Library/Application Support/LifeQuest` on
+  macOS. It holds the recent-vault list, the last area
   lens and the agent binding per vault, the OS-encrypted secret store, and Pi's
   own files: `pi-endpoint.json` (endpoint, model, provider name),
   `pi-endpoint.key` (sealed by the OS), and `pi-sessions\<vault id>\` (Pi's chat

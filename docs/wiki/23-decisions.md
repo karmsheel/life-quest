@@ -27,7 +27,8 @@ them in the chat. See [What files a Decision](#what-files-a-decision) and
   the vault. Its accessible label reads "Decisions, 3 pending"; at three digits it
   caps at `99+`.
 - **Settings → Decisions** (`/settings?tab=decisions`) holds the two switches that
-  let the inbox open and close itself.
+  let the inbox open and close itself. The **Auto-open** switch is also right in
+  the Decisions sheet header so you can toggle it without leaving the inbox.
 - The one area-scoped reading of decisions is the Dashboard's **Pending
   decisions** card, not this sheet — see [Dashboard](./06-dashboard.md).
 
@@ -123,10 +124,13 @@ decisions logged yet."
 
 ### Let the inbox open and close itself
 
-**Settings → Decisions** carries two switches, both on by default:
+**Settings → Decisions** carries two switches, both on by default, and the
+Decisions sheet header exposes **Auto-open** directly beside the close button:
 
-- **Open for a new decision** — the inbox opens over the page the moment the
-  companion files a proposal. Decisions already waiting when the app starts are a
+- **Open for a new decision** (**Auto-open** in the sheet header) — the inbox
+  opens over the page the moment the companion files a proposal. Turning it off
+  keeps new proposals quiet on the rail's notification badge so you can attend
+  to them in your own time. Decisions already waiting when the app starts are a
   baseline, not arrivals, so a queue at launch does not pop the sheet. Only an id
   this window has never held opens it.
 - **Close after the last decision** — answering the last pending proposal closes
@@ -150,7 +154,7 @@ already known.
 
 | Part | What it does |
 |---|---|
-| The sheet frame | Title **Decisions**, subtitle "Approve a proposal to write it into the vault. Reject it to leave the vault as it is." Closes by the cross, a click on the scrim, or Escape. |
+| The sheet frame | Title **Decisions**, subtitle "Approve a proposal to write it into the vault. Reject it to leave the vault as it is.", an inline **Auto-open** switch, and the close cross. Closes by the cross, a click on the scrim, or Escape. |
 | Tabs | **Pending**, **History**, **Manual**. |
 | Bar | The tab switcher, the page's own notice line (approval, refusal, "saved changes"), and **Approve all** at the trailing edge. |
 | History filters | **All**, **Manual**, **AI** — which store the list is drawn from. |
@@ -162,7 +166,7 @@ already known.
 | Manual form | **What did you decide?**, **Why? (optional)**, **Area (optional)** with a **No area** choice, and **Log decision**. |
 
 The target kind on the kicker reads, depending on the proposal: a doctrine label
-such as **Beliefs & Premise**, **Vision & Desire**, **Purpose**, **Strategy
+such as **Beliefs & Premise**, **Principles**, **Vision & Desire**, **Purpose**, **Strategy
 (How)**; **Library note**; **Review**; **Page**; **Pins**; **Mapping**;
 **Finance kit**; **Assumptions**; **Goal**; **Day template**; **Project**;
 **Database**; **Database row**; **Database rows**; **Agent pairing**; **Dashboard
@@ -219,7 +223,10 @@ view**.
   the vault stays portable and diffable.
 - **Refusals are per-card, not per-page.** One unreadable decision file is
   reported once in the Log as `decision.unreadable` and skipped; the rest of the
-  inbox still draws, and the broken file is left on disk for repair.
+  inbox still draws, and the broken file is left on disk for repair. Manual
+  decisions follow the same rule: a file that cannot be read — including one
+  whose name the vault's path check refuses — is skipped and logged once as
+  `manual-decision.unreadable`, and the rest of the history still lists.
 - **Reading needs no approval.** The companion can list and read decisions at any
   time; proposing is the part that creates a card, and only approving makes it
   real.

@@ -20,10 +20,9 @@
 import { BrowserWindow, app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
-import QRCode from "qrcode";
 import {
   PHONE_PORT,
-  atomicWriteFile,
+  createJsonStore,
   listPhoneDrafts,
   readPhoneDevices,
   readPhoneSettings,
@@ -150,10 +149,20 @@ function phoneMachine(): PhoneMachineDevices {
   return machine;
 }
 
-async function readMachineConfig(): Promise<PhoneMachineConfig> {
-  try {
-    const parsed = JSON.parse(await fs.readFile(configPath(), "utf8")) as Partial<PhoneMachineConfig>;
-    cachedConfig = {
+const defaultMachineConfig = (): PhoneMachineConfig => ({
+  schemaVersion: 1,
+  enabled: false,
+  publicOrigin: null,
+  keepInTray: false,
+});
+
+const machineConfigStore = createJsonStore<PhoneMachineConfig>({
+  path: configPath,
+  fallback: defaultMachineConfig,
+  onCorrupt: defaultMachineConfig,
+  parse: (raw) => {
+    const parsed = (raw ?? {}) as Partial<PhoneMachineConfig>;
+    return {
       schemaVersion: 1,
       enabled: parsed.enabled === true,
       publicOrigin:
@@ -162,48 +171,25 @@ async function readMachineConfig(): Promise<PhoneMachineConfig> {
           : null,
       keepInTray: parsed.keepInTray === true,
     };
-    return cachedConfig;
-  } catch {
-    cachedConfig = {
-      schemaVersion: 1,
-      enabled: false,
-      publicOrigin: null,
-      keepInTray: false,
-    };
-    return cachedConfig;
-  }
+  },
+});
+
+async function readMachineConfig(): Promise<PhoneMachineConfig> {
+  cachedConfig = await machineConfigStore.read();
+  return cachedConfig;
 }
 
 async function writeMachineConfig(config: PhoneMachineConfig): Promise<void> {
   cachedConfig = config;
-  await atomicWriteFile(configPath(), `${JSON.stringify(config, null, 2)}\n`);
+  await machineConfigStore.write(config);
 }
 
 /**
- * One chain per `phone.json`, the rule `secrets.ts` and `pairing-secrets.ts`
- * keep for their own files.
- *
- * Every setter below is a read-modify-write of the whole file: load the config,
- * change one field, write the rest back. Two that overlap — the operator turns
- * phone access on and then saves the address, or ticks "keep running in the
- * tray" on the heels of either — each write a snapshot taken before the other's
- * change, so the loser's field silently reverts to what it used to be: the door
- * stays off after it was switched on, or the saved address is gone and pairing
- * links point at the old host. The door restart some setters run widens the
- * window. The serialisation has to live here, at the file.
- *
- * Reads take no lock: `atomicWriteFile` publishes by rename, so a reader sees
- * one whole snapshot, never half of an update.
+ * Serialise `phone.json` read-modify-writes (and accompanying door restarts) on
+ * the store's lock so overlapping setters never clobber each other's fields.
  */
-let machineConfigChain: Promise<unknown> = Promise.resolve();
-
 function withMachineConfigLock<T>(work: () => Promise<T>): Promise<T> {
-  const run = machineConfigChain.then(work, work);
-  machineConfigChain = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+  return machineConfigStore.withLock(work);
 }
 
 async function readVaultName(root: string): Promise<string> {
@@ -422,6 +408,12 @@ export async function pairingStart(): Promise<
   const link = `${origin}/phone/#pair=${minted.value.code}`;
   let qrDataUrl = "";
   try {
+    // `qrcode` (with `pngjs` and its encoders) is only needed when the
+    // operator actually opens the pairing sheet, so it is loaded on demand
+    // instead of evaluated as part of the main process's boot path.
+    const qrMod = await import("qrcode");
+    const QRCode =
+      (qrMod as unknown as { default?: typeof qrMod }).default ?? qrMod;
     qrDataUrl = await QRCode.toDataURL(link, { width: 240, margin: 1 });
   } catch {
     // A QR that cannot render leaves the code visible; pairing still works.

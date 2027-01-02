@@ -85,6 +85,465 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.5.3": {
+    version: "0.5.3",
+    date: "2026-12-31T00:00:00Z",
+    deck: "Every project becomes a tabbed HQ with a scoped Kanban, Notebox pipeline, Roadmap Gantt, manager agent and ADE workshop connector; the voice stack runs on-device with TinyASR dictation and NeuTTS Mini 1 read aloud; and a vault-installed Catalog adds official themes and sandboxed dashboard cards.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.3",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "rows",
+            title: "Project HQ with a scoped Kanban, Notebox pipeline and Roadmap",
+            detail:
+              "A project page is now a tabbed HQ: the Action room switches between Pipeline (the project's own Notebox captures beside a project-scoped Kanban with one-click → Task promotion), Full Board (Task Manager locked to the project) and a Roadmap Gantt plotting the project window, milestones and dated tasks, while the Knowledge room holds the Context document, custom Markdown note, Checklist, Links & resources and Milestones track sections, Repositories, the Signals archive and tagged Library assets. Projects pin to the navigation rail across every wing.",
+          },
+          {
+            icon: "wand",
+            title: "A Manager / Triage agent and ADE workshop connector per project",
+            detail:
+              "The Agents room assigns a project's manager or triage agent, keeps a living Playbook corpus and ordered triage routing rules, and routes work to a Cloudroom ADE workshop or the built-in companion with a chosen workspace, machine, provider and model; workshop runs list in the room with Sync and Accept & Done, and the tab badge counts the active ones.",
+          },
+          {
+            icon: "sparkles",
+            title: "On-device voice: TinyASR dictation and NeuTTS Mini 1 read aloud",
+            detail:
+              "Settings → Voice installs TinyASR language packs (~32–39 MB, download on demand) and streams dictation from the composer's microphone button into the draft with the active area and page as hints; NeuTTS Mini 1 adds local streaming speech with 20 stock or cloned voices, Read aloud / Stop beside Copy on assistant messages, Auto-speak, and Phone voice-note transcription (Auto, Local only or Companion API). Models, runtimes and voices live in the app profile, never the vault, and the Hugging Face token stays sealed in OS secure storage.",
+          },
+          {
+            icon: "layers",
+            title: "Catalog of official themes and sandboxed dashboard cards",
+            detail:
+              "Customizations gains a Catalog that installs, updates and rolls back official themes and read-only dashboard cards without a new app release. Packages are verified against their SHA-256 checksum before writing into .lifequest/extensions/ inside the vault, cards render in an opaque-origin sandboxed iframe with no network or bridge access, auto-update is off by default with per-card or per-theme opt-in and one-click Rollback, and Install local folder loads a folder for authoring.",
+          },
+          {
+            icon: "smartphone",
+            title: "macOS desktop builds alongside Windows",
+            detail:
+              "Packaged builds now ship for macOS (Apple Silicon arm64 and Intel x64) with .dmg and .zip assets and latest-mac.yml, built and smoke-tested on macOS by a GitHub Actions workflow on every published release.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layout",
+            title: "Layouts picker moves into the chat dock with side-by-side zoom",
+            detail:
+              "The four arrangements become a single-row Agent · Page, Max · Page, Page · Max and Page · Agent picker in the dock's bottom action bar, with the Max presets widening the chat bar to the maximum readable text width; Page zoom and Chat zoom steppers sit side by side with their own Reset buttons, and the divider stays draggable and the side switch free.",
+          },
+          {
+            icon: "notebook",
+            title: "Click-to-focus chatbar and linked-task indicators",
+            detail:
+              "Clicking anywhere in the chat dock outside a control or text selection focuses the composer, and a chat linked to one or more Task Manager cards shows a compact task indicator, with a count and tinted by task state, beside its timestamp in the Chats sidebar.",
+          },
+          {
+            icon: "palette",
+            title: "Bundled themes refresh cleanly on upgrade",
+            detail:
+              "Seeding records a content hash of every bundled preset it writes, so a newer release refreshes a preset you never edited (Helios and Night Shift retire their floating rings) while your own edits stay put and a removed preset is never re-added; a local theme choice is no longer overwritten by a stale read.",
+          },
+          {
+            icon: "refresh",
+            title: "Remote Hermes agents reload MCP before the first turn",
+            detail:
+              "Remote Hermes agents reload their MCP door synchronously before the first turn, can write reviews for their granted area pages (locked reviews still file a Decision), and their session edits and deletes are fenced with a mutation snapshot.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Connected-agent tasks follow their area",
+            detail:
+              "A card filed to an area is readable and writable only by connected agents granted that area, with unfiled cards staying board-global; filing a card into an ungranted, locked or archived area, or clearing a filed card's area, is refused, unlocked reviews are written through the granted area only, and the remote Hermes SSH pool is keyed by connection and profile.",
+          },
+          {
+            icon: "wrench",
+            title: "Companion prompt and palette stay in step with writes",
+            detail:
+              "Task-link fields in the companion prompt are collapsed, capped at 200 characters and JSON-quoted, and the command palette's cached index now clears after any write on the shared lane, so pages, notes and cards written by an agent, a phone client or an approved Decision show up at once.",
+          },
+          {
+            icon: "shield",
+            title: "Locked-area citations still block asset deletion",
+            detail:
+              "An asset cited by a record in a locked area keeps refusing deletion, and an unreadable area no longer allows the asset to be removed.",
+          },
+        ],
+      },
+    ],
+  },
+  "0.5.2": {
+    version: "0.5.2",
+    date: "2026-12-29T00:00:00Z",
+    deck: "Task Manager cards and companion chats now link both ways, Library assets gain Unlink & delete, the theme studio adds a titlebar widget region and a rebuilt Observatory preset, and the Decisions inbox updates live with Auto-open in its header.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.2",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "rows",
+            title: "Task Manager cards and chats link both ways",
+            detail:
+              "Sending a task to an agent — from the Task Manager card or the Dashboard's Today & this week row — links the chat to the task and moves the card to In-progress. The card then offers Resume chat with a +N count when several chats are linked, the Dashboard shows a quiet In-progress band above its lanes, and the chat shows a Tasks strip under its tab bar. Archiving the last active linked chat completes the task; deleting a chat only removes its link.",
+          },
+          {
+            icon: "sparkles",
+            title: "Inline task proposals in chat",
+            detail:
+              "When an ordinary conversation turns into concrete actionable work, the companion shows a lightweight proposal under its reply — Link & start, Create new instead, Add & link or Dismiss — without filing into the Decisions inbox or triggering Needs you. Explicitly asking the companion to start or record a task writes or links the card in In-progress directly.",
+          },
+          {
+            icon: "palette",
+            title: "Titlebar widgets and a rebuilt Observatory theme",
+            detail:
+              "Theme composition gains a titlebar top-left region for compact telemetry, and the bundled Observatory preset is rebuilt with daylight and deep-night palettes, a side-rail agent picker, focused-ribbon review layout, translucent panels over the orbit sky, a haloed canvas and titlebar telemetry.",
+          },
+          {
+            icon: "layers",
+            title: "Unlink & delete an in-use Library asset",
+            detail:
+              "Deleting an asset that is still cited now offers Unlink & delete, clearing database file cells, vision-board image blocks, capture attachments and unlocked doctrine links in one step and removing the asset; locked doctrine documents still refuse until unlocked.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "zap",
+            title: "Decisions inbox updates live",
+            detail:
+              "New proposals from the companion, MCP tools and other writers light the rail's badge immediately, and the Decisions sheet header exposes the Auto-open switch directly.",
+          },
+          {
+            icon: "smartphone",
+            title: "Switch to and chat with remote Hermes agents",
+            detail:
+              "LifeQuest now switches to a remote Hermes profile discovered over SSH or token-authenticated HTTPS and chats on it, with session list requests capped.",
+          },
+          {
+            icon: "layout",
+            title: "Floating sidebar no longer covers the page",
+            detail:
+              "The right sidebar placement is retired: the sidebar sits Left or Floating on the left with breathing room beside the page, and rounded canvas frames clip their backdrop and content cleanly.",
+          },
+          {
+            icon: "wrench",
+            title: "Finance receipts live in the asset store",
+            detail:
+              "Receipts promoted from chat attachments are filed under the Finance area's asset store and cited as asset:<uuid> references, while older data/files/ receipts continue to read; made-up, missing or escaping references refuse the capture.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked and archived areas stay out of calendars, reviews, decisions and pictures",
+            detail:
+              "Connected calendars filed to a locked area are hidden and stop syncing (with event parse counts capped), the overall review period pack excludes locked-area records, locked-area decisions and library approvals refuse, and locked-area picture paths are fenced.",
+          },
+          {
+            icon: "shield",
+            title: "Script blocks run on a SQLite authorizer",
+            detail:
+              "Read-only scripts execute on a dedicated SELECT-only SQLite handle that denies writes, DDL, ATTACH, PRAGMA, recursive CTEs and allocation or file helpers regardless of quoting or comments, and credentialed outbound HTTP routes through one gated transport.",
+          },
+          {
+            icon: "bug",
+            title: "/notes redirect stays in the Home wing",
+            detail:
+              "The /notes redirect resolves inside the Home wing so a stale redirect cannot poison another wing's routing.",
+          },
+        ],
+      },
+    ],
+  },
+  "0.5.1": {
+    version: "0.5.1",
+    date: "2026-12-27T00:00:00Z",
+    deck: "The Act and Plan wings are rebuilt — a Time-Axis Desk for the day, Triage Split and Horizon Ledger task boards, a read-first Goals page, and Life Map and Blueprints views that put the year and week first — alongside read-only external calendars, area lens modes with location and icons, and locked-area fences on the phone and palette.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.1",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "calendar",
+            title: "Read-only external calendars on Life Map and Daily Schedule",
+            detail:
+              "Connect a Google Calendar (Calendar ID and OAuth access token) or a private ICS URL feed; tokens and feed URLs stay in OS secure storage while metadata lives in .lifequest/calendars.json and cached occurrences in calendar-cache.json. Synced events appear on the Year, Quarter, Timeline and month grids and as fixed read-only anchors on Daily Schedule that local blocks flow around without moving them.",
+          },
+          {
+            icon: "layout",
+            title: "Time-Axis Desk for Daily Schedule",
+            detail:
+              "Daily Schedule becomes a proportional vertical clock with a live current-time hairline, drag-to-move and bottom-edge drag-to-resize blocks, inline time and duration editing, and synced external calendar anchors, beside a grouped Unplaced Pool (Today's Tasks, Day Type Template, Ad-hoc) with Slot HH:MM and custom time picking, a Previous / Today / Next date stepper, and ?date= and ?placeTask= deep links.",
+          },
+          {
+            icon: "notebook",
+            title: "Task Manager switches between Triage Split and Horizon Ledger",
+            detail:
+              "Task Manager offers two views: Triage Split puts In-progress, Today and This week columns beside a tabbed Supply Rail (Backlog, 30d, Done, Recurring) with a due-recurring footer, while Horizon Ledger shows collapsible horizon lists beside a persistent Selected Task inspector, with Area, Project and Origin filters over both.",
+          },
+          {
+            icon: "map",
+            title: "Life Map views: Year wall, Quarter spread, Timeline spine",
+            detail:
+              "The Life Map opens on a Year wall of twelve Monday–Sunday mini-months with a peek inspector, switches to a Quarter focus spread with a 12-month scrubber above the active quarter's months and objectives, or a Timeline spine of twelve 31-day ribbons beside a milestones list; any month still opens as a calm Monday–Sunday calendar sheet.",
+          },
+          {
+            icon: "rows",
+            title: "Projects Active Briefs and portfolio ledger",
+            detail:
+              "Projects surfaces up to three Blocked and Active projects in an Active Briefs strip with next action, linked Act tasks, progress and target countdown, and its Register becomes a portfolio ledger with search, Status / Area / Flat grouping, linked task completion and inline + Log.",
+          },
+          {
+            icon: "layers",
+            title: "Blueprints as Weekly rhythm, Day types and This week",
+            detail:
+              "Blueprints becomes three focused tabs: Weekly rhythm with weekday cards and day-type popovers, Day types as an inline-editable card gallery with drag-reorder checklists, and This week with override priority dots and a Checklist / Time blocks switch over a 06:00–22:00 30-minute grid, while Strategy (How) lives in Doctrine and the Library.",
+          },
+          {
+            icon: "palette",
+            title: "Area lens modes, location, marks and area icons",
+            detail:
+              "The area lens ships six modes — Life mark, Named strip, Initials, Icons, Stack (top-left of the page by default) and Dropdown (top-left of the title bar) — with six page locations, mutually exclusive Area marks (None, Colored dots, Icons, Colored icons) and a per-area icon picker, editable from Customizations → Components and Settings → Appearance; older custom recipes still parse.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "check",
+            title: "Goals reads first, edits on demand",
+            detail:
+              "Goals shows goal cards with area chip, deadline badge (amber within 7 days, red when overdue), progress bar, +1 quick increment or definition-of-done toggle, and linked events count; creating or clicking a goal opens a right-hand inspector, and Plan period moved into the header popover.",
+          },
+          {
+            icon: "wrench",
+            title: "Database file cells clear in place",
+            detail:
+              "A file cell in a database sheet now has a Remove (×) button that clears the cell while keeping the rest of the row, and an asset deletion refusal names the citing row's title, database, area and column.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked areas stay out of the phone and the palette",
+            detail:
+              "Phone Today, Studio lists, task handover and task completion now hide tasks in a locked or archived area or linked to that area's project or goal, PATCH /notebox fails closed when listSignals errors, and the command palette no longer labels or caches projects, goals and tasks from locked areas.",
+          },
+          {
+            icon: "shield",
+            title: "Approving a pending pairing resets its grant",
+            detail:
+              "Approving a pairing Decision now resets access to read-only, clears the area list and turns Schedule off instead of carrying a pending row's pre-filled grant into an active pairing.",
+          },
+          {
+            icon: "bug",
+            title: "A malformed calendar bridge payload no longer crashes pages",
+            detail:
+              "A calendarList reply of ok(null) from an older or stub bridge is normalised to the empty state with its error surfaced, so ChartPage and DailySchedulePage render instead of failing on first paint, and the SSH ticket gateway channel now carries its request id.",
+          },
+        ],
+      },
+    ],
+  },
+  "0.5.0": {
+    version: "0.5.0",
+    date: "2026-12-26T00:00:00Z",
+    deck: "Library becomes the one surface for every asset, document, journal day and About Me, the Vision board gains a per-area canvas and sealed AI image generation, Doctrine gains Principles with evolution history, Finance routes captures through a Manual captures inbox reconciled one-to-one, and the studio runs faster end to end.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.0",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layers",
+            title: "Library holds every file, document and journal in one place",
+            detail:
+              "Library is now one surface with kind tabs — All, Images, PDFs, Documents, Daily Journal, Links and Other — plus search, area and tag filters; Notes, About Me, Doctrine, Projects, Ideal State and Daily Journal open directly from it instead of nested rail rows, and a legacy banner consolidates older folders into the asset store through a Decision.",
+          },
+          {
+            icon: "palette",
+            title: "Vision board canvas and AI image generation",
+            detail:
+              "The Vision board gains a Canvas / Document switch, two-column tiles with Expand and Compact controls, a board per area on an area lens (assets/board.json for Life, domains/<slug>/vision-board.json per area), and a Generate panel that calls the companion's OpenAI-compatible endpoint through the sealed transport, files the picture under the active area and inserts it captioned with the model's revised prompt.",
+          },
+          {
+            icon: "notebook",
+            title: "Principles and evolution history in Doctrine",
+            detail:
+              "Every area's Doctrine gains Principles (principles.md) as a fifth document, each real change appends a revision with an optional Why did this evolve? note, and the Evolution panel lists revisions newest first with actor and line diff; doctrine markdown also renders Library asset images.",
+          },
+          {
+            icon: "map",
+            title: "Digital Mentors kit",
+            detail:
+              "Data settings installs a Digital Mentors kit — Mentors and Mentor resources databases plus a Digital Mentors starter page in Life — for prompts, strategies, tools, books, frameworks and recommendations with attribution and lookback notes.",
+          },
+          {
+            icon: "smartphone",
+            title: "Remote Hermes Desktop agents",
+            detail:
+              "Scan Hermes agents discovers remote Hermes Desktop machines from gateway-connections.json over SSH or token-authenticated HTTPS, shows a machine badge, and attaches a remote SSH agent through an automatic reverse tunnel to the Invite MCP door with a read-only scoped MCP grant per area; plain-HTTP remote entries are skipped.",
+          },
+          {
+            icon: "refresh",
+            title: "Manual captures inbox for finance",
+            detail:
+              "Chat and phone captures post to the Manual captures database as unreconciled rows instead of the ledger; importing a statement into Transactions reconciles captures one-to-one on the date within tolerance, keeping the captured amount untouched, and Reconcile is available from the sheet or the reconcile_captures tool.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "gauge",
+            title: "Faster across the vault",
+            detail:
+              "A derived SQLite cache, indexes, SQL view and analytics pushdown, parallel I/O, topic-scoped live data, lazy main and CSS splitting, splash removal and virtualized lists cut startup and page cost across the app.",
+          },
+          {
+            icon: "layout",
+            title: "Wing switcher component and About Me history",
+            detail:
+              "Customizations → Components adds a Wing switcher card with Labels, Initials and Icons modes and a placement toggle (Compact is replaced by Initials and true icons), and About Me records every edit in an Evolution panel stored in .lifequest/about-history.jsonl.",
+          },
+          {
+            icon: "wand",
+            title: "The companion reads Define surfaces",
+            detail:
+              "The companion can read the Vision board (get_vision_board, scoped to Life or an area), Ideal State documents (list_ideal_states, get_ideal_state), doctrine history (get_doctrine_history) and About Me history (get_about_me_history), while writes to Ideal State remain absent.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked areas stay out of every read",
+            detail:
+              "The overview lens, phone lists, project and goal writes, asset deletion and area boards all gate on live areas; a locked area's board is neither read nor written, and AI generation refuses a locked or archived area before an API call.",
+          },
+          {
+            icon: "shield",
+            title: "Credentials route through the sealed transport",
+            detail:
+              "All credentialed outbound HTTP goes through secretFetch; remote Hermes scans are read-only and refuse plain-HTTP remote tokens, and the image-gen renderer cannot widen its request beyond prompt, size, model and board scope.",
+          },
+          {
+            icon: "wrench",
+            title: "Script SQL and journal replies are fenced",
+            detail:
+              "Script blocks refuse quoted names for banned SQL functions, journal prose stays out of the list_daily_notes tool reply, the vault write lane runs through LiveDomainHandle with a transactional JsonStore, and E2E uses a typed LifequestApi mock bridge.",
+          },
+        ],
+      },
+    ],
+  },
+  "0.4.13": {
+    version: "0.4.13",
+    date: "2026-12-24T00:00:00Z",
+    deck: "The Daily Journal gains a Calendar & Recents companion and a narrow-window strip, the rail's Library section gathers Documents, Daily Journal and About Me with Skills beside it under Home, Mod+Shift+A archives the chat in front, and stored keys, locked areas, script blocks and the update check are hardened.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.4.13",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "calendar",
+            title: "Calendar & Recents beside the journal",
+            detail:
+              "The Daily Journal's Earlier notes panel becomes a Calendar & Recents companion: a Monday-first month calendar with presence dots on written days, a recents feed for This week and Earlier this month with one-line excerpts, and Jump by year pills at the foot. Below 56rem it turns into a horizontal strip above the editor (calendar left, recents as day cards beside it, year pills along the bottom) and stacks vertically under 38rem.",
+          },
+          {
+            icon: "layout",
+            title: "Library rail section, with Skills beside it under Home",
+            detail:
+              "The rail's Library row now opens the asset store and folds open Documents, Daily Journal and About Me as one section, the journal's focus sheet carries a Full journal button straight to the full page, and Skills moves from Plan to Home beside the Library.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "zap",
+            title: "Archive a chat from the keyboard",
+            detail:
+              "Mod+Shift+A archives the chat in front — a pinned chat is left alone until you unpin it — and the shortcuts reference gains a Chat group, sixteen movements across five groups.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Locked and archived areas stay closed everywhere",
+            detail:
+              "A script block no longer reads a locked or archived area's database and an agent-written script carries queries only, a locked library note refuses deletion with its menu item disabled, views gate reads and deletes on live areas, and database doors in locked areas are refused.",
+          },
+          {
+            icon: "shield",
+            title: "Keys stay with the endpoint and vault they were entered for",
+            detail:
+              "The Pi key is sealed together with the endpoint it was entered for and every request checks that binding at use, a machine with no real OS seal keeps the key in memory for the session, adapter secrets are stored per vault and binding, and the update check vets the entry electron-updater will actually download.",
+          },
+          {
+            icon: "wrench",
+            title: "Stores, journals and boards read their own writes intact",
+            detail:
+              "A scheduled run is recorded quiet only when its whole answer is the nothing-to-report fence, automation, signal-chain and pin-board writes serialise per store, chat journals trim a torn tail before appending, and the practices card no longer clobbers habit edits.",
+          },
+          {
+            icon: "wrench",
+            title: "Restore, map and markdown validators tightened",
+            detail:
+              "A books restore checks the export belongs to this area with unique ids, case-insensitive unique columns and file cells that name a stored asset; map commands validate at the engine and get_week guards its year; markdown image alt text is escaped once; and a manual-decision file whose name the path fence refuses is skipped and logged instead of taking the history down.",
+          },
+        ],
+      },
+    ],
+  },
   "0.4.12": {
     version: "0.4.12",
     date: "2026-12-21T00:00:00Z",

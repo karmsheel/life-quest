@@ -1,10 +1,34 @@
 import type { AdapterKind, AdapterTransport, Result, RemotePull } from "@lifequest/vault-core";
-import { adapterBaseUrls } from "./adapter-endpoints.ts";
+import { fetchPublicText } from "@lifequest/vault-core";
+import {
+  adapterBaseUrls,
+  adapterEgressAllowPrivateNetwork,
+} from "./adapter-endpoints.ts";
+import { secretFetch } from "./secret-transport.ts";
 
 const FETCH_TIMEOUT_MS = 15_000;
 
-function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+/**
+ * A URL adapter's answer is read through the shared egress guard (https,
+ * public addresses only, manual re-checked redirects, streamed byte cap).
+ * 32 MB is well above INGEST_MAX_ROWS × INGEST_MAX_COLUMNS of small cells and
+ * still bounded: the old code called `res.json()` on an unbounded body.
+ */
+const ADAPTER_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+
+function fetchWithTimeout(
+  url: string,
+  baseUrl: string,
+  token: string,
+  init?: RequestInit,
+): Promise<Response> {
+  return secretFetch({
+    url,
+    endpointBase: baseUrl,
+    binding: { boundEndpoint: baseUrl, resolveSecret: () => token },
+    init,
+    timeoutMs: FETCH_TIMEOUT_MS,
+  });
 }
 
 /**
@@ -138,9 +162,7 @@ async function pullGoogleSheet(
   token: string,
 ): Promise<Result<RemotePull>> {
   const url = sheetValuesUrl(spreadsheetId, "A1:ZZ");
-  const res = await fetchWithTimeout(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await fetchWithTimeout(url, adapterBaseUrls().googleSheet, token);
   if (!res.ok) {
     return { ok: false, error: `Google Sheets API error: ${res.status}` };
   }
@@ -180,9 +202,7 @@ async function pushGoogleSheet(
 ): Promise<Result<true>> {
   // Find the row by external_id column, then update it
   const readUrl = sheetValuesUrl(spreadsheetId, "A1:ZZ");
-  const readRes = await fetchWithTimeout(readUrl, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const readRes = await fetchWithTimeout(readUrl, adapterBaseUrls().googleSheet, token);
   if (!readRes.ok) {
     return { ok: false, error: `Google Sheets read error: ${readRes.status}` };
   }
@@ -211,14 +231,18 @@ async function pushGoogleSheet(
   // The header order is the remote's, so each value is looked up by the name
   // that row of the sheet carries — never by position.
   const body = { values: [headers.map((h) => bySource[h] ?? "")] };
-  const updateRes = await fetchWithTimeout(updateUrl, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const updateRes = await fetchWithTimeout(
+    updateUrl,
+    adapterBaseUrls().googleSheet,
+    token,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-  });
+  );
   if (!updateRes.ok) {
     return { ok: false, error: `Google Sheets update error: ${updateRes.status}` };
   }
@@ -232,10 +256,9 @@ async function pullNotion(
   token: string,
 ): Promise<Result<RemotePull>> {
   const url = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
-  const res = await fetchWithTimeout(url, {
+  const res = await fetchWithTimeout(url, adapterBaseUrls().notion, token, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -300,10 +323,9 @@ async function pushNotion(
 ): Promise<Result<true>> {
   // Find the page by external_id property
   const searchUrl = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
-  const searchRes = await fetchWithTimeout(searchUrl, {
+  const searchRes = await fetchWithTimeout(searchUrl, adapterBaseUrls().notion, token, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -334,10 +356,9 @@ async function pushNotion(
   }
 
   const updateUrl = notionUrl(`pages/${encodeURIComponent(pageId)}`);
-  const updateRes = await fetchWithTimeout(updateUrl, {
+  const updateRes = await fetchWithTimeout(updateUrl, adapterBaseUrls().notion, token, {
     method: "PATCH",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -355,10 +376,9 @@ async function deleteNotion(
   externalId: string,
 ): Promise<Result<true>> {
   const searchUrl = notionUrl(`databases/${encodeURIComponent(databaseId)}/query`);
-  const searchRes = await fetchWithTimeout(searchUrl, {
+  const searchRes = await fetchWithTimeout(searchUrl, adapterBaseUrls().notion, token, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -381,10 +401,9 @@ async function deleteNotion(
   const pageId = searchData.results[0]!.id;
 
   const archiveUrl = notionUrl(`pages/${encodeURIComponent(pageId)}`);
-  const archiveRes = await fetchWithTimeout(archiveUrl, {
+  const archiveRes = await fetchWithTimeout(archiveUrl, adapterBaseUrls().notion, token, {
     method: "PATCH",
     headers: {
-      Authorization: `Bearer ${token}`,
       "Notion-Version": "2022-06-28",
       "Content-Type": "application/json",
     },
@@ -398,12 +417,49 @@ async function deleteNotion(
 
 // ─── Operator URL ───
 
+/**
+ * One request to an operator-named URL, under the shared egress rules.
+ *
+ * `pullUrl`/`pushUrl`/`deleteUrl` used raw `fetch`, so a `url` adapter saved in
+ * a shared vault could dial plain http, loopback, LAN or metadata addresses on
+ * the sync that runs at vault open, and could buffer an unbounded reply.
+ */
+async function fetchUrlAdapter(
+  url: string,
+  init: { method?: "GET" | "PUT" | "DELETE"; body?: string } = {},
+): Promise<{ ok: true; status: number; body: string } | { ok: false; error: string }> {
+  try {
+    const res = await fetchPublicText(url, {
+      method: init.method ?? "GET",
+      ...(init.body === undefined ? {} : { body: init.body }),
+      headers: init.body === undefined ? undefined : { "content-type": "application/json" },
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxBytes: ADAPTER_MAX_RESPONSE_BYTES,
+      allowPrivateNetwork: adapterEgressAllowPrivateNetwork(),
+    });
+    if (res.truncated) {
+      return { ok: false, error: `URL adapter response is larger than ${ADAPTER_MAX_RESPONSE_BYTES} bytes` };
+    }
+    return { ok: true, status: res.status, body: res.body };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 async function pullUrl(url: string): Promise<Result<RemotePull>> {
-  const res = await fetchWithTimeout(url);
+  const res = await fetchUrlAdapter(url);
   if (!res.ok) {
+    return { ok: false, error: `URL fetch error: ${res.error}` };
+  }
+  if (res.status < 200 || res.status >= 300) {
     return { ok: false, error: `URL fetch error: ${res.status}` };
   }
-  const data: unknown = await res.json();
+  let data: unknown;
+  try {
+    data = JSON.parse(res.body);
+  } catch {
+    return { ok: false, error: "URL fetch error: response was not JSON" };
+  }
 
   // Handle JSON array of objects → columns from keys
   if (Array.isArray(data)) {
@@ -440,11 +496,16 @@ async function pullUrl(url: string): Promise<Result<RemotePull>> {
           cells,
         };
       });
-      const fx = obj.fx as { usdZarRate?: number; asOf?: string } | undefined;
-      // Rebuilt field by field: the guard proves both values are present, but
-      // the object they came from still carries them as optional.
+      const fx = obj.fx as { usdZarRate?: unknown; asOf?: unknown } | undefined;
+      // Only a positive finite rate and a plain YYYY-MM-DD date leave here;
+      // the sync applies them only to the finance domain, checked there again.
       const rate =
-        fx && typeof fx.usdZarRate === "number" && fx.asOf
+        fx &&
+        typeof fx.usdZarRate === "number" &&
+        Number.isFinite(fx.usdZarRate) &&
+        fx.usdZarRate > 0 &&
+        typeof fx.asOf === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(fx.asOf)
           ? { usdZarRate: fx.usdZarRate, asOf: fx.asOf }
           : null;
       return {
@@ -466,24 +527,28 @@ async function pushUrl(
   externalId: string,
   cells: Record<string, string>,
 ): Promise<Result<true>> {
-  const res = await fetchWithTimeout(url, {
+  const res = await fetchUrlAdapter(url, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ externalId, cells }),
   });
   if (!res.ok) {
+    return { ok: false, error: `URL PUT error: ${res.error}` };
+  }
+  if (res.status < 200 || res.status >= 300) {
     return { ok: false, error: `URL PUT error: ${res.status}` };
   }
   return { ok: true, value: true };
 }
 
 async function deleteUrl(url: string, externalId: string): Promise<Result<true>> {
-  const res = await fetchWithTimeout(url, {
+  const res = await fetchUrlAdapter(url, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ externalId }),
   });
   if (!res.ok) {
+    return { ok: false, error: `URL DELETE error: ${res.error}` };
+  }
+  if (res.status < 200 || res.status >= 300) {
     return { ok: false, error: `URL DELETE error: ${res.status}` };
   }
   return { ok: true, value: true };

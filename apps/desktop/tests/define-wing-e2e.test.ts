@@ -18,25 +18,37 @@ const DEV_PORT = 5173;
 const REPORT = path.join(desktopRoot, "e2e/artifacts/define-wing.json");
 
 type Link = { label: string; href: string | null; active: boolean };
-type Card = { title: string; href: string | null; help: string | null; body: string | null };
-type Group = { heading: string | null; gridColumns: string | null; cards: Card[] };
+type BlameRow = {
+  revision: string | null;
+  gutter: string | null;
+  hasOriginCard: boolean;
+  quote: string | null;
+  sourceLink: string | null;
+};
+type Commit = {
+  version: string | null;
+  quote: string | null;
+  source: string | null;
+};
 type State = {
   route: string | null;
+  search: string;
   tabs: { label: string; selected: boolean }[];
   activeTab: string | null;
   rail: Link[];
-  pinned: Link[];
-  pinnedBottom: Link[];
   pageHeading: string | null;
-  pageRootClass: string | null;
-  groups: Group[];
-  editorTitle: string | null;
-  editorValue: string | null;
-  editorReadOnly: boolean | null;
-  editorBackHref: string | null;
-  documentsHeading: string | null;
-  documentsComposer: boolean;
-  calls: string[];
+  areaTabs: { label: string | null; selected: boolean }[];
+  commits: Commit[];
+  blameRows: BlameRow[];
+  proseDiff: {
+    present: boolean;
+    addedCount: number;
+    removedCount: number;
+    bannerQuote: string | null;
+  } | null;
+  atlasCards: (string | null)[];
+  visionOutlinePresent: boolean;
+  idealSceneTitle: string | null;
   errors: string[];
   overflow: { scrollWidth: number; clientWidth: number };
 };
@@ -48,18 +60,11 @@ type Report = {
     WING_TABS: string[];
     HOME_RAIL: string[];
     DEFINE_RAIL: string[];
-    DREAM_CARDS: string[];
-    VISION_CARD: string;
   };
   states: Record<string, State>;
   screenshots: string[];
 };
 
-/**
- * The Define wing rig drives the real shell in a real Electron window, so it
- * needs the Vite dev server. With the server down the test skips; `npm run dev`
- * in another shell turns it on.
- */
 function devServerUp(): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.createConnection({ port: DEV_PORT, host: "127.0.0.1" });
@@ -91,11 +96,9 @@ function runDriver(): Promise<number> {
 
 const labels = (links: Link[]) => links.map((link) => link.label);
 const tabLabels = (state: State) => state.tabs.map((tab) => tab.label);
-const titles = (group: Group | undefined) =>
-  (group?.cards ?? []).map((card) => card.title);
 
-describe("define wing (Define rail, Dream / Vision split, Documents on Home)", () => {
-  it("renames the wing, moves the Vision & Desire card to its own page, and gives Documents to Home", async (t) => {
+describe("define wing (5 broken-out pages, unified Vision, Evolution Ledger, Blame Margin, Prose Diff)", () => {
+  it("renders the 5 Define pages, git-blame paragraph attribution, inline prose diff, and unified Vision", async (t) => {
     if (!(await devServerUp())) {
       t.skip(
         `dev server not listening on ${DEV_PORT} — run \`npm run dev\` to include this e2e`,
@@ -112,76 +115,42 @@ describe("define wing (Define rail, Dream / Vision split, Documents on Home)", (
     assert.equal(exitCode, 0, "driver exited non-zero");
     assert.equal(report.pass, true);
 
-    // Restated here so the numbers are asserted by the suite, not only inside
-    // the driver — and so a regression names the wing it broke.
-    const { WING_TABS, HOME_RAIL, DEFINE_RAIL, DREAM_CARDS, VISION_CARD } =
-      report.expectations;
-    const { home, dream, vision, editor, documents, deepVision, deepDocuments } =
-      report.states;
+    const { WING_TABS, DEFINE_RAIL } = report.expectations;
+    const {
+      home,
+      beliefs,
+      blame,
+      proseDiff,
+      atlas,
+      visionCore,
+      visionScene,
+      redirected,
+    } = report.states;
 
-    // The rename, and no tab left over.
-    assert.deepEqual(
-      tabLabels(home),
-      WING_TABS,
-      "the rail no longer carries Home / Define / Plan / Act / Review",
-    );
+    assert.deepEqual(tabLabels(home), WING_TABS);
+    assert.equal(beliefs.route, "/beliefs");
+    assert.deepEqual(labels(beliefs.rail), DEFINE_RAIL);
+    assert.equal(beliefs.commits.length, 2);
 
-    // Documents belongs to Home now, and is not duplicated into Define.
-    // A section's sub-page (Documents → Daily Journal) is the page's, not the wing's.
-    const wingLabels = (links: { label: string }[]) =>
-      links.map((link) => link.label).filter((label) => label !== "Daily Journal");
-    assert.deepEqual(wingLabels(home.rail), HOME_RAIL, "the Home rail moved");
-    assert.deepEqual(wingLabels(dream.rail), DEFINE_RAIL, "the Define rail moved");
-    assert.equal(
-      dream.rail.some((link) => link.label === "Documents"),
-      false,
-      "Documents is still in the Define rail",
-    );
+    // Paragraph-level git-blame attribution
+    assert.equal(blame.blameRows.length, 2);
+    assert.equal(blame.blameRows[0]?.revision, "1");
+    assert.equal(blame.blameRows[1]?.revision, "2");
+    assert.equal(blame.blameRows[1]?.hasOriginCard, true);
 
-    // The card split.
-    assert.equal(dream.pageHeading, "Dream");
-    assert.deepEqual(titles(dream.groups[0]), DREAM_CARDS, "Dream's cards moved");
-    assert.equal(
-      dream.groups.some((group) => group.cards.some((card) => card.title === VISION_CARD)),
-      false,
-      "the Vision & Desire card is still on Dream",
-    );
-    assert.equal(vision.pageHeading, "Vision");
-    assert.deepEqual(
-      titles(vision.groups[0]),
-      [VISION_CARD],
-      "the Vision page does not carry exactly the Vision & Desire card",
-    );
-    assert.equal(
-      vision.groups[0]?.cards[0]?.href,
-      "/vision/health/what",
-      "the Vision card does not open the what document under /vision",
-    );
+    // Inline word-level tracked-changes prose diff
+    assert.equal(proseDiff.proseDiff?.present, true);
+    assert.ok((proseDiff.proseDiff?.addedCount ?? 0) > 0);
+    assert.ok((proseDiff.proseDiff?.removedCount ?? 0) > 0);
 
-    // The editor the card opens, and the way back.
-    assert.equal(editor.route, "/vision/health/what");
-    assert.equal(editor.editorTitle, "Vision & Desire · Health");
-    assert.equal(editor.editorBackHref, "/vision", "Back does not return to Vision");
-    assert.equal(
-      editor.editorValue,
-      "A calm, strong body at 60. (health)",
-      "the editor does not hold the what document's body",
-    );
-    assert.equal(editor.editorReadOnly, false, "an unlocked document came up read-only");
-    assert.ok(
-      editor.calls.includes("health:what"),
-      `the editor did not read the what document (${JSON.stringify(editor.calls)})`,
-    );
+    // Compare All Areas (Atlas Matrix)
+    assert.equal(atlas.atlasCards.length, 2);
 
-    // Documents, owned by Home.
-    assert.equal(documents.route, "/documents");
-    assert.equal(documents.activeTab, "Home");
-    assert.equal(documents.documentsHeading, "Documents");
-    assert.equal(documents.documentsComposer, true);
-
-    // A cold load is owned by the wing table, not by the session that got there.
-    assert.equal(deepVision.activeTab, "Define", "/vision/... did not select Define");
-    assert.equal(deepDocuments.activeTab, "Home", "/documents did not select Home");
+    // Unified Vision (Core Vision + Ideal State + Visual Boards)
+    assert.equal(visionCore.visionOutlinePresent, true);
+    assert.equal(visionScene.idealSceneTitle, "A Tuesday in 2029");
+    assert.equal(redirected.route, "/vision");
+    assert.equal(redirected.activeTab, "Define");
 
     for (const file of report.screenshots) {
       assert.equal(fs.existsSync(file), true, `driver wrote no screenshot ${file}`);

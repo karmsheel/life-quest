@@ -27,7 +27,7 @@ export const SCRIPT_TOOL_DEFS: MapToolDef[] = [
   {
     name: "apply_script_block",
     description:
-      "Write one script block onto a page. The script is a read-only SELECT or a JSON object of read-only queries and https fetches against that domain's database. This path applies immediately and does not file a Decision; name the script in your reply. Use create_page or update_page to create a page or change any other block; those apply immediately too.",
+      "Write one script block onto a page. The script is a read-only SELECT or a JSON object of read-only queries (operator-written blocks may also include https fetches; agent callers may write queries only). This path applies immediately and does not file a Decision; name the script in your reply. Use create_page or update_page to create a page or change any other block; those apply immediately too.",
     parameters: {
       type: "object",
       properties: {
@@ -82,6 +82,21 @@ export async function executeScriptTool(
       const scriptName = typeof args.name === "string" ? args.name : "";
       const source = typeof args.source === "string" ? args.source : "";
       const blockId = typeof args.blockId === "string" && args.blockId ? args.blockId : undefined;
+      // AGENT-04 for the written path too: an agent cannot leave https fetches
+      // on a page for the operator's Run button to execute unseen.
+      if (actor.type === "agent") {
+        const parsed = parseScriptSource(source);
+        if (parsed.ok && parsed.value.fetches.length > 0) {
+          return {
+            error: {
+              code: "FORBIDDEN",
+              message:
+                "Script fetches are the operator's: an agent may write read-only queries only. " +
+                "Remove the fetches, or ask the operator to run the script.",
+            },
+          };
+        }
+      }
       const result = await applyScriptBlock(root, { domainSlug, pageId, blockId, name: scriptName, source, actor });
       if (!result.ok) return { error: { code: "FAILED", message: result.error } };
       return {

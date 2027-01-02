@@ -65,13 +65,13 @@ const PAGES = [
   { route: "/documents", eyebrow: "Documents", wing: "Home", heading: "Documents" },
   { route: "/personnel", eyebrow: "Agents", wing: "Home", heading: "Agents" },
   { route: "/library", eyebrow: "Library", wing: "Home", heading: "Library" },
+  { route: "/skills", eyebrow: "Skills", wing: "Home", heading: "Skills" },
   // Define
   { route: "/dream", eyebrow: "Dream", wing: "Define", heading: "Dream" },
   { route: "/vision", eyebrow: "Vision", wing: "Define", heading: "Vision" },
   { route: "/ideal-state", eyebrow: "Ideal State", wing: "Define", heading: "Ideal State" },
   // Plan
   { route: "/goals", eyebrow: "Goals", wing: "Plan", heading: "Goals" },
-  { route: "/skills", eyebrow: "Skills", wing: "Plan", heading: "Skills" },
   { route: "/chart", eyebrow: "Life Map", wing: "Plan", heading: "Life Map" },
   { route: "/blueprints", eyebrow: "Blueprints", wing: "Plan", heading: "Blueprints" },
   // Act
@@ -94,9 +94,9 @@ const PAGES = [
 
 /** The rail labels, per wing — the claim that Images moved to Home. */
 const RAILS = {
-  Home: ["Dashboard", "Databases", "Pages", "Documents", "Agents", "Library"],
+  Home: ["Dashboard", "Databases", "Pages", "Library", "Agents", "Skills"],
   Define: ["Dream", "Vision", "Ideal State"],
-  Plan: ["Goals", "Skills", "Life Map", "Blueprints"],
+  Plan: ["Goals", "Life Map", "Blueprints"],
   Act: ["Projects", "Daily Schedule", "Task Manager"],
   Review: ["Daily", "Weekly", "Monthly", "Quarterly", "Yearly", "Analytics"],
 };
@@ -115,7 +115,9 @@ const SAMPLE = `(() => {
   // Log, and reading "the rail" without scoping would claim those belong to
   // the wing.
   const links = Array.from(
-    document.querySelectorAll('[data-nav-group="wing"] .nav-rail__link'),
+    document.querySelectorAll(
+      '[data-nav-group="wing"] .nav-rail__link:not(.nav-rail__link--sub)',
+    ),
   ).map((a) => ({
     label: text(a.querySelector(".nav-rail__label")),
     href: a.getAttribute("href"),
@@ -330,12 +332,10 @@ async function main() {
       );
 
       // The rail under that wing carries exactly the rows the claim lists.
-      // A section's sub-pages (Documents → Daily Journal) hang under their parent
-      // and belong to that page, not to the wing's row list.
-      const SECTION_SUBPAGES = new Set(["Daily Journal"]);
-      const wingRows = state.rail
-        .map((link) => link.label)
-        .filter((label) => !SECTION_SUBPAGES.has(label ?? ""));
+      // A section's sub-pages (Library → Documents, Daily Journal, About Me)
+      // hang under their parent and belong to that page, not to the wing's row
+      // list, so the sample reads the wing's own top-level rows only.
+      const wingRows = state.rail.map((link) => link.label);
       check(
         `${page.route} ${page.wing} rail reads ${JSON.stringify(RAILS[page.wing])}`,
         same(wingRows, RAILS[page.wing]),

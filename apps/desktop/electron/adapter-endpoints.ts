@@ -18,26 +18,52 @@
  */
 import type { AdapterKind } from "@lifequest/vault-core";
 
+declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
+
+const E2E_SEAM_COMPILED_IN =
+  typeof __LIFEQUEST_E2E_SEAM__ === "boolean" ? __LIFEQUEST_E2E_SEAM__ : true;
+
 export type AdapterBaseUrls = {
   /** Base of the Sheets v4 API: `https://sheets.googleapis.com` shipped. */
   googleSheet: string;
   /** Base of the Notion v1 API: `https://api.notion.com` shipped. */
   notion: string;
+  /** Base of the Google Calendar v3 API: `https://www.googleapis.com` shipped. */
+  googleCalendar: string;
 };
 
 const SHIPPED: AdapterBaseUrls = {
   googleSheet: "https://sheets.googleapis.com",
   notion: "https://api.notion.com",
+  googleCalendar: "https://www.googleapis.com",
 };
 
 let inForce: AdapterBaseUrls = { ...SHIPPED };
+
+/**
+ * Test-only escape hatch for a `url` adapter pointing at a loopback twin.
+ *
+ * The shipped transport refuses private addresses through `egress.ts`; this
+ * flag is flipped only by the E2E seam (dead code in a packaged build) and by
+ * an in-process rig, never through IPC or a vault file.
+ */
+let egressAllowPrivateNetwork = false;
+
+export function adapterEgressAllowPrivateNetwork(): boolean {
+  return E2E_SEAM_COMPILED_IN ? egressAllowPrivateNetwork : false;
+}
+
+export function setAdapterEgressAllowPrivateNetwork(allowed: boolean): void {
+  if (!E2E_SEAM_COMPILED_IN) return;
+  egressAllowPrivateNetwork = allowed === true;
+}
 
 /**
  * The bases in force. Read at call time, not import time: the seam runs during
  * boot, and a module captured earlier would still hold the shipped hosts.
  */
 export function adapterBaseUrls(): AdapterBaseUrls {
-  return inForce;
+  return E2E_SEAM_COMPILED_IN ? inForce : SHIPPED;
 }
 
 /**
@@ -66,18 +92,23 @@ function usableBase(value: unknown): string | null {
 export function setAdapterBaseUrls(next: {
   googleSheet?: unknown;
   notion?: unknown;
+  googleCalendar?: unknown;
 }): AdapterBaseUrls {
+  if (!E2E_SEAM_COMPILED_IN) return SHIPPED;
   const googleSheet = usableBase(next.googleSheet);
   const notion = usableBase(next.notion);
+  const googleCalendar = usableBase(next.googleCalendar);
   inForce = {
     googleSheet: googleSheet ?? inForce.googleSheet,
     notion: notion ?? inForce.notion,
+    googleCalendar: googleCalendar ?? inForce.googleCalendar,
   };
   return inForce;
 }
 
 /** Back to the shipped hosts. A rig that reuses one process between phases. */
 export function resetAdapterBaseUrls(): AdapterBaseUrls {
+  if (!E2E_SEAM_COMPILED_IN) return SHIPPED;
   inForce = { ...SHIPPED };
   return inForce;
 }
@@ -87,7 +118,8 @@ export function resetAdapterBaseUrls(): AdapterBaseUrls {
  * so they have no base here — `null` means "the binding names the address".
  */
 export function adapterBaseUrlOf(kind: AdapterKind): string | null {
-  if (kind === "google-sheet") return inForce.googleSheet;
-  if (kind === "notion") return inForce.notion;
+  const urls = adapterBaseUrls();
+  if (kind === "google-sheet") return urls.googleSheet;
+  if (kind === "notion") return urls.notion;
   return null;
 }

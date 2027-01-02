@@ -62,6 +62,7 @@ const SCENARIOS = [
   "v2 notebox attachment read and range",
   "v2 voice models manifest, range, and allowlist",
   "v2 today board, task complete, handover, and revoke",
+  "v2 locked-area tasks and Notebox items are fenced from the phone",
   "instructions omit drafts when there are none",
   "instructions list drafts and their rule",
   "instructions cap at ten",

@@ -37,3 +37,22 @@ A page taken out of context MUST follow the next page's own default when the ope
 The companion MUST be able to tell quoted material from the app's own instructions: a page, note or
 document handed to it as data MUST be neutralised before it is spliced in, so no line of it can write
 the markers it is quoted between, and whatever follows such a line stays inside the quote.
+
+A remote Hermes agent added from Hermes Desktop's saved connections MUST NEVER receive the vault's
+master companion token: an SSH remote agent MUST instead receive a dedicated, scoped Invite-door
+bearer over its reverse tunnel (starting read-only with Schedule off) that the operator can narrow
+or revoke in Agents.
+
+A task handed to an agent or linked from a chat MUST store its linked chat ids in the vault's map
+state (`links.chatIds`), move to **In-progress** (unless already **In-progress** or **Done**), and
+show a linked-task indicator at the leading left edge of that chat's row in the left **Chats**
+sidebar and mirrored on its tab in the chat tab strip (omitted on chats with no linked tasks).
+
+Implicit actionable work detected in a companion chat MUST surface an inline task-link proposal
+inside the turn rather than filing into the global Decisions inbox, so ignoring it never leaves the
+chat in **Needs you**; an explicit operator instruction to start or record a task MAY link or create
+the task directly.
+
+Archiving a chat MUST move its linked tasks to **Done** when no other active (unarchived) chat is
+still linked to that task; deleting a chat MUST only unlink that chat id without marking tasks
+**Done**.

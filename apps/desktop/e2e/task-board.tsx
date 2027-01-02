@@ -229,6 +229,7 @@ const DOMAIN: DomainRecord = {
   },
   documents: {
     premise: doc("premise", "Beliefs & Premise", "Slow is smooth; smooth is fast.", true),
+    principles: doc("principles", "Principles", "Protect the mornings.", true),
     what: doc("what", "Vision & Desire", "A calm, well-run life with room to think.", true),
     why: doc("why", "Purpose", "Make the work that only I can make.", true),
     how: doc("how", "Strategy (How)", "Protect the mornings; batch the admin.", true),
@@ -306,6 +307,20 @@ function applyMapCommand(state: StoreState, command: MapCommand): StoreState {
       return {
         ...state,
         tasks: state.tasks.filter((task) => task.id !== command.id),
+      };
+    case "linkTaskChat":
+      return {
+        ...state,
+        tasks: state.tasks.map((task) => {
+          if (task.id !== command.taskId) return task;
+          const prev = task.links.chatIds ?? [];
+          const chatIds = [...prev.filter((id) => id !== command.chatId), command.chatId];
+          const column =
+            task.column === "in-progress" || task.column === "done"
+              ? task.column
+              : "in-progress";
+          return { ...task, column, links: { ...task.links, chatIds } };
+        }),
       };
     case "updateTask":
       return {

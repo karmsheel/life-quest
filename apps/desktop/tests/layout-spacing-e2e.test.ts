@@ -122,10 +122,10 @@ const ROUTES = [
   { route: "/ideal-state", slug: "ideal-state", minCards: 2, spacing: "ruled" },
   { route: "/goals", slug: "goals", minCards: 2, spacing: "cards" },
   { route: "/chart", slug: "chart", minCards: 2, spacing: "compact" },
-  { route: "/blueprints", slug: "blueprints", minCards: 2, spacing: "cards" },
+  { route: "/blueprints", slug: "blueprints", minCards: 7, spacing: "compact" },
   { route: "/projects", slug: "projects", minCards: 2, spacing: "ruled" },
   { route: "/daily", slug: "daily", minCards: 2, spacing: "compact" },
-  { route: "/act", slug: "act", minCards: 6, spacing: "compact" },
+  { route: "/act", slug: "act", minCards: 3, spacing: "compact" },
 ];
 
 /** The Task Manager sheets the alignment is judged at. */
@@ -227,6 +227,7 @@ type ActRecord = {
   columnRects: { index: number; id: string | null; rect: Rect }[];
   deltas: {
     formRightMinusLastColumnRight: number | null;
+    formRightMinusBoardRight: number | null;
     formRightMinusColumnsRight: number | null;
     formRightMinusViewportRight: number | null;
     lastColumnRightMinusViewportRight: number | null;
@@ -612,8 +613,8 @@ describe("layout spacing (page gutter, card rhythm, Task Manager alignment)", ()
       );
       assert.equal(
         entry.act?.columnCount,
-        6,
-        `/act ${entry.size} does not draw six columns`,
+        3,
+        `/act ${entry.size} does not draw its three active columns`,
       );
       assert.ok(
         entry.act?.form !== null &&
@@ -628,8 +629,8 @@ describe("layout spacing (page gutter, card rhythm, Task Manager alignment)", ()
         `/act ${entry.size}: the board viewport has no scroll numbers`,
       );
       assert.ok(
-        isFiniteNumber(entry.act?.deltas.formRightMinusLastColumnRight),
-        `/act ${entry.size}: the form-to-last-column delta is not a number`,
+        isFiniteNumber(entry.act?.deltas.formRightMinusBoardRight),
+        `/act ${entry.size}: the form-to-board delta is not a number`,
       );
       assert.equal(
         fs.existsSync(entry.screenshot.file),
@@ -644,10 +645,10 @@ describe("layout spacing (page gutter, card rhythm, Task Manager alignment)", ()
       if (entry.assertAlignment) {
         assert.ok(
           Math.abs(
-            entry.act?.deltas.formRightMinusLastColumnRight as number,
+            entry.act?.deltas.formRightMinusBoardRight as number,
           ) <= ALIGN_TOLERANCE,
           `/act ${entry.size}: the add-task form ends ` +
-            `${entry.act?.deltas.formRightMinusLastColumnRight}px from the last column's right edge`,
+            `${entry.act?.deltas.formRightMinusBoardRight}px from the board's trailing edge`,
         );
         assert.ok(
           (entry.act?.viewportScroll?.maxScrollLeft ?? 1) <= 1,
@@ -659,12 +660,12 @@ describe("layout spacing (page gutter, card rhythm, Task Manager alignment)", ()
 
     // The standard sheet, both dock states, and a real collapse.
     assert.ok(
-      isFiniteNumber(taskManager.chatOpenDeltas?.formRightMinusLastColumnRight),
-      "the chat-open form-to-last-column delta is not a number",
+      isFiniteNumber(taskManager.chatOpenDeltas?.formRightMinusBoardRight),
+      "the chat-open form-to-board delta is not a number",
     );
     assert.ok(
-      isFiniteNumber(taskManager.chatClosedDeltas?.formRightMinusLastColumnRight),
-      "the chat-closed form-to-last-column delta is not a number",
+      isFiniteNumber(taskManager.chatClosedDeltas?.formRightMinusBoardRight),
+      "the chat-closed form-to-board delta is not a number",
     );
     assert.ok(
       ["real-control", "query-flag"].includes(taskManager.collapseMethod),

@@ -3,12 +3,13 @@ import path from "node:path";
 import { autoApproveInsertsFromUnknown, countWeeklyVaultFiles } from "./agents.ts";
 import { chatQuestionsFromUnknown } from "./chat-questions.ts";
 import { decisionInboxFromUnknown } from "./decision-inbox.ts";
+import { listDecisions } from "./decisions.ts";
 import { readOrCreateDoctrineFile } from "./domain-documents.ts";
 import { ensureSeededAreas } from "./domains.ts";
 import { loadGoals } from "./goals.ts";
 import { readLog } from "./log.ts";
 import { legacyOnboardingRecord, readOnboardingProposal, readOnboardingRecord } from "./onboarding.ts";
-import { vaultPaths } from "./paths.ts";
+import { unsafeAdminDomainPaths, vaultPaths } from "./paths.ts";
 import { ensureMapOnOpen } from "./map/persist.ts";
 import { listPlanningIndex } from "./planning-stubs.ts";
 import { listReviewIndex, migrateLegacyReviews } from "./reviews.ts";
@@ -63,14 +64,14 @@ async function chunked<T, R>(
  * fixed multiple of a file read instead of one round of I/O.
  */
 async function loadDomain(rootPath: string, slug: string): Promise<DomainRecord> {
-  const paths = vaultPaths(rootPath);
-  const metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
+  const dp = unsafeAdminDomainPaths(rootPath, slug);
+  const metaRaw = await fs.readFile(dp.json, "utf8");
   const meta = JSON.parse(metaRaw) as DomainMeta;
   const documents = {} as Record<DocumentKind, DoctrineDocument>;
   const loaded = await Promise.all(
     DOCUMENT_KINDS.map(async (kind) => ({
       kind,
-      document: await readOrCreateDoctrineFile(paths.documentMd(slug, kind), kind),
+      document: await readOrCreateDoctrineFile(dp.documentMd(kind), kind),
     })),
   );
   for (const { kind, document } of loaded) documents[kind] = document;
@@ -118,31 +119,13 @@ async function readAgents(paths: ReturnType<typeof vaultPaths>): Promise<AgentHi
 
 /**
  * One unparseable Decision file must not fail the whole vault open (the snapshot
- * answers an error and the app refuses to draw). The inbox's own read path
- * reports the unreadable file; here it is only skipped, and left exactly as it
- * is on disk. The files themselves are read together — an inbox of fifty
- * Decisions was fifty sequential reads.
+ * answers an error and the app refuses to draw). Delegates to `listDecisions`
+ * so `openVault` rides the derived SQLite decisions index cache instead of
+ * re-reading hundreds of JSON files from disk on every open or refresh.
  */
 async function readDecisions(paths: ReturnType<typeof vaultPaths>): Promise<DecisionRecord[]> {
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = await fs.readdir(paths.decisionsDir, { withFileTypes: true });
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    return [];
-  }
-  const files = entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    .map((entry) => entry.name);
-  const read = await chunked(files, async (name) => {
-    try {
-      const raw = await fs.readFile(path.join(paths.decisionsDir, name), "utf8");
-      return JSON.parse(raw) as DecisionRecord;
-    } catch {
-      return null;
-    }
-  });
-  return read.filter((record): record is DecisionRecord => record !== null);
+  const res = await listDecisions(paths.root);
+  return res.ok ? res.value : [];
 }
 
 /**

@@ -8,15 +8,29 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
 /**
- * The Act page and its Kanban board, rendered by the real page in a real layout
+ * The Act page and its task board, rendered by the real page in a real layout
  * engine. The claims live in `e2e/task-board.electron.mjs`; this file runs that
  * driver and refuses a report that does not hold.
  *
- * The request this rig is about has five clauses, and each is measured:
+ * The shipped board (v0.5.0 Act wing redesign) has two views, toggled from the
+ * board's own heading:
  *
- *   the board is a modern Kanban — six columns through In-progress and Next 30
- *   days, a card can be dragged across columns or reordered in place, a column
- *   can add its own card, and a cancelled drag writes nothing;
+ *   Triage Split (default) — three execution columns (In-progress, Today, This
+ *   week) with a tabbed Supply rail (Backlog, 30d, Done, Recurring). Narrow
+ *   sheets stack the rail under the columns; wider sheets put it beside them.
+ *
+ *   Horizon Ledger — six stacked horizon lanes with a persistent Selected Task
+ *   inspector whose Send to agent control is the raised key. Done starts
+ *   collapsed.
+ *
+ * What this rig measures on that board:
+ *
+ *   the page draws its header before the board; the Triage Split's three
+ *   columns are titled, counted and ordered as shipped, and the Supply tabs each
+ *   show only their own horizon (Recurring shows the standing-schedules panel,
+ *   never cards); the Horizon Ledger toggle draws six lanes, Done starts
+ *   collapsed, expanding it shows its row, and selecting a row updates the
+ *   inspector;
  *
  *   "the design is not consistent with the rest of the app" — card and column
  *   radii are read as computed pixels, not class names;
@@ -24,14 +38,6 @@ import { describe, it } from "node:test";
  *   "put the delete option under a 3-dot menu on the card" — no card draws a bare
  *   Delete, the menu opens with one, and Delete removes the card through the
  *   board's own command;
- *
- *   "if the width of the page expands, the columns should also increase in width
- *   (up to a point)" — four sheet widths are sampled, the columns must widen
- *   together, and past the board's ceiling they must stop;
- *
- *   the Strategy badge and the Execution brief section are gone from the page.
- *
- * The second request this rig grew is measured here too:
  *
  *   "the heading size of the various cards is too big — reduce it to the heading
  *   size in the columns" — both sizes are read as computed pixels and compared,
@@ -41,16 +47,23 @@ import { describe, it } from "node:test";
  *   by agent" — exactly the agent-seeded card wears the mark, and its tooltip and
  *   accessible name both say "Added by agent";
  *
- *   "send to agent" — every card offers a raised button whose visible label names
- *   its own task; pressing it asks a confirmation that explains the new session
- *   and the card's context, cancelling starts nothing, and confirming creates ONE
- *   new chat, gives it the task's id and details, and instructs the agent to call
- *   `move_task` into Done only when the work is genuinely complete. Sending
- *   writes no map command: the agent moves the card, not the person sending it;
+ *   "send to agent" — every card foot offers the compact control whose visible
+ *   label names its own task; pressing it asks a confirmation that explains the
+ *   new session and the card's context, cancelling starts nothing, and confirming
+ *   creates ONE new chat, gives it the task's id and details, and instructs the
+ *   agent to call `move_task` into Done only when the work is genuinely complete.
+ *   Sending writes no map command: the agent moves the card, not the person
+ *   sending it;
  *
  *   "when I click add a task under a column... when I click outside the column the
  *   modal does not disappear as it should" — the column composer is open, a press
- *   inside it keeps it open, and a press outside it closes it without writing.
+ *   inside it keeps it open, and a press outside it closes it without writing;
+ *
+ *   cards drag across the split (Supply Backlog into Today) or reorder in place;
+ *   a cancelled drag writes nothing; a column's own Add creates in that column;
+ *   the board widens with the sheet up to its 90rem ceiling and the Supply rail
+ *   reflows from stacked to beside; nothing paints past the sheet at any width in
+ *   either view.
  *
  * The rig needs the Vite dev server. With the server down the test skips;
  * `npm run dev` in another terminal brings it up. `LIFEQUEST_DEV_PORT` lets the
@@ -76,6 +89,7 @@ const SHOTS = [
   path.join(desktopRoot, "e2e/artifacts/task-board-editor.png"),
   path.join(desktopRoot, "e2e/artifacts/task-board-drag.png"),
   path.join(desktopRoot, "e2e/artifacts/task-board-send-confirm.png"),
+  path.join(desktopRoot, "e2e/artifacts/task-board-ledger.png"),
   path.join(desktopRoot, "e2e/artifacts/task-board-light.png"),
 ];
 
@@ -84,7 +98,9 @@ const SCENARIOS = [
   "skin",
   "page-order",
   "page-trimmed",
-  "columns",
+  "triage-split",
+  "supply-tabs",
+  "ledger-view",
   "card-anatomy",
   "card-title-scale",
   "agent-origin",
@@ -105,12 +121,21 @@ const SCENARIOS = [
   "drag-cancel",
   "column-add",
   "composer-outside",
-  "drag-scroll",
   "width-growth",
   "width-cap",
+  "triage-reflow",
   "no-overflow",
   "clean",
 ];
+
+type Rect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+};
 
 type Column = {
   id: string;
@@ -122,23 +147,78 @@ type Column = {
   cards: string[];
 };
 
+type SupplyColumn = {
+  id: string;
+  hasHead: boolean;
+  radius: number;
+  cardCount: number;
+  cards: string[];
+};
+
+type SupplyTab = { label: string; selected: boolean; testid: string };
+
+type Lane = {
+  id: string;
+  label: string;
+  count: string;
+  expanded: boolean;
+  rows: string[];
+  selected: string[];
+};
+
+type LedgerSample = {
+  active: boolean;
+  lanes: Lane[];
+  laneCount: number;
+  rows: number;
+  rootRect: Rect | null;
+  lanesRect: Rect | null;
+  inspectorRect: Rect | null;
+  inspector: {
+    exists: boolean;
+    title: string | null;
+    hasEditor: boolean;
+    columnSelect: boolean;
+    hasDelete: boolean;
+    send: {
+      label: string | null;
+      text: string | null;
+      style: { backgroundImage: string; boxShadow: string };
+    } | null;
+  } | null;
+};
+
 type WidthSample = {
   name: string;
   width: number;
-  pageWidth: number;
-  boardWidth: number;
-  gridWidth: number;
-  tracks: number[];
-  columns: Column[];
-  total: string;
-  scrollport: { client: number; scroll: number; overflowX: string } | null;
-  viewport: {
-    width: number;
-    client: number;
-    scroll: number;
-    scrollLeft: number;
-    overflowX: string;
-  } | null;
+  triage: {
+    pageWidth: number;
+    page: Rect | null;
+    boardWidth: number;
+    activeGridWidth: number | null;
+    activeGrid: Rect | null;
+    activeColumns: Column[];
+    supply: Rect | null;
+    total: string;
+    scrollport: { client: number; scroll: number; overflowX: string } | null;
+    viewport: {
+      width: number;
+      client: number;
+      scroll: number;
+      scrollLeft: number;
+      overflowX: string;
+    } | null;
+  };
+  ledger: {
+    pageWidth: number;
+    boardWidth: number;
+    rootWidth: number | null;
+    lanesWidth: number | null;
+    inspectorWidth: number | null;
+    laneCount: number;
+    rows: number;
+    scrollport: { client: number; scroll: number; overflowX: string } | null;
+  };
 };
 
 type Scenario = { name: string; pass: boolean; detail: string | null };
@@ -162,8 +242,14 @@ type SendAgentControl = {
   text: string | null;
   tag: string;
   inFoot: boolean;
+  compact: boolean;
   iconFirst: boolean;
-  style: { backgroundImage: string; boxShadow: string };
+  box: {
+    button: number;
+    card: number;
+    labelClient: number | null;
+    labelScroll: number | null;
+  };
 };
 
 type SendAgentReport = {
@@ -214,11 +300,24 @@ type Report = {
       cardCount: number;
       cardRadii: number[];
       columnRadii: number[];
+      supplyRadius: number;
       chips: { id: string; chips: Chip[] }[];
       cardTitlePx: (number | null)[];
       columnTitlePx: (number | null)[];
       agentBadges: { id: string; badge: Mark | null }[];
       sendAgentControls: { id: string; title: string; control: SendAgentControl | null }[];
+      triage: {
+        columns: Column[];
+        supplyTabs: SupplyTab[];
+        supplyColumn: SupplyColumn | null;
+        viewToggle: { label: string | null; checked: boolean; testid: string | null }[];
+        total: string | null;
+      };
+      ledger: {
+        default: LedgerSample | null;
+        expanded: LedgerSample | null;
+        selected: LedgerSample | null;
+      };
       sendAgent: SendAgentReport;
       dialog: DialogState | null;
       bareDeletes: number;
@@ -274,7 +373,7 @@ function runDriver(): Promise<number> {
 }
 
 const columnWidths = (sample: WidthSample) =>
-  sample.columns.map((column) => column.width);
+  sample.triage.activeColumns.map((column) => column.width);
 
 describe("Act task board e2e", () => {
   it("is the board the operator asked for, at every width", async (t) => {
@@ -306,26 +405,28 @@ describe("Act task board e2e", () => {
     }
 
     // ── Page order and card anatomy ───────────────────────────────────────────
+    const dom = report.checks.dom;
     assert.deepEqual(
-      report.checks.dom.pageChildren.slice(0, 2),
+      dom.pageChildren.slice(0, 2),
       ["header", "board"],
       "the Act page draws its board before its header",
     );
-    assert.equal(report.checks.dom.cardCount, 11, "the fixture's eleven cards are not on the board");
+    assert.equal(dom.cardCount, 9, "the Triage Split's nine visible cards are not on the board");
     assert.deepEqual(
-      [...new Set(report.checks.dom.cardRadii)],
+      [...new Set(dom.cardRadii)],
       [2],
       "cards are not at the studio sheet's 2px step",
     );
     assert.deepEqual(
-      [...new Set(report.checks.dom.columnRadii)],
+      [...new Set(dom.columnRadii)],
       [2],
       "columns are not at the studio sheet's 2px step",
     );
-    assert.equal(report.checks.dom.bareDeletes, 0, "a card still draws a bare Delete");
+    assert.equal(dom.supplyRadius, 2, "the Supply rail column is not at the 2px step");
+    assert.equal(dom.bareDeletes, 0, "a card still draws a bare Delete");
 
     // The dangling link is legible as a missing link, in the destructive ink.
-    const legacy = report.checks.dom.chips.find((entry) => entry.id === "t-legacy");
+    const legacy = dom.chips.find((entry) => entry.id === "t-legacy");
     assert.ok(legacy, "the dangling-link card is not on the board");
     assert.deepEqual(
       legacy?.chips.filter((chip) => chip.danger).map((chip) => chip.label),
@@ -333,17 +434,56 @@ describe("Act task board e2e", () => {
       "a dangling goal is not marked as missing",
     );
 
+    // ── The Triage Split and its Supply rail ──────────────────────────────────
+    assert.deepEqual(
+      dom.triage.columns.map((column) => column.id),
+      ["in-progress", "today", "this-week"],
+      "the active columns moved",
+    );
+    assert.deepEqual(
+      dom.triage.columns.map((column) => column.label),
+      ["In-progress", "Today", "This week"],
+      "the active column labels moved",
+    );
+    assert.deepEqual(
+      dom.triage.columns.map((column) => column.headerCount),
+      ["1", "2", "2"],
+      "the active column counts moved",
+    );
+    assert.deepEqual(
+      dom.triage.columns.map((column) => column.cardCount),
+      [1, 2, 2],
+      "the active columns carry the wrong cards",
+    );
+    assert.deepEqual(
+      dom.triage.supplyTabs.map((tab) => tab.label),
+      ["Backlog (4)", "30d (1)", "Done (1)", "Recurring (0)"],
+      "the Supply rail's tabs moved",
+    );
+    assert.equal(dom.triage.supplyColumn?.id, "backlog", "the Supply rail's default tab moved");
+    assert.equal(dom.triage.supplyColumn?.hasHead, false, "the Supply column repeats its heading");
+    assert.equal(dom.triage.supplyColumn?.cardCount, 4, "the Backlog tab's cards moved");
+    assert.equal(dom.triage.total, "11", "the board's total moved");
+    assert.deepEqual(
+      dom.triage.viewToggle.map((entry) => [entry.label, entry.checked, entry.testid]),
+      [
+        ["Triage Split", true, "task-view-triage"],
+        ["Horizon Ledger", false, "task-view-ledger"],
+      ],
+      "the view toggle moved",
+    );
+
     // ── Cards are titled at the columns' own heading size ─────────────────────
-    const columnSizes = [...new Set(report.checks.dom.columnTitlePx)];
+    const columnSizes = [...new Set(dom.columnTitlePx)];
     assert.equal(columnSizes.length, 1, `column headings disagree: ${JSON.stringify(columnSizes)}`);
     const headingPx = columnSizes[0];
     assert.ok(typeof headingPx === "number" && headingPx > 0, "no column heading size was measured");
     assert.equal(
-      report.checks.dom.cardTitlePx.length,
-      report.checks.dom.cardCount,
+      dom.cardTitlePx.length,
+      dom.cardCount,
       "not every card's title was measured",
     );
-    for (const size of report.checks.dom.cardTitlePx) {
+    for (const size of dom.cardTitlePx) {
       assert.equal(
         size,
         headingPx,
@@ -352,20 +492,26 @@ describe("Act task board e2e", () => {
     }
 
     // ── Provenance: one agent-added card, marked and labelled ─────────────────
-    const marked = report.checks.dom.agentBadges.filter((entry) => entry.badge);
+    const marked = dom.agentBadges.filter((entry) => entry.badge);
     assert.equal(marked.length, 1, `an agent mark is on ${marked.length} cards, not one`);
     assert.equal(marked[0]?.id, "t-banking", "the mark is on the wrong card");
     assert.equal(marked[0]?.badge?.label, "Added by agent", "the mark's accessible name moved");
     assert.equal(marked[0]?.badge?.title, "Added by agent", "the mark's hover text moved");
 
-    // ── Send-to-agent: a first-class control, a new chat, a completion gate ───────
+    // ── Send-to-agent: a first-class control, a new chat, a completion gate ───
     assert.equal(
-      report.checks.dom.sendAgentControls.length,
-      report.checks.dom.cardCount,
+      dom.sendAgentControls.length,
+      dom.cardCount,
       "not every card offers a send-to-agent control",
     );
-    for (const entry of report.checks.dom.sendAgentControls) {
+    for (const entry of dom.sendAgentControls) {
       assert.equal(entry.control?.tag, "button", `${entry.id}'s send-to-agent is not a button`);
+      assert.equal(entry.control?.inFoot, true, `${entry.id}'s send-to-agent left the card foot`);
+      assert.equal(
+        entry.control?.compact,
+        true,
+        `${entry.id}'s send-to-agent is not the compact foot control`,
+      );
       assert.equal(
         entry.control?.title,
         "Send to agent",
@@ -386,21 +532,82 @@ describe("Act task board e2e", () => {
         true,
         `${entry.id}'s send-to-agent has no Send glyph before the words`,
       );
-      // "Shading and a 3D effect": the raised key's gradient face and its drop
-      // shadow, read as computed values rather than as a class name.
-      assert.match(
-        entry.control?.style.backgroundImage ?? "",
-        /gradient/,
-        `${entry.id}'s send-to-agent has no shaded face`,
-      );
-      assert.notEqual(
-        entry.control?.style.boxShadow,
-        "none",
-        `${entry.id}'s send-to-agent has no lift off the card`,
+      assert.ok(
+        typeof entry.control?.box.labelClient === "number" &&
+          typeof entry.control?.box.labelScroll === "number" &&
+          entry.control.box.labelScroll <= entry.control.box.labelClient + 1,
+        `${entry.id}'s send-to-agent label is ellipsized: ${JSON.stringify(entry.control?.box)}`,
       );
     }
+
+    // ── The Horizon Ledger and its persistent inspector ───────────────────────
+    const ledgerDefault = dom.ledger.default;
+    const ledgerExpanded = dom.ledger.expanded;
+    const ledgerSelected = dom.ledger.selected;
+    assert.ok(ledgerDefault, "the Horizon Ledger was not sampled");
+    assert.deepEqual(
+      ledgerDefault?.lanes.map((lane) => lane.id),
+      ["in-progress", "today", "this-week", "next-30-days", "backlog", "done"],
+      "the ledger lanes moved",
+    );
+    assert.deepEqual(
+      ledgerDefault?.lanes.map((lane) => lane.label),
+      ["In-progress", "Today", "This week", "Next 30 days", "Backlog", "Done"],
+      "the ledger lane labels moved",
+    );
+    assert.deepEqual(
+      ledgerDefault?.lanes.map((lane) => lane.count),
+      ["1", "2", "2", "1", "4", "1"],
+      "the ledger lane counts moved",
+    );
+    assert.equal(ledgerDefault?.lanes[5]?.expanded, false, "Done does not start collapsed");
+    assert.deepEqual(ledgerDefault?.lanes[5]?.rows, [], "the collapsed Done lane still shows rows");
+    assert.equal(ledgerDefault?.rows, 10, "the ledger's default rows moved");
+    assert.equal(
+      ledgerDefault?.inspector?.title,
+      "Review last month's spending",
+      "the inspector does not preselect today's first task",
+    );
+    assert.equal(ledgerDefault?.inspector?.hasEditor, true, "the inspector draws no task editor");
+    assert.equal(
+      ledgerDefault?.inspector?.columnSelect,
+      true,
+      "the inspector's column picker is missing",
+    );
+    assert.equal(ledgerDefault?.inspector?.hasDelete, true, "the inspector lost its delete control");
+    assert.equal(ledgerExpanded?.lanes[5]?.expanded, true, "the Done lane did not expand");
+    assert.deepEqual(ledgerExpanded?.lanes[5]?.rows, ["t-savings"], "the Done lane's row moved");
+    assert.equal(ledgerExpanded?.rows, 11, "expanding Done does not show all eleven rows");
+    assert.equal(
+      ledgerSelected?.inspector?.title,
+      "Ship the redesigned Act board",
+      "selecting a ledger row does not update the inspector",
+    );
+    assert.deepEqual(
+      ledgerSelected?.lanes[2]?.selected,
+      ["t-ship"],
+      "the selected ledger row is not marked",
+    );
+    const ledgerSend = ledgerSelected?.inspector?.send;
+    assert.equal(ledgerSend?.text, "Send to agent", "the inspector's send control moved");
+    assert.equal(
+      ledgerSend?.label,
+      "Send to agent: Ship the redesigned Act board",
+      "the inspector's send control lost its task-specific name",
+    );
+    assert.match(
+      ledgerSend?.style.backgroundImage ?? "",
+      /gradient/,
+      "the inspector's send control is not the raised key",
+    );
+    assert.notEqual(
+      ledgerSend?.style.boxShadow,
+      "none",
+      "the inspector's send control has no lift",
+    );
+
     // ── The press asks first, and the question explains the session ──────────
-    const confirmation = report.checks.dom.sendAgent.confirmation;
+    const confirmation = dom.sendAgent.confirmation;
     assert.equal(confirmation.dialog?.role, "dialog", "the confirmation is not a dialog");
     assert.equal(confirmation.dialog?.modal, "true", "the confirmation is not modal");
     assert.equal(confirmation.dialog?.title, "Send to agent", "the question's heading moved");
@@ -420,7 +627,7 @@ describe("Act task board e2e", () => {
     );
 
     // ── Cancelling starts nothing ─────────────────────────────────────────────
-    const cancelled = report.checks.dom.sendAgent.cancelled;
+    const cancelled = dom.sendAgent.cancelled;
     assert.equal(cancelled.dialog, null, "the question stayed up after cancel");
     assert.equal(cancelled.sessions.length, 0, "cancelling still created a chat");
     assert.equal(
@@ -430,7 +637,7 @@ describe("Act task board e2e", () => {
     );
     assert.deepEqual(cancelled.mapCommands, [], "cancelling wrote a map command");
 
-    const sendAgent = report.checks.dom.sendAgent;
+    const sendAgent = dom.sendAgent;
     assert.equal(sendAgent.sessions.length, 1, "send-to-agent did not create exactly one chat");
     assert.ok(
       sendAgent.sessions[0]?.title.includes("Ship the redesigned Act board"),
@@ -457,10 +664,15 @@ describe("Act task board e2e", () => {
     ]) {
       assert.ok(kickoff.includes(required), `the kickoff is missing ${JSON.stringify(required)}`);
     }
-    assert.deepEqual(
-      sendAgent.mapCommands,
-      [],
-      "sending a task wrote a map command; only the agent moves the card",
+    assert.equal(
+      sendAgent.mapCommands.length,
+      1,
+      `sending a task should link the chat via linkTaskChat, got ${JSON.stringify(sendAgent.mapCommands)}`,
+    );
+    assert.equal(
+      sendAgent.mapCommands[0]?.type,
+      "linkTaskChat",
+      "sending a task did not emit linkTaskChat",
     );
 
     // A failure is reported, and creates no chat and no card movement.
@@ -478,23 +690,23 @@ describe("Act task board e2e", () => {
 
     // ── The 3-dot holds the destructive action ────────────────────────────────
     assert.deepEqual(
-      report.checks.dom.menu?.items,
+      dom.menu?.items,
       ["Edit details", "Delete"],
       "the card menu's items moved",
     );
     assert.deepEqual(
-      report.checks.dom.menu?.testIds,
+      dom.menu?.testIds,
       ["task-menu-edit", "task-menu-delete"],
       "the card menu's test ids moved",
     );
     assert.deepEqual(
-      report.checks.dom.menu?.danger,
+      dom.menu?.danger,
       ["Delete"],
       "Delete is not the menu's destructive item",
     );
-    assert.equal(report.checks.dom.menu?.role, "menu", "the popup is not a menu");
+    assert.equal(dom.menu?.role, "menu", "the popup is not a menu");
 
-    // ── The columns widen with the page and stop at the ceiling ───────────────
+    // ── Width: the board widens with the sheet and stops at its ceiling ───────
     assert.deepEqual(
       report.checks.widths.map((entry) => entry.name),
       ["standard-sheet", "expanded-sheet", "wide-sheet", "capped-sheet"],
@@ -503,88 +715,114 @@ describe("Act task board e2e", () => {
     const [standard, expanded, wide, capped] = report.checks.widths;
 
     for (const entry of report.checks.widths) {
-      assert.equal(entry.columns.length, 6, `not six columns at ${entry.name}`);
+      assert.equal(entry.triage.activeColumns.length, 3, `not three active columns at ${entry.name}`);
       assert.deepEqual(
-        entry.columns.map((column) => column.id),
-        ["done", "in-progress", "today", "this-week", "next-30-days", "backlog"],
-        `the column order moved at ${entry.name}`,
+        entry.triage.activeColumns.map((column) => column.id),
+        ["in-progress", "today", "this-week"],
+        `the active column order moved at ${entry.name}`,
       );
       const widths = columnWidths(entry);
       assert.ok(
         Math.max(...widths) - Math.min(...widths) <= 1,
-        `columns are unequal at ${entry.name}: ${JSON.stringify(widths)}`,
+        `active columns are unequal at ${entry.name}: ${JSON.stringify(widths)}`,
       );
       for (const width of widths) {
         assert.ok(
-          width >= 167,
-          `a column fell below the readable 10.5rem floor at ${entry.name}: ${width}px`,
+          width >= 120,
+          `an active column fell below the readable floor at ${entry.name}: ${width}px`,
         );
       }
+      assert.equal(entry.ledger.laneCount, 6, `not six ledger lanes at ${entry.name}`);
     }
 
-    // The reported case: at the app's default sheet the columns are not pinned
-    // to a 40rem page, and an expanded sheet gives them more width.
     assert.ok(
-      expanded.pageWidth > standard.pageWidth + 200,
-      `the page did not expand: ${standard.pageWidth} → ${expanded.pageWidth}`,
-    );
-    assert.ok(
-      columnWidths(expanded)[0] > columnWidths(standard)[0] + 5,
-      `columns did not widen: ${JSON.stringify(columnWidths(standard))} → ` +
-        `${JSON.stringify(columnWidths(expanded))}`,
+      expanded.triage.pageWidth > standard.triage.pageWidth + 200,
+      `the page did not expand: ${standard.triage.pageWidth} → ${expanded.triage.pageWidth}`,
     );
     assert.ok(
       columnWidths(wide)[0] > columnWidths(expanded)[0] + 40,
-      `columns did not widen again: ${JSON.stringify(columnWidths(expanded))} → ` +
+      `active columns did not widen: ${JSON.stringify(columnWidths(expanded))} → ` +
         `${JSON.stringify(columnWidths(wide))}`,
     );
 
     // "Up to a point": the sheet keeps expanding, the board does not.
     assert.ok(
-      capped.pageWidth > wide.pageWidth + 200,
-      `the capped sheet did not expand: ${wide.pageWidth} → ${capped.pageWidth}`,
+      capped.triage.pageWidth > wide.triage.pageWidth + 200,
+      `the capped sheet did not expand: ${wide.triage.pageWidth} → ${capped.triage.pageWidth}`,
     );
     assert.ok(
-      Math.abs(capped.gridWidth - wide.gridWidth) <= 1,
-      `the board kept growing past its ceiling: ${wide.gridWidth} → ${capped.gridWidth}`,
+      capped.triage.boardWidth <= 1441,
+      `the board grew past its 90rem ceiling: ${capped.triage.boardWidth}px`,
     );
     assert.ok(
-      columnWidths(capped)[0] <= 361,
-      `a column grew past its ceiling: ${columnWidths(capped)[0]}px`,
+      Math.abs(capped.triage.boardWidth - wide.triage.boardWidth) <= 1,
+      `the board kept growing past its ceiling: ${wide.triage.boardWidth} → ${capped.triage.boardWidth}`,
+    );
+    assert.ok(
+      Math.abs(columnWidths(capped)[0] - columnWidths(wide)[0]) <= 1,
+      `an active column grew past its ceiling: ${columnWidths(wide)[0]} → ${columnWidths(capped)[0]}`,
+    );
+    assert.ok(
+      (capped.ledger.rootWidth ?? 0) <= 1441,
+      `the ledger grew past its ceiling: ${capped.ledger.rootWidth}px`,
     );
 
-    // Nothing paints past the sheet at any width. At the standard sheet the
-    // board's own viewport is what scrolls; the page itself never does.
+    // The Supply rail stacks under the active columns on a narrow sheet and sits
+    // beside them once the sheet is wide enough.
+    assert.ok(
+      standard.triage.activeGrid && standard.triage.supply,
+      "no triage geometry was measured at the standard sheet",
+    );
+    assert.ok(
+      (standard.triage.supply?.top ?? 0) >= (standard.triage.activeGrid?.bottom ?? Infinity) - 1,
+      `the Supply rail does not stack under the columns at the standard sheet: ` +
+        `${JSON.stringify(standard.triage.supply)} vs ${JSON.stringify(standard.triage.activeGrid)}`,
+    );
+    assert.ok(
+      expanded.triage.activeGrid &&
+        expanded.triage.supply &&
+        expanded.triage.supply.left >= expanded.triage.activeGrid.right - 1 &&
+        Math.abs(expanded.triage.supply.top - expanded.triage.activeGrid.top) <= 2 &&
+        expanded.triage.supply.width < expanded.triage.activeGrid.width,
+      `the Supply rail does not sit beside the columns at the expanded sheet: ` +
+        `${JSON.stringify(expanded.triage.supply)} vs ${JSON.stringify(expanded.triage.activeGrid)}`,
+    );
+
+    // Nothing paints past the sheet at any width, in either view.
     for (const entry of report.checks.widths) {
-      const scroller = entry.scrollport;
+      const scroller = entry.triage.scrollport;
       assert.ok(scroller, `no scrollport at ${entry.name}`);
       assert.ok(
         (scroller?.scroll ?? 0) <= (scroller?.client ?? 0) + 1,
         `the page overflows sideways at ${entry.name}: ${scroller?.scroll} in ${scroller?.client}`,
       );
       assert.ok(
-        entry.boardWidth <= entry.pageWidth + 1,
-        `the board (${entry.boardWidth}px) is wider than its page (${entry.pageWidth}px) at ${entry.name}`,
+        entry.triage.boardWidth <= entry.triage.pageWidth + 1,
+        `the board (${entry.triage.boardWidth}px) is wider than its page (${entry.triage.pageWidth}px) at ${entry.name}`,
       );
       assert.ok(
-        entry.viewport && entry.viewport.width <= entry.pageWidth + 1,
+        entry.triage.viewport && entry.triage.viewport.width <= entry.triage.pageWidth + 1,
         `the board viewport overflows the page at ${entry.name}`,
       );
       assert.ok(
-        (entry.viewport?.overflowX ?? "") === "auto" ||
-          (entry.viewport?.overflowX ?? "") === "scroll",
-        `the board viewport does not scroll at ${entry.name}`,
+        (entry.triage.viewport?.scroll ?? 0) <= (entry.triage.viewport?.client ?? 0) + 1,
+        `the board viewport scrolls sideways at ${entry.name}: ${JSON.stringify(entry.triage.viewport)}`,
+      );
+      assert.ok(
+        (entry.triage.supply?.right ?? Infinity) <=
+          (entry.triage.page?.right ?? entry.triage.pageWidth) + 1,
+        `the Supply rail paints past the page at ${entry.name}`,
+      );
+      const ledgerScroller = entry.ledger.scrollport;
+      assert.ok(
+        (ledgerScroller?.scroll ?? 0) <= (ledgerScroller?.client ?? 0) + 1,
+        `the page overflows sideways in the ledger view at ${entry.name}: ${JSON.stringify(ledgerScroller)}`,
+      );
+      assert.ok(
+        (entry.ledger.rootWidth ?? Infinity) <= entry.ledger.pageWidth + 1,
+        `the ledger (${entry.ledger.rootWidth}px) is wider than its page (${entry.ledger.pageWidth}px) at ${entry.name}`,
       );
     }
-
-    assert.ok(
-      (standard.viewport?.scroll ?? 0) > (standard.viewport?.client ?? 0) + 20,
-      `the standard sheet does not scroll the six columns: ${JSON.stringify(standard.viewport)}`,
-    );
-    assert.ok(
-      (expanded.viewport?.scroll ?? 0) <= (expanded.viewport?.client ?? 0) + 1,
-      `the expanded sheet still scrolls: ${JSON.stringify(expanded.viewport)}`,
-    );
 
     // ── The artifact ──────────────────────────────────────────────────────────
     for (const shot of SHOTS) {

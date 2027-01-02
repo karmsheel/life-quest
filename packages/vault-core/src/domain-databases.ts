@@ -1,17 +1,18 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { createHash, randomUUID } from "node:crypto";
+import { DatabaseSync, constants as sqliteConstants } from "node:sqlite";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
   assertSafeSegment,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "./paths.ts";
 import { MIME_BY_EXT } from "./images.ts";
-import { assetExists, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
+import { assetExistsInArea, getAsset, parseAssetRef, readAsset, saveAsset } from "./assets.ts";
 import {
   DATABASE_COLUMN_TYPES,
   DATABASE_SOT_MODES,
@@ -26,7 +27,8 @@ import {
   type DomainDatabaseRegistry,
   type Result,
 } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
+import { isDomainLive, liveAreaSlugs, openLiveDomain, requireLiveArea } from "./area-fence.ts";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { sanitisePayee, type PayeeLintIssue } from "./payee.ts";
 
 function isColumnType(v: unknown): v is DatabaseColumnType {
@@ -119,20 +121,115 @@ function safeParseRegistry(raw: string): DomainDatabaseRegistry | null {
   }
 }
 
+const REGISTRY_CACHE_MAX = 256;
+type RegistryCacheEntry = {
+  mtimeMs: number;
+  size: number;
+  ino: number;
+  registry: DomainDatabaseRegistry;
+};
+const registryCache = new Map<string, RegistryCacheEntry>();
+
+function emptyRegistry(): DomainDatabaseRegistry {
+  return { schemaVersion: 1, databases: [], installedKits: [] };
+}
+
+/**
+ * A registry object safe for a caller to mutate.
+ *
+ * `withRegistryLock` callers mutate `registry.databases`, push columns and
+ * rewrite `finance` in place before writing the file back; handing them the
+ * cached object itself would silently corrupt every later cached read. The
+ * clone is shallow per record and deep enough for every field those writers
+ * touch.
+ */
+function cloneRegistry(registry: DomainDatabaseRegistry): DomainDatabaseRegistry {
+  const finance = registry.finance
+    ? {
+        ...registry.finance,
+        ...(registry.finance.fxSource
+          ? { fxSource: { ...registry.finance.fxSource } }
+          : {}),
+      }
+    : undefined;
+  return {
+    ...registry,
+    databases: registry.databases.map((db) => ({
+      ...db,
+      columns: db.columns.map((column) => ({
+        ...column,
+        ...(column.options ? { options: [...column.options] } : {}),
+      })),
+    })),
+    installedKits: [...(registry.installedKits ?? [])],
+    ...(finance ? { finance } : {}),
+  };
+}
+
+function invalidateRegistryCache(registryPath: string): void {
+  registryCache.delete(path.resolve(registryPath));
+}
+
+/**
+ * Read `registry.json` with a parsed-object cache keyed by stat metadata.
+ *
+ * `lstat` both proves the leaf is not a symlink and supplies the cache key, so
+ * a warm read costs one lstat and a clone rather than a symlink lstat, a
+ * readFile and a JSON.parse. External writers (the finance kit, fx refresh,
+ * another process) rewrite via atomic rename or replace the file, changing
+ * mtime/size/inode and invalidating the entry without cooperation.
+ */
+export async function readRegistryWithStamp(
+  registryPath: string,
+): Promise<{ registry: DomainDatabaseRegistry; stamp: string }> {
+  const key = path.resolve(registryPath);
+  let stat: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    stat = await fs.lstat(key);
+  } catch {
+    registryCache.delete(key);
+    return { registry: emptyRegistry(), stamp: "missing" };
+  }
+  if (stat.isSymbolicLink()) {
+    registryCache.delete(key);
+    return { registry: emptyRegistry(), stamp: "missing" };
+  }
+  const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
+  const cached = registryCache.get(key);
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.size === stat.size &&
+    cached.ino === stat.ino
+  ) {
+    registryCache.delete(key);
+    registryCache.set(key, cached);
+    return { registry: cloneRegistry(cached.registry), stamp };
+  }
+  let raw: string;
+  try {
+    raw = await fs.readFile(key, "utf8");
+  } catch {
+    return { registry: emptyRegistry(), stamp: "missing" };
+  }
+  const parsed = safeParseRegistry(raw) ?? emptyRegistry();
+  if (registryCache.size >= REGISTRY_CACHE_MAX) {
+    const oldest = registryCache.keys().next().value;
+    if (oldest !== undefined) registryCache.delete(oldest);
+  }
+  registryCache.set(key, {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    ino: stat.ino,
+    registry: parsed,
+  });
+  return { registry: cloneRegistry(parsed), stamp };
+}
+
 export async function readRegistry(
   registryPath: string,
 ): Promise<DomainDatabaseRegistry> {
-  try {
-    // A symlinked `registry.json` would be read from wherever it points; the
-    // write paths refuse to replace it, so treat the read the same way.
-    await assertNoSymlinkLeaf(registryPath);
-    const raw = await fs.readFile(registryPath, "utf8");
-    const parsed = safeParseRegistry(raw);
-    if (parsed) return parsed;
-    return { schemaVersion: 1, databases: [], installedKits: [] };
-  } catch {
-    return { schemaVersion: 1, databases: [], installedKits: [] };
-  }
+  return (await readRegistryWithStamp(registryPath)).registry;
 }
 
 /**
@@ -163,14 +260,78 @@ export async function readRegistry(
 type DomainSqliteEntry = {
   /** The row API's connection: creates the file and the `rows` table on demand. */
   readWrite: DatabaseSync | null;
-  /** The view/script reader's connection: opened only when the file already exists. */
+  /** The view/internal reader's connection: opened only when the file already exists. */
   readOnly: DatabaseSync | null;
+  /**
+   * Dedicated read-only connection for untrusted page script-block queries.
+   *
+   * Permanently armed with `setAuthorizer` so SQLite itself enforces SELECT-only,
+   * no-pragma, no-recursive, no-banned-function rules at prepare time, regardless
+   * of identifier quoting, comments, or syntax tricks. Kept separate from
+   * `readOnly` so internal callers (such as `PRAGMA data_version`) are unaffected.
+   */
+  scriptReadOnly: DatabaseSync | null;
 };
+
+/**
+ * SQL functions a read-only script block has no use for and which can allocate
+ * unbounded memory or touch host files. Shared between SQLite's authorizer
+ * (`installScriptSqlAuthorizer`) and `script-block.ts`'s friendly pre-check.
+ */
+export const SCRIPT_BANNED_SQL_FUNCTIONS: ReadonlySet<string> = new Set([
+  "randomblob",
+  "zeroblob",
+  "readfile",
+  "writefile",
+  "load_extension",
+  // `printf`/`format` can allocate an arbitrary-sized string from a width
+  // argument (`printf('%.*c', 1_000_000, 'x')`), bypassing the blob guards.
+  "printf",
+  "format",
+]);
+
+/**
+ * Install the engine-level read-only authorizer on a script-block SQLite handle.
+ *
+ * SQLite invokes this at statement prepare time after parsing identifiers,
+ * comments, and function names, so quoting tricks (`"randomblob"`, `[printf]`,
+ * `` `format` ``) and `pragma_*` table functions cannot slip past it.
+ */
+export function installScriptSqlAuthorizer(db: DatabaseSync): void {
+  const {
+    SQLITE_OK,
+    SQLITE_DENY,
+    SQLITE_SELECT,
+    SQLITE_READ,
+    SQLITE_FUNCTION,
+  } = sqliteConstants;
+  db.setAuthorizer((actionCode, arg1, arg2, dbName) => {
+    if (actionCode === SQLITE_SELECT) return SQLITE_OK;
+    if (actionCode === SQLITE_READ) {
+      if (dbName !== null && dbName !== "main") return SQLITE_DENY;
+      if (arg1 && arg1.toLowerCase().startsWith("pragma_")) return SQLITE_DENY;
+      return SQLITE_OK;
+    }
+    if (actionCode === SQLITE_FUNCTION) {
+      if (arg2 && SCRIPT_BANNED_SQL_FUNCTIONS.has(arg2.toLowerCase())) {
+        return SQLITE_DENY;
+      }
+      return SQLITE_OK;
+    }
+    // Every other action (INSERT/UPDATE/DELETE, DDL, ATTACH/DETACH, PRAGMA,
+    // RECURSIVE CTE, TRANSACTION/SAVEPOINT, ANALYZE/REINDEX) is denied.
+    return SQLITE_DENY;
+  });
+}
 
 const domainSqlites = new Map<string, DomainSqliteEntry>();
 
+function emptyPoolEntry(): DomainSqliteEntry {
+  return { readWrite: null, readOnly: null, scriptReadOnly: null };
+}
+
 function closeEntry(entry: DomainSqliteEntry): void {
-  for (const handle of [entry.readOnly, entry.readWrite]) {
+  for (const handle of [entry.scriptReadOnly, entry.readOnly, entry.readWrite]) {
     if (!handle) continue;
     try {
       handle.close();
@@ -187,23 +348,180 @@ function closeEntry(entry: DomainSqliteEntry): void {
  * replaces `domain.sqlite` under an open connection would keep writing into the
  * unlinked inode. Both are why this is called *before* the destructive step.
  */
+function sqlitePoolKey(root: string, slug: string): string {
+  return `${path.resolve(root)}\u0000${slug}`;
+}
+
 export function closeDomainSqlite(root: string, slug: string): void {
-  let sqlitePath: string;
-  try {
-    sqlitePath = vaultPaths(root).domainSqlite(slug);
-  } catch {
-    return; // An unparseable slug names no book this pool could hold.
-  }
-  const entry = domainSqlites.get(sqlitePath);
+  const key = sqlitePoolKey(root, slug);
+  bumpDomainSqliteVersion(root, slug);
+  createdIndexKeys.clear();
+  registryCache.clear();
+  const entry = domainSqlites.get(key);
   if (!entry) return;
-  domainSqlites.delete(sqlitePath);
+  domainSqlites.delete(key);
   closeEntry(entry);
 }
 
 /** Release every open book: a vault switch/close, or the app quitting. */
 export function closeAllDomainSqlites(): void {
+  for (const key of domainSqliteVersions.keys()) {
+    domainSqliteVersions.set(key, (domainSqliteVersions.get(key) ?? 0) + 1);
+  }
+  for (const key of domainSqlites.keys()) {
+    domainSqliteVersions.set(key, (domainSqliteVersions.get(key) ?? 0) + 1);
+  }
   for (const entry of domainSqlites.values()) closeEntry(entry);
   domainSqlites.clear();
+  createdIndexKeys.clear();
+  registryCache.clear();
+}
+
+/** Monotonic in-process write counter per domain book; views memoise on it. */
+const domainSqliteVersions = new Map<string, number>();
+
+export function domainSqliteVersion(root: string, slug: string): number {
+  return domainSqliteVersions.get(sqlitePoolKey(root, slug)) ?? 0;
+}
+
+export function bumpDomainSqliteVersion(root: string, slug: string): void {
+  const key = sqlitePoolKey(root, slug);
+  domainSqliteVersions.set(key, (domainSqliteVersions.get(key) ?? 0) + 1);
+}
+
+/**
+ * SQLite's own cross-connection change counter for a pooled handle. Read
+ * connections use it to notice an external writer that bypassed this module's
+ * bump helper; 0 means no open handle yet.
+ */
+export function domainSqliteDataVersion(root: string, slug: string): number {
+  const entry = domainSqlites.get(sqlitePoolKey(root, slug));
+  const handle = entry?.readOnly ?? entry?.readWrite ?? null;
+  if (!handle) return 0;
+  try {
+    const row = handle.prepare("PRAGMA data_version").get() as
+      | { data_version?: number | bigint }
+      | undefined;
+    return Number(row?.data_version ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+const SAFE_INDEX_COLUMN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const INDEXED_COLUMN_TYPES = new Set<DatabaseColumn["type"]>([
+  "date",
+  "select",
+  "relation",
+  "number",
+]);
+/** `(sqlitePath, registry stamp)` pairs whose DDL already ran this process. */
+const createdIndexKeys = new Set<string>();
+
+function indexNameFor(seed: string): string {
+  return `idx_rows_col_${createHash("sha1").update(seed).digest("hex").slice(0, 16)}`;
+}
+
+/**
+ * Create the secondary and expression indexes for one book.
+ *
+ * DDL is idempotent (`IF NOT EXISTS`) and best-effort per statement: a legacy
+ * or read-only file must never fail a read or write because SQLite could not
+ * write the schema. The `(sqlitePath, registryStamp)` guard keeps every later
+ * open at zero DDL cost until the schema file changes.
+ */
+async function ensureDatabaseIndexesInternal(
+  root: string,
+  slug: string,
+  dbMeta: DatabaseMeta | undefined,
+  handle: DatabaseSync | null,
+): Promise<void> {
+  if (!handle) return;
+  try {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return;
+    const sqlitePath = area.value.paths.sqlite;
+    const { registry, stamp } = await readRegistryWithStamp(area.value.paths.registry);
+    const key = `${sqlitePath}\u0000${stamp}`;
+    if (createdIndexKeys.has(key)) return;
+
+    try {
+      handle.exec(
+        "CREATE INDEX IF NOT EXISTS idx_rows_db_created ON rows(database_id, created_at, id);",
+      );
+    } catch {
+      // Legacy/read-only book: schema optimisation only.
+    }
+
+    const databases = dbMeta
+      ? registry.databases.some((db) => db.id === dbMeta.id)
+        ? registry.databases.map((db) => (db.id === dbMeta.id ? dbMeta : db))
+        : [...registry.databases, dbMeta]
+      : registry.databases;
+    for (const db of databases) {
+      for (const column of db.columns) {
+        if (!INDEXED_COLUMN_TYPES.has(column.type)) continue;
+        if (!SAFE_INDEX_COLUMN_ID.test(column.id)) continue;
+        const indexName = indexNameFor(`${db.id}::${column.id}`);
+        try {
+          handle.exec(
+            `CREATE INDEX IF NOT EXISTS ${indexName} ON rows(database_id, json_extract(cells, '$.${column.id}'));`,
+          );
+        } catch {
+          // Best-effort: never fail a read/write over an index.
+        }
+      }
+      if (slug === FINANCE_DOMAIN_SLUG && db.id === FINANCE_DB_IDS.transactions) {
+        const colId = (name: string) =>
+          db.columns.find((column) => column.name.toLowerCase() === name)?.id;
+        const dateId = colId("date");
+        const categoryId = colId("category");
+        const amountId = colId("amount");
+        const accountId = colId("account");
+        if (
+          dateId &&
+          categoryId &&
+          amountId &&
+          accountId &&
+          [dateId, categoryId, amountId, accountId].every((id) =>
+            SAFE_INDEX_COLUMN_ID.test(id),
+          )
+        ) {
+          try {
+            handle.exec(
+              `CREATE INDEX IF NOT EXISTS idx_rows_fin_tx_cov ON rows(database_id, ` +
+                `json_extract(cells, '$.${dateId}'), json_extract(cells, '$.${categoryId}'), ` +
+                `json_extract(cells, '$.${amountId}'), json_extract(cells, '$.${accountId}'));`,
+            );
+          } catch {
+            // Best-effort: never fail a read/write over an index.
+          }
+        }
+      }
+    }
+    createdIndexKeys.add(key);
+  } catch {
+    // Index creation is an optimisation; never fail the caller.
+  }
+}
+
+/**
+ * Ensure every declared column index and the finance covering index exist for
+ * one domain book. Called lazily on first read-write open and after schema
+ * mutations; callers may invoke it directly (e.g. kit setup).
+ */
+export async function ensureDatabaseIndexes(
+  root: string,
+  slug: string,
+  dbMeta?: DatabaseMeta,
+): Promise<void> {
+  try {
+    let handle = domainSqlites.get(sqlitePoolKey(root, slug))?.readWrite ?? null;
+    if (!handle) handle = await openDomainSqlite(root, slug);
+    await ensureDatabaseIndexesInternal(root, slug, dbMeta, handle);
+  } catch {
+    // Best-effort optimization.
+  }
 }
 
 /**
@@ -222,11 +540,21 @@ export function closeAllDomainSqlites(): void {
  * millisecond of write lock into an immediate SQLITE_BUSY.
  */
 export async function openDomainSqlite(root: string, slug: string): Promise<DatabaseSync> {
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
-  const cached = domainSqlites.get(sqlitePath);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) throw new Error(area.error);
+  const sqlitePath = area.value.paths.sqlite;
+  const key = sqlitePoolKey(root, slug);
+  const cached = domainSqlites.get(key);
   if (cached?.readWrite) return cached.readWrite;
   await assertPhysicalContainment(root, sqlitePath, "write");
   await assertNoSymlinkLeaf(sqlitePath);
+  // The cache was read before the awaits above, so a concurrent cold open may
+  // have finished while this one was waiting on the guards. Re-read it now,
+  // synchronously before the create: otherwise both would open a handle and
+  // the later `set` would drop the first from the pool, leaking its file lock
+  // on Windows (`EBUSY` on restore/delete).
+  const current = domainSqlites.get(key);
+  if (current?.readWrite) return current.readWrite;
   const db = new DatabaseSync(sqlitePath);
   db.exec("PRAGMA journal_mode=WAL;");
   db.exec("PRAGMA synchronous=NORMAL;");
@@ -239,12 +567,13 @@ export async function openDomainSqlite(root: string, slug: string): Promise<Data
     cells TEXT NOT NULL,
     PRIMARY KEY (database_id, id)
   );`);
-  domainSqlites.set(sqlitePath, { ...(cached ?? { readOnly: null }), readWrite: db });
+  domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), readWrite: db });
+  await ensureDatabaseIndexesInternal(root, slug, undefined, db);
   return db;
 }
 
 /**
- * The pooled read-only handle, for a view or a script block.
+ * The pooled read-only handle, for internal views and vault readers.
  *
  * A read must never create the file, so this refuses ENOENT the way the callers
  * did and opens `readOnly: true` — SQLite itself then refuses anything that would
@@ -255,8 +584,11 @@ export async function openDomainSqliteReadOnly(
   root: string,
   slug: string,
 ): Promise<DatabaseSync | null> {
-  const sqlitePath = vaultPaths(root).domainSqlite(slug);
-  const cached = domainSqlites.get(sqlitePath);
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return null;
+  const sqlitePath = area.value.paths.sqlite;
+  const key = sqlitePoolKey(root, slug);
+  const cached = domainSqlites.get(key);
   if (cached?.readOnly) return cached.readOnly;
   await assertPhysicalContainment(root, sqlitePath, "read");
   await assertNoSymlinkLeaf(sqlitePath);
@@ -265,23 +597,77 @@ export async function openDomainSqliteReadOnly(
   } catch {
     return null; // No book yet: the caller answers "nothing", never a new file.
   }
+  // Re-read after the awaits: a concurrent cold reader may have pooled a handle
+  // while this one waited (same race as `openDomainSqlite`).
+  const current = domainSqlites.get(key);
+  if (current?.readOnly) return current.readOnly;
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   db.exec("PRAGMA busy_timeout=5000;");
-  domainSqlites.set(sqlitePath, { ...(cached ?? { readWrite: null }), readOnly: db });
+  domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), readOnly: db });
   return db;
 }
 
-export async function isDomainLive(root: string, slug: string): Promise<boolean> {
+/**
+ * A one-shot read-only handle for reference-integrity scans ONLY.
+ *
+ * An asset deletion must see the rows of a LOCKED or ARCHIVED area too — locking
+ * an area must not let its attachments be deleted out from under it — so this
+ * door opens the book without the live-area check. It never creates the file,
+ * runs the same containment and symlink guards as the live reader, and is not
+ * pooled: the caller owns the handle and must close it. Never use it for a
+ * user-facing read (use `openDomainSqliteReadOnly`).
+ */
+export async function openDomainSqliteReadOnlyForReference(
+  root: string,
+  slug: string,
+): Promise<DatabaseSync | null> {
+  let sqlitePath: string;
   try {
-    const metaPath = vaultPaths(root).domainJson(slug);
-    await assertPhysicalContainment(root, metaPath, "read");
-    await assertNoSymlinkLeaf(metaPath);
-    const raw = await fs.readFile(metaPath, "utf8");
-    const meta = JSON.parse(raw);
-    return isLiveAreaMeta(meta);
+    sqlitePath = unsafeAdminDomainPaths(root, slug).sqlite;
+    await assertPhysicalContainment(root, sqlitePath, "read");
+    await assertNoSymlinkLeaf(sqlitePath);
+    await fs.access(sqlitePath);
   } catch {
-    return false;
+    return null;
   }
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  db.exec("PRAGMA busy_timeout=5000;");
+  return db;
+}
+
+/**
+ * The pooled read-only handle for page script blocks, hardened with SQLite's
+ * engine-level `setAuthorizer` callback.
+ *
+ * Never creates a missing database file; refuses locked/archived areas and
+ * symlinked books; runs `PRAGMA busy_timeout` before locking down the handle
+ * so no subsequent script query can run any PRAGMA, write, DDL, ATTACH,
+ * recursive CTE, or banned allocation/file function.
+ */
+export async function openDomainSqliteForScript(
+  root: string,
+  slug: string,
+): Promise<DatabaseSync | null> {
+  const area = await openLiveDomain(root, slug);
+  if (!area.ok) return null;
+  const sqlitePath = area.value.paths.sqlite;
+  const key = sqlitePoolKey(root, slug);
+  const cached = domainSqlites.get(key);
+  if (cached?.scriptReadOnly) return cached.scriptReadOnly;
+  await assertPhysicalContainment(root, sqlitePath, "read");
+  await assertNoSymlinkLeaf(sqlitePath);
+  try {
+    await fs.access(sqlitePath);
+  } catch {
+    return null; // No book yet: never create a file on a read.
+  }
+  const current = domainSqlites.get(key);
+  if (current?.scriptReadOnly) return current.scriptReadOnly;
+  const db = new DatabaseSync(sqlitePath, { readOnly: true, allowExtension: false });
+  db.exec("PRAGMA busy_timeout=5000;");
+  installScriptSqlAuthorizer(db);
+  domainSqlites.set(key, { ...(current ?? cached ?? emptyPoolEntry()), scriptReadOnly: db });
+  return db;
 }
 
 async function ensureVaultDatabaseGitignore(root: string): Promise<void> {
@@ -320,29 +706,11 @@ async function ensureVaultDatabaseGitignore(root: string): Promise<void> {
 
 /**
  * KAR-64: `createDatabase` and `addDatabaseColumn` are read-modify-write cycles on
- * registry.json with no locking, and this design adds the agent as a second
- * concurrent writer alongside the operator. An in-process async mutex keyed by
- * registry path is enough — the engine runs in one Electron main process.
+ * registry.json, and the agent is a second concurrent writer alongside the
+ * operator. The shared keyed file lock keeps the read and the write together.
  */
-const registryLocks = new Map<string, Promise<unknown>>();
-
-export async function withRegistryLock<T>(registryPath: string, fn: () => Promise<T>): Promise<T> {
-  const previous = registryLocks.get(registryPath) ?? Promise.resolve();
-  // Chain onto the previous holder regardless of how it settled, so a rejected
-  // critical section does not poison every later one.
-  const run = previous.then(fn, fn);
-  registryLocks.set(
-    registryPath,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  try {
-    return await run;
-  } finally {
-    if (registryLocks.get(registryPath) === undefined) registryLocks.delete(registryPath);
-  }
+export function withRegistryLock<T>(registryPath: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(fileLockKey(registryPath), fn);
 }
 
 export async function createDatabase(
@@ -355,14 +723,14 @@ export async function createDatabase(
   try {
     const name = input.name?.trim();
     if (!name) return { ok: false, error: "Database name is required" };
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const dataDir = paths.domainDataDir(slug);
+    const dataDir = area.value.paths.dataDir;
     await assertPhysicalContainment(root, dataDir, "write");
     await fs.mkdir(dataDir, { recursive: true });
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     const now = new Date().toISOString();
     const dbMeta: DatabaseMeta = {
@@ -383,14 +751,21 @@ export async function createDatabase(
       registry.databases.push(dbMeta);
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
     });
 
     // Open the book so the rows table exists before the first row write; the
     // pooled handle then stays open for the life of the vault.
     await openDomainSqlite(root, slug);
+    await ensureDatabaseIndexesInternal(
+      root,
+      slug,
+      dbMeta,
+      domainSqlites.get(sqlitePoolKey(root, slug))?.readWrite ?? null,
+    );
 
     // Cache dir
-    await fs.mkdir(paths.cacheDir, { recursive: true });
+    await fs.mkdir(vaultPaths(root).cacheDir, { recursive: true });
 
     // Gitignore
     await ensureVaultDatabaseGitignore(root);
@@ -446,31 +821,19 @@ export async function listDatabases(
   domainSlug?: string | null,
 ): Promise<Result<DatabaseListEntry[]>> {
   try {
-    if (domainSlug != null && !(await isDomainLive(root, domainSlug))) {
-      return { ok: false, error: `Domain not found or archived: ${domainSlug}` };
+    if (domainSlug != null) {
+      const live = await requireLiveArea(root, domainSlug);
+      if (!live.ok) return live;
     }
-    const paths = vaultPaths(root);
     const entries: DatabaseListEntry[] = [];
 
-    const slugs: string[] = domainSlug == null ? [] : [domainSlug];
-    if (domainSlug == null) {
-      // Union: read all live domains
-      try {
-        const entries_dirs = await fs.readdir(paths.domainsDir, { withFileTypes: true });
-        for (const entry of entries_dirs) {
-          if (!entry.isDirectory()) continue;
-          const metaPath = paths.domainJson(entry.name);
-          try {
-            const raw = await fs.readFile(metaPath, "utf8");
-            const meta = JSON.parse(raw);
-            if (isLiveAreaMeta(meta)) slugs.push(entry.name);
-          } catch {}
-        }
-      } catch {}
-    }
+    const slugs: string[] =
+      domainSlug == null ? [...(await liveAreaSlugs(root))] : [domainSlug];
 
     for (const slug of slugs) {
-      const registryPath = paths.domainRegistry(slug);
+      const area = await openLiveDomain(root, slug);
+      if (!area.ok) continue;
+      const registryPath = area.value.paths.registry;
       const registry = await readRegistry(registryPath);
       const rowCounts = await countRowsByDatabase(root, slug);
       for (const db of registry.databases) {
@@ -494,11 +857,9 @@ export async function getDatabase(
   dbId: string,
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const registryPath = area.value.paths.registry;
     const registry = await readRegistry(registryPath);
     const db = registry.databases.find((d) => d.id === dbId);
     if (!db) return { ok: false, error: `Database not found: ${dbId}` };
@@ -525,14 +886,14 @@ export async function setDatabaseIcon(
   icon: string | null,
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (icon !== null && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(icon)) {
       return { ok: false, error: `Unknown database icon: ${String(icon)}` };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     return await withRegistryLock(registryPath, async () => {
       const registry = await readRegistry(registryPath);
       const db = registry.databases.find((d) => d.id === dbId);
@@ -541,6 +902,7 @@ export async function setDatabaseIcon(
       else db.icon = icon;
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
       return { ok: true as const, value: db };
     });
   } catch (e) {
@@ -560,7 +922,8 @@ export async function addDatabaseColumn(
   },
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     const nameCheck = validateColumnName(input.name);
@@ -579,8 +942,7 @@ export async function addDatabaseColumn(
       }
     }
 
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     // Same critical section as createDatabase, and the same re-read inside it.
     return await withRegistryLock(registryPath, async () => {
@@ -631,6 +993,13 @@ export async function addDatabaseColumn(
 
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
+      await ensureDatabaseIndexesInternal(
+        root,
+        slug,
+        db,
+        domainSqlites.get(sqlitePoolKey(root, slug))?.readWrite ?? null,
+      );
       return { ok: true as const, value: db };
     });
   } catch (e) {
@@ -654,12 +1023,12 @@ export async function updateDatabaseColumnOptions(
   options: string[],
 ): Promise<Result<DatabaseMeta>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (!Array.isArray(options)) return { ok: false, error: "options must be an array" };
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     // Same read-modify-write cycle as addDatabaseColumn: re-read *inside* the
     // lock so a concurrent writer's column cannot be lost.
     return await withRegistryLock(registryPath, async () => {
@@ -678,6 +1047,7 @@ export async function updateDatabaseColumnOptions(
       db.updatedAt = new Date().toISOString();
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
       return { ok: true as const, value: db };
     });
   } catch (e) {
@@ -771,10 +1141,12 @@ export async function validateRowCells(
   cells: Record<string, unknown>,
 ): Promise<Result<true>> {
   try {
-    const registry = await readRegistry(vaultPaths(root).domainRegistry(slug));
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const registry = await readRegistry(area.value.paths.registry);
     const typed = validateCells(registry, dbId, slug, cells);
     if (!typed.ok) return typed;
-    return checkFileCellsExist(root, registry, dbId, cells);
+    return checkFileCellsExist(root, registry, slug, dbId, cells);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -792,6 +1164,7 @@ export async function validateRowCells(
 export async function checkFileCellsExist(
   root: string,
   registry: DomainDatabaseRegistry,
+  slug: string,
   dbId: string,
   cells: Record<string, unknown>,
 ): Promise<Result<true>> {
@@ -804,8 +1177,14 @@ export async function checkFileCellsExist(
     // cell could name an asset the store had never held.
     const id = parseAssetRef(cells[column.id]);
     if (!id) continue;
-    if (!(await assetExists(root, id))) {
-      return { ok: false, error: `Column ${column.name} names an asset that is not in the store` };
+    // The asset must belong to this area too: checking only that SOME id exists
+    // let a one-area agent probe and plant another area's `asset:<uuid>` into
+    // its own table, where the thumbnail door would serve it back.
+    if (!(await assetExistsInArea(root, id, slug))) {
+      return {
+        ok: false,
+        error: `Column ${column.name} names an asset that is not in the store`,
+      };
     }
   }
   return { ok: true, value: true };
@@ -927,11 +1306,11 @@ export async function listRows(
   opts?: { limit?: number; offset?: number },
 ): Promise<Result<DatabaseRow[]>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     await assertPhysicalContainment(root, sqlitePath, "read");
     try {
       await fs.access(sqlitePath);
@@ -988,11 +1367,11 @@ export async function countRows(
   dbId: string,
 ): Promise<Result<number>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     await assertPhysicalContainment(root, sqlitePath, "read");
     try {
       await fs.access(sqlitePath);
@@ -1018,11 +1397,11 @@ export async function getRow(
   rowId: string,
 ): Promise<Result<DatabaseRow>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const sqlitePath = paths.domainSqlite(slug);
+    const sqlitePath = area.value.paths.sqlite;
     await assertPhysicalContainment(root, sqlitePath, "read");
     try {
       await fs.access(sqlitePath);
@@ -1305,12 +1684,12 @@ export async function updateRowCellsBulk(
   updates: Array<{ id: string; cells: Record<string, unknown> }>,
 ): Promise<Result<{ updated: number }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (updates.length === 0) return { ok: true, value: { updated: 0 } };
-    const paths = vaultPaths(root);
-    await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
+    await assertPhysicalContainment(root, area.value.paths.sqlite, "write");
     const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
@@ -1324,6 +1703,7 @@ export async function updateRowCellsBulk(
         updated += Number(info.changes ?? 0);
       }
       sqlite.exec("COMMIT");
+      bumpDomainSqliteVersion(root, slug);
       return { ok: true, value: { updated } };
     } catch (e) {
       try {
@@ -1345,11 +1725,11 @@ export async function upsertRow(
   input: { id?: string; cells: Record<string, unknown> },
 ): Promise<Result<DatabaseRow>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
 
     const registry = await readRegistry(registryPath);
 
@@ -1361,7 +1741,7 @@ export async function upsertRow(
     // Validate cells against registry
     const validation = validateCells(registry, dbId, slug, cells);
     if (!validation.ok) return validation;
-    const assetsCheck = await checkFileCellsExist(root, registry, dbId, cells);
+    const assetsCheck = await checkFileCellsExist(root, registry, slug, dbId, cells);
     if (!assetsCheck.ok) return assetsCheck;
 
     const id = input.id ?? randomUUID();
@@ -1380,6 +1760,7 @@ export async function upsertRow(
         "INSERT OR REPLACE INTO rows (database_id, id, created_at, updated_at, cells) VALUES (?, ?, ?, ?, ?)",
       );
       stmt.run(dbId, id, created, now, JSON.stringify(cells));
+      bumpDomainSqliteVersion(root, slug);
       await logPayeeNormalisation(root, slug, id, normalised);
 
       return {
@@ -1409,12 +1790,12 @@ export async function insertRows(
   rows: Array<{ id: string; cells: Record<string, unknown> }>,
 ): Promise<Result<{ ids: string[]; warnings?: string[] }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (rows.length < 1) return { ok: false, error: "rows must not be empty" };
-    const paths = vaultPaths(root);
-    const registry = await readRegistry(paths.domainRegistry(slug));
+    const registry = await readRegistry(area.value.paths.registry);
     const normalisedRows: Array<{ id: string; cells: Record<string, unknown>; normalised: FinancePayeeNormalisation }> = [];
     const warnings = new Set<string>();
     for (const row of rows) {
@@ -1422,7 +1803,7 @@ export async function insertRows(
       const normalised = await normaliseFinancePayeeCells(root, slug, dbId, row.cells);
       const validation = validateCells(registry, dbId, slug, normalised.cells);
       if (!validation.ok) return validation;
-      const assetsCheck = await checkFileCellsExist(root, registry, dbId, normalised.cells);
+      const assetsCheck = await checkFileCellsExist(root, registry, slug, dbId, normalised.cells);
       if (!assetsCheck.ok) return assetsCheck;
       for (const issue of normalised.issues) warnings.add(PAYEE_ISSUE_TEXT[issue]);
       normalisedRows.push({ id: row.id, cells: normalised.cells, normalised });
@@ -1447,6 +1828,7 @@ export async function insertRows(
         insert.run(dbId, row.id, now, now, JSON.stringify(row.cells));
       }
       sqlite.exec("COMMIT");
+      bumpDomainSqliteVersion(root, slug);
       for (const row of normalisedRows) {
         await logPayeeNormalisation(root, slug, row.id, row.normalised);
       }
@@ -1508,18 +1890,18 @@ export async function insertMovedRows(
   }>,
 ): Promise<Result<{ inserted: number }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
     if (sources.length === 0) return { ok: false, error: "sources must not be empty" };
     if (sources.some((source) => source.sourceDatabaseId === targetDbId)) {
       return { ok: false, error: "A database cannot be merged into itself" };
     }
-    const paths = vaultPaths(root);
     // Validate against the registry as it stands *after* the merge added its new
     // columns: a mapped cell that still does not fit the target is a schema the
     // operator never approved, so it is refused rather than stored.
-    const registry = await readRegistry(paths.domainRegistry(slug));
+    const registry = await readRegistry(area.value.paths.registry);
     for (const source of sources) {
       for (const row of source.rows) {
         if (typeof row.sourceRowId !== "string" || !row.sourceRowId.trim()) {
@@ -1527,12 +1909,12 @@ export async function insertMovedRows(
         }
         const validation = validateCells(registry, targetDbId, slug, row.cells);
         if (!validation.ok) return validation;
-        const assetsCheck = await checkFileCellsExist(root, registry, targetDbId, row.cells);
+        const assetsCheck = await checkFileCellsExist(root, registry, slug, targetDbId, row.cells);
         if (!assetsCheck.ok) return assetsCheck;
       }
     }
 
-    await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
+    await assertPhysicalContainment(root, area.value.paths.sqlite, "write");
     const sqlite = await openDomainSqlite(root, slug);
     try {
       sqlite.exec("BEGIN");
@@ -1572,6 +1954,7 @@ export async function insertMovedRows(
         }
       }
       sqlite.exec("COMMIT");
+      bumpDomainSqliteVersion(root, slug);
       return { ok: true, value: { inserted } };
     } catch (e) {
       try {
@@ -1593,11 +1976,11 @@ export async function deleteRow(
   rowId: string,
 ): Promise<Result<{ id: string }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    await assertPhysicalContainment(root, paths.domainSqlite(slug), "write");
+    await assertPhysicalContainment(root, area.value.paths.sqlite, "write");
     const sqlite = await openDomainSqlite(root, slug);
     {
       const info = sqlite
@@ -1606,6 +1989,7 @@ export async function deleteRow(
       if (info.changes === 0) {
         return { ok: false, error: `Row not found: ${rowId}` };
       }
+      bumpDomainSqliteVersion(root, slug);
       return { ok: true, value: { id: rowId } };
     }
   } catch (e) {
@@ -1635,11 +2019,11 @@ export async function deleteDatabase(
   actor?: Actor,
 ): Promise<Result<{ id: string; name: string; rowCount: number; columnCount: number }>> {
   try {
-    if (!(await isDomainLive(root, slug))) {
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) {
       return { ok: false, error: `Domain not found or archived: ${slug}` };
     }
-    const paths = vaultPaths(root);
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.value.paths.registry;
     const removed = await withRegistryLock(registryPath, async () => {
       const registry = await readRegistry(registryPath);
       const index = registry.databases.findIndex((d) => d.id === dbId);
@@ -1652,7 +2036,7 @@ export async function deleteDatabase(
       // rows to delete, and this guard keeps the call from opening (and so
       // creating) a file for a database that was only ever a registry entry.
       let rowCount = 0;
-      const sqlitePath = paths.domainSqlite(slug);
+      const sqlitePath = area.value.paths.sqlite;
       await assertPhysicalContainment(root, sqlitePath, "write");
       let hasSqlite = true;
       try {
@@ -1673,12 +2057,14 @@ export async function deleteDatabase(
       registry.databases.splice(index, 1);
       await assertPhysicalContainment(root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      invalidateRegistryCache(registryPath);
       return {
         ok: true as const,
         value: { id: db.id, name: db.name, rowCount, columnCount: db.columns.length },
       };
     });
     if (!removed.ok) return removed;
+    bumpDomainSqliteVersion(root, slug);
 
     // A log line that cannot be appended must not fail a deletion that already
     // happened: the next approval would find nothing and call the operator's own
@@ -1777,6 +2163,13 @@ export async function readDatabaseFile(
   }
   const assetId = parseAssetRef(relPath);
   if (assetId) {
+    // The thumbnail door serves a database attachment only from an asset the
+    // table's own area holds; a raw `asset:<uuid>` naming another area's file
+    // is refused as missing.
+    const owned = await getAsset(root, assetId);
+    if (!owned.ok || !owned.value.areaSlugs.includes(slug)) {
+      return { ok: false, error: "Asset not found" };
+    }
     const asset = await readAsset(root, assetId);
     if (!asset.ok) return asset;
     if (!IMAGE_MIMES.has(asset.value.mime)) {
@@ -1795,7 +2188,9 @@ export async function readDatabaseFile(
     return { ok: false, error: `Unsupported file type: ${ext || "none"}` };
   }
   try {
-    const fullPath = vaultPaths(root).domainFile(slug, folder, name);
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return area;
+    const fullPath = area.value.paths.file(folder, name);
     await assertPhysicalContainment(root, fullPath, "read");
     await assertNoSymlinkLeaf(fullPath);
     const bytes = await fs.readFile(fullPath);

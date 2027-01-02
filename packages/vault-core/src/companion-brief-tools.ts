@@ -100,7 +100,7 @@ export const COMPANION_BRIEF_TOOL_DEFS: MapToolDef[] = [
                   "\"task:<id>\", \"conversation 2026-11-04\".",
               },
               domainSlug: {
-                type: "string",
+                type: ["string", "null"],
                 description:
                   "A domain slug to show the item only on that board's lens; null for vault-wide.",
               },

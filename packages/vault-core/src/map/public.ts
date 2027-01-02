@@ -28,6 +28,7 @@ export type {
   LiveBlock,
   LiveLeftoverItem,
   LiveSource,
+  FixedAnchorSlot,
 } from "./types.ts";
 export { applyCommand as applyMapCommandPure } from "./commands.ts";
 export { TASK_COLUMNS, isTaskColumn } from "./tasks.ts";
@@ -62,7 +63,7 @@ export {
   isIsoDate,
 } from "./dates.ts";
 export { findYear, liveYears } from "./years.ts";
-export { resolveWeek } from "./weeks.ts";
+export { resolveWeek, resolveWeekForArgs } from "./weeks.ts";
 export { dayTypeInUse } from "./day-types.ts";
 export { liveDayView } from "./live-days.ts";
 export type { LiveLeftoverView } from "./live-days.ts";

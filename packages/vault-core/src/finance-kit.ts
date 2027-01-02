@@ -3,14 +3,8 @@ import path from "node:path";
 import { atomicWriteFile } from "./atomic-write.ts";
 import { appendLog } from "./log.ts";
 import { assertPhysicalContainment, vaultPaths } from "./paths.ts";
-import {
-  ensureVaultDatabaseGitignore,
-  isDomainLive,
-  listRows,
-  openDomainSqlite,
-  readRegistry,
-  withRegistryLock,
-} from "./domain-databases.ts";
+import { ensureVaultDatabaseGitignore, listRows, openDomainSqlite, readRegistry, withRegistryLock } from "./domain-databases.ts";
+import { isDomainLive, openLiveDomain, type LiveDomainHandle } from "./area-fence.ts";
 import { defineMetric, type DefineMetricInput } from "./metrics.ts";
 import {
   FINANCE_KIT_ID,
@@ -29,7 +23,6 @@ import {
   type PageRecord,
 } from "./types.ts";
 import { USER_ACTOR } from "./types.ts";
-import { isLiveAreaMeta } from "./domain-lens.ts";
 
 // Re-export constants
 export const FINANCE_KIT_ID_CONST = FINANCE_KIT_ID;
@@ -74,6 +67,25 @@ const FINANCE_DB_DEFS: Array<{
       { id: "provenance", name: "provenance", type: "text" },
       { id: "external_id", name: "external_id", type: "text" },
       { id: "transfer_id", name: "transfer_id", type: "text" },
+    ],
+  },
+  {
+    id: FINANCE_DB_IDS.manualCaptures,
+    name: "Manual captures",
+    columns: [
+      { id: "date", name: "date", type: "date" },
+      { id: "amount", name: "amount", type: "number" },
+      { id: "payee", name: "payee", type: "text" },
+      { id: "description", name: "description", type: "text" },
+      { id: "category", name: "category", type: "relation", relationDatabaseId: FINANCE_DB_IDS.categories },
+      { id: "source", name: "source", type: "select", options: ["phone", "chat", "manual"] },
+      { id: "logged_on", name: "logged_on", type: "date" },
+      { id: "recon_status", name: "recon_status", type: "select", options: ["unreconciled", "matched", "unmatched", "dismissed"] },
+      { id: "matched_transaction", name: "matched_transaction", type: "relation", relationDatabaseId: FINANCE_DB_IDS.transactions },
+      { id: "matched_amount", name: "matched_amount", type: "number" },
+      { id: "recon_note", name: "recon_note", type: "text" },
+      { id: "reconciled_on", name: "reconciled_on", type: "date" },
+      { id: "source_file", name: "source_file", type: "file" },
     ],
   },
   {
@@ -149,9 +161,8 @@ function mergeColumns(
   return result;
 }
 
-async function mergeRegistry(root: string): Promise<DomainDatabaseRegistry> {
-  const paths = vaultPaths(root);
-  const registry = await readRegistry(paths.domainRegistry(FINANCE_DOMAIN_SLUG));
+async function mergeRegistry(area: LiveDomainHandle): Promise<DomainDatabaseRegistry> {
+  const registry = await readRegistry(area.paths.registry);
   const existingIds = new Set(registry.databases.map((d) => d.id));
   const now = new Date().toISOString();
 
@@ -164,7 +175,7 @@ async function mergeRegistry(root: string): Promise<DomainDatabaseRegistry> {
       registry.databases.push({
         id: def.id,
         name: def.name,
-        sotMode: "local-canonical-mirror",
+        sotMode: def.id === FINANCE_DB_IDS.manualCaptures ? "local-only" : "local-canonical-mirror",
         adapter: null,
         columns: mergeColumns([], def.columns),
         createdAt: now,
@@ -179,8 +190,8 @@ function buildRegistryForWrite(registry: DomainDatabaseRegistry): DomainDatabase
   return { ...registry };
 }
 
-async function writeRegistry(root: string, registry: DomainDatabaseRegistry): Promise<void> {
-  const registryPath = vaultPaths(root).domainRegistry(FINANCE_DOMAIN_SLUG);
+async function writeRegistry(area: LiveDomainHandle, registry: DomainDatabaseRegistry): Promise<void> {
+  const registryPath = area.paths.registry;
   // A kit install is a read-modify-write, but the caller's copy can be older
   // than a concurrent database, settings or FX write. Re-read inside the lock
   // and merge by id so the install adds its own rows without dropping theirs.
@@ -195,14 +206,13 @@ async function writeRegistry(root: string, registry: DomainDatabaseRegistry): Pr
       // Existing settings are newer than the snapshot the install started from.
       finance: existing.finance ?? registry.finance,
     };
-    await assertPhysicalContainment(root, registryPath, "write");
+    await assertPhysicalContainment(area.root, registryPath, "write");
     await atomicWriteFile(registryPath, JSON.stringify(merged, null, 2) + "\n");
   });
 }
 
-async function writeStarterPages(root: string): Promise<void> {
-  const paths = vaultPaths(root);
-  const pagesDir = paths.domainPagesDir(FINANCE_DOMAIN_SLUG);
+async function writeStarterPages(area: LiveDomainHandle): Promise<void> {
+  const pagesDir = area.paths.pagesDir;
   await fs.mkdir(pagesDir, { recursive: true });
 
   const now = new Date().toISOString();
@@ -258,7 +268,7 @@ async function writeStarterPages(root: string): Promise<void> {
   ];
 
   for (const p of pages) {
-    const filePath = paths.domainPage(FINANCE_DOMAIN_SLUG, p.id);
+    const filePath = area.paths.page(p.id);
     const page: PageRecord = {
       id: p.id,
       domainSlug: FINANCE_DOMAIN_SLUG,
@@ -294,9 +304,8 @@ async function insertAssumptionSets(root: string): Promise<void> {
   }
 }
 
-async function writeFinancialPins(root: string): Promise<void> {
-  const paths = vaultPaths(root);
-  const pinsPath = paths.domainPins(FINANCE_DOMAIN_SLUG);
+async function writeFinancialPins(area: LiveDomainHandle): Promise<void> {
+  const pinsPath = area.paths.pins;
   await fs.mkdir(path.dirname(pinsPath), { recursive: true });
 
   const pins: Pin[] = [
@@ -537,6 +546,67 @@ export async function ensureFinanceMetrics(
 }
 
 /**
+ * Ensure the `Manual captures` inbox database exists on any vault that already
+ * installed the Finance kit before this table shipped.
+ *
+ * Idempotent: returns `{ ensured: false, created: false }` when the Financial
+ * area is absent/archived or the Finance kit is not installed; adds the table
+ * (or merges any missing columns) inside the registry lock without touching
+ * other databases or filing a Decision.
+ */
+export async function ensureManualCapturesDatabase(
+  root: string,
+): Promise<Result<{ ensured: boolean; created: boolean }>> {
+  try {
+    const areaRes = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+    if (!areaRes.ok) {
+      return { ok: true, value: { ensured: false, created: false } };
+    }
+    const area = areaRes.value;
+    const def = FINANCE_DB_DEFS.find((d) => d.id === FINANCE_DB_IDS.manualCaptures);
+    if (!def) {
+      return { ok: false, error: "Manual captures definition missing" };
+    }
+    const registryPath = area.paths.registry;
+    let ensured = false;
+    let created = false;
+    await withRegistryLock(registryPath, async () => {
+      const registry = await readRegistry(registryPath);
+      if (!registry.installedKits.includes(FINANCE_KIT_ID)) return;
+      ensured = true;
+      const existing = registry.databases.find((d) => d.id === def.id);
+      const now = new Date().toISOString();
+      if (!existing) {
+        registry.databases.push({
+          id: def.id,
+          name: def.name,
+          sotMode: "local-only",
+          adapter: null,
+          columns: mergeColumns([], def.columns),
+          createdAt: now,
+          updatedAt: now,
+        });
+        created = true;
+        await assertPhysicalContainment(root, registryPath, "write");
+        await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+      } else {
+        const beforeCount = existing.columns.length;
+        const mergedCols = mergeColumns(existing.columns, def.columns);
+        if (mergedCols.length !== beforeCount) {
+          existing.columns = mergedCols;
+          existing.updatedAt = now;
+          await assertPhysicalContainment(root, registryPath, "write");
+          await atomicWriteFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
+        }
+      }
+    });
+    return { ok: true, value: { ensured, created } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
  * The actual install write path — used by both user install and approved Decision.
  * Does NOT create Decisions.
  */
@@ -545,37 +615,26 @@ export async function applyFinanceKitInstall(
   actor: Actor = USER_ACTOR,
 ): Promise<Result<KitInstallResult>> {
   // 1. Refuse if financial is missing or archived
-  const paths = vaultPaths(root);
   const slug = FINANCE_DOMAIN_SLUG;
-
-  let metaRaw: string;
-  try {
-    metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
-  } catch {
+  const areaRes = await openLiveDomain(root, slug);
+  if (!areaRes.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
-  try {
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-  } catch {
-    return { ok: false, error: `Domain not found or archived: ${slug}` };
-  }
+  const area = areaRes.value;
 
   // 2. Ensure financial exists; check already installed
-  const registryPath = paths.domainRegistry(slug);
+  const registryPath = area.paths.registry;
   const registry = await readRegistry(registryPath);
   if (registry.installedKits.includes(FINANCE_KIT_ID)) {
     return { ok: true, value: { applied: true, alreadyInstalled: true } };
   }
 
   // 3. Create data/ + pages/ if needed
-  await fs.mkdir(paths.domainDataDir(slug), { recursive: true });
-  await fs.mkdir(paths.domainPagesDir(slug), { recursive: true });
+  await fs.mkdir(area.paths.dataDir, { recursive: true });
+  await fs.mkdir(area.paths.pagesDir, { recursive: true });
 
   // 4. Merge kit databases into registry
-  const merged = await mergeRegistry(root);
+  const merged = await mergeRegistry(area);
 
   // 5. Set installedKits to include "finance"
   merged.installedKits = Array.from(new Set([...merged.installedKits, FINANCE_KIT_ID]));
@@ -587,7 +646,7 @@ export async function applyFinanceKitInstall(
   merged.finance = financeSettings;
 
   // Write registry (merge with existing to preserve operator-created generic DBs)
-  await writeRegistry(root, merged);
+  await writeRegistry(area, merged);
 
   // Open/create the book so the rows table exists, through the pool: the install
   // and the first ledger write then share one connection instead of racing two.
@@ -597,13 +656,13 @@ export async function applyFinanceKitInstall(
   await ensureVaultDatabaseGitignore(root);
 
   // 7. Write starter pages
-  await writeStarterPages(root);
+  await writeStarterPages(area);
 
   // 8. Insert assumption sets
   await insertAssumptionSets(root);
 
   // 9. Write pins
-  await writeFinancialPins(root);
+  await writeFinancialPins(area);
   await mergeOverviewPins(root);
 
   // 10. The shipped metric definitions (Cash in / Cash out / Net cash flow).
@@ -642,22 +701,16 @@ export async function applyFinanceKitInstall(
  */
 export async function installFinanceKit(root: string, actor: Actor): Promise<Result<KitInstallResult>> {
   // Check if already installed first (fast path — no writes for already-installed)
-  const paths = vaultPaths(root);
   const slug = FINANCE_DOMAIN_SLUG;
 
   // Validate financial exists and is live
-  try {
-    const metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-  } catch {
+  const areaRes = await openLiveDomain(root, slug);
+  if (!areaRes.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
 
   // Check already installed
-  const registry = await readRegistry(paths.domainRegistry(slug));
+  const registry = await readRegistry(areaRes.value.paths.registry);
   if (registry.installedKits.includes(FINANCE_KIT_ID)) {
     return { ok: true, value: { applied: true, alreadyInstalled: true } };
   }
@@ -680,8 +733,9 @@ export async function installFinanceKit(root: string, actor: Actor): Promise<Res
 
 export async function listInstalledKits(root: string, slug: string): Promise<Result<string[]>> {
   try {
-    const paths = vaultPaths(root);
-    const registry = await readRegistry(paths.domainRegistry(slug));
+    const area = await openLiveDomain(root, slug);
+    if (!area.ok) return { ok: true, value: [] };
+    const registry = await readRegistry(area.value.paths.registry);
     return { ok: true, value: registry.installedKits };
   } catch {
     return { ok: true, value: [] };
@@ -690,8 +744,9 @@ export async function listInstalledKits(root: string, slug: string): Promise<Res
 
 export async function getFinanceKitSettings(root: string): Promise<Result<FinanceKitSettings | null>> {
   try {
-    const paths = vaultPaths(root);
-    const registry = await readRegistry(paths.domainRegistry(FINANCE_DOMAIN_SLUG));
+    const area = await openLiveDomain(root, FINANCE_DOMAIN_SLUG);
+    if (!area.ok) return { ok: true, value: null };
+    const registry = await readRegistry(area.value.paths.registry);
     return { ok: true, value: registry.finance ?? null };
   } catch {
     return { ok: true, value: null };
@@ -703,32 +758,21 @@ export async function setFinanceCaptureAccount(
   accountRowId: string | null,
 ): Promise<Result<FinanceKitSettings>> {
   // 1. Refuse if kit is missing or financial is archived
-  const paths = vaultPaths(root);
   const slug = FINANCE_DOMAIN_SLUG;
-
-  let metaRaw: string;
-  try {
-    metaRaw = await fs.readFile(paths.domainJson(slug), "utf8");
-  } catch {
+  const areaRes = await openLiveDomain(root, slug);
+  if (!areaRes.ok) {
     return { ok: false, error: `Domain not found or archived: ${slug}` };
   }
-  try {
-    const meta = JSON.parse(metaRaw);
-    if (!isLiveAreaMeta(meta)) {
-      return { ok: false, error: `Domain not found or archived: ${slug}` };
-    }
-  } catch {
-    return { ok: false, error: `Domain not found or archived: ${slug}` };
-  }
+  const area = areaRes.value;
 
-  const registry = await readRegistry(paths.domainRegistry(slug));
+  const registry = await readRegistry(area.paths.registry);
   if (!registry.installedKits.includes(FINANCE_KIT_ID)) {
     return { ok: false, error: "Install the Finance kit first" };
   }
 
   // 2. null clears the setting
   if (accountRowId === null) {
-    const registryPath = paths.domainRegistry(slug);
+    const registryPath = area.paths.registry;
     let applied: FinanceKitSettings = registry.finance ?? {
       homeCurrency: "ZAR",
       usdZarRate: null,
@@ -746,7 +790,7 @@ export async function setFinanceCaptureAccount(
         }),
         defaultCaptureAccountId: null,
       };
-      await assertPhysicalContainment(root, registryPath, "write");
+      await assertPhysicalContainment(area.root, registryPath, "write");
       await atomicWriteFile(registryPath, JSON.stringify(fresh, null, 2) + "\n");
       applied = fresh.finance;
     });
@@ -768,7 +812,7 @@ export async function setFinanceCaptureAccount(
   }
 
   // 4. Write
-  const registryPath = paths.domainRegistry(slug);
+  const registryPath = area.paths.registry;
   let applied: FinanceKitSettings = registry.finance ?? {
     homeCurrency: "ZAR",
     usdZarRate: null,
@@ -786,7 +830,7 @@ export async function setFinanceCaptureAccount(
       }),
       defaultCaptureAccountId: accountRowId,
     };
-    await assertPhysicalContainment(root, registryPath, "write");
+    await assertPhysicalContainment(area.root, registryPath, "write");
     await atomicWriteFile(registryPath, JSON.stringify(fresh, null, 2) + "\n");
     applied = fresh.finance;
   });

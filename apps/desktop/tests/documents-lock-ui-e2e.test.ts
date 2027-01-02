@@ -221,7 +221,8 @@ type Report = {
  * The Documents/notes page menu, as the operator sees it: a three-dot trigger in
  * the page's corner that only exists while a note is open, a lock as its first
  * item, "Propose change" behind it while the note is locked, and "Delete note"
- * (danger, last) always. Choosing the lock writes once and leaves the menu open;
+ * (danger, last) always — disabled while the note is locked, enabled once it is
+ * unlocked. Choosing the lock writes once and leaves the menu open;
  * the action items close it and act on the open note.
  */
 describe("documents lock ui e2e", () => {
@@ -368,6 +369,11 @@ describe("documents lock ui e2e", () => {
       lockUnlocked!.paint.color,
       "the Delete item is not drawn in the destructive ink",
     );
+    assert.equal(
+      deleteUnlocked!.disabled,
+      false,
+      "the unlocked note's Delete item is disabled",
+    );
 
     // ── Choosing the lock writes once and leaves the menu open ──────────────
     assert.deepEqual(
@@ -404,6 +410,11 @@ describe("documents lock ui e2e", () => {
     assert.ok(
       lockedMenu.items.delete?.className.split(/\s+/).includes("page-menu__item--danger"),
     );
+    assert.equal(
+      lockedMenu.items.delete?.disabled,
+      true,
+      "the locked note's Delete item is not disabled",
+    );
 
     // ── It toggles back ─────────────────────────────────────────────────────
     assert.deepEqual(
@@ -423,6 +434,11 @@ describe("documents lock ui e2e", () => {
     );
     assert.equal(unlockedAgain.badge?.text, "Unlocked");
     assert.equal(unlockedAgain.items.propose, null, "Propose change stayed after unlocking");
+    assert.equal(
+      unlockedAgain.items.delete?.disabled,
+      false,
+      "Delete note stayed disabled after unlocking",
+    );
     assert.equal(unlockedAgain.composer.titleReadOnly, false);
     assert.equal(unlockedAgain.composer.bodyReadOnly, false);
     assert.equal(unlockedAgain.composer.domainDisabled, false);
@@ -502,6 +518,7 @@ describe("documents lock ui e2e", () => {
         { id: "note-harness-1", locked: true },
         { id: "note-harness-1", locked: false },
         { id: "note-harness-1", locked: true },
+        { id: "note-harness-1", locked: false },
       ],
       "the note's lock was not the only thing written, in order",
     );

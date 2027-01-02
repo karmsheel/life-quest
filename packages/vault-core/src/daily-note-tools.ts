@@ -132,7 +132,15 @@ export async function executeDailyNoteTool(
       const total = days.length;
       const truncated = total > limit;
       if (truncated) days = days.slice(0, limit);
-      return { days, total, truncated, unreadable, future };
+      // Metadata only: an index row is its date and last-write time. The
+      // `excerpt` the UI's dailyNoteList IPC carries for its recents is a line
+      // of the operator's journal, and this tool promises no note bodies —
+      // get_daily_note is the one read of a day.
+      const rows = days.map((entry) => ({
+        date: entry.date,
+        updatedAt: entry.updatedAt,
+      }));
+      return { days: rows, total, truncated, unreadable, future };
     }
 
     case "get_daily_note": {

@@ -156,8 +156,15 @@ export function ShortcutRunner() {
   } = useChatDock();
   // The dock's tab strip. The close and cycle keys are facts about what is on
   // screen, so the runner reads the same two lists the strip draws from.
-  const { activeId, activeSession, closeTab, openChat, pinnedTabIds, tabIds } =
-    useChatSessions();
+  const {
+    activeId,
+    activeSession,
+    closeTab,
+    openChat,
+    patchSession,
+    pinnedTabIds,
+    tabIds,
+  } = useChatSessions();
   /**
    * The tab Mod+W would close, or null when there is nothing to close.
    *
@@ -182,6 +189,26 @@ export function ShortcutRunner() {
     activeSession &&
     !activeSession.pinned
       ? { id: activeId, close: closeTab }
+      : null;
+
+  /**
+   * The chat the archive shortcut would archive, or null when there is nothing
+   * to archive.
+   *
+   * Same ref discipline as the two dock refs above: the listener must not
+   * re-bind per streamed delta. The condition mirrors the sidebar's own archive
+   * control — a chat in front, live (not already archived) and not pinned, since
+   * a pinned chat has no archive control and leaves the working set only by
+   * Unpin first. The write is the sidebar's own `patchSession({ archived: true })`,
+   * so the row hides, the tab closes and the strip hands the screen to its
+   * neighbour exactly as the button does.
+   */
+  const archiveTargetRef = useRef<{ id: string; archive: (id: string) => void } | null>(
+    null,
+  );
+  archiveTargetRef.current =
+    activeId && activeSession && !activeSession.pinned && !activeSession.archived
+      ? { id: activeId, archive: (id) => void patchSession(id, { archived: true }) }
       : null;
 
   /**
@@ -253,6 +280,11 @@ export function ShortcutRunner() {
         case "panel.chat.focus":
           toggleFocus();
           return;
+        case "chat.archive": {
+          const target = archiveTargetRef.current;
+          if (target) target.archive(target.id);
+          return;
+        }
         case "surface.settings.open":
           navigate("/settings");
           return;

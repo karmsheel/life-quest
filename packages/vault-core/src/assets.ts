@@ -33,14 +33,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { liveAreaSlugs, openLiveDomain } from "./area-fence.ts";
 import { atomicWriteBytes, atomicWriteFile } from "./atomic-write.ts";
+import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { activeContentRefusal, isActiveContentName } from "./file-policy.ts";
 import {
   assertNoSymlinkLeaf,
   assertPhysicalContainment,
+  unsafeAdminDomainPaths,
   vaultPaths,
 } from "./paths.ts";
-import { IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
+import { BASE_AREA_SLUG, DOCUMENT_KINDS, IMAGE_MIME_EXT, type ImageMimeType } from "./types.ts";
 import type {
   Asset,
   AssetFilter,
@@ -51,6 +54,7 @@ import type {
   Result,
   VisionBoard,
   VisionBoardBlock,
+  VisionBoardLayout,
 } from "./types.ts";
 
 /** The unified ceiling, matching the database file door's 25 MB. */
@@ -124,7 +128,12 @@ export type SniffedAsset = {
 };
 
 type IndexFile = { version: 1; assets: Asset[] };
-type BoardFile = { version: 1; blocks: VisionBoardBlock[]; updatedAt: string };
+type BoardFile = {
+  version: 1;
+  blocks: VisionBoardBlock[];
+  layout?: VisionBoardLayout;
+  updatedAt: string;
+};
 
 const BOARD_MAX_BLOCKS = 1000;
 const BOARD_TEXT_MAX = 20_000;
@@ -418,28 +427,31 @@ export function parseAssetRef(value: unknown): string | null {
  * Save, update and delete are read-modify-write over one JSON file, and the
  * doors above them (a composer drop, an agent tool, a database cell) can be in
  * flight together. Without this the later write would silently drop the
- * earlier one. The chain holds no state beyond ordering.
+ * earlier one. The shared keyed file lock holds the read and the write
+ * together.
  */
-let assetChain: Promise<unknown> = Promise.resolve();
-function serialized<T>(work: () => Promise<T>): Promise<T> {
-  const next = assetChain.then(work, work);
-  assetChain = next.catch(() => undefined);
-  return next;
+function withAssetLibraryLock<T>(rootPath: string, work: () => Promise<T>): Promise<T> {
+  return withFileLock(`${fileLockKey(rootPath)}\u0000assets-index`, work);
 }
 
 /**
- * One vision-board write at a time.
+ * One vision-board write at a time, per board file.
  *
  * The board is a whole-document replace, and the page autosaves on a timer,
  * on Ctrl/Cmd+S and on unmount. Two saves in flight together race: the older
  * one can land after the newer and silently revert the last edits. Serialising
- * keeps them in call order so the newest document is the one on disk.
+ * keeps them in call order so the newest document is the one on disk. Keyed by
+ * the resolved board path so each area's own board writes independently.
  */
-let boardChain: Promise<unknown> = Promise.resolve();
-function serializedBoard<T>(work: () => Promise<T>): Promise<T> {
-  const next = boardChain.then(work, work);
-  boardChain = next.catch(() => undefined);
-  return next;
+function withAssetBoardLock<T>(
+  rootPath: string,
+  boardPath: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  return withFileLock(
+    `${fileLockKey(rootPath)}\u0000vision-board\u0000${path.resolve(boardPath)}`,
+    work,
+  );
 }
 
 /** Optional policy for one save; omitted by the operator's own doors. */
@@ -565,9 +577,9 @@ async function liveAreasFor(
   for (const asset of assets) for (const slug of asset.areaSlugs) slugs.add(slug);
   const live = new Set<string>();
   if (slugs.size === 0) return live;
-  const { isDomainLive } = await import("./domain-databases.ts");
+  const liveSlugs = await liveAreaSlugs(rootPath);
   for (const slug of slugs) {
-    if (await isDomainLive(rootPath, slug)) live.add(slug);
+    if (liveSlugs.has(slug)) live.add(slug);
   }
   return live;
 }
@@ -587,9 +599,9 @@ function visibleAsset(asset: Asset, live: ReadonlySet<string>): Asset | null {
  */
 async function checkAreas(rootPath: string, slugs: string[]): Promise<Result<true>> {
   if (slugs.length === 0) return { ok: true, value: true };
-  const { isDomainLive } = await import("./domain-databases.ts");
+  const liveSlugs = await liveAreaSlugs(rootPath);
   for (const slug of slugs) {
-    if (!(await isDomainLive(rootPath, slug))) {
+    if (!liveSlugs.has(slug)) {
       return { ok: false, error: `Unknown area: ${slug}` };
     }
   }
@@ -638,6 +650,56 @@ export async function getAsset(rootPath: string, id: string): Promise<Result<Ass
   return shown ? { ok: true, value: shown } : { ok: false, error: "Asset not found" };
 }
 
+/**
+ * Whether a vault path may be read by a path-based door right now.
+ *
+ * Most vault reads go through a record layer that asks the area fence first.
+ * Two picture doors take a raw path instead — the chat bubble's
+ * `chat:imageRead` and the companion's `store_background_picture` — and a path
+ * alone must not become a way to read a locked area's files:
+ *
+ *  - `domains/<slug>/...` is readable only while that area is live (unlocked
+ *    and not archived), the same rule every other locked-area read keeps;
+ *  - `assets/files/<uuid>/...` is readable only when its index row is a visible
+ *    asset, so an asset filed under a locked area stays hidden by its path too;
+ *  - anything else in the vault (attachments, legacy folders) is not
+ *    area-scoped.
+ *
+ * A path outside the vault root answers false rather than trusting the caller
+ * to have checked containment.
+ */
+export async function isVaultPathVisible(
+  rootPath: string,
+  candidate: string,
+): Promise<boolean> {
+  if (typeof candidate !== "string" || candidate.trim() === "") return false;
+  let root = path.resolve(rootPath);
+  try {
+    // `assertPhysicalContainment` answers with real paths; compare the vault
+    // the same way so a symlinked root (macOS /var, a linked folder) still
+    // matches its own files.
+    root = await fs.realpath(root);
+  } catch {
+    // Root not on disk yet: the lexical check below still answers.
+  }
+  const abs = path.isAbsolute(candidate)
+    ? path.resolve(candidate)
+    : path.resolve(root, candidate);
+  const rel = path.relative(root, abs);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  const parts = rel.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (parts.length === 0) return false;
+  if (parts[0] === "domains") {
+    const slug = parts[1];
+    if (!slug) return false;
+    return (await liveAreaSlugs(root)).has(slug);
+  }
+  if (parts[0] === "assets" && parts[1] === "files" && parts[2]) {
+    return (await getAsset(root, parts[2])).ok;
+  }
+  return true;
+}
+
 /** Whether an id names a visible asset in the index. Used by the `file` cell validator. */
 export async function assetExists(rootPath: string, id: string): Promise<boolean> {
   if (typeof id !== "string" || !ASSET_ID.test(id)) return false;
@@ -645,6 +707,29 @@ export async function assetExists(rootPath: string, id: string): Promise<boolean
   if (!index.ok) return false;
   const asset = index.value.assets.find((entry) => entry.id === id.toLowerCase());
   if (!asset) return false;
+  return visibleAsset(asset, await liveAreasFor(rootPath, [asset])) !== null;
+}
+
+/**
+ * Whether an id names a visible asset TAGGED with this area.
+ *
+ * A database `file` cell (a receipt on a transaction, a picture in a table)
+ * belongs to the table's area, so its asset must carry that area too. The
+ * existence-only check let a one-area connected agent write another area's
+ * `asset:<uuid>` into its own table and have the thumbnail door serve it.
+ */
+export async function assetExistsInArea(
+  rootPath: string,
+  id: string,
+  areaSlug: string,
+): Promise<boolean> {
+  if (typeof id !== "string" || !ASSET_ID.test(id)) return false;
+  if (typeof areaSlug !== "string" || !areaSlug.trim()) return false;
+  const index = await readIndex(rootPath);
+  if (!index.ok) return false;
+  const asset = index.value.assets.find((entry) => entry.id === id.toLowerCase());
+  if (!asset) return false;
+  if (!asset.areaSlugs.includes(areaSlug)) return false;
   return visibleAsset(asset, await liveAreasFor(rootPath, [asset])) !== null;
 }
 
@@ -674,7 +759,7 @@ export async function saveAsset(
   if (input.url !== undefined && input.bytes === undefined) {
     const url = normalizeAssetUrl(input.url);
     if (!url) return { ok: false, error: "Links must be an absolute http or https URL." };
-    return serialized(async () => {
+    return withAssetLibraryLock(rootPath, async () => {
       try {
         const index = await readIndex(rootPath);
         if (!index.ok) return index;
@@ -763,7 +848,7 @@ export async function saveAsset(
   const relPath = `assets/files/${id}/${fileName}`;
   const sha256 = sha256Of(bytes);
 
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -918,7 +1003,7 @@ export async function adoptAsset(
   if (!Number.isInteger(input.bytes) || input.bytes < 0) {
     return { ok: false, error: "Invalid asset size" };
   }
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1074,7 +1159,7 @@ export async function updateAsset(
   if (typeof id !== "string" || !ASSET_ID.test(id)) {
     return { ok: false, error: "Invalid asset id" };
   }
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1134,7 +1219,7 @@ export async function linkAssetArea(
   if (!slug) return { ok: false, error: "areaSlug is required" };
   const allowed = await checkAreas(rootPath, [slug]);
   if (!allowed.ok) return allowed;
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
@@ -1153,6 +1238,194 @@ export async function linkAssetArea(
   });
 }
 
+/** The operator's name for an area, or its slug when `domain.json` cannot be read. */
+async function liveAreaLabel(area: { readonly slug: string; readonly paths: { readonly json: string } }): Promise<string> {
+  try {
+    const raw = await fs.readFile(area.paths.json, "utf8");
+    const meta = JSON.parse(raw) as { name?: unknown };
+    if (typeof meta.name === "string" && meta.name.trim()) return meta.name.trim();
+  } catch {
+    // An unreadable area record still names its area by slug.
+  }
+  return area.slug;
+}
+
+/** The row's first non-empty text cell, so a refusal can name the row to fix. */
+function databaseRowLabel(
+  database: { columns: ReadonlyArray<{ id: string; name: string; type: string }> },
+  cells: Record<string, unknown>,
+): string | null {
+  for (const column of database.columns) {
+    if (column.type !== "text") continue;
+    const raw = cells[column.id] ?? cells[column.name];
+    if (typeof raw !== "string") continue;
+    const label = raw.replace(/\s+/g, " ").trim();
+    if (!label) continue;
+    return label.length > 40 ? `${label.slice(0, 39)}…` : label;
+  }
+  return null;
+}
+
+/**
+ * Every area directory slug under `domains/`, locked or live, sorted.
+ *
+ * Reference-integrity checks must see a locked or archived area's records:
+ * locking an area must not let its attachments be deleted from under it. A
+ * user-facing read never uses this list — it goes through `liveAreaSlugs`.
+ */
+async function allAreaSlugs(rootPath: string): Promise<string[]> {
+  try {
+    const entries = await fs.readdir(vaultPaths(rootPath).domainsDir, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** An area's own paths, or null for a directory name that is not a valid slug. */
+function areaPathsFor(rootPath: string, slug: string): ReturnType<typeof unsafeAdminDomainPaths> | null {
+  try {
+    return unsafeAdminDomainPaths(rootPath, slug);
+  } catch {
+    return null;
+  }
+}
+
+/** Database `file` cells citing the asset, across the given areas (locked or live). */
+async function databaseCitations(
+  rootPath: string,
+  id: string,
+  slugs: readonly string[],
+): Promise<string | null> {
+  const { openDomainSqliteReadOnlyForReference, readRegistry } = await import(
+    "./domain-databases.ts"
+  );
+  for (const slug of slugs) {
+    const dp = areaPathsFor(rootPath, slug);
+    if (!dp) continue;
+    let registry;
+    try {
+      await assertPhysicalContainment(rootPath, dp.registry, "read");
+      await assertNoSymlinkLeaf(dp.registry);
+      registry = await readRegistry(dp.registry);
+    } catch {
+      continue;
+    }
+    const sqlite = await openDomainSqliteReadOnlyForReference(rootPath, slug).catch(() => null);
+    if (!sqlite) continue;
+    try {
+      for (const database of registry.databases) {
+        const fileColumns = database.columns.filter((column) => column.type === "file");
+        if (fileColumns.length === 0) continue;
+        let rows: Array<{ cells: string }>;
+        try {
+          rows = sqlite
+            .prepare("SELECT cells FROM rows WHERE database_id = ?")
+            .all(database.id) as Array<{ cells: string }>;
+        } catch {
+          continue;
+        }
+        for (const row of rows) {
+          let cells: Record<string, unknown>;
+          try {
+            cells = JSON.parse(row.cells) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+          for (const column of fileColumns) {
+            // Cells are keyed by column id; the name is only a fallback for a
+            // legacy row, never the key for a user- or agent-created column.
+            const value = cells[column.id] ?? cells[column.name];
+            if (parseAssetRef(value) === id) {
+              const label = databaseRowLabel(database, cells);
+              const where = await liveAreaLabel({ slug, paths: dp });
+              return label
+                ? `the "${label}" row of the ${database.name} database in ${where} (${column.name})`
+                : `the ${database.name} database row in ${where} (${column.name})`;
+            }
+          }
+        }
+      }
+    } finally {
+      try {
+        sqlite.close();
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+  return null;
+}
+
+/** Vision board picture blocks citing the asset, across the given areas. */
+async function boardCitations(
+  rootPath: string,
+  id: string,
+  slugs: readonly string[],
+): Promise<string | null> {
+  const normalizedId = id.toLowerCase();
+  for (const slug of slugs) {
+    if (slug === BASE_AREA_SLUG) continue;
+    const dp = areaPathsFor(rootPath, slug);
+    if (!dp) continue;
+    let raw: string;
+    try {
+      await assertPhysicalContainment(rootPath, dp.visionBoardJson, "read");
+      await assertNoSymlinkLeaf(dp.visionBoardJson);
+      raw = await fs.readFile(dp.visionBoardJson, "utf8");
+    } catch {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object") continue;
+    const blocks = (parsed as { blocks?: unknown }).blocks;
+    if (!Array.isArray(blocks)) continue;
+    const hit = blocks.some((candidate) => {
+      if (!candidate || typeof candidate !== "object") return false;
+      const block = candidate as { kind?: unknown; imageId?: unknown };
+      return (
+        block.kind === "image" &&
+        typeof block.imageId === "string" &&
+        block.imageId.toLowerCase() === normalizedId
+      );
+    });
+    if (hit) return `the ${slug} vision board`;
+  }
+  return null;
+}
+
+/** Doctrine documents citing the asset's ref, across the given areas. */
+async function documentCitations(
+  rootPath: string,
+  ref: string,
+  slugs: readonly string[],
+): Promise<string | null> {
+  for (const slug of slugs) {
+    const dp = areaPathsFor(rootPath, slug);
+    if (!dp) continue;
+    for (const kind of DOCUMENT_KINDS) {
+      try {
+        const filePath = dp.documentMd(kind);
+        await assertPhysicalContainment(rootPath, filePath, "read");
+        await assertNoSymlinkLeaf(filePath);
+        const raw = await fs.readFile(filePath, "utf8");
+        if (raw.includes(ref)) return `the ${slug} ${kind} document`;
+      } catch {
+        // No such document.
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * What still points at an asset, in the operator's words, or null.
  *
@@ -1160,45 +1433,35 @@ export async function linkAssetArea(
  * silently starts drawing "missing" is worse than a refusal: the operator is
  * told which record holds it and can go and change it. Four records can cite
  * one: a database `file` cell, a vision board block, a signal-chain record, and
- * a doctrine document's markdown.
+ * a doctrine document's markdown. A locked or archived area still counts — its
+ * records are scanned here even though every user-facing read hides them.
  */
 async function assetReference(rootPath: string, id: string): Promise<string | null> {
   const ref = assetRef(id);
+  const slugs = await allAreaSlugs(rootPath);
 
-  // 1. A database `file` cell.
-  const { listDatabases, listRows } = await import("./domain-databases.ts");
-  const databases = await listDatabases(rootPath);
-  if (databases.ok) {
-    for (const entry of databases.value) {
-      const fileColumns = entry.database.columns.filter((column) => column.type === "file");
-      if (fileColumns.length === 0) continue;
-      const rows = await listRows(rootPath, entry.domainSlug, entry.database.id);
-      if (!rows.ok) continue;
-      for (const row of rows.value) {
-        for (const column of fileColumns) {
-          if (parseAssetRef(row.cells[column.name]) === id) {
-            return `the ${entry.database.name} row in ${entry.domainSlug} (${column.name})`;
-          }
-        }
-      }
-    }
-  }
+  // 1. A database `file` cell — in ANY area, locked or live, because locking an
+  //    area must not let its attachments be deleted out from under it.
+  const inDatabase = await databaseCitations(rootPath, id, slugs);
+  if (inDatabase) return inDatabase;
 
-  // 2. The vision board.
-  const board = await getAssetBoard(rootPath);
-  if (board.ok) {
-    const block = board.value.blocks.find(
-      (entry) => entry.kind === "image" && entry.imageId === id,
+  // 2. The vision boards: the Life board and every area's own board.
+  const lifeBoard = await getAssetBoard(rootPath, null);
+  if (lifeBoard.ok) {
+    const block = lifeBoard.value.blocks.find(
+      (candidate) => candidate.kind === "image" && candidate.imageId === id.toLowerCase(),
     );
     if (block) return "the vision board";
   }
+  const inBoard = await boardCitations(rootPath, id, slugs);
+  if (inBoard) return inBoard;
 
   // 3. A signal-chain record.
   const signals = await signalReference(rootPath, id);
   if (signals) return signals;
 
   // 4. A doctrine document.
-  const documents = await documentReference(rootPath, ref);
+  const documents = await documentCitations(rootPath, ref, slugs);
   if (documents) return documents;
 
   return null;
@@ -1226,55 +1489,277 @@ async function signalReference(rootPath: string, id: string): Promise<string | n
   return null;
 }
 
-/** Whether any doctrine document's markdown names `asset:<id>`. */
-async function documentReference(rootPath: string, ref: string): Promise<string | null> {
-  const paths = vaultPaths(rootPath);
-  let slugs: string[];
-  try {
-    slugs = (await fs.readdir(paths.domainsDir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return null;
-  }
-  for (const slug of slugs) {
-    for (const kind of ["premise", "what", "why", "how"]) {
-      try {
-        const filePath = paths.documentMd(slug, kind);
-        const raw = await fs.readFile(filePath, "utf8");
-        if (raw.includes(ref)) return `the ${slug} ${kind} document`;
-      } catch {
-        // No such document.
-      }
+/** Options for deleting an asset from the Library. */
+export type DeleteAssetOptions = {
+  /**
+   * When true, clear every citing reference (database `file` cells, vision
+   * board image blocks, signal-chain capture attachments, and unlocked doctrine
+   * document markdown references) before deleting the asset. Locked doctrine
+   * documents are never modified in place and still refuse the deletion.
+   */
+  unlink?: boolean;
+};
+
+/** Remove markdown references to `asset:<id>` from a doctrine document body. */
+function stripAssetFromMarkdown(markdown: string, id: string): string {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const linkPattern = new RegExp(`!?\\[[^\\]]*\\]\\(asset:${escaped}\\)`, "gi");
+  const barePattern = new RegExp(`asset:${escaped}`, "gi");
+  return markdown
+    .replace(linkPattern, "")
+    .replace(barePattern, "")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * Clear every reference to `id` across databases, vision boards, signal-chain
+ * captures and unlocked doctrine documents.
+ *
+ * Checks for locked doctrine documents first so a refusal never leaves partial
+ * unlinks behind.
+ */
+async function unlinkAssetReferences(
+  rootPath: string,
+  id: string,
+): Promise<Result<number>> {
+  const ref = assetRef(id);
+  const now = new Date().toISOString();
+  const liveSlugs = await liveAreaSlugs(rootPath);
+  const slugs = [...liveSlugs].sort();
+  const { parseFrontmatter, serializeFrontmatter } = await import("./frontmatter.ts");
+  const { lockedFromFrontmatter } = await import("./documents.ts");
+
+  // 0. Pre-flight: a locked or archived area is never edited or silently left
+  //    with a dangling citation. Check its records before any live reference is
+  //    cleared, so a refusal never leaves partial unlinks behind.
+  const lockedSlugs = (await allAreaSlugs(rootPath)).filter((slug) => !liveSlugs.has(slug));
+  if (lockedSlugs.length > 0) {
+    const lockedCitation =
+      (await databaseCitations(rootPath, id, lockedSlugs)) ??
+      (await boardCitations(rootPath, id, lockedSlugs)) ??
+      (await documentCitations(rootPath, ref, lockedSlugs));
+    if (lockedCitation) {
+      return {
+        ok: false,
+        error:
+          `That asset is still used by ${lockedCitation} in a locked or archived area. ` +
+          "Unlock that area first.",
+      };
     }
   }
-  return null;
+
+  // 0b. Pre-flight: never edit a locked doctrine document in place.
+  const doctrineTargets: Array<{ filePath: string; raw: string; slug: string; kind: string }> = [];
+  for (const slug of slugs) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) continue;
+    for (const kind of DOCUMENT_KINDS) {
+      const filePath = area.value.paths.documentMd(kind);
+      let raw: string;
+      try {
+        await assertPhysicalContainment(rootPath, filePath, "read");
+        await assertNoSymlinkLeaf(filePath);
+        raw = await fs.readFile(filePath, "utf8");
+      } catch {
+        continue;
+      }
+      if (!raw.toLowerCase().includes(ref.toLowerCase())) continue;
+      const { data } = parseFrontmatter(raw);
+      if (lockedFromFrontmatter(data)) {
+        return {
+          ok: false,
+          error: `Cannot unlink from locked document: the ${slug} ${kind} document. Unlock it first.`,
+        };
+      }
+      doctrineTargets.push({ filePath, raw, slug, kind });
+    }
+  }
+
+  let unlinked = 0;
+
+  // 1. Database `file` cells across live areas.
+  const {
+    bumpDomainSqliteVersion,
+    openDomainSqlite,
+    openDomainSqliteReadOnly,
+    readRegistry,
+  } = await import("./domain-databases.ts");
+  for (const slug of slugs) {
+    const area = await openLiveDomain(rootPath, slug);
+    if (!area.ok) continue;
+    let registry;
+    try {
+      registry = await readRegistry(area.value.paths.registry);
+    } catch {
+      continue;
+    }
+    const readSqlite = await openDomainSqliteReadOnly(rootPath, slug).catch(() => null);
+    if (!readSqlite) continue;
+    const updates: Array<{ databaseId: string; rowId: string; cells: Record<string, unknown> }> = [];
+    for (const database of registry.databases) {
+      const fileColumns = database.columns.filter((column) => column.type === "file");
+      if (fileColumns.length === 0) continue;
+      let rows: Array<{ id: string; cells: string }>;
+      try {
+        rows = readSqlite
+          .prepare("SELECT id, cells FROM rows WHERE database_id = ?")
+          .all(database.id) as Array<{ id: string; cells: string }>;
+      } catch {
+        continue;
+      }
+      for (const row of rows) {
+        let cells: Record<string, unknown>;
+        try {
+          cells = JSON.parse(row.cells) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        let changed = false;
+        for (const column of fileColumns) {
+          if (parseAssetRef(cells[column.id]) === id) {
+            delete cells[column.id];
+            changed = true;
+          }
+          if (parseAssetRef(cells[column.name]) === id) {
+            delete cells[column.name];
+            changed = true;
+          }
+        }
+        if (changed) {
+          updates.push({ databaseId: database.id, rowId: row.id, cells });
+        }
+      }
+    }
+    if (updates.length > 0) {
+      await assertPhysicalContainment(rootPath, area.value.paths.sqlite, "write");
+      const writeSqlite = await openDomainSqlite(rootPath, slug);
+      const stmt = writeSqlite.prepare(
+        "UPDATE rows SET cells = ?, updated_at = ? WHERE database_id = ? AND id = ?",
+      );
+      for (const update of updates) {
+        stmt.run(JSON.stringify(update.cells), now, update.databaseId, update.rowId);
+        unlinked += 1;
+      }
+      bumpDomainSqliteVersion(rootPath, slug);
+    }
+  }
+
+  // 2. Vision boards (Life board and every live area's own board).
+  const boards: Array<string | null> = [null];
+  for (const slug of slugs) {
+    if (slug === BASE_AREA_SLUG) continue;
+    boards.push(slug);
+  }
+  for (const slug of boards) {
+    const board = await getAssetBoard(rootPath, slug);
+    if (!board.ok) continue;
+    const kept = board.value.blocks.filter(
+      (candidate) => !(candidate.kind === "image" && candidate.imageId === id),
+    );
+    const removedCount = board.value.blocks.length - kept.length;
+    if (removedCount === 0) continue;
+    const saved = await saveAssetBoard(rootPath, {
+      blocks: kept,
+      layout: board.value.layout,
+      domainSlug: slug,
+    });
+    if (!saved.ok) return saved;
+    unlinked += removedCount;
+  }
+
+  // 3. Signal-chain capture records.
+  const signalDir = vaultPaths(rootPath).signalChainDir;
+  let signalEntries: string[] = [];
+  try {
+    signalEntries = await fs.readdir(signalDir);
+  } catch {
+    signalEntries = [];
+  }
+  const needle = `"asset:${id}"`;
+  for (const entry of signalEntries) {
+    if (!entry.endsWith(".json")) continue;
+    const filePath = path.join(signalDir, entry);
+    let raw: string;
+    try {
+      await assertPhysicalContainment(rootPath, filePath, "read");
+      await assertNoSymlinkLeaf(filePath);
+      raw = await fs.readFile(filePath, "utf8");
+    } catch {
+      continue;
+    }
+    if (!raw.includes(needle)) continue;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const attachment = parsed.attachment;
+    if (
+      attachment &&
+      typeof attachment === "object" &&
+      parseAssetRef((attachment as Record<string, unknown>).relPath) === id
+    ) {
+      parsed.attachment = null;
+      parsed.updatedAt = now;
+      await assertPhysicalContainment(rootPath, filePath, "write");
+      await assertNoSymlinkLeaf(filePath);
+      await atomicWriteFile(filePath, `${JSON.stringify(parsed, null, 2)}\n`);
+      unlinked += 1;
+    }
+  }
+
+  // 4. Unlocked doctrine documents.
+  for (const target of doctrineTargets) {
+    const { data, body } = parseFrontmatter(target.raw);
+    const nextBody = stripAssetFromMarkdown(body, id);
+    if (nextBody === body) continue;
+    await assertPhysicalContainment(rootPath, target.filePath, "write");
+    await assertNoSymlinkLeaf(target.filePath);
+    const nextContent = serializeFrontmatter({ ...data, updatedAt: now }, nextBody);
+    await atomicWriteFile(target.filePath, nextContent);
+    unlinked += 1;
+  }
+
+  return { ok: true, value: unlinked };
 }
 
 /**
  * Remove an asset and its bytes — unless something cites it.
  *
  * The refusal names the record, so the operator knows what to change rather
- * than being told "in use" by a machine that knows more than it says.
+ * than being told "in use" by a machine that knows more than it says. Passing
+ * `{ unlink: true }` clears citing references first and then removes the asset
+ * in one step.
  */
 export async function deleteAsset(
   rootPath: string,
   id: string,
-): Promise<Result<{ id: string }>> {
+  options?: DeleteAssetOptions,
+): Promise<Result<{ id: string; unlinked?: number }>> {
   if (typeof id !== "string" || !ASSET_ID.test(id)) {
     return { ok: false, error: "Invalid asset id" };
   }
-  const visible = await getAsset(rootPath, id.toLowerCase());
+  const normalizedId = id.toLowerCase();
+  const visible = await getAsset(rootPath, normalizedId);
   if (!visible.ok) return { ok: false, error: "Asset not found" };
-  const referenced = await assetReference(rootPath, id.toLowerCase());
+
+  let unlinkedCount: number | undefined;
+  if (options?.unlink) {
+    const cleared = await unlinkAssetReferences(rootPath, normalizedId);
+    if (!cleared.ok) return cleared;
+    unlinkedCount = cleared.value;
+  }
+
+  const referenced = await assetReference(rootPath, normalizedId);
   if (referenced) {
     return { ok: false, error: `That asset is still used by ${referenced}.` };
   }
-  return serialized(async () => {
+  return withAssetLibraryLock(rootPath, async () => {
     try {
       const index = await readIndex(rootPath);
       if (!index.ok) return index;
-      const existing = index.value.assets.find((asset) => asset.id === id.toLowerCase());
+      const existing = index.value.assets.find((asset) => asset.id === normalizedId);
       if (!existing) return { ok: false, error: "Asset not found" };
       const live = await liveAreasFor(rootPath, [existing]);
       if (!visibleAsset(existing, live)) return { ok: false, error: "Asset not found" };
@@ -1288,7 +1773,13 @@ export async function deleteAsset(
         await assertPhysicalContainment(rootPath, dir, "write");
         await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
       }
-      return { ok: true, value: { id: existing.id } };
+      return {
+        ok: true,
+        value:
+          unlinkedCount !== undefined
+            ? { id: existing.id, unlinked: unlinkedCount }
+            : { id: existing.id },
+      };
     } catch (e) {
       return { ok: false, error: `Could not remove that asset: ${message(e)}` };
     }
@@ -1303,8 +1794,63 @@ export async function deleteAsset(
 // `images/board.json` is read from there until the migration moves it, so the
 // Vision page works across the cutover with no operator step.
 
+/** `"life"`, `""`, null or undefined all name the vault-level Life board. */
+function normalizeBoardScope(domainSlug: string | null | undefined): string | null {
+  if (typeof domainSlug !== "string") return null;
+  const slug = domainSlug.trim();
+  if (!slug || slug === BASE_AREA_SLUG) return null;
+  return slug;
+}
+
+function validateLayout(raw: unknown): Result<VisionBoardLayout | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === "canvas" || raw === "document") return { ok: true, value: raw };
+  return { ok: false, error: "The vision board layout must be canvas or document" };
+}
+
+function validateSpan(raw: unknown): Result<1 | 2 | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === 1 || raw === 2) return { ok: true, value: raw };
+  return { ok: false, error: "A block span must be 1 or 2" };
+}
+
+function parseBoardFile(raw: string): Result<BoardFile> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch (e) {
+    return { ok: false, error: `Could not read the vision document: ${message(e)}` };
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return { ok: false, error: "The vision document is malformed" };
+  }
+  const file = parsed as BoardFile;
+  const checked = validateBlocks(file.blocks);
+  if (!checked.ok) {
+    return { ok: false, error: `The vision document is malformed: ${checked.error}` };
+  }
+  const layout = validateLayout(file.layout);
+  if (!layout.ok) {
+    return { ok: false, error: `The vision document is malformed: ${layout.error}` };
+  }
+  return {
+    ok: true,
+    value: {
+      version: 1,
+      blocks: checked.value,
+      layout: layout.value ?? "canvas",
+      updatedAt:
+        typeof file.updatedAt === "string" && file.updatedAt
+          ? file.updatedAt
+          : new Date(0).toISOString(),
+    },
+  };
+}
+
 async function readBoardFile(rootPath: string): Promise<Result<BoardFile>> {
   const paths = vaultPaths(rootPath);
+  // The Life board falls back to the pre-consolidation `images/board.json`
+  // until the migration moves it.
   for (const candidate of [paths.assetsBoardJson, paths.imagesBoardJson]) {
     let raw: string;
     try {
@@ -1315,61 +1861,123 @@ async function readBoardFile(rootPath: string): Promise<Result<BoardFile>> {
       if (isMissing(e)) continue;
       return { ok: false, error: `Could not read the vision document: ${message(e)}` };
     }
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (!parsed || typeof parsed !== "object") {
-        return { ok: false, error: "The vision document is malformed" };
-      }
-      const file = parsed as BoardFile;
-      const checked = validateBlocks(file.blocks);
-      if (!checked.ok) {
-        return { ok: false, error: `The vision document is malformed: ${checked.error}` };
-      }
-      return {
-        ok: true,
-        value: {
-          version: 1,
-          blocks: checked.value,
-          updatedAt:
-            typeof file.updatedAt === "string" && file.updatedAt
-              ? file.updatedAt
-              : new Date(0).toISOString(),
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `Could not read the vision document: ${message(e)}` };
-    }
+    return parseBoardFile(raw);
   }
   return {
     ok: true,
-    value: { version: 1, blocks: [], updatedAt: new Date(0).toISOString() },
+    value: { version: 1, blocks: [], layout: "canvas", updatedAt: new Date(0).toISOString() },
   };
 }
 
-/** The vision document. A vault that has never saved one reads as empty. */
-export async function getAssetBoard(rootPath: string): Promise<Result<VisionBoard>> {
-  const file = await readBoardFile(rootPath);
-  if (!file.ok) return file;
-  return { ok: true, value: { blocks: file.value.blocks, updatedAt: file.value.updatedAt } };
+/**
+ * Read one area's own board at `domains/<slug>/vision-board.json`. Fails closed
+ * on a locked, archived or invalid area; a missing file reads as an empty
+ * canvas board.
+ */
+async function readAreaBoardFile(
+  rootPath: string,
+  boardPath: string,
+): Promise<Result<BoardFile>> {
+  return withAssetBoardLock(rootPath, boardPath, async () => {
+    try {
+      await assertPhysicalContainment(rootPath, boardPath, "read");
+      await assertNoSymlinkLeaf(boardPath);
+      let raw: string;
+      try {
+        raw = await fs.readFile(boardPath, "utf8");
+      } catch (e) {
+        if (isMissing(e)) {
+          return {
+            ok: true as const,
+            value: {
+              version: 1,
+              blocks: [],
+              layout: "canvas",
+              updatedAt: new Date(0).toISOString(),
+            },
+          };
+        }
+        throw e;
+      }
+      return parseBoardFile(raw);
+    } catch (e) {
+      return { ok: false, error: `Could not read the vision document: ${message(e)}` };
+    }
+  });
 }
 
-/** Replace the vision document. The whole block list is the write. */
+/**
+ * The vision document. With no `domainSlug` (or `null`, `""`, or `"life"`) it
+ * is the vault-level Life board at `assets/board.json`. With a live area slug
+ * it is that area's own board at `domains/<slug>/vision-board.json`. A board
+ * that has never been saved reads as empty.
+ */
+export async function getAssetBoard(
+  rootPath: string,
+  domainSlug?: string | null,
+): Promise<Result<VisionBoard>> {
+  const scope = normalizeBoardScope(domainSlug);
+  if (scope === null) {
+    const file = await readBoardFile(rootPath);
+    if (!file.ok) return file;
+    return {
+      ok: true,
+      value: {
+        blocks: file.value.blocks,
+        layout: file.value.layout ?? "canvas",
+        updatedAt: file.value.updatedAt,
+      },
+    };
+  }
+  const area = await openLiveDomain(rootPath, scope);
+  if (!area.ok) return { ok: false, error: area.error };
+  const file = await readAreaBoardFile(rootPath, area.value.paths.visionBoardJson);
+  if (!file.ok) return file;
+  return {
+    ok: true,
+    value: {
+      blocks: file.value.blocks,
+      layout: file.value.layout ?? "canvas",
+      updatedAt: file.value.updatedAt,
+    },
+  };
+}
+
+/** Replace the vision document. The whole block list and layout are the write. */
 export async function saveAssetBoard(
   rootPath: string,
-  input: { blocks: unknown },
+  input: { blocks: unknown; layout?: unknown; domainSlug?: string | null },
 ): Promise<Result<VisionBoard>> {
   const checked = validateBlocks(input?.blocks);
   if (!checked.ok) return checked;
-  return serializedBoard(async () => {
+  const layoutChecked = validateLayout(input?.layout);
+  if (!layoutChecked.ok) return layoutChecked;
+  const layout = layoutChecked.value ?? "canvas";
+  const scope = normalizeBoardScope(input?.domainSlug);
+  let boardPath: string;
+  if (scope === null) {
+    boardPath = vaultPaths(rootPath).assetsBoardJson;
+  } else {
+    const area = await openLiveDomain(rootPath, scope);
+    if (!area.ok) return { ok: false, error: area.error };
+    boardPath = area.value.paths.visionBoardJson;
+  }
+  return withAssetBoardLock(rootPath, boardPath, async () => {
     try {
-      const paths = vaultPaths(rootPath);
-      await assertPhysicalContainment(rootPath, paths.assetsBoardJson, "write");
+      await assertPhysicalContainment(rootPath, boardPath, "write");
+      await assertNoSymlinkLeaf(boardPath);
       const value: VisionBoard = {
         blocks: checked.value,
+        layout,
         updatedAt: new Date().toISOString(),
       };
-      const body: BoardFile = { version: 1, blocks: value.blocks, updatedAt: value.updatedAt };
-      await atomicWriteFile(paths.assetsBoardJson, `${JSON.stringify(body, null, 2)}\n`);
+      const body: BoardFile = {
+        version: 1,
+        blocks: value.blocks,
+        layout,
+        updatedAt: value.updatedAt,
+      };
+      await atomicWriteFile(boardPath, `${JSON.stringify(body, null, 2)}\n`);
       return { ok: true, value };
     } catch (e) {
       return { ok: false, error: `Could not save the vision document: ${message(e)}` };
@@ -1402,6 +2010,10 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
     if (typeof kind !== "string" || !(BLOCK_KINDS as readonly string[]).includes(kind)) {
       return { ok: false, error: `Unknown block kind: ${String(kind)}` };
     }
+    const spanChecked = validateSpan(block.span);
+    if (!spanChecked.ok) return spanChecked;
+    const span = spanChecked.value;
+    const spanField = span === undefined ? {} : { span };
     if (kind === "text" || kind === "heading") {
       if (typeof block.text !== "string") {
         return { ok: false, error: `${kind} block requires text` };
@@ -1412,8 +2024,8 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
       }
       blocks.push(
         kind === "text"
-          ? { id: block.id, kind: "text", text: block.text }
-          : { id: block.id, kind: "heading", text: block.text },
+          ? { id: block.id, kind: "text", text: block.text, ...spanField }
+          : { id: block.id, kind: "heading", text: block.text, ...spanField },
       );
       continue;
     }
@@ -1432,7 +2044,7 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
         }
         items.push(item);
       }
-      blocks.push({ id: block.id, kind: "bullets", items });
+      blocks.push({ id: block.id, kind: "bullets", items, ...spanField });
       continue;
     }
     // image
@@ -1450,6 +2062,7 @@ function validateBlocks(raw: unknown): Result<VisionBoardBlock[]> {
       kind: "image",
       imageId: block.imageId.toLowerCase(),
       caption: typeof block.caption === "string" ? block.caption : "",
+      ...spanField,
     });
   }
   const size = JSON.stringify(blocks).length;

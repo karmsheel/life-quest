@@ -1,19 +1,10 @@
 @import "./tokens.css";
 @import "./map.css";
-@import "./goals.css";
-@import "./schedule.css";
 @import "./notes.css";
-@import "./data.css";
 @import "./pages.css";
-@import "./projects.css";
-@import "./automations.css";
-@import "./customizations.css";
 @import "./studio.css";
 @import "./studio-sheet.css";
 @import "./vault-switcher.css";
-@import "./images.css";
-@import "./analytics.css";
-@import "./personnel.css";
 
 * {
   box-sizing: border-box;
@@ -578,10 +569,9 @@ a {
   --titlebar-leading: var(--shell-nav-width-collapsed);
 }
 
-/* A floating rail rides below the strip, and a trailing rail stops at its bottom
-   edge, so neither occupies the strip's leading track. */
-.window-titlebar[data-nav-place="floating"],
-.window-titlebar[data-nav-place="right"] {
+/* A floating rail rides below the strip, so it does not occupy the strip's
+   leading track. */
+.window-titlebar[data-nav-place="floating"] {
   --titlebar-leading: 0px;
 }
 
@@ -694,15 +684,68 @@ a {
    with only its bottom corners rounded — a tab that sits on the page edge rather
    than a page tongue rising through the strip. The quiet LIFE label, which has
    no control, keeps the page-ink tab and its flares. */
-.window-titlebar__lens:has(.domain-switcher__tabs) {
+.window-titlebar__lens:has(.domain-switcher__tabs),
+.window-titlebar__lens:has(.domain-switcher__dropdown) {
   padding: 0;
   background: transparent;
   border-radius: 0;
 }
 
 .window-titlebar__lens:has(.domain-switcher__tabs)::before,
-.window-titlebar__lens:has(.domain-switcher__tabs)::after {
+.window-titlebar__lens:has(.domain-switcher__tabs)::after,
+.window-titlebar__lens:has(.domain-switcher__dropdown)::before,
+.window-titlebar__lens:has(.domain-switcher__dropdown)::after {
   display: none;
+}
+
+/* Leading/trailing titlebar alignment gives the lens the full slack track
+   between the sidebar and the trailing controls instead of capping at half. */
+.window-titlebar:has(.window-titlebar__lens--leading) {
+  grid-template-columns: var(--titlebar-leading) minmax(0, 1fr) 0 0 max-content;
+}
+
+.window-titlebar:has(.window-titlebar__lens--trailing) {
+  grid-template-columns: var(--titlebar-leading) 0 0 minmax(0, 1fr) max-content;
+}
+
+.window-titlebar__lens--leading {
+  grid-column: 2;
+  justify-self: start;
+  margin: 0 0 0 0.5rem;
+}
+
+.window-titlebar__lens--trailing {
+  grid-column: 4;
+  justify-self: end;
+  margin: 0 0.5rem 0 0;
+}
+
+/* Right-aligned lenses open their dropdown menu flush right so it never clips. */
+.window-titlebar__lens--trailing .domain-switcher__dropdown-menu,
+.page-lens--top-right .domain-switcher__dropdown-menu,
+.page-lens--bottom-right .domain-switcher__dropdown-menu {
+  left: auto;
+  right: 0;
+}
+
+/* Centered page dropdowns center their menu under/above the trigger. */
+.page-lens--top-center .domain-switcher__dropdown-menu,
+.page-lens--bottom-center .domain-switcher__dropdown-menu {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Bottom-anchored dropdowns open upward into the page. */
+.page-lens--bottom-left .domain-switcher__dropdown-menu,
+.page-lens--bottom-center .domain-switcher__dropdown-menu,
+.page-lens--bottom-right .domain-switcher__dropdown-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+/* Defensive top-down alignment if a vertical stack ever mounts in the strip. */
+.window-titlebar__lens:has(.domain-switcher[data-arrangement="stack"]) {
+  align-items: flex-start;
 }
 
 /* The tab is one band high; the lens control compacts to fit it rather than
@@ -1010,35 +1053,27 @@ a {
   grid-column: 2;
 }
 
-/* The even split: the layouts picker's half-and-half arrangements.
-   The page and the dock take half of the window each, measured to the glass
-   rather than to the tray: from the rail's trailing edge to the window's
-   trailing edge. The trailing pane carries the shell frame past the tray's own
-   box, so that slack is taken out of the trailing track and added back by the
-   pane's own width — the seam then falls on the window's centre line, and the
-   arrangement stays a split when the window, or the rail's collapse, changes the
-   frame instead of freezing the halves at the pixels they had when the card was
-   pressed. `shell--chat-left` above still says which pane leads, so this one
-   pair of rules serves both split cards, and the dock's own swap control trades
-   between them. The full-screen mode wins over this block when both are armed:
-   the shell does not carry this class in the mode (see `AppShell`), so the two
-   arrangements cannot fight over the template. */
-.shell.shell--layout-split {
-  grid-template-columns:
-    var(--nav-column)
-    calc((100% - var(--nav-column) + var(--shell-frame)) / 2)
-    calc((100% - var(--nav-column) + var(--shell-frame)) / 2 - var(--shell-frame));
+/* Max-readable agent layout: widens the chat dock to the exact threshold where
+   its readable text column hits `--chat-read-measure` (`56rem - 2 * 1.35rem`)
+   with its 12.5% side gutters — beyond that, widening only adds empty space on
+   either side of the text. The main page keeps at least its 400px floor and
+   takes all remaining width, so wide monitors never waste space on a 50/50
+   split. Uses `--chat-column` directly, so `.shell--chat-right`,
+   `.shell--chat-left` and `.chat-divider` all stay aligned with zero overrides. */
+.shell.shell--layout-max {
+  --chat-max-readable: calc((56rem - 2 * 1.35rem - 3px) / 0.75);
+  --chat-column: clamp(
+    var(--chat-min),
+    var(--chat-max-readable),
+    max(var(--chat-min), calc(100% - var(--nav-column) - 400px))
+  );
 }
 
-/* The dock's own width token belongs to the studio arrangement; in a split the
-   dock is its track. Trailing, the box still carries the frame slack out to the
-   glass; leading, it asks for its track and no more (the trailing sheet keeps its
-   own escape from the swapped rules above). */
-.shell.shell--layout-split.shell--chat-right > .chat-panel {
+.shell.shell--layout-max.shell--chat-right > .chat-panel {
   width: calc(100% + var(--shell-frame));
 }
 
-.shell.shell--layout-split.shell--chat-left > .chat-panel {
+.shell.shell--layout-max.shell--chat-left > .chat-panel {
   width: 100%;
 }
 
@@ -1614,6 +1649,20 @@ a {
    is the active wing's first page. */
 .nav-rail__section--wing {
   padding-top: 0.25rem;
+}
+
+.nav-rail__section--pinned-projects {
+  padding-top: 0.35rem;
+}
+
+.nav-rail__pinned-head {
+  display: block;
+  padding: 0.15rem 0.55rem 0.2rem;
+  color: var(--muted-foreground);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .nav-rail__section--bottom {
@@ -2304,6 +2353,252 @@ a {
 
 .domain-switcher__tabs .ui-segmented__option {
   flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+/* Colored dot in front of an area name, initial, icon, or dropdown item. */
+.domain-switcher__dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: var(--radius-pill);
+  flex: 0 0 auto;
+}
+
+.domain-switcher__icon {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.domain-switcher--glyphs .domain-switcher__tabs .ui-segmented__option {
+  padding: 0.25rem 0.45rem;
+  gap: 0.25rem;
+}
+
+/* —— Dropdown area picker —— */
+.domain-switcher__dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.domain-switcher__dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.625rem;
+  min-width: 6.25rem;
+  max-width: 14rem;
+  padding: 0 0.55rem 0 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out);
+}
+
+.domain-switcher__dropdown-trigger:hover {
+  background: var(--muted-surface);
+  border-color: var(--input);
+}
+
+.domain-switcher__dropdown-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.domain-switcher__dropdown-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.domain-switcher__dropdown-chevron {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.domain-switcher__dropdown[data-open="true"] .domain-switcher__dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+.domain-switcher__dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  min-width: 11.5rem;
+  max-width: 16rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.chrome-dock .domain-switcher__dropdown-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.domain-switcher__dropdown-sep {
+  height: 1px;
+  margin: 0.2rem 0.35rem;
+  background: var(--border-soft);
+}
+
+.domain-switcher__dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.38rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--popover-foreground);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 450;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.domain-switcher__dropdown-item:hover,
+.domain-switcher__dropdown-item:focus-visible {
+  background: var(--muted-surface);
+  outline: none;
+}
+
+.domain-switcher__dropdown-item.is-active {
+  background: var(--accent-fill);
+  color: var(--accent-fill-foreground);
+  font-weight: 550;
+}
+
+.domain-switcher__dropdown-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.domain-switcher__dropdown-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.domain-switcher__dropdown-check {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+/* —— Page-anchored Area lens (all 6 positions for Stack, bottom edge for any mode) —— */
+.page-lens {
+  position: absolute;
+  z-index: 22;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+}
+
+.page-lens--top-left {
+  top: 1rem;
+  left: 1rem;
+}
+
+.page-lens--top-center {
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.page-lens--top-right {
+  top: 1rem;
+  right: 1rem;
+}
+
+.page-lens--bottom-left {
+  bottom: 1rem;
+  left: 1rem;
+}
+
+.page-lens--bottom-center {
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.page-lens--bottom-right {
+  bottom: 1rem;
+  right: 1rem;
+}
+
+.page-lens--stack {
+  min-width: 8.5rem;
+  max-width: 13.5rem;
+}
+
+/* Dropdown trigger already draws its own frame: drop the outer card wrapper. */
+.page-lens--dropdown {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* One frame per surface: `.page-lens` is the card, so the inner segmented
+   container drops its own border and fill instead of drawing a frame inside a frame. */
+.page-lens .domain-switcher__tabs {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.page-lens[data-chrome-frame="bare"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.page-lens[data-chrome-frame="bare"] .domain-switcher__tabs {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.page-lens[data-chrome-frame="bare"]
+  .domain-switcher__tabs
+  .ui-segmented__option:not(.is-active):not(:hover) {
+  background: var(--card);
 }
 
 .domain-switcher__name {
@@ -2909,7 +3204,154 @@ a {
 .doc-editor__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
+}
+
+.doc-editor__change-note {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.doc-editor__change-note::placeholder {
+  color: var(--muted);
+}
+
+.doc-editor__change-note:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+/* —— Doctrine evolution history: quiet, collapsed, below the editor —— */
+.doctrine-history {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.doctrine-history__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: flex-start;
+  padding: 0.15rem 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.doctrine-history__toggle:hover {
+  color: var(--fg);
+}
+
+.doctrine-history__toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.doctrine-history__chevron {
+  font-size: 0.75rem;
+}
+
+.doctrine-history__empty {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.doctrine-history__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.doctrine-history__item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.doctrine-history__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.doctrine-history__source {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.doctrine-history__actor {
+  color: var(--fg);
+}
+
+.doctrine-history__title-change {
+  color: var(--muted);
+}
+
+.doctrine-history__note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--fg);
+  font-style: italic;
+}
+
+.doctrine-history__diff {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.doctrine-history__line {
+  white-space: pre-wrap;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  color: var(--fg);
+}
+
+.doctrine-history__line--removed {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.doctrine-history__line--added {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--fg);
+}
+
+.doctrine-history__gap {
+  padding: 0.05rem 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
 }
 
 /* The locked document's own read: the title field is still a field. */
@@ -7262,6 +7704,49 @@ a.home-mini-list__link:hover {
   width: auto;
 }
 
+.home-task-in-progress {
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.home-task-col--in-progress > .home-task-cols__head {
+  color: var(--amber);
+}
+
+.home-task-row__chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  flex: 0 0 auto;
+  height: 1.3rem;
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.home-task-row__chat:hover {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.home-task-row__chat:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
 /* The row's two moves, right-aligned on the meta line: "Send to" with the bot
    on its right, then "Mark" with the tick on its right. */
 .home-task-row__done,
@@ -7859,9 +8344,22 @@ a.home-mini-list__link:hover {
 
 .sheet-overlay__heading {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
   gap: 0.1rem;
+}
+
+.decisions-overlay__controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: auto;
+  padding-right: 0.25rem;
+}
+
+.decisions-overlay__chrome .decisions-overlay__close {
+  margin-left: 0;
 }
 
 .sheet-overlay__title {
@@ -10577,6 +11075,233 @@ a.home-mini-list__link:hover {
   background: transparent;
 }
 
+/* Tasks linked to the active chat, pinned quietly beneath the dock tab bar. */
+.chat-panel__linked-tasks {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+  flex-wrap: wrap;
+}
+
+.chat-panel__linked-tasks-label {
+  flex: none;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.chat-panel__linked-tasks-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.chat-panel__linked-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  max-width: 100%;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.72rem;
+  font-weight: 550;
+  text-decoration: none;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) var(--ease-out);
+}
+
+.chat-panel__linked-task:hover {
+  border-color: var(--primary);
+  background: var(--accent-fill);
+}
+
+.chat-panel__linked-task:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__linked-task-dot {
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+}
+
+.chat-panel__linked-task--in-progress .chat-panel__linked-task-dot {
+  background: var(--amber);
+}
+
+.chat-panel__linked-task--done .chat-panel__linked-task-dot {
+  background: var(--green);
+}
+
+.chat-panel__linked-task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 14rem;
+}
+
+.chat-panel__linked-task-state {
+  flex: none;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.chat-panel__linked-task--in-progress .chat-panel__linked-task-state {
+  color: var(--amber);
+}
+
+.chat-panel__linked-task--done .chat-panel__linked-task-state {
+  color: var(--green);
+}
+
+/* Inline task-link proposal cards parsed from `lifequest-task-link` fences. */
+.chat-panel__task-proposals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+  white-space: normal;
+}
+
+.chat-panel__task-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 0.72rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--border));
+  border-radius: var(--radius-control);
+  background: var(--card);
+}
+
+.chat-panel__task-proposal--done {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.65rem;
+  border-color: color-mix(in srgb, var(--green) 35%, var(--border));
+  background: color-mix(in srgb, var(--green) 8%, var(--card));
+  color: var(--green);
+  font-size: 0.74rem;
+  font-weight: 550;
+}
+
+.chat-panel__task-proposal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-panel__task-proposal-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.64rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.chat-panel__task-proposal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.chat-panel__task-proposal-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.chat-panel__task-proposal-meta {
+  margin: 0;
+  font-size: 0.71rem;
+  color: var(--muted-foreground);
+}
+
+.chat-panel__task-proposal-error {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--destructive);
+}
+
+.chat-panel__task-proposal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.chat-panel__task-proposal-btn {
+  padding: 0.26rem 0.62rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted-surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.chat-panel__task-proposal-btn:hover:not(:disabled) {
+  background: var(--accent-fill);
+}
+
+.chat-panel__task-proposal-btn--primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.chat-panel__task-proposal-btn--primary:hover:not(:disabled) {
+  opacity: 0.92;
+  background: var(--primary);
+}
+
+.chat-panel__task-proposal-btn:focus-visible,
+.chat-panel__task-proposal-dismiss:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chat-panel__task-proposal-dismiss {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.26rem 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.71rem;
+  cursor: pointer;
+}
+
+.chat-panel__task-proposal-dismiss:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--muted-surface);
+}
+
 /* A reply that proposes a change ends in a `lifequest-decision` fence, which is
    a wire format main parses rather than something to read. Each fence is a
    one-line card instead: DECISION: and what it changes, opened on demand. The
@@ -11423,7 +12148,7 @@ button.chat-panel__activity-line:hover {
     calc(100% - 2 * var(--composer-gutter))
   );
   margin: 0.3rem auto 0.6rem;
-  padding: 0.35rem 0.5rem;
+  padding: 0.25rem 0.45rem;
   border: 1px solid var(--border);
   border-radius: 0.55rem;
   /* Deliberately NOT the composer's accent. The composer's accent is its own
@@ -11431,25 +12156,24 @@ button.chat-panel__activity-line:hover {
   background: var(--titlebar-bg);
 }
 
-/* Larger than the thread header's utilities (1.75rem/16px): the bar is primary
-   navigation and carries one action per slot, the header holds per-chat trivia.
-   The slots may give up width down to an icon-sized target — the dock's floor
-   squeezes the bar's row, and a control that spilled out of the card would be
-   worse than one a few pixels narrower. */
+/* Matched to the left sidebar's 18px icon scale: compact targets that hold all
+   eight dock actions cleanly inside the card even at the 300px dock floor. */
 .chat-panel__action {
   flex: 0 1 auto;
-  min-width: 1.75rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.45rem;
+  min-width: 1.625rem;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  border-radius: 0.4rem;
 }
 
 /* The selected surface, which in this bar is the chain, the shortcuts reference
-   or the chat display page. The side switch is a move rather than a state and
-   carries no `aria-pressed` at all: the dock living on the leading edge is not a
-   mode the operator switched on, so a pressed fill there would read as "active"
-   for the rest of the session. */
-.chat-panel__action[aria-pressed="true"] {
+   or the chat display page, plus the open layouts popover. The side switch is a
+   move rather than a state and carries no `aria-pressed` at all: the dock living
+   on the leading edge is not a mode the operator switched on, so a pressed fill
+   there would read as "active" for the rest of the session. */
+.chat-panel__action[aria-pressed="true"],
+.chat-panel__action[aria-expanded="true"] {
   background: var(--selected-soft);
   color: var(--fg);
 }
@@ -14360,7 +15084,7 @@ button.chat-panel__activity-line:hover {
 
 .layouts-menu__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.4rem;
 }
 
@@ -14416,30 +15140,46 @@ button.chat-panel__activity-line:hover {
    since the two sections answer different questions (the shape of the window,
    the size of the page in it). Reset rides the end of the row and is the row's
    only disabled-until-useful control: at 100% there is nothing to undo. */
-.layouts-menu__zoom-section {
+.layouts-menu__zoom-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
   margin-top: 0.75rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border-soft);
 }
 
+.layouts-menu__zoom-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.layouts-menu__zoom-col + .layouts-menu__zoom-col {
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--border-soft);
+}
+
 .layouts-menu__zoom {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 
 .layouts-menu__zoom-step {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.9rem;
-  height: 1.9rem;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--text);
   cursor: pointer;
+  flex-shrink: 0;
   transition:
     background-color var(--dur-quick) var(--ease-out),
     color var(--dur-quick) var(--ease-out);
@@ -14461,7 +15201,7 @@ button.chat-panel__activity-line:hover {
 }
 
 .layouts-menu__zoom-value {
-  min-width: 3rem;
+  min-width: 2.5rem;
   text-align: center;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -14471,15 +15211,19 @@ button.chat-panel__activity-line:hover {
 .layouts-menu__zoom-reset {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  justify-content: center;
+  gap: 0.25rem;
   margin-left: auto;
-  padding: 0.3rem 0.55rem;
+  height: 1.75rem;
+  padding: 0 0.45rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition:
     background-color var(--dur-quick) var(--ease-out),
@@ -14514,17 +15258,20 @@ button.chat-panel__activity-line:hover {
   background: var(--card);
 }
 
-.layout-thumb--studio {
-  grid-template-columns: 0.22fr 1.55fr 1fr;
-}
-
-.layout-thumb--page-agent,
 .layout-thumb--agent-page {
-  grid-template-columns: 0.22fr 1fr 1fr;
+  grid-template-columns: 0.22fr 0.72fr 1.66fr;
 }
 
-.layout-thumb--agent {
-  grid-template-columns: 0.22fr 1fr;
+.layout-thumb--max-agent-page {
+  grid-template-columns: 0.22fr 1.48fr 0.9fr;
+}
+
+.layout-thumb--page-max-agent {
+  grid-template-columns: 0.22fr 0.9fr 1.48fr;
+}
+
+.layout-thumb--page-agent {
+  grid-template-columns: 0.22fr 1.66fr 0.72fr;
 }
 
 .layout-thumb__pane {
@@ -14779,6 +15526,7 @@ button.chat-panel__activity-line:hover {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  container-type: inline-size;
 }
 
 .doctrine-index__heading {
@@ -14824,7 +15572,7 @@ button.chat-panel__activity-line:hover {
 
 .doctrine-index__cards {
   display: grid;
-  /* One column per card the page carries — Dream three, Vision one. The count
+  /* One column per card the page carries — Dream four, Vision one. The count
      is `--doctrine-cols`, set by the index itself; the rules below outrank it on
      a narrow window, so a page never gets more columns than it has room for. */
   grid-template-columns: repeat(var(--doctrine-cols, 4), minmax(0, 1fr));
@@ -14846,9 +15594,10 @@ button.chat-panel__activity-line:hover {
 }
 .doctrine-index__card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.35rem 0.5rem;
   padding: 0.5rem 0.65rem;
   border-bottom: 1px solid var(--border);
 }
@@ -14869,9 +15618,19 @@ button.chat-panel__activity-line:hover {
   font-size: 0.85rem;
   font-style: italic;
 }
+@container (max-width: 52rem) {
+  .doctrine-index__cards {
+    grid-template-columns: repeat(min(var(--doctrine-cols, 4), 2), minmax(0, 1fr));
+  }
+}
+@container (max-width: 28rem) {
+  .doctrine-index__cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 1100px) {
   .doctrine-index__cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(min(var(--doctrine-cols, 4), 2), minmax(0, 1fr));
   }
 }
 @media (max-width: 640px) {
@@ -15830,6 +16589,12 @@ button.chat-panel__activity-line:hover {
   border-radius: 50%;
 }
 
+.chats-rail__mark--task {
+  width: auto;
+  min-width: 0.7rem;
+  border-radius: var(--radius-pill);
+}
+
 .chats-rail__mark-icon {
   color: var(--muted);
 }
@@ -15838,16 +16603,19 @@ button.chat-panel__activity-line:hover {
   color: var(--fg);
 }
 
-.chats-rail__row[data-live] .chats-rail__mark-icon {
+.chats-rail__row[data-live] .chats-rail__mark-icon,
+.chats-rail__row[data-live] .chats-rail__task-indicator .chats-rail__task-icon {
   color: var(--accent);
   animation: chats-rail-pulse 1.4s ease-in-out infinite;
 }
 
-.chats-rail__row[data-approval] .chats-rail__mark-icon {
+.chats-rail__row[data-approval] .chats-rail__mark-icon,
+.chats-rail__row[data-approval] .chats-rail__task-indicator .chats-rail__task-icon {
   color: var(--accent);
 }
 
-.chats-rail__row[data-icon][data-approval] .chats-rail__mark {
+.chats-rail__row[data-icon][data-approval] .chats-rail__mark,
+.chats-rail__row[data-linked-task][data-approval] .chats-rail__mark {
   box-shadow: 0 0 0 2px var(--accent-tint);
 }
 
@@ -15896,6 +16664,48 @@ button.chat-panel__activity-line:hover {
   flex: 0 0 auto;
   color: var(--muted);
   font-size: 0.65rem;
+}
+
+/* Compact leading task indicator on a chat row whenever one or more Task
+   Manager cards are linked to that chat. Sits in the leftmost mark slot when
+   there is no other leading icon, or immediately after an extra leading icon
+   (review/plan/automation/platform) and before the chat name. */
+.chats-rail__task-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.14rem;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.56rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.chats-rail__task-indicator--paired {
+  margin-left: -0.15rem;
+}
+
+.chats-rail__row[data-active] .chats-rail__task-indicator {
+  color: var(--fg);
+}
+
+.chats-rail__task-indicator[data-task-state="in-progress"],
+.chats-rail__row[data-active] .chats-rail__task-indicator[data-task-state="in-progress"] {
+  color: var(--amber);
+}
+
+.chats-rail__task-indicator[data-task-state="done"],
+.chats-rail__row[data-active] .chats-rail__task-indicator[data-task-state="done"] {
+  color: var(--green);
+}
+
+.chats-rail__row .chats-rail__task-indicator .chats-rail__task-icon {
+  color: inherit;
+}
+
+.chats-rail__task-indicator-count {
+  font-variant-numeric: tabular-nums;
 }
 
 /*
@@ -16397,12 +17207,56 @@ button.chat-panel__activity-line:hover {
   border-radius: 50%;
 }
 
+.chat-panel__tab-mark--task {
+  width: auto;
+  min-width: 0.7rem;
+  border-radius: var(--radius-pill);
+}
+
 .chat-panel__tab-icon {
   color: var(--muted);
 }
 
 .chat-panel__tab--active .chat-panel__tab-icon {
   color: var(--fg);
+}
+
+.chat-panel__tab-task-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.14rem;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.56rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.chat-panel__tab-task-indicator--paired {
+  margin-left: -0.15rem;
+}
+
+.chat-panel__tab--active .chat-panel__tab-task-indicator {
+  color: var(--fg);
+}
+
+.chat-panel__tab-task-indicator[data-task-state="in-progress"],
+.chat-panel__tab--active .chat-panel__tab-task-indicator[data-task-state="in-progress"] {
+  color: var(--amber);
+}
+
+.chat-panel__tab-task-indicator[data-task-state="done"],
+.chat-panel__tab--active .chat-panel__tab-task-indicator[data-task-state="done"] {
+  color: var(--green);
+}
+
+.chat-panel__tab .chat-panel__tab-task-indicator .chat-panel__tab-task-icon {
+  color: inherit;
+}
+
+.chat-panel__tab-task-indicator-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .chat-panel__tab-dot {
@@ -16426,16 +17280,19 @@ button.chat-panel__activity-line:hover {
 
 /* A kickoff chat's mark wears the state instead of a dot: accent and pulse for a
    live run, the accent ring around the icon for a run waiting on an approval. */
-.chat-panel__tab[data-live] .chat-panel__tab-icon {
+.chat-panel__tab[data-live] .chat-panel__tab-icon,
+.chat-panel__tab[data-live] .chat-panel__tab-task-indicator .chat-panel__tab-task-icon {
   color: var(--accent);
   animation: chat-tab-pulse 1.4s ease-in-out infinite;
 }
 
-.chat-panel__tab[data-approval] .chat-panel__tab-icon {
+.chat-panel__tab[data-approval] .chat-panel__tab-icon,
+.chat-panel__tab[data-approval] .chat-panel__tab-task-indicator .chat-panel__tab-task-icon {
   color: var(--accent);
 }
 
-.chat-panel__tab[data-icon][data-approval] .chat-panel__tab-mark {
+.chat-panel__tab[data-icon][data-approval] .chat-panel__tab-mark,
+.chat-panel__tab[data-linked-task][data-approval] .chat-panel__tab-mark {
   box-shadow: 0 0 0 2px var(--accent-tint);
 }
 
@@ -17113,9 +17970,10 @@ button.chat-panel__activity-line:hover {
 
 /* In `side-rail` the picker leaves the composer and lives beside the dock: the
    panel becomes a row — the open column (`.chat-panel__open`) takes the leading
-   space, the rail takes the trailing 2.75rem on the dock's outer edge. On a
-   leading chat the row is reversed so the rail sits on the left outer edge.
-   The rail is a direct child of `.chat-panel`, so it collapses with the dock. */
+   space, the rail takes a slim strip sized to the mark (`--agent-mark-size +
+   1.1rem`) on the dock's outer edge. On a leading chat the row is reversed so
+   the rail sits on the left outer edge. The rail is a direct child of
+   `.chat-panel`, so it collapses with the dock. */
 .chat-panel[data-agent-rail="true"] {
   display: flex;
   flex-direction: row;
@@ -17131,15 +17989,17 @@ button.chat-panel__activity-line:hover {
 }
 
 /* The strip itself: square-cornered against the dock, one palette hairline on
-   its inner seam, the marks centred down its length and the manage door at the
-   foot. Its own height comes from the panel row (stretch), not a length. */
+   its inner seam, the marks anchored at the bottom beside the composer with
+   the manage door right below them. Width tracks `--agent-mark-size` so even
+   the `large` disc plus its active ring and inner accent bar fit with air and
+   never trigger a horizontal scrollbar. */
 .agent-switcher.agent-switcher--rail {
-  width: 2.75rem;
+  width: calc(var(--agent-mark-size) + 1.1rem);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0.65rem 0;
   background: var(--canvas-base);
   border-left: 1px solid var(--border);
@@ -17150,11 +18010,41 @@ button.chat-panel__activity-line:hover {
   border-right: 1px solid var(--border);
 }
 
+/* Floating variant (`floating-rail`): a rounded floating card matching the
+   floating left nav-rail's chrome (`--radius-md`, `--shadow-md`, 1px border,
+   0.75rem outer/bottom breathing room), anchored at the bottom beside the
+   composer and sized strictly to its agents — no empty vertical stretch.
+   As agents are added it grows upward, capping at `calc(100% - 1.5rem)`
+   where `.agent-switcher__rail-list` scrolls vertically. */
+.agent-switcher.agent-switcher--rail.agent-switcher--floating {
+  align-self: flex-end;
+  height: auto;
+  max-height: calc(100% - 1.5rem);
+  margin: 0.75rem 0.75rem 0.75rem 0.35rem;
+  padding: 0.45rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+}
+
+.shell--chat-left .agent-switcher.agent-switcher--rail.agent-switcher--floating {
+  margin: 0.75rem 0.35rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+}
+
 .agent-switcher.agent-switcher--rail .agent-switcher__rail-list {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.55rem;
+  padding: 0.25rem 0;
+  overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
 }
@@ -17183,7 +18073,7 @@ button.chat-panel__activity-line:hover {
 }
 
 .agent-switcher.agent-switcher--rail .agent-switcher__option .agent-switcher__name {
-  max-width: 2.4rem;
+  max-width: calc(var(--agent-mark-size) + 0.5rem);
 }
 
 /* The active bar: a 3px accent pill on the rail's inner edge, so the answering
@@ -17194,7 +18084,7 @@ button.chat-panel__activity-line:hover {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: -0.45rem;
+  left: -0.32rem;
   width: 3px;
   height: 16px;
   border-radius: 2px;
@@ -17205,7 +18095,7 @@ button.chat-panel__activity-line:hover {
   .agent-switcher.agent-switcher--rail
   .agent-switcher__option[aria-checked="true"]::before {
   left: auto;
-  right: -0.45rem;
+  right: -0.32rem;
 }
 
 /* The ring axis dresses the rail's active mark the same way it dresses the
@@ -17543,6 +18433,17 @@ button.chat-panel__activity-line:hover {
   font-size: 0.625rem;
   font-weight: 650;
   letter-spacing: 0.02em;
+}
+
+.nav-rail__wing-icon {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.nav-rail__wings--icons .ui-segmented__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ——— theme preview bar —————————————————————————————————————————————————————
@@ -18164,18 +19065,11 @@ button.chat-panel__activity-line:hover {
   line-height: 1.45;
 }
 
-/* ——— variant matrix: compact wings, the rail's lens, icons and lists ————————
+/* ——— variant matrix: the rail's lens, icons and lists ———————————————————————
    The theme file's third rung: the same controls, wearing their declared
    variants. Every rule here is a variant of an existing control — none of them
    invents a new component, and none of them can be reached by a theme file
    except through the closed enums in the shared theme model. */
-
-/* The compact wing switcher: the fewest letters that still name each wing, at
-   the rail's tight padding. The full word stays in the option's aria-label. */
-.nav-rail__wings--compact .ui-segmented__option {
-  padding: 0.45rem 0.15rem;
-  font-size: 0.5625rem;
-}
 
 /* The area lens in the rail's column: under the wings, above the pages, full
    width — the rail's second level of navigation. */
@@ -18241,101 +19135,19 @@ button.chat-panel__activity-line:hover {
   max-width: 100%;
 }
 
-/* ——— the sidebar on the right ————————————————————————————————————————————
-   A theme can put the navigation on the window's trailing edge. The panes keep
-   their DOM order and the tray re-places them by track; the rail trades its
-   trailing hairline for a leading one and carries the frame's slack out to the
-   window's edge, which the dock does when it is the last column.
-
-   The rail also stops overlapping the window strip here: the strip's own
-   trailing controls (the caption buttons on Windows and Linux) live in that
-   corner, and the sidebar must never paint over them. */
-:root[data-chrome-nav-place="right"] .shell {
-  grid-template-columns: 1fr var(--chat-column) var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell > .nav-rail {
-  grid-column: 3;
-  border-right: 0;
-  border-left: 1px solid var(--border);
-  width: calc(var(--nav-column) + var(--shell-frame));
-  height: calc(100% + var(--shell-frame));
-  margin-top: 0;
-  margin-right: calc(-1 * var(--shell-frame));
-}
-
-/* The header keeps its centring at this placement: the base rule's inline negative
-   margins already span the rail's box, so the lockup sits on the column's centre
-   line here exactly as it does on the leading rail. */
-
-:root[data-chrome-nav-place="right"] .shell > .shell__main {
-  grid-column: 1;
-}
-
-:root[data-chrome-nav-place="right"] .shell > .chat-panel {
-  grid-column: 2;
-  width: var(--chat-column);
-}
-
-/* The dock beside the rail, when the rail is on the right: the dock takes the
-   window's leading column, the sheet the middle, the rail the trailing one. */
-:root[data-chrome-nav-place="right"] .shell--chat-left {
-  grid-template-columns: var(--chat-column) 1fr var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell--chat-left > .shell__main {
-  grid-column: 2;
-}
-
-:root[data-chrome-nav-place="right"] .shell--chat-left > .chat-panel {
-  grid-column: 1;
-  width: calc(var(--chat-column) + var(--shell-frame));
-}
-
-/* Collapsed dock: the sheet already gives up its frame to the window edge in
-   the trailing arrangement, but the rail is the trailing pane now, so the sheet
-   keeps its own box and the rail carries the slack. */
-:root[data-chrome-nav-place="right"] .shell--chat-collapsed.shell--chat-right > .shell__main {
-  width: 100%;
-}
-
-/* The seam's handle follows the dock: its leading edge in the trailing
-   arrangement, its trailing edge in the leading one. */
-:root[data-chrome-nav-place="right"] .shell--chat-right > .chat-divider {
-  left: calc(100% - var(--chat-column) - var(--nav-column));
-}
-
-:root[data-chrome-nav-place="right"] .shell--chat-left > .chat-divider {
-  left: var(--chat-column);
-}
-
-/* The rail is on the trailing edge here, but it stops at the strip's bottom (the
-   caption buttons own that corner), so the strip's leading track is empty and
-   the lens balances against the trailing cluster alone: `--titlebar-leading:
-   0px` above is this placement's whole strip geometry. */
-
-/* The moved wing switcher anchors to the page's leading edge when the rail no
-   longer owns it. */
-:root[data-chrome-nav-place="right"] .chrome-bar--titlebar-left {
-  left: 0.6rem;
-}
-
 /* ——— the sidebar afloat —————————————————————————————————————————————————
-   Floating chrome: the rail leaves the tray's first track entirely and rides
-   over the page as its own card, the way a floating dock does. The page keeps
-   the window's full width underneath — the operator chooses the overlay, and
-   the collapsed column still works as a thin launcher. */
+   Floating chrome: the rail sits as a rounded floating card on the left with
+   0.75rem breathing room around it, while the tray's leading track reserves
+   that exact footprint (`--floating-rail-width + 1.5rem`) so the main page and
+   chat panel start beside the floating card and are never occluded by it. */
 :root[data-chrome-nav-place="floating"] .shell {
-  --nav-column: 0px;
-  /* The floating card's own width, which the focus arrangement below needs:
-     `--nav-column` is zero here because the rail left the grid, and a collapsed
-     card is narrower than the token the theme picked. */
   --floating-rail-width: var(--shell-sidebar-width);
-  grid-template-columns: 0 1fr var(--chat-column);
+  --nav-column: calc(var(--floating-rail-width) + 1.5rem);
+  grid-template-columns: var(--nav-column) 1fr var(--chat-column);
 }
 
 :root[data-chrome-nav-place="floating"] .shell--chat-left {
-  grid-template-columns: 0 var(--chat-column) 1fr;
+  grid-template-columns: var(--nav-column) var(--chat-column) 1fr;
 }
 
 :root[data-chrome-nav-place="floating"] .shell > .shell__main {
@@ -18357,9 +19169,9 @@ button.chat-panel__activity-line:hover {
   width: calc(100% + var(--shell-frame));
 }
 
-/* The rail itself: out of the grid, a rounded card below the strip, holding
-   the same column layout inside. Its own width is the token the theme picked;
-   collapsed, it narrows to the icon column like the docked rail. */
+/* The rail itself: a rounded floating card below the strip, holding the same
+   column layout inside. Its own width is the token the theme picked; collapsed,
+   it narrows to the icon column and the leading track shrinks with it. */
 :root[data-chrome-nav-place="floating"] .shell > .nav-rail {
   grid-column: 1;
   position: absolute;
@@ -18367,7 +19179,7 @@ button.chat-panel__activity-line:hover {
   top: calc(var(--window-titlebar-height) + 0.75rem);
   left: 0.75rem;
   bottom: 0.75rem;
-  width: var(--shell-sidebar-width);
+  width: var(--floating-rail-width);
   height: auto;
   margin: 0;
   border: 1px solid var(--border);
@@ -18377,10 +19189,6 @@ button.chat-panel__activity-line:hover {
 
 :root[data-chrome-nav-place="floating"] .shell.shell--nav-collapsed {
   --floating-rail-width: var(--shell-nav-width-collapsed);
-}
-
- :root[data-chrome-nav-place="floating"] .shell.shell--nav-collapsed > .nav-rail {
-  width: var(--shell-nav-width-collapsed);
 }
 
 :root[data-chrome-nav-place="floating"] .shell > .nav-rail .nav-rail__header {
@@ -18814,10 +19622,22 @@ button.chat-panel__activity-line:hover {
    theme picks a word, the stylesheet owns the drawing — so a frame can never
    become an arbitrary outline, and the operator's Reset takes it away.
 
-   The edge is `pointer-events: none` and floats over scrolled content rather
-   than shrinking the page: a frame must not cost a control its target. */
+   The edge is `pointer-events: none` and sits on the exact `0.55rem` inset
+   that `.shell__main` pads around its content, with `.shell__content` clipped
+   to the same rounded corners so scrolled pages never stick out past the
+   frame. */
 :root:not([data-scene-canvas-frame="none"]) .shell__main {
   position: relative;
+  box-sizing: border-box;
+  padding: 0.55rem;
+  box-shadow: none;
+  /* Clip the pane's own backdrop wash/grid and every child to the exact
+     rounded frame edge so nothing sticks out at any corner. */
+  clip-path: inset(0.55rem round calc(var(--radius-md) - 2px));
+}
+
+:root:not([data-scene-canvas-frame="none"]) .shell__main > .shell__content {
+  border-radius: calc(var(--radius-md) - 2px);
 }
 
 :root:not([data-scene-canvas-frame="none"]) .shell__main::after {
@@ -18973,70 +19793,21 @@ button.chat-panel__activity-line:hover {
    The right-hand rail keeps its trailing column; the dock takes the leading one
    and meets the rail's edge, exactly as it met the left rail's. */
 :root[data-chrome-nav-place="floating"] .shell.shell--chat-focus {
-  grid-template-columns: 0 1fr;
+  grid-template-columns: var(--nav-column) 1fr;
 }
 
 :root[data-chrome-nav-place="floating"] .shell.shell--chat-focus > .chat-panel {
   grid-column: 2;
-  margin-left: calc(1.5rem + var(--floating-rail-width));
+  margin-left: 0;
   /* The tray pads its trailing edge by the frame slack; the dock carries that
      slack out to the glass, exactly as the base focus rule does. */
-  width: calc(100% - 1.5rem - var(--floating-rail-width) + var(--shell-frame));
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--chat-focus {
-  grid-template-columns: 1fr var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--chat-focus > .nav-rail {
-  grid-column: 2;
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--chat-focus > .chat-panel {
-  grid-column: 1;
-  width: 100%;
-}
-
-/* —— The even split beside a moved rail ————————————————————————————————
-   The split's base rule measures the window from the rail's trailing edge; with
-   the rail moved it has to measure from the edge the rail actually owns, or the
-   two panes stop being halves. Same shape as the focus pair above: the
-   placement blocks already say where every pane stands, and these rules restate
-   only the tracks and widths the split changes, one class more specific so they
-   win whatever order the placements were written in.
-
-   A floating rail is out of the tray, so the split is the window itself: two
-   equal panes from glass to glass, the rail's card riding over the page as it
-   does in the studio. The trailing pane keeps carrying the frame slack back.
-   The right-hand rail is the trailing pane and keeps its own escape, so the two
-   surviving panes simply halve the tray. */
-:root[data-chrome-nav-place="floating"] .shell.shell--layout-split {
-  grid-template-columns:
-    0
-    calc((100% + var(--shell-frame)) / 2)
-    calc((100% + var(--shell-frame)) / 2 - var(--shell-frame));
-}
-
-:root[data-chrome-nav-place="floating"] .shell.shell--layout-split > .chat-panel {
   width: calc(100% + var(--shell-frame));
 }
 
-:root[data-chrome-nav-place="floating"]
-  .shell.shell--layout-split.shell--chat-left
-  > .chat-panel {
-  width: 100%;
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--layout-split {
-  grid-template-columns:
-    calc((100% - var(--nav-column)) / 2)
-    calc((100% - var(--nav-column)) / 2)
-    var(--nav-column);
-}
-
-:root[data-chrome-nav-place="right"] .shell.shell--layout-split > .chat-panel {
-  width: 100%;
-}
+/* —— Max-readable agent beside a floating rail ————————————————————————————
+   The floating rail reserves `--nav-column`; `--chat-column` already solves
+   against `100% - var(--nav-column)`, so max-agent needs no separate track
+   template here. */
 
 /* —— Composition ————————————————————————————————————————————————————————
    R4's widgets: a theme places a count or a bar on a named region, and the
@@ -19052,6 +19823,40 @@ button.chat-panel__activity-line:hover {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.composition-slot--titlebar-left {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  height: 100%;
+  max-width: 100%;
+  padding-left: calc(max(var(--titlebar-leading), env(titlebar-area-x, 0px)) + 0.65rem);
+  padding-right: 0.5rem;
+  overflow: hidden;
+}
+
+.composition-slot--titlebar-left .composition-widget {
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.68rem;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+
+.composition-slot--titlebar-left .composition-widget--clock .composition-widget__value {
+  font-size: 0.72rem;
+}
+
+.composition-slot--titlebar-left .composition-widget--meter {
+  grid-template-columns: auto auto 2.4rem;
+  align-items: center;
+  gap: 0 0.35rem;
+}
+
+.composition-slot--titlebar-left .composition-widget--meter .composition-widget__track {
+  grid-column: 3;
+  height: 0.25rem;
 }
 
 .composition-slot--page-masthead {

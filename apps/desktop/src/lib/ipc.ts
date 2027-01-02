@@ -18,3 +18,16 @@ export function api(): LifequestApi {
   }
   return window.lifequest;
 }
+
+/**
+ * True when the active bridge explicitly defines `name` as an own method.
+ * Using `hasOwnProperty` avoids triggering `Proxy.get` traps in legacy E2E
+ * harnesses that record unmodelled bridge lookups.
+ */
+export function hasBridgeMethod<K extends keyof LifequestApi>(name: K): boolean {
+  const bridge = api();
+  return (
+    Object.prototype.hasOwnProperty.call(bridge, name) &&
+    typeof bridge[name] === "function"
+  );
+}

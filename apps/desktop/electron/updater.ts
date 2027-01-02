@@ -58,8 +58,7 @@
 import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { NsisUpdater } from "electron-updater";
-import type { ProgressInfo, UpdateInfo } from "electron-updater";
+import type { NsisUpdater, ProgressInfo, UpdateInfo } from "electron-updater";
 import pkg from "../package.json";
 import {
   compareVersions,
@@ -74,6 +73,16 @@ import {
   type TrustPolicy,
   type UpdateAsset,
 } from "./update-trust.js";
+import {
+  getUpdaterFeedUrlOverride,
+  getUpdaterLauncherOverride,
+  getUpdaterTrustOverride,
+  setUpdaterFeedUrlOverride,
+  setUpdaterLauncherOverride,
+  setUpdaterTrustOverride,
+} from "./e2e-overrides.ts";
+
+declare const __LIFEQUEST_E2E_SEAM__: boolean | undefined;
 
 export { compareVersions, isGitHubPage, isReleaseAssetUrl, isTrustedAssetUrl, OWNER_REPO, parseVersion };
 export type { UpdateAsset };
@@ -117,25 +126,27 @@ const DEFAULT_FEED_URL = `https://github.com/${OWNER_REPO}/releases/latest/downl
  * account, so a host allowlist alone would let a compromised feed hand the
  * updater an attacker's bytes.
  */
-let trust: TrustPolicy = DEFAULT_TRUST;
+function activeTrustPolicy(): TrustPolicy {
+  const override =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getUpdaterTrustOverride()
+      : null;
+  return override ?? DEFAULT_TRUST;
+}
 
 /**
  * Install the e2e trust override. Called only by the e2e seam.
  *
- * An override moves the whole line (hosts + protocol) to a world the rig owns,
- * so the release-path rule relaxes with it unless the caller asks for it back.
- * The product never calls this; `strictAssetPath` stays true.
+ * Stored in `e2e-overrides.ts` behind `__LIFEQUEST_E2E_SEAM__`: in a shipped
+ * build this setter is compiled out and `activeTrustPolicy()` folds to
+ * `DEFAULT_TRUST` (`strictAssetPath: true`).
  */
 export function setUpdateTrustPolicy(
   policy: (Omit<TrustPolicy, "strictAssetPath"> & { strictAssetPath?: boolean }) | null,
 ): void {
-  trust = policy
-    ? {
-        hosts: policy.hosts,
-        allowHttp: policy.allowHttp,
-        strictAssetPath: policy.strictAssetPath ?? false,
-      }
-    : DEFAULT_TRUST;
+  if (typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__) {
+    setUpdaterTrustOverride(policy);
+  }
 }
 
 export type UpdateDecision =
@@ -251,7 +262,12 @@ function currentDecision(
  * costs the notes, never the offer.
  */
 async function decorate(decision: AvailableDecision): Promise<AvailableDecision> {
-  if (feedUrlOverride !== null) return decision;
+  if (
+    (typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__) &&
+    getUpdaterFeedUrlOverride() !== null
+  ) {
+    return decision;
+  }
   const release = await fetchLatestRelease();
   if (!release || release.tag !== decision.latest) return decision;
   return {
@@ -278,7 +294,12 @@ async function decorate(decision: AvailableDecision): Promise<AvailableDecision>
 async function decorateCurrent(
   decision: Extract<UpdateDecision, { state: "current" }>,
 ): Promise<Extract<UpdateDecision, { state: "current" }>> {
-  if (feedUrlOverride !== null) return decision;
+  if (
+    (typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__) &&
+    getUpdaterFeedUrlOverride() !== null
+  ) {
+    return decision;
+  }
   if (decision.latest !== APP_VERSION) return decision;
   if (decision.notes?.trim()) return decision;
   const release = await fetchLatestRelease();
@@ -299,29 +320,33 @@ export type UpdateCheckResult =
   | { ok: false; error: string };
 
 /**
- * Overridable only by the e2e seam (`LIFEQUEST_E2E.updateFeedUrl`), so a rig can
- * point the real updater at a server it owns. Absent in the product.
+ * Overridable only by the e2e seam (`LIFEQUEST_E2E.updateFeedUrl`), stored in
+ * `e2e-overrides.ts` behind `__LIFEQUEST_E2E_SEAM__`. Absent in shipped builds.
  */
-let feedUrlOverride: string | null = null;
-
 export function setUpdateFeedUrl(url: string | null): void {
-  feedUrlOverride = url === null ? null : url.endsWith("/") ? url : `${url}/`;
-  // The adapter is built lazily, and an override can arrive before the first
-  // check; dropping the instance keeps a feed change from being ignored.
-  disposeUpdater();
+  if (typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__) {
+    setUpdaterFeedUrlOverride(url);
+    // The adapter is built lazily, and an override can arrive before the first
+    // check; dropping the instance keeps a feed change from being ignored.
+    disposeUpdater();
+  }
 }
 
 /** Overridable only by the e2e seam; the product always runs the staged installer. */
-let launcherOverride: { exe: string; args?: string[] } | null = null;
-
 export function setUpdateLauncher(
   launcher: { exe: string; args?: string[] } | null,
 ): void {
-  launcherOverride = launcher;
+  if (typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__) {
+    setUpdaterLauncherOverride(launcher);
+  }
 }
 
 function feedUrl(): string {
-  return feedUrlOverride ?? DEFAULT_FEED_URL;
+  const override =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getUpdaterFeedUrlOverride()
+      : null;
+  return override ?? DEFAULT_FEED_URL;
 }
 
 /**
@@ -432,7 +457,22 @@ function disposeUpdater(): void {
  * rig, the bench and the packaged build all compare the same version — the
  * `package.json` the renderer's badge already draws.
  */
-function updater(): NsisUpdater {
+async function updater(): Promise<NsisUpdater> {
+  if (instance) return instance;
+
+  // `electron-updater` pulls in its own dependency tree (builder-util-runtime,
+  // fs-extra, sax). It is only needed once a check or install actually runs, so
+  // the module is kept out of the boot bundle and loaded on first use.
+  // Under esbuild ESM splitting, dynamic import of a CJS package wraps its
+  // exports under `.default`, so unwrap both namespace and default forms.
+  const updaterMod = await import("electron-updater");
+  const NsisUpdaterCtor =
+    updaterMod.NsisUpdater ??
+    (updaterMod as unknown as { default?: { NsisUpdater?: typeof NsisUpdater } })
+      .default?.NsisUpdater;
+  if (typeof NsisUpdaterCtor !== "function") {
+    throw new Error("electron-updater did not export NsisUpdater");
+  }
   if (instance) return instance;
 
   if (!app.isPackaged) {
@@ -442,7 +482,7 @@ function updater(): NsisUpdater {
     });
   }
 
-  const adapter = new NsisUpdater({ provider: "generic", url: feedUrl() });
+  const adapter = new NsisUpdaterCtor({ provider: "generic", url: feedUrl() });
   // `electron-updater` reads `app-update.yml` from the packaged resources for
   // two things the feed file does not carry: the cache directory the download
   // lands in, and whether a signature is required. A checkout has no such file,
@@ -537,7 +577,7 @@ function availableDecision(
   current: string,
   info: UpdateInfo,
 ): { ok: true; decision: AvailableDecision } | { ok: false; error: string } {
-  const installer = installerOf(info, feedUrl(), trust);
+  const installer = installerOf(info, feedUrl(), activeTrustPolicy());
   // The entry `electron-updater` will actually download — which is not always
   // `files[0]` — named by the feed but refused by the policy is a refusal of the
   // whole offer, and nothing is downloaded (the check below only starts a
@@ -635,7 +675,7 @@ export async function checkForUpdate(
   const previousAnswer = sessionAnswer;
 
   const run = (async (): Promise<UpdateCheckResult> => {
-    const adapter = updater();
+    const adapter = await updater();
     let check;
     try {
       check = await adapter.checkForUpdates();
@@ -961,6 +1001,7 @@ export function validateInstallRequest(input: unknown): InstallRequest {
       error: "The release did not describe a Windows installer, so nothing was downloaded.",
     };
   }
+  const trust = activeTrustPolicy();
   if (!isTrustedAssetUrl(asset.url, trust)) {
     return {
       ok: false,
@@ -1041,6 +1082,10 @@ export async function installUpdate(input: unknown): Promise<InstallResult> {
     };
   }
 
+  const launcherOverride =
+    typeof __LIFEQUEST_E2E_SEAM__ !== "boolean" || __LIFEQUEST_E2E_SEAM__
+      ? getUpdaterLauncherOverride()
+      : null;
   if (launcherOverride) {
     // The rig's hand-off: the staged file goes to a launcher the rig owns, and
     // the app still quits the way a real install would.
@@ -1069,7 +1114,7 @@ export async function installUpdate(input: unknown): Promise<InstallResult> {
     // Silent, and reopened when it is done. `electron-updater` spawns the staged
     // installer detached and quits this process so nothing holds the files the
     // installer has to replace.
-    updater().quitAndInstall(true, true);
+    (await updater()).quitAndInstall(true, true);
   } catch (error) {
     installFlight = false;
     return {

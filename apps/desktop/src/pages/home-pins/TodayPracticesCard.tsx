@@ -12,7 +12,7 @@ import {
 } from "@lifequest/vault-core/pure";
 import { api } from "@/lib/ipc";
 import { useVault } from "@/state/VaultProvider";
-import { useLiveData } from "@/state/LiveDataProvider";
+import { useLiveDataTopics } from "@/state/LiveDataProvider";
 import { BuiltInBadge } from "@/components/home/BuiltInBadge";
 
 /**
@@ -124,7 +124,7 @@ export function TodayPracticesCard({
   editable: boolean;
 }) {
   const { reloadGeneration } = useVault();
-  const live = useLiveData();
+  const live = useLiveDataTopics(["db", "settings"]);
   const [read, setRead] = useState<ReadState>({ state: "loading" });
   const [generation, setGeneration] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
