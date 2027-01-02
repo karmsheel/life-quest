@@ -6,7 +6,12 @@ import { readOrCreateDoctrineFile } from "./domain-documents.ts";
 import { serializeFrontmatter } from "./frontmatter.ts";
 import { closeDomainSqlite } from "./domain-databases.ts";
 import { appendLog } from "./log.ts";
-import { clearVaultPathCache, unsafeAdminDomainPaths, vaultPaths } from "./paths.ts";
+import {
+  assertPhysicalContainment,
+  clearVaultPathCache,
+  unsafeAdminDomainPaths,
+  vaultPaths,
+} from "./paths.ts";
 import {
   AREA_SEEDS,
   BASE_AREA_SLUG,
@@ -72,6 +77,9 @@ export async function materialiseAreaSeed(
     updatedAt: now,
   };
   const dp = unsafeAdminDomainPaths(rootPath, seed.slug);
+  // Cache-free component walk before the first directory is created: a vault
+  // whose `domains/` is a symlink/junction must never be seeded outside itself.
+  await assertPhysicalContainment(rootPath, dp.dir, "write");
   await fs.mkdir(dp.dir, { recursive: true });
   await atomicWriteFile(
     dp.json,
@@ -248,6 +256,7 @@ export async function createDomain(
     };
 
     const dp = unsafeAdminDomainPaths(rootPath, slug);
+    await assertPhysicalContainment(rootPath, dp.dir, "write");
     await fs.mkdir(dp.dir, { recursive: true });
     await atomicWriteFile(dp.json, `${JSON.stringify(meta, null, 2)}\n`);
     invalidateAreaFence(rootPath);
@@ -286,8 +295,11 @@ export async function updateDomain(
 ): Promise<Result<DomainRecord>> {
   try {
     const paths = vaultPaths(rootPath);
-    // Throws if slug escapes root
-    const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
+    // Throws if slug escapes root, or if any existing component (domains/,
+    // the area folder) is a symlink: this writer must not leave the vault.
+    const dp = unsafeAdminDomainPaths(rootPath, slug);
+    const metaPath = dp.json;
+    await assertPhysicalContainment(paths.root, dp.dir, "write");
     let meta: DomainMeta;
     try {
       meta = JSON.parse(await fs.readFile(metaPath, "utf8")) as DomainMeta;
@@ -316,10 +328,10 @@ export async function updateDomain(
 const DOMAIN_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** A domain slug must name one directory directly under domains/. */
-function locateDomainDir(
+async function locateDomainDir(
   rootPath: string,
   slug: string,
-): { dir: string; paths: ReturnType<typeof vaultPaths> } | { error: string } {
+): Promise<{ dir: string; paths: ReturnType<typeof vaultPaths> } | { error: string }> {
   if (typeof slug !== "string" || !DOMAIN_SLUG.test(slug)) {
     return { error: "Invalid domain slug" };
   }
@@ -327,6 +339,9 @@ function locateDomainDir(
   let dir: string;
   try {
     dir = unsafeAdminDomainPaths(rootPath, slug).dir;
+    // Every lifecycle verb runs through here: refuse a symlinked `domains/` or
+    // area folder with the same cache-free walk the rest of the vault uses.
+    await assertPhysicalContainment(rootPath, dir, "write");
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
@@ -342,7 +357,9 @@ export async function archiveDomain(
 ): Promise<Result<DomainRecord>> {
   try {
     const paths = vaultPaths(rootPath);
-    const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
+    const dp = unsafeAdminDomainPaths(rootPath, slug);
+    const metaPath = dp.json;
+    await assertPhysicalContainment(paths.root, dp.dir, "write");
     let meta: DomainMeta;
     try {
       meta = JSON.parse(await fs.readFile(metaPath, "utf8")) as DomainMeta;
@@ -382,7 +399,7 @@ export async function unarchiveDomain(
   slug: string,
 ): Promise<Result<DomainRecord>> {
   try {
-    const located = locateDomainDir(rootPath, slug);
+    const located = await locateDomainDir(rootPath, slug);
     if ("error" in located) return { ok: false, error: located.error };
     const { paths } = located;
     const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
@@ -429,7 +446,7 @@ export async function unlockDomain(
   slug: string,
 ): Promise<Result<DomainRecord>> {
   try {
-    const located = locateDomainDir(rootPath, slug);
+    const located = await locateDomainDir(rootPath, slug);
     if ("error" in located) return { ok: false, error: located.error };
     const { paths } = located;
     const metaPath = unsafeAdminDomainPaths(rootPath, slug).json;
@@ -472,7 +489,7 @@ export async function deleteDomain(
   slug: string,
 ): Promise<Result<{ slug: string }>> {
   try {
-    const located = locateDomainDir(rootPath, slug);
+    const located = await locateDomainDir(rootPath, slug);
     if ("error" in located) return { ok: false, error: located.error };
     const { dir, paths } = located;
     let meta: DomainMeta;
@@ -500,6 +517,9 @@ export async function deleteDomain(
     // verified-prefix cache does not vouch for a tree that is about to vanish.
     closeDomainSqlite(rootPath, slug);
     clearVaultPathCache();
+    // Last check before the destructive step, after the cache wipe: the walk
+    // must not be skipped by a verified component remembered from before.
+    await assertPhysicalContainment(rootPath, dir, "write");
     await fs.rm(dir, { recursive: true, force: false });
     invalidateAreaFence(rootPath);
 
