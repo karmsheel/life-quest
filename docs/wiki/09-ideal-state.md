@@ -13,11 +13,13 @@ typing, when you leave the editor, when you switch documents, and on Ctrl/Cmd+S.
 
 ## Where it lives
 
-- Define wing, rail label **Ideal State**, icon Compass, route `/ideal-state`.
-- Page, not a sheet. The rail keeps it beside Dream and Vision because it is
-  also about the future being aimed at.
-- The page is vault-wide: the **area lens** in the window title bar does not
-  filter it, because a document here belongs to no area.
+- Define wing, inside the unified **Vision** page (`/vision?tab=scenes`), under
+  the **Ideal State** section of the Vision outline alongside **Core Vision**
+  and **Visual Boards**.
+- The legacy route `/ideal-state` (including `?doc=<id>` links) redirects
+  automatically to `/vision?tab=scenes`.
+- Ideal State scenes remain vault-wide: the **area lens** in the window title
+  bar does not filter them, because a freeform scene belongs to no single area.
 - Files live at `notes/ideal-state/<id>.md`; the id is the file's name (minus
   `.md`) and the title is stored inside the file.
 

@@ -1231,7 +1231,8 @@ function registerIpcHandlers() {
       bodyMarkdown: string,
       title?: string,
       changeNote?: string,
-    ) => vault.documentSave(slug, kind, bodyMarkdown, title, changeNote),
+      sourceRef?: Parameters<typeof vault.documentSave>[5],
+    ) => vault.documentSave(slug, kind, bodyMarkdown, title, changeNote, sourceRef),
   );
   ipcMain.handle(
     "document:history",

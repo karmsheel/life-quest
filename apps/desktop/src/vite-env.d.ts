@@ -19,6 +19,7 @@ import type {
   DocumentKind,
   DoctrineDocument,
   DoctrineRevision,
+  DoctrineSourceRef,
   DocumentTarget,
   DomainBooksExport,
   DomainMeta,
@@ -662,6 +663,7 @@ type LifequestApi = {
     bodyMarkdown: string,
     title?: string,
     changeNote?: string,
+    sourceRef?: DoctrineSourceRef | null,
   ) => Promise<Result<DoctrineDocument>>;
   documentHistory: (
     slug: string,

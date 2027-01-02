@@ -5,7 +5,13 @@ import {
   Route,
   Routes,
   useLocation,
+  useParams,
 } from "react-router-dom";
+import {
+  DEFINE_KIND_ROUTES,
+  DOCUMENT_KINDS,
+  type DocumentKind,
+} from "@lifequest/vault-core/pure";
 import { AppShell } from "@/components/shell/AppShell";
 import { SplashGate } from "@/components/shell/SplashGate";
 import { WindowTitleBar } from "@/components/shell/WindowTitleBar";
@@ -42,9 +48,11 @@ const PagesPage = lazy(() => import("@/pages/PagesPage"));
 const PageCanvasPage = lazy(() => import("@/pages/PageCanvasPage"));
 const DecisionsPage = lazy(() => import("@/pages/DecisionsPage"));
 const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
-const DreamPage = lazy(() => import("@/pages/DreamPage"));
+const BeliefsPage = lazy(() => import("@/pages/BeliefsPage"));
+const PrinciplesPage = lazy(() => import("@/pages/PrinciplesPage"));
+const PurposePage = lazy(() => import("@/pages/PurposePage"));
 const VisionPage = lazy(() => import("@/pages/VisionPage"));
-const IdealStatePage = lazy(() => import("@/pages/IdealStatePage"));
+const StrategyPage = lazy(() => import("@/pages/StrategyPage"));
 const LibraryPage = lazy(() => import("@/pages/LibraryPage"));
 const GoalsPage = lazy(() => import("@/pages/GoalsPage"));
 const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
@@ -85,6 +93,25 @@ function DomainThemeBridge() {
   }, [activeSlug, setActiveAreaContext, vaultId]);
 
   return null;
+}
+
+function LegacyDoctrineRedirect() {
+  const { slug, kind } = useParams();
+  const validKind = DOCUMENT_KINDS.includes(kind as DocumentKind)
+    ? (kind as DocumentKind)
+    : "premise";
+  const base = DEFINE_KIND_ROUTES[validKind];
+  const target = slug ? `${base}?area=${encodeURIComponent(slug)}` : base;
+  return <Navigate to={target} replace />;
+}
+
+function LegacyIdealStateRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const doc = params.get("doc");
+  const next = new URLSearchParams({ tab: "scenes" });
+  if (doc) next.set("doc", doc);
+  return <Navigate to={`/vision?${next.toString()}`} replace />;
 }
 
 function RequireVault({ children }: { children: ReactNode }) {
@@ -154,17 +181,16 @@ function AppRoutes() {
               element={<Navigate to="/settings?tab=domains" replace />}
             />
             <Route path="/chain" element={<ChainPage />} />
-            <Route path="/dream" element={<DreamPage />} />
-            <Route
-              path="/dream/:slug/:kind"
-              element={<DoctrineEditorPage backTo="/dream" />}
-            />
+            <Route path="/beliefs" element={<BeliefsPage />} />
+            <Route path="/principles" element={<PrinciplesPage />} />
+            <Route path="/purpose" element={<PurposePage />} />
             <Route path="/vision" element={<VisionPage />} />
-            <Route
-              path="/vision/:slug/:kind"
-              element={<DoctrineEditorPage backTo="/vision" />}
-            />
-            <Route path="/ideal-state" element={<IdealStatePage />} />
+            <Route path="/strategy" element={<StrategyPage />} />
+            {/* Legacy Define addresses kept alive as redirects for saved pins and links. */}
+            <Route path="/dream" element={<Navigate to="/beliefs" replace />} />
+            <Route path="/dream/:slug/:kind" element={<LegacyDoctrineRedirect />} />
+            <Route path="/vision/:slug/:kind" element={<LegacyDoctrineRedirect />} />
+            <Route path="/ideal-state" element={<LegacyIdealStateRedirect />} />
             <Route path="/library" element={<LibraryPage />} />
             {/* The page's old address. Saved rail pins and stored links kept it
                 alive; the redirect keeps them working without the old route. */}

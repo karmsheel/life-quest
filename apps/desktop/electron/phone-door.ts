@@ -23,8 +23,9 @@
  * operator's tunnel; this process refuses to pretend it can serve the internet.
  */
 import fs from "node:fs/promises";
+import { createReadStream } from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   createServer,
   type IncomingMessage,
@@ -121,6 +122,20 @@ const MAX_BODY_BYTES = 64 * 1024;
 const TOUCH_THROTTLE_MS = 5 * 60_000;
 const SSE_HEARTBEAT_MS = 15_000;
 const SAFE_ID_RE = /^[A-Za-z0-9._:@-]{1,160}$/;
+
+/**
+ * Exact allowlist of on-device voice model filenames the phone door may serve
+ * from the machine-local `voiceModelsDir` (`userData/voice-models`).
+ * Never serves arbitrary paths or vault files.
+ */
+const VOICE_MODEL_FILE_ALLOWLIST = new Set([
+  "neutts-backbone-q8_0.gguf",
+  "neutts-decoder-q8_0.gguf",
+  "en-es-it-pt.tzf.gz",
+  "silero_vad.onnx.gz",
+  "tinypar.tpar.gz",
+  "SHA256SUMS",
+]);
 
 /**
  * The door's own bounds, the same shape the MCP doors carry.
@@ -226,6 +241,12 @@ export type PhoneDoorOptions = {
    * digital twin, never a live account). Defaults to `transcribeAudioViaApi`.
    */
   transcribeAudio?: TranscribeAudioFn;
+  /**
+   * Optional machine-local directory holding on-device voice model weights
+   * (e.g. `userData/voice-models`) served read-only over `/api/phone/voice-models/*`
+   * to authenticated paired phones.
+   */
+  voiceModelsDir?: string;
 };
 
 export type PhoneDoor = {
@@ -338,6 +359,8 @@ export async function createPhoneDoor(
 ): Promise<Result<PhoneDoor>> {
   const host = options.host ?? PHONE_HOST;
   const staticRoot = path.resolve(options.staticDir);
+  const voiceModelsRoot = options.voiceModelsDir ? path.resolve(options.voiceModelsDir) : null;
+  const voiceHashCache = new Map<string, { mtimeMs: number; size: number; sha256: string }>();
   const publicOrigin = normalizeOrigin(options.publicOrigin);
   const setVaultName = () =>
     typeof options.vaultName === "function" ? options.vaultName() : options.vaultName;
@@ -545,6 +568,7 @@ export async function createPhoneDoor(
         "notebox-attachment",
         "today",
         "practices",
+        ...(voiceModelsRoot ? ["voice-models"] : []),
       ],
       limits: {
         draftText: PHONE_DRAFT_MAX_TEXT,
@@ -1732,6 +1756,166 @@ export async function createPhoneDoor(
     );
   }
 
+  async function sha256VoiceFile(
+    filePath: string,
+    mtimeMs: number,
+    size: number,
+  ): Promise<string> {
+    const cached = voiceHashCache.get(filePath);
+    if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
+      return cached.sha256;
+    }
+    const sha256 = await new Promise<string>((resolve, reject) => {
+      const hash = createHash("sha256");
+      const stream = createReadStream(filePath);
+      stream.on("data", (chunk) => hash.update(chunk));
+      stream.on("error", reject);
+      stream.on("end", () => resolve(hash.digest("hex")));
+    });
+    voiceHashCache.set(filePath, { mtimeMs, size, sha256 });
+    return sha256;
+  }
+
+  async function resolveAllowedVoiceFile(
+    filename: string,
+  ): Promise<{ filePath: string; size: number; mtimeMs: number } | null> {
+    if (!voiceModelsRoot || !VOICE_MODEL_FILE_ALLOWLIST.has(filename)) return null;
+    let realRoot: string;
+    try {
+      realRoot = await fs.realpath(voiceModelsRoot);
+    } catch {
+      return null;
+    }
+    const candidate = path.resolve(realRoot, filename);
+    if (path.dirname(candidate) !== realRoot) return null;
+    try {
+      const realFile = await fs.realpath(candidate);
+      if (!realFile.startsWith(realRoot + path.sep)) return null;
+      const stat = await fs.stat(realFile);
+      if (!stat.isFile()) return null;
+      return { filePath: realFile, size: stat.size, mtimeMs: stat.mtimeMs };
+    } catch {
+      return null;
+    }
+  }
+
+  async function voiceModelsManifest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!voiceModelsRoot) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    const files: Record<string, { sha256: string; bytes: number }> = {};
+    for (const name of VOICE_MODEL_FILE_ALLOWLIST) {
+      if (name === "SHA256SUMS") continue;
+      const resolved = await resolveAllowedVoiceFile(name);
+      if (!resolved) continue;
+      const sha256 = await sha256VoiceFile(resolved.filePath, resolved.mtimeMs, resolved.size);
+      files[name] = { sha256, bytes: resolved.size };
+    }
+    const payload = JSON.stringify({ version: 1, files });
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Length": String(Buffer.byteLength(payload)),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    });
+    res.end(req.method === "HEAD" ? undefined : payload);
+  }
+
+  async function voiceModelDownload(
+    req: IncomingMessage,
+    res: ServerResponse,
+    filename: string,
+  ): Promise<void> {
+    const resolved = await resolveAllowedVoiceFile(filename);
+    if (!resolved) {
+      sendJson(res, 404, {
+        error: "not_found",
+        message:
+          "Voice model file not found in Studio voice-models directory. Run prepare-model-bundle.sh on your Studio machine.",
+      });
+      return;
+    }
+
+    const total = resolved.size;
+    const contentType =
+      filename === "SHA256SUMS"
+        ? "text/plain; charset=utf-8"
+        : filename.endsWith(".gz")
+          ? "application/gzip"
+          : "application/octet-stream";
+    const baseHeaders: Record<string, string> = {
+      "Content-Type": contentType,
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    };
+
+    let start = 0;
+    let end = total > 0 ? total - 1 : 0;
+    let status = 200;
+
+    const rangeHeader = req.headers.range;
+    if (typeof rangeHeader === "string" && rangeHeader.trim()) {
+      const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+      if (!match || (match[1] === "" && match[2] === "") || total === 0) {
+        res.writeHead(416, { "Content-Range": `bytes */${total}`, "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      if (match[1] === "") {
+        const suffix = Number(match[2]);
+        start = Math.max(0, total - suffix);
+        end = total - 1;
+      } else {
+        start = Number(match[1]);
+        end = match[2] === "" ? total - 1 : Math.min(total - 1, Number(match[2]));
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+        res.writeHead(416, { "Content-Range": `bytes */${total}`, "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      status = 206;
+      baseHeaders["Content-Range"] = `bytes ${start}-${end}/${total}`;
+    }
+
+    const length = total === 0 ? 0 : end - start + 1;
+    // Lift the 30s API timeout while streaming large (~55 MB) model weights.
+    req.setTimeout(0);
+    res.setTimeout(0);
+    res.writeHead(status, {
+      ...baseHeaders,
+      "Content-Length": String(length),
+    });
+    if (req.method === "HEAD" || length === 0) {
+      res.end();
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      const stream = createReadStream(resolved.filePath, { start, end });
+      const cleanup = () => {
+        if (!stream.destroyed) stream.destroy();
+        resolve();
+      };
+      req.once("close", cleanup);
+      res.once("finish", () => {
+        req.off("close", cleanup);
+        resolve();
+      });
+      stream.once("error", () => {
+        req.off("close", cleanup);
+        if (!res.writableEnded) res.end();
+        resolve();
+      });
+      stream.pipe(res);
+    });
+  }
+
   async function serveApi(
     req: IncomingMessage,
     res: ServerResponse,
@@ -1914,6 +2098,22 @@ export async function createPhoneDoor(
         return;
       }
       await noteboxPatch(req, res, id);
+      return;
+    }
+
+    // ── v2 On-device voice model bundle routes (authenticated, allowlisted) ─
+    if ((method === "GET" || method === "HEAD") && route === "/voice-models/manifest.json") {
+      await voiceModelsManifest(req, res);
+      return;
+    }
+    const voiceModelMatch = /^\/voice-models\/([^/]+)$/.exec(route);
+    if ((method === "GET" || method === "HEAD") && voiceModelMatch) {
+      const filename = decodeSegment(voiceModelMatch[1]!);
+      if (!filename) {
+        sendJson(res, 400, { error: "malformed" });
+        return;
+      }
+      await voiceModelDownload(req, res, filename);
       return;
     }
 

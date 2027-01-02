@@ -65,8 +65,13 @@ const BOARD_PATHS: RegExp[] = [
   /^\/notes(\/|$)/,
   // A review's page-and-deck spread, designed at 80rem with a 21rem rail.
   /^\/review(\/|$)/,
-  // Ideal State: the document library is a mini sidebar that must meet the
-  // rail, so the page owns its own measure instead of being centred at 72rem.
+  // Define wing: Living Manuscript + Evolution Ledger split, and Vision's
+  // unified outline + manuscript spread need full sheet width.
+  /^\/beliefs(\/|$)/,
+  /^\/principles(\/|$)/,
+  /^\/purpose(\/|$)/,
+  /^\/vision(\/|$)/,
+  /^\/strategy(\/|$)/,
   /^\/ideal-state$/,
 ];
 
