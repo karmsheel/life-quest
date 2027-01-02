@@ -16,6 +16,9 @@ export type {
   GridBlock,
   Task,
   TaskOrigin,
+  TaskPriority,
+  TaskMention,
+  TaskMentionSource,
   TaskColumn,
   TaskLinks,
   Recurrence,
@@ -31,7 +34,33 @@ export type {
   FixedAnchorSlot,
 } from "./types.ts";
 export { applyCommand as applyMapCommandPure } from "./commands.ts";
-export { TASK_COLUMNS, isTaskColumn } from "./tasks.ts";
+export {
+  TASK_COLUMNS,
+  TASK_PRIORITIES,
+  TASK_MENTION_SOURCES,
+  TASK_MENTIONS_MAX,
+  TASK_MENTION_NOTE_MAX,
+  isTaskColumn,
+  isTaskPriority,
+  isTaskMentionSource,
+} from "./tasks.ts";
+export {
+  TASK_MENTION_WINDOW_DAYS,
+  TASK_INHERITED_DEADLINE_WINDOW_DAYS,
+  evaluateTaskSignals,
+  sortTasksByMode,
+  formatTaskDueLabel,
+  formatInheritedDeadlineLabel,
+  formatTaskMentionTooltip,
+  mentionSourceLabel,
+} from "./task-signals.ts";
+export type {
+  TaskUrgencyLevel,
+  TaskSortMode,
+  TaskInheritedDeadline,
+  TaskSignals,
+  TaskSignalContext,
+} from "./task-signals.ts";
 export {
   RECURRENCE_UNITS,
   RECURRING_HISTORY_LIMIT,
@@ -58,6 +87,7 @@ export {
   mondaysInYear,
   daysInMonth,
   addDays,
+  diffDays,
   compareIso,
   weekdayOf,
   isIsoDate,

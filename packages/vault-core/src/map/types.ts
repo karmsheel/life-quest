@@ -148,6 +148,24 @@ export type TaskLinks = {
  */
 export type TaskOrigin = "agent" | "operator";
 
+/**
+ * Operator-owned importance on a task card. Matches `ProjectPriority` so tasks
+ * and projects share one vocabulary; an omitted value reads as `"normal"`.
+ */
+export type TaskPriority = "low" | "normal" | "high";
+
+export type TaskMentionSource = "journal" | "chat" | "notebox" | "review";
+
+/**
+ * One logged reference to an existing task from the operator's journal, chat,
+ * Notebox, or review. Stored chronologically and deduplicated per `(date, source)`.
+ */
+export type TaskMention = {
+  date: IsoDate;
+  source: TaskMentionSource;
+  note?: string;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -155,6 +173,8 @@ export type Task = {
   column: TaskColumn;
   links: TaskLinks;
   origin?: TaskOrigin;
+  priority?: TaskPriority;
+  mentions?: TaskMention[];
 };
 
 /**
@@ -343,6 +363,7 @@ export type Command =
       notes?: string;
       column?: TaskColumn;
       links?: TaskLinks;
+      priority?: TaskPriority;
     }
   | {
       type: "updateTask";
@@ -351,6 +372,19 @@ export type Command =
       notes?: string;
       column?: TaskColumn;
       links?: TaskLinks;
+      priority?: TaskPriority;
+    }
+  /**
+   * Record that an existing task came up again in the operator's journal, chat,
+   * Notebox, or review. Deduplicates per `(date, source)` and never alters the
+   * operator's manual `priority`.
+   */
+  | {
+      type: "recordTaskMention";
+      id: string;
+      source: TaskMentionSource;
+      date?: IsoDate;
+      note?: string;
     }
   /**
    * Move a task to `column`, placing it immediately before `beforeId` when that

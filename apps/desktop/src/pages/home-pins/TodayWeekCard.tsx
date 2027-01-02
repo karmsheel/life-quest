@@ -3,6 +3,10 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { Bot, Check, EyeOff, GripVertical, MessageSquare, MoreVertical, Plus, Trash2 } from "lucide-react";
 import {
+  evaluateTaskSignals,
+  formatInheritedDeadlineLabel,
+  formatTaskDueLabel,
+  formatTaskMentionTooltip,
   todayLocalIso,
   type MapCommand,
   type StoreState,
@@ -34,6 +38,7 @@ import {
   COLUMN_LABELS,
   patchTaskLinks,
   TaskEditor,
+  TaskPriorityMark,
   type TaskAreaOption,
 } from "@/components/tasks/TaskBoard";
 import { useTaskDrag } from "@/components/tasks/useTaskDrag";
@@ -541,6 +546,8 @@ export function TodayWeekCard() {
     const isDropTarget = drop?.column === column;
     const dropsAtEnd = isDropTarget && drop?.beforeId === null;
     const sessions = chatSessions?.sessions ?? [];
+    const today = todayLocalIso();
+    const goalsList = snapshot?.goals ?? [];
     return (
       <div
         className={`home-task-col${
@@ -568,19 +575,47 @@ export function TodayWeekCard() {
               const dotColor = currentArea ? areaColors.get(currentArea) : undefined;
               const dropBefore =
                 isDropTarget && drop?.beforeId === task.id;
+              const linkedProject = task.links.projectId
+                ? projects.find((p) => p.id === task.links.projectId) ?? null
+                : null;
+              const linkedGoal = task.links.goalId
+                ? goalsList.find((g) => g.id === task.links.goalId) ?? null
+                : null;
+              const signals = evaluateTaskSignals(task, {
+                today,
+                project: linkedProject,
+                goal: linkedGoal,
+              });
+              const urgentDueLabel =
+                signals.urgency === "overdue" ||
+                signals.urgency === "today" ||
+                signals.urgency === "soon"
+                  ? formatTaskDueLabel(signals)
+                  : null;
               return (
                 <li
                   key={task.id}
                   data-task-id={task.id}
+                  data-priority={signals.ownPriority}
+                  data-urgency={signals.urgency}
                   className={`home-task-row home-task-row--task${
-                    dropBefore ? " is-drop-before" : ""
-                  }${drag.drag?.id === task.id ? " is-dragging" : ""}`}
+                    signals.ownPriority === "high"
+                      ? " home-task-row--high"
+                      : signals.inheritedHigh
+                        ? " home-task-row--inherited-high"
+                        : signals.ownPriority === "low"
+                          ? " home-task-row--low"
+                          : ""
+                  }${dropBefore ? " is-drop-before" : ""}${
+                    drag.drag?.id === task.id ? " is-dragging" : ""
+                  }`}
                 >
                   {/* Two lines: the words across the full width, then the
                       decisions underneath. Delete lives in the detail popover
                       opened from the title so the row stays uncluttered. */}
                   <div className="home-task-row__body">
                     <div className="home-task-row__head">
+                      <TaskPriorityMark priority={signals.ownPriority} size={10} />
                       <button
                         type="button"
                         className="home-task-row__title home-task-row__open"
@@ -593,6 +628,34 @@ export function TodayWeekCard() {
                       </button>
                     </div>
                     <div className="home-task-row__meta">
+                      {urgentDueLabel ? (
+                        <span
+                          className={`task-chip${
+                            signals.urgency === "overdue"
+                              ? " task-chip--danger"
+                              : " task-chip--amber"
+                          }`}
+                          title={`Due ${signals.dueDate}`}
+                        >
+                          {urgentDueLabel}
+                        </span>
+                      ) : signals.inheritedDeadline ? (
+                        <span
+                          className="task-chip task-chip--soft-deadline"
+                          title={`Approaching ${signals.inheritedDeadline.source} deadline: ${signals.inheritedDeadline.label} (${signals.inheritedDeadline.date})`}
+                        >
+                          {formatInheritedDeadlineLabel(signals.inheritedDeadline)}
+                        </span>
+                      ) : null}
+                      {signals.recentMentionCount >= 2 ? (
+                        <span
+                          className="task-chip task-chip--mention"
+                          title={formatTaskMentionTooltip(signals.recentMentions)}
+                        >
+                          <span className="task-chip__mention-dot" aria-hidden />
+                          {signals.recentMentionCount}×
+                        </span>
+                      ) : null}
                       {/* The area's own colour mark, shown only when the
                           selected area has a custom colour set in the vault. */}
                       {dotColor ? (

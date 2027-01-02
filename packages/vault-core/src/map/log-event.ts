@@ -58,6 +58,16 @@ export function mapLogEvent(command: Command): {
         summary: "Updated task",
         payload: { id: command.id },
       };
+    case "recordTaskMention":
+      return {
+        type: "map.task.mentioned",
+        summary: `Recorded ${command.source} mention on task`,
+        payload: {
+          id: command.id,
+          source: command.source,
+          date: command.date ?? null,
+        },
+      };
     case "moveTask":
       return {
         type: "map.task.moved",

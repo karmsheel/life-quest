@@ -214,9 +214,11 @@ These rules are the Daily Notes law:
 
 - The built-in **Analyze note** automation is a manual automation hosted on the Daily
   Journal. Its key sits at the box's foot, under the prose it commits, on the box's trailing
-  edge and level with the autosave line. It asks the agent to break the note into tasks for
-  the board, goals at different horizons, and details that could update documents — and to
-  name a new document or database only when an existing home does not fit.
+  edge and level with the autosave line. It asks the agent to check existing open tasks
+  first — proposing a journal mention (`record_task_mention`) instead of a duplicate card
+  and calling out Backlog items that keep resurfacing — and to break genuinely new items
+  into tasks for the board, goals at different horizons, and details that could update
+  documents, naming a new document or database only when an existing home does not fit.
 - Choosing it writes the day first, then creates a new chat named after the automation and
   the date. The chat opens in a tab of its own in the dock — the conversation already on
   screen keeps its tab, and the new chat is listed in **Chats** under its name from its first

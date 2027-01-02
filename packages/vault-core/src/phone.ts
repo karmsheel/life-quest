@@ -162,7 +162,15 @@ export type PhoneStudioSnapshot = {
     status: string;
     nextAction: string | null;
   }>;
-  tasks: Array<{ id: string; title: string; column: string }>;
+  tasks: Array<{
+    id: string;
+    title: string;
+    column: string;
+    priority?: "low" | "normal" | "high";
+    dueLabel?: string | null;
+    urgency?: "overdue" | "today" | "soon" | "week" | "later" | "none";
+    recentMentions?: number;
+  }>;
   unavailable: string | null;
 };
 

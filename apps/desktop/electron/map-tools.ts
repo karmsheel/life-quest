@@ -382,6 +382,7 @@ const TASK_AREA_TOOLS: ReadonlySet<string> = new Set([
   "create_task",
   "link_task_chat",
   "update_task",
+  "record_task_mention",
   "move_task",
   "delete_task",
 ]);

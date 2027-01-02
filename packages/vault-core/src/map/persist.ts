@@ -14,7 +14,12 @@ import { USER_ACTOR, type Actor } from "../types.ts";
 import { applyCommand } from "./commands.ts";
 import { emptyState } from "./empty.ts";
 import { isRecurrence } from "./recurring.ts";
-import { isTaskColumn, normalizeChatIds } from "./tasks.ts";
+import {
+  isTaskColumn,
+  normalizeChatIds,
+  normalizeTaskMentions,
+  normalizeTaskPriority,
+} from "./tasks.ts";
 import { isMapEvent } from "./events.ts";
 import { mapLogEvent } from "./log-event.ts";
 import { isIsoDate, todayLocalIso } from "./dates.ts";
@@ -170,16 +175,22 @@ function fromFile(file: MapFile, aboutMe: string): StoreState {
     dayTypes: file.dayTypes,
     defaultWeek: file.defaultWeek,
     years: (file.years as unknown as Record<string, unknown>[]).map(normalizeYear),
-    tasks: file.tasks.map((t) => ({
-      id: t.id,
-      title: t.title,
-      notes: t.notes,
-      // A renamed, newer, or hand-edited column must land somewhere the board
-      // draws, rather than making its column key undefined.
-      column: normalizeTaskColumn(t.column),
-      links: normalizeLinks(t.links as unknown as Record<string, unknown>),
-      origin: normalizeTaskOrigin(t.origin),
-    })),
+    tasks: file.tasks.map((t) => {
+      const priority = normalizeTaskPriority(t.priority);
+      const mentions = normalizeTaskMentions(t.mentions);
+      return {
+        id: t.id,
+        title: t.title,
+        notes: t.notes,
+        // A renamed, newer, or hand-edited column must land somewhere the board
+        // draws, rather than making its column key undefined.
+        column: normalizeTaskColumn(t.column),
+        links: normalizeLinks(t.links as unknown as Record<string, unknown>),
+        origin: normalizeTaskOrigin(t.origin),
+        ...(priority ? { priority } : {}),
+        ...(mentions ? { mentions } : {}),
+      };
+    }),
     recurring: normalizeRecurring((file as unknown as Record<string, unknown>).recurring),
     dismissedRecurring: normalizeDismissed(
       (file as unknown as Record<string, unknown>).dismissedRecurring,
@@ -409,6 +420,7 @@ function commandDomainSlug(command: Command, before: StoreState): string | null 
     command.type === "linkTaskChat" || command.type === "unlinkTaskChat"
       ? command.taskId
       : command.type === "updateTask" ||
+          command.type === "recordTaskMention" ||
           command.type === "moveTask" ||
           command.type === "deleteTask"
         ? command.id

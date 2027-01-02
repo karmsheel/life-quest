@@ -1,9 +1,14 @@
 import type { Goal, Project } from "@lifequest/vault-core/pure";
 import {
+  evaluateTaskSignals,
+  formatInheritedDeadlineLabel,
+  formatTaskDueLabel,
   resolveWeek,
+  todayLocalIso,
   type StoreState,
   type Task,
   type TaskLinks,
+  type TaskSignals,
 } from "@lifequest/vault-core/map";
 import { COLUMN_LABELS } from "@/components/tasks/TaskBoard";
 import {
@@ -38,6 +43,7 @@ export type SendToAgentContext = {
   project: Project | null;
   areaName: string | null;
   weekItemLabel: string | null;
+  signals?: TaskSignals;
 };
 
 /** The new companion session's name: the task's title, marked as a task. */
@@ -97,6 +103,12 @@ export function sendToAgentContext(
     ? areas.find((option) => option.slug === domainSlug)
     : undefined;
 
+  const signals = evaluateTaskSignals(task, {
+    today: todayLocalIso(),
+    project: project ?? null,
+    goal: goal ?? null,
+  });
+
   return {
     // A column can only be a known one through the app's own writes, but a
     // hand-edited vault may hold anything; fall back to the raw id rather than
@@ -112,6 +124,7 @@ export function sendToAgentContext(
     weekItemLabel: task.links.weekItem
       ? weekItemLabel(state, task.links.weekItem)
       : null,
+    signals,
   };
 }
 
@@ -169,7 +182,33 @@ function projectLines(project: Project): string[] {
  */
 export function sendToAgentKickoff(task: Task, ctx: SendToAgentContext): string {
   const notes = task.notes.trim();
+  const signals =
+    ctx.signals ??
+    evaluateTaskSignals(task, {
+      today: todayLocalIso(),
+      project: ctx.project ?? null,
+    });
+  const priorityLine =
+    signals.ownPriority !== "normal"
+      ? `Priority: ${signals.ownPriority}`
+      : signals.inheritedHigh && signals.inheritedProjectTitle
+        ? `Priority: normal (inherited high from project ${signals.inheritedProjectTitle})`
+        : null;
+  const dueLabel = formatTaskDueLabel(signals);
+  const dueLine = signals.dueDate
+    ? `Due date: ${signals.dueDate}${dueLabel && dueLabel !== signals.dueDate ? ` (${dueLabel})` : ""}`
+    : signals.inheritedDeadline
+      ? `Approaching ${signals.inheritedDeadline.source} deadline: ${signals.inheritedDeadline.date} (${formatInheritedDeadlineLabel(signals.inheritedDeadline)})`
+      : null;
+  const mentionsLine =
+    signals.recentMentionCount >= 2
+      ? `Mindshare: mentioned ${signals.recentMentionCount}× in the last 30 days`
+      : null;
+
   const linkLines = [
+    priorityLine,
+    dueLine,
+    mentionsLine,
     ctx.areaName ? `Area: ${ctx.areaName}` : null,
     ctx.goalName ? `Goal: ${ctx.goalName}` : null,
     // The project is named once: either here, when its record is gone and the id

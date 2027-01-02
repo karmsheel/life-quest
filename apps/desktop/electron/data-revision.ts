@@ -567,6 +567,7 @@ const MAP_MUTATING_TOOLS = [
   "create_task",
   "link_task_chat",
   "update_task",
+  "record_task_mention",
   "move_task",
   "delete_task",
   "create_recurring_task",

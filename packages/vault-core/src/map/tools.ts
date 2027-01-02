@@ -1,5 +1,11 @@
 import type { GoalStatus, GoalsCommand } from "../types.ts";
-import { TASK_COLUMNS, TASK_TITLE_MAX } from "./tasks.ts";
+import {
+  TASK_COLUMNS,
+  TASK_MENTION_NOTE_MAX,
+  TASK_MENTION_SOURCES,
+  TASK_PRIORITIES,
+  TASK_TITLE_MAX,
+} from "./tasks.ts";
 import type {
   ChecklistItem,
   ColorId,
@@ -8,6 +14,8 @@ import type {
   Recurrence,
   TaskColumn,
   TaskLinks,
+  TaskMentionSource,
+  TaskPriority,
   Weekday,
   WeekItem,
 } from "./types.ts";
@@ -32,6 +40,21 @@ const WEEKDAY_ENUM = { type: "number", enum: [0, 1, 2, 3, 4, 5, 6] };
 const TASK_COLUMN_ENUM = {
   type: "string",
   enum: [...TASK_COLUMNS],
+};
+const TASK_PRIORITY_ENUM = {
+  type: "string",
+  enum: [...TASK_PRIORITIES],
+  description: "Operator-owned importance: low, normal (default), or high.",
+};
+const TASK_MENTION_SOURCE_ENUM = {
+  type: "string",
+  enum: [...TASK_MENTION_SOURCES],
+  description: "Where the existing task was referenced: journal, chat, notebox, or review.",
+};
+const TASK_MENTION_NOTE = {
+  type: "string",
+  maxLength: TASK_MENTION_NOTE_MAX,
+  description: "Optional short excerpt or context (at most 140 characters).",
 };
 const TASK_TITLE = { type: "string", maxLength: TASK_TITLE_MAX };
 const RECURRENCE_UNIT_ENUM = {
@@ -336,7 +359,7 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
   {
     name: "create_task",
     description:
-      "Create a task. When the operator explicitly asks to start or record a task in this chat, set column to 'in-progress' and include links.chatIds with the current chat id.",
+      "Create a task. When the operator explicitly asks to start or record a task in this chat, set column to 'in-progress' and include links.chatIds with the current chat id. Use links.date (YYYY-MM-DD) when there is a due date, and optional priority ('low' | 'normal' | 'high').",
     parameters: {
       type: "object",
       properties: {
@@ -344,6 +367,7 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
         notes: STRING,
         column: TASK_COLUMN_ENUM,
         links: TASK_LINKS,
+        priority: TASK_PRIORITY_ENUM,
       },
       required: ["title"],
     },
@@ -363,7 +387,7 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
   },
   {
     name: "update_task",
-    description: "Update a task",
+    description: "Update a task (title, notes, column, links including due date links.date, or priority)",
     parameters: {
       type: "object",
       properties: {
@@ -372,8 +396,24 @@ export const MAP_TOOL_DEFS: MapToolDef[] = [
         notes: STRING,
         column: TASK_COLUMN_ENUM,
         links: TASK_LINKS,
+        priority: TASK_PRIORITY_ENUM,
       },
       required: ["id"],
+    },
+  },
+  {
+    name: "record_task_mention",
+    description:
+      "Record that an existing task came up again in the operator's Daily Journal, chat, Notebox, or review. Use this instead of creating a duplicate card when the operator mentions an already-tracked task. Deduplicates per (date, source) and never changes manual priority.",
+    parameters: {
+      type: "object",
+      properties: {
+        id: STRING,
+        source: TASK_MENTION_SOURCE_ENUM,
+        date: STRING,
+        note: TASK_MENTION_NOTE,
+      },
+      required: ["id", "source"],
     },
   },
   {
@@ -681,6 +721,7 @@ export function commandForTool(
         notes: args.notes as string | undefined,
         column: args.column as TaskColumn | undefined,
         links: args.links as TaskLinks | undefined,
+        priority: args.priority as TaskPriority | undefined,
       };
       break;
     case "link_task_chat":
@@ -698,6 +739,16 @@ export function commandForTool(
         notes: args.notes as string | undefined,
         column: args.column as TaskColumn | undefined,
         links: args.links as TaskLinks | undefined,
+        priority: args.priority as TaskPriority | undefined,
+      };
+      break;
+    case "record_task_mention":
+      command = {
+        type: "recordTaskMention",
+        id: args.id as string,
+        source: args.source as TaskMentionSource,
+        date: args.date as string | undefined,
+        note: args.note as string | undefined,
       };
       break;
     case "move_task":

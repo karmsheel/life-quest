@@ -8,11 +8,17 @@
 import { listDecisions } from "./decisions.ts";
 import { phoneTaskVisible, readPhoneTaskFence } from "./phone-v2.ts";
 import { loadGoals } from "./goals.ts";
+import { todayLocalIso } from "./map/dates.ts";
 import { loadMapState } from "./map/persist.ts";
+import {
+  evaluateTaskSignals,
+  formatInheritedDeadlineLabel,
+  formatTaskDueLabel,
+} from "./map/task-signals.ts";
 import { projectList } from "./projects.ts";
 import { PHONE_DECISION_BODY_MAX } from "./phone.ts";
 import type { PhoneStudioSnapshot } from "./phone.ts";
-import type { DecisionRecord, Task } from "./types.ts";
+import type { DecisionRecord, Goal, Project, Task } from "./types.ts";
 
 const TASK_ORDER = ["today", "in-progress", "this-week", "next-30-days", "backlog"];
 
@@ -86,11 +92,13 @@ export async function readPhoneStudio(
     notes.push("Decisions could not be read.");
   }
 
+  let rawGoals: Goal[] = [];
   let goals: PhoneStudioSnapshot["goals"] = [];
   try {
     const loaded = await loadGoals(root);
     if (!loaded.ok) notes.push("Goals could not be read.");
     else {
+      rawGoals = loaded.value;
       goals = loaded.value
         .filter((goal) => goal.status === "open" && inLiveArea(goal.domainSlug))
         .sort((a, b) => a.name.localeCompare(b.name))
@@ -101,11 +109,13 @@ export async function readPhoneStudio(
     notes.push("Goals could not be read.");
   }
 
+  let rawProjects: Project[] = [];
   let projects: PhoneStudioSnapshot["projects"] = [];
   try {
     const listed = await projectList(root);
     if (!listed.ok) notes.push("Projects could not be read.");
     else {
+      rawProjects = listed.value.records;
       projects = listed.value.records
         .filter(
           (project) =>
@@ -132,15 +142,42 @@ export async function readPhoneStudio(
     if (!loaded.ok) {
       if (loaded.error !== "ENOENT") notes.push("Tasks could not be read.");
     } else {
+      const today = todayLocalIso(now);
+      const goalsById = new Map(rawGoals.map((g) => [g.id, g]));
+      const projectsById = new Map(rawProjects.map((p) => [p.id, p]));
       const open = loaded.value.tasks.filter(
         (task: Task) => task.column !== "done" && phoneTaskVisible(task, fence),
       );
       open.sort((a, b) => taskRank(a.column) - taskRank(b.column) || a.title.localeCompare(b.title));
-      tasks = open.slice(0, 30).map((task) => ({
-        id: task.id,
-        title: task.title,
-        column: task.column,
-      }));
+      tasks = open.slice(0, 30).map((task) => {
+        const signals = evaluateTaskSignals(task, {
+          today,
+          project: task.links.projectId
+            ? projectsById.get(task.links.projectId) ?? null
+            : null,
+          goal: task.links.goalId
+            ? goalsById.get(task.links.goalId) ?? null
+            : null,
+        });
+        const dueLabel =
+          formatTaskDueLabel(signals) ??
+          (signals.inheritedDeadline
+            ? formatInheritedDeadlineLabel(signals.inheritedDeadline)
+            : null);
+        return {
+          id: task.id,
+          title: task.title,
+          column: task.column,
+          ...(signals.ownPriority !== "normal"
+            ? { priority: signals.ownPriority }
+            : {}),
+          ...(dueLabel ? { dueLabel } : {}),
+          ...(signals.urgency !== "none" ? { urgency: signals.urgency } : {}),
+          ...(signals.recentMentionCount >= 2
+            ? { recentMentions: signals.recentMentionCount }
+            : {}),
+        };
+      });
     }
   } catch {
     notes.push("Tasks could not be read.");

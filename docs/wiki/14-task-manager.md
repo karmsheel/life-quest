@@ -19,7 +19,7 @@ schedule, and it is the schedule the Dashboard reads when it says what is due.
 - Route: `/act`. A task link from elsewhere arrives as `/act?task=<task-id>`, and the
   Dashboard's **Manage recurring →** arrives as `/act?manage=recurring`, which opens the page
   on its **Recurring tasks** section.
-- Surface: a full sheet offering two switchable views — **Triage Split** (default: three active columns **In-progress**, **Today**, and **This week** beside a tabbed **Supply Rail** holding **Backlog**, **30d**, **Done**, and **Recurring**, plus a read-only **Due recurring today** footer) and **Horizon Ledger** (collapsible vertical horizon lists beside a persistent **Selected Task** inspector) — plus Area, Project, and Origin filters, **Recurring tasks**, **Run an agent**, and **Recent activity** below.
+- Surface: a full sheet offering two switchable views — **Triage Split** (default: three active columns **In-progress**, **Today**, and **This week** beside a tabbed **Supply Rail** holding **Backlog**, **30d**, **Done**, and **Recurring**, with a **Sort** toggle on **Backlog** / **30d** for Manual, Priority, Due, and Mindshare, plus a read-only **Due recurring today** footer) and **Horizon Ledger** (collapsible vertical horizon lists beside a persistent **Selected Task** inspector) — plus Area, Project, Priority, and Origin filters, **Recurring tasks**, **Run an agent**, and **Recent activity** below.
 
 This page is part of the [Wiki home](./index.md).
 
@@ -57,8 +57,10 @@ card to a fresh companion chat under a confirmation.
 6. Open a card by choosing its title. The editor lets you change:
    - **Notes** — saved when the field loses focus.
    - **Column** — the same six columns the board draws.
-   - **Goal**, **Project**, **Area**, **Date**, and **Week item** (Year, Monday, Item) — what the card
-     points at. **Area** offers the live life areas; **No area** clears the link.
+   - **Priority** — **Low**, **Normal** (default, silent on the card), or **High** (also available from the card's three-dot menu for one-click changes).
+   - **Goal**, **Project**, **Area**, **Due date**, and **Week item** (Year, Monday, Item) — what the card
+     points at. **Area** offers the live life areas; **No area** clears the link. **Due date** drives derived urgency cues (**Overdue**, **Due today**, **Due in Nd**) on open cards.
+   - **Mentions** — read-only list of journal, chat, Notebox, and review references recorded by the companion, when present.
 7. Use the card's three-dot actions menu for **Edit details** / **Hide details** and
    **Delete**. Deleting is immediate; there is no confirmation dialog on the card menu.
 8. A task is completed by moving it to **Done** — by drag, by the editor's **Column**
@@ -148,9 +150,9 @@ ticked on the card, and a page link is an internal route. They are restated in
 | **Tasks** heading | The board's name and a count of every task on it. |
 | Board quick add | **Add a task…** and **Add task**; new cards land in **Backlog**. |
 | Column add | **Add a task** at the foot of each column, opening a composer for that column. |
-| Task card | Title, a drag grip, the **Added by agent** glyph when the companion created it, a three-dot actions menu, and metadata chips for the linked goal, project, area, scheduled date and week item. |
-| Card editor | **Notes**, **Column**, **Goal**, **Project**, **Area**, **Date**, **Week item** (Year / Monday / Item). |
-| Card menu | **Edit details** / **Hide details**, and **Delete**. |
+| Task card | Title, a drag grip, an explicit **High** or **Low** priority mark when set, the **Added by agent** glyph when the companion created it, a three-dot actions menu, and metadata chips for the due date (or softly surfaced Goal/Project deadline within 7 days), recent mindshare (`2×`+ in 30 days), linked goal, project (marking a high-priority project softly when the task itself is normal), area, and week item. |
+| Card editor | **Notes**, **Column**, **Priority**, **Goal**, **Project**, **Area**, **Due date**, **Week item** (Year / Monday / Item), and **Mentions** (when recorded). |
+| Card menu | **Edit details** / **Hide details**, quick **Priority** selector (**Low** / **Normal** / **High**), and **Delete**. |
 | **Send to agent** | A raised key under the card's reading content; disabled while a send is in flight. |
 | **Recurring tasks** | The standing list below the board: a count, **Add recurring task**, and one row per recurring task; **No recurring tasks yet.** when there are none. |
 | Recurring task row | Title, the cadence line (**Every day** / **Every Monday** / **Every month on the 12th** / **Every year on 5 Nov**), **Next due <date>**, a **Paused** / **Overdue** / **Due today** badge, **Last done <date>** once an occurrence is done, and **Edit** / **Pause** (**Resume**) / **Delete**. |
@@ -180,12 +182,31 @@ so a drop above a card is a real write and a no-op drop is not a write at all.
 
 ### What a task carries, and who added it
 
-A task is `{ id, title, notes, column, links }`, plus a stored `origin`. The links are
-optional and single-valued: `goalId`, `projectId`, `date`, a `weekItem` of year + Monday +
-item id, and `signalId` (the Notebox capture a task was made from). A task's optional
-`domainSlug` is the **area** chip on the card: a card with no area belongs to the board
-itself, so the board is vault-global, and the lens names the page title and filters the
-recent-activity strip, not the columns.
+A task is `{ id, title, notes, column, links }`, plus optional `origin`, `priority`
+(`low` | `normal` | `high`, matching projects; omitted reads as `normal`), and `mentions`
+(chronological `{ date, source, note? }` entries recorded when the task recurs in your
+Daily Journal, chat, Notebox, or reviews, deduplicated per `(date, source)` and capped at
+the latest 20). The links are optional and single-valued: `goalId`, `projectId`, `date`
+(the card's **Due date**), a `weekItem` of year + Monday + item id, and `signalId` (the
+Notebox capture a task was made from). A task's optional `domainSlug` is the **area** chip
+on the card: a card with no area belongs to the board itself, so the board is vault-global,
+and the lens names the page title and filters the recent-activity strip, not the columns.
+
+Three signals stay cleanly separated on every card:
+
+- **Priority (operator-owned):** `normal` paints nothing so the board stays quiet; `high`
+  adds a subtle leading accent line and 3-bar glyph; `low` softens the card title. When a
+  `normal` task is linked to a `high`-priority project, the card softly surfaces that
+  project weight without overwriting the task's own priority.
+- **Urgency (calendar-derived):** computed from `links.date` on open tasks (**Overdue**,
+  **Due today**, **Due in Nd** for 1–3 days; later dates stay a quiet short date; **Done**
+  cards show no urgency). When a task has no due date of its own, an approaching linked
+  open Goal `deadline` or Project `targetDate` within 7 days surfaces as a muted dashed chip.
+- **Mindshare (agent-logged):** counts `mentions` in the rolling last 30 days. Quiet at
+  0–1 mentions; at `2×` or more shows a neutral count chip whose tooltip lists the exact
+  dates and sources, and never silently alters your manual priority. Active columns
+  (**In-progress**, **Today**, **This week**) keep manual drag order, while **Backlog** and
+  **30d** offer a **Sort** toggle (**Manual**, **Priority**, **Due**, **Mindshare**).
 
 `origin` is written once, when the task is created, from the actor that created it. A card
 the companion made reads `agent` and keeps the **Added by agent** glyph after it is renamed
@@ -199,11 +220,12 @@ rail and never filter page data — [`LAWS/WINGS.md`](../../LAWS/WINGS.md).
   Schedule: create, update, move and delete apply immediately and write the map store.
 - Tasks live in `.lifequest/map.json` in the map store's `tasks` list — there is no
   per-task file.
-- The companion's task tools — **create_task**, **update_task**, **move_task**,
-  **delete_task** — also apply immediately rather than waiting in
+- The companion's task tools — **create_task**, **update_task**, **record_task_mention**,
+  **move_task**, **delete_task** — also apply immediately rather than waiting in
   [Decisions](./23-decisions.md). A companion that marks a task done by moving it to
-  **Done**, or a dispatched agent that adds a card, is visible on the board on the next
-  vault refresh. A card the companion creates this way wears the **Added by agent** glyph.
+  **Done**, records a journal/chat mention on an existing task, or adds a card is visible
+  on the board on the next vault refresh. A card the companion creates this way wears the
+  **Added by agent** glyph.
 - That is different from Blueprints' day-template tools (day types, the default week and
   weekly items), which are Decision-gated and wait for approval.
 
