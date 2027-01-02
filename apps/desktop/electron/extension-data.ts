@@ -8,11 +8,15 @@
 import {
   filterByLens,
   isAreaLive,
+  liveDomainSlugs,
   loadGoals,
   loadMapState,
   openVault,
+  overviewLens,
   readLogTail,
+  recordVisible,
   todayLocalIso,
+  withLiveAreas,
   type DomainLens,
   type ExtensionCardRead,
   type Result,
@@ -25,18 +29,25 @@ export async function buildExtensionCardData(
 ): Promise<Result<Record<string, unknown>>> {
   try {
     const today = todayLocalIso();
-    const lens: DomainLens =
-      domainSlug !== null ? { kind: "domain", slug: domainSlug } : { kind: "overview" };
     const readSet = new Set<ExtensionCardRead>(reads);
+    // Overview needs the vault's live areas before any slice is projected:
+    // an overview lens without `liveSlugs` shows every record, including
+    // locked and archived areas. Fail closed if the snapshot cannot be read.
+    const snap =
+      domainSlug === null || readSet.has("domains") ? await openVault(root) : null;
+    const liveSlugs = snap?.ok ? liveDomainSlugs(snap.value.domains) : [];
+    const lens: DomainLens =
+      domainSlug !== null
+        ? { kind: "domain", slug: domainSlug }
+        : withLiveAreas(overviewLens(), liveSlugs);
     const out: Record<string, unknown> = {
       today,
-      lens,
+      lens: domainSlug !== null ? lens : overviewLens(),
     };
 
     let domainNameBySlug = new Map<string, string>();
     if (readSet.has("domains")) {
-      const snap = await openVault(root);
-      if (snap.ok) {
+      if (snap?.ok) {
         const live = snap.value.domains
           .filter((d) => isAreaLive(d))
           .filter((d) => domainSlug === null || d.slug === domainSlug)
@@ -112,9 +123,7 @@ export async function buildExtensionCardData(
         }
         if (readSet.has("tasks")) {
           out.tasks = mapRes.value.tasks
-            .filter(
-              (t) => domainSlug === null || (t.links.domainSlug ?? null) === domainSlug,
-            )
+            .filter((t) => recordVisible(lens, t.links.domainSlug ?? null))
             .slice(0, 60)
             .map((t) => ({
               id: t.id,
@@ -134,7 +143,7 @@ export async function buildExtensionCardData(
       const logRes = await readLogTail(root, 20);
       if (logRes.ok) {
         out.log = logRes.value
-          .filter((entry) => domainSlug === null || entry.domainSlug === domainSlug)
+          .filter((entry) => recordVisible(lens, entry.domainSlug))
           .slice(0, 15)
           .map((entry) => ({
             id: entry.id,
