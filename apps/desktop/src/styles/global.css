@@ -17911,9 +17911,10 @@ button.chat-panel__activity-line:hover {
 
 /* In `side-rail` the picker leaves the composer and lives beside the dock: the
    panel becomes a row — the open column (`.chat-panel__open`) takes the leading
-   space, the rail takes the trailing 2.75rem on the dock's outer edge. On a
-   leading chat the row is reversed so the rail sits on the left outer edge.
-   The rail is a direct child of `.chat-panel`, so it collapses with the dock. */
+   space, the rail takes a slim strip sized to the mark (`--agent-mark-size +
+   1.1rem`) on the dock's outer edge. On a leading chat the row is reversed so
+   the rail sits on the left outer edge. The rail is a direct child of
+   `.chat-panel`, so it collapses with the dock. */
 .chat-panel[data-agent-rail="true"] {
   display: flex;
   flex-direction: row;
@@ -17929,15 +17930,17 @@ button.chat-panel__activity-line:hover {
 }
 
 /* The strip itself: square-cornered against the dock, one palette hairline on
-   its inner seam, the marks centred down its length and the manage door at the
-   foot. Its own height comes from the panel row (stretch), not a length. */
+   its inner seam, the marks anchored at the bottom beside the composer with
+   the manage door right below them. Width tracks `--agent-mark-size` so even
+   the `large` disc plus its active ring and inner accent bar fit with air and
+   never trigger a horizontal scrollbar. */
 .agent-switcher.agent-switcher--rail {
-  width: 2.75rem;
+  width: calc(var(--agent-mark-size) + 1.1rem);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0.65rem 0;
   background: var(--canvas-base);
   border-left: 1px solid var(--border);
@@ -17948,11 +17951,41 @@ button.chat-panel__activity-line:hover {
   border-right: 1px solid var(--border);
 }
 
+/* Floating variant (`floating-rail`): a rounded floating card matching the
+   floating left nav-rail's chrome (`--radius-md`, `--shadow-md`, 1px border,
+   0.75rem outer/bottom breathing room), anchored at the bottom beside the
+   composer and sized strictly to its agents — no empty vertical stretch.
+   As agents are added it grows upward, capping at `calc(100% - 1.5rem)`
+   where `.agent-switcher__rail-list` scrolls vertically. */
+.agent-switcher.agent-switcher--rail.agent-switcher--floating {
+  align-self: flex-end;
+  height: auto;
+  max-height: calc(100% - 1.5rem);
+  margin: 0.75rem 0.75rem 0.75rem 0.35rem;
+  padding: 0.45rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  background: color-mix(
+    in srgb,
+    var(--canvas-base) var(--scene-panel-sidebar-veil, 100%),
+    transparent
+  );
+}
+
+.shell--chat-left .agent-switcher.agent-switcher--rail.agent-switcher--floating {
+  margin: 0.75rem 0.35rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+}
+
 .agent-switcher.agent-switcher--rail .agent-switcher__rail-list {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.55rem;
+  padding: 0.25rem 0;
+  overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
 }
@@ -17981,7 +18014,7 @@ button.chat-panel__activity-line:hover {
 }
 
 .agent-switcher.agent-switcher--rail .agent-switcher__option .agent-switcher__name {
-  max-width: 2.4rem;
+  max-width: calc(var(--agent-mark-size) + 0.5rem);
 }
 
 /* The active bar: a 3px accent pill on the rail's inner edge, so the answering
@@ -17992,7 +18025,7 @@ button.chat-panel__activity-line:hover {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: -0.45rem;
+  left: -0.32rem;
   width: 3px;
   height: 16px;
   border-radius: 2px;
@@ -18003,7 +18036,7 @@ button.chat-panel__activity-line:hover {
   .agent-switcher.agent-switcher--rail
   .agent-switcher__option[aria-checked="true"]::before {
   left: auto;
-  right: -0.45rem;
+  right: -0.32rem;
 }
 
 /* The ring axis dresses the rail's active mark the same way it dresses the

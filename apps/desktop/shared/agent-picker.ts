@@ -9,10 +9,11 @@
  * hard-coded; it is a **recipe** — four closed axes — and the app ships four
  * *named modes* that are presets over those axes:
  *
- *   one-mark     menu + no label + accent ring      the default, quietest
- *   named-chip   menu + the agent's name + accent   explicit about who answers
- *   quiet-stack  inline roster + no label + hairline  both marks, under the box
- *   side-rail    rail roster + no label + accent    a strip on the dock's edge
+ *   one-mark       menu + no label + accent ring      the default, quietest
+ *   named-chip     menu + the agent's name + accent   explicit about who answers
+ *   quiet-stack    inline roster + no label + hairline  both marks, under the box
+ *   side-rail      rail roster + no label + accent    a strip on the dock's edge
+ *   floating-rail  floating rail + no label + accent  a compact floating card beside the composer
  *
  * A theme may name any of those, or `custom` and set the axes itself. That is
  * what "creating your own mechanism" means here, and it is deliberate that the
@@ -53,6 +54,7 @@ export const AGENT_PICKER_MODES = [
   "named-chip",
   "quiet-stack",
   "side-rail",
+  "floating-rail",
 ] as const;
 export type AgentPickerMode = (typeof AGENT_PICKER_MODES)[number];
 
@@ -64,7 +66,12 @@ export type AgentPickerMode = (typeof AGENT_PICKER_MODES)[number];
 export const AGENT_PICKER_CHOICES = [...AGENT_PICKER_MODES, "custom"] as const;
 export type AgentPickerChoiceMode = (typeof AGENT_PICKER_CHOICES)[number];
 
-export const AGENT_PICKER_ROSTERS = ["menu", "inline", "rail"] as const;
+export const AGENT_PICKER_ROSTERS = [
+  "menu",
+  "inline",
+  "rail",
+  "floating-rail",
+] as const;
 export type AgentPickerRoster = (typeof AGENT_PICKER_ROSTERS)[number];
 
 export const AGENT_PICKER_LABELS = ["none", "agent", "all"] as const;
@@ -119,6 +126,12 @@ export const AGENT_PICKER_PRESETS: Readonly<
     ring: "accent",
     size: "default",
   },
+  "floating-rail": {
+    roster: "floating-rail",
+    labels: "none",
+    ring: "accent",
+    size: "default",
+  },
 };
 
 /**
@@ -153,6 +166,7 @@ export const AGENT_PICKER_MODE_LABELS: Readonly<
   "named-chip": "Named chip",
   "quiet-stack": "Quiet stack",
   "side-rail": "Side rail",
+  "floating-rail": "Floating rail",
   custom: "Custom",
 };
 
@@ -167,13 +181,20 @@ export const AGENT_PICKER_MODE_BLURBS: Readonly<
     "Both marks on their own row under the composer, no capsule: one hairline each, the active one marked. One click to switch.",
   "side-rail":
     "A slim vertical strip on the chat dock's outer edge. One click to switch agents and a clean composer.",
+  "floating-rail":
+    "A floating vertical card on the dock's outer edge that sizes itself to fit your agents beside the composer.",
   custom: "Your own combination of the four axes below.",
 };
 
 export const AGENT_PICKER_AXIS_LABELS: Readonly<
   Record<keyof AgentPickerRecipe, Record<string, string>>
 > = {
-  roster: { menu: "Menu", inline: "Inline", rail: "Rail" },
+  roster: {
+    menu: "Menu",
+    inline: "Inline",
+    rail: "Rail",
+    "floating-rail": "Floating rail",
+  },
   labels: { none: "None", agent: "Agent", all: "All" },
   ring: { accent: "Accent", hairline: "Hairline" },
   size: { compact: "Compact", default: "Default", large: "Large" },

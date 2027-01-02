@@ -55,8 +55,9 @@ const SHOTS = {
   namedChipGutter: "agent-picker-named-chip-gutter.png",
   focus: "agent-picker-full-screen.png",
   sideRail: "agent-picker-side-rail.png",
+  floatingRail: "agent-picker-floating-rail.png",
 };
-/** The seventeen checks, in the order the rig runs them. */
+/** The eighteen checks, in the order the rig runs them. */
 const CHECKS = [
   "default-is-one-mark",
   "menu-lists-the-roster",
@@ -75,6 +76,7 @@ const CHECKS = [
   "the-roster-wears-no-ring",
   "page-card-opens-and-picks",
   "side-rail-lives-on-the-dock-edge",
+  "floating-rail-hugs-its-agents",
 ];
 const DEV_SERVER = { host: "127.0.0.1", port: 5173 };
 
@@ -146,6 +148,7 @@ type FocusMode = {
 };
 type SideRailRead = {
   present: boolean;
+  floating: boolean;
   railContainer: boolean;
   railInsidePanel: boolean;
   railInsideComposer: boolean;
@@ -157,6 +160,13 @@ type SideRailRead = {
   options: { agent: string | null; checked: boolean; disabled: boolean; testid: string | null }[];
   optionCount: number;
   checkedCount: number;
+  listScrollWidth: number | null;
+  listClientWidth: number | null;
+  hasHorizontalOverflow: boolean;
+  iconsAtBottom: boolean;
+  floatingHugged: boolean;
+  railRect: { width: number; height: number; top: number; bottom: number } | null;
+  panelRect: { width: number; height: number; top: number; bottom: number } | null;
 };
 type SideRail = {
   keep: Keep;
@@ -191,10 +201,12 @@ type Report = {
     namedChipGutter: string;
     focus: string;
     sideRail: string;
+    floatingRail: string;
   };
   wideDock: WideDock;
   focusMode: FocusMode;
   sideRail: SideRail;
+  floatingRail: Omit<SideRail, "reset">;
   captures: Record<string, { path: string; bytes: number; attempts: number }>;
   world: {
     world: string;
@@ -294,7 +306,7 @@ describe("agent picker modes", () => {
     const measured = report.world.checksMeasured;
     assert.equal(measured.seedOk, true, "the two agents' chats were not seeded");
     assert.equal(measured.harnessOnBoot, "hermes", "the world did not boot on Hermes");
-    assert.equal(measured.themeKeeps.length, 6, "the rig did not keep six theme files");
+    assert.equal(measured.themeKeeps.length, 7, "the rig did not keep seven theme files");
     for (const keep of measured.themeKeeps) {
       assert.ok(keep.kept === keep.file, `theme ${keep.file} was not kept (kept=${keep.kept})`);
       assert.ok(keep.method !== null, `theme ${keep.file} took no keep path`);
@@ -445,6 +457,16 @@ describe("agent picker modes", () => {
     assert.equal(report.sideRail.read.addLabel, "Manage agents", "the manage door is not labelled");
     assert.equal(report.sideRail.read.rootRole, "radiogroup", "the rail is not a radiogroup");
     assert.equal(report.sideRail.read.optionCount, 2, "the rail does not offer one option per agent");
+    assert.equal(
+      report.sideRail.read.hasHorizontalOverflow,
+      false,
+      `the rail list overflows horizontally (${report.sideRail.read.listScrollWidth} > ${report.sideRail.read.listClientWidth})`,
+    );
+    assert.equal(
+      report.sideRail.read.iconsAtBottom,
+      true,
+      "the rail icons are not anchored at the bottom beside the composer",
+    );
     assert.equal(report.sideRail.switch.invokes.length, 1, "one rail choice did not make exactly one invoke");
     assert.equal(report.sideRail.switch.invokes[0].target, report.sideRail.target, "the rail switch did not target the other agent");
     assert.equal(report.sideRail.switch.result.clicked, true, "the rail switch never clicked");
@@ -452,6 +474,34 @@ describe("agent picker modes", () => {
     assert.ok(
       report.sideRail.after.options.some((row) => row.agent === report.sideRail.target && row.checked),
       "the rail's other agent did not become the active one",
+    );
+
+    // The floating rail: a compact rounded floating card anchored beside the
+    // composer that sizes itself to fit its agents with no empty stretch and no
+    // horizontal scrollbar.
+    assert.ok(report.floatingRail, "the report has no floatingRail block");
+    assert.equal(report.floatingRail.picker.mode, "floating-rail", "the floating-rail theme did not resolve to floating-rail");
+    assert.equal(report.floatingRail.picker.roster, "floating-rail", "the floating-rail theme's roster is not floating-rail");
+    assert.equal(report.floatingRail.picker.triggerCount, 0, "the floating rail still mounts a menu trigger");
+    assert.equal(report.floatingRail.picker.markCount, 2, "the floating rail does not show both agent marks");
+    assert.equal(report.floatingRail.read.present, true, "the .agent-switcher--rail is not mounted for floating-rail");
+    assert.equal(report.floatingRail.read.floating, true, "the rail does not wear .agent-switcher--floating");
+    assert.equal(report.floatingRail.read.composerHasSwitcher, false, "a composer still contains an agent-switcher in floating-rail");
+    assert.equal(
+      report.floatingRail.read.hasHorizontalOverflow,
+      false,
+      `the floating rail overflows horizontally (${report.floatingRail.read.listScrollWidth} > ${report.floatingRail.read.listClientWidth})`,
+    );
+    assert.equal(
+      report.floatingRail.read.floatingHugged,
+      true,
+      `the floating rail did not hug its agents at the bottom (rail=${JSON.stringify(report.floatingRail.read.railRect)}, panel=${JSON.stringify(report.floatingRail.read.panelRect)})`,
+    );
+    assert.equal(report.floatingRail.switch.invokes.length, 1, "one floating-rail choice did not make exactly one invoke");
+    assert.equal(report.floatingRail.switch.invokes[0].target, report.floatingRail.target, "the floating-rail switch did not target the other agent");
+    assert.ok(
+      report.floatingRail.after.options.some((row) => row.agent === report.floatingRail.target && row.checked),
+      "the floating rail's other agent did not become the active one",
     );
 
     // Every picture must exist: the shots are the feature's evidence.
@@ -466,7 +516,7 @@ describe("agent picker modes", () => {
     // A picture that exists but is a uniform fill is not evidence: capturePage
     // can return a blank surface before the window's first paint, so the rig
     // retries and records the byte count. Hold it to that bar here too.
-    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000, focus: 20_000, sideRail: 3_000 })) {
+    for (const [key, minimum] of Object.entries({ default: 20_000, menu: 3_000, namedChip: 3_000, quietStack: 3_000, studio: 3_000, card: 3_000, gutter: 20_000, namedChipGutter: 20_000, focus: 20_000, sideRail: 3_000, floatingRail: 3_000 })) {
       const capture = report.captures?.[key];
       assert.ok(capture, `the report has no capture entry for ${key}`);
       assert.ok(

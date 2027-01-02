@@ -373,19 +373,23 @@ Four modes ship:
 - **Quiet stack** — both marks on their own row under the composer, no capsule: one hairline
   each, the active one marked, one click to switch. The roster is always in sight, paid for
   with one line under the field rather than with the composer's own control row.
-- **Side rail** — every visible agent as its mark, stacked down a slim vertical strip on the
-  dock's outer edge: the right edge by default, the left edge when the chat leads. The
-  picker leaves the composer entirely — the thread and chain composers both stay clean — and
-  a `+` at the strip's foot opens the Hermes settings so agents can be invited or managed in
-  one click. The active agent wears the recipe's ring and a small accent bar on the strip's
-  inner edge.
+- **Side rail** — every visible agent as its mark, stacked at the bottom of a slim vertical
+  strip on the dock's outer edge: the right edge by default, the left edge when the chat
+  leads. The picker leaves the composer entirely — the thread and chain composers both stay
+  clean — and a `+` at the strip's foot opens the Hermes settings so agents can be invited or
+  managed in one click. The active agent wears the recipe's ring and a small accent bar on
+  the strip's inner edge.
+- **Floating rail** — the same outer-edge rail as a rounded floating card (matching the
+  floating left sidebar's chrome) anchored beside the composer. Instead of stretching the
+  full height of the dock, it sizes itself to fit its agents — shorter when you have a few
+  and growing upward as you add more, scrolling vertically only once it fills the panel.
 
 **Custom** is your own combination of four closed axes, each a named step rather than a free
 value:
 
 | Axis | Values | What it decides |
 |---|---|---|
-| **Roster** | `Menu` / `Inline` / `Rail` | Whether the agents are folded into one floating trigger, laid out in the open on a row under the composer, or set on a slim strip on the dock's outer edge (outside the composer). The only axis that changes behaviour, not just pixels. |
+| **Roster** | `Menu` / `Inline` / `Rail` / `Floating rail` | Whether the agents are folded into one floating trigger, laid out in the open on a row under the composer, set on a full-height strip on the dock's outer edge, or set inside a compact floating card beside the composer (outside the composer). The only axis that changes behaviour, not just pixels. |
 | **Labels** | `None` / `Agent` / `All` | How much of the agent is named: a mark, the answering agent, or every row. |
 | **Ring** | `Accent` / `Hairline` | How the active option is marked in an **inline roster** or a **rail** — the brand ring, or a hairline that defers to the composer's own outline. The menu wears no ring: neither its trigger (the answering agent, the only mark on screen) nor its rows, where the active one is told apart by the selected fill. |
 | **Size** | `Compact` / `Default` / `Large` | The mark's optical size, for a dense or an airy dock. |
@@ -396,7 +400,7 @@ tweak on top of a shipped mode, `recipe: { roster, labels, ring, size }`. The vo
 closed on purpose: a theme can recombine what the renderer already draws, and nothing it names
 can add a component, a stylesheet or a script. The parser refuses an unknown mode or axis
 value by field name (`chrome.agentPicker.mode must be one of one-mark, named-chip,
-quiet-stack, side-rail, custom`; `chrome.agentPicker.recipe.size must be one of compact,
+quiet-stack, side-rail, floating-rail, custom`; `chrome.agentPicker.recipe.size must be one of compact,
 default, large`), so a bad theme is a named error in the editor rather than a dock that silently wears
 something else — and a broken third-party theme can never make the dock unopenable.
 
