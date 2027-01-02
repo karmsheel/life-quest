@@ -308,4 +308,146 @@ describe("connected agents — the task board is fenced by the task's area", () 
       }
     }
   });
+
+  it("a task mention note stays with the companion — connected reads keep date and source only", async () => {
+    const { root, ids } = await setup();
+    try {
+      const note = "JOURNAL EXCERPT: private notes about the quarter";
+      for (const id of [ids.financial, ids.board]) {
+        const mentioned = await applyMapCommand(
+          root,
+          {
+            type: "recordTaskMention",
+            id,
+            source: "journal",
+            date: "2027-01-02",
+            note,
+          },
+          "agent",
+        );
+        assert.equal(mentioned.ok, true, mentioned.ok ? "" : mentioned.error);
+      }
+
+      // The companion (no grant) keeps the note in full.
+      const companion = await executeTool(root, null, "get_state", {});
+      assert.equal(
+        JSON.stringify(companion).includes(note),
+        true,
+        "the companion must keep the mention note",
+      );
+
+      // A Schedule-granted agent reads the cards and mention metadata, never the note.
+      const grant = financeGrant();
+      const state = await executeTool(root, null, "get_state", {}, undefined, grant);
+      assert.equal(
+        JSON.stringify(state).includes(note),
+        false,
+        "a connected get_state must not carry the mention note",
+      );
+      const tasks =
+        (
+          state as {
+            state?: {
+              tasks?: Array<{
+                id: string;
+                mentions?: Array<{ date: string; source: string; note?: string }>;
+              }>;
+            };
+          }
+        ).state?.tasks ?? [];
+      for (const id of [ids.financial, ids.board]) {
+        const task = tasks.find((t) => t.id === id);
+        assert.ok(task, "the granted and board cards stay visible");
+        assert.deepEqual(
+          task!.mentions,
+          [{ date: "2027-01-02", source: "journal" }],
+          "a connected task carries mention date and source only",
+        );
+      }
+
+      // get_project collates the same projected cards.
+      const project = await projectCreate(root, {
+        title: "Finance project",
+        domainSlug: "financial",
+      });
+      assert.equal(project.ok, true, project.ok ? "" : project.error);
+      const projectId = project.ok ? project.value.id : "missing";
+      const linked = await applyMapCommand(
+        root,
+        {
+          type: "createTask",
+          title: "Project mention card",
+          column: "backlog",
+          links: { projectId, domainSlug: "financial" },
+        },
+        "operator",
+      );
+      assert.equal(linked.ok, true, linked.ok ? "" : linked.error);
+      const linkedId = linked.ok
+        ? linked.value.tasks.find((t) => t.title === "Project mention card")!.id
+        : "missing";
+      const mentionedLinked = await applyMapCommand(
+        root,
+        {
+          type: "recordTaskMention",
+          id: linkedId,
+          source: "review",
+          date: "2027-01-02",
+          note,
+        },
+        "agent",
+      );
+      assert.equal(mentionedLinked.ok, true, mentionedLinked.ok ? "" : mentionedLinked.error);
+      const projectRead = await executeTool(root, null, "get_project", { id: projectId }, undefined, grant);
+      assert.equal(
+        JSON.stringify(projectRead).includes(note),
+        false,
+        "a connected get_project must not carry the mention note",
+      );
+      const card =
+        (
+          projectRead as {
+            tasks?: Array<{ id: string; mentions?: Array<{ date: string; source: string }> }>;
+          }
+        ).tasks?.find((t) => t.id === linkedId) ?? null;
+      assert.ok(card, "the project card must be collated for a Schedule grant");
+      assert.deepEqual(card!.mentions, [{ date: "2027-01-02", source: "review" }]);
+
+      // The period-pack projection applies the same rule.
+      const pack = projectConnectedPack(
+        {
+          tasks: [
+            {
+              id: "t-note",
+              title: "Note card",
+              notes: "",
+              column: "today",
+              links: { domainSlug: "financial" },
+              mentions: [{ date: "2027-01-02", source: "journal", note }],
+            },
+          ],
+          liveDays: [],
+          dailyNotes: [],
+          reviewPages: [],
+        } as unknown as PeriodPack,
+        grant,
+      );
+      assert.deepEqual(
+        pack.tasks[0]!.mentions,
+        [{ date: "2027-01-02", source: "journal" }],
+        "the period pack keeps mention date and source only",
+      );
+      assert.equal(
+        JSON.stringify(pack).includes(note),
+        false,
+        "the period pack must not carry the mention note",
+      );
+    } finally {
+      try {
+        fs.rmSync(root, { recursive: true, force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  });
 });

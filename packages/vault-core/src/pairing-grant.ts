@@ -433,6 +433,27 @@ export function connectedTaskVisible(
 }
 
 /**
+ * KAR-70: one card as a connected agent may read it.
+ *
+ * A mention's `note` is a short excerpt from a source a connected agent has no
+ * tool to read (the Daily Journal, a chat, a review). The board's own tooltip
+ * shows only when and where a task was mentioned, so the granted projection
+ * keeps exactly that and drops the note; the companion's own reads are
+ * untouched.
+ */
+export function projectConnectedTask(task: Task): Task {
+  if (!task.mentions || task.mentions.length === 0) return task;
+  return {
+    ...task,
+    mentions: task.mentions.map((mention) =>
+      mention.note === undefined
+        ? mention
+        : { date: mention.date, source: mention.source },
+    ),
+  };
+}
+
+/**
  * Fort-Knox AGENT-01: whether a dashboard (pin board) is inside the grant.
  *
  * A board is a domain: the domain's own board names its slug, and `null` is the
@@ -561,7 +582,9 @@ export function projectConnectedState(
     events,
     // A card filed to an area outside the grant stays with that area; an
     // unscoped card is the board's own work and stays on the Schedule surface.
-    tasks: state.tasks.filter((task) => connectedTaskVisible(task, grant)),
+    tasks: state.tasks
+      .filter((task) => connectedTaskVisible(task, grant))
+      .map(projectConnectedTask),
     week: currentWeek(state),
   };
 }
@@ -596,9 +619,9 @@ export function projectConnectedProjectRead(
   if (grant.schedule) {
     // A collated card filed to another area is that area's record, not this
     // project's: the same task fence `get_state` applies.
-    out.tasks = ((project.tasks ?? []) as Task[]).filter((task) =>
-      connectedTaskVisible(task, grant),
-    );
+    out.tasks = ((project.tasks ?? []) as Task[])
+      .filter((task) => connectedTaskVisible(task, grant))
+      .map(projectConnectedTask);
     out.signals = ((project.signals ?? []) as SignalRecord[]).filter((signal) =>
       connectedSignalVisible(signal, grant),
     );
@@ -651,7 +674,11 @@ function currentWeek(state: MapStoreState): ResolvedWeek | null {
 export function projectConnectedPack(pack: PeriodPack, grant: ConnectedGrant): PeriodPack {
   return {
     ...pack,
-    tasks: grant.schedule ? pack.tasks.filter((task) => connectedTaskVisible(task, grant)) : [],
+    tasks: grant.schedule
+      ? pack.tasks
+          .filter((task) => connectedTaskVisible(task, grant))
+          .map(projectConnectedTask)
+      : [],
     liveDays: grant.schedule ? pack.liveDays : [],
     dailyNotes: [],
     previousReview: null,
