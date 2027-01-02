@@ -1256,11 +1256,20 @@ async function doorV2Leg(mod) {
     },
   };
 
+  const voiceModelsDir = path.join(path.dirname(root), "voice-models");
+  fs.mkdirSync(voiceModelsDir, { recursive: true });
+  const voiceBackboneBytes = Buffer.from("NEUTTS-BACKBONE-TEST-PAYLOAD-0123456789ABCDEF");
+  const voiceBackboneSha = createHash("sha256").update(voiceBackboneBytes).digest("hex");
+  fs.writeFileSync(path.join(voiceModelsDir, "neutts-backbone-q8_0.gguf"), voiceBackboneBytes);
+  fs.writeFileSync(path.join(voiceModelsDir, "secret.txt"), "do-not-expose");
+  fs.writeFileSync(path.join(path.dirname(root), "outside.txt"), "escape-attempt");
+
   mod.setPhoneTranscriptionE2eOverride({ baseUrl: twinBaseUrl, apiKey: "twin-key" });
   const created = await mod.createPhoneDoor({
     root,
     vaultName: "Phone door v2",
     staticDir,
+    voiceModelsDir,
     port,
     publicOrigin: origin,
     pairingTtlMs: 60_000,
@@ -1573,6 +1582,58 @@ async function doorV2Leg(mod) {
     const todayAfter = await (
       await fetch(`${door.url}/api/phone/today`, { headers: bearerHeaders })
     ).json();
+
+    // 5b — Authenticated on-device voice models manifest, Range streaming, and strict allowlist.
+    const vmUnauthManifest = await fetch(`${door.url}/api/phone/voice-models/manifest.json`);
+    const vmUnauthFile = await fetch(`${door.url}/api/phone/voice-models/neutts-backbone-q8_0.gguf`);
+    const vmManifestRes = await fetch(`${door.url}/api/phone/voice-models/manifest.json`, {
+      headers: bearerHeaders,
+    });
+    const vmManifest = vmManifestRes.ok ? await vmManifestRes.json() : null;
+    const vmHeadRes = await fetch(`${door.url}/api/phone/voice-models/neutts-backbone-q8_0.gguf`, {
+      method: "HEAD",
+      headers: bearerHeaders,
+    });
+    const vmFullRes = await fetch(`${door.url}/api/phone/voice-models/neutts-backbone-q8_0.gguf`, {
+      headers: bearerHeaders,
+    });
+    const vmFullBytes = Buffer.from(await vmFullRes.arrayBuffer());
+    const vmRangeRes = await fetch(`${door.url}/api/phone/voice-models/neutts-backbone-q8_0.gguf`, {
+      headers: { ...bearerHeaders, Range: "bytes=0-14" },
+    });
+    const vmRangeBytes = Buffer.from(await vmRangeRes.arrayBuffer());
+    const vmSecretRes = await fetch(`${door.url}/api/phone/voice-models/secret.txt`, {
+      headers: bearerHeaders,
+    });
+    const vmMissingRes = await fetch(`${door.url}/api/phone/voice-models/neutts-decoder-q8_0.gguf`, {
+      headers: bearerHeaders,
+    });
+    const vmEscapeRes = await fetch(`${door.url}/api/phone/voice-models/..%2Foutside.txt`, {
+      headers: bearerHeaders,
+    });
+
+    check(
+      "v2 voice models manifest, range, and allowlist",
+      Array.isArray(capBody?.features) &&
+        capBody.features.includes("voice-models") &&
+        vmUnauthManifest.status === 401 &&
+        vmUnauthFile.status === 401 &&
+        vmManifestRes.status === 200 &&
+        vmManifest?.files?.["neutts-backbone-q8_0.gguf"]?.sha256 === voiceBackboneSha &&
+        vmManifest?.files?.["neutts-backbone-q8_0.gguf"]?.bytes === voiceBackboneBytes.byteLength &&
+        vmManifest?.files?.["secret.txt"] === undefined &&
+        vmHeadRes.status === 200 &&
+        vmHeadRes.headers.get("accept-ranges") === "bytes" &&
+        vmFullRes.status === 200 &&
+        vmFullBytes.equals(voiceBackboneBytes) &&
+        vmRangeRes.status === 206 &&
+        vmRangeRes.headers.get("content-range") === `bytes 0-14/${voiceBackboneBytes.byteLength}` &&
+        vmRangeBytes.equals(voiceBackboneBytes.subarray(0, 15)) &&
+        vmSecretRes.status === 404 &&
+        vmMissingRes.status === 404 &&
+        vmEscapeRes.status === 404,
+      `cap=${capBody?.features?.includes("voice-models")} unauth=${vmUnauthManifest.status}/${vmUnauthFile.status} manifest=${vmManifestRes.status} head=${vmHeadRes.status} full=${vmFullRes.status} range=${vmRangeRes.status} blocked=${vmSecretRes.status}/${vmMissingRes.status}/${vmEscapeRes.status}`,
+    );
 
     // 6 — A locked/archived area is invisible to the phone: its tasks and
     // Notebox items drop out of Today/Studio/Notebox, and completing, handing
