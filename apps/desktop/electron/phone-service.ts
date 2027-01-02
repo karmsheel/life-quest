@@ -57,6 +57,7 @@ export type PhoneE2eConfig = {
   port?: number;
   publicOrigin?: string;
   staticDir?: string;
+  voiceModelsDir?: string;
   keepInTray?: boolean;
 };
 
@@ -256,11 +257,16 @@ export async function startPhoneForVault(root: string): Promise<void> {
     return;
   }
   const staticDir = e2e?.staticDir ?? path.join(app.getAppPath(), "dist-phone");
+  const voiceModelsDir =
+    e2e?.voiceModelsDir ??
+    (process.env.LIFEQUEST_VOICE_MODELS_DIR?.trim() ||
+      path.join(app.getPath("userData"), "voice-models"));
   const vaultName = await readVaultName(root);
   const started = await createPhoneDoor({
     root,
     vaultName,
     staticDir,
+    voiceModelsDir,
     port: e2e?.port ?? PHONE_PORT,
     publicOrigin,
     machine: phoneMachine(),
