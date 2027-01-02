@@ -661,7 +661,16 @@ export type DomainPaths = {
 export function unsafeAdminDomainPaths(rootPath: string, slug: string): DomainPaths {
   const root = path.resolve(rootPath);
   const safeSlug = assertDomainSlug(slug);
-  const build = (...segments: string[]): string => path.join(root, "domains", safeSlug, ...segments);
+  // The same component walk `vaultPaths` applies. These builders are used by
+  // the area-lifecycle writers (create/update/archive/unlock/delete) with the
+  // vault root in hand, and a symlinked `domains/` or `<slug>/` folder would
+  // otherwise send their writes — and `deleteDomain`'s recursive rm — to a
+  // path outside the vault. "Unsafe" means unchecked liveness/grant, not
+  // unchecked symlinks.
+  const build = (...segments: string[]): string => {
+    assertNoSymlinkComponentsSync(root, ["domains", safeSlug, ...segments]);
+    return path.join(root, "domains", safeSlug, ...segments);
+  };
   return {
     get dir(): string {
       return build();
