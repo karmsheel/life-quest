@@ -8,6 +8,7 @@ export * from "./review-availability.ts";
 export type { AutoApproveInsert } from "./types.ts";
 export * from "./frontmatter.ts";
 export * from "./documents.ts";
+export * from "./doctrine-blame.ts";
 export * from "./unlock.ts";
 export * from "./paths.ts";
 export * from "./file-policy.ts";

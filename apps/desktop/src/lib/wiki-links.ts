@@ -1,4 +1,5 @@
 import {
+  DEFINE_KIND_ROUTES,
   DOCUMENT_KIND_LABELS,
   DOCTRINE_ORDER,
   isAreaLive,
@@ -34,12 +35,8 @@ export type WikiNote = { id: string; title: string };
 export type WikiResolver = (target: string) => WikiLink | null;
 
 function doctrineLink(slug: string, kind: DocumentKind): WikiLink {
-  const href =
-    kind === "how"
-      ? `#/blueprints/${slug}/how`
-      : kind === "what"
-        ? `#/vision/${slug}/what`
-        : `#/dream/${slug}/${kind}`;
+  const base = DEFINE_KIND_ROUTES[kind];
+  const href = `#${base}?area=${encodeURIComponent(slug)}`;
   return { href, kind: "doctrine" };
 }
 

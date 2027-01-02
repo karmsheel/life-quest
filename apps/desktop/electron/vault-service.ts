@@ -1955,9 +1955,19 @@ export async function documentSave(
   bodyMarkdown: string,
   title?: string,
   changeNote?: string,
+  sourceRef?: Parameters<typeof saveDocument>[7],
 ): Promise<Result<DoctrineDocument>> {
   return withVault(async (root) => {
-    const res = await saveDocument(root, slug, kind, bodyMarkdown, title, USER_ACTOR, changeNote);
+    const res = await saveDocument(
+      root,
+      slug,
+      kind,
+      bodyMarkdown,
+      title,
+      USER_ACTOR,
+      changeNote,
+      sourceRef,
+    );
     // The save rewrote one tracked file; update only that entry in the baseline.
     if (res.ok) {
       const area = await openLiveDomain(root, slug);

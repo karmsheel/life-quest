@@ -406,7 +406,7 @@ The chat dock:
   closed.
 - Wings filter the rail, never a page's data
   ([LAWS/WINGS.md](../../LAWS/WINGS.md)). Each wing's memory defaults to Home
-  `/home`, Define `/dream`, Plan `/goals`, Act `/daily`, Review `/review/daily`
+  `/home`, Define `/beliefs`, Plan `/goals`, Act `/daily`, Review `/review/daily`
   until you visit a page in it.
 - The area lens is the data filter for area-scoped lists; **Life** is the union
   lens, not a folder ([LAWS/DOMAIN-FILTER.md](../../LAWS/DOMAIN-FILTER.md)). The

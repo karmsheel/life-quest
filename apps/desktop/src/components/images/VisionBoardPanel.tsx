@@ -42,14 +42,23 @@ const AUTOSAVE_DELAY_MS = 700;
  * A generated picture goes through the companion's sealed endpoint on main and
  * comes back as the same kind of Library asset, tagged to the active area.
  */
-export function VisionBoardPanel() {
+export function VisionBoardPanel({
+  scopeSlug,
+}: {
+  /** Override the area lens when embedded in the unified Vision outline. `null` = Life board. */
+  scopeSlug?: string | null;
+} = {}) {
   const { snapshot } = useVault();
   const lens = useDomainLens();
-  const boardScopeSlug = lens.kind === "domain" ? lens.slug : null;
-  const areaName =
-    lens.kind === "domain"
-      ? (snapshot?.domains.find((domain) => domain.slug === lens.slug)?.meta.name ?? lens.slug)
-      : null;
+  const boardScopeSlug =
+    scopeSlug !== undefined
+      ? scopeSlug
+      : lens.kind === "domain"
+        ? lens.slug
+        : null;
+  const areaName = boardScopeSlug
+    ? (snapshot?.domains.find((domain) => domain.slug === boardScopeSlug)?.meta.name ?? boardScopeSlug)
+    : null;
   const title = areaName ? `${areaName} Vision board` : "Vision board";
 
   const [images, setImages] = useState<Asset[] | null>(null);

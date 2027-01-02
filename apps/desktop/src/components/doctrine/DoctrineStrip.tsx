@@ -15,8 +15,8 @@ export function DoctrineStrip({ kind }: { kind: DocumentKind }) {
   const preview = body ? body.slice(0, 180) : `No ${label} yet.`;
   const editTo =
     kind === "what"
-      ? `/vision/${domain.slug}/what`
-      : `/blueprints/${domain.slug}/how`;
+      ? `/vision?area=${encodeURIComponent(domain.slug)}`
+      : `/strategy?area=${encodeURIComponent(domain.slug)}`;
 
   return (
     <aside className="doctrine-strip studio-panel">
