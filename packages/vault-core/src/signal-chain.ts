@@ -14,7 +14,7 @@
  */
 import fs from "node:fs/promises";
 import { fileLockKey, withFileLock } from "./file-lock.ts";
-import { isDomainLive } from "./area-fence.ts";
+import { isDomainLive, liveAreaSlugs } from "./area-fence.ts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteFile } from "./atomic-write.ts";
@@ -67,6 +67,17 @@ import {
 
 /** A link is one line, not a document. */
 export const SIGNAL_LINK_MAX = 2048;
+
+/**
+ * A capture body is a note, not a document. The phone door already caps an
+ * uploaded body at 20,000; the engine's own ceiling is looser so a long
+ * transcribed recording still fits, and still bounded so no writer can turn
+ * one capture into megabytes that every list read has to carry.
+ */
+export const SIGNAL_BODY_MAX = 200_000;
+
+/** A title is a one-line label; the same 200 ceiling task titles keep. */
+export const SIGNAL_TITLE_MAX = 200;
 
 /**
  * The ceiling for a general file attachment, the same 25 MB the chat composer
@@ -624,10 +635,16 @@ async function validateSignalTriage(
   });
 }
 
-function normalizeTitle(title: string | null | undefined): string | null {
-  if (title == null) return null;
+function validateTitle(
+  title: string | null | undefined,
+): Result<string | null> {
+  if (title == null) return ok(null);
+  if (typeof title !== "string") return fail("title must be a string or null");
   const t = title.trim();
-  return t ? t : null;
+  if (t.length > SIGNAL_TITLE_MAX) {
+    return fail(`A capture title is longer than ${SIGNAL_TITLE_MAX} characters`);
+  }
+  return ok(t ? t : null);
 }
 
 function normalizeDomain(
@@ -651,6 +668,9 @@ async function validateBodyAndMeta(
   const trimmed = body.trim();
   if (!trimmed && !hasAttachment) {
     return fail("A capture needs text, a file, an image or a link");
+  }
+  if (trimmed.length > SIGNAL_BODY_MAX) {
+    return fail(`A capture body is longer than ${SIGNAL_BODY_MAX} characters`);
   }
   if (domainSlug && !(await domainExists(rootPath, domainSlug))) {
     return fail(`Unknown domain: ${domainSlug}`);
@@ -1086,12 +1106,66 @@ async function listSignalsFromDisk(
   }
 }
 
-export async function listSignals(
+async function listAllSignals(
   rootPath: string,
 ): Promise<Result<SignalChainListResult>> {
   const cached = await listSignalsFromCache(rootPath);
   if (cached) return cached;
   return listSignalsFromDisk(rootPath);
+}
+
+/**
+ * The chain as every reader sees it.
+ *
+ * A capture filed to an area that is locked or archived is invisible, the same
+ * rule every other area-scoped list keeps. A capture with no area (`null`)
+ * belongs to the vault and is always shown. The unfiltered read stays private:
+ * the legacy attachment check below needs it to find who a flat file belongs
+ * to before deciding the file is readable.
+ */
+export async function listSignals(
+  rootPath: string,
+): Promise<Result<SignalChainListResult>> {
+  const listed = await listAllSignals(rootPath);
+  if (!listed.ok) return listed;
+  const live = await liveAreaSlugs(rootPath);
+  return ok({
+    ...listed.value,
+    records: listed.value.records.filter(
+      (record) => record.domainSlug === null || live.has(record.domainSlug),
+    ),
+  });
+}
+
+/**
+ * Whether a legacy flat attachment path (`.lifequest/signal-chain/files/...`)
+ * belongs to a capture that is visible right now.
+ *
+ * A path alone must not become a way to read a locked or archived area's file:
+ * the path is accepted only while a capture naming it sits in a live area. An
+ * orphan no capture names is refused the same way. A read that cannot list the
+ * chain fails closed.
+ */
+async function legacyAttachmentVisible(
+  rootPath: string,
+  relPath: string,
+): Promise<boolean> {
+  const listed = await listAllSignals(rootPath);
+  if (!listed.ok) return false;
+  const wanted = relPath.toLowerCase();
+  const owners = listed.value.records.filter((record) => {
+    const attachment = record.attachment;
+    return (
+      attachment !== null &&
+      attachment.kind !== "link" &&
+      attachment.relPath.toLowerCase() === wanted
+    );
+  });
+  if (owners.length === 0) return false;
+  const live = await liveAreaSlugs(rootPath);
+  return owners.some(
+    (record) => record.domainSlug === null || live.has(record.domainSlug),
+  );
 }
 
 export async function createSignal(
@@ -1118,6 +1192,9 @@ export async function createSignal(
     });
     if (!triage.ok) return triage;
 
+    const title = validateTitle(input.title);
+    if (!title.ok) return title;
+
     const attachment = attachmentInput
       ? await storeAttachment(rootPath, attachmentInput)
       : ok<SignalAttachment | null>(null);
@@ -1132,7 +1209,7 @@ export async function createSignal(
       type: checked.value.type,
       source: "manual",
       sourceRef: null,
-      title: normalizeTitle(input.title),
+      title: title.value,
       body: checked.value.body,
       domainSlug: checked.value.domainSlug,
       projectId: triage.value.projectId,
@@ -1171,6 +1248,15 @@ async function updateSignalLocked(
   try {
     const loaded = await readLiveSignal(rootPath, id);
     if (!loaded.ok) return loaded;
+    // A capture filed to a locked or archived area is invisible to every
+    // reader; an update must not be the door that edits it, or clears its area
+    // to file it back into view.
+    if (
+      loaded.value.domainSlug !== null &&
+      !(await isDomainLive(rootPath, loaded.value.domainSlug))
+    ) {
+      return fail("Signal not found");
+    }
     const nextType = patch.type ?? loaded.value.type;
     const nextBody = patch.body ?? loaded.value.body;
     const nextDomain =
@@ -1185,6 +1271,10 @@ async function updateSignalLocked(
       loaded.value.attachment !== null,
     );
     if (!checked.ok) return checked;
+
+    const nextTitle =
+      patch.title === undefined ? ok(loaded.value.title) : validateTitle(patch.title);
+    if (!nextTitle.ok) return nextTitle;
 
     // The triage fields are patched independently of the body/area write: an
     // absent key keeps what the record has, an explicit null clears it, and a
@@ -1204,10 +1294,7 @@ async function updateSignalLocked(
       type: checked.value.type,
       body: checked.value.body,
       domainSlug: checked.value.domainSlug,
-      title:
-        patch.title === undefined
-          ? loaded.value.title
-          : normalizeTitle(patch.title),
+      title: nextTitle.value,
       projectId: triage.value.projectId,
       status: triage.value.status,
       priority: triage.value.priority,
@@ -1249,6 +1336,10 @@ export async function readSignalImage(
     const ext = match[2]!.toLowerCase();
     const mime = MIME_BY_EXT[ext];
     if (!mime) return fail(`Unsupported image type: ${ext}`);
+    const legacyRel = `.lifequest/signal-chain/files/${id}.${ext}`;
+    if (!(await legacyAttachmentVisible(rootPath, legacyRel))) {
+      return fail("That image is missing from the vault.");
+    }
     const filePath = vaultPaths(rootPath).signalChainFile(id, ext);
     await assertPhysicalContainment(rootPath, filePath, "read");
     await assertNoSymlinkLeaf(filePath);
@@ -1293,6 +1384,10 @@ export async function readSignalFile(
     const ext = match[2]?.toLowerCase() ?? null;
     if (ext && FORBIDDEN_FILE_EXTENSIONS.has(ext)) {
       return fail(`That file type cannot be kept in the vault: .${ext}`);
+    }
+    const legacyRel = signalFileRelPath(id, ext);
+    if (!(await legacyAttachmentVisible(rootPath, legacyRel))) {
+      return fail("That file is missing from the vault.");
     }
     const filePath = signalAttachmentPath(rootPath, id, ext);
     await assertPhysicalContainment(rootPath, filePath, "read");

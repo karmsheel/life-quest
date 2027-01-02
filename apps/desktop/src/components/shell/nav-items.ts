@@ -16,11 +16,13 @@ import {
   Goal,
   Image as ImageIcon,
   Inbox,
+  Lightbulb,
   Map,
   Puzzle,
   NotebookPen,
+  Route,
   ScrollText,
-  Sparkles,
+  ShieldCheck,
   Target,
   Telescope,
   Users,
@@ -84,7 +86,7 @@ export type NavItem = {
   pin?: "top" | "bottom" | "footer";
 };
 
-/** Home: Dashboard, Databases, Pages, Library (all assets, Documents, Daily Journal, and About Me), Agents, Skills. Define: Dream, Vision, Ideal State. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
+/** Home: Dashboard, Databases, Pages, Library (all assets, Documents, Daily Journal, and About Me), Agents, Skills. Define: Beliefs & Premise, Principles, Purpose, Vision (unified with Ideal State & Vision Boards), Strategy. Plan: Goals, Life Map, Blueprints. Act: Projects, Daily Schedule, Task Manager. Review: Daily, Weekly, Monthly, Quarterly, Yearly, Analytics. Bottom shelf: Notebox, Decisions, Daily Journal (focus mode), Automations, Customizations. Footer: Log. */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: "chain",
@@ -212,28 +214,46 @@ export const NAV_ITEMS: NavItem[] = [
     wing: "home",
   },
   {
-    id: "dream",
-    href: "/dream",
-    label: "Dream",
-    icon: Sparkles,
+    id: "beliefs",
+    href: "/beliefs",
+    label: "Beliefs & Premise",
+    icon: Lightbulb,
+    section: "main",
+    wing: "define",
+    matchPaths: ["/dream"],
+  },
+  {
+    id: "principles",
+    href: "/principles",
+    label: "Principles",
+    icon: ShieldCheck,
     section: "main",
     wing: "define",
   },
   {
+    id: "purpose",
+    href: "/purpose",
+    label: "Purpose",
+    icon: Compass,
+    section: "main",
+    wing: "define",
+  },
+  {
+    // Unified Vision page: Core Vision doctrine, Ideal State freeform scenes,
+    // and Visual Boards in one outline navigator.
     id: "vision",
     href: "/vision",
     label: "Vision",
     icon: Telescope,
     section: "main",
     wing: "define",
+    matchPaths: ["/ideal-state"],
   },
   {
-    // Not doctrine: the operator's own titled documents, as many as they think
-    // of. Beside Dream and Vision because that is where the future is defined.
-    id: "ideal-state",
-    href: "/ideal-state",
-    label: "Ideal State",
-    icon: Compass,
+    id: "strategy",
+    href: "/strategy",
+    label: "Strategy",
+    icon: Route,
     section: "main",
     wing: "define",
   },

@@ -23,6 +23,7 @@ import {
   type Actor,
   type DocumentKind,
   type DoctrineDocument,
+  type DoctrineSourceRef,
   type Result,
 } from "./types.ts";
 
@@ -160,6 +161,7 @@ export async function saveDocument(
   title?: string,
   actor: Actor = USER_ACTOR,
   changeNote?: string,
+  sourceRef?: DoctrineSourceRef | null,
 ): Promise<Result<DoctrineDocument>> {
   try {
     if (!isDocumentKind(kind)) {
@@ -215,6 +217,7 @@ export async function saveDocument(
         note: changeNote ?? null,
         source: "save",
         actor,
+        sourceRef: sourceRef ?? null,
       });
       if (!revisionRes.ok) return revisionRes;
     }

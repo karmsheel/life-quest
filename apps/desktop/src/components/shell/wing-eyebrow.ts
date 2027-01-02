@@ -32,8 +32,12 @@ export type EyebrowPage =
   | "Library"
   | "Skills"
   // Define
-  | "Dream"
+  | "Beliefs & Premise"
+  | "Principles"
+  | "Purpose"
   | "Vision"
+  | "Strategy"
+  | "Dream"
   | "Ideal State"
   // Plan
   | "Goals"

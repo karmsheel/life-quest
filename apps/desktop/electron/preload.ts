@@ -350,6 +350,7 @@ const lifequest = {
     bodyMarkdown: string,
     title?: string,
     changeNote?: string,
+    sourceRef?: unknown,
   ) =>
     ipcRenderer.invoke(
       "document:save",
@@ -358,6 +359,7 @@ const lifequest = {
       bodyMarkdown,
       title,
       changeNote,
+      sourceRef,
     ) as Promise<Result<unknown>>,
   documentHistory: (slug: string, kind: string) =>
     ipcRenderer.invoke("document:history", slug, kind) as Promise<Result<unknown>>,

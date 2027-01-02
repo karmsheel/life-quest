@@ -5,14 +5,19 @@ import { fileLockKey, withFileLock } from "./file-lock.ts";
 import { assertNoSymlinkLeaf, assertPhysicalContainment } from "./paths.ts";
 import {
   DOCUMENT_KINDS,
+  REVIEW_CADENCES,
   type Actor,
   type DocumentKind,
   type DoctrineRevision,
+  type DoctrineSourceRef,
   type Result,
+  type ReviewCadence,
 } from "./types.ts";
 
 /** The longest reflection note a revision stores; longer notes are truncated. */
 export const DOCTRINE_HISTORY_NOTE_MAX = 500;
+const DOCTRINE_SOURCE_LABEL_MAX = 120;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type DoctrineRevisionInput = {
   savedAt: string;
@@ -23,10 +28,60 @@ export type DoctrineRevisionInput = {
   note: string | null;
   source: "save" | "decision";
   actor: Actor;
+  sourceRef?: DoctrineSourceRef | null;
 };
 
 function isDocumentKind(kind: string): kind is DocumentKind {
   return (DOCUMENT_KINDS as readonly string[]).includes(kind);
+}
+
+function isReviewCadence(value: unknown): value is ReviewCadence {
+  return (
+    typeof value === "string" &&
+    (REVIEW_CADENCES as readonly string[]).includes(value)
+  );
+}
+
+function normalizeLabel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > DOCTRINE_SOURCE_LABEL_MAX
+    ? trimmed.slice(0, DOCTRINE_SOURCE_LABEL_MAX)
+    : trimmed;
+}
+
+function normalizeSourceRef(value: unknown): DoctrineSourceRef | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.type === "daily-note") {
+    if (typeof raw.date !== "string" || !ISO_DATE_RE.test(raw.date.trim())) {
+      return null;
+    }
+    const label = normalizeLabel(raw.label);
+    return label
+      ? { type: "daily-note", date: raw.date.trim(), label }
+      : { type: "daily-note", date: raw.date.trim() };
+  }
+  if (raw.type === "review") {
+    if (!isReviewCadence(raw.cadence)) return null;
+    if (typeof raw.period !== "string") return null;
+    const period = raw.period.trim();
+    if (!period || period.length > 40) return null;
+    const scope =
+      typeof raw.scope === "string" && raw.scope.trim().length > 0 && raw.scope.trim().length <= 80
+        ? raw.scope.trim()
+        : undefined;
+    const label = normalizeLabel(raw.label);
+    return {
+      type: "review",
+      cadence: raw.cadence,
+      period,
+      ...(scope ? { scope } : {}),
+      ...(label ? { label } : {}),
+    };
+  }
+  return null;
 }
 
 function normalizeNote(note: string | null | undefined): string | null {
@@ -59,6 +114,7 @@ export async function appendDoctrineRevision(
     const area = await openLiveDomain(rootPath, slug);
     if (!area.ok) return { ok: false, error: area.error };
 
+    const normalizedSourceRef = normalizeSourceRef(input.sourceRef);
     const revision: DoctrineRevision = {
       id: randomUUID(),
       kind,
@@ -70,6 +126,7 @@ export async function appendDoctrineRevision(
       note: normalizeNote(input.note),
       source: input.source,
       actor: input.actor,
+      ...(normalizedSourceRef ? { sourceRef: normalizedSourceRef } : {}),
     };
 
     const filePath = area.value.paths.documentHistoryJsonl(kind);
@@ -120,6 +177,7 @@ function parseRevisionLine(line: string, kind: DocumentKind): DoctrineRevision |
   ) {
     return null;
   }
+  const sourceRef = normalizeSourceRef(record.sourceRef);
   return {
     id: record.id,
     kind,
@@ -131,6 +189,7 @@ function parseRevisionLine(line: string, kind: DocumentKind): DoctrineRevision |
     note: record.note,
     source: record.source,
     actor: record.actor,
+    ...(sourceRef ? { sourceRef } : {}),
   };
 }
 

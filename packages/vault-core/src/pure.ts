@@ -8,6 +8,7 @@ export * from "./decision-inbox.ts";
 export * from "./review-availability.ts";
 export * from "./frontmatter.ts";
 export * from "./documents.ts";
+export * from "./doctrine-blame.ts";
 export * from "./unlock.ts";
 export * from "./domain-lens.ts";
 export * from "./automation-core.ts";
