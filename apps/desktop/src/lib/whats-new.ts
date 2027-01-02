@@ -85,6 +85,69 @@ export type WhatsNewRelease = {
  * until then the panel falls back to reading the feed's body.
  */
 const CURATED: Record<string, WhatsNewRelease> = {
+  "0.5.4": {
+    version: "0.5.4",
+    date: "2027-01-02T00:00:00Z",
+    deck: "The Define wing breaks out into five dedicated pages with a unified Vision workspace, evolution ledger and blame margin; tasks gain explicit priority, derived urgency and mindshare mentions; and the companion can self-archive finished chats.",
+    source: "curated",
+    releaseUrl: "https://github.com/karmsheel/life-quest/releases/tag/v0.5.4",
+    sections: [
+      {
+        kind: "new",
+        title: "New",
+        items: [
+          {
+            icon: "layers",
+            title: "Redesigned Define wing with unified Vision, evolution ledger and blame margin",
+            detail:
+              "Beliefs, Principles, Purpose, Strategy and Ideal State each open on their own page while Vision brings Vision & Desire prose and the per-area visual board together, and every doctrine page adds an evolution ledger, prose diff and line-level blame margin.",
+          },
+          {
+            icon: "gauge",
+            title: "Task priority, derived urgency, soft inheritance and mindshare mentions",
+            detail:
+              "Task Manager and the Dashboard now surface explicit task priority beside derived urgency, inherit context softly from linked projects and goals, and track mindshare mentions.",
+          },
+          {
+            icon: "wand",
+            title: "Companion self-archiving via archive_chat",
+            detail:
+              "The companion can archive its own finished conversation with archive_chat when asked or when work wraps up, while leaving pinned chats untouched.",
+          },
+          {
+            icon: "smartphone",
+            title: "On-device voice models served over the Phone Door",
+            detail:
+              "Paired phones can fetch allowlisted on-device voice models directly from the desktop studio over /api/phone/voice-models/*.",
+          },
+        ],
+      },
+      {
+        kind: "improved",
+        title: "Improved",
+        items: [
+          {
+            icon: "layout",
+            title: "Floating-rail agent picker and leading-edge linked task indicators",
+            detail:
+              "The agent picker gains a floating-rail mode that sizes to fit its agents (with a wider side rail that removes the horizontal scrollbar and anchors icons at the bottom), and linked task indicators move to the leading left edge of chat rows and mirror in the tab strip.",
+          },
+        ],
+      },
+      {
+        kind: "fixed",
+        title: "Fixed",
+        items: [
+          {
+            icon: "shield",
+            title: "Security sweep: locked-area fences, symlink guards and bounded voice decoding",
+            detail:
+              "Locked and archived areas are fenced out of Life-Chain captures and Overview extension card data, area lifecycle paths refuse symlinked folders, project delegation and workshop prompt data are fenced, and WAV decoding rejects implausible sample rates or lengths before allocating.",
+          },
+        ],
+      },
+    ],
+  },
   "0.5.3": {
     version: "0.5.3",
     date: "2026-12-31T00:00:00Z",
