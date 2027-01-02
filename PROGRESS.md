@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-31 · master `e7077c44`
+Last updated: 2027-01-02 · master `52a6e8d9`
 
 What shipped, what broke, and what is next. This is the in-clone record: the detailed release
 notes are assembled in `.scratch/` (gitignored) into GitHub Releases, and the published
@@ -11,13 +11,25 @@ does. It is short on purpose: one section per release, plus the current state at
 
 | | |
 |---|---|
-| Current release | **0.5.3**, tagged 2026-12-31 |
-| Released since | 0.5.2 (12-29), 0.5.1 (12-27), 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
-| Master | `e7077c44` (the 0.5.3 release merge); the next queue is [`TASKS.md`](TASKS.md) |
-| Next | work [`TASKS.md`](TASKS.md)'s feature queue; the six 2026-11-27 sweep reds are settled above; the silent-upgrade proof is recorded under **Done this cycle** in `TASKS.md` |
-| Open gates | `npm run typecheck` and `npm run docs:check` green on the release branch and at the 0.5.3 tag; the packaged smoke and live update feed are green for 0.5.3; the macOS build and packaged smoke run on `macos-latest` (`.github/workflows/release-mac.yml`) |
+| Current release | **0.5.4**, tagged 2027-01-02 |
+| Released since | 0.5.3 (12-31), 0.5.2 (12-29), 0.5.1 (12-27), 0.5.0 (12-26), 0.4.13 (12-24), 0.4.12 (12-21), 0.4.11 (12-18), 0.4.10 (12-17), 0.4.9 (12-16), 0.4.8 (12-14), 0.4.7 (12-13), 0.4.6 (12-10), 0.4.5 (12-09), 0.4.4 (12-05), 0.4.3 (12-04), 0.4.2 (12-02), 0.4.1 (12-01), 0.4.0 (11-30), 0.3.7 (11-29), 0.3.6 (11-28) |
+| Master | `52a6e8d9` (the 0.5.4 release commit); the next queue is [`TASKS.md`](TASKS.md) |
+| Next | work [`TASKS.md`](TASKS.md)'s feature queue |
+| Open gates | `npm run typecheck` and `npm run docs:check` green at `v0.5.4`; Windows packaged smoke (`apps/desktop/e2e/artifacts/packaged-smoke.json`, 13/13 PASS), macOS build & packaged smoke (`release-mac` run `53287776006`, green on `macos-latest`), and live `latest.yml` feed (`0.5.4`) all verified |
 
 ## Release history
+
+### 0.5.4 — 2027-01-02
+
+**The Define wing breaks out into five dedicated pages with a unified Vision workspace.** **Beliefs**, **Principles**, **Purpose**, **Strategy** and **Ideal State** each open on their own page while **Vision** unifies Vision & Desire prose with the per-area visual board. Every doctrine page adds an inline **Evolution** ledger, prose diff and line-level blame margin.
+
+**Task priority, derived urgency, soft inheritance and mindshare mentions.** Task Manager and the Dashboard surface explicit task priority beside derived urgency from deadlines and schedules, inherit context softly from linked projects and goals, and track mindshare mentions.
+
+**Companion self-archiving and Phone Door voice models.** The built-in companion gains `archive_chat` to archive its own finished conversations (leaving pinned chats untouched), and the Phone Door serves allowlisted on-device voice models over `/api/phone/voice-models/*`.
+
+**Floating-rail agent picker and leading-edge linked task indicators.** The agent picker adds a floating-rail mode that sizes to fit its agents (with a wider side rail that drops the horizontal scrollbar and anchors icons at the bottom), and linked task indicators move to the leading left edge of chat rows and mirror in the tab strip.
+
+Fixed: locked and archived areas are fenced out of Life-Chain captures and Overview extension card data, and Life-Chain capture titles and bodies are bounded; area lifecycle paths refuse symlinked folders; project delegation and workshop prompt data are fenced; and WAV decoding refuses headers with implausible sample rates or lengths before allocating.
 
 ### 0.5.3 — 2026-12-31
 
