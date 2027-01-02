@@ -95,28 +95,37 @@ async function main() {
 
   // Verify initial sidebar linked-task indicator state:
   // - "NVIDIA ML role" (unlinked initially) & "Weekend coffee spots" (unlinked) have NO indicator.
-  // - "NVIDIA interview prep" (linked to t-nvidia, today) & "Cover note draft" (linked to t-cover, in-progress)
-  //   show the indicator right next to the timestamp.
+  // - "NVIDIA interview prep" (linked to t-nvidia, today, no extra icon) puts the task indicator
+  //   directly in the leftmost mark slot before the chat label.
+  // - "Cover note draft" (linked to t-cover, in-progress, Telegram source) places the Telegram
+  //   platform mark first, then the task indicator, then the chat label.
   const initialSidebarSnap = await win.webContents.executeJavaScript(`(() => {
     const readRow = (needle) => {
       const row = Array.from(document.querySelectorAll('.chats-rail__row'))
         .find((el) => el.textContent.includes(needle));
       if (!row) return null;
+      const mark = row.querySelector('.chats-rail__mark');
+      const platformSvg = mark ? mark.querySelector('[data-platform-mark]') : null;
       const ind = row.querySelector('[data-testid="chat-task-indicator"]');
-      const when = row.querySelector('.chats-rail__when');
       const label = row.querySelector('.chats-rail__label');
+      const markRect = mark ? mark.getBoundingClientRect() : null;
       const indRect = ind ? ind.getBoundingClientRect() : null;
-      const whenRect = when ? when.getBoundingClientRect() : null;
       const labelRect = label ? label.getBoundingClientRect() : null;
       return {
         linkedAttr: row.getAttribute('data-linked-task'),
         hasIndicator: Boolean(ind),
+        inMarkSlot: Boolean(mark && ind && mark.contains(ind)),
+        hasPlatformFirst: Boolean(platformSvg),
         count: ind ? ind.getAttribute('data-task-count') : null,
         state: ind ? ind.getAttribute('data-task-state') : null,
-        nextToTimestamp: Boolean(
-          indRect && whenRect && labelRect &&
-          indRect.left >= labelRect.right - 1 &&
-          indRect.right <= whenRect.left + 1
+        beforeLabel: Boolean(
+          indRect && labelRect &&
+          indRect.right <= labelRect.left + 1
+        ),
+        afterExtraIconBeforeLabel: Boolean(
+          markRect && indRect && labelRect &&
+          indRect.left >= markRect.right - 2 &&
+          indRect.right <= labelRect.left + 1
         ),
       };
     };
@@ -133,13 +142,16 @@ async function main() {
     !initialSidebarSnap.nvidia?.hasIndicator &&
       !initialSidebarSnap.general?.hasIndicator &&
       initialSidebarSnap.interview?.hasIndicator &&
+      initialSidebarSnap.interview?.inMarkSlot &&
       initialSidebarSnap.interview?.count === "1" &&
       initialSidebarSnap.interview?.state === "active" &&
-      initialSidebarSnap.interview?.nextToTimestamp &&
+      initialSidebarSnap.interview?.beforeLabel &&
       initialSidebarSnap.cover?.hasIndicator &&
+      !initialSidebarSnap.cover?.inMarkSlot &&
+      initialSidebarSnap.cover?.hasPlatformFirst &&
       initialSidebarSnap.cover?.count === "1" &&
       initialSidebarSnap.cover?.state === "in-progress" &&
-      initialSidebarSnap.cover?.nextToTimestamp,
+      initialSidebarSnap.cover?.afterExtraIconBeforeLabel,
     JSON.stringify(initialSidebarSnap),
   );
 
@@ -239,38 +251,127 @@ async function main() {
     JSON.stringify(afterProposals),
   );
 
-  // Verify sidebar indicator updated live:
-  // - "NVIDIA ML role" now shows count=2 and state="in-progress" beside its timestamp.
+  // Verify sidebar indicator updated live AND mirrored in the top tab strip:
+  // - "NVIDIA ML role" now shows a single deduplicated task indicator (count=2, state="in-progress")
+  //   in its leftmost mark slot (not duplicated despite iconKind="task"), and its open tab mirrors it.
   // - "NVIDIA interview prep" upgraded to state="in-progress" because t-nvidia moved to In-progress.
   // - "Weekend coffee spots" still has NO indicator.
-  const linkedSidebarSnap = await win.webContents.executeJavaScript(`(() => {
+  // Open "Cover note draft" and "Weekend coffee spots" in new tabs too so the multi-tab strip
+  // displays linked, platform+linked, and unlinked tabs together.
+  await win.webContents.executeJavaScript(`(() => {
+    const openInNewTab = (needle) => {
+      const btn = Array.from(document.querySelectorAll('.chats-rail__row-main'))
+        .find((el) => el.textContent.includes(needle));
+      if (!btn) return;
+      btn.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    };
+    openInNewTab('Cover note draft');
+    openInNewTab('Weekend coffee spots');
+  })()`);
+  await waitFor(
+    win,
+    `document.querySelectorAll('.chat-panel__tab').length >= 3`,
+    "three tabs in the chat tab strip",
+  );
+  // Switch back to NVIDIA ML role tab so the board screenshot shows its linked tasks strip too.
+  await win.webContents.executeJavaScript(`(() => {
+    const tab = Array.from(document.querySelectorAll('.chat-panel__tab-main'))
+      .find((el) => el.textContent.includes('NVIDIA ML role'));
+    if (tab) tab.click();
+  })()`);
+  await waitFor(
+    win,
+    `document.querySelectorAll('[data-testid="chat-linked-task-pill"]').length === 2`,
+    "NVIDIA ML role tab active again",
+  );
+
+  const linkedSidebarAndTabsSnap = await win.webContents.executeJavaScript(`(() => {
     const readRow = (needle) => {
       const row = Array.from(document.querySelectorAll('.chats-rail__row'))
         .find((el) => el.textContent.includes(needle));
+      const mark = row?.querySelector('.chats-rail__mark');
       const ind = row?.querySelector('[data-testid="chat-task-indicator"]');
+      const leadingSvgs = row
+        ? Array.from(row.querySelectorAll('.chats-rail__row-main > .chats-rail__mark svg, .chats-rail__row-main > .chats-rail__task-indicator svg')).length
+        : 0;
       return {
         hasIndicator: Boolean(ind),
+        inMarkSlot: Boolean(mark && ind && mark.contains(ind)),
+        leadingSvgCount: leadingSvgs,
         count: ind?.getAttribute('data-task-count') ?? null,
         state: ind?.getAttribute('data-task-state') ?? null,
         title: ind?.getAttribute('title') ?? null,
       };
     };
+    const readTab = (needle) => {
+      const tab = Array.from(document.querySelectorAll('.chat-panel__tab'))
+        .find((el) => el.textContent.includes(needle));
+      if (!tab) return null;
+      const mark = tab.querySelector('.chat-panel__tab-mark');
+      const platformSvg = mark ? mark.querySelector('[data-platform-mark]') : null;
+      const ind = tab.querySelector('[data-testid="chat-tab-task-indicator"]');
+      const label = tab.querySelector('.chat-panel__tab-label');
+      const markRect = mark ? mark.getBoundingClientRect() : null;
+      const indRect = ind ? ind.getBoundingClientRect() : null;
+      const labelRect = label ? label.getBoundingClientRect() : null;
+      const leadingSvgs = Array.from(
+        tab.querySelectorAll('.chat-panel__tab-main > .chat-panel__tab-mark svg, .chat-panel__tab-main > .chat-panel__tab-task-indicator svg'),
+      ).length;
+      return {
+        linkedAttr: tab.getAttribute('data-linked-task'),
+        hasIndicator: Boolean(ind),
+        inMarkSlot: Boolean(mark && ind && mark.contains(ind)),
+        hasPlatformFirst: Boolean(platformSvg),
+        leadingSvgCount: leadingSvgs,
+        count: ind?.getAttribute('data-task-count') ?? null,
+        state: ind?.getAttribute('data-task-state') ?? null,
+        beforeLabel: Boolean(indRect && labelRect && indRect.right <= labelRect.left + 1),
+        afterExtraIconBeforeLabel: Boolean(
+          markRect && indRect && labelRect &&
+          indRect.left >= markRect.right - 2 &&
+          indRect.right <= labelRect.left + 1
+        ),
+      };
+    };
     return {
-      nvidia: readRow('NVIDIA ML role'),
-      interview: readRow('NVIDIA interview prep'),
-      general: readRow('Weekend coffee spots'),
+      rows: {
+        nvidia: readRow('NVIDIA ML role'),
+        interview: readRow('NVIDIA interview prep'),
+        general: readRow('Weekend coffee spots'),
+      },
+      tabs: {
+        nvidia: readTab('NVIDIA ML role'),
+        cover: readTab('Cover note draft'),
+        general: readTab('Weekend coffee spots'),
+      },
     };
   })()`);
 
   record(
-    "sidebar-indicator-after-link",
-    linkedSidebarSnap.nvidia.hasIndicator &&
-      linkedSidebarSnap.nvidia.count === "2" &&
-      linkedSidebarSnap.nvidia.state === "in-progress" &&
-      linkedSidebarSnap.interview.hasIndicator &&
-      linkedSidebarSnap.interview.state === "in-progress" &&
-      !linkedSidebarSnap.general.hasIndicator,
-    JSON.stringify(linkedSidebarSnap),
+    "sidebar-and-tab-indicator-after-link",
+    linkedSidebarAndTabsSnap.rows.nvidia.hasIndicator &&
+      linkedSidebarAndTabsSnap.rows.nvidia.inMarkSlot &&
+      linkedSidebarAndTabsSnap.rows.nvidia.leadingSvgCount === 1 &&
+      linkedSidebarAndTabsSnap.rows.nvidia.count === "2" &&
+      linkedSidebarAndTabsSnap.rows.nvidia.state === "in-progress" &&
+      linkedSidebarAndTabsSnap.rows.interview.hasIndicator &&
+      linkedSidebarAndTabsSnap.rows.interview.state === "in-progress" &&
+      !linkedSidebarAndTabsSnap.rows.general.hasIndicator &&
+      Boolean(linkedSidebarAndTabsSnap.tabs.nvidia?.hasIndicator) &&
+      Boolean(linkedSidebarAndTabsSnap.tabs.nvidia?.inMarkSlot) &&
+      linkedSidebarAndTabsSnap.tabs.nvidia?.leadingSvgCount === 1 &&
+      linkedSidebarAndTabsSnap.tabs.nvidia?.count === "2" &&
+      linkedSidebarAndTabsSnap.tabs.nvidia?.state === "in-progress" &&
+      Boolean(linkedSidebarAndTabsSnap.tabs.nvidia?.beforeLabel) &&
+      Boolean(linkedSidebarAndTabsSnap.tabs.cover?.hasIndicator) &&
+      !linkedSidebarAndTabsSnap.tabs.cover?.inMarkSlot &&
+      Boolean(linkedSidebarAndTabsSnap.tabs.cover?.hasPlatformFirst) &&
+      linkedSidebarAndTabsSnap.tabs.cover?.leadingSvgCount === 2 &&
+      linkedSidebarAndTabsSnap.tabs.cover?.count === "1" &&
+      linkedSidebarAndTabsSnap.tabs.cover?.state === "in-progress" &&
+      Boolean(linkedSidebarAndTabsSnap.tabs.cover?.afterExtraIconBeforeLabel) &&
+      !linkedSidebarAndTabsSnap.tabs.general?.hasIndicator,
+    JSON.stringify(linkedSidebarAndTabsSnap),
   );
 
   // Capture Screenshot 1: ActPage (Task Manager) + Chat Dock side by side!
